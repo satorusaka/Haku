@@ -25,7 +25,7 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
     if (version) manifest.version = version
     if (serverMajor) manifest.compatibility = { serverMajor }
     const sha = randomBytes(20).toString('hex')
-    const artifacts = [...manifest.widgets, ...(manifest.connector ? [manifest.connector] : [])]
+    const artifacts = [...manifest.widgets, ...(manifest.capabilities ?? []), ...(manifest.runtime ? [manifest.runtime.module] : [])]
     for (const [index, artifact] of artifacts.entries()) {
       let bytes = await readFile(new URL(artifact.path, directory))
       artifact.sha256 = sha256(bytes)

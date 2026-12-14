@@ -118,7 +118,6 @@ export const v1ExtensionManifestSchema = z.strictObject({
   widgets: z.array(artifact).max(8),
   /** Capability definitions (ADR-031) the extension adds; each name starts with the extension id. */
   capabilities: z.array(artifact).max(8).optional(),
-  connector: artifact.optional(),
   /**
    * What an external adapter linked to this extension receives in `hello`: the household location, and the values of
    * the settings the Owner fills in when adding the connection, such as a service's API key. Secret values are stored
@@ -160,22 +159,4 @@ export const v1ExtensionCatalogSchema = z.strictObject({
   })).max(100),
 })
 
-const pointer = z.array(z.union([z.string().min(1).max(80), z.int().min(0).max(100)])).max(12)
-const valueFields = {
-  label: extensionLabelSchema,
-  value: pointer,
-  unit: extensionLabelSchema.max(32).optional(),
-  conversion: z.enum(['identity', 'bytesToGiB', 'millisecondsToSeconds']).default('identity'),
-}
-export const v1JsonConnectorSchema = z.strictObject({
-  formatVersion: z.literal(1),
-  kind: z.literal('http-json'),
-  capability: z.literal('sensor.number.v1'),
-  pollSeconds: z.int().min(5).max(30),
-  mapping: z.discriminatedUnion('type', [
-    z.strictObject({ type: z.literal('single'), key: extensionIdSchema, ...valueFields }),
-    z.strictObject({ type: z.literal('list'), list: pointer, key: pointer.min(1), labelField: pointer.min(1).optional(), ...valueFields }),
-  ]),
-})
 export type V1ExtensionManifest = z.infer<typeof v1ExtensionManifestSchema>
-export type V1JsonConnector = z.infer<typeof v1JsonConnectorSchema>

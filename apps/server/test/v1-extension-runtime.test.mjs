@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { build } from 'esbuild'
 import { runtimeModuleBuildOptions } from '@haku/sdk/runtime'
-import { v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
+import { adapterV1MaxResources, v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
 import { testDeviceAddress } from '../src/v1/modules/integrations/runtime/address-test.ts'
 import { createBroker } from '../src/v1/modules/integrations/runtime/broker.ts'
 import { startRunner } from '../src/v1/modules/integrations/runtime/host.ts'
@@ -375,6 +375,38 @@ test('a runtime module becomes a connection: catalog, reports, actions and the s
   assert.deepEqual(first.observations.map(item => [item.key, item.value]), [['nas', { value: 12.5, unit: '%' }]])
   assert.ok(rejected >= 1, 'a report that breaks its capability schema is dropped and counted')
   assert.ok(updates.some(update => update.type === 'baseline.end'))
+})
+
+test('a large module lists the most resources a connection may have and reports them all inside its budgets (HAK-235)', async () => {
+  // The scale an HTTP JSON connector capped at 100 values, now from extension code: 2,000 resources, each refreshed.
+  const count = adapterV1MaxResources
+  const code = `globalThis.__module = {
+    catalog: async () => Array.from({ length: ${count} }, (_, index) => ({
+      key: 'sensor-' + index, label: 'Sensor ' + index, capabilities: ['sensor.number.v1'], order: index,
+    })),
+    refresh: async (ctx, keys) => keys.map(key => ({ key, capability: 'sensor.number.v1', value: { value: Number(key.slice(7)) / 10, unit: '°C' } })),
+  }`
+  const registry = new Map([['many', { name: 'many', code, runtime: runtimeDeclarationSchema.parse({}), trustedCertificates: {} }]])
+  const updates = []
+  const started = performance.now()
+  const session = await connectRuntimeModule({
+    integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://many', capabilities: v2StandardCapabilities, context: { settings: {} },
+  }, async update => { updates.push(update) }, { runtimeModules: registry, runtimeTesting: { refreshMs: 60_000 } })
+  const reported = () => new Set(updates.filter(update => update.type === 'observations').flatMap(update => update.observations.map(item => item.key)))
+  const deadline = Date.now() + 30_000
+  while (!updates.some(update => update.type === 'baseline.end') && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
+  const baselineMs = performance.now() - started
+  const status = await session.status()
+  session.close()
+  assert.equal(await session.closed, 'stopped')
+  assert.equal(updates.find(update => update.type === 'catalog.complete').resources.length, count)
+  assert.equal(reported().size, count, 'every resource has a report after the first refresh')
+  // 100 refresh calls of 20 keys each, none over the 250 ms CPU budget, and the baseline well inside a refresh interval.
+  assert.equal(status.calls.refresh, count / 20)
+  assert.equal(status.failedCalls, 0)
+  assert.equal(status.budgetHits, 0)
+  assert.ok(baselineMs < 15_000, `the baseline took ${Math.round(baselineMs)} ms`)
+  if (status.memory) assert.ok(status.memory.rss < 256 * 2 ** 20, `the runner used ${status.memory.rss} bytes`)
 })
 
 test('an unregistered module, or the runtime turned off, is refused before anything starts', async () => {

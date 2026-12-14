@@ -13,23 +13,25 @@ const widget = {
     { type: "text", text: { bind: "setting.label" }, role: "label" }, { type: "value", value: { bind: "reading.value" }, unit: { bind: "reading.unit" } },
   ] } })),
 }
-const connector = {
-  formatVersion: 1, kind: "http-json", capability: "sensor.number.v1", pollSeconds: 5,
-  mapping: { type: "single", key: "living-room", label: "Living room temperature", value: ["temperature"], unit: "°C", conversion: "identity" },
-}
 const manifest = (version: string) => ({
   formatVersion: 1, id: "example.temperature", title: "Sample temperature readout", repository, version, compatibility: { serverMajor: 1 },
-  widgets: [{ path: "temperature.widget.json", sha256: "c".repeat(64) }], connector: { path: "temperature.connector.json", sha256: "d".repeat(64) },
+  widgets: [{ path: "temperature.widget.json", sha256: "c".repeat(64) }],
+  adapter: { settings: [{ key: "address", label: "Thermometer address", type: "address", required: true, maxLength: 256 }] },
+  runtime: {
+    module: { path: "runtime.js", sha256: "d".repeat(64) }, refreshSeconds: 30, network: [],
+    local: [{ setting: "address", protocols: ["http", "https"], ports: [], topics: [], purpose: "Reads the temperature from your thermometer" }],
+    sendTo: {}, storageBytes: 1024 * 1024, actions: false,
+  },
 })
 const preview = (version: string, extra: Record<string, unknown> = {}) => ({
-  ...pin, version, repository, curated: true, manifest: manifest(version), hasConnector: true, connector,
+  ...pin, version, repository, curated: true, manifest: manifest(version), codeNoticeSeen: true,
   widgets: [{ key: widget.key, title: widget.title, release: version, package: { ...widget, release: version, ...extra } }],
 })
 const installed = {
   id: uuid("61"), packageKey: "example.temperature", repository, curated: true, githubId: pin.githubId,
   activeVersion: "1.0.0", previousVersion: null, manifest: manifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
 }
-const integration = { id: uuid("31"), name: "Living room thermometer", kind: "http-json", status: "ready", enabled: true,
+const integration = { id: uuid("31"), name: "Living room thermometer", kind: "external", status: "ready", enabled: true,
   allowDeviceControl: false, lastGoodAt: date }
 const display = { id: uuid("21"), spaceId: uuid("11"), name: "Climate panel", archived: false, lastSeenAt: date,
   activeRevisionId: uuid("22"), publishedAt: date, publishedControlCount: 0,
@@ -49,7 +51,7 @@ const busManifest = (version: string) => ({
   },
 })
 const busPreview = (version: string, codeNoticeSeen: boolean) => ({
-  ...pin, version, repository: busRepository, curated: false, manifest: busManifest(version), hasConnector: false, connector: null, codeNoticeSeen,
+  ...pin, version, repository: busRepository, curated: false, manifest: busManifest(version), codeNoticeSeen,
   widgets: [{ key: "example.bus.arrivals", title: "Bus arrivals", release: version, package: { ...widget, key: "example.bus.arrivals", title: "Bus arrivals", release: version } }],
 })
 
@@ -67,7 +69,6 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
   await page.route("**/api/v1/**", route => {
     const url = new URL(route.request().url())
     const path = url.pathname.slice("/api/v1".length)
-    const method = route.request().method()
     if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, oidcAvailable: true, account: owner } })
     if (path === "/spaces") return route.fulfill({ json: list([{ id: uuid("11"), name: "Home", archived: false, isDefault: true }]) })
     if (path === `/spaces/${uuid("11")}/displays`) return route.fulfill({ json: list([display]) })
@@ -100,7 +101,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     }
     if (path === "/extensions/installed") return route.fulfill({ json: list(busWidening ? [busInstalled] : isInstalled ? [installed] : []) })
     if (busWidening && path === `/extensions/installed/${busInstalled.id}`) {
-      const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: busManifest("1.0.0"), connector: null }
+      const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: busManifest("1.0.0") }
       return route.fulfill({ json: { extension: busInstalled, release, rollback: null } })
     }
     if (busWidening && path === `/extensions/installed/${busInstalled.id}/release`) {
@@ -111,29 +112,12 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     }
     if (busWidening && path === `/extensions/installed/${busInstalled.id}/impact`) return route.fulfill({ json: { connections: [], displayIds: [] } })
     if (path === `/extensions/installed/${installed.id}`) {
-      const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: manifest("1.0.0"), connector }
+      const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: manifest("1.0.0") }
       return route.fulfill({ json: { extension: installed, release, rollback: null } })
     }
     if (path === `/extensions/installed/${installed.id}/release`) return route.fulfill({ json: preview("1.1.0", { layouts: [...widget.layouts, { ...widget.layouts[0], footprint: "4x2" }] }) })
     if (path === `/extensions/installed/${installed.id}/impact`) {
       return route.fulfill({ json: { connections: [{ id: integration.id, name: integration.name }], displayIds: [display.id] } })
-    }
-    if (path === `/extensions/installed/${installed.id}/connections/${integration.id}`) {
-      return route.fulfill({ json: { id: integration.id, name: integration.name, endpoint: "http://192.168.1.20:8781/temperature", allowPrivateEndpoint: true } })
-    }
-    if (path === `/extensions/installed/${installed.id}/connections` && method === "POST") {
-      // Adding tests first: without a token the service rejects it.
-      const body = route.request().postDataJSON() as { token?: string; name?: string }
-      if (!body.token) return route.fulfill({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank",
-        title: "Unprocessable Content", status: 422, code: "CONNECTOR_TEST_FAILED", testResult: "invalidCredentials", requestId: uuid("99") }) })
-      return route.fulfill({ status: 201, json: { ...integration, name: body.name ?? "Living room temperature" } })
-    }
-    if (path === `/extensions/installed/${installed.id}/connections/test` && method === "POST") {
-      // A token passes the test and shows the first values read (K13); without one the service rejects it (K14).
-      const tested = route.request().postDataJSON() as { token?: string }
-      return route.fulfill({ json: tested.token
-        ? { result: "ready", resourceCount: 1, preview: [{ key: "living-room", label: "Living room temperature", value: 21.5, unit: "°C" }] }
-        : { result: "invalidCredentials", resourceCount: 0, preview: [] } })
     }
     if (path === "/widgets") return route.fulfill({ json: list(isInstalled ? [{ id: uuid("81"), key: widget.key, title: widget.title,
       activeVersionId: uuid("82"), retired: false, extension: { title: "Sample temperature readout", version: "1.0.0" } }] : []) })
@@ -180,7 +164,7 @@ test("an extension's detail previews its widget and states what installing chang
   await mockExtensions(page)
   await page.goto(`extensions/${repository}`)
   await expect(page.getByRole("list", { name: "Widget previews" }).getByRole("article", { name: "Temperature" })).toBeVisible()
-  await expect(page.getByText("Read-only HTTP · polls every 5 s · sensor.number.v1")).toBeVisible()
+  await expect(page.getByText("Runs on your Haku server · refreshes every 30 s")).toBeVisible()
   await shot(page, info, "K7-extension-detail.png")
   await page.getByRole("button", { name: "Install 1.0.0" }).click()
   const dialog = page.getByRole("dialog", { name: "Install Sample temperature readout 1.0.0?" })
@@ -234,39 +218,13 @@ test("Installed shows updates and the update, rollback and removal previews", as
   await shot(page, info, "K34-remove-blocked.png")
 })
 
-test("Add integration offers extension connectors and a rejected token shows on its field", async ({ page }, info) => {
+test("Add integration lists an installed extension beside the built-ins", async ({ page }, info) => {
   await mockExtensions(page, { installed: true })
-  await page.goto(`integrations/new?extension=${installed.id}`)
-  const connect = page.getByRole("dialog", { name: "Connect Living room temperature" })
-  await connect.getByRole("textbox", { name: "Address", exact: true }).fill("http://192.168.1.20:8781/temperature")
-  await connect.getByRole("button", { name: "Test Address" }).click()
-  await expect(connect.getByText("Haku reached it. It asks for a token: enter it below.")).toBeVisible()
-  await connect.getByRole("button", { name: "Add integration" }).click()
-  await expect(connect.getByText("The service rejected the token. Check it and try again.")).toBeVisible()
-  await shot(page, info, "K14-connect-token-rejected.png")
-  await connect.getByLabel("Token").fill("fixture-token")
-  await connect.getByRole("button", { name: "Test Address" }).click()
-  await expect(connect.getByText("Haku read 1 value: Living room temperature 21.5 °C.")).toBeVisible()
-  await shot(page, info, "K13-connect-first-values.png")
-  await connect.getByRole("button", { name: "Add integration" }).click()
-  const added = page.getByRole("dialog", { name: "Integration added" })
-  await expect(added.getByRole("link", { name: "Open integration" })).toBeVisible()
-  await added.getByRole("button", { name: "Close", exact: true }).click()
-  await expect(page.getByRole("list", { name: "Integration kinds" }).getByRole("button", { name: "Add Sample temperature readout" })).toBeVisible()
+  await page.goto("integrations/new")
+  const kinds = page.getByRole("list", { name: "Integration kinds" })
+  await expect(kinds.getByRole("button", { name: "Add Sample temperature readout" })).toBeVisible()
+  await expect(kinds).toContainText("From the Sample temperature readout extension, 1.0.0. Runs on your Haku server.")
   await shot(page, info, "I2-add-integration.png")
-})
-
-test("an extension connection shows its source, address and polling", async ({ page }, info) => {
-  await mockExtensions(page, { installed: true })
-  await page.goto(`integrations/${integration.id}`)
-  await expect(page.getByRole("link", { name: "Sample temperature readout 1.0.0" })).toBeVisible()
-  await expect(page.getByText("http://192.168.1.20:8781/temperature")).toBeVisible()
-  await expect(page.getByText("Every 5 s", { exact: true })).toBeVisible()
-  await shot(page, info, "K16-extension-connection.png")
-  await page.getByRole("button", { name: "Edit connection" }).click()
-  const edit = page.getByRole("dialog", { name: "Edit connection" })
-  await expect(edit.getByText("Leave this empty to keep the stored token, or enter a new one to replace it.")).toBeVisible()
-  await shot(page, info, "K16-edit-connection.png")
 })
 
 test("an extension that runs code shows the one-time notice, then what it can reach, and asks to install and allow", async ({ page }, info) => {

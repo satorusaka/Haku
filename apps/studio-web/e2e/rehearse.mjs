@@ -22,7 +22,7 @@ import { createRuntimeCommands } from '../../../apps/server/src/v1/modules/runti
 import { migrateV1Schema, readV1Migrations } from '../../../apps/server/src/v1/schema.ts'
 import { fakeGitHubExtensions } from '../../../apps/server/test-support/fake-github-extensions.mjs'
 import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.mjs'
-import { createTemperatureFixture } from '../../../examples/http-json-temperature/provider.mjs'
+import { createTemperatureFixture } from '../../../examples/sample-temperature/provider.mjs'
 import { startAdapter as startMediaFixture } from '../../../examples/media-calendar/adapter.mjs'
 
 const root = process.env.HAKU_REHEARSAL_DIR
@@ -166,13 +166,13 @@ try {
   issuerCallback = provider.callback()
 
 
-  const temperatureRelease = new URL('../../../examples/http-json-temperature/releases/1.0.0/', import.meta.url)
+  const temperatureRelease = new URL('../../../examples/sample-temperature/releases/1.0.0/', import.meta.url)
   github = await fakeGitHubExtensions([
     { directory: temperatureRelease },
     { directory: temperatureRelease, version: '1.0.1', tamper: true, latest: false },
     { directory: temperatureRelease, version: '2.0.0', serverMajor: 2, latest: false },
     // The catalog recommends 1.0.0; 1.1.0 is the latest GitHub release, so it is offered as an update.
-    { directory: new URL('../../../examples/http-json-temperature/releases/1.1.0/', import.meta.url) },
+    { directory: new URL('../../../examples/sample-temperature/releases/1.1.0/', import.meta.url) },
   ], { catalog: { repository: 'example-public/haku-catalog', entries: [
     { repository: 'example-public/haku-sample-temperature', title: 'Sample temperature readout', version: '1.0.0' },
   ] } })
@@ -197,7 +197,7 @@ try {
     oidc: { issuer, clientId, clientSecret },
     // Sample fleet health every five seconds, so the Overview's charts have data within a rehearsal.
     overviewSampleMs: 5000,
-    // The sample temperature extension (examples/http-json-temperature), served as if from GitHub and listed in a
+    // The sample temperature extension (examples/sample-temperature), served as if from GitHub and listed in a
     // curated catalog. 1.0.1 fails its digest check and 2.0.0 needs another server, for the release error states.
     extensions: { curatedRepository: 'example-public/haku-catalog', githubRead: github.read },
     setup: { digest: digestToken(code), expiresAt: Date.now() + 600000 },
@@ -306,7 +306,7 @@ Disposable Haku is running. Everything is deleted when you press Ctrl+C.
   Media fixture     ${mediaFixture ? `ws://${mediaHost}:${mediaFixture.port}/adapter, token ${mediaToken}
                     Play: curl -X PUT -H 'authorization: Bearer ${mediaToken}' http://${fixtureAddress}:${mediaFixture.port}/fixture/media/play` : 'needs a private IPv4 interface'}
   Paging speaker    ${mediaHomeAssistant ? `Home Assistant at ${mediaHomeAssistant.origin}, token ${mediaHomeAssistant.credential} (a playing speaker with a cover)` : 'needs a private IPv4 interface'}
-  Thermometer       ${thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature (allow private network addresses)` : 'needs a private IPv4 interface'}
+  Thermometer       ${thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature` : 'needs a private IPv4 interface'}
 
 To pair a display, open a pairing link from Studio in a separate browser window
 (a private window or another browser profile) and select Confirm pairing.

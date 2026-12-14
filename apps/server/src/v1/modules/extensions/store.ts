@@ -1,4 +1,4 @@
-import type { V1ExtensionManifest, V1JsonConnector, V2CapabilityDefinition, V2WidgetPackage } from '@haku/contracts'
+import type { V1ExtensionManifest, V2CapabilityDefinition, V2WidgetPackage } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
@@ -9,7 +9,7 @@ import type { StagedExtension } from './github.ts'
 type Source = { id: string; repository: string; githubId: string }
 type Installed = { id: string; packageKey: string; repository: string; githubId: string; curated: boolean; activeVersion: string | null; previousVersion: string | null }
 type Release = {
-  version: string; manifest: V1ExtensionManifest; capabilities: V2CapabilityDefinition[]; connector: V1JsonConnector | null
+  version: string; manifest: V1ExtensionManifest; capabilities: V2CapabilityDefinition[]
   commit: string; manifestDigest: string
 }
 type WidgetReference = { definitionId: string; versionId: string }
@@ -56,7 +56,7 @@ export async function getExtension(db: Pool | PoolClient, id: string) {
 
 export async function getExtensionRelease(db: Pool | PoolClient, id: string, version: string | null) {
   const { rows: [release] } = await db.query<Release>(`
-    SELECT version, manifest, capabilities, connector, commit_sha AS commit, manifest_digest AS "manifestDigest"
+    SELECT version, manifest, capabilities, commit_sha AS commit, manifest_digest AS "manifestDigest"
     FROM haku_v1.extension_releases WHERE extension_id = $1 AND version = $2
   `, [id, version])
   return release
@@ -112,25 +112,11 @@ export async function extensionImpact(db: PoolClient, extension: Installed) {
   return { connections: attached.map(({ id, name }) => ({ id, name })), displayIds: [...new Set([...used.flat(), ...rows.map(row => row.id)])].sort().slice(0, 500) }
 }
 
-function connectorIdentity(connector: V1JsonConnector) {
-  const mapping = connector.mapping
-  return JSON.stringify(mapping.type === 'single'
-    ? [connector.capability, mapping.type, mapping.key]
-    : [connector.capability, mapping.type, mapping.list, mapping.key])
-}
-
 async function activateRelease(db: PoolClient, extension: Installed, next: string | null, previous: string | null) {
   const id = extension.id
-  const current = await getExtensionRelease(db, id, extension.activeVersion)
   const release = await getExtensionRelease(db, id, next)
   const attached = await connections(db, id)
-  const connector = current?.connector
   if (attached.length && !next) throw conflict('EXTENSION_IN_USE')
-  // External adapters linked to the extension keep their own wire contract; the connector identity is for JSON connections.
-  if (attached.some(connection => connection.kind === 'http-json')
-    && (!connector || !release?.connector || connectorIdentity(connector) !== connectorIdentity(release.connector))) {
-    throw conflict('INCOMPATIBLE_CONNECTOR_IDENTITY')
-  }
   const before = await widgetReferences(db, id, extension.activeVersion)
   const after = await widgetReferences(db, id, next)
   const rollback = await widgetReferences(db, id, previous)
@@ -170,9 +156,9 @@ async function knownOrStageRelease(db: PoolClient, extension: Installed, staged:
   }
   await registerCapabilities(db, id, staged.capabilities)
   await db.query(`
-    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, connector, runtime_module)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-  `, [id, version, staged.commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.connector ?? null, staged.runtimeModule ?? null])
+    INSERT INTO haku_v1.extension_releases (extension_id, version, commit_sha, manifest_digest, manifest, capabilities, runtime_module)
+    VALUES ($1, $2, $3, $4, $5, $6, $7)
+  `, [id, version, staged.commit, staged.manifestDigest, staged.manifest, JSON.stringify(staged.capabilities), staged.runtimeModule ?? null])
   for (const widget of staged.widgets.slice().sort((a, b) => a.key.localeCompare(b.key))) {
     const stored = await stageWidgetVersion(db, widget, id)
     await db.query(`

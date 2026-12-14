@@ -18,7 +18,7 @@ The preview generates a calendar from the capability's report schema, so the wid
 
 ```sh
 node examples/extension-contributions/build-release.mjs
-node examples/http-json-metrics/validate-release.mjs examples/extension-contributions/release/haku-extension.json
+node examples/sample-metrics/validate-release.mjs examples/extension-contributions/release/haku-extension.json
 ```
 
 `build-release.mjs` checks the source with the SDK, writes the capability and widget files into `release/`, and updates the digests in `haku-extension.json`. The validator runs the same checks as Haku's install. The example's tests fail if `release/` doesn't match the source.

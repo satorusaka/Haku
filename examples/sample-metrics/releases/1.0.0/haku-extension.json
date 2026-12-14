@@ -1,0 +1,55 @@
+{
+  "formatVersion": 1,
+  "id": "example.metrics",
+  "title": "Sample storage metrics",
+  "repository": "example-public/haku-sample-metrics",
+  "version": "1.0.0",
+  "compatibility": {
+    "serverMajor": 1
+  },
+  "widgets": [
+    {
+      "path": "storage.widget.json",
+      "sha256": "39e068cfd185f1711f120db73ad33ef129fcf43969296f065c1c814514b0b2a8"
+    }
+  ],
+  "adapter": {
+    "settings": [
+      {
+        "key": "address",
+        "label": "Metrics address",
+        "type": "address",
+        "help": "The JSON endpoint on your network, such as http://192.168.1.20:8780/metrics"
+      },
+      {
+        "key": "token",
+        "label": "Token",
+        "secret": true,
+        "help": "Sent as a bearer token, only to the metrics address"
+      }
+    ]
+  },
+  "runtime": {
+    "module": {
+      "path": "runtime.js",
+      "sha256": "cf9758102326b38fad93059103c53d2e340bfa2c4e1c7c6e221c89f0dbf36e00"
+    },
+    "refreshSeconds": 15,
+    "local": [
+      {
+        "setting": "address",
+        "protocols": [
+          "http",
+          "https"
+        ],
+        "purpose": "Reads free space from your metrics endpoint"
+      }
+    ],
+    "sendTo": {
+      "token": [
+        "local:address"
+      ]
+    },
+    "storageBytes": 0
+  }
+}

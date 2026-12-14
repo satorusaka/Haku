@@ -19,7 +19,7 @@ async function mockIntegrations(page: Page) {
     { ...active, id: cabin, name: "Home Assistant · Cabin", status: "offline" },
     { ...active, id: weather, name: "Weather station", kind: "external" },
     { ...active, id: garage, name: "Garage sensors", kind: "external", status: "incompatible" },
-    { ...active, id: storage, name: "Storage metrics", kind: "http-json", enabled: false, status: "disabled" },
+    { ...active, id: storage, name: "Storage metrics", kind: "external", enabled: false, status: "disabled" },
   ]
   // Reachable by its address only, so the list baselines stay as they are.
   const hidden = [{ ...active, id: buses, name: "Bus arrivals", kind: "external" }]
@@ -54,7 +54,7 @@ async function mockIntegrations(page: Page) {
   }
   const state = { unavailable: false, runtime: runtime as Record<string, unknown>, installed: [] as unknown[], tests: [] as Record<string, unknown>[], addressTests: [] as Record<string, unknown>[], testRequests: 0, addRequests: 0, parts: false, updates: [] as Record<string, unknown>[] }
   const endpoints: Record<string, string> = { [incumbent]: "http://192.168.1.20:8123", [cabin]: "https://cabin.example", [weather]: "wss://weather.example/haku",
-    [garage]: "wss://garage.example/haku",
+    [garage]: "wss://garage.example/haku", [storage]: "haku-runtime://example.metrics",
     [buses]: "haku-runtime://satorusaka.sgbus" }
   const paged = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
@@ -98,7 +98,7 @@ async function mockIntegrations(page: Page) {
     const item = [...list, ...hidden].find(row => path.startsWith(`/integrations/${row.id}`))
     if (!item) return failure(404, "NOT_FOUND")
     if (path.endsWith("/connection")) {
-      return item.kind === "http-json" ? failure(404, "NOT_FOUND") : ok({ id: item.id, name: item.name, kind: item.kind, endpoint: endpoints[item.id] })
+      return ok({ id: item.id, name: item.name, kind: item.kind, endpoint: endpoints[item.id] })
     }
     if (path === `/integrations/${item.id}` && method === "PUT") {
       const body = route.request().postDataJSON()
