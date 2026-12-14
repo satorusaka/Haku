@@ -171,7 +171,7 @@ test('linked adapters get the household location and the Owner’s adapter setti
   const missing = await owner('POST', '/integrations/test', config, 422)
   assert.equal(missing.code, 'INVALID_ADAPTER_SETTINGS')
   assert.deepEqual(missing.issues.map(issue => issue.path), ['/settings/accountKey'])
-  const unknown = await owner('POST', '/integrations/test', { ...config, settings: { accountKey: 'k1', other: 'x' } }, 422)
+  const unknown = await owner('POST', '/integrations/test', { ...config, settings: { accountKey: 'test-account-key-k1', other: 'x' } }, 422)
   assert.deepEqual(unknown.issues.map(issue => issue.path), ['/settings/other'])
   // An unlinked adapter gets neither the household nor settings.
   const { extensionId: _unused, ...unlinked } = config
@@ -180,20 +180,21 @@ test('linked adapters get the household location and the Owner’s adapter setti
   assert.equal('household' in fake.hellos.at(-1), false)
   assert.equal('settings' in fake.hellos.at(-1), false)
 
-  assert.equal((await owner('POST', '/integrations/test', { ...config, settings: { accountKey: ' k1 ' } })).result, 'ready')
-  assert.deepEqual(fake.hellos.at(-1).settings, { accountKey: 'k1' })
+  assert.equal((await owner('POST', '/integrations/test', { ...config, settings: { accountKey: ' test-account-key-k1 ' } })).result, 'ready')
+  assert.deepEqual(fake.hellos.at(-1).settings, { accountKey: 'test-account-key-k1' })
   assert.equal(fake.hellos.at(-1).household, null)
 
-  const created = await owner('POST', '/integrations', { ...config, settings: { accountKey: 'k1', radius: '20' } }, 201)
+  const created = await owner('POST', '/integrations', { ...config, settings: { accountKey: 'test-account-key-k1', radius: '20' } }, 201)
   await waitFor(async () => (await owner('GET', `/integrations/${created.id}`)).status === 'ready')
-  assert.deepEqual(fake.hellos.at(-1).settings, { accountKey: 'k1', radius: '20' })
+  assert.deepEqual(fake.hellos.at(-1).settings, { accountKey: 'test-account-key-k1', radius: '20' })
 
   // The secret never comes back; plain settings do.
   const connection = await owner('GET', `/integrations/${created.id}/connection`)
   assert.deepEqual(connection.settings, { accountKey: { set: true }, radius: { value: '20' } })
   const { rows: [stored] } = await pool.query('SELECT settings_envelope FROM haku_v1.integrations WHERE id = $1', [created.id])
   assert.match(stored.settings_envelope, /^v1\./)
-  assert.equal(stored.settings_envelope.includes('k1'), false)
+  // A long value: a short one could turn up in random ciphertext by chance.
+  assert.equal(stored.settings_envelope.includes('test-account-key-k1'), false)
 
   // Pickers follow the adapter's order, then label.
   const resources = await owner('GET', `/integrations/${created.id}/resources`)
@@ -205,7 +206,7 @@ test('linked adapters get the household location and the Owner’s adapter setti
   await owner('PUT', '/household/location', { label: 'Home', latitude: 1.43, longitude: 103.84, timeZone: 'Asia/Singapore' })
   await waitFor(() => fake.hellos.length > before && fake.hellos.at(-1).household)
   assert.deepEqual(fake.hellos.at(-1).household, { latitude: 1.43, longitude: 103.84, timeZone: 'Asia/Singapore' })
-  assert.deepEqual(fake.hellos.at(-1).settings, { accountKey: 'k1', radius: '20' })
+  assert.deepEqual(fake.hellos.at(-1).settings, { accountKey: 'test-account-key-k1', radius: '20' })
   // Formats don't change what adapters get, so they stay connected.
   const settled = fake.hellos.length
   await owner('PUT', '/household/formats', { locale: null, hourCycle: 'auto', units: 'auto' })
