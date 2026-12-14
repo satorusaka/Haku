@@ -1,5 +1,5 @@
 import { AlertCircleIcon, Alert02Icon, ArrowTurnBackwardIcon, Delete02Icon, ReloadIcon } from "@hugeicons/core-free-icons"
-import { useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { useFleet } from "@/api/queries"
 import { problemMessage } from "@/api/errors"
 import { ActionMenu } from "@/components/haku/action-menu"
@@ -93,11 +93,13 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
     }
   }
 
+  const wideningHeading = useId()
   const copy = {
     update: {
       heading: `Update ${title} to ${target}?`,
       description: `Haku checks the new release first, then switches in one step. If anything fails, ${active} stays active.`,
-      confirm: latest.data?.manifest.runtime ? "Update and allow" : `Update to ${target}`,
+      // Only an update that widens what its code may do asks again (HAK-213).
+      confirm: latest.data?.runtimeWidening.length ? "Update and allow" : `Update to ${target}`,
     },
     rollback: {
       heading: `Roll back ${title} to ${target}?`,
@@ -129,6 +131,14 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
       {action !== "remove" && <DetailRow label="Bindings" meta="Resource IDs don’t change">Kept</DetailRow>}
       {action === "update" && <DetailRow label="Rollback" meta="Roll back from Installed any time">{active} is kept</DetailRow>}
     </dl>
+    {action === "update" && latest.data?.runtimeWidening.length ? <section aria-labelledby={wideningHeading} className="mt-4">
+      <h3 id={wideningHeading} className="text-sm text-haku-primary">New in {target}</h3>
+      <ul className="mt-2 overflow-hidden rounded-lg border border-haku-divider-subtle">
+        {latest.data.runtimeWidening.map(item => <li key={item.text}
+          className="border-b border-haku-divider-subtle px-4 py-2.5 text-sm text-haku-primary last:border-b-0">{item.text}</li>)}
+      </ul>
+    </section> : action === "update" && latest.data?.manifest.runtime
+      ? <p className="mt-4 text-sm text-haku-secondary">This update asks for nothing new.</p> : null}
     {action === "update" && latest.data && <RuntimePermissions manifest={latest.data.manifest} />}
     {blocked && <Alert variant="error" className="mt-4">
       <StudioIcon icon={Alert02Icon} aria-hidden />

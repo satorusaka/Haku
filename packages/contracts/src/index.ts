@@ -59,9 +59,9 @@ export {
 export type { V1ExtensionAdapterSetting, V1ExtensionManifest, V1JsonConnector } from './v1-extensions.ts'
 export {
   runtimeHostSchema, runtimeIssues, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimeRefreshSecondsSchema,
-  runtimeSettingKeySchema, runtimeStorageBytesSchema, v1ExtensionRuntimeSchema, validTopicFilter,
+  runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening, v1ExtensionRuntimeSchema, validTopicFilter,
 } from './v1-extension-runtime.ts'
-export type { V1ExtensionRuntime } from './v1-extension-runtime.ts'
+export type { V1ExtensionRuntime, V1RuntimeWidening } from './v1-extension-runtime.ts'
 
 export {
   availableZooms, generateGrid, gridCellLimits, gridFits, gridGapCssPx, gridMetrics, gridPaddingCssPx, gridPitch, gridRect, isGeneratedGrid, referencePitchCssPx,

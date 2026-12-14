@@ -53,7 +53,7 @@ export const extensionsV1 = {
   update(packageId: string, preview: V1ExtensionPreview, expectedVersion: string, signal?: AbortSignal) {
     const { version, githubId, commit, manifestDigest } = preview
     return apiV1(installedPath(packageId) + '/release', v1ExtensionActivationSchema, {
-      method: 'PUT', body: { version, githubId, commit, manifestDigest, expectedVersion, ...(preview.manifest.runtime ? { allowRuntime: true as const } : {}) }, signal,
+      method: 'PUT', body: { version, githubId, commit, manifestDigest, expectedVersion, ...(preview.runtimeWidening.length ? { allowRuntime: true as const } : {}) }, signal,
     })
   },
   rollback: (packageId: string, expectedVersion: string, signal?: AbortSignal) =>

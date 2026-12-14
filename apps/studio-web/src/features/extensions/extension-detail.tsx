@@ -419,7 +419,7 @@ function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }:
     {runsCode && <Alert variant="info" className="mt-4">
       <StudioIcon icon={InformationCircleIcon} aria-hidden />
       <AlertTitle>Next, add a connection.</AlertTitle>
-      <AlertDescription>In Integrations, add an external adapter at <code className="font-mono whitespace-nowrap">haku-runtime://{preview.manifest.id}</code> and link it to this extension.</AlertDescription>
+      <AlertDescription>In Integrations, choose Add integration, then {preview.manifest.title}.</AlertDescription>
     </Alert>}
     {preview.hasConnector && <Alert variant="info" className="mt-4">
       <StudioIcon icon={InformationCircleIcon} aria-hidden />

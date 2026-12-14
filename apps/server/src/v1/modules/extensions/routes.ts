@@ -1,4 +1,5 @@
-import { extensionDigestSchema, extensionRepositorySchema, extensionVersionSchema } from '@haku/contracts'
+import { extensionDigestSchema, extensionRepositorySchema, extensionVersionSchema, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
+import type { V1RuntimeWidening } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
@@ -39,11 +40,11 @@ const updateRequest = approval.extend(expected.shape)
 
 export type ExtensionOptions = { curatedRepository?: string; githubRead?: GitHubReader }
 
-function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSeen: boolean) {
+function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSeen: boolean, widening: V1RuntimeWidening[]) {
   const { manifest, manifestDigest, commit, source, widgets, connector } = staged
   return {
     manifest, manifestDigest, commit, version: manifest.version, githubId: source.githubId, repository: source.repository, curated,
-    codeNoticeSeen,
+    codeNoticeSeen, runtimeWidening: widening,
     widgets: widgets.map(widget => ({ key: widget.key, title: widget.title, release: widget.release, package: widget })),
     hasConnector: Boolean(connector), connector: connector ?? null,
   }
@@ -70,10 +71,24 @@ export function registerExtensionRoutes(
     return { ...entry, curated: true as const }
   }
 
-  function verifyApproval(staged: StagedExtension, input: z.infer<typeof approval>) {
+  /**
+   * The Owner allows a runtime module once, on install, and again only when an update widens what it may do (ADR-041,
+   * HAK-213). An update that keeps or narrows its permissions applies without asking; until it's allowed, the
+   * installed release keeps running.
+   */
+  function verifyApproval(staged: StagedExtension, input: z.infer<typeof approval>, widening: V1RuntimeWidening[]) {
     if (input.githubId !== staged.source.githubId) throw conflict()
     if (input.commit !== staged.commit) throw new V1Problem(409, 'EXTENSION_RELEASE_CHANGED', 'Conflict')
-    if (staged.manifest.runtime && !input.allowRuntime) throw new V1Problem(422, 'RUNTIME_CONSENT_REQUIRED', 'Unprocessable Content')
+    if (widening.length && !input.allowRuntime) throw new V1Problem(422, 'RUNTIME_CONSENT_REQUIRED', 'Unprocessable Content')
+  }
+  const labelsOf = (manifest: StagedExtension['manifest']) =>
+    Object.fromEntries((manifest.adapter?.settings ?? []).map(setting => [setting.key, setting.label]))
+  /** What the staged release's code may do beyond the installed release's, or all of it for a new install. */
+  async function wideningFor(staged: StagedExtension, installed?: { id: string; activeVersion: string | null }) {
+    const current = installed ? await getExtensionRelease(pool, installed.id, installed.activeVersion) : undefined
+    // A stored manifest is read back as JSON, so fill its defaults before comparing.
+    const before = current?.manifest.runtime ? v1ExtensionRuntimeSchema.parse(current.manifest.runtime) : undefined
+    return runtimeWidening(before, staged.manifest.runtime, labelsOf(staged.manifest))
   }
 
   /** Whether the Owner has seen the one-time notice about extensions that run code (HAK-203). */
@@ -137,7 +152,7 @@ export function registerExtensionRoutes(
     const resolvedVersion = version ?? (source.curated ? source.version : await github.latestVersion(repository))
     const staged = await github.stage(repository, resolvedVersion)
     if (!source.curated && source.githubId !== staged.source.githubId) throw conflict()
-    return presentRelease(staged, source.curated, await codeNoticeSeen())
+    return presentRelease(staged, source.curated, await codeNoticeSeen(), await wideningFor(staged))
   })
 
   app.get(base + '/releases', async request => {
@@ -159,7 +174,7 @@ export function registerExtensionRoutes(
     const input = validate(installRequest, request.body)
     const source = await sourceFor(input.repository)
     const staged = await github.stage(input.repository, input.version, input.manifestDigest)
-    verifyApproval(staged, input)
+    verifyApproval(staged, input, await wideningFor(staged))
     if (!source.curated && source.githubId !== staged.source.githubId) throw conflict()
     const result = await inV1Transaction(pool, async db => {
       await recordCodeNotice(db, staged)
@@ -188,7 +203,7 @@ export function registerExtensionRoutes(
     const extension = await getExtension(pool, packageId)
     const staged = await github.stage(extension.repository, version ?? await github.latestVersion(extension.repository))
     if (staged.source.githubId !== extension.githubId || staged.manifest.id !== extension.packageKey) throw conflict()
-    return presentRelease(staged, extension.curated, await codeNoticeSeen())
+    return presentRelease(staged, extension.curated, await codeNoticeSeen(), await wideningFor(staged, extension))
   })
 
   app.put(base + '/installed/:packageId/release', { bodyLimit: 4096 }, async request => {
@@ -198,7 +213,7 @@ export function registerExtensionRoutes(
     const extension = await getExtension(pool, packageId)
     if (extension.activeVersion !== input.expectedVersion) throw new V1Problem(409, 'EXTENSION_VERSION_CHANGED', 'Conflict')
     const staged = await github.stage(extension.repository, input.version, input.manifestDigest)
-    verifyApproval(staged, input)
+    verifyApproval(staged, input, await wideningFor(staged, extension))
     return notify(await auditedChange(pool, humanAudit(owner, request.id), 'extension.update', [packageId],
       async db => { await recordCodeNotice(db, staged); return updateExtension(db, packageId, input.expectedVersion, staged) }))
   })

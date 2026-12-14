@@ -46,6 +46,13 @@ export const v1ExtensionPreviewSchema = releasePin.extend({
   connector: v1JsonConnectorSchema.nullable(),
   /** Whether the Owner has seen the one-time notice about extensions that run code. */
   codeNoticeSeen: z.boolean().default(false),
+  /**
+   * What this release's code may do beyond the installed one's, or everything it may do for a new install (HAK-213).
+   * Non-empty means installing or updating needs allowRuntime; empty means it applies without asking again.
+   */
+  runtimeWidening: z.array(z.object({
+    kind: z.enum(['code', 'host', 'device', 'location', 'secret', 'actions', 'storage']), text: z.string().max(400),
+  })).max(64).default([]),
 }).refine(release => release.version === release.manifest.version && release.repository === release.manifest.repository)
 
 const installation = releasePin.pick({ githubId: true }).extend({
