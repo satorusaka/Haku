@@ -82,6 +82,7 @@ export default widget('demo.readout-fixture', '1.0.0', 'Readout', [sensor], {
 
 - [Material and surface behaviour](materials.md)
 - [Scene cost and kiosk measurement](scene-measurement.md)
+- [Bounded history reports](history.md)
 - [Fitted lists and Up Next](fitted-lists.md)
 - [Climate and Media controls](controls-proof.md)
 

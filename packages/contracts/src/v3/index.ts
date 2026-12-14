@@ -2,10 +2,12 @@ import { v2StandardCapabilities } from '../v2-capabilities.ts'
 import type { V3Diagnostic, V3Manifest, V3Registry } from './types.ts'
 import { byteLimit, bytes, developmentEnvelope, duplicateKey, error, guardData, manifestSchema, pointerPart } from './wire.ts'
 import { checkBindings } from './semantics.ts'
+import { historyCapabilities } from './history.ts'
 
 export type * from './types.ts'
 export type * from './scene-types.ts'
 export { measureSceneCost, sceneWithinBudget, scenesIn, type SceneCost } from './scene-semantics.ts'
+export * from './history.ts'
 export { evaluateSceneNumber, sceneCoordinateLimit, sceneDevelopmentEnvelope, sceneSystemPaints } from './scene-expression.ts'
 // Extend the isolated registry only. Old providers can omit location entirely.
 export const standardRegistry = structuredClone(v2StandardCapabilities)
@@ -13,6 +15,7 @@ const events = standardRegistry['calendar.events.v1']!.report.properties.events
 if (events?.type === 'array' && events.items.type === 'object') {
   events.items.properties.location = { type: 'string', maxLength: 64, nullable: true }
 }
+Object.assign(standardRegistry, historyCapabilities)
 export { developmentEnvelope }
 export { canonicalJson } from './wire.ts'
 export { validateSettings, validateListFields } from './semantics.ts'
