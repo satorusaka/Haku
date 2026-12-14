@@ -13,6 +13,7 @@ import { sha256 } from '../src/v1/modules/extensions/release.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
+import { resolveAdapterSettings } from '../src/v1/modules/integrations/adapter-context.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 
@@ -41,9 +42,25 @@ test('manifests declare adapter settings with distinct keys', () => {
   const base = { formatVersion: 1, id: 'example.buses', title: 'Buses', repository: 'example/buses', version: '1.0.0',
     compatibility: { serverMajor: 1 }, widgets: [] }
   const parsed = v1ExtensionManifestSchema.parse({ ...base, adapter })
-  assert.deepEqual(parsed.adapter.settings[0], { key: 'accountKey', label: 'Account key', secret: true, required: true, maxLength: 256 })
+  assert.deepEqual(parsed.adapter.settings[0], { key: 'accountKey', label: 'Account key', type: 'text', secret: true, required: true, maxLength: 256 })
   assert.equal(v1ExtensionManifestSchema.safeParse({ ...base, adapter: { settings: [adapter.settings[0], adapter.settings[0]] } }).success, false)
   assert.equal(v1ExtensionManifestSchema.safeParse({ ...base, adapter: { settings: [{ key: 'Bad key', label: 'x' }] } }).success, false)
+})
+
+test('typed settings take their defaults, are checked and stored as text', () => {
+  const declaration = { settings: [
+    { key: 'units', label: 'Units', type: 'choice', options: [{ value: 'c', label: 'C' }, { value: 'f', label: 'F' }], default: 'c', required: true, maxLength: 256 },
+    { key: 'every', label: 'Every', type: 'number', min: 1, max: 60, required: true, maxLength: 256 },
+    { key: 'history', label: 'History', type: 'toggle', required: true, maxLength: 256 },
+    { key: 'host', label: 'Address', type: 'address', required: false, maxLength: 256 },
+  ] }
+  assert.deepEqual(resolveAdapterSettings(declaration, { every: '05' }), { units: 'c', every: '5', history: 'false' })
+  assert.deepEqual(resolveAdapterSettings(declaration, { every: '7', history: 'true', units: 'f', host: 'nas.lan:80' }, { every: '5' }),
+    { units: 'f', every: '7', history: 'true', host: 'nas.lan:80' })
+  const problem = (() => { try { resolveAdapterSettings(declaration, { every: '99', units: 'k', history: 'yes', host: 'a b' }) } catch (error) { return error } })()
+  assert.equal(problem.code, 'INVALID_ADAPTER_SETTINGS')
+  assert.deepEqual(problem.details.issues.map(issue => issue.path), ['/settings/units', '/settings/every', '/settings/history', '/settings/host'])
+  assert.throws(() => resolveAdapterSettings(declaration, {}), { code: 'INVALID_ADAPTER_SETTINGS' }, 'a number without a default is required')
 })
 
 function githubFixture(repository) {

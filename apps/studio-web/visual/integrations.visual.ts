@@ -419,3 +419,52 @@ test("a runtime connection reads as its extension and edits only its name and se
   await expect(dialog.getByLabel("Adapter endpoint")).toHaveCount(0)
   await expect(dialog.getByLabel(/Adapter token/)).toHaveCount(0)
 })
+
+test("extension settings ask for a choice, a number, a toggle and a testable address (HAK-233)", async ({ page }, info) => {
+  const state = await mockIntegrations(page)
+  const nas = structuredClone(busExtension)
+  Object.assign(nas, { id: "61e0b3a2-5c1d-4f7e-8a90-000000000062", packageKey: "example.nas" })
+  Object.assign(nas.manifest, { id: "example.nas", title: "NAS stats" })
+  nas.manifest.adapter = { household: false, settings: [
+    { key: "address", label: "NAS address", type: "address", help: "The address you open the NAS at.", secret: false, required: true, maxLength: 256 },
+    { key: "apiKey", label: "API key", secret: true, required: true, maxLength: 256 },
+    { key: "units", label: "Disk units", type: "choice", options: [{ value: "si", label: "GB (1000)" }, { value: "iec", label: "GiB (1024)" }], default: "si", secret: false, required: true, maxLength: 256 },
+    { key: "every", label: "Check every", type: "number", min: 15, max: 300, step: 15, unit: "seconds", default: 60, secret: false, required: true, maxLength: 256 },
+    { key: "history", label: "Keep 24 hours of history", type: "toggle", default: true, secret: false, required: true, maxLength: 256 },
+  ] } as typeof nas.manifest.adapter
+  Object.assign(nas.manifest.runtime, { network: [], location: undefined, sendTo: { apiKey: ["local:address"] },
+    local: [{ setting: "address", protocols: ["https", "http"], ports: [], topics: [], purpose: "Reads disk and CPU use" }] })
+  state.installed = [nas]
+  const tested: unknown[] = []
+  await page.route("**/api/v1/integrations/address-test", async route => {
+    const body = route.request().postDataJSON() as { value: string }
+    tested.push(body)
+    const result = body.value.includes("nas.lan") ? { result: "reachable", address: "nas.lan:5001" }
+      : { result: "unreachable", message: "No answer from 192.168.1.99 within 4000 ms." }
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(result) })
+  })
+  await page.goto("integrations/new")
+  await page.getByRole("list", { name: "Integration kinds" }).getByRole("button", { name: "Add NAS stats" }).click()
+  const dialog = page.getByRole("dialog", { name: "Connect NAS stats" })
+  await expect(dialog.getByRole("spinbutton", { name: "Check every" })).toHaveValue("60")
+  await expect(dialog.getByRole("switch")).toBeChecked()
+  await expect(dialog.getByText("From 15 to 300.")).toBeVisible()
+  await dialog.getByRole("textbox", { name: "NAS address" }).fill("192.168.1.99:5001")
+  await dialog.getByRole("button", { name: "Test NAS address" }).click()
+  await expect(dialog.getByText("No answer from 192.168.1.99 within 4000 ms.")).toBeVisible()
+  await dialog.getByRole("textbox", { name: "NAS address" }).fill("https://nas.lan:5001")
+  await dialog.getByRole("button", { name: "Test NAS address" }).click()
+  await expect(dialog.getByText("Haku reached nas.lan:5001.")).toBeVisible()
+  expect(tested.at(-1)).toEqual({ extensionId: nas.id, key: "address", value: "https://nas.lan:5001" })
+  await dialog.getByLabel("API key").fill("fixture-api-key")
+  await capture(page, info, "K12a-typed-settings")
+  await dialog.getByRole("spinbutton", { name: "Check every" }).fill("70")
+  await dialog.getByRole("button", { name: "Test connection" }).click()
+  await expect(dialog.getByText("Check every goes in steps of 15.")).toBeVisible()
+  await capture(page, info, "K12b-number-out-of-step")
+  await dialog.getByRole("spinbutton", { name: "Check every" }).fill("90")
+  await dialog.getByRole("switch").click()
+  await dialog.getByRole("button", { name: "Test connection" }).click()
+  await expect(dialog.getByText("Connection is ready.")).toBeVisible()
+  expect(state.tests.at(-1)).toMatchObject({ settings: { address: "https://nas.lan:5001", apiKey: "fixture-api-key", every: "90", history: "false" } })
+})

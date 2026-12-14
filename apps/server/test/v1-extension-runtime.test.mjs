@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { build } from 'esbuild'
 import { runtimeModuleBuildOptions } from '@haku/sdk/runtime'
-import { v2StandardCapabilities } from '@haku/contracts'
+import { v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
+import { testDeviceAddress } from '../src/v1/modules/integrations/runtime/address-test.ts'
 import { createBroker } from '../src/v1/modules/integrations/runtime/broker.ts'
 import { startRunner } from '../src/v1/modules/integrations/runtime/host.ts'
 import { defaultRunnerLimits } from '../src/v1/modules/integrations/runtime/protocol.ts'
@@ -211,6 +212,38 @@ test('local devices: the typed address only, a trusted certificate, secrets in t
   const loopback = createBroker({ runtime: plainHttp, values: { ...values(), address: 'http://localhost:5432' }, nonce: 'n'.repeat(24),
     limits: defaultRunnerLimits, resolve: async () => ['127.0.0.1'] })
   assert.match((await ask(loopback, { url: 'http://localhost:5432/' })).error, /reserved for Haku/)
+})
+
+test('the Test button checks a typed device address under the module’s rules, then connects', { skip: !hasOpenssl }, async () => {
+  const manifest = v1ExtensionManifestSchema.parse({
+    formatVersion: 1, id: 'example.nas', title: 'NAS', repository: 'example/nas', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
+    adapter: { settings: [{ key: 'address', label: 'Address', type: 'address' }, { key: 'plain', label: 'Plain', type: 'address' }] },
+    runtime: { module: { path: 'runtime/module.js', sha256: 'a'.repeat(64) }, local: [{ setting: 'address', protocols: ['https', 'udp'], purpose: 'Your NAS' }] },
+  })
+  const origin = `https://nas.lan:${nas.port}`
+  const options = { ...fixtures(), timeoutMs: 2000 }
+  assert.deepEqual(await testDeviceAddress(manifest, 'address', origin, { ...options, trustedCertificates: { [origin]: fingerprint() } }),
+    { result: 'reachable', address: `nas.lan:${nas.port}` })
+  assert.deepEqual(await testDeviceAddress(manifest, 'address', origin, options),
+    { result: 'untrustedCertificate', address: `nas.lan:${nas.port}`, fingerprint: fingerprint() }, 'a self-signed device can be trusted after adding')
+  assert.equal((await testDeviceAddress(manifest, 'address', `nas.lan:${nas.port}`, options)).result, 'untrustedCertificate', 'a bare host:port takes the first protocol')
+  assert.match((await testDeviceAddress(manifest, 'address', 'http://nas.lan:80', options)).message, /https or udp, not http/)
+  assert.match((await testDeviceAddress(manifest, 'address', `https://db.lan:${nas.port}`, { ...options, reservedHosts: new Set(['db.lan']) })).message, /reserved for Haku/)
+  assert.match((await testDeviceAddress(manifest, 'address', 'https://localhost:8443', { ...options, resolve: async () => ['127.0.0.1'] })).message, /reserved for Haku/)
+  assert.match((await testDeviceAddress(manifest, 'address', 'https://missing.lan', options)).message, /could not be found/)
+  assert.deepEqual(await testDeviceAddress(manifest, 'address', 'udp://nas.lan:9999', options), { result: 'allowed', address: 'nas.lan:9999' })
+  assert.equal((await testDeviceAddress(manifest, 'address', `https://nas.lan:${nas.port + 1}`, { ...options, route: () => ({ address: '127.0.0.1', port: 9 }) })).result, 'unreachable')
+  await assert.rejects(testDeviceAddress(manifest, 'plain', origin, options), { code: 'ADDRESS_NOT_TESTABLE' }, 'only a device the module reaches is tested')
+})
+
+test('a module reads a number setting as a number and a toggle as a boolean', async () => {
+  const declaration = runtimeDeclarationSchema.parse({ settings: [{ key: 'every', type: 'number' }, { key: 'history', type: 'toggle' }, { key: 'name' }, { key: 'unset' }] })
+  const runner = await startRunner({
+    code: 'globalThis.__module = { catalog: async () => [], settings: ctx => ctx.settings }', runtime: declaration,
+    values: { every: '2.5', history: 'false', name: '7' }, limits: defaultRunnerLimits,
+  })
+  try { assert.deepEqual((await runner.call('settings', [])).value, { every: 2.5, history: false, name: '7', unset: null }) }
+  finally { runner.stop() }
 })
 
 test('the request checker limits rates and requests in flight', { skip: !hasOpenssl }, async () => {
