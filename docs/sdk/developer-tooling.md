@@ -1,6 +1,6 @@
 # Developer tooling and reference components
 
-See the [proposed v3 UI contract](v3/README.md) for the isolated SDK redesign.
+See the [v3 UI contract](v3/README.md) for the isolated SDK redesign.
 
 **Implemented in part.** [`@haku/sdk`](getting-started.md) has builders and a `haku-widget` command that checks, previews and builds version 2 packages. The preview renders every layout in every display style with the production renderer.
 

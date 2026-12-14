@@ -1,6 +1,6 @@
 # ADR-038 · Inline sliders: groove and bar
 
-**Status** · Accepted by the project owner on 5 December 2026. Amends [ADR-032](ADR-032-surface-controls-and-widget-finish.md), which covered sliders that are the whole tile, for sliders and progress bars inside a tile; it also amends the touch-target rule there for glyph buttons. Design reference: Haku DS, boards "Slider study", "Slider study · vertical" and "Catalog · Media" on "Widget catalog v2 - use this". Work: [HAK-157](https://linear.app/haku-displays/issue/HAK-157).
+**Status** · Accepted by the project owner on 5 December 2026. Amends [ADR-032](ADR-032-surface-controls-and-widget-finish.md), which covered sliders that are the whole tile, for sliders and progress bars inside a tile; it also amends the touch-target rule there for glyph buttons. Design reference: Haku DS, boards "Slider study", "Slider study · vertical" and "Catalog · Media" on "Widget catalog v2 - use this". Work: [HAK-157](https://linear.app/haku-displays/issue/HAK-157). For widget format 3, slider appearances become compositions by [ADR-042](ADR-042-widget-sdk-v3.md).
 
 ## Context
 

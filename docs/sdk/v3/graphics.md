@@ -1,6 +1,6 @@
 # Graphics authoring · SDK v3
 
-This is the first working scene slice in the proposed SDK v3 contract. It builds JSON at authoring time; marks contain no callbacks at runtime. The trusted renderer owns geometry evaluation, sizing, clipping and updates. See Linear [15 · Graphics, shared geometry and time](https://linear.app/haku-displays/document/15-graphics-shared-geometry-and-time-hak-174-8ffee1c56ced) and [22 · Milestone 2 implementation plan](https://linear.app/haku-displays/document/22-milestone-2-graphics-foundations-implementation-plan-7666d7451ff8). ADR-042 remains proposed.
+This is the first working scene slice in the SDK v3 contract. It builds JSON at authoring time; marks contain no callbacks at runtime. The trusted renderer owns geometry evaluation, sizing, clipping and updates. See Linear [15 · Graphics, shared geometry and time](https://linear.app/haku-displays/document/15-graphics-shared-geometry-and-time-hak-174-8ffee1c56ced) and [22 · Milestone 2 implementation plan](https://linear.app/haku-displays/document/22-milestone-2-graphics-foundations-implementation-plan-7666d7451ff8).
 
 ## Watch authoring
 

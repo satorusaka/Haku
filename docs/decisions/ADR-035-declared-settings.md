@@ -1,6 +1,6 @@
 # ADR-035 · Declared widget settings
 
-**Status** · Accepted by the project owner on 5 December 2026 (proposed 3 December with the declared settings and Climate design). Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (the `settingDefaults` field) and [ADR-033](ADR-033-generic-controls-and-basic-widgets.md) (the rule for icon settings). Amended on 6 December 2026, accepted by the project owner: Studio draws a list as Shown and Hidden cards, and list and option-icon settings collapse.
+**Status** · Accepted by the project owner on 5 December 2026 (proposed 3 December with the declared settings and Climate design). Amends [ADR-031](ADR-031-widget-sdk-and-style-system.md) (the `settingDefaults` field) and [ADR-033](ADR-033-generic-controls-and-basic-widgets.md) (the rule for icon settings). Amended on 6 December 2026, accepted by the project owner: Studio draws a list as Shown and Hidden cards, and list and option-icon settings collapse. For widget format 3, wire references are amended by [ADR-042](ADR-042-widget-sdk-v3.md).
 
 ## Context
 

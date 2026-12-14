@@ -1,6 +1,6 @@
 # Widget SDK v3 · UI Foundations
 
-**Proposed contract** · [ADR-042](../../decisions/ADR-042-widget-sdk-v3.md) awaits repository acceptance. The tables pair proposed normative requirements with observable conformance vectors. These describe the intended system, not shipped capabilities. TypeScript spelling is illustrative. JSON is the interchange boundary. Vectors apply to authors, Studio and Display unless the gate specifies a narrower audience.
+**Contract** · Accepted in [ADR-042](../../decisions/ADR-042-widget-sdk-v3.md). The tables pair normative requirements with observable conformance vectors. These describe the intended system, not shipped capabilities. TypeScript spelling is illustrative. JSON is the interchange boundary. Vectors apply to authors, Studio and Display unless the gate specifies a narrower audience.
 
 | Contract | Implementation checks |
 | --- | --- |
