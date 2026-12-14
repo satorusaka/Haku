@@ -61,15 +61,29 @@ type Chrome = {
   geometry: ChartGeometry
   xLabels: TickLabel[]; yTicks: { y: number; text: string }[]
   legend: { x: number; y: number; text: string; paint: string; pattern?: 'solid' | 'dash' | 'dot' }[]
-  overflow: boolean; lineHeight: number; measure: Measure
+  overflow: boolean; lineHeight: number; measure: Measure; edges: Edges
 }
 
 /**
  * Reserve legend, then the value axis, then the time axis, and give the plot what is left. Ticks are chosen at the final
  * plot size. Required text (legend, rule labels) that cannot fit marks the tile as overflowing; axes only coarsen.
  */
+type Edges = { left: number; right: number; top: number; bottom: number }
+const noEdges: Edges = { left: 0, right: 0, top: 0, bottom: 0 }
+/** How far the chart reaches past the tile's content inset on each side, when it bleeds (doc 24). Text stays inside. */
+function bleedEdges(element: Element | null): Edges {
+  const tile = element?.closest('.hv3')
+  if (!element || !tile) return noEdges
+  const box = element.getBoundingClientRect(), outer = tile.getBoundingClientRect(), style = getComputedStyle(tile)
+  const scale = outer.width / ((tile as HTMLElement).offsetWidth || outer.width) || 1
+  const pad = (side: string) => (parseFloat(style.getPropertyValue('padding-' + side)) || 0) * scale
+  const reach = (value: number) => Math.max(0, Math.round(value / scale))
+  return { left: reach(outer.left + pad('left') - box.left), right: reach(box.right - (outer.right - pad('right'))),
+    top: reach(outer.top + pad('top') - box.top), bottom: reach(box.bottom - (outer.bottom - pad('bottom'))) }
+}
+
 function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, width: number, height: number, now: number,
-  measure: Measure, fontSize: number, env: TextEnv): Chrome {
+  measure: Measure, fontSize: number, env: TextEnv, edges: Edges = noEdges): Chrome {
   const lineHeight = Math.ceil(fontSize * 1.25)
   const gap = Math.round(fontSize * 0.5)
   let overflow = false
@@ -85,16 +99,18 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
       const decimals = Math.min(2, (String(latest?.value ?? '').split('.')[1] ?? '').length)
       const text = `${capital(mark.source)} ${latest ? formatNumber(latest.value, decimals, env) + (unit ? ' ' + unit : '') : '—'}`
       const w = 18 + measure(text)
-      if (w > width) overflow = true
-      if (x && x + w > width) { x = 0; row++ }
-      legend.push({ x, y: row * lineHeight, text, paint: mark.paint, pattern: mark.pattern })
+      const room = width - edges.left - edges.right
+      if (w > room) overflow = true
+      if (x && x + w > room) { x = 0; row++ }
+      legend.push({ x: x + edges.left, y: row * lineHeight + edges.top, text, paint: mark.paint, pattern: mark.pattern })
       x += w + gap * 2
     }
     legendHeight = legend.length ? (legend.at(-1)!.y + lineHeight + gap) : 0
   }
   const axes = new Set(chart.axes ?? [])
   const timeAxis = axes.has('x') && chart.scales.x?.kind === 'time'
-  const xHeight = timeAxis ? lineHeight + gap : 0
+  // A bled chart keeps its axis text at the tile inset: the time axis sits above a bottom bleed, the value axis inside a side one.
+  const xHeight = timeAxis ? lineHeight + gap + edges.bottom : 0
   const valueAxis = axes.has('y') && chart.scales.y?.kind === 'linear'
   const half = valueAxis ? Math.ceil(lineHeight / 2) : 0
   const plotHeight = Math.max(0, height - legendHeight - xHeight - half - (xHeight ? 0 : half))
@@ -103,7 +119,7 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
   const linear = chart.scales.y?.kind === 'linear' ? chart.scales.y : undefined
   const yTicks = axes.has('y') && linear && provisional.y
     ? chooseValueTicks(provisional.y.domain, provisional.y.step, plotHeight, lineHeight, linear.unit, env) : []
-  const yWidth = yTicks.length ? Math.ceil(Math.max(...yTicks.map(t => measure(t.text)))) + gap : 0
+  const yWidth = yTicks.length ? Math.ceil(Math.max(...yTicks.map(t => measure(t.text)))) + gap + edges.left : 0
   const plot = { left: yWidth, top: legendHeight + half, width: Math.max(0, width - yWidth), height: plotHeight }
   if (plot.width < 16 || plot.height < 8) overflow = true
   const geometry = chartGeometry(chart, sources, { width: Math.max(1, plot.width), height: Math.max(1, plot.height) }, now)
@@ -112,7 +128,7 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
     ? chooseTimeTicks(historyTime(report.window.start)!, historyTime(report.window.end)!, plot.width, measure, env, gap).labels : []
   // A threshold is never hidden silently: its label must fit across the plot.
   for (const shape of geometry.shapes) if (shape.kind === 'rule' && shape.label && measure(shape.label) > plot.width) overflow = true
-  return { plot, geometry, xLabels, yTicks, legend, overflow, lineHeight, measure }
+  return { plot, geometry, xLabels, yTicks, legend, overflow, lineHeight, measure, edges }
 }
 
 export function ChartRenderer({ chart, resources, now, env, paints: provided = {}, path, limits }: Props) {
@@ -138,7 +154,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
   })), now, env), [chart, resources, resolved, now, env])
   const fontSize = ref.current ? parseFloat(getComputedStyle(ref.current).fontSize) || 12 : 12
   const chrome = useMemo(() => size && size.width > 0 && size.height > 0 && !resolved.failed && !resolved.unavailable
-    ? layoutChart(chart, resolved.sources, size.width, size.height, now, measurer(ref.current, fontSize), fontSize, env)
+    ? layoutChart(chart, resolved.sources, size.width, size.height, now, measurer(ref.current, fontSize), fontSize, env, bleedEdges(ref.current))
     : undefined, [chart, resolved, size, now, env, fontSize, ref, fontGeneration])
   if (resolved.failed) return <span data-render-failed="true" data-reason={resolved.failed} data-path={path} hidden/>
   const svg = { ref, width: '100%', height: '100%', 'data-chart': 'true', 'data-fit': 'fill', 'aria-hidden': true }
@@ -177,7 +193,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
       <text x={18} y={baseline}>{item.text}</text>
     </g>)}
     {chrome.yTicks.map((tick, i) => <text key={i} className="hv3-chart-tick" data-axis="y" x={plot.left - chrome.lineHeight * 0.4} y={plot.top + tick.y} textAnchor="end" dominantBaseline="middle">{tick.text}</text>)}
-    {chrome.xLabels.map((label, i) => <text key={i} className="hv3-chart-tick" data-axis="x" x={plot.left + label.at} y={plot.top + plot.height + chrome.lineHeight * 0.4 + baseline} textAnchor={label.anchor}>{label.text}</text>)}
+    {chrome.xLabels.map((label, i) => <text key={i} className="hv3-chart-tick" data-axis="x" x={label.anchor === 'start' ? Math.max(chrome.edges.left, plot.left + label.at) : label.anchor === 'end' ? Math.min(width - chrome.edges.right, plot.left + label.at) : plot.left + label.at} y={plot.top + plot.height + chrome.lineHeight * 0.4 + baseline} textAnchor={label.anchor}>{label.text}</text>)}
     <g transform={`translate(${plot.left} ${plot.top})`}>
       {chrome.yTicks.map((tick, i) => <line key={i} className="hv3-chart-grid" x1={0} x2={plot.width} y1={tick.y} y2={tick.y} stroke={paint('track')} strokeWidth={1} vectorEffect="non-scaling-stroke"/>)}
       <g clipPath={`url(#${id}-plot)`} opacity={stale ? 0.45 : undefined}>
@@ -215,7 +231,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
         // Text sits outside the plot clip so a label near an edge is moved, not cut.
         if (shape.kind === 'rule' && shape.label) {
           const above = shape.y - chrome.lineHeight * 0.3 >= chrome.lineHeight * 0.8
-          return <text key={'t' + i} className="hv3-chart-annotation" data-rule-label={shape.mark} x={plot.width} textAnchor="end"
+          return <text key={'t' + i} className="hv3-chart-annotation" data-rule-label={shape.mark} x={plot.width - Math.max(0, chrome.edges.right - (width - plot.left - plot.width))} textAnchor="end"
             y={above ? shape.y - chrome.lineHeight * 0.3 : shape.y + baseline + 2}>{(shape.offScale === 'above' ? '↑ ' : shape.offScale === 'below' ? '↓ ' : '') + shape.label}</text>
         }
         if (shape.kind === 'label') {
@@ -229,7 +245,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
       })}
       {geometry.empty && <text data-status="empty" x={plot.width / 2} textAnchor="middle" dominantBaseline="middle"
         y={plot.height / 2 + (geometry.shapes.some(s => s.kind === 'rule' && Math.abs(s.y - plot.height / 2) < chrome.lineHeight) ? chrome.lineHeight * 1.2 : 0)}>No readings</text>}
-      {stale && !geometry.empty && <text className="hv3-chart-annotation" data-status="stale" x={chrome.yTicks.length ? 0 : chrome.lineHeight * 0.6} y={baseline}>Updated {stale}</text>}
+      {stale && !geometry.empty && <text className="hv3-chart-annotation" data-status="stale" x={chrome.yTicks.length ? 0 : Math.max(chrome.edges.left, chrome.lineHeight * 0.6)} y={baseline + Math.max(0, chrome.edges.top - plot.top)}>Updated {stale}</text>}
     </g>
   </svg>, { 'data-overflow': chrome.overflow || undefined, 'data-state': state })
 }

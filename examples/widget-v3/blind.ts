@@ -1,6 +1,6 @@
 import {
   add, button, disc, div, group, icon, input, line, mapClamp,
-  modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget,
+  bleed, modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget,
 } from '@haku/sdk/v3'
 
 const cover = input('cover', 'cover.position.v1')
@@ -57,7 +57,7 @@ const blindTrack = (() => {
         ...status.map(([reported, label]) => when(text(label, 'label', { size: 13, weight: 'regular' }),
           { field: state, equals: reported }, { field: control.actual, present: true },
         )),
-        when(text('No position', 'label', { size: 12, weight: 'regular' }),
+        when(text('No position', 'label', { size: 11, weight: 'regular' }),
           { field: control.actual, present: false },
         ),
       )
@@ -71,7 +71,7 @@ const blindTrack = (() => {
 })()
 
 // One declaration for both footprints: the control is the whole tile and the fill scene draws in every pixel of it.
-const layout = { padding: 0, root: blindTrack }
+const layout = modify(blindTrack, bleed('all'))
 
 export default widget('demo.blind', '1.5.0', 'Blind', [cover], {
   '2x2': layout,

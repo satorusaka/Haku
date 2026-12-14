@@ -67,7 +67,23 @@ function appearance(m:V3Modifier,tone:(index:V3Expr)=>string):CSSProperties {
       height:m.height === undefined ? 'auto' : units(m.height),
     }
     case 'overlay': return {}
+    case 'bleed': {
+      // Pull out by the tile inset on the chosen sides; the bled amounts are published so a chart can keep its text inside.
+      const sides = bleedSides[m.sides]
+      const out = 'calc(-1 * var(--hv3-inset))'
+      const style: Record<string,string> = {}
+      for (const side of sides) {
+        const property = {top:'marginTop',bottom:'marginBottom',leading:'marginInlineStart',trailing:'marginInlineEnd'}[side]
+        style[property] = out
+        style['--hv3-bleed-'+side] = 'var(--hv3-inset)'
+      }
+      return style as CSSProperties
+    }
   }
+}
+const bleedSides: Record<Extract<V3Modifier,{op:'bleed'}>['sides'], ('top'|'bottom'|'leading'|'trailing')[]> = {
+  all:['top','bottom','leading','trailing'], horizontal:['leading','trailing'], vertical:['top','bottom'],
+  top:['top'], bottom:['bottom'], leading:['leading'], trailing:['trailing'],
 }
 
 export function Modified({node,path,render,tone}:{node:V3Node;path:string;render:Render;tone:(index:V3Expr)=>string}) {
@@ -75,7 +91,8 @@ export function Modified({node,path,render,tone}:{node:V3Node;path:string;render
   let output = render(base,0,path)
   modifiers?.forEach((m,i)=>{
     const pointer = path+'/modifiers/'+i
-    output = <div className="hv3-modifier" data-image={node.type === 'image' || undefined} data-flex-content={node.type === 'fitList' || undefined} data-op={m.op} data-path={pointer} style={appearance(m,tone)}
+    output = <div className="hv3-modifier" data-image={node.type === 'image' || undefined} data-flex-content={node.type === 'fitList' || undefined}
+        data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer} style={appearance(m,tone)}
         data-priority={i===modifiers.length-1 ? priority : undefined}>
       {output}
       {m.op==='overlay' && <div className="hv3-decoration" aria-hidden style={{

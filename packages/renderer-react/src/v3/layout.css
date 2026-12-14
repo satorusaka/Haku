@@ -7,3 +7,8 @@
 .hv3 .hv3-cell > :is(.hv3-column,.hv3-row) { width: 100%; }
 .hv3 .hv3-choice { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 0; }
 .hv3 .hv3-choice[hidden], .hv3 [data-fit-removed] { display:none !important; }
+/* A bled child reaches the tile edge on its sides and spans the cross axis; the tile clips it to its shape. */
+.hv3 .hv3-modifier[data-op="bleed"] { display: flex; align-self: stretch; align-items: stretch; }
+.hv3 .hv3-modifier[data-op="bleed"] > * { flex: 1 1 auto; min-width: 0; }
+/* At the root or in a grid cell, a bled child takes the whole area it bleeds from. */
+.hv3 .hv3-cell > .hv3-modifier[data-op="bleed"], .hv3 > .hv3-modifier[data-op="bleed"] { flex: 1 1 auto; min-height: 0; }

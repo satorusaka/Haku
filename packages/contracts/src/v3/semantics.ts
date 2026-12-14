@@ -400,6 +400,13 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       const root = layout[variant]
       if (root) visit(root,base+'/'+variant,{})
     }
+    // The backdrop sits under every variant and takes no input: it is checked once, as decoration, with its own budget.
+    if (layout.backdrop) {
+      expanded = 0
+      fittingGroups = 0
+      graphicsCost = sceneCost()
+      visit(layout.backdrop,base+'/backdrop',{decoration:true})
+    }
   })
   return issues
 }

@@ -1,6 +1,7 @@
 import { assetSource } from '@haku/browser/v3'
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentMinuteClock, type Artifact, type Connection, type Resource } from "@haku/browser/v3"
+import { guidelineHints } from "@haku/contracts/v3"
 import { WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
 import { Button } from "@/components/ui/button"
@@ -176,6 +177,14 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact; lab: Lab }) {
               {...(spec.kind === "number" ? { type:"number", min:spec.min, max:spec.max, step:spec.step } : {})}
               onChange={e => setSettings({ ...settings, [key]: spec.kind === "number" ? Number(e.target.value) : e.target.value })} />}
         </div>)}
+      {(() => {
+        // Spacing and type guideline (doc 24): advice only, never a reason to block publishing.
+        const hints = guidelineHints(manifest).filter(h => h.footprint === footprint)
+        return hints.length > 0 && <section aria-label="Guideline hints" className="space-y-1.5 text-xs text-muted-foreground">
+          <h3 className="font-medium text-foreground">Guideline hints</h3>
+          {hints.map((h, i) => <p key={i} data-code={h.code}><span className="font-mono">{h.path.replace(/^\/layouts\/\d+/, "")}</span> · {h.hint}</p>)}
+        </section>
+      })()}
       <Button variant="jade" className="w-full" disabled={!ready} loading={busy} onClick={publish}>Publish to development</Button>
       {error && <p role="alert" className="break-words text-destructive">{error}</p>}
       {published === stamp && <a className="block text-center underline" href={"http://127.0.0.1:46332/?" + options}

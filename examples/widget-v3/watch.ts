@@ -7,7 +7,8 @@ const watchFace = scene([100,100], [
 ], {equivalent:clock.shortTime,cadence:'minute'})
 
 export default widget('demo.watch', '1.0.0', 'Watch', [], {
-  '4x4': {padding:10,root:stack({axis:'vertical',align:'center',justify:'between',fill:true},
+  // A large clock is a calm face: the loose inset.
+  '4x4': {padding:'loose',root:stack({axis:'vertical',align:'center',justify:'between',fill:true},
     watchFace,
     text(clock.shortTime,'label',{family:'mono',size:14,weight:'medium'}),
   )},

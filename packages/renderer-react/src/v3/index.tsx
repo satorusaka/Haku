@@ -91,7 +91,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const formatted = formatValue(smallUnit ? {...node,unit:undefined} : node,scope,context.env)
       const contentLength = formatted.length+(smallUnit ? unit.length : 0)
       const compact = node.unitStyle==='compact'
-      return <span key={key} className="hv3-value" data-unit-style={node.unitStyle}
+      return <span key={key} className="hv3-value" data-unit-style={node.unitStyle} data-scale={node.scale}
         data-value-length={compact ? contentLength>=8 ? 'longer' : contentLength>=6 ? 'long' : undefined : undefined}
         {...common}>
         {compact ? <span className="hv3-number">{formatted}</span> : formatted}
@@ -176,7 +176,8 @@ export function WidgetV3(props: V3WidgetProps) {
   const accent = manifest.palette?.accent
   const style = {
     '--hv3-corner-scale': env.cornerScale ?? 1,
-    '--hv3-inset':layout.padding===undefined ? undefined : 'calc('+layout.padding+' * var(--hv3-unit))',
+    // A number is an explicit inset; a name (or nothing, meaning regular) comes from the stylesheet with the capsule allowance.
+    '--hv3-inset':typeof layout.padding==='number' ? 'calc('+layout.padding+' * var(--hv3-unit))' : undefined,
     width: env.width, height: env.height, '--hv3-unit': env.zoom / 100 + 'px',
     '--hv3-color': env.tinted && accent?.tinted === 'key' ? env.keyColor : accent?.[env.theme] ?? env.keyColor,
     '--hv3-digits': Math.max(10, Math.min(24*env.zoom/100,env.width/5.1)) + 'px',
@@ -185,7 +186,12 @@ export function WidgetV3(props: V3WidgetProps) {
   return <article ref={article} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
     data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={['toggle','range','button'].includes(root.type) && footprint.split('x').includes('1') ? 'capsule' : 'standard'}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
-    data-quiet={env.lowPower || env.reducedMotion} data-stale={stale}>
+    data-quiet={env.lowPower || env.reducedMotion} data-stale={stale} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
+    {layout.backdrop && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
+      <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
+        <Tree root={layout.backdrop} scope={scope} context={{...props,env,hasClockCaption,scenePaints}} />
+      </Boundary>
+    </div>}
     <Boundary key={[manifest.key,manifest.release,footprint,variant].join(':')}>
       <Tree root={root} scope={scope} context={{...props,env,hasClockCaption,scenePaints}} />
     </Boundary>

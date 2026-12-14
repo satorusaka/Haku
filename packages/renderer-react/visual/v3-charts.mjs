@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { build } from 'vite'
 import { validateManifest } from '@haku/contracts/v3'
-import { chart, fit, historyInput, plot, verticalFade, widget, windowTime, zeroBased } from '@haku/sdk/v3'
+import { bleed, chart, fit, modify, historyInput, plot, verticalFade, widget, windowTime, zeroBased } from '@haku/sdk/v3'
 import { clock, fixtures } from '../../../apps/server/dev/v3/history-fixtures-bridge.mjs'
 
 const six = { window: '6h', resolution: 'raw', maxItems: 72 }
@@ -105,6 +105,25 @@ try {
   assert.equal(drawn.comparison.shapes.filter(s => s.kind === 'unknown').length, 0, 'overlaid series do not shade one series\' outage')
   const last = spans.at(-1)
   assert.ok(Math.abs(last.x + last.width - drawn.door.plot[2]) < 1, 'the open span reaches the cutoff at the plot edge')
+
+  // Doc 24: a chart that bleeds to every tile edge draws its plot there, but its legend and axis text stay at the 14 px inset.
+  for (const zoom of [100, 75]) {
+    const [footprint, inputs, root] = charts.comparison
+    const manifest = widget('proof.bled', '1.0.0', 'bled', inputs, { [footprint]: modify(root, bleed('all')) })
+    const [width, height] = size[footprint]
+    const out = await page.evaluate(json => window.mountChart(json, true), JSON.stringify({ manifest, footprint, resources: bind(inputs, bindings.comparison),
+      env: { width: width * zoom / 100, height: height * zoom / 100, zoom, theme: 'dark', now, timeZone: 'Asia/Singapore' } }))
+    assert.equal(out.report?.status, 'ok', 'bled chart ' + JSON.stringify(out.report))
+    const placed = await page.evaluate(() => {
+      const tile = document.querySelector('.hv3').getBoundingClientRect(), svg = document.querySelector('svg[data-chart]').getBoundingClientRect()
+      const texts = [...document.querySelectorAll('svg[data-chart] text')].map(t => t.getBoundingClientRect())
+      return { svg: [svg.left - tile.left, svg.top - tile.top, tile.right - svg.right, tile.bottom - svg.bottom],
+        text: [Math.min(...texts.map(r => r.left - tile.left)), Math.min(...texts.map(r => r.top - tile.top)),
+          Math.min(...texts.map(r => tile.right - r.right)), Math.min(...texts.map(r => tile.bottom - r.bottom))], count: texts.length }
+    })
+    assert.deepEqual(placed.svg.map(Math.round), [0, 0, 0, 0], 'the bled plot reaches every edge at ' + zoom + '%')
+    assert.ok(placed.count > 4 && placed.text.every(d => d >= 14 * zoom / 100 - 1), 'chart text keeps the inset at ' + zoom + '%: ' + JSON.stringify(placed.text))
+  }
 
   // States: an empty complete window draws nothing but stays healthy; an unavailable source says so; a malformed report
   // or a report in another unit fails this tile only.

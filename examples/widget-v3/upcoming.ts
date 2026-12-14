@@ -4,9 +4,9 @@ import type { V3Ref } from '@haku/sdk/v3'
 type V3Typography = NonNullable<Parameters<typeof text>[2]>
 const clock: V3Typography = { family:'mono', weight:'regular', size:11 }
 const meta: V3Typography = { ...clock, transform:'uppercase' }
-const titleType: V3Typography = { weight:'medium', size:15 }
+const titleType: V3Typography = { weight:'medium', size:14 }
 const supporting: V3Typography = { weight:'regular', size:13 }
-const small: V3Typography = { weight:'regular', size:12 }
+const small: V3Typography = { weight:'regular', size:11 }
 type Fields = Readonly<Record<string,V3Ref>>
 
 /** A plain SDK composition shared by schedule and deadline lists. */
@@ -28,7 +28,8 @@ export function eventCard(item:Fields, compact:boolean, inset=4) {
 
 export function upcoming(key:string,title:string,capability:'calendar.events.v1'|'demo.tasks.v1',noun:{one:string; other:string}) {
   const source = input('schedule',capability)
-  const list = (limit:number,compact = false, cardInset=4) => modify(fitList(source.field('events'),{
+  // The list sits at the tile's regular inset (doc 24); it used to add 6 px to the old 8 px default.
+  const list = (limit:number,compact = false, cardInset=4) => (fitList(source.field('events'),{
     limit,
     end:item=>item.end,
     sortBy:item=>item.start,
@@ -42,7 +43,7 @@ export function upcoming(key:string,title:string,capability:'calendar.events.v1'
     remainderNoun:noun,
     row:item=>eventCard(item,compact,cardInset),
     empty:text('No upcoming events','label',supporting),
-  }),padding(6))
+  }))
   return widget(key,'1.0.0',title,[source],{
     '2x2':list(2,true),
     '4x2':list(6,false,2),
