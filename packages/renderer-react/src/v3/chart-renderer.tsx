@@ -197,7 +197,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
                 <rect {...data} x={shape.x + inset} y={shape.y + (type === 'rect' ? inset : 0)} width={Math.max(0, shape.width - inset * 2)}
                   height={Math.max(0, shape.height - (type === 'rect' ? inset * 2 : 0))} rx={type === 'rect' && shape.width >= 8 ? 1 : undefined} fill={paint(shape.paint)}
                   data-current={shape.current || undefined} data-partial={shape.partial || undefined} data-open-end={shape.openEnd || undefined}
-                  opacity={shape.partial ? 0.7 : undefined}/>
+                  opacity={(shape.opacity ?? 1) * (shape.partial && !shape.current ? 0.7 : 1) === 1 ? undefined : (shape.opacity ?? 1) * (shape.partial && !shape.current ? 0.7 : 1)}/>
                 {shape.openEnd && <line className="hv3-chart-cutoff" x1={shape.x + shape.width} x2={shape.x + shape.width} y1={0} y2={shape.height}
                   stroke={paint('primary')} strokeWidth={2} vectorEffect="non-scaling-stroke"/>}
               </g>

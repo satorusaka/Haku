@@ -28,7 +28,7 @@ const mark: z.ZodType<V3ChartMark> = z.discriminatedUnion('type', [
   z.strictObject({ ...plotted, type: z.literal('area'), gaps: z.literal('break').optional(), curve: z.enum(['linear', 'stepAfter']).optional(),
     baseline: z.union([z.literal('plotMin'), finite]).optional() }),
   z.strictObject({ ...plotted, type: z.literal('point'), radius: z.number().min(0.5).max(8).optional() }),
-  z.strictObject({ ...plotted, type: z.literal('bar'), x2: field, baseline: finite, currentPaint: name.optional() }),
+  z.strictObject({ ...plotted, type: z.literal('bar'), x2: field, baseline: finite, currentPaint: name.optional(), opacity: z.number().min(0.1).max(1).optional() }),
   z.strictObject({ type: z.literal('interval'), source: name, x: field, x2: field, paint: name,
     where: z.strictObject({ field, equals: z.union([z.string().max(64), z.boolean(), finite]) }).optional(), openEnd: z.literal('asOf').optional() }),
   z.strictObject({ type: z.literal('rect'), source: name, x: field, y: field, color: field }),

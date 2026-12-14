@@ -44,7 +44,7 @@ list. Every series on a shared time axis must request the same window.
 | `plot.line` | a series, `curve` linear or stepAfter, `pattern` solid, dash or dot | A nullable y needs `gaps: 'break'`. |
 | `plot.area` | a filled series to `baseline` (`plotMin` or a value) | As line. Each run closes separately. |
 | `plot.point` | one dot per item | |
-| `plot.bar` | a bucket from `x` to `x2` with height `y` from `baseline` | An unknown value leaves a gap. `currentPaint` marks the current bucket. |
+| `plot.bar` | a bucket from `x` to `x2` with height `y` from `baseline` | An unknown value leaves a gap. `currentPaint` marks the current bucket. `opacity` (0.1–1) dims the other bars, for example `'secondary'` at 0.4. A non-zero bucket is at least 1 px tall, the current one at least 2 px. |
 | `plot.interval` | spans of a state timeline, optionally `where` a field equals a value | State history only. An open last end needs `openEnd: 'asOf'`. |
 | `plot.rect` | band cells colored by the color scale | Needs band x and y and a steps color scale. |
 | `plot.rule` | a horizontal threshold at a value or at `plot.max`/`plot.min` of a field | |

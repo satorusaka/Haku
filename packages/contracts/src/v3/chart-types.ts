@@ -26,7 +26,7 @@ export type V3ChartMark =
   | (Plotted & { type: 'line'; gaps?: 'break'; curve?: 'linear' | 'stepAfter'; pattern?: 'solid' | 'dash' | 'dot'; stroke?: number })
   | (Plotted & { type: 'area'; gaps?: 'break'; curve?: 'linear' | 'stepAfter'; baseline?: 'plotMin' | number })
   | (Plotted & { type: 'point'; radius?: number })
-  | (Plotted & { type: 'bar'; x2: V3ChartField; baseline: number; currentPaint?: string })
+  | (Plotted & { type: 'bar'; x2: V3ChartField; baseline: number; currentPaint?: string; /** Fill opacity of the non-current bars, 0.1 to 1. */ opacity?: number })
   | (Sourced & { type: 'interval'; x: V3ChartField; x2: V3ChartField; paint: string;
       where?: { field: V3ChartField; equals: string | number | boolean }; openEnd?: 'asOf' })
   | (Sourced & { type: 'rect'; x: V3ChartField; y: V3ChartField; color: V3ChartField })

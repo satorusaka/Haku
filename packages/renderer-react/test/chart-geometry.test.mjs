@@ -174,3 +174,12 @@ test('band grids use square whole-pixel cells centred in the plot, with inclusiv
   assert.deepEqual(shapes.map(s => [s.x, s.y, s.width, s.height, s.paint]), [[21, 29, 6, 6, 'track'], [333, 65, 6, 6, 'accent'], [27, 47, 6, 6, 'level']])
   assert.equal(clipped, 1)
 })
+
+test('bar opacity dims past buckets only, and tiny non-zero buckets keep a visible height', () => {
+  const hour = (h, delta, partial = false) => ({ start: iso(h * 60), end: iso(h * 60 + 60), delta, partial, reset: false })
+  const data = report('delta', 'buckets', [hour(0, 100), hour(1, 0), hour(2, 0.01), { ...hour(3, 0.01, true), end: iso(210) }], 210, { resolution: 'hour' })
+  const chart = { type: 'chart', sources: { e: { ref: 'e.buckets' } }, scales: { x: { kind: 'time', domain: 'window' }, y: { kind: 'linear', domain: 'includeZero' } },
+    marks: [{ type: 'bar', source: 'e', x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'secondary', opacity: 0.4, currentPaint: 'accent' }], summary: 'sum' }
+  const shapes = chartGeometry(chart, { e: { items: data.buckets, report: data } }, { width: 210, height: 100 }, Date.parse(iso(205))).shapes.filter(s => s.kind === 'rect')
+  assert.deepEqual(shapes.map(s => [Math.round(s.height * 100) / 100, s.opacity ?? null, !!s.current]), [[100 * 100 / 150, 0.4, false], [0, 0.4, false], [1, 0.4, false], [2, null, true]].map(([h, o, c]) => [Math.round(h * 100) / 100, o, c]))
+})

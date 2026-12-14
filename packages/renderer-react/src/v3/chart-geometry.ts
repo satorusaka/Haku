@@ -8,7 +8,7 @@ export type Point = [number, number]
 export type ChartShape =
   | { kind: 'path'; mark: number; d: string; paint: string; fill: boolean; stroke?: number; pattern?: 'solid' | 'dash' | 'dot' }
   | { kind: 'dot'; mark: number; at: Point; radius: number; paint: string }
-  | { kind: 'rect'; mark: number; x: number; y: number; width: number; height: number; paint: string; current?: boolean; partial?: boolean; openEnd?: boolean }
+  | { kind: 'rect'; mark: number; x: number; y: number; width: number; height: number; paint: string; current?: boolean; partial?: boolean; openEnd?: boolean; opacity?: number }
   | { kind: 'rule'; mark: number; y: number; paint: string; label?: string; offScale?: 'above' | 'below' }
   | { kind: 'label'; mark: number; at: Point; text: number; paint: string }
   /** Time the report could not observe: drawn behind the marks so a blank never reads as a known value. */
@@ -191,11 +191,14 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
           const from = time(read(item, mark.x)), to = time(read(item, mark.x2)), v = num(read(item, mark.y))
           if (from === undefined || to === undefined || v === undefined) return // Unknown leaves a gap.
           const left = x(Math.max(from, start)), right = x(Math.min(to, end))
-          const top = y(v)
           const partial = item.partial === true
           const current = !!mark.currentPaint && (partial || (from <= now && now < to)) && i === items.length - 1
+          // A non-zero bucket never vanishes: at least 1 px, and the current bucket at least 2 px so "now" stays visible.
+          const least = v === mark.baseline ? 0 : current ? 2 : 1
+          const top = Math.abs(y(v) - base) >= least ? y(v) : base + (v > mark.baseline ? -least : least)
           shapes.push({ kind: 'rect', mark: index, x: left, y: Math.min(top, base), width: Math.max(0, right - left), height: Math.abs(base - top),
-            paint: current ? mark.currentPaint! : mark.paint, ...(current ? { current } : {}), ...(partial ? { partial } : {}) })
+            paint: current ? mark.currentPaint! : mark.paint, ...(current ? { current } : {}), ...(partial ? { partial } : {}),
+            ...(!current && mark.opacity !== undefined ? { opacity: mark.opacity } : {}) })
         })
         return
       }
