@@ -323,9 +323,12 @@ test('the runner process cannot read files, start processes or see the environme
     const flags = run('ps', ['-o', 'args=', '-p', String(runner.pid)], { encoding: 'utf8' })
     assert.match(flags, /--permission/)
     assert.doesNotMatch(flags, /--allow-(child-process|worker|addons|wasi)|--allow-fs-write/)
-    const environment = readFileSync(`/proc/${runner.pid}/environ`, 'utf8').split('\0').filter(Boolean)
-      .filter(entry => !entry.startsWith('NODE_CHANNEL_'))
-    assert.deepEqual(environment, [])
+    // /proc is Linux only; on macOS the environment check runs in Linux CI instead.
+    if (process.platform === 'linux') {
+      const environment = readFileSync(`/proc/${runner.pid}/environ`, 'utf8').split('\0').filter(Boolean)
+        .filter(entry => !entry.startsWith('NODE_CHANNEL_'))
+      assert.deepEqual(environment, [])
+    }
   } finally { runner.stop() }
 })
 
