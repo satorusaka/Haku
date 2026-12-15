@@ -61,7 +61,12 @@ export type V3SceneMark =
       /** Turn a clock-bound rotation into a continuous host sweep. The rotate angle must be the matching `$clock.<unit>Angle`. */
       sweep?: V3SceneSweep
       /** Cast the host's soft shadow under the group's content, offset down the screen however the group turns. */
-      shadow?: 'soft' }
+      shadow?: 'soft'
+      /**
+       * Blur the group's content by this standard deviation in scene units (a literal, at most 12). Use it for glows and
+       * blooms: draw the lit marks again in a blurred group under the sharp ones. One blurred group can hold many marks.
+       */
+      blur?: number }
   /** A literal count, or an expression (for example from `$scene.height`) bounded by a literal `max`. */
   | { type: 'repeat'; count: number | V3SceneNumber; max?: number; body: V3SceneMark }
 export type V3ScenePaintStop = [number, string, number?]

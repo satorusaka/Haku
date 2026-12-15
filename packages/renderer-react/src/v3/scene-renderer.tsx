@@ -52,6 +52,15 @@ const shadowKey='$shadow'
 function usesShadow(marks:V3SceneMark[]):boolean {
   return marks.some(mark=>mark.type==='group'?!!mark.shadow||usesShadow(mark.children):mark.type==='repeat'?usesShadow([mark.body]):false)
 }
+/** Each distinct blur gets one filter, keyed here beside the shadow's. */
+const blurKey=(blur:number)=>`$blur:${blur}`
+function blurs(marks:V3SceneMark[],found=new Set<number>()):Set<number> {
+  for (const mark of marks) {
+    if (mark.type==='group') { if (mark.blur!==undefined) found.add(mark.blur); blurs(mark.children,found) }
+    else if (mark.type==='repeat') blurs([mark.body],found)
+  }
+  return found
+}
 function usesText(marks:V3SceneMark[]):boolean {
   return marks.some(mark=>mark.type==='text'||(mark.type==='group'?usesText(mark.children):mark.type==='repeat'?usesText([mark.body]):false))
 }
@@ -126,7 +135,13 @@ function SceneMarkView(props:MarkProps):ReactNode {
       {mark.children.map((child,index)=><SceneMarkView key={index} mark={child} resolve={resolve} paints={paints} clipIds={clipIds} path={`${path}.${index}`} sweep={sweep} gliding={gliding}/>) }
     </g>
     // The shadow filter wraps the outermost layer, sweep included, so its offset stays screen-aligned as the group turns.
-    const shadow=(node:ReactNode)=>mark.shadow&&clipIds[shadowKey]?<g filter={`url(#${clipIds[shadowKey]})`}>{node}</g>:node
+    // A blur wraps the group outside its own transform, so the filter region is in the parent's coordinates and a turned group stays inside it.
+    const blurId=mark.blur===undefined ? undefined : clipIds[blurKey(mark.blur)]
+    if (mark.blur!==undefined&&!blurId) return null
+    const shadow=(inner:ReactNode)=>{
+      const node=blurId?<g filter={`url(#${blurId})`}>{inner}</g>:inner
+      return mark.shadow&&clipIds[shadowKey]?<g filter={`url(#${clipIds[shadowKey]})`}>{node}</g>:node
+    }
     if (!angles||!mark.sweep||!mark.rotate) return shadow(body)
     const cx=sceneNumber(mark.rotate[1],resolve),cy=sceneNumber(mark.rotate[2],resolve)
     if (cx===undefined||cy===undefined) return null
@@ -207,6 +222,8 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   const clipIds:Record<string,string>=Object.fromEntries(Object.keys(scene.clips??{}).map((name,index)=>[name,`${prefix}-clip-${index}`]))
   const shadowed=usesShadow(scene.marks)
   if (shadowed) clipIds[shadowKey]=`${prefix}-shadow`
+  const blurValues=[...blurs(scene.marks)]
+  blurValues.forEach((blur,index)=>{ clipIds[blurKey(blur)]=`${prefix}-blur-${index}` })
   // The host's soft shadow, sized from the scene's shorter side so it scales with the scene.
   const shade=Math.min(logicalWidth,logicalHeight)
   // A fill scene draws one unit per CSS px; a fixed scene is scaled to fit its measured box.
@@ -234,6 +251,9 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
     {shadowed&&<filter id={clipIds[shadowKey]} filterUnits="userSpaceOnUse" x={-logicalWidth*0.1} y={-logicalHeight*0.1} width={logicalWidth*1.2} height={logicalHeight*1.2}>
       <feDropShadow dx={shade*0.004} dy={shade*0.01} stdDeviation={shade*0.012} floodColor="var(--hv3-scene-shadow, #000)" floodOpacity={0.55}/>
     </filter>}
+    {blurValues.map(blur=><filter key={blur} id={clipIds[blurKey(blur)]} filterUnits="userSpaceOnUse" x={-logicalWidth*0.1} y={-logicalHeight*0.1} width={logicalWidth*1.2} height={logicalHeight*1.2}>
+      <feGaussianBlur stdDeviation={blur}/>
+    </filter>)}
   </defs>
   return <svg ref={svgRef} className={className} width="100%" height="100%" viewBox={`0 0 ${logicalWidth} ${logicalHeight}`} preserveAspectRatio={viewport.preserve} data-fit={fill?'fill':undefined} aria-hidden={decorative||undefined} role={decorative?undefined:'img'} aria-label={decorative?undefined:label} data-scene="true" data-path={path}>
     {defs}

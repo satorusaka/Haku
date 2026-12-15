@@ -217,6 +217,8 @@ export function checkScene(
         if (shape.opacity !== undefined) field(shape.opacity,'opacity',0,1)
         // A shadow is a filtered layer: it is charged like a clip use.
         if (shape.shadow && !charge('expandedClipUses',1,times,at+'/shadow')) return
+        // So is a blur.
+        if (shape.blur !== undefined && !charge('expandedClipUses',1,times,at+'/blur')) return
         if (shape.clip) {
           if (!Object.hasOwn(clips,shape.clip))
             fail('DEFINITION_MISSING',at+'/clip','declared local clip',shape.clip,'Define the clip under scene clips.')

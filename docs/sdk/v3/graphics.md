@@ -115,6 +115,12 @@ repeat(12, i => sceneText(at(i), add(i, 1), 9, 'primary', { weight: 'medium' }))
 
 A shadowed hand that sweeps redraws its shadow every frame, which costs more than a plain sweep. Use it on one hand per face. Kiosk frame cost is measured in HAK-256.
 
+## Blur
+
+`group(children, { blur })` blurs the group's content by a standard deviation in scene units. It is a literal greater than 0 and at most 12, so the host makes one filter for each distinct value. Use it for glows and blooms: draw the lit marks again, wider and in a glow colour, inside one blurred group under the sharp ones. One blurred group can hold many marks, and children keep their own opacity, so a repeat of 60 ticks that light one by one needs a single filter.
+
+The filter wraps the group outside its own transform, so a turned group stays inside its region. Each blurred group costs one clip use. Kiosk frame cost of large blurred layers is measured in HAK-256.
+
 ## Watch face example
 
 `examples/widget-v3/watch-face.ts` builds a face at 4×4 and at the full 10 × 6 grid. Its settings are:
@@ -131,3 +137,12 @@ Each style and colour pair is its own scene, chosen with `when`. Numerals and th
 The public builders currently cover line, arc, rectangle, circle, path, text, transformed group, repeat and the Watch clock helpers, plus numeric expressions and local gradient/clip definitions. Static declarations lower to the same mark records. Repeat and expression work are bounded in the contract and validated by the host.
 
 Image scene marks are outside this slice. The Watch's visible caption is still a normal UI text node outside the scene. Linear gradients and expanded invalid-scene diagnostics need further conformance coverage. D3 evaluation is private and no dependency choice is made. Production cost thresholds require calibrated kiosk measurements; see [Scene cost and kiosk measurement](scene-measurement.md) for what the lab records and the kiosk checklist.
+
+## Lit dial example
+
+`examples/widget-v3/lit-dial.ts` is a handless clock at 2×2 and 4×4, after a lit-dial desk clock. The tile keeps Haku's own background and corners; the dial is sunk into it with a bevel whose translucent stops shade any background. There are no hands: the current hour's numeral lights, and the minute ticks light one by one from 12.
+
+* Each tick is drawn unlit at 12 and turned into place. A lit copy on top has the opacity `select(compare('lte', mul(i, 6), clock.minuteAngle), 1, 0)`.
+* A numeral lights while `clock.hourAngle` is inside its 30° sector, with 12 owning 0°–30°.
+* The glow is one blurred group holding wider copies of the lit ticks and numerals, under the sharp ones.
+* Settings: **Finish** (Match theme, Silver, Graphite) and **Date**, on by default, in the centre of the dial.
