@@ -107,8 +107,10 @@ measured in the chart's own font (the label size, tabular figures).
   their value.
 - Unknown time is hatched when one report owns the time axis. A state timeline draws a lane for known time, so closed
   time differs from unknown time, and an open span ends with a cutoff line.
-- An unavailable source shows "Unavailable", an empty complete window shows "No readings", and a stale report dims its
-  marks under "Updated HH:MM". The healthy, partial, stale, empty and unavailable states each look different.
+- An unavailable source shows "Unavailable", an empty complete window shows "No readings", and a stale report keeps
+  its marks under "Updated HH:MM". The chart does not dim its own plot: a stale or unavailable required input fades the
+  whole tile once (see L8 in the [v3 README](README.md)). The healthy, partial, stale, empty and unavailable states each
+  look different.
 - If the legend or a rule label cannot fit, the tile reports overflow. Axes only coarsen; they never overflow.
 
 The description sits outside the SVG as the chart's accessible name, built from what the reports prove, for example

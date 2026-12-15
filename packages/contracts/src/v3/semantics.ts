@@ -81,6 +81,7 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
 type Scope = { dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema }
 const boolean: Schema = {type:'boolean'}
 const string: Schema = {type:'string',maxLength:4096}
+const instantField: Schema = {type:'string',maxLength:64}
 const scalar = ['boolean','string','number','integer']
 const numeric = ['number','integer']
 export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
@@ -134,6 +135,14 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             break
           }
           case '$env': if (parts.shift() === 'zoom') field = {type:'number'}; break
+          // Doc 27: read-only freshness for the widget (required inputs) and for each declared input.
+          case '$status': {
+            let key = parts.shift()
+            if (key === 'inputs') key = own(manifest.inputs,parts.shift()!) ? parts.shift() : undefined
+            if (key === 'stale' || key === 'unavailable') field = boolean
+            else if (key === 'asOf') field = instantField
+            break
+          }
           case '$list': available = !!scope.list; if (parts.shift() === 'today') field = string; break
           case '$group': available = !!scope.group; if (parts.shift() === 'key') field = scope.group; break
           case '$control': {

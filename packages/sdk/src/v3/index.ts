@@ -26,6 +26,14 @@ export function input<const Alias extends string, const C extends string>(alias:
 
 export const environment = (key:'zoom'):V3Ref => reference(`$env.${key}`)
 
+/**
+ * Read-only freshness from the host (doc 27): `stale`, `unavailable` (booleans) and `asOf` (an instant, absent when
+ * unknown). Without an input it covers the widget's required inputs; with one, just that input. Use it in `when` or text
+ * if the widget wants to say more than the host's fade, for example `status('asOf')` formatted as a time.
+ */
+export const status = (key:'stale'|'unavailable'|'asOf', input?:string):V3Ref =>
+  reference(input === undefined ? `$status.${key}` : `$status.inputs.${input}.${key}`)
+
 export const textSetting = (label: string, initial: string) => record({ kind: 'text' as const, label, default: initial })
 export const numberSetting = (label: string, initial: number, min: number, max: number, step = 1) =>
   record({ kind: 'number' as const, label, default: initial, min, max, step })

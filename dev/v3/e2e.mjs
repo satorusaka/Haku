@@ -285,9 +285,13 @@ try {
     ['night','Midnight and all day',/All day/i],
   ]) await check(key,'schedule',resource,'4 × 2',expected,{...read('calendar'),key:'examples.'+key})
   for (const [key,resource,expected] of [
-    ['negative','Freezer',/-18.3/],['stalevalue','Stale temperature',/Stale/],
+    ['negative','Freezer',/-18.3/],['stalevalue','Stale temperature',/Stale, updated \d{2}:\d{2}/],
     ['missing','Disconnected sensor',/—/],['count','Count',/^12(?:[.]0)?$/],
   ]) await check(key,'sensor',resource,'1 × 1',expected,{...read('readout'),key:'examples.'+key})
+  // Doc 27: stale and unavailable required inputs fade the tile and are spoken; healthy tiles never fade.
+  const faded = name => records.find(r=>r.name===name).environment.faded
+  for (const name of ['stale','absent','stalevalue','missing']) assert.equal(faded(name),'true',name)
+  for (const name of ['empty','negative','count']) assert.equal(faded(name),'false',name)
   // Hold the first command until both the draft and the reported value can be observed.
   const panel = catalog.find(r=>r.id==='dimmer')
   for (const send of ['release','continuous']) for (const feedback of ['confirmed','optimistic']) {

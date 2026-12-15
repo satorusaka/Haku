@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { environment, entries, fitPrefix, formatValue, read } from '../src/v3/model.ts'
+import { environment, entries, fitPrefix, formatValue, read, tileStatus } from '../src/v3/model.ts'
 import { IntentStream, resolvePolicy } from '../src/v3/stream.ts'
 
 test('v3 list fit preserves complete groups and reserves measured footer (document 14)', () => {
@@ -104,4 +104,23 @@ test('date-only rows use local civil dates and relative clock labels survive DST
   assert.match(formatValue({format:'day',value:ref('$group.key')},result[0].row,zone),/Sun 8 Mar/)
   assert.equal(formatValue({format:'relativeDay',value:ref('$group.key')},result[0].row,zone),'tomorrow')
   assert.equal(formatValue({format:'relativeTime',value:ref('$item.start')},result[1].row,zone),'Tomorrow 09:00')
+})
+
+test('v3 tile status: required stale or unavailable inputs set the widget status, optional ones never do (doc 27)', () => {
+  const now = Date.parse('2026-12-15T08:00:00Z')
+  const resource = (availability, extra = {}) => ({ id:'r', label:'R', capability:'sensor.number.v1', report:{ value:1 }, actions:[], availability, complete:true, ...extra })
+  const manifest = { inputs:{ a:{ capability:'sensor.number.v1' }, b:{ capability:'sensor.number.v1', optional:true } } }
+  assert.deepEqual(tileStatus(manifest, { a:resource('ready'), b:resource('unavailable') }, now),
+    { stale:false, unavailable:false, inputs:{ a:{ stale:false, unavailable:false }, b:{ stale:false, unavailable:true } } })
+  const stale = tileStatus(manifest, { a:resource('stale', { asOf:'2026-12-15T07:42:00Z' }), b:resource('ready', { asOf:'2026-12-15T07:00:00Z' }) }, now)
+  assert.deepEqual([stale.stale, stale.unavailable, stale.asOf], [true, false, '2026-12-15T07:42:00Z'])
+  assert.equal(tileStatus(manifest, { a:resource('unavailable') }, now).unavailable, true)
+  // Unbound inputs are Studio's setup concern, not a tile state.
+  assert.deepEqual(tileStatus(manifest, {}, now), { stale:false, unavailable:false, inputs:{ a:{ stale:false, unavailable:false }, b:{ stale:false, unavailable:false } } })
+  // A history report past freshUntil is stale even when the binding says ready, and its own asOf is used.
+  const history = { inputs:{ h:{ capability:'history.sample.v1' } } }
+  const report = { asOf:'2026-12-15T07:30:00Z', freshUntil:'2026-12-15T07:45:00Z' }
+  const expired = tileStatus(history, { h:{ ...resource('ready'), capability:'history.sample.v1', report } }, now)
+  assert.deepEqual([expired.stale, expired.asOf], [true, '2026-12-15T07:30:00Z'])
+  assert.equal(tileStatus(history, { h:{ ...resource('ready'), capability:'history.sample.v1', report } }, Date.parse('2026-12-15T07:40:00Z')).stale, false)
 })
