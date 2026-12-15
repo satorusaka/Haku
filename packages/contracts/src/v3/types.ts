@@ -5,7 +5,7 @@ import type { V2IconName } from '../v2-icons.ts'
 import type { V3Scene } from './scene-types.ts'
 import type { V3Chart } from './chart-types.ts'
 import type { V3Font } from './fonts.ts'
-export type { V3Font, V3FontFamily, V3FontWeight, V3FontWidth, V3NamedWeight, V3NamedWidth, V3Numerals } from './fonts.ts'
+export type { V3Font, V3FontFamily, V3FontWeight, V3FontWidth, V3NamedRoundness, V3NamedWeight, V3NamedWidth, V3Numerals, V3Roundness } from './fonts.ts'
 /** How a changed value, icon or text arrives: `auto` (default) uses the host's motion for that role; `none` snaps, for values that change every second. */
 export type V3Transition = 'auto' | 'none'
 /** A curated family, weight, width and numerals (see `fonts.ts`), plus size, case, tracking, leading and trim. */
