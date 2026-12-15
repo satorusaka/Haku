@@ -26,6 +26,10 @@ const viewportSize = (snapshot: string) => {
   const [width = 0, height = 0] = snapshot.split('x').map(Number)
   return { width, height }
 }
+/** The window a page, screen saver or cover fills. */
+const useViewport = () => viewportSize(useSyncExternalStore(subscribeViewport, viewportSnapshot))
+// Polls return fresh arrays every time; keeping the old one when nothing changed keeps the page from redrawing.
+const same = <T,>(previous: T, next: T) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next
 
 function DevelopmentDisplay() {
   const [current, setCurrent] = useState<{ session: Connection; revision: Revision }>()
@@ -111,8 +115,8 @@ function DevelopmentDisplay() {
       if (!session) return
       const [list, resources] = await Promise.all([session.events(displayId), session.resources()]).catch(() => [undefined, undefined])
       if (!live || !list || !resources) return
-      setEvents(list)
-      setEventResources(resources)
+      setEvents(previous => same(previous, list))
+      setEventResources(previous => same(previous, resources))
       setCovers(state => list.reduce((next, item) => {
         if (dismissed.current.has(item.id + item.at)) return next
         const expiresAt = item.resolvedAt ? Date.parse(item.resolvedAt) + item.lingerMs : undefined
@@ -192,7 +196,7 @@ function DevelopmentDisplay() {
 /** The published screen saver: a Full Page widget drawn ambient, with its slots filled, that takes no input. */
 function ScreenSaver({ session, revision }: { session: Connection; revision: Revision }) {
   const { revisionId, manifest, resources, settings, footprint } = revision
-  const env = { ...fixtureEnvironment(session, footprint, search), ...revision.environment }
+  const env = { ...fixtureEnvironment(session, footprint, search, useViewport()), ...revision.environment }
   return <div data-screen-saver={revisionId} style={{ width: env.width, height: env.height }}>
     <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} variant="ambient"
       complications={slotContent(revision, env)} registry={session.registry} />
@@ -208,6 +212,7 @@ function EventCover({ session, showing, events, revisions, resources, onDismiss 
   onDismiss: (id: string) => void
 }) {
   const [simulated, setSimulated] = useState<Record<string, Resource>>({})
+  const viewport = useViewport()
   const item = events.find(event => event.id === showing)
   if (!item) return null
   const endsAt = item.resolvedAt ? Date.parse(item.resolvedAt) + item.lingerMs : undefined
@@ -227,7 +232,7 @@ function EventCover({ session, showing, events, revisions, resources, onDismiss 
   </>
   const { revisionId, manifest, settings, footprint } = revision
   const input = manifest.presents!.find(entry => entry.event === item.kind)!.input
-  const env = { ...fixtureEnvironment(session, footprint, search), ...revision.environment }
+  const env = { ...fixtureEnvironment(session, footprint, search, viewport), ...revision.environment }
   const resourcesForCover = { ...revision.resources, [input]: simulated[input] ?? resource }
   return <>
     <div data-cover-revision={revisionId} style={{ width: env.width, height: env.height }}>

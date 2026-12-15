@@ -53,8 +53,12 @@ function next(state: CoverState, now: number, publication: Publication): CoverEf
 export function raise(state: CoverState, signal: CoverSignal, page: string, now: number): CoverEffect {
   const current = state.showing && live(state.showing, now) ? state.showing : undefined
   const waiting = state.waiting.filter(item => live(item, now))
-  if (current && sameOccurrence(current, signal))
+  if (current && sameOccurrence(current, signal)) {
+    // A repeat poll of the showing occurrence changes nothing unless its times moved; keep the same state then.
+    if (current === state.showing && waiting.length === state.waiting.length && current.expiresAt === signal.expiresAt && current.at === signal.at)
+      return { state, changed: false }
     return { state: { ...state, showing: { ...current, expiresAt: signal.expiresAt, at: signal.at }, waiting }, changed: false }
+  }
   if (signal.rank === 'rotate') {
     if (!current || current.rank === 'screenSaver') return { state: { waiting }, changed: !!current, navigate: signal.page }
     return { state: { ...state, waiting, returnTo: signal.page ?? state.returnTo }, changed: false }
