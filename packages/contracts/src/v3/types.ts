@@ -38,7 +38,11 @@ export type V3Cell = { row:number; column:number; rowSpan:number; columnSpan:num
 export type V3Modifier =
   | { op:'padding'; all:number }
   | { op:'frame'; width?:number; height?:number }
-  | { op:'clip'; radius:number }
+  /**
+   * Round and clip the node. `concentric` (doc 31 §2b) takes the corner of its container (the tile, or the nearest
+   * concentric ancestor) minus its distance to that container's edge, per corner, floor 4, in the tile's corner shape.
+   */
+  | { op:'clip'; radius:number | 'concentric' }
   | { op:'background'; paint:'primary' | 'surface' | 'accent' | 'accentWash' }
   | { op:'tone'; index:V3Expr }
   /**

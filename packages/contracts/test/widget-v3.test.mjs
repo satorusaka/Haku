@@ -457,3 +457,27 @@ test('a background setting lets an Owner make the tile bare, and $surface.bare t
   assert.deepEqual(guidelineHints(branded).filter(h=>h.code==='GUIDE_BARE_HIDDEN').map(h=>h.path),['/layouts/0/backdrop','/layouts/0/surface'])
   assert.deepEqual(guidelineHints({...branded,settings:readout.settings}).filter(h=>h.code==='GUIDE_BARE_HIDDEN'),[])
 })
+
+test('concentric corners: clip takes concentric, scenes take the tile clip, literals near it get a hint (HAK-284)', async () => {
+  const { guidelineHints } = await import('@haku/contracts/v3')
+  const text = {type:'text',text:'Hi'}
+  const clipped = radius => ({...text,modifiers:[{op:'padding',all:6},{op:'clip',radius}]})
+  assert.deepEqual(validateManifest({...readout,layouts:[{footprint:'2x2',root:clipped('concentric')}]}),[])
+  assert.equal(validateManifest({...readout,layouts:[{footprint:'2x2',root:clipped('round')}]})[0].phase,'structural')
+  // At the regular inset the concentric corner is 16 − 14 = 4 (the floor); 5 is close, 12 isn't.
+  const hinted = radius => guidelineHints({...readout,layouts:[{footprint:'2x2',root:clipped(radius)}]}).filter(h=>h.code==='GUIDE_CONCENTRIC')
+  assert.equal(hinted(5).length,1)
+  assert.equal(hinted(12).length,0)
+  assert.equal(hinted('concentric').length,0)
+  // Tight inset: 16 − 8 = 8.
+  assert.equal(guidelineHints({...readout,layouts:[{footprint:'2x2',padding:'tight',root:clipped(9)}]}).filter(h=>h.code==='GUIDE_CONCENTRIC').length,1)
+  const weeks = clip => ({type:'scene',size:[140,100],equivalent:'Weeks',marks:[{type:'group',clip,children:[{type:'rect',x:0,y:0,width:19,height:19,fill:'accent'}]}]})
+  assert.deepEqual(validateManifest({...readout,layouts:[{footprint:'3x2',root:weeks('tile')}]}),[])
+  // tile is reserved and only fits a top-level group that isn't moved.
+  const declared = {...weeks('tile'),clips:{tile:{type:'circle',center:[1,1],radius:1}}}
+  assert.ok(validateManifest({...readout,layouts:[{footprint:'3x2',root:declared}]}).some(d=>d.code==='RESERVED_CLIP'))
+  const nested = {...weeks(undefined),marks:[{type:'group',children:[weeks('tile').marks[0]]}]}
+  assert.ok(validateManifest({...readout,layouts:[{footprint:'3x2',root:nested}]}).some(d=>d.code==='INVALID_SHAPE'))
+  const turned = {...weeks('tile'),marks:[{...weeks('tile').marks[0],rotate:[10,70,50]}]}
+  assert.ok(validateManifest({...readout,layouts:[{footprint:'3x2',root:turned}]}).some(d=>d.code==='INVALID_SHAPE'))
+})
