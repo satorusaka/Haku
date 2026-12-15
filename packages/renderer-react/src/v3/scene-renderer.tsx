@@ -46,6 +46,11 @@ function clipMarkup(clip:V3SceneClip,resolve:SceneResolver):ReactNode {
 }
 
 type SweepMode = SceneRendererProps['sweep']
+/** Clip names are identifiers, so this key cannot collide with an authored clip. */
+const shadowKey='$shadow'
+function usesShadow(marks:V3SceneMark[]):boolean {
+  return marks.some(mark=>mark.type==='group'?!!mark.shadow||usesShadow(mark.children):mark.type==='repeat'?usesShadow([mark.body]):false)
+}
 const sceneWeights = { thin: 100, light: 300, regular: 400, medium: 500, bold: 700 } as const
 
 /** A text mark's content: a literal, a bound string or number, or a number expression in the scene's locale. */
@@ -95,24 +100,27 @@ function SceneMarkView(props:MarkProps):ReactNode {
     const transforms:V3SceneTransform[]=mark.transforms ?? (mark.rotate ? [['rotate',angles?0:mark.rotate[0],mark.rotate[1],mark.rotate[2]]] : [])
     const transform=transformMatrix(transforms,resolve)
     const opacity=mark.opacity===undefined?1:sceneNumber(mark.opacity,resolve)
-    if (transform===undefined||opacity===undefined||opacity<0||opacity>1) return null
+    // A group at zero opacity, such as one a setting hides, is not drawn at all.
+    if (transform===undefined||opacity===undefined||opacity<=0||opacity>1) return null
     const id=mark.clip ? clipIds[mark.clip] : undefined
     if (mark.clip&&!id) return null
     const body=<g transform={transform} opacity={opacity} clipPath={id?`url(#${id})`:undefined}>
       {mark.children.map((child,index)=><SceneMarkView key={index} mark={child} resolve={resolve} paints={paints} clipIds={clipIds} path={`${path}.${index}`} sweep={sweep} gliding={gliding}/>) }
     </g>
-    if (!angles||!mark.sweep||!mark.rotate) return body
+    // The shadow filter wraps the outermost layer, sweep included, so its offset stays screen-aligned as the group turns.
+    const shadow=(node:ReactNode)=>mark.shadow&&clipIds[shadowKey]?<g filter={`url(#${clipIds[shadowKey]})`}>{node}</g>:node
+    if (!angles||!mark.sweep||!mark.rotate) return shadow(body)
     const cx=sceneNumber(mark.rotate[1],resolve),cy=sceneNumber(mark.rotate[2],resolve)
     if (cx===undefined||cy===undefined) return null
     const period=sweepPeriods[mark.sweep]
-    return <g className="hv3-sweep" data-sweep={mark.sweep} style={{transformOrigin:`${cx}px ${cy}px`,animationDuration:`${period}s`,
-      animationDelay:`${(-angles[mark.sweep]/360*period).toFixed(3)}s`}}>{body}</g>
+    return shadow(<g className="hv3-sweep" data-sweep={mark.sweep} style={{transformOrigin:`${cx}px ${cy}px`,animationDuration:`${period}s`,
+      animationDelay:`${(-angles[mark.sweep]/360*period).toFixed(3)}s`}}>{body}</g>)
   }
   if (mark.type==='text') {
     const [x,y]=point(mark.at,resolve) ?? [],size=sceneNumber(mark.size,resolve)
     if (x===undefined||y===undefined||size===undefined||size<=0) return null
     const text=sceneText(mark,resolve)
-    return text===undefined?null:<text className="hv3-scene-text" x={x} y={y} fontSize={size} fill={paint(mark.paint)}
+    return text===undefined?null:<text className="hv3-scene-text" data-font={mark.font ?? 'sans'} data-case={mark.case} x={x} y={y} fontSize={size} fill={paint(mark.paint)}
       fontWeight={sceneWeights[mark.weight ?? 'regular']} textAnchor={mark.anchor ?? 'middle'} dominantBaseline="central">{text}</text>
   }
   if (mark.type==='line') {
@@ -182,7 +190,11 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   if (!viewport) return fill ? <svg ref={svgRef} className={className} width="100%" height="100%" aria-hidden data-scene="true" data-path={path} data-fit="fill"/> : null
   const {width:logicalWidth,height:logicalHeight}=viewport
   const paintIds=Object.fromEntries(Object.keys(scene.paints??{}).map((name,index)=>[name,`${prefix}-paint-${index}`]))
-  const clipIds=Object.fromEntries(Object.keys(scene.clips??{}).map((name,index)=>[name,`${prefix}-clip-${index}`]))
+  const clipIds:Record<string,string>=Object.fromEntries(Object.keys(scene.clips??{}).map((name,index)=>[name,`${prefix}-clip-${index}`]))
+  const shadowed=usesShadow(scene.marks)
+  if (shadowed) clipIds[shadowKey]=`${prefix}-shadow`
+  // The host's soft shadow, sized from the scene's shorter side so it scales with the scene.
+  const shade=Math.min(logicalWidth,logicalHeight)
   const viewportId=`${prefix}-viewport`
   const paints={...defaultPaints,...providedPaints,...Object.fromEntries(Object.entries(paintIds).map(([name,id])=>[name,`url(#${id})`]))}
   const sceneScope={...scope,$scene:{width:logicalWidth,height:logicalHeight,unit:fill&&Number.isFinite(unit)&&unit>0?unit:1}}
@@ -203,6 +215,9 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
     {Object.entries(scene.paints??{}).map(([name,paint])=>paintDefinition(paint,paintIds[name]!,providedPaints))}
     {Object.entries(scene.clips??{}).map(([name,clip])=><clipPath key={name} id={clipIds[name]}>{clipMarkup(clip,resolver)}</clipPath>)}
     <clipPath id={viewportId}><rect width={logicalWidth} height={logicalHeight}/></clipPath>
+    {shadowed&&<filter id={clipIds[shadowKey]} filterUnits="userSpaceOnUse" x={-logicalWidth*0.1} y={-logicalHeight*0.1} width={logicalWidth*1.2} height={logicalHeight*1.2}>
+      <feDropShadow dx={shade*0.004} dy={shade*0.01} stdDeviation={shade*0.012} floodColor="var(--hv3-scene-shadow, #000)" floodOpacity={0.55}/>
+    </filter>}
   </defs>
   return <svg ref={svgRef} className={className} width="100%" height="100%" viewBox={`0 0 ${logicalWidth} ${logicalHeight}`} preserveAspectRatio={viewport.preserve} data-fit={fill?'fill':undefined} aria-hidden={decorative||undefined} role={decorative?undefined:'img'} aria-label={decorative?undefined:label} data-scene="true" data-path={path}>
     {defs}

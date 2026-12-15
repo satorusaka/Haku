@@ -1,6 +1,6 @@
 // Declarative, serializable scene builders. These helpers only construct JSON;
 // geometry and clock updates are evaluated by the trusted host.
-import type { V3Ref, V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber, V3SceneOperation, V3ScenePaint, V3SceneTransform, V3SceneSweep, V3ScenePoint, V3Node } from '@haku/contracts/v3'
+import type { V3Ref, V3SceneComparison, V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber, V3SceneOperation, V3ScenePaint, V3SceneTransform, V3SceneSweep, V3ScenePoint, V3Node } from '@haku/contracts/v3'
 import { record } from './sources.ts'
 
 export type { V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber, V3ScenePaint, V3ScenePoint, V3SceneTransform }
@@ -21,6 +21,8 @@ const ref = (name:string):V3Ref => record({ref:name})
 export const clock = Object.freeze({
   hourAngle: ref('$clock.hourAngle'), minuteAngle: ref('$clock.minuteAngle'),
   secondAngle: ref('$clock.secondAngle'), shortTime: ref('$clock.shortTime'),
+  /** Short weekday name in the display's locale, such as Tue. */ weekday: ref('$clock.weekday'),
+  /** Day of the month, 1–31. */ day: ref('$clock.day'),
 })
 /**
  * The scene's resolved coordinate size: the logical size of a fixed scene, or the CSS pixels a 'fill' scene receives.
@@ -46,6 +48,10 @@ export const mapClamp = (value:V3SceneNumber,a:V3SceneNumber,b:V3SceneNumber,c:V
 export const sinDeg = (angle:V3SceneNumber) => operation('sinDeg',[angle])
 export const cosDeg = (angle:V3SceneNumber) => operation('cosDeg',[angle])
 const num=(n:V3SceneNumber):V3SceneNumber => n
+/** Compare two numbers inside a scene, for select(). */
+export const compare = (op:V3SceneComparison['op'],a:V3SceneNumber,b:V3SceneNumber):V3SceneComparison => record({op,args:[a,b]}) as V3SceneComparison
+/** `yes` when the condition holds, else `no`; the condition is a boolean, a bound boolean or a comparison. */
+export const select = (condition:boolean|V3Ref|V3SceneComparison,yes:V3SceneNumber,no:V3SceneNumber) => operation('select',[condition as V3SceneNumber,yes,no])
 
 /** `size` is a logical [width, height] scaled to fit, or 'fill' to draw in the pixels the scene receives. */
 export function scene(size:readonly [number,number] | 'fill', marks:V3SceneMark[], options:SceneOptions):Scene {
@@ -66,7 +72,7 @@ export const circle = (center:Point,radius:V3SceneNumber,fill:string):V3SceneMar
   record({type:'circle',center:[...center],radius,fill}) as V3SceneMark
 /** Text inside a scene: a literal, a bound field or a number expression, centred vertically on `at`. */
 export const sceneText = (at:Point,text:string|V3SceneNumber,size:V3SceneNumber,paint='primary',
-  options:{weight?:'thin'|'light'|'regular'|'medium'|'bold';anchor?:'start'|'middle'|'end';digits?:number}={}):V3SceneMark =>
+  options:{weight?:'thin'|'light'|'regular'|'medium'|'bold';anchor?:'start'|'middle'|'end';digits?:number;font?:'sans'|'mono'|'display';case?:'upper'}={}):V3SceneMark =>
   record({type:'text',at:[...at],text,size,paint,...options}) as V3SceneMark
 export const path = (commands:Extract<V3SceneMark,{type:'path'}>['commands'], options:Partial<Omit<Extract<V3SceneMark,{type:'path'}>,'type'|'commands'>>={}):V3SceneMark =>
   record({type:'path',commands:[...commands],...options}) as V3SceneMark

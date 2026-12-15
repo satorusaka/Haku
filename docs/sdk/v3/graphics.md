@@ -104,7 +104,26 @@ repeat(12, i => sceneText(at(i), add(i, 1), 9, 'primary', { weight: 'medium' }))
 * `size` is in scene units, so text scales with the scene. `weight` uses the type ramp's weights: thin, light, regular, medium or bold.
 * Text is drawn in the tile's curated font with tabular figures, centred vertically on `at`. `anchor` (start, middle or end) sets the horizontal edge.
 * Each text run costs eight segments, so the repeat limit of 400 runs fits within the 6400-segment budget. The stress proof draws 400 numerals in about 6 ms in the lab.
+* `font: 'display'` draws in the host's wide display face (Archivo at its widest), for large numerals on faces and gauges. `mono` uses Geist Mono, and the default `sans` uses the tile's font. `case: 'upper'` upper-cases the text in the display's locale.
+* The clock also binds `clock.weekday`, a short weekday name such as Tue in the display's locale, and `clock.day`, the day of the month. Both use the display's time zone, so a face shows the local date.
 * Bound strings are cut to 32 characters when drawn. Text glides with `glide()` like any other mark, so a number expression counts towards its new value.
+
+## Soft shadow
+
+`group(children, { shadow: 'soft' })` casts the host's soft shadow under the group. The host sets the offset, blur and colour, and scales them with the scene. The shadow always falls down the screen, even when the group rotates or sweeps, so a turning hand casts it onto the hands beneath it. Each shadowed group costs one clip use.
+
+A shadowed hand that sweeps redraws its shadow every frame, which costs more than a plain sweep. Use it on one hand per face. Kiosk frame cost is measured in HAK-256.
+
+## Watch face example
+
+`examples/widget-v3/watch-face.ts` builds a face at 4×4 and at the full 10 × 6 grid. Its settings are:
+
+* **Style:** Sport, Classic or Minimal.
+* **Colour:** Accent or Mono.
+* **Numerals:** none, 12-3-6-9, or all.
+* **Second hand:** off by default.
+
+Each style and colour pair is its own scene, chosen with `when`. Numerals and the second hand use a group `opacity` from `select()` on a setting. The host skips a group at zero opacity entirely, so a hidden second hand costs nothing.
 
 ## Current slice and limits
 

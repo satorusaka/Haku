@@ -55,7 +55,8 @@ export function checkScene(
     }
     let kind: string | undefined
     switch (ref.ref) {
-      case '$clock.shortTime': kind = 'string'; break
+      case '$clock.shortTime': case '$clock.weekday': kind = 'string'; break
+      case '$clock.day': kind = 'integer'; break
       case '$clock.hourAngle': case '$clock.minuteAngle': kind = 'number'; break
       case '$clock.secondAngle':
         // Seconds are never re-rendered: the angle is only valid as the pivot angle of a second sweep.
@@ -212,6 +213,8 @@ export function checkScene(
         shape.transforms?.forEach(([op,...args],i) => args.forEach((arg,j) =>
           field(arg,`transforms/${i}/${j+1}`,op === 'scale' ? 1 / limit : -limit)))
         if (shape.opacity !== undefined) field(shape.opacity,'opacity',0,1)
+        // A shadow is a filtered layer: it is charged like a clip use.
+        if (shape.shadow && !charge('expandedClipUses',1,times,at+'/shadow')) return
         if (shape.clip) {
           if (!Object.hasOwn(clips,shape.clip))
             fail('DEFINITION_MISSING',at+'/clip','declared local clip',shape.clip,'Define the clip under scene clips.')
