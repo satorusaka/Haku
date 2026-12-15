@@ -63,15 +63,20 @@ test('scene validation reports stable paths for invalid geometry and expressions
   }
 })
 
-test('ordinary text can display the host minute label', () => {
+test('text, values and conditions read the host clock; hand angles stay in scenes (HAK-287)', () => {
   const text = {type:'text',text:ref('$clock.shortTime')}
   const root = {type:'column',children:[watch,text]}
   assert.deepEqual(parseManifest(canonicalJson(manifest(root))).diagnostics,[])
-  for (const misplaced of [
-    {type:'value',value:ref('$clock.shortTime')},
-    {...text,text:ref('$clock.hourAngle')},
-    {...text,when:[{field:ref('$clock.shortTime'),present:true}]},
-  ]) assert.equal(validateManifest(manifest(misplaced))[0].code,'SCOPE_INVALID')
+  for (const reads of [
+    {type:'value',value:ref('$clock.minutes')},
+    {type:'value',value:ref('$clock.year')},
+    {...text,text:ref('$clock.monthLong')},
+    {...text,text:ref('$clock.day')},
+    {...text,text:ref('$clock.dayPeriod'),when:[{field:ref('$clock.h12'),equals:true}]},
+  ]) assert.deepEqual(validateManifest(manifest(reads)),[])
+  assert.equal(validateManifest(manifest({...text,text:ref('$clock.hourAngle')}))[0].code,'SCOPE_INVALID')
+  assert.equal(validateManifest(manifest({...text,text:ref('$clock.monthName')}))[0].code,'FIELD_MISSING')
+  assert.equal(validateManifest(manifest({...text,text:ref('$clock.pm')}))[0].code,'FIELD_TYPE')
 })
 
 test('scene paint and clip definitions are local and closed', () => {
@@ -215,6 +220,7 @@ test('scene text picks a family, weight, width and case, groups cast a soft shad
   const hand = {type:'group',rotate:[ref('$clock.minuteAngle'),50,50],sweep:'minute',shadow:'soft',children:[{...line,from:[50,50]}]}
   assert.deepEqual(validateManifest(manifest(oneMark(text({weight:'heavy',width:151,numerals:'tabular'})))),[])
   assert.deepEqual(validateManifest(manifest(oneMark(text({family:'rounded',weight:950,width:'condensed'})))),[])
+  assert.deepEqual(validateManifest(manifest(oneMark(text({family:'rounded',weight:650,width:30,roundness:40})))),[])
   assert.deepEqual(validateManifest(manifest({...watch,marks:[hand,
     text({text:ref('$clock.weekday'),case:'upper',anchor:'end'}),text({text:ref('$clock.day'),family:'mono',anchor:'start'})]})),[])
   const code = (mark, at) => validateManifest(manifest(oneMark(mark))).find(d => d.path === rootPath+'/marks/0'+at)?.code
@@ -223,6 +229,7 @@ test('scene text picks a family, weight, width and case, groups cast a soft shad
   // Fraunces has no width axis and stops at 900; Google Sans Code stops at 800.
   assert.equal(code(text({family:'serif',width:'expanded'}), '/width'), 'FONT_AXIS')
   assert.equal(code(text({family:'serif',weight:950}), '/weight'), 'FONT_AXIS')
+  assert.equal(code(text({family:'mono',roundness:40}), '/roundness'), 'FONT_AXIS')
   assert.equal(code(text({family:'mono',weight:'black'}), '/weight'), undefined)
   assert.equal(code(text({case:'lower'}), '/case'), 'INVALID_SHAPE')
   assert.equal(code({...hand,shadow:'hard'}, '/shadow'), 'INVALID_SHAPE')

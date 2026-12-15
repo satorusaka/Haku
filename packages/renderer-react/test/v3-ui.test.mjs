@@ -124,3 +124,14 @@ test('v3 tile status: required stale or unavailable inputs set the widget status
   assert.deepEqual([expired.stale, expired.asOf], [true, '2026-12-15T07:30:00Z'])
   assert.equal(tileStatus(history, { h:{ ...resource('ready'), capability:'history.sample.v1', report } }, Date.parse('2026-12-15T07:40:00Z')).stale, false)
 })
+
+test('clock demand follows the fields a layout reads: minute fields tick every minute, date fields at midnight (HAK-287)', async () => {
+  const { sceneClockDemand } = await import('../src/v3/model.ts')
+  const tile = root => ({ formatVersion: 3, key: 'demo.clock', release: '1.0.0', title: 'Clock', inputs: {}, settings: {}, layouts: [{ footprint: '2x2', root }] })
+  const text = name => ({ type: 'text', text: { ref: '$clock.' + name } })
+  assert.equal(sceneClockDemand(tile({ type: 'column', children: [text('day'), text('monthLong'), text('week')] }), '2x2'), 'midnight')
+  assert.equal(sceneClockDemand(tile({ type: 'column', children: [text('day'), { type: 'value', value: { ref: '$clock.minutes' } }] }), '2x2'), 'minute')
+  assert.equal(sceneClockDemand(tile({ ...text('dayPeriod'), when: [{ field: { ref: '$clock.h12' }, equals: true }] }), '2x2'), 'minute')
+  assert.equal(sceneClockDemand(tile(text('year')), '2x2'), 'midnight')
+  assert.equal(sceneClockDemand(tile({ type: 'text', text: 'Hi' }), '2x2'), undefined)
+})
