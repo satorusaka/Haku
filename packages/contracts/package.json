@@ -2,6 +2,13 @@
   "name": "@haku/contracts",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./v3": "./src/v3/index.ts" },
-  "dependencies": { "zod": "4.6.7" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./v3": "./src/v3/index.ts",
+    "./icon-catalog": "./src/icon-catalog.node.ts"
+  },
+  "dependencies": {
+    "@iconify-json/material-symbols": "1.2.102",
+    "zod": "4.6.7"
+  }
 }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { hoistGroupMembers, v1ConfigurationSchema, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
-import type { V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
+import type { V1IconDrawings, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
@@ -13,6 +13,7 @@ import type { WidgetVersion } from '../widgets/catalog.ts'
 import { displayReport, ownerArtworkRoute, type ArtworkRoute } from './artwork.ts'
 import { combineInputs } from './combine.ts'
 import { convertReport, readHouseholdUnits } from './units.ts'
+import { iconDrawings, snapshotIconLimit, usedIconNames } from './icons.ts'
 type Projection = {
   session: Awaited<ReturnType<typeof lockDisplaySession>>
   snapshot: V1RuntimeSnapshot | null
@@ -131,8 +132,17 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
   return { configuration, packageVersions, bindings, widgets, capabilities }
 }
 
+/** The drawings for every icon a snapshot's configuration, widgets and reports name (HAK-300). */
+function viewIcons(view: Pick<V1RuntimeSnapshot, 'configuration' | 'definitions' | 'widgets' | 'members'>): V1IconDrawings {
+  const names = usedIconNames(view.configuration)
+  usedIconNames(view.definitions.map(version => version.package), names)
+  usedIconNames(view.widgets, names)
+  usedIconNames(view.members, names)
+  return iconDrawings(names, snapshotIconLimit)
+}
+
 export function createRuntimeProjection(pool: Pool, observations?: ObservationCache, smartRotate?: SmartRotate) {
-  const versionsByDisplay = new Map<string, { digest: string; version: number }>()
+  const versionsByDisplay = new Map<string, { digest: string; version: number; icons: V1IconDrawings }>()
 
   async function read(token: string | undefined, expectedRevisionId?: string): Promise<Projection> {
     return inV1Transaction(pool, async db => {
@@ -155,11 +165,13 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
       const digest = createHash('sha256').update(JSON.stringify(view)).digest('hex')
       const previous = versionsByDisplay.get(displayId)
       const projectionVersion = previous?.digest === digest ? previous.version : (previous?.version ?? 0) + 1
-      const snapshot = { ...view, projectionVersion }
+      // The drawings follow from the view, so they are found again only when it changes (HAK-300).
+      const icons = previous?.digest === digest ? previous.icons : viewIcons(view)
+      const snapshot = { ...view, ...(Object.keys(icons).length ? { icons } : {}), projectionVersion }
       if (Buffer.byteLength(JSON.stringify(snapshot)) > v1SnapshotMaxBytes) {
         throw new V1Problem(503, 'SNAPSHOT_TOO_LARGE', 'Service Unavailable')
       }
-      versionsByDisplay.set(displayId, { digest, version: projectionVersion })
+      versionsByDisplay.set(displayId, { digest, version: projectionVersion, icons })
       const integrationIds = new Set([...bindings.values()].flat().map(binding => binding.integrationId))
       return {
         session, snapshot, integrationIds: [...integrationIds],
@@ -190,12 +202,14 @@ export async function readOwnerDisplaySnapshot(pool: Pool, displayId: string, ob
     if (!display) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     if (!display.revisionId) return null
     const { configuration, packageVersions, widgets, capabilities } = await projectRevision(db, displayId, display.revisionId, observations, ownerArtworkRoute)
-    return {
+    const view = {
       // The Overview only looks: it offers no controls.
       revisionId: display.revisionId, projectionVersion: 0, configuration, navigation: null,
       widgets: widgets.map(widget => ({ ...widget, availableActions: [] })),
       definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
       ...(capabilities.length ? { capabilities } : {}),
     }
+    const icons = viewIcons(view)
+    return { ...view, ...(Object.keys(icons).length ? { icons } : {}) }
   })
 }
