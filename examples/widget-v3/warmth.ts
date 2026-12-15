@@ -16,7 +16,7 @@ const face = (lines: 1 | 2): V3Node => stack({ axis: 'horizontal', align: 'cente
   icon(setting(settings, 'icon'), undefined, 24, true),
   stack({ axis: 'vertical', align: 'start', gap: 2 },
     text(setting(settings, 'label'), 'title', { size: 14, weight: 'medium', lines }),
-    { ...value(kelvin, { unit: ' K', digits: 0, typography: { size: 13, weight: 'regular' } }), when: [{ field: isOn, equals: true }, { field: kelvin, present: true }] },
+    { ...value(kelvin, { unit: ' K', digits: 0, level: 'secondary', typography: { size: 13, weight: 'regular' } }), when: [{ field: isOn, equals: true }, { field: kelvin, present: true }] },
     { ...secondary('Colour'), when: [{ field: isOn, equals: true }, { field: kelvin, present: false }] },
     { ...secondary('Off'), when: [{ field: isOn, equals: false }] },
   ))

@@ -20,7 +20,7 @@ type Face = '1x2' | '2x1' | '2x2' | '4x1' | '4x2'
 const faces: Record<Face, (shown: V3Ref) => V3Node> = {
   '1x2': shown => stack({ axis: 'vertical', align: 'center', justify: 'between', fill: true }, glyph, level(shown, 24)),
   '2x1': shown => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph,
-    stack({ axis: 'vertical', align: 'start', gap: 2 }, title(14), value(shown, { unit: '%', words: { zero: 'Off' }, typography: { size: 13, weight: 'regular' } }))),
+    stack({ axis: 'vertical', align: 'start', gap: 2 }, title(14), value(shown, { unit: '%', words: { zero: 'Off' }, level: 'secondary', typography: { size: 13, weight: 'regular' } }))),
   '2x2': shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, title(16), level(shown, 40, '%')),
   '4x1': shown => stack({ axis: 'horizontal', align: 'center', justify: 'between', fill: true },
     stack({ axis: 'horizontal', align: 'center', gap: 12 }, glyph, title(14, 1)), level(shown, 24, '%')),

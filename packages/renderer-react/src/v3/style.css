@@ -48,9 +48,9 @@
 .hv3-text { min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; max-width: 100%; }
 .hv3-text[data-role="label"], .hv3-heading, .hv3-footer { color: var(--hv3-secondary); }
 /* Text levels. Tertiary is mixed from secondary on the element itself, so light, checked and tinted paints derive it too. */
-.hv3 .hv3-text[data-level="primary"] { color: var(--hv3-primary); }
-.hv3 .hv3-text[data-level="secondary"] { color: var(--hv3-secondary); }
-.hv3 .hv3-text[data-level="tertiary"] { color: color-mix(in srgb, var(--hv3-secondary) 58%, transparent); }
+.hv3 :is(.hv3-text, .hv3-value)[data-level="primary"] { color: var(--hv3-primary); }
+.hv3 :is(.hv3-text, .hv3-value)[data-level="secondary"] { color: var(--hv3-secondary); }
+.hv3 :is(.hv3-text, .hv3-value)[data-level="tertiary"] { color: color-mix(in srgb, var(--hv3-secondary) 58%, transparent); }
 .hv3-text[data-role="label"]:not([data-sized]) { font-size: max(11px, calc(13 * var(--u))); }
 .hv3-heading, .hv3-footer { font-size: max(10px, calc(11 * var(--u))); }
 /* The type ramp from ADR-032: caption mono 11 uppercase (10 in dense repeats), name sans 14 or 16 Medium, values Light 24/32/40. */

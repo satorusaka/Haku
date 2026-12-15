@@ -119,7 +119,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const rolls = node.transition!=='none' && (typeof actual==='number' || (typeof actual==='string' && /^\d+$/.test(actual)))
       const shown = rolls ? <RollingText text={formatted} numeric={typeof actual==='number' ? actual : undefined}/> : formatted
       const span = (fade:{className?:string;onAnimationEnd?:()=>void}) => <span className={fade.className ? 'hv3-value '+fade.className : 'hv3-value'}
-        onAnimationEnd={fade.onAnimationEnd} data-unit-style={node.unitStyle} data-scale={node.scale}
+        onAnimationEnd={fade.onAnimationEnd} data-unit-style={node.unitStyle} data-scale={node.scale} data-level={node.level}
         data-value-length={compact ? contentLength>=8 ? 'longer' : contentLength>=6 ? 'long' : undefined : undefined}
         {...common}>
         {compact ? <span className="hv3-number">{shown}</span> : shown}
