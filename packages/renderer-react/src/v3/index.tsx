@@ -7,7 +7,7 @@ import type { V3Node } from '@haku/contracts/v3'
 import { standardRegistry } from '@haku/contracts/v3'
 import { namedIcons } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
-import { FadingText, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
+import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { Disclosure } from './disclosure.tsx'
 import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
@@ -179,6 +179,8 @@ export function WidgetV3(props: V3WidgetProps) {
   const article = useRef<HTMLElement>(null)
   // Elements animating in this tile right now, shared by its motion components for the budget.
   const animating = useRef({count:0})
+  // One frame request per tile drives all of its glides.
+  const frames = useRef(new FrameClock())
   useFitting(article)
   const { manifest, footprint, resources, variant, registry = standardRegistry } = props
   const layout = manifest.layouts.find(x => x.footprint === footprint)
@@ -224,7 +226,7 @@ export function WidgetV3(props: V3WidgetProps) {
     data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={['toggle','range','button'].includes(root.type) && footprint.split('x').includes('1') ? 'capsule' : 'standard'}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-stale={stale} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
-    <MotionProvider value={{level,active:animating.current}}>
+    <MotionProvider value={{level,active:animating.current,clock:frames.current}}>
     {layout.backdrop && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
         <Tree root={layout.backdrop} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep}} />

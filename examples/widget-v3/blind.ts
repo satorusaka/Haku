@@ -1,5 +1,5 @@
 import {
-  add, button, disc, div, glide, group, icon, input, line, mapClamp,
+  add, button, disc, div, group, icon, input, line, mapClamp,
   bleed, modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget,
 } from '@haku/sdk/v3'
 
@@ -46,8 +46,8 @@ const blindTrack = (() => {
           rect(0, sub(closedHeight, mul(2, unit)), sceneSize.width, mul(2, unit), 'level', unit),
         ], { clip: 'closed' }),
         // Where the blind is headed after release: dashed and dimmer. Under the finger: solid and bright.
-        // The target glides to its new place on release; the line under the finger never lags.
-        glide(group([line(0, targetY, sceneSize.width, targetY, mul(2, unit), 'level', { cap: 'butt', dash: [mul(4, unit), mul(4, unit)] })], { opacity: .6 })),
+        // Neither glides: on release the target lands under the line the finger left, which is already where the eye is.
+        group([line(0, targetY, sceneSize.width, targetY, mul(2, unit), 'level', { cap: 'butt', dash: [mul(4, unit), mul(4, unit)] })], { opacity: .6 }),
         line(0, aimY, sceneSize.width, aimY, mul(2, unit), 'level', { cap: 'butt' }),
       ], {
         equivalent: control.actual, unit: '%', fallback: 'Position unavailable',
