@@ -65,3 +65,14 @@ test('status references read the widget or one input (doc 27)', () => {
   assert.deepEqual(status('stale'), { ref: '$status.stale' })
   assert.deepEqual(status('asOf', 'sensor'), { ref: '$status.inputs.sensor.asOf' })
 })
+
+test('capsule() declares the layout shape and keeps the other layout fields (HAK-270)', async () => {
+  const { capsule } = await import('@haku/sdk/v3')
+  const root = value(input('sensor','sensor.number.v1').field('value'))
+  const manifest = widget('demo.capsule','1.0.0','Capsule',[input('sensor','sensor.number.v1')],{
+    '4x1':capsule(root,{padding:'tight'}),'4x2':root,
+  })
+  assert.deepEqual(manifest.layouts.map(({footprint,shape,padding})=>({footprint,shape,padding})),
+    [{footprint:'4x1',shape:'capsule',padding:'tight'},{footprint:'4x2',shape:undefined,padding:undefined}])
+  assert.deepEqual(validateManifest(manifest),[])
+})
