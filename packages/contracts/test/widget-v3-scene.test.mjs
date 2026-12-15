@@ -43,7 +43,7 @@ test('scene validation reports stable paths for invalid geometry and expressions
     [oneMark({...line,stroke:op('mapClamp',ref('$clock.hourAngle'),20,10,0,10)}),'/marks/0/stroke/args/2','EXPRESSION_DOMAIN'],
     [oneMark({...line,stroke:op('sub',3,3)}),'/marks/0/stroke','DOMAIN_MISMATCH'],
     [oneMark({...line,stroke:ref('$clock.shortTime')}),'/marks/0/stroke','FIELD_TYPE'],
-    [oneMark({...line,stroke:ref('$clock.secondAngle')}),'/marks/0/stroke','FIELD_MISSING'],
+    [oneMark({...line,stroke:ref('$clock.secondAngle')}),'/marks/0/stroke','SCOPE_INVALID'],
     [oneMark({...line,stroke:ref('$index')}),'/marks/0/stroke','SCOPE_INVALID'],
     [oneMark({type:'repeat',count:2,body:{...line,stroke:ref('$index.extra')}}),'/marks/0/body/stroke','FIELD_MISSING'],
     [oneMark({type:'path',commands:[['M',0],['Z']],fill:'accent'}),'/marks/0/commands/0','INVALID_SHAPE'],
@@ -160,6 +160,22 @@ test('expression repeat counts are bounded by a literal max and charged at it', 
   const nested = {...pitch,max:sceneDevelopmentEnvelope.repeat,body:{type:'repeat',count:sceneDevelopmentEnvelope.repeat,body:pitch.body}}
   assert.equal(produce(nested)?.code,'COST_LIMIT')
   assert.equal(produce({...pitch,count:op('div',ref('$scene.depth'),8)})?.code,'FIELD_MISSING')
+})
+
+test('clock hands sweep only on their own clock angle, and seconds only sweep', () => {
+  const hand = (unit, angle = ref(`$clock.${unit}Angle`), extra = {}) =>
+    ({type:'group',sweep:unit,rotate:[angle,50,50],children:[{...line,from:[50,50],paint:'primary'}],...extra})
+  const check = mark => validateManifest(manifest(oneMark(mark)))
+  for (const unit of ['hour','minute','second']) assert.deepEqual(check(hand(unit)),[],unit)
+  const produce = mark => { const [first] = check(mark); return [first?.code,first?.path] }
+  assert.deepEqual(produce(hand('minute',ref('$clock.hourAngle'))),['INVALID_TRANSFORM',rootPath+'/marks/0/rotate/0'])
+  assert.deepEqual(produce(hand('second',op('add',ref('$clock.secondAngle'),1))),['INVALID_TRANSFORM',rootPath+'/marks/0/rotate/0'])
+  assert.deepEqual(produce({type:'group',sweep:'hour',children:[line]}),['INVALID_TRANSFORM',rootPath+'/marks/0/sweep'])
+  const { rotate, ...unpivoted } = hand('hour')
+  assert.equal(produce({...unpivoted,transforms:[['rotate',rotate[0],50,50]]})[0],'INVALID_TRANSFORM')
+  // The second angle outside a second sweep would need a re-render every second.
+  assert.deepEqual(produce({type:'group',rotate:[ref('$clock.secondAngle'),50,50],children:[line]}),['SCOPE_INVALID',rootPath+'/marks/0/rotate/0'])
+  assert.equal(produce({...hand('second'),sweep:'day'})[0],'INVALID_SHAPE')
 })
 
 test('dashed strokes and level paints validate', () => {

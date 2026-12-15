@@ -44,7 +44,8 @@ const mark: z.ZodType<V3SceneMark> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({...circle,fill:name}),
   z.strictObject({...path,fill:name.optional(),stroke:numberValue.optional(),paint:name.optional(),cap:stroke.cap,dash:stroke.dash,join:z.enum(['round','bevel']).optional()}),
   z.strictObject({type:z.literal('group'),children:z.array(mark).min(1),transforms:z.array(transform).min(1).max(sceneDevelopmentEnvelope.transforms).optional(),
-    rotate:z.tuple([numberValue,numberValue,numberValue]).optional(),clip:name.optional(),opacity:numberValue.optional()}),
+    rotate:z.tuple([numberValue,numberValue,numberValue]).optional(),clip:name.optional(),opacity:numberValue.optional(),
+    sweep:z.enum(['hour','minute','second']).optional()}),
   z.strictObject({type:z.literal('repeat'),count:z.union([z.int().min(1),numberValue.refine(value => typeof value !== 'number')]),max:z.int().min(1).optional(),body:mark}),
 ]))
 const ratio = z.number().min(0).max(1)

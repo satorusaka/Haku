@@ -42,6 +42,7 @@ export function checkScene(
   const paints = scene.paints ?? {}
   const clips = scene.clips ?? {}
   const paletteNames = new Set(palette)
+  let secondSweepAt: string | undefined
   function read(ref: V3Ref, at: string, expected: string[], indexed: boolean) {
     const [scope] = ref.ref.split('.')
     if (scope !== '$clock' && scope !== '$index' && scope !== '$scene') {
@@ -56,6 +57,13 @@ export function checkScene(
     switch (ref.ref) {
       case '$clock.shortTime': kind = 'string'; break
       case '$clock.hourAngle': case '$clock.minuteAngle': kind = 'number'; break
+      case '$clock.secondAngle':
+        // Seconds are never re-rendered: the angle is only valid as the pivot angle of a second sweep.
+        if (at !== secondSweepAt) {
+          fail('SCOPE_INVALID',at,"rotate angle of a group with sweep: 'second'",ref.ref,'Use the second angle only to sweep a second hand.')
+          return
+        }
+        kind = 'number'; break
       case '$scene.width': case '$scene.height': case '$scene.unit': kind = 'number'; break
       case '$index': kind = 'integer'; break
     }
@@ -179,7 +187,16 @@ export function checkScene(
         if (shape.rotate && shape.transforms) fail('INVALID_TRANSFORM',at+'/rotate','one transform representation','rotate and transforms','Use rotate or an ordered transform list.')
         const length = shape.rotate ? 1 : shape.transforms?.length ?? 0
         if (!charge('expandedTransforms',length,times,at)) return
+        if (shape.sweep) {
+          const angle = shape.rotate?.[0]
+          const expected = `$clock.${shape.sweep}Angle`
+          if (!shape.rotate) fail('INVALID_TRANSFORM',at+'/sweep','rotate with a pivot','no rotate','Give a sweeping group rotate: [angle, cx, cy].')
+          else if (typeof angle !== 'object' || !('ref' in angle) || angle.ref !== expected)
+            fail('INVALID_TRANSFORM',at+'/rotate/0',expected,typeof angle === 'object' && 'ref' in angle ? angle.ref : 'expression','Bind the sweeping angle directly to the matching clock angle.')
+          else if (shape.sweep === 'second') secondSweepAt = at+'/rotate/0'
+        }
         shape.rotate?.forEach((arg,i) => field(arg,'rotate/'+i))
+        secondSweepAt = undefined
         shape.transforms?.forEach(([op,...args],i) => args.forEach((arg,j) =>
           field(arg,`transforms/${i}/${j+1}`,op === 'scale' ? 1 / limit : -limit)))
         if (shape.opacity !== undefined) field(shape.opacity,'opacity',0,1)

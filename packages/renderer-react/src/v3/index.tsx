@@ -13,12 +13,12 @@ import { FittedList } from './fitted-list.tsx'
 import { itemTone } from './tones.ts'
 import { environment, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
-import { deriveSceneClock } from './scene-time.ts'
+import { deriveSceneClock, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps } from './model.ts'
 export { sceneClockDemand } from './model.ts'
 
-type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string> }
+type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean} }
 
 class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
   state = { failed:false }
@@ -104,7 +104,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     }
     case 'scene':
       return <SceneRenderer key={key} scene={node} width={context.env.width} height={context.env.height} unit={context.env.zoom/100} path={path}
-        paints={context.scenePaints} scope={scope} className="hv3-scene" decorative={'$control' in scope || (context.hasClockCaption &&
+        paints={context.scenePaints} scope={scope} sweep={context.sweep} className="hv3-scene" decorative={'$control' in scope || (context.hasClockCaption &&
           typeof node.equivalent==='object' && 'ref' in node.equivalent && node.equivalent.ref==='$clock.shortTime')}/>
     case 'chart':
       return <ChartRenderer key={key} chart={node} resources={context.resources} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}
@@ -156,6 +156,9 @@ export function WidgetV3(props: V3WidgetProps) {
   const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive')!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle) : undefined
   const hasClockCaption=sceneClockCaption(manifest,footprint,variant ?? 'interactive')
+  // Sweeps run only on a live host clock: pinned previews and baselines stay deterministic and draw hands statically.
+  const quiet=!!(env.lowPower||env.reducedMotion)
+  const sweep={quiet,angles:needsSceneClock&&env.sceneNow!==undefined&&!quiet ? deriveSweepAngles(Date.now(),env.timeZone) : undefined}
   const scenePaints=scenePaletteColors(manifest.palette,env.theme,env.tinted,env.keyColor)
   const scope: Scope = { $env: env, $clock:clock, $settings: Object.fromEntries(Object.entries(manifest.settings)
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
@@ -189,14 +192,14 @@ export function WidgetV3(props: V3WidgetProps) {
     data-quiet={env.lowPower || env.reducedMotion} data-stale={stale} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
     {layout.backdrop && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
-        <Tree root={layout.backdrop} scope={scope} context={{...props,env,hasClockCaption,scenePaints}} />
+        <Tree root={layout.backdrop} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep}} />
       </Boundary>
     </div>}
     <Boundary key={[manifest.key,manifest.release,footprint,variant].join(':')}>
-      <Tree root={root} scope={scope} context={{...props,env,hasClockCaption,scenePaints}} />
+      <Tree root={root} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep}} />
     </Boundary>
     {stale && <span className="hv3-stale" role="status">Stale</span>}
   </article>
 }
 export { inspectLayout } from './layout.ts'
-export { SceneRenderer, deriveSceneClock, type SceneRendererProps } from './scene-renderer.tsx'
+export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type SceneRendererProps, type SweepAngles } from './scene-renderer.tsx'
