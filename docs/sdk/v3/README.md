@@ -76,6 +76,8 @@ It is a soft guideline: nothing here blocks validation or publishing.
   and controls. Text that bleeds gets `GUIDE_TEXT_BLEED`, and `padding: 0` gets `GUIDE_EDGE`.
 - A layout's `backdrop` is any node drawn under the content across the whole tile, for artwork, a gradient or a full-tile
   chart. It takes no input and is checked like decoration.
+- Text levels set emphasis apart from the role: `level(node, 'primary' | 'secondary' | 'tertiary')`. Tertiary is
+  quieter than secondary, for notes such as "No more events", and is derived from secondary in every paint.
 - Type roles fill in what an author leaves out: text is `body` (Geist 13) unless given a role; `caption` is Geist Mono 11
   uppercase in the secondary colour (10 in dense list rows); `name` (also `title`) is Geist 14 Medium on one-row or
   one-column tiles and 16 Medium elsewhere; `label` is Geist 13 secondary. A value's `scale` of `s`, `m` or `l` is Geist
