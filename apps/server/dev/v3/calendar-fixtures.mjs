@@ -84,5 +84,11 @@ export function calendarFixtures() {
       allDay('Holiday week', '2026-12-28', '2027-01-04', 1),
       allDay("New Year's Day", '2027-01-01', '2027-01-02', 3),
     ] }),
+    // The worst case at the cap: 80 events in December, three a day plus a few long spans.
+    rangeFixture('dense', 'Dense month', { events: [
+      ...Array.from({ length: 74 }, (_, i) => timed(`Slot ${i + 1}`, `2026-12-${String(1 + Math.floor(i / 3) % 31).padStart(2, '0')}`,
+        String(8 + 3 * (i % 3)).padStart(2, '0') + ':00', String(9 + 3 * (i % 3)).padStart(2, '0') + ':00', [0, 1, 2, 4][i % 4])),
+      ...Array.from({ length: 6 }, (_, i) => allDay(`Span ${i + 1}`, `2026-12-${String(1 + 5 * i).padStart(2, '0')}`, `2026-12-${String(4 + 5 * i).padStart(2, '0')}`, [0, 1, 2, 4][i % 4])),
+    ] }),
   ]
 }

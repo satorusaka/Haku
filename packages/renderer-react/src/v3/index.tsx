@@ -82,7 +82,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     }
     case 'text': {
       const value = read(node.text,scope)
-      return value == null ? null : <span key={key} className="hv3-text" data-role={node.role} data-lines={node.typography?.lines} {...common}
+      return value == null ? null : <span key={key} className="hv3-text" data-role={node.role} data-level={node.level} data-lines={node.typography?.lines} {...common}
         title={String(value)}>{String(value)}</span>
     }
     case 'value': {

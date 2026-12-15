@@ -417,6 +417,12 @@ try {
     ['chip','climate','zone','Climate reference','2 × 1'],['room','climate','zone','Climate reference','2 × 2'],
     ['tall','calendar','schedule','Calendar Round 3','4 × 6'],['long','calendar','schedule','Calendar long title','4 × 2']
   ]) await check(id,alias,resource,size,/./,{...read(kind),key:'examples.'+id})
+  // Calendar Round 3 views (doc 25): each publishes with measured evidence and matches between Studio and Display.
+  for (const [id,kind,size,expected] of [
+    ['month2','month','2 × 2',/12/],['month4','month','4 × 4',/Field Course A/],['month6','month','6 × 4',/Field Course A/],
+    ['twomonths','two-months','4 × 2',/January/i],['upnextmonth','up-next-month','4 × 2',/New Event/],
+    ['threedays','three-days','4 × 2',/No more events/],['week4','week','4 × 2',/Haircut/],['week6','week','6 × 2',/Haircut/],
+  ]) await check(id,'calendar','Calendar Round 3',size,expected,{...read(kind),key:'examples.'+id})
   const representatives = [
       ['readout','sensor','Room temperature','2 × 1'],
       ['light','device','Desk light','2 × 2'],

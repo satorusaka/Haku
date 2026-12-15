@@ -98,5 +98,31 @@ try {
   await mount(upNext,'4x4','empty'); await shot('up-next-4x4-empty')
   await mount(upNext,'4x2','long-title'); await shot('up-next-4x2-long-title')
   await mount(upNext,'4x4','round3',{hourCycle:'h12'}); await shot('up-next-4x4-12-hour')
+  // Every view fits at 75% too, in en-US (Sunday, 12-hour), en-GB (Monday, 24-hour) and ja-JP.
+  const views = [[month,'2x2'],[month,'4x4'],[month,'6x4'],[twoMonths,'4x2'],[upNextMonth,'4x2'],[threeDays,'4x2'],[week,'4x2'],[week,'6x2'],
+    [upNext,'2x2'],[upNext,'4x2'],[upNext,'4x4'],[upNext,'4x6']]
+  const profiles = [{locale:'en-US',firstWeekday:0,hourCycle:'h12'},{locale:'en-GB',firstWeekday:1,hourCycle:'h23'},{locale:'ja-JP',firstWeekday:0,hourCycle:'h23'}]
+  for (const zoom of [75,100]) for (const profile of profiles) for (const [source,footprint] of views) {
+    await mount(source,footprint,'round3',{zoom,...profile})
+  }
+  // Monday first moves the grid to start on Nov 30 and Sunday to the last column.
+  tile = await mount(month,'4x4','round3',{locale:'en-GB',firstWeekday:1})
+  assert.equal(await tile.locator('.hv3-cal-date').first().innerText(),'30')
+  tile = await mount(week,'4x2','round3',{locale:'en-GB',firstWeekday:1})
+  assert.match(await tile.locator('.hv3-cal-day-head').first().innerText(),/7/)
+  await shot('week-4x2-monday')
+  tile = await mount(month,'4x4','round3',{locale:'ja-JP'})
+  await shot('month-4x4-ja')
+  // New York on the day clocks fall back (1 Nov 2026): civil days, not 24-hour steps.
+  tile = await mount(month,'4x4','round3',{timeZone:'America/New_York',now:Date.parse('2026-11-01T16:00:00Z')})
+  assert.equal(await tile.locator('[data-today] b').innerText(),'1')
+  assert.equal(await tile.locator('.hv3-cal-date').first().innerText(),'1')
+  // Worst case at the negotiated cap: 80 events in one month still fit, with "+N" carrying the rest.
+  tile = await mount(month,'6x4','dense')
+  const chips = await tile.locator('.hv3-cal-chip').count()
+  const more = (await tile.locator('.hv3-cal-more').allInnerTexts()).reduce((sum,text)=>sum+Number(text.slice(1)),0)
+  assert.ok(chips > 0 && more > 0)
+  console.log(JSON.stringify({dense:{chips,hiddenCounted:more}}))
+  await shot('month-6x4-dense')
   console.log('Calendar view proofs passed')
 } finally { await browser.close() }

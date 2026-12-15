@@ -212,3 +212,11 @@ test('date grids and day columns read a calendar range of the right span', () =>
   assert.deepEqual(errors(manifest('days3', columns)), [])
   assert.ok(errors(manifest('days3', { type: 'dayColumns', source: { ref: 'cal.events' }, days: 3 })).length > 0)
 })
+
+test('text takes a primary, secondary or tertiary level', () => {
+  const manifest = level => ({ formatVersion: 3, key: 'demo.level', release: '1.0.0', title: 'Level', settings: {}, inputs: {},
+    layouts: [{ footprint: '2x2', root: { type: 'text', text: 'No more events', role: 'label', level } }] })
+  const errors = raw => validateManifest(raw).filter(d => d.severity === 'error').map(d => d.code)
+  for (const level of ['primary', 'secondary', 'tertiary']) assert.deepEqual(errors(manifest(level)), [])
+  assert.ok(errors(manifest('quaternary')).length > 0)
+})

@@ -1,4 +1,4 @@
-import { background, calendarInput, clip, fitList, input, modify, optional, padding, stack, strip, text, tone, value, when, widget } from '@haku/sdk/v3'
+import { background, calendarInput, clip, fitList, input, level, modify, optional, padding, stack, strip, text, tone, value, when, widget } from '@haku/sdk/v3'
 import type { V3Ref } from '@haku/sdk/v3'
 
 type V3Typography = NonNullable<Parameters<typeof text>[2]>
@@ -43,7 +43,7 @@ export function agenda(events:V3Ref,noun:{one:string; other:string},limit:number
     ...(compact !== true ? {
       groupBy:(item:Fields)=>item.start,
       heading:(day:V3Ref)=>value(day,{format:'relativeDay',typography:meta}),
-      emptyDay:text('No more events','label',small),
+      emptyDay:level(text('No more events','label',small),'tertiary'),
     } : {}),
     remainderBy:item=>item.calendarIndex,
     remainderNoun:noun,
@@ -59,7 +59,7 @@ export function upcoming(key:string,title:string,capability:'calendar.range.v1'|
     : input('schedule',capability)
   const events = source.field('events')
   return widget(key,'1.0.0',title,[source],{
-    '2x2':agenda(events,noun,2,true),
+    '2x2':agenda(events,noun,2,true,3),
     '4x2':agenda(events,noun,6,false,2),
     '4x4':agenda(events,noun,12),
     '4x6':agenda(events,noun,16),

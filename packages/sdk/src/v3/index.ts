@@ -66,6 +66,11 @@ export const icon = (name: NodeOf<'icon'>['name'], label?: string, size?: number
 export const text = (text: V3Expr, role: NodeOf<'text'>['role'] = 'body', typography?: NodeOf<'text'>['typography']): V3Node =>
   record({ type: 'text', text, role, ...(typography ? { typography } : {}) })
 export const label = (expr: V3Expr) => text(expr, 'label')
+/** Sets a text's emphasis level. Tertiary sits below secondary, for quiet notes such as "No more events". */
+export const level = (node: V3Node, level: NonNullable<NodeOf<'text'>['level']>): V3Node => {
+  if (node.type !== 'text') throw new TypeError('level() applies to text nodes')
+  return record({ ...node, level })
+}
 /** Geist Mono 11 uppercase, secondary: a tile heading such as "INDOOR · 24 H". */
 export const caption = (expr: V3Expr) => text(expr, 'caption')
 export const value = (value: V3Expr, options: Omit<NodeOf<'value'>, 'type' | 'value'> = {}): V3Node =>
