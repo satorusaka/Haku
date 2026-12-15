@@ -12,16 +12,12 @@ import { keys, studioHourCycle, useDisplaySettings, useHousehold, useHouseholdFo
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet"
 import { Slider } from "@/components/ui/slider"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
-import { Radio } from "@base-ui/react/radio"
-import { RadioGroup } from "@base-ui/react/radio-group"
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
-import { SettingsRow, SettingsSection, SettingsSubRow } from "@/components/haku/settings-card"
+import { SettingsChoiceRow, SettingsLinkRow, SettingsRow, SettingsSection, SettingsSelectRow, SettingsSubRow } from "@/components/haku/settings-card"
 import { BackgroundPicker } from "@/features/backgrounds/background-picker"
 import { useWidgetCatalog } from "@/features/editor/use-widget-catalog"
 import { lastSeenLabel } from "@/lib/display-profile"
@@ -133,10 +129,8 @@ function SettingsForm({ displayId, document, onDialog }: {
     {save.isError && <Alert variant="error">{Object.values(issues)[0] ?? problemMessage(save.error)}</Alert>}
 
     <SettingsSection title="Appearance">
-      <SettingsRow icon={ContrastIcon} label="Theme">
-        <Choice label="Theme" value={settings.appearance.mode} options={appearanceLabels}
-          onChange={mode => change({ appearance: { ...settings.appearance, mode } })} />
-      </SettingsRow>
+      <SettingsChoiceRow icon={ContrastIcon} label="Theme" value={settings.appearance.mode} options={appearanceLabels}
+        onChange={mode => change({ appearance: { ...settings.appearance, mode } })} />
       {settings.appearance.mode === "automatic" && <>
         {location
           ? <SettingsSubRow label={`Sunrise and sunset in ${location.label}`}>
@@ -152,26 +146,19 @@ function SettingsForm({ displayId, document, onDialog }: {
                 onChange={darkAt => change({ appearance: { ...settings.appearance, darkAt } })} />
             </SettingsSubRow>
           </>}
-        {owner && <SettingsSubRow className="min-h-0 pt-0 pb-2.5">
-          <Button variant="link" size="sm" className="h-auto p-0 text-xs font-normal text-haku-secondary" onClick={() => onDialog("household")}>
-            {location ? "Change household location…" : "Use sunrise and sunset instead…"}
-          </Button>
-        </SettingsSubRow>}
+        {owner && <SettingsLinkRow label={location ? "Change household location" : "Use sunrise and sunset instead"}
+          onClick={() => onDialog("household")} />}
       </>}
-      <SettingsRow icon={Layers01Icon} label="Surface">
-        <Choice label="Surface" value={settings.surface} options={surfaceLabels} onChange={surface => change({ surface })} />
-      </SettingsRow>
-      <SettingsRow icon={PaintBoardIcon} label="Widget colour">
-        <Choice label="Widget colour" value={settings.rendering} options={{ fullColor: "Full colour", tinted: "Tinted" }}
-          onChange={rendering => change({ rendering })} />
-      </SettingsRow>
+      <SettingsChoiceRow icon={Layers01Icon} label="Surface" value={settings.surface} options={surfaceLabels}
+        onChange={surface => change({ surface })} />
+      <SettingsChoiceRow icon={PaintBoardIcon} label="Widget colour" value={settings.rendering}
+        options={{ fullColor: "Full colour", tinted: "Tinted" }} onChange={rendering => change({ rendering })} />
       <SettingsRow icon={ColorPickerIcon} label="Key colour">
         <KeyColor value={settings.keyColor} onChange={keyColor => change({ keyColor })} />
       </SettingsRow>
-      <SettingsRow icon={SquareRoundCornerIcon} label="Corners">
-        <SelectRow label="Corners" value={settings.cornerScale} onChange={cornerScale => change({ cornerScale })}
-          options={[0.5, 0.75, 1, 1.25, 1.5].map(value => ({ value, label: value === 1 ? "Standard" : `${value * 100}%` }))} />
-      </SettingsRow>
+      <SettingsSelectRow icon={SquareRoundCornerIcon} label="Corners" value={settings.cornerScale}
+        items={[0.5, 0.75, 1, 1.25, 1.5].map(value => ({ value, label: value === 1 ? "Standard" : `${value * 100}%` }))}
+        onChange={cornerScale => change({ cornerScale })} />
     </SettingsSection>
 
     <SettingsSection title="Background" caption="Pages without their own">
@@ -180,21 +167,19 @@ function SettingsForm({ displayId, document, onDialog }: {
     </SettingsSection>
 
     <SettingsSection title="Screen">
-      <SettingsRow icon={Sun03Icon} label="Brightness">
+      <SettingsRow icon={Sun03Icon} label="Brightness" className={sliderRow}>
         <Level label="Brightness" min={30} value={settings.brightness} onCommit={brightness => change({ brightness })} />
       </SettingsRow>
       <SettingsRow icon={Moon02Icon} label="Night dimming" note="Dims and switches to ambient widgets after dark">
         <Switch aria-label="Night dimming" checked={settings.nightDimming.enabled}
           onCheckedChange={enabled => change({ nightDimming: { ...settings.nightDimming, enabled } })} />
       </SettingsRow>
-      {settings.nightDimming.enabled && <SettingsSubRow label="Night level">
+      {settings.nightDimming.enabled && <SettingsSubRow label="Night level" className={sliderRow}>
         <Level label="Night level" min={10} value={settings.nightDimming.level}
           onCommit={level => change({ nightDimming: { ...settings.nightDimming, level } })} />
       </SettingsSubRow>}
-      <SettingsRow icon={ScreenRotationIcon} label="Orientation">
-        <Choice label="Orientation" value={settings.orientation} options={{ auto: "Auto", landscape: "Landscape", portrait: "Portrait" }}
-          onChange={orientation => change({ orientation })} />
-      </SettingsRow>
+      <SettingsChoiceRow icon={ScreenRotationIcon} label="Orientation" value={settings.orientation}
+        options={{ auto: "Auto", landscape: "Landscape", portrait: "Portrait" }} onChange={orientation => change({ orientation })} />
       <SettingsRow icon={FullScreenIcon} label="Calibrated size">
         <Tooltip>
           <TooltipTrigger render={<span tabIndex={0} className="font-mono text-xs text-haku-secondary" />}>
@@ -208,10 +193,8 @@ function SettingsForm({ displayId, document, onDialog }: {
     </SettingsSection>
 
     <SettingsSection title="Behaviour">
-      <SettingsRow icon={Home01Icon} label="Return to Home">
-        <SelectRow label="Return to Home" value={settings.idleReturnSeconds} options={idleChoices(settings.idleReturnSeconds)}
-          onChange={idleReturnSeconds => change({ idleReturnSeconds })} />
-      </SettingsRow>
+      <SettingsSelectRow icon={Home01Icon} label="Return to Home" value={settings.idleReturnSeconds}
+        items={idleChoices(settings.idleReturnSeconds)} onChange={idleReturnSeconds => change({ idleReturnSeconds })} />
       <SettingsRow icon={SparklesIcon} label="Smart rotate" note="Jumps to Media or Calendar while they’re active">
         <Switch aria-label="Smart rotate" checked={settings.smartRotate} onCheckedChange={smartRotate => change({ smartRotate })} />
       </SettingsRow>
@@ -225,54 +208,34 @@ function SettingsForm({ displayId, document, onDialog }: {
           })} />
       </SettingsRow>
       {saver.enabled && <>
-        <SettingsSubRow label="Show">
-          <SelectRow label="Screen saver widget" value={saver.widget?.definitionId ?? null}
-            options={savers.map(entry => ({ value: entry.id, label: entry.title }))}
-            onChange={definitionId => change({ screenSaver: { ...saver, widget: { definitionId, settings: {} } } })} />
-        </SettingsSubRow>
-        <SettingsSubRow label="After">
-          <SelectRow label="Screen saver delay" value={saver.idleMinutes}
-            options={screenSaverDelays.map(value => ({ value, label: value === 1 ? "1 minute" : `${value} minutes` }))}
-            onChange={idleMinutes => change({ screenSaver: { ...saver, idleMinutes } })} />
-        </SettingsSubRow>
+        <SettingsSelectRow label="Show" value={saver.widget?.definitionId ?? null}
+          items={savers.map(entry => ({ value: entry.id, label: entry.title }))}
+          onChange={definitionId => change({ screenSaver: { ...saver, widget: { definitionId, settings: {} } } })} />
+        <SettingsSelectRow label="After" value={saver.idleMinutes}
+          items={screenSaverDelays.map(value => ({ value, label: value === 1 ? "1 minute" : `${value} minutes` }))}
+          onChange={idleMinutes => change({ screenSaver: { ...saver, idleMinutes } })} />
       </>}
     </SettingsSection>
 
     <SettingsSection title="Security">
-      <SettingsRow icon={LockPasswordIcon} label="Settings PIN" note="Asked on the display">
-        {owner ? <Button variant="outline" size="sm" onClick={() => onDialog("pin")}>{document.pinSet ? "Change PIN…" : "Set PIN…"}</Button>
-          : <span className="text-haku-secondary">{document.pinSet ? "On" : "Off"}</span>}
-      </SettingsRow>
+      {owner ? <SettingsLinkRow icon={LockPasswordIcon} label="Settings PIN" note="Asked on the display"
+        value={document.pinSet ? "On" : "Off"} onClick={() => onDialog("pin")} />
+        : <SettingsRow icon={LockPasswordIcon} label="Settings PIN" note="Asked on the display">
+          <span className="text-haku-secondary">{document.pinSet ? "On" : "Off"}</span>
+        </SettingsRow>}
     </SettingsSection>
   </div>
 }
 
-function Choice<T extends string>({ label, value, options, onChange }: {
-  label: string; value: T; options: Record<T, string>; onChange: (value: T) => void
-}) {
-  return <RadioGroup aria-label={label} value={value} onValueChange={next => { if (next !== value) onChange(next as T) }}
-    render={<SegmentedControl />}>
-    {(Object.entries(options) as [T, string][]).map(([key, text]) =>
-      <Radio.Root key={key} value={key} nativeButton render={<SegmentedControlItem />}>{text}</Radio.Root>)}
-  </RadioGroup>
-}
-
-function SelectRow<T extends string | number>({ label, value, options, onChange }: {
-  label: string; value: T | null; options: readonly { value: T; label: string }[]; onChange: (value: T) => void
-}) {
-  return <Select items={options as { value: T; label: string }[]} value={value} onValueChange={next => { if (next !== null && next !== value) onChange(next as T) }}>
-    <SelectTrigger aria-label={label} size="sm" className="min-w-40"><SelectValue placeholder="Choose" /></SelectTrigger>
-    <SelectPopup alignItemWithTrigger={false}>{options.map(option =>
-      <SelectItem key={String(option.value)} value={option.value}>{option.label}</SelectItem>)}</SelectPopup>
-  </Select>
-}
+// On a phone a slider takes the rest of its row, next to its label, rather than a fixed width that overflows.
+const sliderRow = "max-sm:[&>*:last-child]:min-w-0 max-sm:[&>*:last-child]:flex-1 max-sm:[&>*:nth-last-child(2)]:shrink-0"
 
 /** A 5% step slider that saves when released, not on every step. */
 function Level({ label, min, value, onCommit }: { label: string; min: number; value: number; onCommit: (value: number) => void }) {
   const [draft, setDraft] = useState<number | null>(null)
   const shown = draft ?? value
-  return <div className="flex w-60 items-center gap-3">
-    <Slider getAriaLabel={() => label} min={min} max={100} step={5} value={shown} className="flex-1"
+  return <div className="flex w-60 items-center gap-3 max-sm:w-full">
+    <Slider getAriaLabel={() => label} min={min} max={100} step={5} value={shown} className="flex-1 max-sm:**:data-[slot=slider-control]:min-w-0"
       onValueChange={next => setDraft(Array.isArray(next) ? next[0]! : next)}
       onValueCommitted={next => { const level = Array.isArray(next) ? next[0]! : next; setDraft(null); if (level !== value) onCommit(level) }} />
     <span className="w-10 text-end font-mono text-xs tabular-nums">{shown}%</span>
