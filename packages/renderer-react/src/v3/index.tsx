@@ -55,7 +55,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       // Doc 29: an unfilled slot is absent, so the layout collapses it. An unavailable complication shows its short
       // form with the doc 27 fade, so a filled slot is never blank. The face only ever sees the resolved text.
       const resolved = context.complications?.[node.slot]
-      if (!resolved) return null
+      if (!resolved) return context.slotTargets
+        ? <span key={key} className="hv3-slot" data-slot={node.slot} data-empty="true" role="button" aria-label={'Empty slot ' + node.slot} {...common}/>
+        : null
       const complication = { shape: resolved.shape, icon: resolved.icon, label: resolved.label,
         text: resolved.unavailable ? resolved.short : resolved.text, unavailable: resolved.unavailable }
       const inner = node.style ? render(node.style,{...scope,$complication:complication},context,0,path+'/style')
