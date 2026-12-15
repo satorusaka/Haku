@@ -131,8 +131,9 @@ test('a format 3 server shakes hands, seeds v3 built-ins and refuses other clien
   await call('GET', '/spaces', undefined, 200, '')
 
   const widgets = await catalog(call)
-  assert.deepEqual(Object.keys(widgets).sort(), ['haku.blind', 'haku.climate', 'haku.light', 'haku.media', 'haku.month', 'haku.readout',
-    'haku.three-days', 'haku.two-months', 'haku.up-next', 'haku.up-next-month', 'haku.week'])
+  assert.deepEqual(Object.keys(widgets).sort(), ['haku.blind', 'haku.climate', 'haku.light', 'haku.media', 'haku.month', 'haku.now-playing',
+    'haku.readout', 'haku.three-days', 'haku.two-months', 'haku.typography-clock', 'haku.up-next', 'haku.up-next-month',
+    'haku.weather-station', 'haku.week'])
   assert.ok(Object.values(widgets).every(item => item.formatVersion === 3))
   const light = await call('GET', `/widgets/${widgets['haku.light'].id}/versions/${widgets['haku.light'].activeVersionId}`)
   assert.equal(light.package.formatVersion, 3)
