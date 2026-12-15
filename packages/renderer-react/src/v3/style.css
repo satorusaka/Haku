@@ -102,6 +102,9 @@
 .hv3 [data-tracking="normal"] { letter-spacing: normal; }
 .hv3 [data-tracking="wide"] { letter-spacing: .04em; }
 .hv3 [data-tracking="wider"] { letter-spacing: .12em; }
+/* Italic and slanted glyphs lean past their advance (Flex's 10° slant moves an ascender ~.17em right), and a text box
+   clips to it. Widen the clip box on the trailing side and give the room back as margin, so layout is unchanged. */
+.hv3 .hv3-text[data-italic="true"] { padding-inline-end: .2em; margin-inline-end: -.2em; }
 /* OpenType case-sensitive forms (HAK-289): colons and dashes sit centred on figures and capitals. */
 .hv3 [data-case-forms="true"] { font-feature-settings: 'case'; }
 .hv3 [data-leading="relaxed"] { line-height: 1.4; }

@@ -36,7 +36,7 @@ export function typeAttributes(font?: V3Typography, numerals?: V3Numerals) {
   return {
     'data-family':font?.family, 'data-weight':font?.weight === undefined ? undefined : String(font.weight),
     'data-leading':font?.leading, 'data-tracking':font?.tracking, 'data-numerals':font?.numerals ?? numerals,
-    'data-case':font?.transform, 'data-trim':font?.trim, 'data-case-forms':font?.caseForms, 'data-sized':font?.size!==undefined || undefined,
+    'data-case':font?.transform, 'data-trim':font?.trim, 'data-case-forms':font?.caseForms, 'data-italic':font?.italic || undefined, 'data-sized':font?.size!==undefined || undefined,
     style:Object.keys(style).length ? style as CSSProperties : undefined,
   }
 }

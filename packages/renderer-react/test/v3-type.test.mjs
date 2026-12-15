@@ -73,5 +73,7 @@ test('tracking steps, italic and case forms (HAK-289)', () => {
   assert.deepEqual(fontStyle({ italic: true }), { fontStyle: 'italic' })
   assert.deepEqual(fontStyle({ italic: false, roundness: 40 }), { fontVariationSettings: "'ROND' 40", fontStyle: 'normal' })
   assert.equal(typeAttributes({ caseForms: true })['data-case-forms'], true)
+  assert.equal(typeAttributes({ italic: true })['data-italic'], true)
+  assert.match(css, /\.hv3-text\[data-italic="true"\] \{ padding-inline-end: \.2em; margin-inline-end: -\.2em; \}/)
   assert.equal(typeAttributes({ tracking: 'wider' })['data-tracking'], 'wider')
 })
