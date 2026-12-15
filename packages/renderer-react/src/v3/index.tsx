@@ -13,12 +13,13 @@ import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
-import { environment, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
+import { environment, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
+import { clockText } from './chart-text.ts'
 import { deriveSceneClock, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps } from './model.ts'
-export { sceneClockDemand, motionLevel, type V3MotionLevel } from './model.ts'
+export { sceneClockDemand, motionLevel, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
 
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean} }
 
@@ -197,13 +198,11 @@ export function WidgetV3(props: V3WidgetProps) {
   const scenePaints=scenePaletteColors(manifest.palette,env.theme,env.tinted,env.keyColor)
   const scope: Scope = { $env: env, $clock:clock, $settings: Object.fromEntries(Object.entries(manifest.settings)
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
-  let stale = false
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {
       return <span role="status">Incompatible binding</span>
     }
-    stale ||= resource?.availability === 'stale'
     scope[alias] = resource?.availability === 'unavailable' ? undefined : resource?.report
     // History inputs also offer their latest, low, high and known total to text, from the checked report.
     if (scope[alias] && Object.hasOwn(historyCapabilityKind,input.capability)) {
@@ -213,6 +212,12 @@ export function WidgetV3(props: V3WidgetProps) {
     // Calendar ranges are checked and normalised once; a report that needs guessing reads as unavailable.
     if (scope[alias] && input.capability === calendarRangeCapability) scope[alias] = checkCalendarRange(scope[alias] as never).report
   }
+  // Doc 27: the widget owns how its content and states look. The host's only mark is one shared fade when a required
+  // input is stale or unavailable, and screen readers hear why. `$status` lets a widget say more if it wants to.
+  const status = tileStatus(manifest, resources, env.now)
+  scope.$status = status
+  const faded = status.stale || status.unavailable
+  const spoken = faded ? (status.unavailable ? 'Unavailable' : 'Stale') + (status.asOf ? ', updated ' + clockText(Date.parse(status.asOf), env) : '') : undefined
   const accent = manifest.palette?.accent
   const style = {
     '--hv3-corner-scale': env.cornerScale ?? 1,
@@ -227,7 +232,7 @@ export function WidgetV3(props: V3WidgetProps) {
   return <article ref={article} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
     data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={['toggle','range','button'].includes(root.type) && footprint.split('x').includes('1') ? 'capsule' : 'standard'}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
-    data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-stale={stale} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
+    data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
     <MotionProvider value={{level,active:animating.current,clock:frames.current}}>
     {layout.backdrop && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
@@ -238,7 +243,7 @@ export function WidgetV3(props: V3WidgetProps) {
       <Tree root={root} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep}} />
     </Boundary>
     </MotionProvider>
-    {stale && <span className="hv3-stale" role="status">Stale</span>}
+    {spoken && <span className="hv3-tile-status" role="status">{spoken}</span>}
   </article>
 }
 export { inspectLayout } from './layout.ts'

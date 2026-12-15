@@ -1,4 +1,4 @@
-import { sceneSystemPaints, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+import { historyCapabilityKind, historyTime, sceneSystemPaints, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
 
 export interface V3Environment {
   surface?: 'solid' | 'glass'
@@ -34,6 +34,8 @@ export interface V3Resource {
   report: Record<string, unknown> | null
   actions: string[]
   availability: 'ready' | 'stale' | 'unavailable'
+  /** When the host last received data for this binding, as an RFC 3339 instant. History and calendar reports carry their own. */
+  asOf?: string
   complete: boolean
   policies?: Record<string, V3Policy[]>
   minIntervalMs?: number
@@ -50,6 +52,37 @@ export interface V3WidgetProps {
   env?: Partial<V3Environment>
   variant?: 'ambient' | 'interactive'
   onIntent?: (intent: V3Intent) => Promise<void>
+}
+
+/** Freshness of one input, or of the whole widget, as the host sees it (doc 27). */
+export interface V3InputStatus { stale: boolean; unavailable: boolean; asOf?: string }
+/** The read-only `$status` scope. The widget fields cover required inputs only; optional inputs never fade the tile. */
+export interface V3TileStatus extends V3InputStatus { inputs: Record<string, V3InputStatus> }
+
+const instant = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined
+
+/**
+ * Work out each input's status: stale or unavailable as the binding reports it, and a history report past its
+ * `freshUntil` also counts as stale. An unbound input has no status here; setup belongs to Studio, not the tile.
+ * The widget is stale or unavailable when any required input is, and its `asOf` is the oldest required one.
+ */
+export function tileStatus(manifest: Pick<V3Manifest,'inputs'>, resources: Record<string, V3Resource>, now: number): V3TileStatus {
+  const status: V3TileStatus = { stale: false, unavailable: false, inputs: {} }
+  let oldest: number | undefined
+  for (const [alias, input] of Object.entries(manifest.inputs)) {
+    const resource = Object.hasOwn(resources, alias) ? resources[alias] : undefined
+    const report = resource?.report
+    const asOf = instant(resource?.asOf) ?? instant(report?.asOf)
+    const unavailable = resource?.availability === 'unavailable'
+    const expired = !!report && Object.hasOwn(historyCapabilityKind, input.capability) && !(now < (historyTime(report.freshUntil) ?? -Infinity))
+    const stale = !unavailable && (resource?.availability === 'stale' || expired)
+    status.inputs[alias] = { stale, unavailable, ...(asOf ? { asOf } : {}) }
+    if (input.optional) continue
+    status.stale ||= stale
+    status.unavailable ||= unavailable
+    if (asOf && (oldest === undefined || Date.parse(asOf) < oldest)) { oldest = Date.parse(asOf); status.asOf = asOf }
+  }
+  return status
 }
 
 /**
