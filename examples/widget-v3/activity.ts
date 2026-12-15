@@ -1,5 +1,5 @@
 import {
-  type V3Ref, arc, group, input, mapClamp, numberSetting, scene, setting, stack, text, value, widget,
+  type V3Ref, arc, glide, group, input, mapClamp, numberSetting, scene, setting, stack, text, value, widget,
 } from '@haku/sdk/v3'
 
 // Three daily goals as concentric rings: a second geometry consumer after the Watch, using arcs with round caps.
@@ -20,7 +20,8 @@ const goals = [
 // Each ring starts at twelve o'clock and closes at its goal; the track shows the rest. Progress past the goal stays full.
 const rings = scene([100, 100], goals.map(({ source, goal, radius, opacity }) => group([
   arc([50, 50], radius, -90, 360, 'track', 9),
-  arc([50, 50], radius, -90, mapClamp(source.field('value'), 0, goal, 0, 360), 'accent', 9),
+  // Progress glides along the ring when a new count arrives.
+  glide(arc([50, 50], radius, -90, mapClamp(source.field('value'), 0, goal, 0, 360), 'accent', 9)),
 ], { opacity })), {
   equivalent: steps.field('value'), unit: 'steps', fallback: 'Goals unavailable',
 })

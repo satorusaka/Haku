@@ -13,6 +13,8 @@ export const motionBudget = 24
 export type MotionHost = { level: V3MotionLevel; active: { count: number } }
 const MotionContext = createContext<MotionHost>({ level: 'off', active: { count: 0 } })
 export const MotionProvider = MotionContext.Provider
+/** The tile's motion level and shared budget, for motion that lives outside this module (scene glides). */
+export const useMotionHost = () => useContext(MotionContext)
 
 /**
  * A change that follows the previous one on the same node within this many milliseconds snaps. Content that changes

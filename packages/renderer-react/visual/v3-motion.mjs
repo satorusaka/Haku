@@ -7,6 +7,7 @@ import { chromium } from 'playwright'
 import { build } from 'vite'
 import { validateManifest } from '@haku/contracts/v3'
 import { column, icon, numberSetting, optional, row, snap, text, textSetting, toggleSetting, value, widget } from '@haku/sdk/v3'
+import { arc, glide, group, line, mul, scene } from '@haku/sdk/v3'
 
 const ref = path => ({ ref: path })
 const n = ref('$settings.n'), on = ref('$settings.on'), word = ref('$settings.word')
@@ -154,6 +155,45 @@ try {
   const moving = await page.evaluate(() => document.querySelectorAll('.hv3-roll-in').length)
   assert.equal(moving, 24, 'at most 24 elements animate in one tile')
   assert.equal(await page.evaluate(() => [...document.querySelectorAll('.hv3-value')].every(v => v.textContent === '2.0')), true)
+  // Scene glides (HAK-253): a gliding mark eases the numbers it reads and retargets from where it is; still marks snap.
+  {
+    const s = ref('$settings.n')
+    const face = widget('proof.glide', '1.0.0', 'Glide', [], {
+      '2x2': { padding: 0, root: scene([100, 100], [
+        glide(line(0, 50, s, 50, 2, 'accent')),
+        glide(arc([50, 50], 30, 0, mul(s, 3.6), 'primary', 4)),
+        group([line(50, 50, 50, 10, 2, 'primary')], { transition: 'move', rotate: [mul(s, 3.6), 50, 50] }),
+        line(0, 90, s, 90, 2, 'primary'),
+      ], { equivalent: 'Glide' }) },
+    }, { n: numberSetting('N', 10, 0, 100) })
+    assert.deepEqual(validateManifest(face), [])
+    const x2 = () => page.evaluate(() => [...document.querySelectorAll('line')].map(l => Number(l.getAttribute('x2'))))
+    for (const level of ['full', 'reduced', 'off']) {
+      await page.evaluate(() => window.reset())
+      const env = { width: 220, height: 220, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark', reducedMotion: level === 'reduced', lowPower: level === 'off' }
+      await show(face, '2x2', env, { n: 10 })
+      assert.deepEqual((await x2())[0], 10, `${level}: the first render draws the reported value`)
+      await show(face, '2x2', env, { n: 90 })
+      const [start, , still] = await x2()
+      assert.equal(still, 90, `${level}: a mark without move snaps`)
+      if (level !== 'full') { assert.equal(start, 90, `${level}: no glide`); continue }
+      assert.equal(start, 10, 'the change starts from where the mark was')
+      await page.waitForTimeout(120)
+      const [mid] = await x2()
+      assert.ok(mid > 10 && mid < 90, `mid-glide x2 ${mid} lies between the values`)
+      // Retarget mid-glide: the next target starts from the current position, not from either reported value.
+      await show(face, '2x2', env, { n: 40 })
+      const [retarget] = await x2()
+      assert.ok(Math.abs(retarget - mid) < 25 && retarget !== 40 && retarget !== 90, `retargets from ${mid}, drew ${retarget}`)
+      await page.waitForTimeout(450)
+      const [end] = await x2()
+      assert.equal(end, 40, 'lands on the reported value')
+      // The hand group lands on rotate(144°): its matrix starts cos(144°), sin(144°).
+      const turned = await page.evaluate(() => [...document.querySelectorAll('g[transform]')].map(g => g.getAttribute('transform')))
+      assert.ok(turned.some(t => /^matrix\(-0\.809\d* 0\.587/.test(t)), `the hand lands at 144°: ${turned}`)
+      assert.equal(await page.evaluate(() => document.querySelector('article').dataset.motion), 'full')
+    }
+  }
   assert.deepEqual(errors, [])
   console.log('Motion proof: full, reduced and off levels, width held, interrupted and frequent changes snap, budget of 24 holds and is released on unmount')
 } finally {

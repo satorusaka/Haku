@@ -1,9 +1,10 @@
-import { clock, hand, line, mul, repeat, rotate, scene, stack, text, widget } from '@haku/sdk/v3'
+import { clock, glide, hand, line, mul, repeat, rotate, scene, stack, text, widget } from '@haku/sdk/v3'
 
 const watchFace = scene([100,100], [
   repeat(60, i => rotate(mul(i,6),50,50,line(50,5,50,9,1,'accent'))),
-  hand(clock.hourAngle,28,5,'primary',{sweep:'hour'}),
-  hand(clock.minuteAngle,14,2,'primary',{sweep:'minute'}),
+  // Live, the hands sweep; pinned to a time, they glide to the next one.
+  glide(hand(clock.hourAngle,28,5,'primary',{sweep:'hour'})),
+  glide(hand(clock.minuteAngle,14,2,'primary',{sweep:'minute'})),
 ], {equivalent:clock.shortTime,cadence:'minute'})
 
 export default widget('demo.watch', '1.0.0', 'Watch', [], {
