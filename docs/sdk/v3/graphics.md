@@ -21,7 +21,7 @@ export default widget('demo.watch','1.0.0','Watch',[],{'4x4':{
 
 `scene(size, marks, options)` emits one leaf. `repeat` requires a literal count and gives its callback the scoped `$index` reference. `rotate(angle,cx,cy,...marks)` emits a group whose children rotate around the supplied pivot. `hand(angle,endpointY,stroke,paint)` emits a line from the 50,50 center to 50,endpointY. Time angles use clockwise degrees from +X; the hand starts pointing up, so 10:09 resolves to 304.5° and 54°.
 
-The equivalent and visible caption both use host-localized `$clock.shortTime`, while hour and minute angles use the same host civil-time snapshot. Root text can read this one clock value in the Watch scope. Minute cadence asks the host scheduler for updates at minute boundaries; callbacks are not used to advance time. `fallback` supplies a readable equivalent when the host value is unavailable.
+The equivalent and visible caption both use host-localized `$clock.shortTime`, while hour and minute angles use the same host civil-time snapshot. Text outside the scene can read every clock field except the hand angles (see [Clock fields](#clock-fields)). Minute cadence asks the host scheduler for updates at minute boundaries; callbacks are not used to advance time. `fallback` supplies a readable equivalent when the host value is unavailable.
 
 ### Sweeping hands
 
@@ -109,14 +109,41 @@ repeat(12, i => sceneText(at(i), add(i, 1), 9, 'primary', { weight: 'medium' }))
 * The clock also binds `clock.weekday`, a short weekday name such as Tue in the display's locale, and `clock.day`, the day of the month. Both use the display's time zone, so a face shows the local date.
 * Bound strings are cut to 32 characters when drawn. Text glides with `glide()` like any other mark, so a number expression counts towards its new value.
 
-## Day and night
+## Clock fields
 
-The clock binds two values for the time of day, both in the display's time zone and on a 24-hour clock whatever the display's 12- or 24-hour setting:
+`clock` (`$clock.*` on the wire) gives the host's civil time in the household's time zone, locale, hour cycle and first
+weekday. Widgets never read the device clock. Hand angles only work inside scenes; every other field also binds in text,
+values and `when` conditions, so a clock or date can be ordinary text. A typo is `FIELD_MISSING` at build.
 
-* `clock.hour` (`$clock.hour`): the hour of the day, 0–23.
-* `clock.pm` (`$clock.pm`): true from 12:00 to 23:59.
+| Field | Type | Example (Tue 15 Dec 2026, 15:42, en-GB) | Changes |
+| --- | --- | --- | --- |
+| `hourAngle`, `minuteAngle`, `secondAngle` | number, scenes only | 30·(h mod 12 + m/60), 6·m | minute |
+| `shortTime` | string | `15:42` (`3:42 pm` on a 12-hour household) | minute |
+| `hours` | string | `15`; two digits on a 24-hour clock (`09`), none on a 12-hour clock (`3`) | minute |
+| `minutes` | string | `42`, always two digits | minute |
+| `hour` | integer 0–23 | `15`, whatever the hour cycle | minute |
+| `pm` | boolean | true from 12:00 to 23:59 | minute |
+| `dayPeriod` | string | `pm` (`PM` in en-US, `午後` in ja-JP); show it `when` `h12` is true | minute |
+| `h12` | boolean | true on a 12-hour household | midnight |
+| `weekday`, `weekdayLong` | string | `Tue`, `Tuesday` | midnight |
+| `weekdayIndex` | integer 0–6 | `1`: days since the household's first weekday (Monday here) | midnight |
+| `day` | integer 1–31 | `15` | midnight |
+| `month`, `monthShort`, `monthLong` | integer 1–12, string | `12`, `Dec`, `December` | midnight |
+| `year` | integer | `2026` | midnight |
+| `week`, `weeksInYear` | integer | ISO 8601: `51`, `53` | midnight |
+| `dayOfYear`, `daysInYear` | integer | `349`, `365` | midnight |
 
-Use them with `select()` to light a mark by day or night, for example `select(clock.pm, 1, 0)` for a PM lamp, or `select(compare('gte', clock.hour, 19), 1, 0)` for a mark that lights after 7 pm. Like the other clock values, they update with the minute cadence.
+* Text can show a string field or an integer as plain digits. Use a value to format a number in the display's locale.
+* A value bound to `hours` or `minutes` rolls its changed digits like a number, always upward, so 59 → 00 rolls on.
+* The host schedules re-renders by what a layout reads: any `minute` field (or a scene with `cadence: 'minute'`) re-renders
+  on each minute boundary; a layout that reads only `midnight` fields re-renders once a day, at local midnight.
+* Sunrise and sunset come from the Milestone 6 `$sun` scope, not from the clock.
+
+### Day and night
+
+`clock.hour` and `clock.pm` are on a 24-hour clock whatever the display's 12- or 24-hour setting. Use them with
+`select()` to light a mark by day or night, for example `select(clock.pm, 1, 0)` for a PM lamp, or
+`select(compare('gte', clock.hour, 19), 1, 0)` for a mark that lights after 7 pm.
 
 ## Theme
 
