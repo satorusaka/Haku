@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.ts'
 import { sceneSchema } from './scene-wire.ts'
 import { chartSchema } from './chart-wire.ts'
-import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema } from './fonts.ts'
+import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema, roundnessSchema } from './fonts.ts'
 import type { V3ComplicationManifest, V3Diagnostic, V3Manifest, V3Node } from './types.ts'
 
 // Defensive parser envelopes inherited from the existing local import path. These
@@ -19,6 +19,7 @@ const typography = z.strictObject({
   family: fontFamilySchema.optional(),
   weight: fontWeightSchema.optional(),
   width: fontWidthSchema.optional(),
+  roundness: roundnessSchema.optional(),
   numerals: numeralsSchema.optional(),
   size: z.number().min(8).max(200).optional(),
   transform:z.literal('uppercase').optional(),
@@ -169,7 +170,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   title, inputs, settings: z.record(name, setting), palette: z.record(name, token).optional(), drawer: drawer.optional(),
   layouts: z.array(z.strictObject({
     footprint: z.string().regex(/^(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)$/),
-    surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),
+    shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
   })).min(1),
 })

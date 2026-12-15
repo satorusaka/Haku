@@ -70,6 +70,10 @@ It is a soft guideline: nothing here blocks validation or publishing.
 | `regular` (default) | 14 | 16 | Everything else |
 | `loose` | 20 | 22 | Calm faces such as a large clock |
 
+- A layout declares its tile shape: `shape: 'capsule'` (SDK: `'4x1': capsule(root)`) or `standard`, the default. Only a
+  one-row or one-column footprint can be a capsule, and 1x1 is a circle; anything else fails with `CAPSULE_FOOTPRINT`.
+  The shape is per layout, so a widget can be a capsule at 4x1 and a card at 4x2. The renderer never infers it from the
+  root node, and the capsule inset allowance follows the declared shape.
 - Set a layout's `padding` to a name. A number still works, and the hint `GUIDE_INSET` names the nearest inset.
 - `modify(node, bleed(sides))` takes `all`, `horizontal`, `vertical`, `top`, `bottom`, `leading` or `trailing`. Chain two
   bleeds for two sides, for example `bleed('horizontal'), bleed('bottom')` for a trend along the bottom. A bled chart
@@ -92,18 +96,22 @@ It is a soft guideline: nothing here blocks validation or publishing.
 The runtime draws widgets in three curated variable fonts. A family is a design of one of them, the way SF has default,
 rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's own interface uses Geist.
 
-| `family` | Font | Weight | Width | Optical size |
-| --- | --- | --- | --- | --- |
-| `sans` (default) | Google Sans Flex | 1–1000 | 25–151 | 6–144 |
-| `rounded` | Google Sans Flex, full roundness | 1–1000 | 25–151 | 6–144 |
-| `serif` | Fraunces | 100–900 | none | 9–144 |
-| `mono` | Google Sans Code | 300–800 | none | none |
+| `family` | Font | Weight | Width | Roundness | Optical size |
+| --- | --- | --- | --- | --- | --- |
+| `sans` (default) | Google Sans Flex | 1–1000 | 25–151 | 0–100, default 0 | 6–144 |
+| `rounded` | Google Sans Flex | 1–1000 | 25–151 | 0–100, default 100 | 6–144 |
+| `serif` | Fraunces | 100–900 | none | none | 9–144 |
+| `mono` | Google Sans Code | 300–800 | none | none | none |
 
 - `weight` is a name (`thin` 100, `light` 300, `regular` 400, `medium` 500, `semibold` 600, `bold` 700, `heavy` 800,
   `black` 900) or a whole number in the family's range. A named weight outside a family's range draws at its nearest
   end; a number outside it is `FONT_AXIS`.
 - `width` is a name (`compressed` 50, `condensed` 75, `normal` 100, `expanded` 125) or a percentage from 25 to 151. Only
   `sans` and `rounded` have a width axis; width on `serif` or `mono` is `FONT_AXIS`.
+- `roundness` is a name (`none` 0, `soft` 50, `full` 100) or a whole number from 0 to 100, on `sans` and `rounded`
+  only; on `serif` or `mono` it is `FONT_AXIS`. `rounded` is the same font as `sans` with roundness 100, so
+  `{ family: 'rounded', roundness: 40 }` and `{ roundness: 40 }` draw the same. Use an in-between value when full
+  roundness is too soft, as the Stacked clock does at 40.
 - Optical size belongs to the host. HTML text gets it from its font size; scene text gets it from the size it is drawn
   at, so a numeral scaled up with its scene gets the display cut. Roundness shows most at heavy weights.
 - Figures are always lining. `numerals: 'tabular'` gives every digit the same advance, so a changing number does not
@@ -116,8 +124,8 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
   leading (`TYPE_TRIM`). Lowercase letters, descenders and accents draw past the trimmed box, so a literal with them gets
   `GUIDE_TRIM_INK`. Rolling digits in trimmed text still roll inside their full line height, so nothing is cut mid-roll.
   Text and value sizes go up to 200.
-- Changing family, weight or width snaps. Fonts never animate between axis values.
-- The same `family`, `weight`, `width` and `numerals` apply to text nodes, values, value units and scene text.
+- Changing family, weight, width or roundness snaps. Fonts never animate between axis values.
+- The same `family`, `weight`, `width`, `roundness` and `numerals` apply to text nodes, values, value units and scene text.
 
 ## Semantic controls
 

@@ -336,6 +336,14 @@ test('type picks a curated family, weight and width by name or number, and numer
   assert.deepEqual(codes(text('A', 'body', { family: 'serif', width: 'expanded' })), [['FONT_AXIS', 'width']])
   assert.deepEqual(codes(text('A', 'body', { family: 'mono', weight: 900 })), [['FONT_AXIS', 'weight']])
   assert.deepEqual(codes(value(1, { unit: '°', unitTypography: { family: 'serif', weight: 50 } })), [['FONT_AXIS', 'weight']])
+  // Roundness (HAK-285): sans and rounded only, a name or a whole number from 0 to 100.
+  assert.deepEqual(codes(text('10', 'body', { family: 'rounded', roundness: 40 })), [])
+  assert.deepEqual(codes(text('10', 'body', { roundness: 'soft' })), [])
+  assert.deepEqual(codes(text('A', 'body', { family: 'serif', roundness: 40 })), [['FONT_AXIS', 'roundness']])
+  assert.deepEqual(codes(value(1, { typography: { family: 'mono', roundness: 'full' } })), [['FONT_AXIS', 'roundness']])
+  assert.equal(codes(text('A', 'body', { roundness: 101 }))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(text('A', 'body', { roundness: 40.5 }))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(text('A', 'body', { roundness: 'square' }))[0]?.[0], 'INVALID_SHAPE')
   // Named weights always fit: the font draws them at the nearest end of its range.
   assert.deepEqual(codes(text('A', 'body', { family: 'mono', weight: 'black' })), [])
   assert.equal(codes(text('A', 'body', { width: 160 }))[0]?.[0], 'INVALID_SHAPE')
@@ -404,4 +412,19 @@ test('$status is a read-only scope for the widget and each declared input (doc 2
   }
   assert.equal(validateManifest(withRoot(readout,{type:'value',format:'number',value:ref('$status.asOf')}))[0].code,'FIELD_TYPE')
   assert.deepEqual(validateManifest(lastHeard),[])
+})
+
+test('a capsule is declared per layout, only on one-row or one-column footprints (HAK-270)', () => {
+  const root = control
+  for (const footprint of ['1x1','2x1','4x1','1x2','1x4','6x1']) {
+    assert.deepEqual(validateManifest({...light,layouts:[{footprint,shape:'capsule',root}]}),[],footprint)
+  }
+  const [error] = validateManifest({...light,layouts:[{footprint:'2x2',shape:'capsule',root}]})
+  assert.equal(error.code,'CAPSULE_FOOTPRINT')
+  assert.equal(error.path,'/layouts/0/shape')
+  assert.deepEqual(validateManifest({...light,layouts:[{footprint:'2x2',shape:'standard',root}]}),[])
+  assert.equal(validateManifest({...light,layouts:[{footprint:'2x1',shape:'pill',root}]})[0].phase,'structural')
+  // The examples that used to rely on the renderer guessing from the root now say so themselves.
+  assert.deepEqual(light.layouts.filter(layout=>layout.shape==='capsule').map(layout=>layout.footprint),['1x1','2x1','1x2','4x1'])
+  assert.equal(dimmer.layouts.find(layout=>layout.footprint==='1x1').shape,'capsule')
 })

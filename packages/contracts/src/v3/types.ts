@@ -5,7 +5,7 @@ import type { V2IconName } from '../v2-icons.ts'
 import type { V3Scene } from './scene-types.ts'
 import type { V3Chart } from './chart-types.ts'
 import type { V3Font } from './fonts.ts'
-export type { V3Font, V3FontFamily, V3FontWeight, V3FontWidth, V3NamedWeight, V3NamedWidth, V3Numerals } from './fonts.ts'
+export type { V3Font, V3FontFamily, V3FontWeight, V3FontWidth, V3NamedRoundness, V3NamedWeight, V3NamedWidth, V3Numerals, V3Roundness } from './fonts.ts'
 /** How a changed value, icon or text arrives: `auto` (default) uses the host's motion for that role; `none` snaps, for values that change every second. */
 export type V3Transition = 'auto' | 'none'
 /** A curated family, weight, width and numerals (see `fonts.ts`), plus size, case, tracking, leading and trim. */
@@ -114,7 +114,9 @@ export type V3Node = V3Common & (
 export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number }
 /** What a calendar range input asks for: the dates it shows and how many events it can take (doc 25). */
 export type V3CalendarRangeRequest = { span: 'upcoming' | 'days3' | 'week' | 'month' | 'twoMonths'; maxItems: number }
-export type V3Layout = { footprint: string; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; root: V3Node; ambient?: V3Node; interactive?: V3Node }
+/** A tile's outline. `capsule` is declared by the widget, per layout, on a one-row or one-column footprint (1x1 is a circle). */
+export type V3Shape = 'standard'|'capsule'
+export type V3Layout = { footprint: string; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; root: V3Node; ambient?: V3Node; interactive?: V3Node }
 /** What a package is (doc 29). Required, never inferred. A Full Page widget is a `widget` with a `page` layout. */
 export type V3PackageKind = 'widget' | 'complication'
 export type V3InputDeclaration = { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }

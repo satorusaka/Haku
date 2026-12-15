@@ -48,6 +48,12 @@ export function setting<S extends V3Manifest['settings']>(_settings: S, key: key
 }
 
 type Variant = Omit<V3Layout, 'footprint'>
+/**
+ * Declares a capsule tile for one layout: `'4x1': capsule(root)`. Only one-row or one-column footprints can be capsules,
+ * and 1x1 is a circle. The renderer never infers the shape from the root, so a layout without this is a standard tile.
+ */
+export const capsule = (root: V3Node, options: Omit<Variant, 'root' | 'shape'> = {}): Variant =>
+  record({ ...options, shape: 'capsule' as const, root })
 type Footprint = `${number}x${number}`
 export function widget(
   key: string, release: string, title: string,

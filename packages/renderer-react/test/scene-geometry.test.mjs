@@ -124,3 +124,30 @@ test('the scene clock gives a 24-hour hour and a PM flag in the display zone, wh
   assert.equal(deriveSceneClock(Date.parse('2026-12-15T16:00:00Z'),'Asia/Singapore').hour,0)
   assert.equal(deriveSceneClock(Date.parse('2026-12-15T04:00:00Z'),'Asia/Singapore').pm,true)
 })
+
+test('the clock scope has every clock and date field in the household zone, locale and hour cycle (HAK-287)', () => {
+  // 07:42 UTC on Tuesday 15 December 2026 is 15:42 in Singapore.
+  const at=Date.parse('2026-12-15T07:42:00Z')
+  const gb=deriveSceneClock(at,'Asia/Singapore','en-GB','h23',1)
+  assert.deepEqual({...gb,hourAngle:undefined,minuteAngle:undefined,secondAngle:undefined},{
+    hourAngle:undefined,minuteAngle:undefined,secondAngle:undefined,shortTime:'15:42',hour:15,pm:true,hours:'15',minutes:'42',
+    dayPeriod:'pm',h12:false,weekday:'Tue',weekdayLong:'Tuesday',weekdayIndex:1,day:15,month:12,monthShort:'Dec',
+    monthLong:'December',year:2026,week:51,weeksInYear:53,dayOfYear:349,daysInYear:365,
+  })
+  const us=deriveSceneClock(at,'Asia/Singapore','en-US','h12',0)
+  assert.equal(us.hours,'3')
+  assert.equal(us.dayPeriod,'PM')
+  assert.equal(us.h12,true)
+  assert.equal(us.weekdayIndex,2)
+  const morning=deriveSceneClock(Date.parse('2026-12-15T01:05:00Z'),'Asia/Singapore','en-GB','h23')
+  assert.deepEqual([morning.hours,morning.minutes],['09','05'])
+  const ja=deriveSceneClock(at,'Asia/Tokyo','ja-JP','h12',0)
+  assert.deepEqual([ja.hours,ja.dayPeriod,ja.weekdayLong,ja.monthLong,ja.monthShort],['4','午後','火曜日','12月','12月'])
+  const jaDay=deriveSceneClock(at,'Asia/Tokyo','ja-JP','h23',0)
+  assert.deepEqual([jaDay.shortTime,jaDay.hours,jaDay.minutes],['16:42','16','42'])
+  // ISO weeks: 1 January 2027 is a Friday, so it still belongs to week 53 of 2026; 31 December 2024 is week 1 of 2025.
+  const newYear=deriveSceneClock(Date.parse('2027-01-01T04:00:00Z'),'UTC')
+  assert.deepEqual([newYear.week,newYear.weeksInYear,newYear.dayOfYear,newYear.year],[53,53,1,2027])
+  const leap=deriveSceneClock(Date.parse('2024-12-31T12:00:00Z'),'UTC')
+  assert.deepEqual([leap.week,leap.weeksInYear,leap.dayOfYear,leap.daysInYear],[1,52,366,366])
+})
