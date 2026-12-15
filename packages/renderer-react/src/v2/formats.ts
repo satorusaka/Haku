@@ -1,6 +1,6 @@
 // Household formats (ADR-040) as the renderer applies them: a language whose clock is the household's, and the household's
 // time zone. A host passes what it knows; anything missing falls back to the browser, as before.
-import type { V1HouseholdFormats } from '@haku/contracts'
+import { firstWeekday, type V1HouseholdFormats } from '@haku/contracts'
 
 /** What a host tells WidgetV2 about writing times and dates. */
 export type DisplayFormats = {
@@ -10,6 +10,8 @@ export type DisplayFormats = {
   hourCycle?: 'h23' | 'h12'
   /** An IANA time zone; the device's when absent. */
   timeZone?: string
+  /** The household's chosen first day of the week, or absent to follow the language. */
+  weekStart?: 'monday' | 'sunday' | 'saturday'
 }
 
 /** DisplayFormats from the household's stored formats and time zone. */
@@ -19,7 +21,14 @@ export function householdFormats(household: { timeZone?: string; formats?: V1Hou
     ...(formats?.locale ? { locale: formats.locale } : {}),
     ...(formats && formats.hourCycle !== 'auto' ? { hourCycle: formats.hourCycle } : {}),
     ...(household?.timeZone ? { timeZone: household.timeZone } : {}),
+    ...(formats && formats.weekStart !== 'auto' ? { weekStart: formats.weekStart } : {}),
   }
+}
+
+/** The first day of the week a host passes widgets as env.firstWeekday (0 = Sunday): the household's, else the language's. */
+export function displayFirstWeekday(formats: DisplayFormats): 0 | 1 | 6 {
+  const locale = formats.locale ?? (typeof navigator === 'undefined' ? undefined : navigator.language)
+  return firstWeekday(formats.weekStart ?? 'auto', locale)
 }
 
 /** The language with the household's clock folded in (en-SG-u-hc-h23), so every Intl format follows it. */

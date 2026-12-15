@@ -118,6 +118,8 @@ export const suggestedIcons = [
   'volume_up',
   'warning',
   'water_drop',
+  'wb_twilight',
+  'wb_twilight_2',
   'weekend',
   'wifi',
   'wifi_off',

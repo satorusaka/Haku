@@ -24,7 +24,7 @@ test('the published SDK surface emits the same JSON as P1 without any author fun
     '2x1': row(label('Room'), value(sensor.field('value'), {unit:sensor.field('unit'),fallback:'—'})),
   })
   const authored = {
-    formatVersion:3, key:'demo.simple', release:'1.0.0', title:'Readout',
+    formatVersion:3, kind:'widget', key:'demo.simple', release:'1.0.0', title:'Readout',
     inputs:{sensor:{capability:'sensor.number.v1'}}, settings:{},
     layouts:[{footprint:'2x1',root:{type:'row',children:[
       {type:'text',text:'Room',role:'label'},
@@ -64,4 +64,15 @@ test('CLI emits stable canonical bytes, digest and a separate pointer map and sh
 test('status references read the widget or one input (doc 27)', () => {
   assert.deepEqual(status('stale'), { ref: '$status.stale' })
   assert.deepEqual(status('asOf', 'sensor'), { ref: '$status.inputs.sensor.asOf' })
+})
+
+test('capsule() declares the layout shape and keeps the other layout fields (HAK-270)', async () => {
+  const { capsule } = await import('@haku/sdk/v3')
+  const root = value(input('sensor','sensor.number.v1').field('value'))
+  const manifest = widget('demo.capsule','1.0.0','Capsule',[input('sensor','sensor.number.v1')],{
+    '4x1':capsule(root,{padding:'tight'}),'4x2':root,
+  })
+  assert.deepEqual(manifest.layouts.map(({footprint,shape,padding})=>({footprint,shape,padding})),
+    [{footprint:'4x1',shape:'capsule',padding:'tight'},{footprint:'4x2',shape:undefined,padding:undefined}])
+  assert.deepEqual(validateManifest(manifest),[])
 })

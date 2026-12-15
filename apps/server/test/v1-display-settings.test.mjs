@@ -235,13 +235,14 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.match(local, /^0[67]:/)
 
   // Household formats (ADR-040) are the Owner's, start on Automatic and reach displays with their settings.
-  assert.deepEqual(household.formats, { locale: null, hourCycle: 'auto', units: 'auto' })
+  assert.deepEqual(household.formats, { locale: null, hourCycle: 'auto', units: 'auto', weekStart: 'auto' })
   assert.deepEqual(located.household, { timeZone: 'Asia/Singapore', formats: household.formats })
   await call('PUT', '/household/formats', { locale: 'en-SG', hourCycle: 'h12', units: 'imperial' }, 403, editor)
   assert.equal((await body('PUT', '/household/formats', { locale: 'not a tag!', hourCycle: 'h12', units: 'metric' }, 400)).code, 'INVALID_INPUT')
   assert.equal((await body('PUT', '/household/formats', { locale: 'en-SG', hourCycle: 'h24', units: 'metric' }, 400)).code, 'INVALID_INPUT')
-  const formatted = await body('PUT', '/household/formats', { locale: 'en-sg', hourCycle: 'h12', units: 'imperial' })
-  assert.deepEqual(formatted.formats, { locale: 'en-SG', hourCycle: 'h12', units: 'imperial' })
+  assert.equal((await body('PUT', '/household/formats', { locale: 'en-SG', hourCycle: 'h12', units: 'metric', weekStart: 'friday' }, 400)).code, 'INVALID_INPUT')
+  const formatted = await body('PUT', '/household/formats', { locale: 'en-sg', hourCycle: 'h12', units: 'imperial', weekStart: 'sunday' })
+  assert.deepEqual(formatted.formats, { locale: 'en-SG', hourCycle: 'h12', units: 'imperial', weekStart: 'sunday' })
   assert.equal(formatted.version, household.version + 1)
   assert.deepEqual((await body('GET', '/runtime/settings', undefined, 200, pairing)).household.formats, formatted.formats)
   await body('PUT', '/household/formats', { locale: null, hourCycle: 'auto', units: 'auto' })

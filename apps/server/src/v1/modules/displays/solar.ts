@@ -82,3 +82,21 @@ export function appearanceSchedule(source: ScheduleSource, now: Date, days = 7):
 function mod(value: number, by: number) {
   return ((value % by) + by) % by
 }
+
+/**
+ * The host `$sun` scope for widgets and complications (doc 29): the next sunrise and sunset after `now` at the household
+ * location, as instants. A value is null when the sun doesn't rise or set in the next three local days (polar day or night).
+ */
+export function nextSun(latitude: number, longitude: number, timeZone: string, now: Date) {
+  const today = zonedDate(now, timeZone)
+  let nextRising: string | null = null
+  let nextSetting: string | null = null
+  // Three local days cover "later today", tomorrow and a sunrise just after midnight UTC.
+  for (let index = 0; index < 3 && (!nextRising || !nextSetting); index++) {
+    const date = new Date(Date.UTC(today.year, today.month - 1, today.day + index))
+    const sun = sunTimes(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), latitude, longitude)
+    if (!nextRising && sun.sunrise && sun.sunrise > now) nextRising = sun.sunrise.toISOString()
+    if (!nextSetting && sun.sunset && sun.sunset > now) nextSetting = sun.sunset.toISOString()
+  }
+  return { nextRising, nextSetting }
+}

@@ -35,7 +35,7 @@ async function mockStudio(page: Page) {
     if (path === "/accounts") return ok(list([owner]))
     if (path === `/spaces/${space.id}/displays`) return ok(list([display]))
     if (path === `/displays/${display.id}/settings`) return ok(document)
-    if (path === "/household") return ok({ version: 1, location: null, timeZone: "Asia/Singapore", timeZoneSet: true, formats: { locale: null, hourCycle: "auto", units: "auto" } })
+    if (path === "/household") return ok({ version: 1, location: null, timeZone: "Asia/Singapore", timeZoneSet: true, formats: { locale: null, hourCycle: "auto", units: "auto", weekStart: "auto" } })
     return route.fulfill({
       status: 404, contentType: "application/problem+json",
       body: JSON.stringify({ type: "about:blank", title: "Not found", status: 404, code: "NOT_FOUND" }),
@@ -47,7 +47,6 @@ test.use({ locale: "en-GB", timezoneId: "Asia/Singapore" })
 
 for (const theme of ["dark", "light"] as const) {
   test(`display settings sheet in ${theme}`, async ({ page }, info) => {
-    test.skip(info.project.name === "phone-390", "The sheet is checked at desktop and tablet widths.")
     await page.addInitScript(value => localStorage.setItem("haku.studio.theme", value), theme)
     await mockStudio(page)
     await page.goto("displays")
@@ -56,7 +55,9 @@ for (const theme of ["dark", "light"] as const) {
     const sheet = page.getByRole("dialog", { name: "Display settings" })
     await expect(sheet.getByRole("region", { name: "Appearance" })).toBeVisible()
     for (const name of ["Background", "Screen", "Behaviour", "Security"]) await expect(sheet.getByRole("region", { name })).toBeVisible()
-    await expect(sheet.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "Auto" })).toBeChecked()
+    // On a phone, short choices are picker rows; wider, they're segmented controls.
+    if (info.project.name === "phone-390") await expect(sheet.getByRole("combobox", { name: "Theme" })).toHaveText(/Auto/)
+    else await expect(sheet.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "Auto" })).toBeChecked()
     await expect(sheet.getByLabel("Light from")).toHaveValue("07:00")
     await expect(sheet.getByText("1133 × 488")).toBeVisible()
     await expect(sheet).toHaveScreenshot(`display-settings-${theme}.png`, { scale: "css" })

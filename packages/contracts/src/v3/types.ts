@@ -5,15 +5,20 @@ import type { IconName } from '../icons.ts'
 import type { V3Scene } from './scene-types.ts'
 import type { V3Chart } from './chart-types.ts'
 import type { V3Font } from './fonts.ts'
-export type { V3Font, V3FontFamily, V3FontWeight, V3FontWidth, V3NamedWeight, V3NamedWidth, V3Numerals } from './fonts.ts'
+export type { V3Font, V3FontFamily, V3FontWeight, V3FontWidth, V3NamedRoundness, V3NamedWeight, V3NamedWidth, V3Numerals, V3Roundness } from './fonts.ts'
 /** How a changed value, icon or text arrives: `auto` (default) uses the host's motion for that role; `none` snaps, for values that change every second. */
 export type V3Transition = 'auto' | 'none'
-/** A curated family, weight, width and numerals (see `fonts.ts`), plus size, case, tracking and leading. */
+/** A curated family, weight, width and numerals (see `fonts.ts`), plus size, case, tracking, leading and trim. */
 export type V3Typography = V3Font & {
   size?: number
   transform?: 'uppercase'
   tracking?: 'normal' | 'wide'
   leading?: 'normal' | 'relaxed'
+  /**
+   * `cap` trims the text box to the top of the capitals and the baseline, so big numerals fill their space and
+   * neighbours line up with the ink. Leading does not apply to trimmed text.
+   */
+  trim?: 'cap'
 }
 export type V3Registry = V2CapabilityRegistry
 export type V3Ref = { ref: string }
@@ -73,7 +78,8 @@ export type V3Node = V3Common & (
   | V3Scene
   | V3Chart
   | ({ type: 'row' | 'column'; children: V3Node[]; align?:'baseline' } & V3Stack)
-  | { type:'more'; label:string; children:V3Node[] }
+  /** The More button: opens the widget's host-drawn drawer (ADR-039). The host draws the glyph and names it. */
+  | { type:'more' }
   | { type:'disc'; content:V3Node }
   | { type:'rule'; axis:'horizontal'|'vertical' }
   | { type:'progress'; value:V3Ref; total:V3Ref; at?:V3Ref; running?:Extract<V3Predicate,{equals:V3Scalar}> }
@@ -102,17 +108,89 @@ export type V3Node = V3Common & (
 export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number }
 /** What a calendar range input asks for: the dates it shows and how many events it can take (doc 25). */
 export type V3CalendarRangeRequest = { span: 'upcoming' | 'days3' | 'week' | 'month' | 'twoMonths'; maxItems: number }
-export type V3Layout = { footprint: string; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; root: V3Node; ambient?: V3Node; interactive?: V3Node }
+/** A tile's outline. `capsule` is declared by the widget, per layout, on a one-row or one-column footprint (1x1 is a circle). */
+export type V3Shape = 'standard'|'capsule'
+export type V3Layout = { footprint: string; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; root: V3Node; ambient?: V3Node; interactive?: V3Node }
+/** What a package is (doc 29). Required, never inferred. A Full Page widget is a `widget` with a `page` layout. */
+export type V3PackageKind = 'widget' | 'complication'
+export type V3InputDeclaration = { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }
 export type V3Manifest = {
   formatVersion: 3
+  kind: 'widget'
   key: string
   release: string
   title: string
-  inputs: Record<string, { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }>
+  inputs: Record<string, V3InputDeclaration>
   settings: Record<string, V3Setting>
   layouts: V3Layout[]
   palette?: Record<string, { light: string; dark: string; tinted?: 'key' }>
+  /** The More drawer, shared by every layout (ADR-039). The widget says what each row is; the host draws it. */
+  drawer?: V3Drawer
 }
+/**
+ * Complication shapes (doc 29). `inline` is an icon and text, `text` is short text with an optional label. `value`
+ * (bars and rings) is reserved: validation refuses it until a later milestone.
+ */
+export type V3ComplicationShape = 'inline' | 'text' | 'value'
+/**
+ * One piece of complication text: a literal, a binding (a string or whole-number field, a setting, `$clock` or `$sun`),
+ * or a binding the host formats with the household's locale and 12/24-hour choice.
+ */
+export type V3TextPart =
+  | string
+  | V3Ref
+  | { format: 'time' | 'weekday' | 'day' | 'month'; value: V3Ref }
+  | { format: 'number'; value: V3Ref; digits?: 0 | 1 | 2 }
+/** Complication text: parts joined in order. */
+export type V3ComplicationText = V3TextPart[]
+export type V3ComplicationContent = {
+  /** Required for `inline`, refused for `text`. */
+  icon?: IconName
+  text: V3ComplicationText
+  label?: V3ComplicationText
+  /** Plain form for screen readers. Required. */
+  spoken: V3ComplicationText
+  /** Shown when the slot is too small or the complication is unavailable. Literals and `$clock` only. Required. */
+  short: V3ComplicationText
+}
+/** A complication: inputs, settings and grants like a widget, but one shape and its content instead of layouts. */
+export type V3ComplicationManifest = {
+  formatVersion: 3
+  kind: 'complication'
+  key: string
+  release: string
+  title: string
+  inputs: Record<string, V3InputDeclaration>
+  settings: Record<string, V3Setting>
+  shape: V3ComplicationShape
+  content: V3ComplicationContent
+  /** Optional trusted action, the same contract as a widget button's command. */
+  tap?: { action: V3Action; args?: Record<string, V3Scalar> }
+}
+export type V3Package = V3Manifest | V3ComplicationManifest
+
+type DrawerControl = { label: string; value: V3Ref; action: V3Action; arg: string; policy?: V3Policy; when?: V3Predicate[] }
+/** One option from a list of strings, drawn as a track (up to 5 options) or a select row with a list page. */
+export type V3DrawerChoice = DrawerControl & {
+  kind: 'choice'; options: V3Ref; labels?: Record<string, string>; icons?: Record<string, IconName>
+}
+/** A row of the drawer. Each row follows the rules of the control of the same name. */
+export type V3DrawerRow = V3DrawerChoice
+  /** Two choices side by side, such as swing up/down and left/right. */
+  | { kind: 'pair'; rows: [V3DrawerChoice, V3DrawerChoice]; when?: V3Predicate[] }
+  | (DrawerControl & { kind: 'stepper'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref }; unit?: string })
+  /** A switch carrying its glyph (`power_settings_new` unless `icon` names another). */
+  | (DrawerControl & { kind: 'toggle'; icon?: IconName })
+  /** A level on a groove: tap or drag where the finger is. `gradient: 'warmth'` paints it warm to cool (kelvin). */
+  | (DrawerControl & { kind: 'level'; min: number; max: number; step: number; limits?: { min?: V3Ref; max?: V3Ref; step?: V3Ref }; unit?: string; gradient?: 'warmth' })
+  /**
+   * A switch for each item of a list, such as a group's members. `itemLabel`, `value` and `args` read the item as `$item`;
+   * a tap sends `args` and the opposite of `value` as `arg`. Up to 8 show in place, the rest behind Show all.
+   */
+  | { kind: 'toggles'; label: string; items: V3Ref; itemLabel: V3Ref; value: V3Ref; action: V3Action; arg: string
+    args?: Record<string, V3Ref | V3Scalar>; policy?: V3Policy; when?: V3Predicate[] }
+/** The drawer: sections of rows, titled by `title`, else the bound device's name, else the widget's title. */
+export type V3Drawer = { title?: V3Expr; sections: { label?: string; when?: V3Predicate[]; rows: V3DrawerRow[] }[] }
 export type V3Diagnostic = {
   phase: 'structural' | 'semantic' | 'presentation'
   severity: 'error' | 'warning'
