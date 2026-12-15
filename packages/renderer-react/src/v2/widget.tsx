@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { MoreDrawer } from './drawer.tsx'
 import { visibleDrawer } from './drawer-rows.tsx'
 import { useLongPress } from './long-press.ts'
@@ -16,7 +16,7 @@ import { renderPrimitive } from './primitives.tsx'
 import { SurfaceArticle } from './surface-control.tsx'
 import { Segmented } from './segmented.tsx'
 import { Icon, iconFor } from './primitives.tsx'
-import { namedIcons } from './icons.ts'
+import { iconsVersion, namedIcons, subscribeIcons } from './icons.ts'
 import { useDisplayStyle } from './surface.tsx'
 import { useContinuousCapsule } from './capsule.ts'
 import { artworkTone, clampBackground, litVariables, rampColor, withAlpha, tintColor, typeRoles, warmthColor, type DisplayStyle } from './style.ts'
@@ -414,6 +414,8 @@ export function WidgetV2({ widget, manifest, cols, rows, variant, style: styleOv
   /** Capability contracts for the bound inputs; defaults to Haku's standard capabilities. */
   capabilities?: V2CapabilityRegistry
 }) {
+  // Redraw when a drawing for one of its icons arrives after the bundle (Studio's catalog, or the server).
+  useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   const clock = useMinuteClock(now)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const contextStyle = useDisplayStyle()

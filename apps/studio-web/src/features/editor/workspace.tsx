@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useState, type KeyboardEvent, type Fo
 import { ReactFlowProvider } from "@xyflow/react"
 import { pageProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { useStore } from "zustand"
+import { loadIconCatalog } from "./settings/icon-catalog"
 import { Link } from "react-router"
 import { Add01Icon, ArrowLeft02Icon, ArrowMoveUpRightIcon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, Delete02Icon, Home01Icon, Layers01Icon, MagicWand01Icon, PencilEdit02Icon, Redo02Icon, Settings02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
@@ -86,6 +87,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const [copying, setCopying] = useState<{ page: EditorPage; targetId: string | null; busy: boolean; error?: string } | null>(null)
   const [chromeRef, chrome] = useElementHeight<HTMLDivElement>()
   const copied = useCopiedWidgets()
+  // Previews draw any Material Symbol an Owner picked, not only the bundled ones (HAK-299).
+  useEffect(() => { void loadIconCatalog() }, [])
   useEffect(() => {
     if (!target) return
     setSelection(target.pageId)

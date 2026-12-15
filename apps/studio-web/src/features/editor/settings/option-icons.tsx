@@ -2,7 +2,8 @@
 // shows the icon drawn for it by default: the device's (ADR-036), then the layout's, or none. Clearing a pick goes back
 // to that default.
 import type { V2SettingDeclaration, V2SettingValue, V2WidgetPackage } from "@haku/contracts"
-import { IconPicker, optionLabel, reportedAt, reportedOptionNames, type SettingContext } from "./setting-field"
+import { optionLabel, reportedAt, reportedOptionNames, type SettingContext } from "./setting-field"
+import { IconPicker } from "./icon-picker"
 import { SettingSection } from "./setting-section"
 
 type Declaration = Extract<V2SettingDeclaration, { kind: "optionIcons" }>

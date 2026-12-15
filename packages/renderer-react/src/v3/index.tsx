@@ -1,11 +1,11 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
-import { Component, Fragment, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Component, Fragment, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
 import { standardRegistry } from '@haku/contracts/v3'
-import { iconData } from '../v2/icons.ts'
+import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
@@ -208,6 +208,8 @@ export function WidgetV3(props: V3WidgetProps) {
   const canOpen = useRef(false)
   const longPress = useLongPress(() => canOpen.current, () => setDrawerOpen(true), setPressing)
   useFitting(article)
+  // Redraw when a drawing for one of its icons arrives after the bundle (Studio's catalog, or the server).
+  useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   const { manifest, footprint, resources, variant, registry = standardRegistry } = props
   const layout = manifest.layouts.find(x => x.footprint === footprint)
   const env = environment(footprint,props.env)

@@ -121,7 +121,7 @@ export type { Appearance, DisplayStyle, RenderingMode, Surface, TypeRole } from 
 export { evaluate } from './v2/expressions.ts'
 export { segmentedOptionCounts } from './v2/segmented.tsx'
 /** The Material Symbols the renderer bundles, by name, and Studio's suggested icons (ADR-037). */
-export { iconData, namedIcons as bundledIcons } from './v2/icons.ts'
+export { iconData, iconsVersion, namedIcons as bundledIcons, registerIcons, subscribeIcons } from './v2/icons.ts'
 export { suggestedIcons } from './v2/icon-sources.ts'
 export type { BundledIconName, IconData, IconWeight } from './v2/icons.ts'
 export { HakuIcon } from './v2/haku-icon.tsx'
