@@ -1,7 +1,9 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
-import { Component, Fragment, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { Component, Fragment, useCallback, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useContinuousCapsule } from '../capsule.ts'
+import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
 import { standardRegistry } from '@haku/contracts/v3'
@@ -221,6 +223,18 @@ export function WidgetV3(props: V3WidgetProps) {
   const bare = !showsBackground(manifest, props.settings)
   const supplied = environment(footprint,props.env)
   const env = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? Object.freeze({...supplied,theme:supplied.backdrop}) : supplied
+  // Doc 31 §2: a declared capsule takes the continuous outline (ADR-032), clipped to a path fitted to its size. A bare
+  // tile draws no surface, so it needs no clip; a 1x1 stays a CSS circle (the hook leaves squares alone).
+  const continuous = layout?.shape === 'capsule' && !bare
+  const fitCapsule = useContinuousCapsule(continuous, 'hv3')
+  const attach = useCallback((element: HTMLElement | null) => {
+    article.current = element
+    const release = fitCapsule(element)
+    return () => { article.current = null; release?.() }
+  }, [fitCapsule])
+  // Doc 31 §2b: concentric corners and tile clips follow the tile's corner, scaled like every radius.
+  const squircle = typeof CSS !== 'undefined' && CSS.supports?.('corner-shape', 'squircle') === true
+  useConcentric(article, { unit: env.zoom / 100 * (env.cornerScale ?? 1) * (squircle ? 1.75 : 1), squircle, capsule: layout?.shape === 'capsule', bare })
   if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
   const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive')!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle,env.firstWeekday) : undefined
@@ -277,7 +291,11 @@ export function WidgetV3(props: V3WidgetProps) {
   const lit = !layout.lit || faded ? undefined : layout.lit.mixed && conditionMatches(layout.lit.mixed,scope) ? 'mixed' : conditionMatches(layout.lit.when,scope) ? 'on' : undefined
   const tint = lit && layout.lit?.tint ? read(layout.lit.tint,scope) : undefined
   if (typeof tint === 'number') (style as Record<string,string>)['--hv3-lit-key'] = warmthColor(tint)
-  return <><article ref={article} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
+  return <>
+  {/* The clip would cut the tile's shadow and focus ring, so this pill under the tile draws them (ADR-032). */}
+  {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
+    data-quiet={env.lowPower || env.reducedMotion} style={{'--hv3-color':style['--hv3-color' as never]} as CSSProperties} />}
+  <article ref={attach} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
     data-paint={layout.surface} data-lit={lit} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
