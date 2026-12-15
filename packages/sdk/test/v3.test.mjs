@@ -66,6 +66,14 @@ test('status references read the widget or one input (doc 27)', () => {
   assert.deepEqual(status('asOf', 'sensor'), { ref: '$status.inputs.sensor.asOf' })
 })
 
+test('clockWeekDay reads one day of the household week by position (HAK-302)', async () => {
+  const { clock, clockWeekDay } = await import('../src/v3/index.ts')
+  assert.deepEqual(clockWeekDay(3).day, { ref: '$clock.week.3.day' })
+  assert.deepEqual(clockWeekDay(0).today, { ref: '$clock.week.0.today' })
+  assert.deepEqual(clock.week, { ref: '$clock.week' })
+  assert.throws(() => clockWeekDay(7), RangeError)
+})
+
 test('capsule() declares the layout shape and keeps the other layout fields (HAK-270)', async () => {
   const { capsule } = await import('@haku/sdk/v3')
   const root = value(input('sensor','sensor.number.v1').field('value'))

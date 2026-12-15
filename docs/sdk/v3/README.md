@@ -79,6 +79,12 @@ It is a soft guideline: nothing here blocks validation or publishing.
   bleeds for two sides, for example `bleed('horizontal'), bleed('bottom')` for a trend along the bottom. A bled chart
   keeps its legend, axis labels and status text at the inset; only the plot reaches the edge. Bleed is for graphics, media
   and controls. Text that bleeds gets `GUIDE_TEXT_BLEED`, and `padding: 0` gets `GUIDE_EDGE`.
+- `overlay(content, anchor, inset)` draws content over a node without taking layout space: at a corner (`topStart`,
+  `topEnd`, `bottomStart`, `bottomEnd`, `inset` in from it) as decoration, or beside the node (`trailingTop`,
+  `trailingBottom`, `inset` past its trailing edge, aligned to its top or bottom) as readable content, such as AM/PM next
+  to a time. With `trim: 'cap'` on both, `trailingTop` lines the mark up with the cap top. The node keeps its place
+  whether or not the overlay shows, so a 12-hour time doesn't shift. Leave room for it: the fit check reports it once it
+  leaves the tile.
 - A layout's `backdrop` is any node drawn under the content across the whole tile, for artwork, a gradient or a full-tile
   chart. It takes no input and is checked like decoration.
 - Text levels set emphasis apart from the role: `level(node, 'primary' | 'secondary' | 'tertiary')`. Tertiary is
@@ -124,8 +130,14 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
   leading (`TYPE_TRIM`). Lowercase letters, descenders and accents draw past the trimmed box, so a literal with them gets
   `GUIDE_TRIM_INK`. Rolling digits in trimmed text still roll inside their full line height, so nothing is cut mid-roll.
   Text and value sizes go up to 200.
+- `tracking` is `tight` (−0.02 em, for big numerals), `normal`, `wide` (0.04 em) or `wider` (0.12 em, for spaced
+  capitals such as a month header).
+- `italic: true` draws Fraunces and Google Sans Code in their true italics and slants Google Sans Flex by 10° on its
+  slant axis.
+- `caseForms: true` turns on OpenType case-sensitive forms: colons, dashes and brackets move up to sit centred on
+  figures and capitals, as in `10:42`. Use it for times and all-caps text.
 - Changing family, weight, width or roundness snaps. Fonts never animate between axis values.
-- The same `family`, `weight`, `width`, `roundness` and `numerals` apply to text nodes, values, value units and scene text.
+- The same `family`, `weight`, `width`, `roundness`, `numerals`, `italic` and `caseForms` apply to text nodes, values, value units and scene text.
 
 ## Semantic controls
 

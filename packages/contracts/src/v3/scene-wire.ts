@@ -4,7 +4,7 @@ import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema, ro
 import type { V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber } from './scene-types.ts'
 
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).refine(key => !Object.hasOwn(Object.prototype, key))
-const reference = z.strictObject({ ref: z.string().max(512).regex(/^\$index$|^\$?[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/) })
+const reference = z.strictObject({ ref: z.string().max(512).regex(/^\$index$|^\$?[A-Za-z]\w*(?:\.(?:[A-Za-z]\w*|\d))+$/) })
 const literal = z.number().min(-sceneCoordinateLimit).max(sceneCoordinateLimit)
 function numberSchema(): z.ZodType<V3SceneNumber> {
   const binary = z.tuple([numberValue,numberValue])
@@ -41,7 +41,7 @@ const stroke = {stroke:numberValue,paint:name,cap:z.enum(['round','butt','square
 const transition = z.enum(['move','none']).optional()
 const mark: z.ZodType<V3SceneMark> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({type:z.literal('text'),transition,at:point,text:z.union([z.string().min(1).max(32),numberValue]),size:numberValue,paint:name,
-    family:fontFamilySchema.optional(),weight:fontWeightSchema.optional(),width:fontWidthSchema.optional(),roundness:roundnessSchema.optional(),numerals:numeralsSchema.optional(),
+    family:fontFamilySchema.optional(),weight:fontWeightSchema.optional(),width:fontWidthSchema.optional(),roundness:roundnessSchema.optional(),numerals:numeralsSchema.optional(),italic:z.boolean().optional(),caseForms:z.boolean().optional(),
     anchor:z.enum(['start','middle','end']).optional(),digits:z.int().min(0).max(3).optional(),case:z.literal('upper').optional()}),
   z.strictObject({...stroke,transition,type:z.literal('line'),from:point,to:point}),
   z.strictObject({...stroke,transition,type:z.literal('arc'),center:point,radius:numberValue,start:numberValue,sweep:numberValue}),
