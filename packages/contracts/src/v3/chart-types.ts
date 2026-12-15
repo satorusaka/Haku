@@ -43,4 +43,6 @@ export type V3Chart = {
   summary: 'latest' | 'extrema' | 'compare' | 'sum' | 'transitions'
   /** Gradients in plot fractions: [0,0] is the plot's top-left and [1,1] its bottom-right. */
   paints?: Record<string, V3ScenePaint>
+  /** Draw lines in once when the page or cover first appears; never on data updates. */
+  reveal?: boolean
 }

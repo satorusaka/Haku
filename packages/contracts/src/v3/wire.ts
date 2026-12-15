@@ -55,6 +55,8 @@ const control = {
   policy: z.strictObject({ send: z.enum(['continuous', 'release']), feedback: z.enum(['confirmed', 'optimistic']) }).optional(),
   get style() { return node.optional() },
 }
+/** How a changed value, icon or text arrives: `auto` uses the host's motion for that role, `none` snaps. */
+const transition = z.enum(['auto','none']).optional()
 const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   sceneSchema.extend(common),
   chartSchema.extend(common),
@@ -68,11 +70,11 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional() }),
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
-  z.strictObject({ ...common, type: z.literal('icon'), name: z.enum(v2IconNames), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional() }),
-  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional() }),
+  z.strictObject({ ...common, type: z.literal('icon'), name: z.enum(v2IconNames), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
+  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), transition }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({
-    ...common, typography:typography.optional(), type: z.literal('value'), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
+    ...common, transition, typography:typography.optional(), type: z.literal('value'), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
     unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(),
     words:z.strictObject({on:z.string().optional(),off:z.string().optional(),zero:z.string().optional()}).optional(),
     format: z.enum(['number','day','time','relativeDay','relativeTime']).optional(), allDay: expr.optional(), unit: expr.optional(),

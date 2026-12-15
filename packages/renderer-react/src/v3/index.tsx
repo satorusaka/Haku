@@ -11,12 +11,12 @@ import { Disclosure } from './disclosure.tsx'
 import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { itemTone } from './tones.ts'
-import { environment, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
+import { environment, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { deriveSceneClock, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps } from './model.ts'
-export { sceneClockDemand } from './model.ts'
+export { sceneClockDemand, motionLevel, type V3MotionLevel } from './model.ts'
 
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean} }
 
@@ -189,7 +189,7 @@ export function WidgetV3(props: V3WidgetProps) {
   return <article ref={article} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
     data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={['toggle','range','button'].includes(root.type) && footprint.split('x').includes('1') ? 'capsule' : 'standard'}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
-    data-quiet={env.lowPower || env.reducedMotion} data-stale={stale} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
+    data-quiet={env.lowPower || env.reducedMotion} data-motion={motionLevel(env)} data-stale={stale} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
     {layout.backdrop && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
         <Tree root={layout.backdrop} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep}} />

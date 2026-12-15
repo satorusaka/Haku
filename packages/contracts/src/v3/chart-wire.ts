@@ -49,6 +49,7 @@ export const chartSchema = z.strictObject({
   marks: z.array(mark).min(1).max(chartDevelopmentEnvelope.marks),
   axes: z.array(z.enum(['x', 'y'])).max(2).refine(list => new Set(list).size === list.length, 'List each axis once.').optional(),
   legend: z.literal('latest').optional(),
+  reveal: z.boolean().optional(),
   summary: z.enum(['latest', 'extrema', 'compare', 'sum', 'transitions']),
   paints: z.record(name, scenePaintSchema).optional(),
 })
