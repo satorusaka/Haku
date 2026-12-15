@@ -28,6 +28,16 @@ test('scene text takes optical size from its drawn size, clamped to the family, 
   assert.equal(fontVariations('mono', 40), undefined)
   assert.equal(fontVariations('sans', undefined), undefined)
   assert.equal(fontVariations('rounded', undefined), "'ROND' 100")
+  // An author's roundness wins over the family default, by number or by name (HAK-285).
+  assert.equal(fontVariations('rounded', 72, 40), "'opsz' 72, 'ROND' 40")
+  assert.equal(fontVariations('sans', undefined, 'soft'), "'ROND' 50")
+  assert.equal(fontVariations(undefined, undefined, 0), "'ROND' 0")
+})
+
+test('HTML text sets roundness inline and leaves optical size to the browser', () => {
+  assert.deepEqual(fontStyle({ roundness: 40 }), { fontVariationSettings: "'ROND' 40" })
+  assert.deepEqual(fontStyle({ family: 'rounded', roundness: 'none', weight: 650 }), { fontWeight: 650, fontVariationSettings: "'ROND' 0" })
+  assert.deepEqual(typeAttributes({ family: 'rounded', roundness: 'full' }).style, { fontVariationSettings: "'ROND' 100" })
 })
 
 test('the stylesheet loads only the three runtime families and keeps figures lining', () => {

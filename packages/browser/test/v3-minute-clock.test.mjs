@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createMinuteClock, documentMinuteClock } from '../src/v3/minute-clock.ts'
+import { createMidnightClock, createMinuteClock, documentClock, documentMinuteClock, untilMidnight } from '../src/v3/minute-clock.ts'
 
 function setup() {
   const document = Object.assign(new EventTarget(), {
@@ -97,4 +97,31 @@ test('opt-in consumers share one clock per document', () => {
   const unsubscribe = disabled.subscribe(() => assert.fail('Disabled clock notified'))
   assert.equal(disabled.getSnapshot(),undefined)
   unsubscribe()
+})
+
+test('a midnight clock wakes at local midnight and notifies only when the date changes (HAK-287)', () => {
+  const document = Object.assign(new EventTarget(), { visibilityState:'visible', defaultView:new EventTarget() })
+  const pending = []
+  // 15:42:30 in Singapore on 15 December.
+  let time = Date.parse('2026-12-15T07:42:30Z')
+  const clock = createMidnightClock(document,'Asia/Singapore',() => time,(run,delay) => { pending.push({run,delay}); return () => {} })
+  const heard = []
+  clock.subscribe(() => heard.push(clock.getSnapshot()))
+  assert.deepEqual(heard,[Date.parse('2026-12-15T07:42:00Z')])
+  assert.equal(pending.at(-1).delay,(8 * 3600 + 17 * 60 + 30) * 1000)
+  // Woken early (a daylight-saving day or a timer that fires a little soon): same date, no notification.
+  time = Date.parse('2026-12-15T15:59:59Z')
+  pending.at(-1).run()
+  assert.equal(heard.length,1)
+  assert.equal(pending.at(-1).delay,1000)
+  time = Date.parse('2026-12-15T16:00:00.200Z')
+  pending.at(-1).run()
+  assert.deepEqual(heard.slice(1),[Date.parse('2026-12-15T16:00:00Z')])
+  assert.equal(untilMidnight(Date.parse('2026-12-15T16:00:00Z'),'UTC'),8 * 3600 * 1000)
+  // A widget without clock fields gets no clock; minute demand shares the minute clock.
+  const page = Object.assign(new EventTarget(), { visibilityState:'visible', defaultView:new EventTarget() })
+  assert.equal(documentClock(page,undefined,'UTC').getSnapshot(),undefined)
+  assert.equal(documentClock(page,'minute','UTC'),documentMinuteClock(page,true))
+  assert.equal(documentClock(page,'midnight','UTC'),documentClock(page,'midnight','UTC'))
+  assert.notEqual(documentClock(page,'midnight','UTC'),documentClock(page,'midnight','Asia/Singapore'))
 })
