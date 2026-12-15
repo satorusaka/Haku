@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | readout | 1×1, 2×1, 2×2 | Public value/unit hierarchy, mono caption, light numerals and named icon. Reuse numeric types in Climate. Compare all sizes. |
 | light | 1×1, 2×1, 1×2, 2×2, 4×1, 4×2 | Vertical level and drag for tall and square ranges, horizontal for wide. Reuse orientation with Dimmer. Retain authorised power-only fallback. |
-| climate | 4×4, 4×2, 2×2, 2×1 | Power discs, temperature formatting, split adjustment, mode chips, More, choices and limits. Storage shares the numeric stepper. |
-| media | 2×2, 4×1, 4×2, 4×4, 6×3, 4×6 | M1 covers 4×2 artwork or slate, metadata, three transport controls, and elapsed progress. More holds seek, shuffle and repeat. Defer remaining footprints and live playback integration. |
+| climate | 4×4, 4×2, 2×2, 2×1 | Power discs, temperature formatting, split adjustment, mode chips, the More drawer, choices and limits. Storage shares the numeric stepper. |
+| media | 2×2, 4×1, 4×2, 4×4, 6×3, 4×6 | M1 covers 4×2 artwork or slate, metadata, three transport controls, and elapsed progress. The More drawer holds position, shuffle and repeat. Defer remaining footprints and live playback integration. |
 | text | 2×2, 4×2, 2×1 | Reusable named icons, roles, constrained stacks, optional groups and fallback text. Provider status mappings must remain explicit in author content. |
 | status | 1×1, 2×1, 2×2 | Reusable named icons, roles, constrained stacks, optional groups and fallback text. Provider status mappings must remain explicit in author content. |
 | weather | 2×1, 4×1, 2×2 | Reusable named icons, roles, constrained stacks, optional groups and fallback text. Provider status mappings must remain explicit in author content. |

@@ -130,7 +130,7 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
 | C1 | The server validates registered delivery and feedback pairs against grants and provider constraints. Default to release plus confirmed when safe. Disclose fallback and disable when no safe pair exists. The style cannot change the pair. | Test release and continuous against both confirmed and optimistic feedback under two capability names. Identical policy gives identical intent logs. Reject author-controlled rate or policy in style. |
 | C2 | Expose read-only actual, target, draft, effective value, pending, disabled and error. Actual comes exclusively from authoritative reports. Acknowledgement alone cannot create an actual value. | During 20→40→70 dimming show draft 70. A confirmed report at 40 followed by rejection restores 40. Ignore obsolete acknowledgements. Reconnect at 55 without resending. |
 | C3 | Rate-limit and coalesce to one in-flight request and one latest pending value per action stream. Flush final distinct permitted value on release. Discard unsent work on cancel, stale state, revocation, navigation or disconnect. Server checks every command. | Simulate rapid drags, tap versus drag and level zero. Revoke before release and verify no send. Studio has simulated intents only. No physical device commands in development. |
-| C4 | All semantic controls permit bounded visual content. The host owns focus, accessible names and values, keyboard, gestures, repeat and feedback. Preserve 44 CSS px touch expansion independently of scaled layout. A `more` disclosure may contain secondary controls and cannot nest in another disclosure or a control style. | At 75% zoom check an independent five-target row. Open and close Media's More dialog with the keyboard and check focus restoration. Exercise the Climate stepper at limits and reuse its visual content for another numeric control. Reject an interactive child inside a style. |
+| C4 | All semantic controls permit bounded visual content. The host owns focus, accessible names and values, keyboard, gestures, repeat and feedback. Preserve 44 CSS px touch expansion independently of scaled layout. A `more` button opens the widget's host-drawn drawer (ADR-039); the drawer's rows are data, checked as the controls of the same name. A layout has at most one `more`, never inside a control style or repeated content, and only a widget with a `drawer` may place one. | At 75% zoom check an independent five-target row. Open and close Media's More drawer with the keyboard and check focus restoration. Exercise the Climate stepper at limits and reuse its visual content for another numeric control. Reject an interactive child inside a style. |
 
 ## Validation and publication
 
@@ -148,6 +148,7 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
 
 - [Material and surface behaviour](materials.md)
 - [Scene cost and kiosk measurement](scene-measurement.md)
+- [Widget format 3 in the production server](production.md)
 - [Bounded history reports](history.md)
 - [Charts](charts.md)
 - [Motion](motion.md)

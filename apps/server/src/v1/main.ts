@@ -15,6 +15,10 @@ import { createRuntimeCommands } from './modules/runtime/commands.ts'
 import { pruneExpiredAudit } from './modules/operations/audit.ts'
 import { pruneUnusedImages } from './modules/backgrounds/images.ts'
 import { invalidateV1RestoredAccess } from './restore.ts'
+import { widgetFormatFrom } from './modules/widgets/format.ts'
+import type { WidgetFormat } from './modules/widgets/format.ts'
+import { seedV3Builtins } from './modules/widgets/v3-builtins.ts'
+import { createV3Measure, startV3Worker } from './modules/widgets/v3-measurement.ts'
 
 export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-v1' | 'invalidate-restored-access-v1', env: NodeJS.ProcessEnv) {
   const migrations = await readV1Migrations()
@@ -62,6 +66,11 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
   const serverVersion = env.HAKU_BUILD_VERSION ?? 'dev'
   if (!/^[a-z0-9][a-z0-9.+-]{0,63}$/i.test(serverVersion)) throw new V1StartupError('Invalid Haku build version.')
   requireArgon2()
+  let widgetFormat: WidgetFormat
+  try { widgetFormat = widgetFormatFrom(env) } catch (error) { throw new V1StartupError((error as Error).message) }
+  // A format 3 server measures every published widget in a server-side Chromium (HAK-295).
+  const startWorker = () => startV3Worker(env.HAKU_V3_BROWSER || undefined)
+  const widgets = widgetFormat === 3 ? { format: 3 as const, measure: createV3Measure(startWorker) } : { format: 2 as const }
   let ready = false
   let maintenanceAt = 0
   let timer: NodeJS.Timeout | undefined
@@ -117,11 +126,17 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
   try {
     await checkV1Schema(lock.client, migrations)
     await checkV1ServingPrivileges(lock.client)
+    if (widgetFormat === 3) {
+      // Fail at startup, not at the first publish, when the measurement browser can't run.
+      try { await (await startWorker()).close() }
+      catch { throw new V1StartupError('Widget format 3 needs a Chromium for trusted measurement. Check HAKU_V3_BROWSER.') }
+    }
     const code = await bootstrapRequired(lock.client) ? opaqueToken() : undefined
     if (!lock.isHeld() || closing) throw new V1StartupError('Haku v1 cannot serve without database ownership.')
     const config = typeof connection === 'string' ? { connectionString: connection } : connection
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
     pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
+    if (widgetFormat === 3) await seedV3Builtins(pool)
     const privateDockerHosts = new Set(env.HAKU_V1_PRIVATE_ADAPTER_HOSTS?.split(',').map(name => name.trim().toLowerCase()).filter(Boolean))
     integrations = createIntegrationLifecycle(pool, secret, { privateDockerHosts, ...runtimeOptions(env, connection, origin) },
       () => app?.log.warn('An integration worker could not update its state'))
@@ -134,7 +149,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     try { curatedRepository = catalogUrl ? parseRepositoryUrl(catalogUrl) : undefined }
     catch { throw new V1StartupError('HAKU_V1_EXTENSION_CATALOG must be a public GitHub repository URL.') }
     app = createV1App(() => ready, true, {
-      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, smartRotate, serverVersion, extensions: { curatedRepository },
+      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, smartRotate, serverVersion, extensions: { curatedRepository }, widgets,
       serveDisplay: env.HAKU_REFERENCE_V1 === '1', serveStudio: env.HAKU_REFERENCE_V1 === '1',
       setup: code ? { digest: digestToken(code), expiresAt: Date.now() + 600000 } : undefined,
     })
