@@ -79,6 +79,10 @@ It is a soft guideline: nothing here blocks validation or publishing.
   the page's tone (`env.backdrop`, default the theme) with a soft halo. Read `$surface.bare` (SDK: `surface('bare')`) to
   adjust the face. A brand surface or backdrop on such a package gets the hint `GUIDE_BARE_HIDDEN`; a second background
   setting fails with `BACKGROUND_SETTING`.
+- An `icon` setting (SDK: `icon: iconSetting('Icon', 'device_thermostat')`) lets the Owner pick any Material Symbols
+  Rounded name in Studio's icon picker; the default must be one. An `icon` node draws it by ref:
+  `icon(setting(settings, 'icon'))`. A ref that reads a name that isn't a Material Symbol draws an empty box, so the layout
+  holds. The server sends displays the drawing ([ADR-037](../../decisions/ADR-037-split-icon-system.md), HAK-305).
 - Set a layout's `padding` to a name. A number still works, and the hint `GUIDE_INSET` names the nearest inset.
 - `modify(node, bleed(sides))` takes `all`, `horizontal`, `vertical`, `top`, `bottom`, `leading` or `trailing`. Chain two
   bleeds for two sides, for example `bleed('horizontal'), bleed('bottom')` for a trend along the bottom. A bled chart

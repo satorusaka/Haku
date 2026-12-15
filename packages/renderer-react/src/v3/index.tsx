@@ -7,6 +7,7 @@ import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
 import { standardRegistry } from '@haku/contracts/v3'
 import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
+import { isIconName } from '@haku/contracts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
@@ -91,7 +92,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         const paths = iconData(name)
         return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={!paths ? [] : filled==='1' ? paths.fill : paths.regular} />
       }
-      const identity = `${node.name}|${read(node.filled,scope)===true ? 1 : 0}`
+      // A name from a setting or report (HAK-305); one that isn't a Material Symbols name draws an empty box.
+      const named = typeof node.name === 'string' ? node.name : read(node.name,scope)
+      const identity = `${isIconName(named) ? named : ''}|${read(node.filled,scope)===true ? 1 : 0}`
       return node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
         : <SwappingIcon key={key} identity={identity} attributes={common}>{icon => draw(icon)}</SwappingIcon>
     }

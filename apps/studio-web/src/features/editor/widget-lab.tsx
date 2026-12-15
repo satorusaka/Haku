@@ -4,6 +4,7 @@ import { connect, fixtureEnvironment, documentClock, type Artifact, type Connect
 import { guidelineHints, isWidget, resolveComplication, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
 import { WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
+import { IconPicker } from "./settings/icon-picker"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -225,8 +226,11 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
             }} />
         </div>)}
       {Object.entries(manifest.settings).map(([key, spec]) =>
-        <div key={key} className="flex flex-col gap-2">{spec.label}
-          {spec.kind === "toggle" || spec.kind === "background" ? <Choice name={spec.label} options={[{ value:"true", label:"On" },{ value:"false", label:"Off" }]}
+        <div key={key} className="flex flex-col gap-2"><span id={`lab-setting-${key}`}>{spec.label}</span>
+          {spec.kind === "icon" ? <IconPicker labelId={`lab-setting-${key}`} value={typeof settings[key] === "string" ? settings[key] as string : null}
+            fallback={spec.default} onChange={name => setSettings({ ...settings, [key]: name })}
+            onClear={() => { const { [key]: _cleared, ...rest } = settings; setSettings(rest) }} />
+            : spec.kind === "toggle" || spec.kind === "background" ? <Choice name={spec.label} options={[{ value:"true", label:"On" },{ value:"false", label:"Off" }]}
             value={String(settings[key] ?? spec.default)} change={v => setSettings({ ...settings, [key]: v === "true" })} />
             : spec.kind === "choice" ? <Choice name={spec.label} options={spec.options.map(o => ({ value: String(o.value), label: o.label }))}
               value={String(settings[key] ?? spec.default)}
