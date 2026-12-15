@@ -3,6 +3,10 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { adapterV1BatchSize, v2StandardCapabilities } from '@haku/contracts'
+import { historyWindowSpan, negotiateHistory } from '@haku/contracts/v3'
+import type { HistoryRequest } from '@haku/contracts/v3'
+import { shapeHistory } from './history.ts'
+import type { RuntimeHistoryOutcome } from './history.ts'
 import type { AdapterV1FromAdapter, AdapterV1Invocation, V2CapabilityRegistry } from '@haku/contracts'
 import { AdapterProtocolError, createAdapterIngress } from '../adapter-ingress.ts'
 import { AdapterEndpointError } from '../adapter-socket.ts'
@@ -22,6 +26,7 @@ const keysPerCall = 20
 const eventsPerCall = 50
 const eventQueue = 500
 const frameKinds = new Set(['catalog', 'observations', 'baseline.end', 'result', 'ready'])
+export type { RuntimeHistoryOutcome } from './history.ts'
 
 export type RuntimeOptions = {
   /** The kill switch: HAKU_V1_EXTENSION_RUNTIME=off refuses every module, installed or registered. */
@@ -56,7 +61,7 @@ export type RuntimeStatus = {
   module: string
   startedAt: string
   lastRefreshAt: string | null
-  calls: Record<'catalog' | 'refresh' | 'invoke' | 'message', number>
+  calls: Record<'catalog' | 'refresh' | 'invoke' | 'message' | 'history', number>
   failedCalls: number
   budgetHits: number
   requests: number
@@ -114,7 +119,7 @@ export async function connectRuntimeModule(
   let emitting: Promise<unknown> = Promise.resolve()
   const startedAt = new Date().toISOString()
   let lastRefreshAt: string | null = null
-  const calls = { catalog: 0, refresh: 0, invoke: 0, message: 0 }
+  const calls = { catalog: 0, refresh: 0, invoke: 0, message: 0, history: 0 }
   let failedCalls = 0
   let budgetHits = 0
   let droppedTotal = 0
@@ -293,6 +298,32 @@ export async function connectRuntimeModule(
       return true
     },
     close: () => lifetime.abort(),
+    /**
+     * A bounded history report for one resource (HAK-211, Widget Framework doc 16). The request is negotiated against
+     * the module's declared offer first, so the module never sees a kind, window or size it didn't promise. Haku fills
+     * in the window, zone, profile and generation time, and checks the result: a report that would need guessing is
+     * refused, never repaired.
+     */
+    async history(key: string, request: HistoryRequest, zone: string): Promise<RuntimeHistoryOutcome> {
+      const unavailable = (message: string): RuntimeHistoryOutcome => ({ issue: { code: 'HISTORY_UNAVAILABLE', path: '', message } })
+      if (!baseline || signal.aborted || !runner || runner.exited) return unavailable('The extension is not connected.')
+      const offer = definition.runtime.history.find(entry => entry.kind === request.kind)
+      if (!offer) return { issue: { code: 'HISTORY_KIND', path: '/kind', message: `This extension has no ${request.kind} history.` } }
+      const { profile, issue } = negotiateHistory(request, offer)
+      if (!profile) return { issue: issue! }
+      const now = Date.now()
+      const window = historyWindowSpan(profile.window, now, zone)
+      const result = await call('history', [{ key, kind: profile.kind, window, windowName: profile.window, resolution: profile.resolution, maxItems: profile.maxItems, zone }])
+      if (result.error) return unavailable('The extension could not fetch this history.')
+      const outcome = shapeHistory(result.value, { key, profile, window, zone, now, refreshSeconds: definition.runtime.refreshSeconds })
+      if (outcome.issue && outcome.issue.code !== 'HISTORY_NONE') {
+        // A report the module got wrong is the module's problem: it shows on the Owner's status page.
+        failedCalls++
+        log('error', `history: ${outcome.issue.code} at ${outcome.issue.path || '/'}: ${outcome.issue.message}`)
+        return { issue: { ...outcome.issue, code: 'HISTORY_INVALID' } }
+      }
+      return outcome
+    },
     /**
      * The cover art a media report names (HAK-210). The artwork route only asks for the reference the resource reports
      * now, so the module chose this URL; Haku fetches it under the module's own network rules.

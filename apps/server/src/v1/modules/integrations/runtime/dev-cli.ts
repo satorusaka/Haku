@@ -1,9 +1,11 @@
 // `haku-runtime-dev`: runs an extension's runtime module on an author's machine with the sandbox, request checker and
 // limits Haku uses (HAK-214), then prints the catalog, each report and whether it fits its capability, the requests
-// refused and the module's log. Nothing is installed and no Haku server is needed.
+// refused and the module's log. Each --history asks every listed key for that profile (kind:window:resolution:maxItems)
+// and checks the report as Haku would (HAK-211). Nothing is installed and no Haku server is needed.
 //
 //   node apps/server/src/v1/modules/integrations/runtime/dev-cli.ts <extension folder> [--settings settings.json]
 //     [--household 1.30,103.83,Asia/Singapore] [--refreshes 2] [--key <resource key>]...
+//     [--history sample:6h:raw:72]...
 //
 // The folder holds haku-extension.json, the built module and the capability files it names. Settings are a JSON
 // object of the values an Owner would type, secrets included; they stay on this machine.
@@ -16,7 +18,10 @@ import {
 } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
 import { resolveAdapterSettings } from '../adapter-context.ts'
+import { historyWindowSpan, negotiateHistory, summarizeHistory } from '@haku/contracts/v3'
+import type { HistoryRequest } from '@haku/contracts/v3'
 import { startRunner } from './host.ts'
+import { shapeHistory } from './history.ts'
 import { runtimeDeclarationFromManifest } from './registry.ts'
 import type { RunnerStore } from './host.ts'
 
@@ -25,7 +30,7 @@ type Out = (line: string) => void
 export async function runDev(argv: string[], out: Out = line => console.log(line)) {
   const { values: flags, positionals } = parseArgs({
     args: argv, allowPositionals: true,
-    options: { settings: { type: 'string' }, household: { type: 'string' }, refreshes: { type: 'string', default: '1' }, key: { type: 'string', multiple: true } },
+    options: { settings: { type: 'string' }, household: { type: 'string' }, refreshes: { type: 'string', default: '1' }, key: { type: 'string', multiple: true }, history: { type: 'string', multiple: true } },
   })
   const folder = resolve(positionals[0] ?? '.')
   const manifest = v1ExtensionManifestSchema.parse(JSON.parse(readFileSync(join(folder, 'haku-extension.json'), 'utf8')))
@@ -79,6 +84,27 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
         const checked = v2ReportValidator(contract).safeParse(report.value)
         if (!checked.success) { problems++; out(`  ✗ ${report.key}: ${checked.error.issues.map(issue => `${issue.path.join('.')} ${issue.message}`).join('; ')}`); continue }
         out(`  ✓ ${report.key} ${JSON.stringify(report.value).slice(0, 160)}`)
+      }
+    }
+    const zone = household?.timeZone ?? 'UTC'
+    for (const text of flags.history ?? []) {
+      const [kind, window, resolution, maxItems] = text.split(':')
+      const request = { kind, window, resolution, maxItems: Number(maxItems) } as HistoryRequest
+      const offer = runtime.history.find(entry => entry.kind === request.kind)
+      const { profile, issue } = offer ? negotiateHistory(request, offer) : { issue: { code: 'HISTORY_KIND', message: `runtime.history has no ${kind} offer.` } }
+      if (!profile) { problems++; out(`history ${text}: ✗ ${issue!.code}: ${issue!.message}`); continue }
+      for (const key of keys) {
+        const now = Date.now()
+        const span = historyWindowSpan(profile.window, now, zone)
+        const result = await runner.call('history', [{ key, kind: profile.kind, window: span, windowName: profile.window, resolution: profile.resolution, maxItems: profile.maxItems, zone }])
+        if (result.error) { problems++; out(`history ${text} ${key}: failed: ${result.error}`); continue }
+        const outcome = shapeHistory(result.value, { key, profile, window: span, zone, now, refreshSeconds: runtime.refreshSeconds })
+        if (outcome.issue?.code === 'HISTORY_NONE') { out(`history ${text} ${key}: none`); continue }
+        if (!outcome.report) { problems++; out(`history ${text} ${key}: ✗ ${outcome.issue.code} at ${outcome.issue.path || '/'}: ${outcome.issue.message}`); continue }
+        const summary = summarizeHistory(outcome.report, now)
+        const items = (outcome.report as Record<string, unknown> & { gaps: unknown[] })
+        const count = 'samples' in items ? (items.samples as unknown[]).length : 'buckets' in items ? (items.buckets as unknown[]).length : (items.intervals as unknown[]).length
+        out(`history ${text} ${key}: ✓ ${count} items, ${outcome.report.gaps.length} gaps${summary.complete ? '' : ', incomplete'} in ${result.cpuMs ?? '?'} ms CPU`)
       }
     }
     const stats = runner.broker.stats

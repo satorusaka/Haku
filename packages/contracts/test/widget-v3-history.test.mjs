@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { v2CapabilityDefinitionSchema, v2ReportValidator } from '@haku/contracts'
 import {
-  checkHistory, historyCapabilities, historyFresh, negotiateHistory, standardRegistry, summarizeHistory,
+  checkHistory, historyCapabilities, historyFresh, historyWindowSpan, negotiateHistory, standardRegistry, summarizeHistory,
 } from '@haku/contracts/v3'
 
 // Doc 16 fixtures: a 6-hour window in UTC, displayed in Singapore.
@@ -163,4 +163,17 @@ test('history inputs offer latest, low, high and known total to text, null where
   assert.deepEqual(validateManifest(glance), [])
   const typo = JSON.parse(JSON.stringify(glance).replace('summary.latest', 'summary.lates'))
   assert.equal(validateManifest(typo)[0]?.code, 'FIELD_MISSING')
+})
+
+test('window profiles: elapsed windows end now, localDay runs midnight to midnight in the zone, DST days included', () => {
+  const now = Date.parse('2026-12-15T07:51:34.250Z')
+  assert.deepEqual(historyWindowSpan('6h', now, 'UTC'), { start: '2026-12-15T01:51:34Z', end: '2026-12-15T07:51:34Z' })
+  assert.equal(Date.parse(historyWindowSpan('7d', now, 'UTC').end) - Date.parse(historyWindowSpan('7d', now, 'UTC').start), 168 * 3600000)
+  assert.deepEqual(historyWindowSpan('localDay', now, 'Asia/Singapore'), { start: '2026-12-14T16:00:00Z', end: '2026-12-15T16:00:00Z' })
+  assert.deepEqual(historyWindowSpan('localDay', Date.parse('2026-12-14T12:00:00Z'), 'Asia/Kolkata'), { start: '2026-12-13T18:30:00Z', end: '2026-12-14T18:30:00Z' })
+  // A 23-hour spring day and a 25-hour autumn day.
+  assert.deepEqual(historyWindowSpan('localDay', Date.parse('2026-03-08T12:00:00Z'), 'America/New_York'), { start: '2026-03-08T05:00:00Z', end: '2026-03-09T04:00:00Z' })
+  assert.deepEqual(historyWindowSpan('localDay', Date.parse('2026-11-01T12:00:00Z'), 'America/New_York'), { start: '2026-11-01T04:00:00Z', end: '2026-11-02T05:00:00Z' })
+  // Santiago skips midnight itself in September, so that day starts at 01:00 local.
+  assert.deepEqual(historyWindowSpan('localDay', Date.parse('2026-09-06T12:00:00Z'), 'America/Santiago'), { start: '2026-09-06T04:00:00Z', end: '2026-09-07T03:00:00Z' })
 })
