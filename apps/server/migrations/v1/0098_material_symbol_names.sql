@@ -3,6 +3,11 @@
 -- only the icon names change. Owner-picked icons saved under the old names are not renamed: the widget draws its default
 -- icon until the Owner picks again.
 -- Generated with node packages/sdk/builtins/seed-sql.ts --seed haku.button,haku.climate,haku.cover,haku.daily,haku.fan,haku.forecast,haku.garage,haku.hourly,haku.icon-switch,haku.lamp,haku.light,haku.media,haku.readout,haku.slider,haku.status,haku.switch,haku.warmth,haku.weather
+-- Resource icons an integration suggests use the same snake_case names. Adapters report them again on their next catalog.
+ALTER TABLE haku_v1.resources DROP CONSTRAINT resources_icon_check;
+UPDATE haku_v1.resources SET icon = replace(icon, '-', '_') WHERE icon LIKE '%-%';
+ALTER TABLE haku_v1.resources ADD CONSTRAINT resources_icon_check
+  CHECK (icon ~ '^[a-z0-9]+(?:_[a-z0-9]+)*$' AND octet_length(icon) <= 64);
 INSERT INTO haku_v1.widget_version_releases (definition_id, release) VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f641', '1.2.0');
 INSERT INTO haku_v1.widget_versions (definition_id, id, release, digest, artifact)
 VALUES ('c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f641', 'cc6b1814-b477-41a0-aecc-c3ea53b15f67', '1.2.0', '2dc7c7ab38282b0ef2a89985665912c8288223ce4ba3cff36183b457782c8471', $widget$

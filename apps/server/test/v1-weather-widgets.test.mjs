@@ -109,7 +109,8 @@ test('weather widgets move to the new set where their size is gone', { skip: !da
   const pinnedBefore = await pool.query('SELECT instance_id, version_id FROM haku_v1.display_revision_widgets WHERE display_id = $1 AND revision_id = $2', [display.id, revisionId])
   const before = new Map(pinnedBefore.rows.map(row => [row.instance_id, row.version_id]))
 
-  await migrate(migrations)
+  // Stop before 0098, which moves every published built-in to its Material Symbols release.
+  await migrate(migrations.filter(item => item.name < '0098'))
   const expected = { [ids.weatherWide]: hourly, [ids.weatherSmall]: weather, [ids.forecastWide]: daily, [ids.forecastTall]: forecast }
   const documents = await pool.query(`
     SELECT 'draft' AS kind, document FROM haku_v1.display_drafts WHERE display_id = $1
