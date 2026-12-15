@@ -13697,6 +13697,16 @@
                       "metric",
                       "imperial"
                     ]
+                  },
+                  "weekStart": {
+                    "default": "auto",
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "monday",
+                      "sunday",
+                      "saturday"
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -13898,6 +13908,16 @@
                   "auto",
                   "metric",
                   "imperial"
+                ]
+              },
+              "weekStart": {
+                "default": "auto",
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "monday",
+                  "sunday",
+                  "saturday"
                 ]
               }
             },
@@ -14213,6 +14233,16 @@
               "auto",
               "metric",
               "imperial"
+            ]
+          },
+          "weekStart": {
+            "default": "auto",
+            "type": "string",
+            "enum": [
+              "auto",
+              "monday",
+              "sunday",
+              "saturday"
             ]
           }
         },

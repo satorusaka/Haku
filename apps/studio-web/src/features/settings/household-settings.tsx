@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Clock01Icon, Globe02Icon, Location01Icon, RulerIcon, TranslateIcon } from "@hugeicons/core-free-icons"
+import { Calendar03Icon, Clock01Icon, Globe02Icon, Location01Icon, RulerIcon, TranslateIcon } from "@hugeicons/core-free-icons"
 import type { V1Household, V1HouseholdFormats } from "@haku/contracts"
 import { householdFormats } from "@haku/renderer-react"
 import { studioApi } from "@/api/client"
@@ -25,6 +25,10 @@ const regions = [
 const automatic = "auto"
 const hourCycles: Record<V1HouseholdFormats["hourCycle"], string> = { auto: "Automatic", h23: "24-hour", h12: "12-hour" }
 const unitChoices: Record<V1HouseholdFormats["units"], string> = { auto: "Automatic", metric: "Metric", imperial: "Imperial" }
+// Four choices don't fit a phone's segmented control, so the week start is a menu.
+const weekStarts: { value: V1HouseholdFormats["weekStart"]; label: string }[] = [
+  { value: "auto", label: "Automatic" }, { value: "monday", label: "Monday" }, { value: "sunday", label: "Sunday" }, { value: "saturday", label: "Saturday" },
+]
 
 function regionName(tag: string) {
   try {
@@ -88,6 +92,8 @@ function SettingsForm({ household, onLocation }: { household: V1Household; onLoc
         onChange={value => change({ locale: value === automatic ? null : value })} />
       <SettingsChoiceRow icon={Clock01Icon} label="Time format" value={current.hourCycle} options={hourCycles}
         onChange={hourCycle => change({ hourCycle })} />
+      <SettingsSelectRow icon={Calendar03Icon} label="Week starts on" value={current.weekStart} items={weekStarts}
+        onChange={weekStart => change({ weekStart })} />
       <SettingsChoiceRow icon={RulerIcon} label="Units" value={current.units} options={unitChoices} onChange={units => change({ units })} />
     </SettingsSection>
   </div>
