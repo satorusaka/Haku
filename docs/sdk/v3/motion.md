@@ -8,7 +8,7 @@ Widgets say **what kind** of change happens, and the host decides **how** it mov
 | --- | --- | --- | --- |
 | `value`, `icon`, `text` nodes | `transition` | `auto`: the host's motion for that role (a number rolls its changed digits, an icon swaps, text crossfades). `none`: snap. | `auto` |
 | Scene marks (line, arc, rect, circle, path, group) | `transition` | `move`: glide geometry, transform and opacity between reported values. `none`: snap. | `none` |
-| Charts | `reveal` | `true`: lines draw in once, when the page or cover first appears, never on data updates. | `false` |
+| Charts | `reveal` | `true`: lines and areas sweep in from the left once, when the page or cover first appears, never on data updates. | `false` |
 | Scene groups | `sweep` | Continuous clock hands; see [Sweeping hands](graphics.md#sweeping-hands). | none |
 
 In the SDK:
@@ -71,4 +71,18 @@ In the examples:
 * the Blind's dashed target line glides on release, while the line under the finger never lags;
 * the Watch hands glide when pinned.
 
-Status: chart motion (HAK-254) comes next. Until then `reveal` behaves like `false`.
+## Charts (HAK-254)
+
+| Change | Full | Reduced | Off |
+| --- | --- | --- | --- |
+| A bar's value changes | Grows or shrinks with `scaleY` from its baseline (the edge that stayed put), move duration, ease-out. A new current bar grows from the baseline. | A grown bar fades its new height in over the old one, which holds beneath; a shrunk bar stays solid while its old height fades out beneath it. The part of the bar that stayed never dims. A new bar fades in. | Instant |
+| A line or area changes | The new path is drawn at full opacity and the old one fades out beneath it, base duration. Paths never morph, because a morph would draw readings that were never reported. | Same | Instant |
+| A line's axes move (a fitted y range, or a time window that slid) | The line moves with its axes, move duration, ease-in-out. The old and new paths are the same readings under a change of scale, so they travel together and only the old tail fades. Areas keep the plain fade, because moving one would lift its floor. | The new line is drawn in place; the old one fades | Instant |
+| Legend or summary text changes | Fades in | Fades in | Instant |
+| `reveal: true`, first appearance | One clip sweeps every line and area in from the left over `--hv3-dur-reveal` (600 ms), ease-in-out, so all series reach each moment together. Ease-in-out keeps the sweep's speed even across the middle of the plot, where ease-out would rush the early readings. | Fades in | Instant |
+
+* A reveal plays once per mount and never on a data update. It survives the relayouts that follow mounting, such as fonts loading.
+* A resize redraws without motion. Bars that only shifted along a sliding window don't animate; only bars whose value changed do.
+* Updates inside the 1.5 s quiet gap snap, as with values.
+* A chart in motion holds one slot of the tile's 24-element budget.
+* Legend text is SVG, so it fades rather than rolling its digits.
