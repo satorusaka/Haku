@@ -27,7 +27,7 @@ export function serverTimeZone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 }
 
-async function readSettingsRow(db: PoolClient, displayId: string, lock = false) {
+export async function readSettingsRow(db: PoolClient, displayId: string, lock = false) {
   const { rows: [row] } = await db.query<SettingsRow>(
     `SELECT version, settings, pin_salt, pin_hash, pin_iterations FROM haku_v1.display_settings WHERE display_id = $1${lock ? ' FOR UPDATE' : ''}`,
     [displayId],
