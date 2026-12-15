@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test"
 const owner = { id: "00000000-0000-4000-8000-00000000000a", username: "kai", role: "owner", active: true, oidcLinked: true }
 const household = {
   version: 4, location: { label: "Home", latitude: 1.35, longitude: 103.82, timeZone: "Asia/Singapore" },
-  timeZone: "Asia/Singapore", timeZoneSet: true, formats: { locale: "en-SG", hourCycle: "h23", units: "metric" },
+  timeZone: "Asia/Singapore", timeZoneSet: true, formats: { locale: "en-SG", hourCycle: "h23", units: "metric", weekStart: "monday" },
 }
 
 async function mockStudio(page: Page, saved: unknown[]) {
@@ -44,10 +44,14 @@ for (const theme of ["dark", "light"] as const) {
     await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible()
     for (const name of ["Location & time", "Formats"]) await expect(page.getByRole("region", { name })).toBeVisible()
     await expect(page.getByRole("radiogroup", { name: "Time format" }).getByRole("radio", { name: "24-hour" })).toBeChecked()
+    await expect(page.getByRole("combobox", { name: "Week starts on" })).toHaveText("Monday")
     await expect(page.getByText("Sat, 12 Dec · 16:31 · 24°C")).toBeVisible()
     await expect(page.locator("main")).toHaveScreenshot(`household-settings-${theme}.png`, { scale: "css" })
     await page.getByRole("radiogroup", { name: "Units" }).getByRole("radio", { name: "Imperial" }).click()
-    await expect.poll(() => saved).toEqual([{ locale: "en-SG", hourCycle: "h23", units: "imperial" }])
+    await expect.poll(() => saved).toEqual([{ locale: "en-SG", hourCycle: "h23", units: "imperial", weekStart: "monday" }])
     await expect(page.getByText("· 75°F")).toBeVisible()
+    await page.getByRole("combobox", { name: "Week starts on" }).click()
+    await page.getByRole("option", { name: "Sunday" }).click()
+    await expect.poll(() => saved.at(-1)).toEqual({ locale: "en-SG", hourCycle: "h23", units: "imperial", weekStart: "sunday" })
   })
 }

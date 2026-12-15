@@ -4,7 +4,7 @@ import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.t
 import { sceneSchema } from './scene-wire.ts'
 import { chartSchema } from './chart-wire.ts'
 import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema } from './fonts.ts'
-import type { V3Diagnostic, V3Manifest, V3Node } from './types.ts'
+import type { V3ComplicationManifest, V3Diagnostic, V3Manifest, V3Node } from './types.ts'
 
 // Defensive parser envelopes inherited from the existing local import path. These
 // are not performance measurements or production admission profiles (HAK-106).
@@ -20,10 +20,11 @@ const typography = z.strictObject({
   weight: fontWeightSchema.optional(),
   width: fontWidthSchema.optional(),
   numerals: numeralsSchema.optional(),
-  size: z.number().min(8).max(96).optional(),
+  size: z.number().min(8).max(200).optional(),
   transform:z.literal('uppercase').optional(),
   tracking: z.enum(['normal','wide']).optional(),
   leading: z.enum(['normal','relaxed']).optional(),
+  trim: z.literal('cap').optional(),
 })
 const length = z.number().min(0).max(65535)
 const track = z.discriminatedUnion('kind', [
@@ -149,21 +150,40 @@ const setting = z.discriminatedUnion('kind', [
     .refine(s => new Set(s.options.map(o => typeof o.value)).size === 1 && new Set(s.options.map(o => o.value)).size === s.options.length,
       'Use distinct option values of one type.'),
 ])
+const packageKey = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/)
+const release = z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/)
+const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
+  history: z.strictObject({ window: z.enum(['6h','24h','7d','localDay']), resolution: z.enum(['raw','minute','hour','day']),
+    maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional(),
+  range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
+    maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() }))
 export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
-  formatVersion: z.literal(3),
-  key: z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/),
-  release: z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/),
-  title, inputs: z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
-    history: z.strictObject({ window: z.enum(['6h','24h','7d','localDay']), resolution: z.enum(['raw','minute','hour','day']),
-      maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional(),
-    range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
-      maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() })),
-  settings: z.record(name, setting), palette: z.record(name, token).optional(), drawer: drawer.optional(),
+  formatVersion: z.literal(3), kind: z.literal('widget'), key: packageKey, release,
+  title, inputs, settings: z.record(name, setting), palette: z.record(name, token).optional(), drawer: drawer.optional(),
   layouts: z.array(z.strictObject({
     footprint: z.string().regex(/^(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)$/),
     shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
   })).min(1),
+})
+
+// Complication text parts (doc 29). Lengths and scopes are semantic checks, so authors get a named code.
+const textPart = z.union([
+  z.string().max(64), ref,
+  z.strictObject({ format: z.enum(['time','weekday','day','month']), value: ref }),
+  z.strictObject({ format: z.literal('number'), value: ref, digits: z.union([z.literal(0),z.literal(1),z.literal(2)]).optional() }),
+])
+const complicationText = z.array(textPart).min(1).max(8)
+export const complicationSchema: z.ZodType<V3ComplicationManifest> = z.strictObject({
+  formatVersion: z.literal(3), kind: z.literal('complication'), key: packageKey, release,
+  title, inputs, settings: z.record(name, setting),
+  shape: z.enum(['inline','text','value']),
+  content: z.strictObject({
+    icon: z.enum(v2IconNames).optional(), text: complicationText, label: complicationText.optional(),
+    // Required, but checked semantically so a missing form reports COMPLICATION_TEXT_REQUIRED.
+    spoken: complicationText.optional(), short: complicationText.optional(),
+  }) as z.ZodType<V3ComplicationManifest['content']>,
+  tap: z.strictObject({ action, args: z.record(name, scalar).optional() }).optional(),
 })
 
 export const pointerPart = (key: PropertyKey) => String(key).replaceAll('~','~0').replaceAll('/','~1')
