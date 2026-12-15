@@ -1,10 +1,14 @@
 // Synthetic reports only. There is deliberately no provider transport in this process.
 import { standardRegistry } from '@haku/contracts/v3'
+import { nextSun } from '../../src/v1/modules/displays/solar.ts'
 import { historyFixtures } from './history-fixtures.mjs'
 import { calendarFixtures, rangeFixture } from './calendar-fixtures.mjs'
 
 export const clock = '2026-12-12T02:09:30Z'
 export const zone = 'Asia/Singapore'
+// The lab household sits in central Singapore. `$sun` is the next sunrise and sunset after the fixture clock.
+export const household = { latitude: 1.2903, longitude: 103.852 }
+export const sun = nextSun(household.latitude, household.longitude, zone, new Date(clock))
 export const registry = {
   ...standardRegistry,
   'demo.capacity.v1': standardRegistry['climate.control.v1'],
@@ -38,7 +42,7 @@ function media(id, label, overrides = {}, canSeek = true) {
     id,label,capability:'media.playback.v1',availability:'ready',complete:true,
     report:{
       state:'playing',isOn:true,title:'Night Drive',artist:'Analog Coast',artwork:null,
-      duration:248,position:100,positionAt:'2026-12-12T02:08:30Z',shuffle:false,repeat:'off',
+      duration:248,position:100,positionAt:'2026-12-12T02:08:30Z',shuffle:false,repeat:'off',repeatModes:['off','all','one'],
       supports:{play:true,pause:true,next:true,previous:true,setVolume:false,shuffle:true,repeat:true,seek:canSeek},
       ...overrides,
     },

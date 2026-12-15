@@ -1,5 +1,5 @@
 import type { V2WidgetPackage } from '@haku/contracts'
-import { v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
+import { firstWeekday, v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, Orientation, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
 import { placedGrants, standardRegistry, validateSettings } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
@@ -240,7 +240,7 @@ export async function prepareRevisionBindings(
 /**
  * The display as it will look when the revision goes live: its appearance settings and the household's formats.
  * Automatic appearance is measured dark (light and dark lay out the same). A household that leaves the language to
- * each display is measured in British English, and an automatic hour cycle follows that language.
+ * each display is measured in British English, and an automatic hour cycle and week start follow that language.
  */
 async function measurementProfile(db: PoolClient, displayId: string): Promise<V3Profile> {
   const { settings } = await readSettingsRow(db, displayId)
@@ -249,7 +249,7 @@ async function measurementProfile(db: PoolClient, displayId: string): Promise<V3
   const resolved = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions().hourCycle
   const hourCycle = formats.hourCycle === 'auto' ? (resolved === 'h11' || resolved === 'h12' ? 'h12' : 'h23') : formats.hourCycle
   return {
-    locale, hourCycle, timeZone, now: Date.now(),
+    locale, hourCycle, firstWeekday: firstWeekday(formats.weekStart, locale), timeZone, now: Date.now(),
     theme: settings.appearance.mode === 'light' ? 'light' : 'dark', tinted: settings.rendering === 'tinted',
     keyColor: settings.keyColor, surface: settings.surface, cornerScale: settings.cornerScale,
     font: 'sans', lowPower: settings.lowPower, reducedMotion: false,

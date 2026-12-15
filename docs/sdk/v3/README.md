@@ -14,7 +14,7 @@
 ### P1 · Readout wire fixture
 
 ```json
-{"formatVersion":3,"key":"demo.readout-fixture","release":"1.0.0","title":"Readout","inputs":{"sensor":{"capability":"sensor.number.v1"}},"settings":{"label":{"kind":"text","label":"Label","default":"Room"},"digits":{"kind":"number","label":"Decimals","default":1,"min":0,"max":6,"step":1}},"layouts":[{"footprint":"1x1","root":{"type":"value","value":{"ref":"sensor.value"},"unit":{"ref":"sensor.unit"},"digits":{"ref":"sensor.digits"},"fallback":"—"}},{"footprint":"2x1","root":{"type":"row","children":[{"type":"text","text":{"ref":"$settings.label"},"role":"label"},{"type":"value","value":{"ref":"sensor.value"},"unit":{"ref":"sensor.unit"},"digits":{"ref":"$settings.digits"},"fallback":"—"}]}}]}
+{"formatVersion":3,"kind":"widget","key":"demo.readout-fixture","release":"1.0.0","title":"Readout","inputs":{"sensor":{"capability":"sensor.number.v1"}},"settings":{"label":{"kind":"text","label":"Label","default":"Room"},"digits":{"kind":"number","label":"Decimals","default":1,"min":0,"max":6,"step":1}},"layouts":[{"footprint":"1x1","root":{"type":"value","value":{"ref":"sensor.value"},"unit":{"ref":"sensor.unit"},"digits":{"ref":"sensor.digits"},"fallback":"—"}},{"footprint":"2x1","root":{"type":"row","children":[{"type":"text","text":{"ref":"$settings.label"},"role":"label"},{"type":"value","value":{"ref":"sensor.value"},"unit":{"ref":"sensor.unit"},"digits":{"ref":"$settings.digits"},"fallback":"—"}]}}]}
 ```
 
 The package under examples/widget-v3/readout.ts demonstrates visual parity. This smaller package is an independent wire fixture for [HAK-187](https://linear.app/haku-displays/issue/HAK-187) and [HAK-192](https://linear.app/haku-displays/issue/HAK-192).
@@ -70,6 +70,10 @@ It is a soft guideline: nothing here blocks validation or publishing.
 | `regular` (default) | 14 | 16 | Everything else |
 | `loose` | 20 | 22 | Calm faces such as a large clock |
 
+- A layout declares its tile shape: `shape: 'capsule'` (SDK: `'4x1': capsule(root)`) or `standard`, the default. Only a
+  one-row or one-column footprint can be a capsule, and 1x1 is a circle; anything else fails with `CAPSULE_FOOTPRINT`.
+  The shape is per layout, so a widget can be a capsule at 4x1 and a card at 4x2. The renderer never infers it from the
+  root node, and the capsule inset allowance follows the declared shape.
 - Set a layout's `padding` to a name. A number still works, and the hint `GUIDE_INSET` names the nearest inset.
 - `modify(node, bleed(sides))` takes `all`, `horizontal`, `vertical`, `top`, `bottom`, `leading` or `trailing`. Chain two
   bleeds for two sides, for example `bleed('horizontal'), bleed('bottom')` for a trend along the bottom. A bled chart
@@ -92,18 +96,22 @@ It is a soft guideline: nothing here blocks validation or publishing.
 The runtime draws widgets in three curated variable fonts. A family is a design of one of them, the way SF has default,
 rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's own interface uses Geist.
 
-| `family` | Font | Weight | Width | Optical size |
-| --- | --- | --- | --- | --- |
-| `sans` (default) | Google Sans Flex | 1–1000 | 25–151 | 6–144 |
-| `rounded` | Google Sans Flex, full roundness | 1–1000 | 25–151 | 6–144 |
-| `serif` | Fraunces | 100–900 | none | 9–144 |
-| `mono` | Google Sans Code | 300–800 | none | none |
+| `family` | Font | Weight | Width | Roundness | Optical size |
+| --- | --- | --- | --- | --- | --- |
+| `sans` (default) | Google Sans Flex | 1–1000 | 25–151 | 0–100, default 0 | 6–144 |
+| `rounded` | Google Sans Flex | 1–1000 | 25–151 | 0–100, default 100 | 6–144 |
+| `serif` | Fraunces | 100–900 | none | none | 9–144 |
+| `mono` | Google Sans Code | 300–800 | none | none | none |
 
 - `weight` is a name (`thin` 100, `light` 300, `regular` 400, `medium` 500, `semibold` 600, `bold` 700, `heavy` 800,
   `black` 900) or a whole number in the family's range. A named weight outside a family's range draws at its nearest
   end; a number outside it is `FONT_AXIS`.
 - `width` is a name (`compressed` 50, `condensed` 75, `normal` 100, `expanded` 125) or a percentage from 25 to 151. Only
   `sans` and `rounded` have a width axis; width on `serif` or `mono` is `FONT_AXIS`.
+- `roundness` is a name (`none` 0, `soft` 50, `full` 100) or a whole number from 0 to 100, on `sans` and `rounded`
+  only; on `serif` or `mono` it is `FONT_AXIS`. `rounded` is the same font as `sans` with roundness 100, so
+  `{ family: 'rounded', roundness: 40 }` and `{ roundness: 40 }` draw the same. Use an in-between value when full
+  roundness is too soft, as the Stacked clock does at 40.
 - Optical size belongs to the host. HTML text gets it from its font size; scene text gets it from the size it is drawn
   at, so a numeral scaled up with its scene gets the display cut. Roundness shows most at heavy weights.
 - Figures are always lining. `numerals: 'tabular'` gives every digit the same advance, so a changing number does not
@@ -111,8 +119,13 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
   tabular, and literal text to proportional. Set `numerals` only where the default is wrong, such as a static column
   of figures. Fraunces has no tabular figures, so a serif number that updates shifts as it changes and gets the hint
   `GUIDE_SERIF_FIGURES`. Use the serif for words and titles, and sans or mono for numbers that change.
-- Changing family, weight or width snaps. Fonts never animate between axis values.
-- The same `family`, `weight`, `width` and `numerals` apply to text nodes, values, value units and scene text.
+- `trim: 'cap'` trims a text or value box to the top of the capitals and the baseline, so a big numeral fills its
+  space from digit top to baseline and the things beside it line up with the ink, like iOS StandBy. Trimmed text has no
+  leading (`TYPE_TRIM`). Lowercase letters, descenders and accents draw past the trimmed box, so a literal with them gets
+  `GUIDE_TRIM_INK`. Rolling digits in trimmed text still roll inside their full line height, so nothing is cut mid-roll.
+  Text and value sizes go up to 200.
+- Changing family, weight, width or roundness snaps. Fonts never animate between axis values.
+- The same `family`, `weight`, `width`, `roundness` and `numerals` apply to text nodes, values, value units and scene text.
 
 ## Semantic controls
 
@@ -121,7 +134,7 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
 | C1 | The server validates registered delivery and feedback pairs against grants and provider constraints. Default to release plus confirmed when safe. Disclose fallback and disable when no safe pair exists. The style cannot change the pair. | Test release and continuous against both confirmed and optimistic feedback under two capability names. Identical policy gives identical intent logs. Reject author-controlled rate or policy in style. |
 | C2 | Expose read-only actual, target, draft, effective value, pending, disabled and error. Actual comes exclusively from authoritative reports. Acknowledgement alone cannot create an actual value. | During 20→40→70 dimming show draft 70. A confirmed report at 40 followed by rejection restores 40. Ignore obsolete acknowledgements. Reconnect at 55 without resending. |
 | C3 | Rate-limit and coalesce to one in-flight request and one latest pending value per action stream. Flush final distinct permitted value on release. Discard unsent work on cancel, stale state, revocation, navigation or disconnect. Server checks every command. | Simulate rapid drags, tap versus drag and level zero. Revoke before release and verify no send. Studio has simulated intents only. No physical device commands in development. |
-| C4 | All semantic controls permit bounded visual content. The host owns focus, accessible names and values, keyboard, gestures, repeat and feedback. Preserve 44 CSS px touch expansion independently of scaled layout. A `more` disclosure may contain secondary controls and cannot nest in another disclosure or a control style. | At 75% zoom check an independent five-target row. Open and close Media's More dialog with the keyboard and check focus restoration. Exercise the Climate stepper at limits and reuse its visual content for another numeric control. Reject an interactive child inside a style. |
+| C4 | All semantic controls permit bounded visual content. The host owns focus, accessible names and values, keyboard, gestures, repeat and feedback. Preserve 44 CSS px touch expansion independently of scaled layout. A `more` button opens the widget's host-drawn drawer (ADR-039); the drawer's rows are data, checked as the controls of the same name. A layout has at most one `more`, never inside a control style or repeated content, and only a widget with a `drawer` may place one. | At 75% zoom check an independent five-target row. Open and close Media's More drawer with the keyboard and check focus restoration. Exercise the Climate stepper at limits and reuse its visual content for another numeric control. Reject an interactive child inside a style. |
 
 ## Validation and publication
 
@@ -146,6 +159,7 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
 - [Fitted lists and Up Next](fitted-lists.md)
 - [Calendar views: ranges, month grids and day columns](calendar.md)
 - [Climate and Media controls](controls-proof.md)
+- [Package kinds and complications](complications.md)
 
 - [SDK overview](../overview.md), [current getting started](../getting-started.md), [presentation](../presentation.md), [extension packaging](../extension-packaging.md), [actions](../actions-and-permissions.md) and [developer tooling](../developer-tooling.md)
 - [Component framework](../../architecture/component-framework.md) and [MCP authoring](../../architecture/mcp-authoring.md)
