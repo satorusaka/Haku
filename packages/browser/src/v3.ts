@@ -29,6 +29,8 @@ export type Placement = {
   settings: Record<string, unknown>
   bindings: Record<string, string>
   complications?: Record<string, SlotChoice>
+  /** HAK-262: publish as the page (the default) or as the display's screen saver, a Full Page layout. */
+  target?: 'page' | 'screenSaver'
 }
 /** A published slot: the complication and the resources bound with its own grants. Only the host reads these. */
 export type PublishedSlot = SlotChoice & { digest: string; manifest: V3ComplicationManifest; resources: Record<string, Resource> }
@@ -100,6 +102,9 @@ async function createSession(hello: Handshake, registry: V3Registry) {
     publish: async (manifest: V3Manifest, placement: Placement) =>
       request<Revision>('revisions', JSON.stringify({ key: manifest.key, release: manifest.release, digest: await digest(manifest), registryDigest: hello.registryDigest, ...placement })).then(checkRevision),
     active: () => request<Revision>('revisions/active').then(checkRevision),
+    /** The published screen saver, or null when there is none (HAK-262). */
+    screenSaver: () => request<Revision>('revisions/screen-saver').then(checkRevision)
+      .catch(error => { if (/NO_SCREEN_SAVER/.test(String(error))) return null; throw error }),
     send: (revisionId: string, intent: { input: string; action: string; args: Record<string, unknown> }) =>
       request<{ resource: Resource }>('intents', JSON.stringify({ revisionId, ...intent })),
   }

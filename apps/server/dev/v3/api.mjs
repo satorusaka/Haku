@@ -25,6 +25,8 @@ const placement = z.strictObject({
   complications: z.record(z.string(), z.strictObject({
     key: z.string(), release: z.string(), bindings: z.record(z.string(), z.string()).default({}), settings: z.record(z.string(), z.unknown()).default({}),
   })).optional(),
+  // HAK-262: publish as the page (the default) or as the screen saver, which must be a Full Page layout.
+  target: z.enum(['page', 'screenSaver']).optional(),
 })
 const command = z.strictObject({
   revisionId: z.uuid(), input: z.string(), action: z.string(), args: z.record(z.string(), z.unknown()),
@@ -199,6 +201,8 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
 
   app.post('/api/v3/revisions', async request => {
     const body = parse(placement, request.body)
+    if (body.target === 'screenSaver' && body.footprint !== 'page')
+      throw new Problem(422, 'SCREEN_SAVER_PAGE_ONLY', 'Choose the Full Page layout for the screen saver.')
     return transaction(pool, async db => {
       const { rows: [artifact] } = await db.query('SELECT digest,manifest FROM demo.packages WHERE key=$1 AND release=$2', [body.key, body.release])
       if (!artifact) throw new Problem(404, 'MISSING_PACKAGE', 'Import this package first.')
@@ -223,16 +227,18 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       const complicationGrants = Object.fromEntries(Object.entries(revision.complications).map(([slot, item]) =>
         [slot, Object.fromEntries(Object.entries(item.resources).map(([alias, resource]) => [alias, resource.actions]))]))
       await db.query('INSERT INTO demo.revisions VALUES ($1,$2,$3,$4)', [revisionId, artifact.digest, registryDigest, { ...body, grants, complicationGrants, evidence: revision.evidence }])
-      await db.query('INSERT INTO demo.active VALUES (true,$1) ON CONFLICT (singleton) DO UPDATE SET revision=excluded.revision', [revisionId])
+      const table = body.target === 'screenSaver' ? 'demo.screen_saver' : 'demo.active'
+      await db.query(`INSERT INTO ${table} VALUES (true,$1) ON CONFLICT (singleton) DO UPDATE SET revision=excluded.revision`, [revisionId])
       return { ...revision, revisionId }
     })
   })
 
-  async function active(db) {
+  async function active(db, table = 'demo.active') {
     const { rows: [row] } = await db.query(`
       SELECT r.id, r.instance, r.registry_digest, p.digest, p.manifest
-      FROM demo.active a JOIN demo.revisions r ON a.revision = r.id JOIN demo.packages p ON r.digest = p.digest
+      FROM ${table} a JOIN demo.revisions r ON a.revision = r.id JOIN demo.packages p ON r.digest = p.digest
       FOR UPDATE OF a`)
+    if (!row && table !== 'demo.active') throw new Problem(404, 'NO_SCREEN_SAVER', 'No screen saver is published.')
     if (!row) throw new Problem(404, 'NO_REVISION', 'Publish a development revision first.')
     const { grants, complicationGrants = {}, ...instance } = row.instance
     const result = resolve({ ...instance, registryDigest: row.registry_digest }, row, await resources(db, catalog), registryDigest, await complicationPackages(db, instance))
@@ -242,6 +248,11 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
     return { ...result, revisionId: row.id }
   }
   app.get('/api/v3/revisions/active', () => transaction(pool, active))
+  app.get('/api/v3/revisions/screen-saver', () => transaction(pool, db => active(db, 'demo.screen_saver')))
+  app.delete('/api/v3/revisions/screen-saver', async (_, reply) => {
+    await transaction(pool, db => db.query('DELETE FROM demo.screen_saver'))
+    return reply.code(204).send()
+  })
   app.post('/api/v3/intents', async request => {
     const body = parse(command, request.body)
     return transaction(pool, async db => {
