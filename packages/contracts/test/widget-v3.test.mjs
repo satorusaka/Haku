@@ -256,6 +256,14 @@ test('type picks a curated family, weight and width by name or number, and numer
   assert.deepEqual(codes(text('A', 'body', { family: 'serif', width: 'expanded' })), [['FONT_AXIS', 'width']])
   assert.deepEqual(codes(text('A', 'body', { family: 'mono', weight: 900 })), [['FONT_AXIS', 'weight']])
   assert.deepEqual(codes(value(1, { unit: '°', unitTypography: { family: 'serif', weight: 50 } })), [['FONT_AXIS', 'weight']])
+  // Roundness (HAK-285): sans and rounded only, a name or a whole number from 0 to 100.
+  assert.deepEqual(codes(text('10', 'body', { family: 'rounded', roundness: 40 })), [])
+  assert.deepEqual(codes(text('10', 'body', { roundness: 'soft' })), [])
+  assert.deepEqual(codes(text('A', 'body', { family: 'serif', roundness: 40 })), [['FONT_AXIS', 'roundness']])
+  assert.deepEqual(codes(value(1, { typography: { family: 'mono', roundness: 'full' } })), [['FONT_AXIS', 'roundness']])
+  assert.equal(codes(text('A', 'body', { roundness: 101 }))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(text('A', 'body', { roundness: 40.5 }))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(text('A', 'body', { roundness: 'square' }))[0]?.[0], 'INVALID_SHAPE')
   // Named weights always fit: the font draws them at the nearest end of its range.
   assert.deepEqual(codes(text('A', 'body', { family: 'mono', weight: 'black' })), [])
   assert.equal(codes(text('A', 'body', { width: 160 }))[0]?.[0], 'INVALID_SHAPE')

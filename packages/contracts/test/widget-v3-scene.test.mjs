@@ -215,6 +215,7 @@ test('scene text picks a family, weight, width and case, groups cast a soft shad
   const hand = {type:'group',rotate:[ref('$clock.minuteAngle'),50,50],sweep:'minute',shadow:'soft',children:[{...line,from:[50,50]}]}
   assert.deepEqual(validateManifest(manifest(oneMark(text({weight:'heavy',width:151,numerals:'tabular'})))),[])
   assert.deepEqual(validateManifest(manifest(oneMark(text({family:'rounded',weight:950,width:'condensed'})))),[])
+  assert.deepEqual(validateManifest(manifest(oneMark(text({family:'rounded',weight:650,width:30,roundness:40})))),[])
   assert.deepEqual(validateManifest(manifest({...watch,marks:[hand,
     text({text:ref('$clock.weekday'),case:'upper',anchor:'end'}),text({text:ref('$clock.day'),family:'mono',anchor:'start'})]})),[])
   const code = (mark, at) => validateManifest(manifest(oneMark(mark))).find(d => d.path === rootPath+'/marks/0'+at)?.code
@@ -223,6 +224,7 @@ test('scene text picks a family, weight, width and case, groups cast a soft shad
   // Fraunces has no width axis and stops at 900; Google Sans Code stops at 800.
   assert.equal(code(text({family:'serif',width:'expanded'}), '/width'), 'FONT_AXIS')
   assert.equal(code(text({family:'serif',weight:950}), '/weight'), 'FONT_AXIS')
+  assert.equal(code(text({family:'mono',roundness:40}), '/roundness'), 'FONT_AXIS')
   assert.equal(code(text({family:'mono',weight:'black'}), '/weight'), undefined)
   assert.equal(code(text({case:'lower'}), '/case'), 'INVALID_SHAPE')
   assert.equal(code({...hand,shadow:'hard'}, '/shadow'), 'INVALID_SHAPE')
