@@ -14,13 +14,13 @@ import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
-import { environment, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
+import { environment, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { clockText } from './chart-text.ts'
 import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps } from './model.ts'
-export { sceneClockDemand, motionLevel, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
+export { sceneClockDemand, motionLevel, showsBackground, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
 
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
   /** The More drawer, when the widget has one with rows to show now. */
@@ -212,7 +212,10 @@ export function WidgetV3(props: V3WidgetProps) {
   useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   const { manifest, footprint, resources, variant, registry = standardRegistry } = props
   const layout = manifest.layouts.find(x => x.footprint === footprint)
-  const env = environment(footprint,props.env)
+  // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
+  const bare = !showsBackground(manifest, props.settings)
+  const supplied = environment(footprint,props.env)
+  const env = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? Object.freeze({...supplied,theme:supplied.backdrop}) : supplied
   if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
   const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive')!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle,env.firstWeekday) : undefined
@@ -245,6 +248,7 @@ export function WidgetV3(props: V3WidgetProps) {
   // input is stale or unavailable, and screen readers hear why. `$status` lets a widget say more if it wants to.
   const status = tileStatus(manifest, resources, env.now)
   scope.$status = status
+  scope.$surface = { bare }
   const faded = status.stale || status.unavailable
   const spoken = faded ? (status.unavailable ? 'Unavailable' : 'Stale') + (status.asOf ? ', updated ' + clockText(Date.parse(status.asOf), env) : '') : undefined
   // The drawer reads the same scope as the tile. It opens only on an active, interactive display (never in Studio's canvas).
@@ -264,12 +268,12 @@ export function WidgetV3(props: V3WidgetProps) {
   const root = layout[variant ?? 'interactive'] ?? layout.root
   const level = motionLevel(env)
   return <><article ref={article} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
-    data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'}
+    data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
     <MotionProvider value={{level,active:animating.current,clock:frames.current}}>
-    {layout.backdrop && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
+    {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
         <Tree root={layout.backdrop} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep,drawer}} />
       </Boundary>

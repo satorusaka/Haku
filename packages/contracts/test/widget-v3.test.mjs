@@ -415,3 +415,26 @@ test('a capsule is declared per layout, only on one-row or one-column footprints
   assert.deepEqual(light.layouts.filter(layout=>layout.shape==='capsule').map(layout=>layout.footprint),['1x1','2x1','1x2','4x1'])
   assert.equal(dimmer.layouts.find(layout=>layout.footprint==='1x1').shape,'capsule')
 })
+
+test('a background setting lets an Owner make the tile bare, and $surface.bare tells the widget (HAK-272)', async () => {
+  const { guidelineHints } = await import('@haku/contracts/v3')
+  const background = {kind:'background',label:'Background',default:true}
+  const bare = {ref:'$surface.bare'}
+  const root = {type:'text',text:'Hi',when:[{field:bare,equals:false}]}
+  const manifest = {...readout,settings:{...readout.settings,background},layouts:[{footprint:'2x1',root}]}
+  assert.deepEqual(validateManifest(manifest),[])
+  assert.deepEqual(validateSettings(manifest,{background:false}),[])
+  assert.equal(validateSettings(manifest,{background:'off'})[0].code,'INVALID_SETTING')
+  // One switch for the whole surface.
+  const [twice] = validateManifest({...manifest,settings:{...manifest.settings,again:background}})
+  assert.equal(twice.code,'BACKGROUND_SETTING')
+  assert.equal(twice.path,'/settings/again')
+  assert.equal(validateManifest({...manifest,settings:{background:{...background,default:'yes'}}})[0].phase,'structural')
+  // $surface only offers bare, a boolean.
+  assert.equal(validateManifest({...manifest,layouts:[{footprint:'2x1',root:{...root,when:[{field:{ref:'$surface.lit'},equals:true}]}}]})[0].code,'FIELD_MISSING')
+  // A backdrop or brand surface still publishes, with a hint that the Owner can hide it.
+  const branded = {...manifest,layouts:[{footprint:'2x1',surface:'brand',backdrop:{type:'text',text:'·'},root}]}
+  assert.deepEqual(validateManifest(branded),[])
+  assert.deepEqual(guidelineHints(branded).filter(h=>h.code==='GUIDE_BARE_HIDDEN').map(h=>h.path),['/layouts/0/backdrop','/layouts/0/surface'])
+  assert.deepEqual(guidelineHints({...branded,settings:readout.settings}).filter(h=>h.code==='GUIDE_BARE_HIDDEN'),[])
+})

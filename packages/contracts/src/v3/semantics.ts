@@ -22,7 +22,7 @@ function isStep(value: number, min: number, step: number) {
 export function validSetting(s: V3Setting, value: unknown) {
   switch (s.kind) {
     case 'text': return typeof value === 'string'
-    case 'toggle': return typeof value === 'boolean'
+    case 'toggle': case 'background': return typeof value === 'boolean'
     case 'number': return typeof value === 'number' && s.min <= value && value <= s.max && isStep(value, s.min, s.step)
     case 'choice': return s.options.some(option => option.value === value)
   }
@@ -113,6 +113,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     else if (input.range && input.range.maxItems > calendarCaps.events)
       issues.push(issue('CALENDAR_CAP',path + '/maxItems','≤ ' + calendarCaps.events,String(input.range.maxItems),'Request fewer events.'))
   }
+  const backgrounds = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'background')
+  for (const [name] of backgrounds.slice(1)) issues.push(issue('BACKGROUND_SETTING','/settings/' + pointerPart(name),
+    'at most one background setting',String(backgrounds.length),'Keep one background setting; it switches the whole tile surface.'))
   for (const [name, setting] of Object.entries(manifest.settings)) {
     if (!validSetting(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
   }
@@ -154,6 +157,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             else if (key === 'asOf') field = instantField
             break
           }
+          // Doc 31 §3: whether the Owner turned the tile surface off. Always false without a background setting.
+          case '$surface': if (parts.shift() === 'bare') field = boolean; break
           // HAK-287: the host clock. Hand angles belong to scenes; every other field reads anywhere.
           case '$clock': {
             const clock = clockField(expr.ref)

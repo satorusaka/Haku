@@ -148,6 +148,7 @@ const token = z.strictObject({ light: color, dark: color, tinted: z.literal('key
 const setting = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('text'), label: title, default: z.string() }),
   z.strictObject({ kind: z.literal('toggle'), label: title, default: z.boolean() }),
+  z.strictObject({ kind: z.literal('background'), label: title, default: z.boolean() }),
   z.strictObject({ kind: z.literal('number'), label: title, default: z.number(), ...range }),
   z.strictObject({ kind: z.literal('choice'), label: title, default: z.union([z.string().max(64), z.number()]),
     options: z.array(z.strictObject({ value: z.union([z.string().max(64), z.number()]), label: title })).min(2).max(12) })

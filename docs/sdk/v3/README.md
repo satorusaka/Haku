@@ -74,6 +74,11 @@ It is a soft guideline: nothing here blocks validation or publishing.
   one-row or one-column footprint can be a capsule, and 1x1 is a circle; anything else fails with `CAPSULE_FOOTPRINT`.
   The shape is per layout, so a widget can be a capsule at 4x1 and a card at 4x2. The renderer never infers it from the
   root node, and the capsule inset allowance follows the declared shape.
+- A package may declare one `background` setting (SDK: `background: backgroundSetting()`, default on). With it off the
+  tile is bare: no fill, rim, blur, shadow or capsule clip, and no `backdrop`; the content keeps its inset, its text takes
+  the page's tone (`env.backdrop`, default the theme) with a soft halo. Read `$surface.bare` (SDK: `surface('bare')`) to
+  adjust the face. A brand surface or backdrop on such a package gets the hint `GUIDE_BARE_HIDDEN`; a second background
+  setting fails with `BACKGROUND_SETTING`.
 - Set a layout's `padding` to a name. A number still works, and the hint `GUIDE_INSET` names the nearest inset.
 - `modify(node, bleed(sides))` takes `all`, `horizontal`, `vertical`, `top`, `bottom`, `leading` or `trailing`. Chain two
   bleeds for two sides, for example `bleed('horizontal'), bleed('bottom')` for a trend along the bottom. A bled chart

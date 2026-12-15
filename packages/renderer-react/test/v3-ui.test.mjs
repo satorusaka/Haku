@@ -125,6 +125,16 @@ test('v3 tile status: required stale or unavailable inputs set the widget status
   assert.equal(tileStatus(history, { h:{ ...resource('ready'), capability:'history.sample.v1', report } }, Date.parse('2026-12-15T07:40:00Z')).stale, false)
 })
 
+test('a tile is bare only when its declared background setting is off (HAK-272)', async () => {
+  const { showsBackground } = await import('../src/v3/model.ts')
+  const background = { kind:'background', label:'Background', default:true }
+  assert.equal(showsBackground({ settings:{} }, { background:false }), true)
+  assert.equal(showsBackground({ settings:{ background } }), true)
+  assert.equal(showsBackground({ settings:{ background } }, { background:false }), false)
+  assert.equal(showsBackground({ settings:{ background:{ ...background, default:false } } }), false)
+  assert.equal(showsBackground({ settings:{ background } }, { background:'no' }), true)
+})
+
 test('clock demand follows the fields a layout reads: minute fields tick every minute, date fields at midnight (HAK-287)', async () => {
   const { sceneClockDemand } = await import('../src/v3/model.ts')
   const tile = root => ({ formatVersion: 3, key: 'demo.clock', release: '1.0.0', title: 'Clock', inputs: {}, settings: {}, layouts: [{ footprint: '2x2', root }] })
