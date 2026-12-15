@@ -5,7 +5,7 @@
 // policies, pending and rejection behave alike in both places.
 import { Dialog } from '@base-ui/react/dialog'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { drawerRowControl, drawerTogglesShown, drawerTrackLimit, type V3Action, type V3Policy, type V3Scalar } from '@haku/contracts/v3'
+import { drawerRowControl, drawerTogglesShown, drawerTrackLimit } from '@haku/contracts/v3'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { namedIcons } from '../v2/icons.ts'
 import { Control } from './control.tsx'
