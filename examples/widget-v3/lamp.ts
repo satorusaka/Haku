@@ -15,7 +15,7 @@ const level = field('level')
 const kelvin = field('warmth.kelvin')
 const settings = { label: textSetting('Name', 'Light'), icon: iconSetting('Icon', 'bulb') }
 const name = setting(settings, 'label')
-const glyph = icon(setting(settings, 'icon'), undefined, 24)
+const glyph = icon(setting(settings, 'icon'), undefined, 24, isOn)
 const group = groupState(fields)
 const on: V3Predicate = { field: isOn, equals: true }
 
@@ -24,14 +24,14 @@ const stateLine = (shown: V3Ref): V3Node => stack({ axis: 'vertical', align: 'st
   { ...group.count, when: [on, ...group.mixed] },
   { ...stack({ axis: 'horizontal', align: 'baseline', gap: 0 },
     value(shown, { unit: '%', typography: { size: 13, weight: 'regular' } }),
-    { ...secondary(' · '), when: [{ any: [{ field: kelvin, present: true }, { field: field('supports.warmth'), equals: true }] }] },
+    { ...secondary('\u00a0·\u00a0'), when: [{ any: [{ field: kelvin, present: true }, { field: field('supports.warmth'), equals: true }] }] },
     { ...value(kelvin, { unit: ' K', digits: 0, typography: { size: 13, weight: 'regular' } }), when: [{ field: kelvin, present: true }] },
     { ...secondary('Colour'), when: [{ field: kelvin, present: false }, { field: field('supports.warmth'), equals: true }] },
   ), when: [on, ...group.whole] },
   { ...secondary('Off'), when: [{ field: isOn, equals: false }] },
 )
 const nameBlock = (shown: V3Ref, size: number, lines: 1 | 2 = 2) =>
-  stack({ axis: 'vertical', align: 'start', gap: 0 }, text(name, 'title', { size, weight: 'medium', lines }), stateLine(shown))
+  stack({ axis: 'vertical', align: 'start', gap: 2 }, text(name, 'title', { size, weight: 'medium', lines }), stateLine(shown))
 
 const power = (content: V3Node) => toggle(isOn, fields.action('setPower'), { label: 'Light', arg: 'isOn', plain: true, style: () => content })
 /** The whole tile dims: drag from where the finger is, a tap switches power (ADR-033 amendment, lights). */

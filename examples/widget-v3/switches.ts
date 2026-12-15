@@ -28,7 +28,8 @@ export function groupState(source: Fields) {
 
 /** The name over its state line: On, Off, or a partly-on group's count, as v2's state line. */
 export function nameBlock(name: V3Ref, isOn: V3Ref, group: ReturnType<typeof groupState>, size: number, words = { on: 'On', off: 'Off' }): V3Node {
-  return stack({ axis: 'vertical', align: 'start', gap: 0 },
+  // v2 sets the name at 1.25 and its state at 16/13 leading; v3's tighter lines take the 2 units back as a gap.
+  return stack({ axis: 'vertical', align: 'start', gap: 2 },
     text(name, 'title', { size, weight: 'medium', lines: 2 }),
     { ...group.count, when: [{ field: isOn, equals: true }, ...group.mixed] },
     { ...secondary(words.on), when: [{ field: isOn, equals: true }, ...group.whole] },
@@ -51,7 +52,8 @@ export function switchWidget(key: string, title: string, glyph: IconName, chip: 
   const pick = setting(settings, 'icon')
   const group = groupState(fields)
   // Switch lights its tile; Icon switch lights its chip, a 40-unit disc holding a 20-unit glyph.
-  const glyph24 = (): V3Node => chip ? disc(icon(pick, undefined, 20), isOn) : icon(pick, undefined, 24)
+  // As v2, a lit glyph takes its filled form where it has one.
+  const glyph24 = (): V3Node => chip ? disc(icon(pick, undefined, 20, isOn), isOn) : icon(pick, undefined, 24, isOn)
   const face = (content: V3Node) => toggle(isOn, fields.action('setPower'), { label: title, arg: 'isOn', plain: true, style: () => content })
   const tile = (root: V3Node, round: boolean) => {
     const layout = round ? capsule(root) : { root }
