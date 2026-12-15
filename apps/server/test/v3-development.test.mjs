@@ -117,7 +117,8 @@ test('isolated package import, development publication, grants and recovery', { 
   assert.equal((await send('intents',{...player,action:'play',args:{}})).resource.report.state,'playing')
   await send('intents',{...player,action:'seek',args:{position:249}},422)
   assert.equal((await send('intents',{...player,action:'seek',args:{position:140}})).resource.report.position,140)
-  await send('intents',{...player,action:'setRepeat',args:{repeat:'one'}},422)
+  // The drawer's Repeat row offers every mode the player lists, not just the next in the cycle.
+  assert.equal((await send('intents',{...player,action:'setRepeat',args:{repeat:'one'}})).resource.report.repeat,'one')
   assert.equal((await send('intents',{...player,action:'setRepeat',args:{repeat:'all'}})).resource.report.repeat,'all')
   const noSeek = await publish(media,'4x2',{player:'media-no-seek'})
   await send('intents',{...player,revisionId:noSeek.revisionId,action:'seek',args:{position:120}},403)
