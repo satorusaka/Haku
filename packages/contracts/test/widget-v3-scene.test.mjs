@@ -232,3 +232,15 @@ test('scene text picks a family, weight, width and case, groups cast a soft shad
   const many = {type:'repeat',count:sceneDevelopmentEnvelope.expandedClipUses / sceneDevelopmentEnvelope.repeat + 1,body:shadows}
   assert.equal(validateManifest(manifest(oneMark(many)))[0]?.code,'COST_LIMIT')
 })
+
+test('groups blur by a literal standard deviation, charged like a clip use', () => {
+  const glow = (blur) => ({type:'group',blur,children:[line]})
+  assert.deepEqual(validateManifest(manifest(oneMark(glow(1.1)))),[])
+  const code = (mark) => validateManifest(manifest(oneMark(mark))).find(d => d.path === rootPath+'/marks/0/blur')?.code
+  assert.equal(code(glow(0)), 'INVALID_SHAPE')
+  assert.equal(code(glow(13)), 'INVALID_SHAPE')
+  assert.equal(code(glow(ref('$clock.day'))), 'INVALID_SHAPE')
+  const blurred = {type:'repeat',count:sceneDevelopmentEnvelope.repeat,body:glow(1)}
+  const many = {type:'repeat',count:sceneDevelopmentEnvelope.expandedClipUses / sceneDevelopmentEnvelope.repeat + 1,body:blurred}
+  assert.equal(validateManifest(manifest(oneMark(many)))[0]?.code,'COST_LIMIT')
+})

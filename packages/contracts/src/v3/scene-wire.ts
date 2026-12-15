@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { sceneCoordinateLimit, sceneDevelopmentEnvelope } from './scene-expression.ts'
+import { sceneBlurLimit, sceneCoordinateLimit, sceneDevelopmentEnvelope } from './scene-expression.ts'
 import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema } from './fonts.ts'
 import type { V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber } from './scene-types.ts'
 
@@ -50,7 +50,7 @@ const mark: z.ZodType<V3SceneMark> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({...path,transition,fill:name.optional(),stroke:numberValue.optional(),paint:name.optional(),cap:stroke.cap,dash:stroke.dash,join:z.enum(['round','bevel']).optional()}),
   z.strictObject({type:z.literal('group'),transition,children:z.array(mark).min(1),transforms:z.array(transform).min(1).max(sceneDevelopmentEnvelope.transforms).optional(),
     rotate:z.tuple([numberValue,numberValue,numberValue]).optional(),clip:name.optional(),opacity:numberValue.optional(),
-    sweep:z.enum(['hour','minute','second']).optional(),shadow:z.literal('soft').optional()}),
+    sweep:z.enum(['hour','minute','second']).optional(),shadow:z.literal('soft').optional(),blur:z.number().gt(0).max(sceneBlurLimit).optional()}),
   z.strictObject({type:z.literal('repeat'),count:z.union([z.int().min(1),numberValue.refine(value => typeof value !== 'number')]),max:z.int().min(1).optional(),body:mark}),
 ]))
 const ratio = z.number().min(0).max(1)
