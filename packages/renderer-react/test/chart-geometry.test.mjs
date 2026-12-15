@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { checkHistory } from '@haku/contracts/v3'
-import { bandEdge, chartGeometry, linearDomain, linearScale, niceStep, timeScale } from '../src/v3/chart-geometry.ts'
+import { bandEdge, chartGeometry, linearDomain, linearScale, niceStep, rescale, timeScale } from '../src/v3/chart-geometry.ts'
 
 const iso = minutes => new Date(Date.parse('2026-12-13T00:00:00Z') + minutes * 60_000).toISOString().replace('.000Z', 'Z')
 const report = (kind, list, items, minutes, extra = {}) => checkHistory({
@@ -182,4 +182,21 @@ test('bar opacity dims past buckets only, and tiny non-zero buckets keep a visib
     marks: [{ type: 'bar', source: 'e', x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'secondary', opacity: 0.4, currentPaint: 'accent' }], summary: 'sum' }
   const shapes = chartGeometry(chart, { e: { items: data.buckets, report: data } }, { width: 210, height: 100 }, Date.parse(iso(205))).shapes.filter(s => s.kind === 'rect')
   assert.deepEqual(shapes.map(s => [Math.round(s.height * 100) / 100, s.opacity ?? null, !!s.current]), [[100 * 100 / 150, 0.4, false], [0, 0.4, false], [1, 0.4, false], [2, null, true]].map(([h, o, c]) => [Math.round(h * 100) / 100, o, c]))
+})
+
+test('a rescale carries old pixels onto new ones, and the new path starts on the old one', () => {
+  const W = 400, H = 160
+  const from = { width: W, height: H, x: [0, 6000], y: [20, 24] }, to = { width: W, height: H, x: [300, 6300], y: [20, 27] }
+  const move = rescale(from, to)
+  const parse = list => { const [tx, ty, sx, sy] = list.match(/-?[\d.e+-]+(?=px|,|\))/g).map(Number); return ([x, y]) => [tx + sx * x, ty + sy * y] }
+  const toNew = parse(move.to), backToOld = parse(move.from)
+  for (const [t, v] of [[300, 21], [3000, 22.5], [6000, 23.9]]) {
+    const old = [timeScale(0, 6000, W)(t), linearScale([20, 24], H)(v)]
+    const fresh = [timeScale(300, 6300, W)(t), linearScale([20, 27], H)(v)]
+    const moved = toNew(old), started = backToOld(fresh)
+    assert.ok(Math.hypot(moved[0] - fresh[0], moved[1] - fresh[1]) < 1e-9, `old ${old} lands on new ${fresh}, got ${moved}`)
+    assert.ok(Math.hypot(started[0] - old[0], started[1] - old[1]) < 1e-9, `new ${fresh} starts on old ${old}, got ${started}`)
+  }
+  assert.equal(rescale(from, { ...from }), undefined, 'unchanged axes do not move')
+  assert.equal(rescale(from, { ...to, width: W + 10 }), undefined, 'a resize is not a rescale')
 })
