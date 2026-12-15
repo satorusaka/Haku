@@ -74,6 +74,13 @@ export function guidelineHints(manifest: V3Manifest): V3Diagnostic[] {
                 `${radius} is close to the tile's concentric corner here (${concentric}). Use clip('concentric') so it follows the tile.`))
           })
         }
+        // Trimmed text ends at the cap top and baseline. Lowercase ascenders, descenders and accents draw past the box,
+        // into whatever sits next to it.
+        const { trim, transform } = (node.typography ?? {}) as { trim?: string; transform?: string }
+        const literal = typeof node.text === 'string' ? transform === 'uppercase' ? node.text.toUpperCase() : node.text : undefined
+        if (node.type === 'text' && trim === 'cap' && literal !== undefined && !/^[0-9A-Z :.,\-–·/]*$/.test(literal))
+          hints.push(hint('GUIDE_TRIM_INK', path + '/typography/trim', footprint, 'figures and capitals', JSON.stringify(node.text),
+            'Trimmed text ends at the cap top and baseline, so lowercase and accented letters draw past it and can overlap their neighbours. Leave a gap, or trim only figures and capitals.'))
         // Scenes and charts draw their own text at their own scale: the ramp does not apply inside them.
         if (node.type === 'scene' || node.type === 'chart') { walk(node.modifiers, path + '/modifiers'); return }
       }

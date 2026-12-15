@@ -46,7 +46,7 @@ export const fontWeight = (weight: V3FontWeight): number => typeof weight === 'n
 export const fontWidth = (width: V3FontWidth): number => typeof width === 'number' ? width : v3FontWidths[width]
 
 /** Checks a chosen weight and width against the chosen family. Named steps always fit: the font clamps them. */
-export function checkFont(font: V3Font, path: string,
+export function checkFont(font: V3Font & { trim?: 'cap'; leading?: string }, path: string,
   fail: (code: string, path: string, expected: string, actual: string, hint: string) => void) {
   const family = font.family ?? 'sans'
   const axes = v3FontFamilies[family]
@@ -55,4 +55,6 @@ export function checkFont(font: V3Font, path: string,
       `${axes.face} draws weights ${axes.weight[0]}–${axes.weight[1]}. Use a number in that range or a named weight.`)
   if (font.width !== undefined && !axes.width)
     fail('FONT_AXIS', path + '/width', 'no width', String(font.width), `${axes.face} has no width axis. Remove width or use sans.`)
+  if (font.trim && font.leading)
+    fail('TYPE_TRIM', path + '/leading', 'no leading on trimmed text', font.leading, 'Trimmed text has no line spacing to set. Remove leading or trim.')
 }

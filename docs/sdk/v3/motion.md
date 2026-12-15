@@ -41,7 +41,7 @@ Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dasho
 
 | Change | Full | Reduced | Off |
 | --- | --- | --- | --- |
-| A **number** changes | Only the characters that changed roll, compared from the right so decimals and units stay aligned. New digits come in from below when the value rises and from above when it falls, and the old digit leaves the other way. Each digit is clipped to its line, uses base timing with ease-out, and keeps tabular figures, so the width doesn't shift. | Changed characters crossfade | Instant |
+| A **number** changes | Only the characters that changed roll, compared from the right so decimals and units stay aligned. New digits come in from below when the value rises and from above when it falls, and the old digit leaves the other way. Each digit is clipped to its line (its full line height, also in text trimmed to cap height), uses base timing with ease-out, and keeps tabular figures, so the width doesn't shift. | Changed characters crossfade | Instant |
 | An **icon** changes (name or filled state) | The new icon grows from 0.9 and fades in while the old one shrinks and fades out, in the same box | Crossfade | Instant |
 | **Text**, or a value that isn't a number, changes | The new text fades in, quick and ease-out. The old text leaves at once, so different lengths never overlap. | Same | Instant |
 

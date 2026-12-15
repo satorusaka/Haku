@@ -14,7 +14,7 @@
 ### P1 · Readout wire fixture
 
 ```json
-{"formatVersion":3,"key":"demo.readout-fixture","release":"1.0.0","title":"Readout","inputs":{"sensor":{"capability":"sensor.number.v1"}},"settings":{"label":{"kind":"text","label":"Label","default":"Room"},"digits":{"kind":"number","label":"Decimals","default":1,"min":0,"max":6,"step":1}},"layouts":[{"footprint":"1x1","root":{"type":"value","value":{"ref":"sensor.value"},"unit":{"ref":"sensor.unit"},"digits":{"ref":"sensor.digits"},"fallback":"—"}},{"footprint":"2x1","root":{"type":"row","children":[{"type":"text","text":{"ref":"$settings.label"},"role":"label"},{"type":"value","value":{"ref":"sensor.value"},"unit":{"ref":"sensor.unit"},"digits":{"ref":"$settings.digits"},"fallback":"—"}]}}]}
+{"formatVersion":3,"kind":"widget","key":"demo.readout-fixture","release":"1.0.0","title":"Readout","inputs":{"sensor":{"capability":"sensor.number.v1"}},"settings":{"label":{"kind":"text","label":"Label","default":"Room"},"digits":{"kind":"number","label":"Decimals","default":1,"min":0,"max":6,"step":1}},"layouts":[{"footprint":"1x1","root":{"type":"value","value":{"ref":"sensor.value"},"unit":{"ref":"sensor.unit"},"digits":{"ref":"sensor.digits"},"fallback":"—"}},{"footprint":"2x1","root":{"type":"row","children":[{"type":"text","text":{"ref":"$settings.label"},"role":"label"},{"type":"value","value":{"ref":"sensor.value"},"unit":{"ref":"sensor.unit"},"digits":{"ref":"$settings.digits"},"fallback":"—"}]}}]}
 ```
 
 The package under examples/widget-v3/readout.ts demonstrates visual parity. This smaller package is an independent wire fixture for [HAK-187](https://linear.app/haku-displays/issue/HAK-187) and [HAK-192](https://linear.app/haku-displays/issue/HAK-192).
@@ -128,6 +128,11 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
   tabular, and literal text to proportional. Set `numerals` only where the default is wrong, such as a static column
   of figures. Fraunces has no tabular figures, so a serif number that updates shifts as it changes and gets the hint
   `GUIDE_SERIF_FIGURES`. Use the serif for words and titles, and sans or mono for numbers that change.
+- `trim: 'cap'` trims a text or value box to the top of the capitals and the baseline, so a big numeral fills its
+  space from digit top to baseline and the things beside it line up with the ink, like iOS StandBy. Trimmed text has no
+  leading (`TYPE_TRIM`). Lowercase letters, descenders and accents draw past the trimmed box, so a literal with them gets
+  `GUIDE_TRIM_INK`. Rolling digits in trimmed text still roll inside their full line height, so nothing is cut mid-roll.
+  Text and value sizes go up to 200.
 - Changing family, weight or width snaps. Fonts never animate between axis values.
 - The same `family`, `weight`, `width` and `numerals` apply to text nodes, values, value units and scene text.
 
@@ -163,6 +168,7 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
 - [Fitted lists and Up Next](fitted-lists.md)
 - [Calendar views: ranges, month grids and day columns](calendar.md)
 - [Climate and Media controls](controls-proof.md)
+- [Package kinds and complications](complications.md)
 
 - [SDK overview](../overview.md), [current getting started](../getting-started.md), [presentation](../presentation.md), [extension packaging](../extension-packaging.md), [actions](../actions-and-permissions.md) and [developer tooling](../developer-tooling.md)
 - [Component framework](../../architecture/component-framework.md) and [MCP authoring](../../architecture/mcp-authoring.md)

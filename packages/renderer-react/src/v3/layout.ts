@@ -72,6 +72,15 @@ function unreachable(el:HTMLElement, box:DOMRect) {
   })
 }
 
+/** Trimmed text pads its box so ink past the cap height is not clipped; the padding hangs into its neighbours by a
+ * matching negative margin, so the cap box without the padding is what takes space. */
+function trimmedBox(el:HTMLElement) {
+  const r = el.getBoundingClientRect()
+  const style = el.ownerDocument.defaultView?.getComputedStyle(el)
+  const top = parseFloat(style?.paddingTop ?? '0') || 0, bottom = parseFloat(style?.paddingBottom ?? '0') || 0
+  return new DOMRect(r.x,r.y+top,r.width,Math.max(0,r.height-top-bottom))
+}
+
 /** Browser text metrics and placement are read together, after fonts and layout settle. */
 export function inspectLayout(root:HTMLElement) {
   const box = root.getBoundingClientRect()
@@ -85,11 +94,12 @@ export function inspectLayout(root:HTMLElement) {
   for (const child of candidates) {
     if (!visible(child)) continue
     const control = child.matches('.hv3-control,.hv3-stepper button')
-    const r = control ? hitBounds(child) : child.getBoundingClientRect()
+    const r = control ? hitBounds(child) : child.matches('[data-trim]') ? trimmedBox(child) : child.getBoundingClientRect()
     // Expanded pseudo-elements contribute scroll extent even when the visual box fits.
     // Their true bounds are checked independently against the widget and neighbouring targets.
     // A bled descendant overflows its containers on purpose (doc 24); it is still checked against the tile itself.
-    const containsHit = control || !!child.querySelector('.hv3-stepper button,.hv3-control,.hv3-modifier[data-op="bleed"]')
+    // Text trimmed to cap height (HAK-286) keeps its untrimmed line as scroll extent; its box is checked, not the line.
+    const containsHit = control || child.matches('[data-trim]') || !!child.querySelector('.hv3-stepper button,.hv3-control,.hv3-modifier[data-op="bleed"],[data-trim]')
     const dx = Math.max(0,box.left-r.left,r.right-box.right,containsHit ? 0 : child.scrollWidth-child.clientWidth)
     const dy = Math.max(0,box.top-r.top,r.bottom-box.bottom,containsHit ? 0 : child.scrollHeight-child.clientHeight)
     if (dx > 1 || dy > 1 || (control && unreachable(child,box)) || child.dataset.overflow === 'true' || child.dataset.impossible === 'true') {
