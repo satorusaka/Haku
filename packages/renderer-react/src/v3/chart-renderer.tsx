@@ -6,6 +6,7 @@ import { chartGeometry, type ChartGeometry, type ChartSourceData } from './chart
 import { chooseTimeTicks, chooseValueTicks, clockText, describeChart, formatNumber, type Measure, type TextEnv, type TickLabel } from './chart-text.ts'
 import type { V3Resource } from './model.ts'
 import { defaultPaints, resolvedPaint, useLayoutSize } from './scene-renderer.tsx'
+import { useChartMotion } from './chart-motion.ts'
 
 type Props = { chart: V3Chart; resources: Record<string, V3Resource>; now: number; env: TextEnv; paints?: Record<string, string>; path?: string; limits?: Record<string, number> }
 type Resolved = { sources: Record<string, ChartSourceData>; failed?: string; unavailable?: boolean }
@@ -156,6 +157,11 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
   const chrome = useMemo(() => size && size.width > 0 && size.height > 0 && !resolved.failed && !resolved.unavailable
     ? layoutChart(chart, resolved.sources, size.width, size.height, now, measurer(ref.current, fontSize), fontSize, env, bleedEdges(ref.current))
     : undefined, [chart, resolved, size, now, env, fontSize, ref, fontGeneration])
+  // Legend entries and summary labels, keyed by position, so an update can fade in the text that changed.
+  const motionTexts: Record<string, string> = {}
+  chrome?.legend.forEach((item, i) => { motionTexts['legend' + i] = item.text })
+  chrome?.geometry.shapes.forEach((shape, i) => { if (shape.kind === 'label') motionTexts['label' + i] = String(shape.text) })
+  const motion = useChartMotion(chrome?.geometry.shapes, motionTexts, chrome ? `${Math.round(chrome.plot.width)}x${Math.round(chrome.plot.height)}` : '', chart.reveal)
   if (resolved.failed) return <span data-render-failed="true" data-reason={resolved.failed} data-path={path} hidden/>
   const svg = { ref, width: '100%', height: '100%', 'data-chart': 'true', 'data-fit': 'fill', 'aria-hidden': true }
   const wrap = (content: ReactNode, extra: Record<string, unknown> = {}) =>
@@ -188,7 +194,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
         <line x1={0} y1={0} x2={0} y2={6} stroke={paint('track')} strokeWidth={2}/>
       </pattern>
     </defs>
-    {chrome.legend.map((item, i) => <g key={i} className="hv3-chart-legend" transform={`translate(${item.x} ${item.y})`}>
+    {chrome.legend.map((item, i) => <g key={i} className={motion.texts.has('legend' + i) ? 'hv3-chart-legend hv3-fade-in' : 'hv3-chart-legend'} transform={`translate(${item.x} ${item.y})`}>
       <line x1={0} x2={12} y1={chrome.lineHeight / 2} y2={chrome.lineHeight / 2} stroke={paint(item.paint)} strokeWidth={2} strokeLinecap="round" strokeDasharray={dashes[item.pattern ?? 'solid']}/>
       <text x={18} y={baseline}>{item.text}</text>
     </g>)}
@@ -199,11 +205,20 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
       <g clipPath={`url(#${id}-plot)`} opacity={stale ? 0.45 : undefined}>
         {geometry.shapes.map((shape, i) => {
           const data = { 'data-mark': shape.mark, 'data-kind': shape.kind }
+          const move = motion.shapes[i]
           switch (shape.kind) {
-            case 'path': return shape.fill
-              ? <path key={i} {...data} d={shape.d} fill={paint(shape.paint)} stroke="none"/>
-              : <path key={i} {...data} d={shape.d} fill="none" stroke={paint(shape.paint)} strokeWidth={shape.stroke} strokeLinejoin="round"
-                  strokeLinecap="round" strokeDasharray={dashes[shape.pattern ?? 'solid']} vectorEffect="non-scaling-stroke"/>
+            case 'path': {
+              // A changed line or area crossfades: the old path fades out under the new one, which fades in. No morphing.
+              const draw = (d: string, extra: Record<string, unknown>) => shape.fill
+                ? <path {...data} d={d} fill={paint(shape.paint)} stroke="none" {...extra}/>
+                : <path {...data} d={d} fill="none" stroke={paint(shape.paint)} strokeWidth={shape.stroke} strokeLinejoin="round"
+                    strokeLinecap="round" strokeDasharray={move?.className === 'hv3-chart-draw' ? undefined : dashes[shape.pattern ?? 'solid']}
+                    vectorEffect="non-scaling-stroke" {...extra}/>
+              return <g key={i}>
+                {move?.ghost !== undefined && draw(move.ghost, { className: 'hv3-chart-out', 'aria-hidden': true, 'data-ghost': true })}
+                {draw(shape.d, move ? { className: move.className, ...(move.className === 'hv3-chart-draw' ? { pathLength: 1 } : {}) } : {})}
+              </g>
+            }
             case 'dot': return <circle key={i} {...data} cx={shape.at[0]} cy={shape.at[1]} r={shape.radius} fill={paint(shape.paint)}/>
             case 'unknown': return <rect key={i} {...data} x={shape.x} y={0} width={shape.width} height={plot.height} fill={`url(#${id}-unknown)`}/>
             case 'track': return <rect key={i} {...data} x={shape.x} y={0} width={shape.width} height={shape.height} fill={paint('track')}/>
@@ -213,7 +228,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
               const inset = type === 'bar' && geometry.y ? Math.min(1, shape.width * 0.15)
                 : type === 'rect' ? (shape.width >= 4 ? Math.min(1, shape.width * 0.12) : 0) : 0
               return <g key={i}>
-                <rect {...data} x={shape.x + inset} y={shape.y + (type === 'rect' ? inset : 0)} width={Math.max(0, shape.width - inset * 2)}
+                <rect {...data} className={move?.className} style={move?.style} x={shape.x + inset} y={shape.y + (type === 'rect' ? inset : 0)} width={Math.max(0, shape.width - inset * 2)}
                   height={Math.max(0, shape.height - (type === 'rect' ? inset * 2 : 0))} rx={type === 'rect' && shape.width >= 8 ? 1 : undefined} fill={paint(shape.paint)}
                   data-current={shape.current || undefined} data-partial={shape.partial || undefined} data-open-end={shape.openEnd || undefined}
                   opacity={(shape.opacity ?? 1) * (shape.partial && !shape.current ? 0.7 : 1) === 1 ? undefined : (shape.opacity ?? 1) * (shape.partial && !shape.current ? 0.7 : 1)}/>
@@ -239,7 +254,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
           const w = chrome.measure(text)
           const x = Math.min(plot.width - w, Math.max(0, shape.at[0] - w / 2))
           const y = shape.at[1] - 6 >= chrome.lineHeight * 0.8 ? shape.at[1] - 6 : shape.at[1] + baseline + 4
-          return <text key={'t' + i} className="hv3-chart-annotation" data-label={shape.mark} x={x} y={y}>{text}</text>
+          return <text key={'t' + i} className={motion.texts.has('label' + i) ? 'hv3-chart-annotation hv3-fade-in' : 'hv3-chart-annotation'} data-label={shape.mark} x={x} y={y}>{text}</text>
         }
         return null
       })}

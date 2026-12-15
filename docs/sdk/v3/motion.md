@@ -71,4 +71,17 @@ In the examples:
 * the Blind's dashed target line glides on release, while the line under the finger never lags;
 * the Watch hands glide when pinned.
 
-Status: chart motion (HAK-254) comes next. Until then `reveal` behaves like `false`.
+## Charts (HAK-254)
+
+| Change | Full | Reduced | Off |
+| --- | --- | --- | --- |
+| A bar's value changes | Grows or shrinks with `scaleY` from its baseline (the edge that stayed put), move duration, ease-out. A new current bar grows from the baseline. | Fades in | Instant |
+| A line or area changes | Crossfades: the old path fades out under the new one, base duration. Paths never morph, because a morph would draw readings that were never reported. | Same crossfade | Instant |
+| Legend or summary text changes | Fades in | Fades in | Instant |
+| `reveal: true`, first appearance | Solid lines draw along their length over `--hv3-dur-reveal` (640 ms), ease-out. Areas and patterned lines fade in. | Fades in | Instant |
+
+* A reveal plays once per mount and never on a data update. It survives the relayouts that follow mounting, such as fonts loading.
+* A resize redraws without motion. Bars that only shifted along a sliding window don't animate; only bars whose value changed do.
+* Updates inside the 1.5 s quiet gap snap, as with values.
+* A chart in motion holds one slot of the tile's 24-element budget.
+* Legend text is SVG, so it fades rather than rolling its digits.
