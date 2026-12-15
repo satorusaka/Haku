@@ -42,7 +42,7 @@ const modifiers = z.array(z.discriminatedUnion('op',[
   z.strictObject({op:z.literal('background'),paint:z.enum(['primary','surface','accent','accentWash'])}),
   z.strictObject({op:z.literal('tone'),index:expr}),
   z.strictObject({op:z.literal('overlay'),content:z.lazy((): z.ZodType<V3Node> => node),
-    anchor:z.enum(['topStart','topEnd','bottomStart','bottomEnd']),inset:length}),
+    anchor:z.enum(['topStart','topEnd','bottomStart','bottomEnd','trailingTop','trailingBottom']),inset:length}),
   z.strictObject({op:z.literal('bleed'),sides:z.enum(['all','horizontal','vertical','top','bottom','leading','trailing'])}),
 ])).max(developmentEnvelope.depth)
 const scalar = z.union([z.string().max(256),z.boolean(),z.number()])

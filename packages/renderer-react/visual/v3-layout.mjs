@@ -44,6 +44,24 @@ try {
     assert.deepEqual(badge,[direction==='ltr'?76:4,4])
     assert.deepEqual(await size('overlay'),[96,96])
   }
+  // HAK-288: beside the node, past its trailing edge, without taking space; the fit check still sees it leave the tile.
+  for(const direction of ['ltr','rtl']) {
+    const report = await mount(row(modify(label('Time'),frame({width:96,height:40}),
+      overlay(modify(label('PM'),frame({width:20,height:16})),'trailingTop',4)),label('Next')),{direction})
+    assert.equal(report.status,'ok')
+    const [anchor,mark] = await page.evaluate(()=>[...document.querySelectorAll('[data-op="frame"]')].slice(0,2).map(e=>e.getBoundingClientRect().toJSON()))
+    assert.equal(direction==='ltr' ? mark.left - anchor.right : anchor.left - mark.right,4)
+    assert.equal(mark.top,anchor.top)
+    assert.deepEqual(await size('overlay'),[96,40])
+    assert.equal(await page.locator('.hv3-decoration').getAttribute('aria-hidden'),null)
+  }
+  const bottom = await mount(modify(label('Time'),frame({width:96,height:40}),overlay(modify(label('PM'),frame({width:20,height:16})),'trailingBottom',0)))
+  assert.equal(bottom.status,'ok')
+  const [timeBox,pmBox] = await page.evaluate(()=>[...document.querySelectorAll('[data-op="frame"]')].slice(0,2).map(e=>e.getBoundingClientRect().toJSON()))
+  assert.equal(pmBox.bottom,timeBox.bottom)
+  const outside = await mount(stack({axis:'horizontal',justify:'end'},modify(label('Time'),frame({width:96,height:40}),
+    overlay(modify(label('PM'),frame({width:30,height:16})),'trailingTop',4))))
+  assert.equal(outside.status,'REQUIRED_OVERFLOW')
   // HAK-286: a numeral trimmed to cap height is measured by its box, not its untrimmed line, and still overflows honestly.
   const numeral = size => value(42,{typography:{family:'rounded',weight:650,width:30,size,trim:'cap'}})
   const trimmed = await mount(numeral(150))

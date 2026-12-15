@@ -38,9 +38,15 @@ export type V3Modifier =
   | { op:'clip'; radius:number }
   | { op:'background'; paint:'primary' | 'surface' | 'accent' | 'accentWash' }
   | { op:'tone'; index:V3Expr }
-  | { op:'overlay'; content:V3Node; anchor:'topStart'|'topEnd'|'bottomStart'|'bottomEnd'; inset:number }
+  /**
+   * Draw `content` over this node at a corner, `inset` in from it. `trailingTop` and `trailingBottom` place it just past
+   * the trailing edge instead, `inset` away, aligned to the node's top or bottom (with `trim: 'cap'`, the cap top or
+   * the baseline), such as AM/PM beside a time. An overlay never takes layout space, so the node doesn't move.
+   */
+  | { op:'overlay'; content:V3Node; anchor:V3OverlayAnchor; inset:number }
   /** Reach past the tile inset to the tile edge on these sides (doc 24). The tile still clips to its shape. */
   | { op:'bleed'; sides:V3BleedSides }
+export type V3OverlayAnchor = 'topStart'|'topEnd'|'bottomStart'|'bottomEnd'|'trailingTop'|'trailingBottom'
 export type V3BleedSides = 'all'|'horizontal'|'vertical'|'top'|'bottom'|'leading'|'trailing'
 /** Named tile insets in reference px: tight 8, regular 14 (the default), loose 20; capsules add 2. */
 export type V3Inset = 'tight'|'regular'|'loose'
