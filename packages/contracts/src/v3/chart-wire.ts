@@ -42,7 +42,7 @@ export const chartSchema = z.strictObject({
     return count >= 1 && count <= chartDevelopmentEnvelope.sources
   }, `Bind 1 to ${chartDevelopmentEnvelope.sources} sources.`),
   scales: z.strictObject({
-    x: z.union([z.strictObject({ kind: z.literal('time'), domain: z.literal('window') }), band]).optional(),
+    x: z.union([z.strictObject({ kind: z.literal('time'), domain: z.enum(['window', 'items']) }), band]).optional(),
     y: z.union([linear, band]).optional(),
     color: steps.optional(),
   }),

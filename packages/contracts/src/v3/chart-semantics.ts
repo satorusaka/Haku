@@ -15,7 +15,7 @@ export type ResolveSource = (ref: V3Ref, path: string) => ChartSource | undefine
 const budget = { expandedMarks: envelope.expandedMarks, expandedSegments: envelope.expandedSegments, definitions: envelope.definitions }
 const systemPaints = new Set<string>(sceneSystemPaints)
 const numeric = ['number', 'integer']
-/** Item fields that hold instants in history lists. Plain strings elsewhere are never treated as time. */
+/** Item fields that hold instants in history lists; forecast lists add time (HAK-296). Other strings are never time. */
 const instantNames = new Set(['at', 'start', 'end'])
 export const isHistoryCapability = (name: string): name is keyof typeof historyCapabilityKind => Object.hasOwn(historyCapabilityKind, name)
 
@@ -121,7 +121,11 @@ export function checkChart(
     if (!schema) return
     if (scale.kind === 'time') {
       const leaf = name.split('.').at(-1)!
-      if (!source.history || schema.type !== 'string' || !instantNames.has(leaf))
+      if (scale.domain === 'items') {
+        // Forecast lists name their instants time; history lists keep at, start and end.
+        if (schema.type !== 'string' || !(instantNames.has(leaf) || leaf === 'time'))
+          return fail('FIELD_TYPE', at, 'instant', schema.type + ' ' + leaf, 'Plot time from an instant field: time, at, start or end.')
+      } else if (!source.history || schema.type !== 'string' || !instantNames.has(leaf))
         return fail('FIELD_TYPE', at, 'history instant', schema.type, 'Plot time from a history list: at, start or end.')
     } else if (scale.kind === 'band') {
       if (schema.type !== 'integer') return fail('FIELD_TYPE', at, 'integer', schema.type, 'Band positions are zero-based integers.')

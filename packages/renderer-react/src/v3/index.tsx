@@ -4,7 +4,8 @@ import { Grid, Modified, useFitting } from './layout-react.tsx'
 import { Component, Fragment, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
-import { standardRegistry } from '@haku/contracts/v3'
+import { mappedIcon, standardRegistry } from '@haku/contracts/v3'
+import { Columns } from './columns.tsx'
 import { namedIcons } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
@@ -14,7 +15,7 @@ import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
-import { environment, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
+import { environment, layoutFor, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { clockText } from './chart-text.ts'
 import { deriveSceneClock, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
@@ -50,6 +51,20 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         onOpen={() => context.drawer?.open?.()}/> : null
     case 'disc':
       return <span className="hv3-disc" key={key} {...common}>{child(node.content,0,path+'/content')}</span>
+    case 'slot': {
+      // Doc 29: an unfilled slot is absent, so the layout collapses it. An unavailable complication shows its short
+      // form with the doc 27 fade, so a filled slot is never blank. The face only ever sees the resolved text.
+      const resolved = context.complications?.[node.slot]
+      if (!resolved) return null
+      const complication = { shape: resolved.shape, icon: resolved.icon, label: resolved.label,
+        text: resolved.unavailable ? resolved.short : resolved.text, unavailable: resolved.unavailable }
+      const inner = node.style ? render(node.style,{...scope,$complication:complication},context,0,path+'/style')
+        : <>{resolved.icon && resolved.icon in namedIcons && <NamedIconSvg width="1.2em" height="1.2em"
+            paths={namedIcons[resolved.icon as keyof typeof namedIcons].regular}/>}<span className="hv3-text">{complication.text}</span></>
+      return <span key={key} className="hv3-slot" data-slot={node.slot} data-shape={resolved.shape} data-faded={resolved.unavailable || undefined}
+        role="group" aria-label={resolved.unavailable ? resolved.short + ', unavailable' : resolved.spoken} {...common}>
+        <span aria-hidden="true" className="hv3-slot-content">{inner}</span></span>
+    }
     case 'rule':
       return <span aria-hidden key={key} {...common} className="hv3-rule" data-axis={node.axis}/>
     case 'progress': {
@@ -89,7 +104,11 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         const paths = namedIcons[name]
         return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={filled==='1' ? paths.fill ?? paths.regular : paths.regular} />
       }
-      const identity = `${node.name}|${read(node.filled,scope)===true ? 1 : 0}`
+      // A slot style may draw the complication's own icon; an unknown or missing name draws nothing.
+      const name = typeof node.name !== 'object' ? node.name
+        : 'map' in node.name ? mappedIcon(node.name.map,read({ref:node.name.ref},scope)) : read(node.name,scope)
+      if (typeof name !== 'string' || !(name in namedIcons)) return null
+      const identity = `${name}|${read(node.filled,scope)===true ? 1 : 0}`
       return node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
         : <SwappingIcon key={key} identity={identity} attributes={common}>{icon => draw(icon)}</SwappingIcon>
     }
@@ -137,6 +156,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     case 'dayColumns':
       return <DayColumns key={key} {...{node,scope,path}} env={context.env}
         render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
+    case 'columns':
+      return <Columns key={key} {...{node,scope,path}} env={context.env}
+        render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
     case 'fitList': {
       const alias = node.source.ref.split('.')[0]!
       const resource = context.resources[alias]
@@ -174,7 +196,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
 }
 
 function Tree({root,scope,context}:{root:V3Node;scope:Scope;context:Context}) {
-  const index = context.manifest.layouts.findIndex(layout => layout.footprint === context.footprint)
+  const index = context.manifest.layouts.indexOf(layoutFor(context.manifest,context.footprint,context.env.orientation)!)
   const variant = context.variant ?? 'interactive'
   const branch = context.manifest.layouts[index]?.[variant] ? variant : 'root'
   return render(root,scope,context,0,'/layouts/'+index+'/'+branch)
@@ -206,12 +228,12 @@ export function WidgetV3(props: V3WidgetProps) {
   const longPress = useLongPress(() => canOpen.current, () => setDrawerOpen(true), setPressing)
   useFitting(article)
   const { manifest, footprint, resources, variant, registry = standardRegistry } = props
-  const layout = manifest.layouts.find(x => x.footprint === footprint)
   const env = environment(footprint,props.env)
+  const layout = layoutFor(manifest,footprint,env.orientation)
   if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
-  const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive')!==undefined
+  const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive',env.orientation)!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle) : undefined
-  const hasClockCaption=sceneClockCaption(manifest,footprint,variant ?? 'interactive')
+  const hasClockCaption=sceneClockCaption(manifest,footprint,variant ?? 'interactive',env.orientation)
   // Sweeps run only on a live host clock: pinned previews and baselines stay deterministic and draw hands statically.
   const quiet=!!(env.lowPower||env.reducedMotion)
   const sweep={quiet,angles:needsSceneClock&&env.sceneNow!==undefined&&!quiet ? deriveSweepAngles(Date.now(),env.timeZone) : undefined}

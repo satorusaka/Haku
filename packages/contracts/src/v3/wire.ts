@@ -74,7 +74,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional() }),
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
-  z.strictObject({ ...common, type: z.literal('icon'), name: z.enum(v2IconNames), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
+  z.strictObject({ ...common, type: z.literal('icon'), name: z.union([z.enum(v2IconNames), z.strictObject({ ref: z.literal('$complication.icon') }), z.strictObject({ ref: ref.shape.ref, map: z.literal('weather') })]), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
   z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({
@@ -102,6 +102,11 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     ...common, type: z.literal('dayColumns'), source: ref, days: z.union([z.literal(3), z.literal(7)]), header: z.boolean().optional(),
     chip: node.optional(), slots: z.int().min(1).max(6).optional(), item: node.optional(), empty: node.optional(),
   }).refine(n => !!n.chip || !!n.item, 'Draw events with a chip, an item or both.'),
+  z.strictObject({ ...common, type: z.literal('slot'), slot: name, style: node.optional() }),
+  z.strictObject({
+    ...common, type: z.literal('columns'), source: ref, limit: z.int().min(1).max(24),
+    minWidth: z.number().min(16).max(400), gap: z.number().min(0).max(40).optional(), item: node,
+  }),
   z.strictObject({
     ...common, type: z.literal('fitList'), source: ref, limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
@@ -160,8 +165,13 @@ const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchem
 export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   formatVersion: z.literal(3), kind: z.literal('widget'), key: packageKey, release,
   title, inputs, settings: z.record(name, setting), palette: z.record(name, token).optional(), drawer: drawer.optional(),
+  slots: z.record(name, z.strictObject({
+    accepts: z.array(z.enum(['inline','text'])).min(1).max(2).refine(list => new Set(list).size === list.length, 'List each shape once.'),
+    lines: z.union([z.literal(1), z.literal(2)]).optional(), required: z.boolean().optional(),
+  })).optional(),
   layouts: z.array(z.strictObject({
-    footprint: z.string().regex(/^(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)$/),
+    footprint: z.string().regex(/^(?:(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)|page)$/),
+    orientation: z.enum(['landscape','portrait']).optional(),
     surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
   })).min(1),

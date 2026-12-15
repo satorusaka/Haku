@@ -200,3 +200,25 @@ test('a rescale carries old pixels onto new ones, and the new path starts on the
   assert.equal(rescale(from, { ...from }), undefined, 'unchanged axes do not move')
   assert.equal(rescale(from, { ...to, width: W + 10 }), undefined, 'a resize is not a rescale')
 })
+
+test('a forecast chart spans its own instants (HAK-296)', async () => {
+  const { timeDomain } = await import('../src/v3/chart-geometry.ts')
+  const chart = { type: 'chart', sources: { hours: { ref: 'w.hourly' } }, summary: 'extrema',
+    scales: { x: { kind: 'time', domain: 'items' }, y: { kind: 'linear', domain: 'fit' } },
+    marks: [{ type: 'line', source: 'hours', x: 'time', y: 'temperature', paint: 'accent', gaps: 'break' }] }
+  const items = [0, 60, 120].map((m, i) => ({ time: iso(m), temperature: 26 + i }))
+  assert.deepEqual(timeDomain(chart, { hours: { items } }), [Date.parse(iso(0)), Date.parse(iso(120))])
+  assert.deepEqual(timeDomain(chart, { hours: { items: items.slice(0, 1) } }), [Date.parse(iso(-30)), Date.parse(iso(30))])
+  assert.equal(timeDomain(chart, { hours: { items: [] } }), undefined)
+  const geometry = chartGeometry(chart, { hours: { items } }, { width: 120, height: 40 }, now)
+  const path = geometry.shapes.find(shape => shape.kind === 'path')
+  assert.match(path.d, /^M0[ ,]/)
+  assert.deepEqual(geometry.x.domain, [Date.parse(iso(0)), Date.parse(iso(120))])
+})
+
+test('columns fit by width, at least one and at most the limit', async () => {
+  const { columnCount } = await import('../src/v3/model.ts')
+  assert.equal(columnCount(300, 44, 4, 12), 6)
+  assert.equal(columnCount(20, 44, 4, 12), 1)
+  assert.equal(columnCount(2000, 44, 4, 12), 12)
+})

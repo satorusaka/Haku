@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { buildMeasurementBundle as buildBundle } from '../../v3-measurement/build.mjs'
-import { canonicalJson } from '@haku/contracts/v3'
+import { canonicalJson, worstCaseComplication } from '@haku/contracts/v3'
 import { declaredGraphics as declaredFor } from '../../src/v1/modules/widgets/v3-measurement.ts'
 import { clock, zone, registry } from './fixtures.mjs'
 
@@ -12,16 +12,24 @@ export function buildMeasurementBundle() {
   return buildBundle(fileURLToPath(new URL('measurement-entry.jsx', import.meta.url)))
 }
 
+// The lab's reference display for page layouts (doc 29): its safe area in CSS pixels, landscape. Zoom scales the
+// content inside it, not the display.
+export const referenceDisplay = { width: 1180, height: 820 }
+
 export function targetsFor(revision) {
-  const [columns, rows] = revision.footprint.split('x').map(Number)
+  const page = revision.footprint === 'page'
+  const [columns, rows] = page ? [0, 0] : revision.footprint.split('x').map(Number)
   const { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } = revision.environment
   const targets = []
   for (const zoom of [75, 100]) {
     const pitch = 80 * zoom / 100
     for (const orientation of ['portrait', 'landscape']) {
       for (const variant of ['interactive', 'ambient']) {
+        const [width, height] = page
+          ? (orientation === 'landscape' ? [referenceDisplay.width, referenceDisplay.height] : [referenceDisplay.height, referenceDisplay.width])
+          : [columns * pitch - 8, rows * pitch - 8]
         targets.push({ variant, env: {
-          pitch, width: columns * pitch - 8, height: rows * pitch - 8, orientation, zoom,
+          pitch, width, height, orientation, zoom,
           timeZone: zone, now: Date.parse(clock), locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion,
         } })
       }
@@ -76,8 +84,11 @@ export async function measure(revision, testBrowser) {
     await page.addScriptTag({ content: js })
     const targets = targetsFor(revision)
     const { manifest, footprint, settings, resources } = revision
+    // Doc 29: every filled slot is measured with its complication's worst-case text, so a real value never overflows.
+    const complications = Object.fromEntries(Object.entries(revision.complications ?? {}).map(([slot, item]) =>
+      [slot, worstCaseComplication(item.manifest, registry)]))
     const { reports, scenes, renderMs } = await page.evaluate(input => window.measureTargets(input), {
-      props: { manifest, footprint, settings, resources, registry }, targets,
+      props: { manifest, footprint, settings, resources, registry, complications }, targets,
     })
     return evaluateEvidence(revision, targets, reports, rendererDigest, browser.version(), { scenes, renderMs })
   } finally {

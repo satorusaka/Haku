@@ -259,3 +259,10 @@
 .hv3 .hv3-scene-text { font-family: inherit; }
 .hv3 .hv3-scene-text[data-case="upper"] { text-transform: uppercase; }
 .hv3 { --hv3-scene-shadow: #000; }
+/* Doc 29: a complication slot. The face's style draws the content; without one, the host draws icon and text inline.
+   An unavailable complication shows its short form with the doc 27 fade. */
+.hv3-slot { display: inline-flex; min-width: 0; }
+.hv3-slot-content { display: inline-flex; align-items: center; gap: .35em; min-width: 0; white-space: nowrap; }
+.hv3-slot[data-faded="true"] .hv3-slot-content { opacity: 0.45; }
+/* A page fills the display's safe area: no tile rim or rounding, the face owns the whole surface. */
+.hv3[data-footprint="page"] { border-radius: 0; }

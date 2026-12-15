@@ -1,5 +1,5 @@
 // Transport for the loopback development hosts. Never fall through to the live API.
-import { canonicalJson, validateManifest, type V3Manifest, type V3Package, type V3Registry, type V3Policy } from '@haku/contracts/v3'
+import { canonicalJson, resolveComplication, validateManifest, type ResolvedComplication, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry, type V3Policy } from '@haku/contracts/v3'
 
 export { documentMinuteClock } from './v3/minute-clock.ts'
 
@@ -21,18 +21,24 @@ export type TargetEnvironment = {
   locale: string; theme: 'light' | 'dark'; tinted: boolean; keyColor: string; font: 'sans' | 'mono'
   hourCycle: 'h12' | 'h23'; firstWeekday: 0 | 1 | 6; lowPower: boolean; reducedMotion: boolean
 }
+/** A complication chosen for a page layout's slot (doc 29), with its own bindings and settings. */
+export type SlotChoice = { key: string; release: string; bindings: Record<string, string>; settings: Record<string, unknown> }
 export type Placement = {
   environment?: TargetEnvironment
   footprint: string
   settings: Record<string, unknown>
   bindings: Record<string, string>
+  complications?: Record<string, SlotChoice>
 }
+/** A published slot: the complication and the resources bound with its own grants. Only the host reads these. */
+export type PublishedSlot = SlotChoice & { digest: string; manifest: V3ComplicationManifest; resources: Record<string, Resource> }
 export type Revision = { manifest: V3Manifest; digest: string } & Placement & {
   revisionId: string
   profile: 'development'
   registryDigest: string
   evidence: { inputDigest: string; rendererDigest: string; browser: string; targets: unknown[] }
   resources: Record<string, Resource>
+  complications?: Record<string, PublishedSlot>
 }
 /** `sun` is the lab household's next sunrise and sunset after the fixture clock, for the host `$sun` scope. */
 type Handshake = { formatVersion: number; profile: string; registryDigest: string; clock: string; zone: string
@@ -100,13 +106,19 @@ async function createSession(hello: Handshake, registry: V3Registry) {
 }
 export type Connection = Awaited<ReturnType<typeof connect>>
 
+/** The lab's reference display for page layouts: its safe area in CSS pixels, landscape (doc 29). */
+export const referenceDisplay = { width: 1180, height: 820 } as const
+
 export function fixtureEnvironment(connection: Connection, footprint: string, search: URLSearchParams) {
   const [columns = 1, rows = 1] = footprint.split('x').map(Number)
   const zoom = search.get('zoom') === '75' ? 75 : 100
   const pitch = 80 * zoom / 100
+  const orientation = search.get('orientation') === 'portrait' ? 'portrait' as const : 'landscape' as const
+  // A page fills the display; zoom scales its content, not the display.
+  const [width, height] = footprint !== 'page' ? [columns * pitch - 8, rows * pitch - 8]
+    : orientation === 'landscape' ? [referenceDisplay.width, referenceDisplay.height] : [referenceDisplay.height, referenceDisplay.width]
   return {
-    width: columns * pitch - 8, height: rows * pitch - 8, zoom, pitch,
-    orientation: search.get('orientation') === 'portrait' ? 'portrait' as const : 'landscape' as const,
+    width, height, zoom, pitch, orientation,
     locale: search.get('locale') === 'ja-JP' ? 'ja-JP' : 'en-GB',
     timeZone: connection.hello.zone, now: Date.parse(connection.hello.clock),
     theme: search.get('theme') === 'light' ? 'light' as const : 'dark' as const,
@@ -118,6 +130,25 @@ export function fixtureEnvironment(connection: Connection, footprint: string, se
     reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     ...(connection.hello.sun ? { sun: connection.hello.sun } : {}),
   }
+}
+
+/**
+ * Doc 29: resolve each published slot with its complication's own resources, settings and the host `$sun` and clock.
+ * The face receives only this text, never the complication's inputs.
+ */
+export function slotContent(revision: Pick<Revision, 'complications'>, env: { now: number; locale: string; timeZone: string; hourCycle: 'h12' | 'h23';
+  sun?: { nextRising: string | null; nextSetting: string | null } }): Record<string, ResolvedComplication> {
+  return Object.fromEntries(Object.entries(revision.complications ?? {}).map(([slot, item]) => {
+    const settings = { ...Object.fromEntries(Object.entries(item.manifest.settings).map(([key, s]) => [key, s.default])), ...item.settings }
+    const read = (ref: string) => {
+      const [alias = '', ...path] = ref.split('.')
+      let value: unknown = alias === '$sun' ? env.sun ?? undefined : alias === '$settings' ? settings
+        : item.resources[alias]?.availability === 'unavailable' ? undefined : item.resources[alias]?.report ?? undefined
+      for (const key of path) value = value && typeof value === 'object' ? (value as Record<string, unknown>)[key] ?? undefined : undefined
+      return value
+    }
+    return [slot, resolveComplication(item.manifest, read, new Date(env.now), env)]
+  }))
 }
 
 // Only synthetic lab data is stored, scoped to the development Display tab.

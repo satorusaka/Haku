@@ -11,7 +11,7 @@ export function buildExamples() {
   mkdirSync(root + out, { recursive: true })
   const extension = Object.fromEntries(Object.entries(registry).filter(([name]) => name.startsWith('demo.')))
   writeFileSync(root + out + '/registry.json', JSON.stringify(extension))
-  for (const name of ['readout', 'light', 'calendar', 'dimmer', 'tasks', 'climate', 'capacity', 'media', 'watch', 'watch-face', 'lit-dial', 'blind', 'activity', 'trend', 'compare', 'energy', 'door', 'contributions', 'glance', 'month', 'two-months', 'up-next-month', 'three-days', 'week', 'last-heard', 'sunset', 'date']) {
+  for (const name of ['readout', 'light', 'calendar', 'dimmer', 'tasks', 'climate', 'capacity', 'media', 'watch', 'watch-face', 'lit-dial', 'blind', 'activity', 'trend', 'compare', 'energy', 'door', 'contributions', 'glance', 'month', 'two-months', 'up-next-month', 'three-days', 'week', 'last-heard', 'sunset', 'date', 'weather-station']) {
     execFileSync(process.execPath, ['packages/sdk/src/v3/cli.ts', 'build', directory + '/' + name + '.ts',
       '--out', out + '/' + name + '.json', '--registry', out + '/registry.json'], { cwd: root, stdio: 'inherit' })
   }

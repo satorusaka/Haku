@@ -21,6 +21,10 @@ const placement = z.strictObject({
   key: z.string(), release: z.string(), footprint: z.string(),
   bindings: z.record(z.string(), z.string()), settings: z.record(z.string(), z.unknown()),
   environment: environment.prefault({}), profile: z.literal(profile).optional(), digest: z.string(), registryDigest: z.string(),
+  // Doc 29: the complication chosen for each slot of a page layout, with its own bindings and settings.
+  complications: z.record(z.string(), z.strictObject({
+    key: z.string(), release: z.string(), bindings: z.record(z.string(), z.string()).default({}), settings: z.record(z.string(), z.unknown()).default({}),
+  })).optional(),
 })
 const command = z.strictObject({
   revisionId: z.uuid(), input: z.string(), action: z.string(), args: z.record(z.string(), z.unknown()),
@@ -77,7 +81,65 @@ function actionsOf(node, scope) {
   return node.children?.flatMap(child=>actionsOf(child,scope)) ?? []
 }
 
-function resolve(instance, artifact, catalog, registryDigest) {
+// Bind a package's inputs to catalog resources, keeping only the actions its controls (or a complication's tap) can send.
+function bindInputs(manifest, bindings, catalog, controls) {
+  for (const input of Object.keys(bindings)) {
+    if (!Object.hasOwn(manifest.inputs, input)) throw new Problem(422, 'UNKNOWN_INPUT', 'Remove undeclared bindings.')
+  }
+  const bound = Object.create(null)
+  for (const [alias, input] of Object.entries(manifest.inputs)) {
+    const id = bindings[alias]
+    if (id === undefined && input.optional) continue
+    const resource = catalog.find(item => item.id === id)
+    if (!resource || resource.capability !== input.capability)
+      throw new Problem(422, 'INVALID_BINDING', 'Bind ' + alias + ' to an available ' + input.capability + ' resource.')
+    const actions = resource.actions.filter(name => controls.some(c => c.action.input === alias && c.action.name === name))
+    bound[alias] = { ...resource, actions }
+  }
+  return bound
+}
+
+/**
+ * Doc 29: resolve the complications placed in a page layout's slots. Each keeps its own bindings and grants; the face
+ * gets only resolved text on the Display. A required slot must be filled, and each complication's shape must fit its slot.
+ */
+function resolveSlots(manifest, instance, packages, catalog) {
+  const slots = manifest.slots ?? {}
+  const chosen = instance.complications ?? {}
+  if (instance.footprint !== 'page' && Object.keys(chosen).length) throw new Problem(422, 'SLOT_PAGE_ONLY', 'Choose complications for a page layout only.')
+  const resolved = Object.create(null)
+  for (const [name, choice] of Object.entries(chosen)) {
+    const slot = slots[name]
+    if (!slot) throw new Problem(422, 'SLOT_UNKNOWN', 'Choose complications only for declared slots.')
+    const artifact = packages.get(choice.key + '@' + choice.release)
+    if (!artifact) throw new Problem(404, 'MISSING_PACKAGE', 'Import the complication for slot ' + name + ' first.')
+    const complication = artifact.manifest
+    if (complication.kind !== 'complication') throw new Problem(422, 'NOT_A_COMPLICATION', 'Slot ' + name + ' takes a complication, not a widget.')
+    validate(validateManifest(complication, registry))
+    if (!slot.accepts.includes(complication.shape))
+      throw new Problem(422, 'SLOT_SHAPE', 'Slot ' + name + ' takes ' + slot.accepts.join(' or ') + ' complications.')
+    validate(validateSettings(complication, choice.settings))
+    const tap = complication.tap ? [complication.tap] : []
+    resolved[name] = { key: complication.key, release: complication.release, digest: artifact.digest, manifest: complication,
+      settings: choice.settings, bindings: choice.bindings, resources: bindInputs(complication, choice.bindings, catalog, tap) }
+  }
+  if (instance.footprint === 'page') for (const [name, slot] of Object.entries(slots)) {
+    if (slot.required && !resolved[name]) throw new Problem(422, 'SLOT_REQUIRED', 'Choose a complication for the required slot ' + name + '.')
+  }
+  return resolved
+}
+
+async function complicationPackages(db, instance) {
+  const choices = Object.values(instance.complications ?? {})
+  const packages = new Map()
+  for (const { key, release } of choices) {
+    const { rows: [row] } = await db.query('SELECT digest,manifest FROM demo.packages WHERE key=$1 AND release=$2', [key, release])
+    if (row) packages.set(key + '@' + release, row)
+  }
+  return packages
+}
+
+function resolve(instance, artifact, catalog, registryDigest, packages = new Map()) {
   const { digest, manifest } = artifact
   if (digest !== digestOf(manifest) || instance.digest !== digest)
     throw new Problem(409, 'PACKAGE_CHANGED', 'Reload the package before publishing.')
@@ -87,24 +149,14 @@ function resolve(instance, artifact, catalog, registryDigest) {
   // Doc 29: a complication has no layouts. It reaches a page only through a Full Page widget's slot.
   if (!isWidget(manifest)) throw new Problem(422, 'NOT_A_WIDGET', 'Place a widget. Complications are chosen for a Full Page widget’s slots.')
   validate(validateSettings(manifest, instance.settings))
-  const layout = manifest.layouts.find(layout => layout.footprint === instance.footprint)
-  if (!layout) throw new Problem(422, 'UNSUPPORTED_LAYOUT', 'Choose a declared footprint.')
-  for (const input of Object.keys(instance.bindings)) {
-    if (!Object.hasOwn(manifest.inputs, input)) throw new Problem(422, 'UNKNOWN_INPUT', 'Remove undeclared bindings.')
-  }
-  const bound = Object.create(null)
+  // A page may have one layout per orientation; the controls of every layout for the footprint are eligible.
+  const layouts = manifest.layouts.filter(layout => layout.footprint === instance.footprint)
+  if (!layouts.length) throw new Problem(422, 'UNSUPPORTED_LAYOUT', 'Choose a declared footprint.')
   // The drawer opens from every layout (by long-press if not by its button), so its rows count as the layout's controls.
-  const controls = [...actionsOf(layout.interactive ?? layout.root), ...drawerControls(manifest.drawer)]
-  for (const [alias, input] of Object.entries(manifest.inputs)) {
-    const id = instance.bindings[alias]
-    if (id === undefined && input.optional) continue
-    const resource = catalog.find(item => item.id === id)
-    if (!resource || resource.capability !== input.capability)
-      throw new Problem(422, 'INVALID_BINDING', 'Bind ' + alias + ' to an available ' + input.capability + ' resource.')
-    const actions = resource.actions.filter(name => controls.some(c => c.action.input === alias && c.action.name === name))
-    bound[alias] = { ...resource, actions }
-  }
-  return { ...instance, digest, manifest, registryDigest, resources: bound, profile }
+  const controls = [...layouts.flatMap(layout => actionsOf(layout.interactive ?? layout.root)), ...drawerControls(manifest.drawer)]
+  const bound = bindInputs(manifest, instance.bindings, catalog, controls)
+  const complications = resolveSlots(manifest, instance, packages, catalog)
+  return { ...instance, digest, manifest, registryDigest, resources: bound, complications, profile }
 }
 
 export function createServer(pool, catalog = fixtures, checkPresentation = measure) {
@@ -150,7 +202,7 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
     return transaction(pool, async db => {
       const { rows: [artifact] } = await db.query('SELECT digest,manifest FROM demo.packages WHERE key=$1 AND release=$2', [body.key, body.release])
       if (!artifact) throw new Problem(404, 'MISSING_PACKAGE', 'Import this package first.')
-      const revision = resolve(body, artifact, await resources(db, catalog), registryDigest)
+      const revision = resolve(body, artifact, await resources(db, catalog), registryDigest, await complicationPackages(db, body))
       const revisionId = randomUUID()
       let measurement
       try {
@@ -163,11 +215,14 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       validate(measurement.issues)
       // While measurement was in progress, a simulated grant or report may have changed.
       await db.query('SELECT revision FROM demo.active FOR UPDATE')
-      const refreshed = resolve(body, artifact, await resources(db, catalog), registryDigest)
+      const refreshed = resolve(body, artifact, await resources(db, catalog), registryDigest, await complicationPackages(db, body))
       if (digestOf(refreshed) !== digestOf(revision)) throw new Problem(409, 'STALE_MEASUREMENT', 'Resource changed. Refresh and republish.')
       revision.evidence = measurement.evidence
       const grants = Object.fromEntries(Object.entries(revision.resources).map(([alias, resource]) => [alias, resource.actions]))
-      await db.query('INSERT INTO demo.revisions VALUES ($1,$2,$3,$4)', [revisionId, artifact.digest, registryDigest, { ...body, grants, evidence: revision.evidence }])
+      // Each complication keeps its own grants, separate from the face's.
+      const complicationGrants = Object.fromEntries(Object.entries(revision.complications).map(([slot, item]) =>
+        [slot, Object.fromEntries(Object.entries(item.resources).map(([alias, resource]) => [alias, resource.actions]))]))
+      await db.query('INSERT INTO demo.revisions VALUES ($1,$2,$3,$4)', [revisionId, artifact.digest, registryDigest, { ...body, grants, complicationGrants, evidence: revision.evidence }])
       await db.query('INSERT INTO demo.active VALUES (true,$1) ON CONFLICT (singleton) DO UPDATE SET revision=excluded.revision', [revisionId])
       return { ...revision, revisionId }
     })
@@ -179,9 +234,11 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       FROM demo.active a JOIN demo.revisions r ON a.revision = r.id JOIN demo.packages p ON r.digest = p.digest
       FOR UPDATE OF a`)
     if (!row) throw new Problem(404, 'NO_REVISION', 'Publish a development revision first.')
-    const { grants, ...instance } = row.instance
-    const result = resolve({ ...instance, registryDigest: row.registry_digest }, row, await resources(db, catalog), registryDigest)
+    const { grants, complicationGrants = {}, ...instance } = row.instance
+    const result = resolve({ ...instance, registryDigest: row.registry_digest }, row, await resources(db, catalog), registryDigest, await complicationPackages(db, instance))
     for (const [alias, item] of Object.entries(result.resources)) item.actions = item.actions.filter(action => grants[alias].includes(action))
+    for (const [slot, complication] of Object.entries(result.complications)) for (const [alias, item] of Object.entries(complication.resources))
+      item.actions = item.actions.filter(action => complicationGrants[slot]?.[alias]?.includes(action))
     return { ...result, revisionId: row.id }
   }
   app.get('/api/v3/revisions/active', () => transaction(pool, active))
@@ -195,10 +252,10 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
         throw new Problem(403, 'ACTION_DENIED', 'This action is unavailable or no longer authorised.')
       const schema = registry[resource.capability].actions[body.action].args
       const args = parse(v2ValueValidator(schema), body.args)
-      const layout = current.manifest.layouts.find(layout => layout.footprint === current.footprint)
+      const layouts = current.manifest.layouts.filter(layout => layout.footprint === current.footprint)
       const scope = Object.fromEntries(Object.entries(current.resources).map(([key,resource])=>[key,resource.report]))
       scope.$settings = {...Object.fromEntries(Object.entries(current.manifest.settings).map(([key,setting])=>[key,setting.default])),...current.settings}
-      const allowed = [...actionsOf(layout.interactive ?? layout.root,scope), ...drawerControls(current.manifest.drawer,scope)].some(control => {
+      const allowed = [...layouts.flatMap(layout => actionsOf(layout.interactive ?? layout.root,scope)), ...drawerControls(current.manifest.drawer,scope)].some(control => {
         if (control.action.input !== body.input || control.action.name !== body.action) return false
         if (control.type==='button') return canonicalJson(args) === canonicalJson(
           control.sendValue !== undefined ? {[control.arg]:control.sendValue} : control.args ?? {})

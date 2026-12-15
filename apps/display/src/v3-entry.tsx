@@ -2,7 +2,7 @@ import { assetSource } from '@haku/browser/v3'
 // Only imported in the isolated v3 development mode. No pairing or live device adapter.
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connect, offlineSnapshot, remember, fixtureEnvironment, documentMinuteClock, type Connection, type Revision } from '@haku/browser/v3'
+import { connect, offlineSnapshot, remember, fixtureEnvironment, documentMinuteClock, slotContent, type Connection, type Revision } from '@haku/browser/v3'
 import { WidgetV3, inspectLayout, sceneClockDemand } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
 
@@ -73,7 +73,7 @@ function DevelopmentDisplay() {
   const env = { ...fixtureEnvironment(session, footprint, search), ...revision.environment, sceneNow }
   return <>
     <div ref={host} data-artifact={digest} data-revision={revisionId} style={{ width: env.width, height: env.height }}>
-      <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} registry={session.registry}
+      <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} complications={slotContent(revision, env)} registry={session.registry}
         onIntent={error ? undefined : async intent => {
           const { resource } = await session.send(revisionId, intent).catch(e => {
             if (e instanceof TypeError || /STALE_REVISION|ACTION_DENIED/.test(String(e))) {
