@@ -33,6 +33,8 @@ Tokens on `.hv3` are the only source of timing:
 * `--hv3-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` for things moving on screen;
 * `--hv3-dur-quick` (150 ms), `--hv3-dur-base` (220 ms) and `--hv3-dur-move` (280 ms).
 
+Scene glides, and the timers that clear chart motion once it ends, run in JavaScript, so `motion-tokens.ts` copies `--hv3-dur-move`, `--hv3-dur-reveal` and `--hv3-ease-in-out`. `test/motion-tokens.test.mjs` fails if a token and its copy drift apart, so change both together.
+
 Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dashoffset` in SVG. Motion only ever bridges a change: the first render is static, so pinned previews and visual baselines stay deterministic.
 
 ## Values, icons and text (HAK-252)
@@ -57,18 +59,19 @@ Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dasho
 A scene mark with `transition: 'move'` (use `glide(mark)`) eases the **numbers it reads** from where they are to their new values, over `--hv3-dur-move` (280 ms) with the ease-in-out curve.
 
 * Glides happen in number space, not in drawn output. A ring whose sweep is `mapClamp(value, …)` glides along the arc, and a group rotated by a value turns instead of shearing through a matrix blend. Everything inside a gliding group glides with it, once.
-* A change mid-glide retargets from the current position, so nothing jumps.
+* A change mid-glide retargets from the current position at the speed the mark is moving, then settles on the new value, so nothing jumps or stops dead. It never passes the values it was heading between.
+* A change to a mark at rest within **1.5 s** of its previous change snaps, as values and charts do, so a live reading doesn't keep the tile moving.
 * Clock angles (`$clock.*Angle`) take the short way round: 354° to 0° is a 6° step forward, never a turn backwards.
 * `$index` and `$scene.*` never glide, so resizing a tile does not animate.
 * A live sweeping hand keeps its CSS sweep; `move` only matters when its time is pinned, such as in Studio.
 * Clips don't glide.
 * Only `full` motion glides. Reduced motion and low power draw the new value at once, because a glide is movement.
 * A gliding mark holds one slot of the tile's 24-element budget until it lands. A hidden tile finishes on a timer.
+* A tile requests one animation frame at a time for all of its glides, so they render together in one pass per frame.
 
 In the examples:
 
 * the Daily goals progress arcs glide;
-* the Blind's dashed target line glides on release, while the line under the finger never lags;
 * the Watch hands glide when pinned.
 
 ## Charts (HAK-254)

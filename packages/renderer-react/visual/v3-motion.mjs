@@ -158,7 +158,8 @@ try {
   const moving = await page.evaluate(() => document.querySelectorAll('.hv3-roll-in').length)
   assert.equal(moving, 24, 'at most 24 elements animate in one tile')
   assert.equal(await page.evaluate(() => [...document.querySelectorAll('.hv3-value')].every(v => v.textContent === '2.0')), true)
-  // Scene glides (HAK-253): a gliding mark eases the numbers it reads and retargets from where it is; still marks snap.
+  // Scene glides (HAK-253): a gliding mark eases the numbers it reads and retargets from where it is; still marks snap,
+  // as does a change within the quiet gap. A tile's glides share one frame request.
   {
     const s = ref('$settings.n')
     const face = widget('proof.glide', '1.0.0', 'Glide', [], {
@@ -194,6 +195,24 @@ try {
       // The hand group lands on rotate(144°): its matrix starts cos(144°), sin(144°).
       const turned = await page.evaluate(() => [...document.querySelectorAll('g[transform]')].map(g => g.getAttribute('transform')))
       assert.ok(turned.some(t => /^matrix\(-0\.809\d* 0\.587/.test(t)), `the hand lands at 144°: ${turned}`)
+      // A mark at rest that changes again within the quiet gap snaps, like a value; after the gap it glides again.
+      await show(face, '2x2', env, { n: 70 })
+      assert.equal((await x2())[0], 70, 'a change within 1.5 s of the last one snaps')
+      await page.waitForTimeout(1600)
+      // All of a tile's glides share one frame request: count requests per frame while three marks glide.
+      await page.evaluate(() => {
+        const raf = window.requestAnimationFrame
+        window.__frames = []
+        window.requestAnimationFrame = callback => { window.__frames.push(document.timeline.currentTime); return raf(callback) }
+      })
+      await show(face, '2x2', env, { n: 20 })
+      const glideStart = (await x2())[0]
+      assert.ok(glideStart > 65 && glideStart <= 70, `after the quiet gap, a change glides again from 70: ${glideStart}`)
+      await page.waitForTimeout(400)
+      const requests = await page.evaluate(() => { const f = window.__frames; window.requestAnimationFrame = Object.getPrototypeOf(window).requestAnimationFrame ?? window.requestAnimationFrame; return f })
+      const perFrame = requests.length / new Set(requests).size
+      assert.ok(requests.length > 5 && perFrame <= 1.2, `three gliding marks request ${perFrame.toFixed(2)} frames per frame (${requests.length} requests)`)
+      assert.equal((await x2())[0], 20)
       assert.equal(await page.evaluate(() => document.querySelector('article').dataset.motion), 'full')
     }
   }

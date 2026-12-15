@@ -10,8 +10,27 @@ import type { V3MotionLevel } from './model.ts'
 /** At most this many elements animate at once in one tile; past it changes snap (doc 28 budget). */
 export const motionBudget = 24
 
-export type MotionHost = { level: V3MotionLevel; active: { count: number } }
-const MotionContext = createContext<MotionHost>({ level: 'off', active: { count: 0 } })
+/**
+ * One animation frame request per tile. Every mark that wants the next frame adds itself and is called once, so all of
+ * a tile's glides render in one React pass per frame instead of one each.
+ */
+export class FrameClock {
+  private waiting = new Set<() => void>()
+  private id: number | undefined
+  next(callback: () => void) {
+    this.waiting.add(callback)
+    this.id ??= requestAnimationFrame(() => {
+      this.id = undefined
+      const due = [...this.waiting]
+      this.waiting.clear()
+      for (const call of due) call()
+    })
+    return () => { this.waiting.delete(callback) }
+  }
+}
+
+export type MotionHost = { level: V3MotionLevel; active: { count: number }; clock: FrameClock }
+const MotionContext = createContext<MotionHost>({ level: 'off', active: { count: 0 }, clock: new FrameClock() })
 export const MotionProvider = MotionContext.Provider
 /** The tile's motion level and shared budget, for motion that lives outside this module (scene glides). */
 export const useMotionHost = () => useContext(MotionContext)
