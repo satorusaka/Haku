@@ -1,5 +1,12 @@
-import type { ReactNode } from "react"
+import { useId, useRef, type ReactNode } from "react"
+import { Radio } from "@base-ui/react/radio"
+import { RadioGroup } from "@base-ui/react/radio-group"
+import { Select as SelectPrimitive } from "@base-ui/react/select"
+import { ArrowRight01Icon, UnfoldMoreIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon, type StudioGlyph } from "@/components/haku/icon"
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
+import { Select, SelectItem, SelectPopup } from "@/components/ui/select"
+import { useMediaQuery } from "@/shell/use-media-query"
 import { cn } from "@/lib/utils"
 
 // Grouped settings cards (ADR-030): a mono section label over one card of rows. A top-level row leads with an icon;
@@ -11,7 +18,7 @@ export function SettingsSection({ title, caption, children }: { title: string; c
       <h3 className="font-mono text-xs tracking-[0.1em] text-haku-tertiary uppercase">{title}</h3>
       {caption && <p className="font-mono text-xs text-haku-tertiary">{caption}</p>}
     </div>
-    <div className="divide-y divide-haku-divider-subtle rounded-xl border border-haku-divider-subtle bg-card">{children}</div>
+    <div className="divide-y divide-haku-divider-subtle overflow-hidden rounded-xl border border-haku-divider-subtle bg-card">{children}</div>
   </section>
 }
 
@@ -30,6 +37,77 @@ export function SettingsRow({ icon, label, note, children, className }: {
     </div>
     {children !== undefined && <div className="flex shrink-0 items-center">{children}</div>}
   </div>
+}
+
+// A row that is itself the control, like iOS Settings: the whole row is the tap target, the value sits on the right in
+// secondary text, and the row never wraps; a long value truncates instead.
+const pressableRow = "flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset data-popup-open:bg-accent/50 data-disabled:pointer-events-none data-disabled:opacity-64"
+
+/** A pick-one setting: the whole row opens the menu, which lines up with the value. */
+export function SettingsSelectRow<T extends string>({ icon, label, value, items, onChange, disabled, className }: {
+  icon: StudioGlyph
+  label: string
+  value: T
+  items: { value: T; label: string }[]
+  onChange: (value: T) => void
+  disabled?: boolean
+  className?: string
+}) {
+  const labelId = useId()
+  const valueRef = useRef<HTMLSpanElement>(null)
+  // The wrapper keeps Select's hidden form input out of the card's row dividers.
+  return <div><Select items={items} value={value} disabled={disabled}
+    onValueChange={next => { if (next !== null && next !== value) onChange(next as T) }}>
+    <SelectPrimitive.Trigger aria-labelledby={labelId} className={cn(pressableRow, className)}>
+      <StudioIcon icon={icon} size={18} strokeWidth={1.5} className="shrink-0 text-haku-secondary" />
+      <span id={labelId} className="shrink-0">{label}</span>
+      <span ref={valueRef} className="ms-auto flex min-w-0 items-center gap-1 text-haku-secondary">
+        <SelectPrimitive.Value className="truncate" />
+        <StudioIcon icon={UnfoldMoreIcon} size={16} className="-me-1 shrink-0 opacity-80" />
+      </span>
+    </SelectPrimitive.Trigger>
+    <SelectPopup anchor={valueRef} align="end" alignItemWithTrigger={false}>{items.map(item =>
+      <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+  </Select></div>
+}
+
+/** A setting that opens something else (a dialog, a page): the whole row is the button, with a chevron. */
+export function SettingsLinkRow({ icon, label, value, onClick, className }: {
+  icon: StudioGlyph
+  label: string
+  value?: ReactNode
+  onClick: () => void
+  className?: string
+}) {
+  return <button type="button" onClick={onClick} className={cn(pressableRow, className)}>
+    <StudioIcon icon={icon} size={18} strokeWidth={1.5} className="shrink-0 text-haku-secondary" />
+    <span className="shrink-0">{label}</span>
+    <span className="ms-auto flex min-w-0 items-center gap-1 text-haku-secondary">
+      {value !== undefined && <span className="truncate">{value}</span>}
+      <StudioIcon icon={ArrowRight01Icon} size={16} className="-me-1 shrink-0 opacity-80" />
+    </span>
+  </button>
+}
+
+/** A short pick-one setting: a segmented control where there is room, and a picker row on a phone, where three
+ * segments and a label don't fit on one line. */
+export function SettingsChoiceRow<T extends string>({ icon, label, value, options, onChange }: {
+  icon: StudioGlyph
+  label: string
+  value: T
+  options: Record<T, string>
+  onChange: (value: T) => void
+}) {
+  const phone = useMediaQuery("(width < 640px)")
+  const entries = Object.entries(options) as [T, string][]
+  if (phone) return <SettingsSelectRow icon={icon} label={label} value={value}
+    items={entries.map(([key, text]) => ({ value: key, label: text }))} onChange={onChange} />
+  return <SettingsRow icon={icon} label={label}>
+    <RadioGroup aria-label={label} value={value} onValueChange={next => { if (next !== value) onChange(next as T) }}
+      render={<SegmentedControl />}>
+      {entries.map(([key, text]) => <Radio.Root key={key} value={key} nativeButton render={<SegmentedControlItem />}>{text}</Radio.Root>)}
+    </RadioGroup>
+  </SettingsRow>
 }
 
 /** A follow-on row: indented to line up with the labels above, in secondary text. */
