@@ -289,7 +289,7 @@
 .hv3 .hv3-segment {
   display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: calc(4 * var(--u));
   min-width: 44px; min-height: 44px; padding: 0 calc(4 * var(--u)); border: 0; border-radius: 0; background: none;
-  color: var(--hv3-secondary); font: 400 max(13px, calc(15 * var(--u)))/1.15 var(--hv3-font);
+  color: var(--hv3-secondary); font: 400 max(12px, calc(14 * var(--u)))/1.15 var(--hv3-font);
   cursor: pointer; touch-action: manipulation; user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .hv3-segment + .hv3-segment:not([data-lit]) { box-shadow: inset 1px 0 var(--hv3-segments-hairline); }
