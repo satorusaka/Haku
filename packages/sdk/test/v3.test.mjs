@@ -76,3 +76,11 @@ test('capsule() declares the layout shape and keeps the other layout fields (HAK
     [{footprint:'4x1',shape:'capsule',padding:'tight'},{footprint:'4x2',shape:undefined,padding:undefined}])
   assert.deepEqual(validateManifest(manifest),[])
 })
+
+test('backgroundSetting() and surface() spell the bare-tile contract (HAK-272)', async () => {
+  const { backgroundSetting, surface, text } = await import('@haku/sdk/v3')
+  assert.deepEqual(backgroundSetting(), { kind:'background', label:'Background', default:true })
+  assert.deepEqual(surface('bare'), { ref:'$surface.bare' })
+  const manifest = widget('demo.bare','1.0.0','Bare',[],{ '2x2':text('Hi') },{ background:backgroundSetting('Tile',false) })
+  assert.deepEqual(validateManifest(manifest),[])
+})

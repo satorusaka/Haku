@@ -16,6 +16,8 @@ export interface V3Environment {
   /** Optional host-scheduled scene time. `now` stays pinned for ordinary display formatting. */
   sceneNow?: number
   theme: 'light' | 'dark'
+  /** Whether the page behind the tiles is light or dark. Bare tiles take this tone for their text; default `theme`. */
+  backdrop?: 'light' | 'dark'
   tinted: boolean
   keyColor: string
   font: 'sans' | 'mono'
@@ -112,6 +114,14 @@ export function scenePaletteColors(palette:V3Manifest['palette'],theme:'light'|'
   return Object.fromEntries(Object.entries(palette??{})
     .filter(([name])=>!system.has(name))
     .map(([name,colors])=>[name,tinted&&colors.tinted==='key'?keyColor:colors[theme]]))
+}
+
+/** Whether the tile draws its surface: true unless the package declares a background setting that is off. */
+export function showsBackground(manifest: Pick<V3Manifest,'settings'>, settings: Record<string, unknown> = {}): boolean {
+  const entry = Object.entries(manifest.settings).find(([, setting]) => setting.kind === 'background')
+  if (!entry) return true
+  const value = Object.hasOwn(settings, entry[0]) ? settings[entry[0]] : entry[1].default
+  return typeof value === 'boolean' ? value : entry[1].default !== false
 }
 
 export type Scope = Record<string, unknown>

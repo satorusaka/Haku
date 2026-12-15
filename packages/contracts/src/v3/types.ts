@@ -23,6 +23,8 @@ export type V3Setting =
   | { kind: 'text'; default: string; label: string }
   | { kind: 'number'; default: number; label: string; min: number; max: number; step: number }
   | { kind: 'toggle'; default: boolean; label: string }
+  /** Lets an Owner turn the tile surface off (a bare tile). At most one per package. Off: no fill, rim, blur or shadow. */
+  | { kind: 'background'; default: boolean; label: string }
   /** One of a fixed list, such as which month a calendar shows. Values are all strings or all numbers. */
   | { kind: 'choice'; default: string | number; label: string; options: { value: string | number; label: string }[] }
 export type V3Track = { kind: 'fixed'; size: number } | { kind:'intrinsic' } | { kind:'flex'; weight:number }

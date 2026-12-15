@@ -171,7 +171,7 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact; lab: Lab }) {
         </div>)}
       {Object.entries(manifest.settings).map(([key, spec]) =>
         <div key={key} className="flex flex-col gap-2">{spec.label}
-          {spec.kind === "toggle" ? <Choice name={spec.label} options={[{ value:"true", label:"On" },{ value:"false", label:"Off" }]}
+          {spec.kind === "toggle" || spec.kind === "background" ? <Choice name={spec.label} options={[{ value:"true", label:"On" },{ value:"false", label:"Off" }]}
             value={String(settings[key] ?? spec.default)} change={v => setSettings({ ...settings, [key]: v === "true" })} />
             : spec.kind === "choice" ? <Choice name={spec.label} options={spec.options.map(o => ({ value: String(o.value), label: o.label }))}
               value={String(settings[key] ?? spec.default)}

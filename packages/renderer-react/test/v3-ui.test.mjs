@@ -124,3 +124,13 @@ test('v3 tile status: required stale or unavailable inputs set the widget status
   assert.deepEqual([expired.stale, expired.asOf], [true, '2026-12-15T07:30:00Z'])
   assert.equal(tileStatus(history, { h:{ ...resource('ready'), capability:'history.sample.v1', report } }, Date.parse('2026-12-15T07:40:00Z')).stale, false)
 })
+
+test('a tile is bare only when its declared background setting is off (HAK-272)', async () => {
+  const { showsBackground } = await import('../src/v3/model.ts')
+  const background = { kind:'background', label:'Background', default:true }
+  assert.equal(showsBackground({ settings:{} }, { background:false }), true)
+  assert.equal(showsBackground({ settings:{ background } }), true)
+  assert.equal(showsBackground({ settings:{ background } }, { background:false }), false)
+  assert.equal(showsBackground({ settings:{ background:{ ...background, default:false } } }), false)
+  assert.equal(showsBackground({ settings:{ background } }, { background:'no' }), true)
+})

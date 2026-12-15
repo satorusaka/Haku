@@ -19,9 +19,15 @@ const nearest = <T extends readonly [number, string]>(size: number, options: rea
  */
 export function guidelineHints(manifest: V3Manifest): V3Diagnostic[] {
   const hints: V3Diagnostic[] = []
+  const removable = Object.values(manifest.settings).some(setting => setting.kind === 'background')
   manifest.layouts.forEach((layout, index) => {
     const base = '/layouts/' + index
     const { footprint } = layout
+    // Doc 31 §3: a bare tile draws no surface, so a brand surface and the backdrop go with it.
+    if (removable) for (const key of ['backdrop', 'surface'] as const) if (layout[key]) {
+      hints.push(hint('GUIDE_BARE_HIDDEN', base + '/' + key, footprint, 'content that survives a bare tile', key,
+        `The ${key === 'surface' ? 'brand surface' : 'backdrop'} is hidden while the Owner has the background off. Read $surface.bare if the face needs it.`))
+    }
     const padding = layout.padding
     if (padding === 0) {
       hints.push(hint('GUIDE_EDGE', base + '/padding', footprint, 'a named inset with bleed or a backdrop', '0',
