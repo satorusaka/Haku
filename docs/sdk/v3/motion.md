@@ -51,4 +51,24 @@ Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dasho
 * At most **24 elements** animate at once in one tile. Any change past that snaps.
 * `packages/renderer-react/visual/v3-motion.mjs`, run by `dev/v3/verify.mjs`, checks each level, that the width holds, the direction, settling back to plain content, interrupted and frequent changes snapping, and the budget, including its release on unmount, and that an icon hidden by fitting stays hidden through a swap.
 
-Status: scene glides (HAK-253) and chart motion (HAK-254) come next. Until then `move` and `reveal` behave like `none`.
+
+## Scene glides (HAK-253)
+
+A scene mark with `transition: 'move'` (use `glide(mark)`) eases the **numbers it reads** from where they are to their new values, over `--hv3-dur-move` (280 ms) with the ease-in-out curve.
+
+* Glides happen in number space, not in drawn output. A ring whose sweep is `mapClamp(value, …)` glides along the arc, and a group rotated by a value turns instead of shearing through a matrix blend. Everything inside a gliding group glides with it, once.
+* A change mid-glide retargets from the current position, so nothing jumps.
+* Clock angles (`$clock.*Angle`) take the short way round: 354° to 0° is a 6° step forward, never a turn backwards.
+* `$index` and `$scene.*` never glide, so resizing a tile does not animate.
+* A live sweeping hand keeps its CSS sweep; `move` only matters when its time is pinned, such as in Studio.
+* Clips don't glide.
+* Only `full` motion glides. Reduced motion and low power draw the new value at once, because a glide is movement.
+* A gliding mark holds one slot of the tile's 24-element budget until it lands. A hidden tile finishes on a timer.
+
+In the examples:
+
+* the Daily goals progress arcs glide;
+* the Blind's dashed target line glides on release, while the line under the finger never lags;
+* the Watch hands glide when pinned.
+
+Status: chart motion (HAK-254) comes next. Until then `reveal` behaves like `false`.

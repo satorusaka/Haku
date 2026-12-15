@@ -4,6 +4,7 @@ import { arcPath, dashArray, pathData, point, repeatCount, sceneNumber, sceneVie
 export { sceneViewport } from './scene-geometry.ts'
 export { deriveSceneClock, deriveSweepAngles, sweepPeriods, type SweepAngles } from './scene-time.ts'
 import { sweepPeriods, type SweepAngles } from './scene-time.ts'
+import { useGlide } from './scene-glide.ts'
 
 export type SceneRendererProps = {
   scene: V3Scene
@@ -45,13 +46,23 @@ function clipMarkup(clip:V3SceneClip,resolve:SceneResolver):ReactNode {
 }
 
 type SweepMode = SceneRendererProps['sweep']
-function SceneMarkView({mark,resolve,paints,clipIds,path,sweep}: {mark:V3SceneMark;resolve:SceneResolver;paints:Record<string,string>;clipIds:Record<string,string>;path:string;sweep?:SweepMode}):ReactNode {
+type MarkProps = {mark:V3SceneMark;resolve:SceneResolver;paints:Record<string,string>;clipIds:Record<string,string>;path:string;sweep?:SweepMode;gliding?:boolean}
+
+/** A `move` mark draws through a resolver whose numbers glide; everything inside it glides with it, once. */
+function GlidingMark(props:MarkProps) {
+  const resolve=useGlide(props.resolve)
+  return <SceneMarkView {...props} resolve={resolve} gliding/>
+}
+
+function SceneMarkView(props:MarkProps):ReactNode {
+  const {mark,resolve,paints,clipIds,path,sweep,gliding}=props
+  if (mark.type!=='repeat'&&mark.transition==='move'&&!gliding) return <GlidingMark {...props}/>
   const paint=(name:string)=>resolvedPaint(name,paints)
   if (mark.type==='repeat') {
     const count=repeatCount(mark,resolve)
     if (count===undefined) return null
     const nodes:ReactNode[]=[]
-    for (let i=0;i<count;i++) nodes.push(<SceneMarkView key={i} mark={mark.body} resolve={ref=>ref==='$index'?i:resolve(ref)} paints={paints} clipIds={clipIds} path={`${path}.${i}`} sweep={sweep}/> )
+    for (let i=0;i<count;i++) nodes.push(<SceneMarkView key={i} mark={mark.body} resolve={ref=>ref==='$index'?i:resolve(ref)} paints={paints} clipIds={clipIds} path={`${path}.${i}`} sweep={sweep} gliding={gliding}/> )
     return nodes
   }
   if (mark.type==='group') {
@@ -65,7 +76,7 @@ function SceneMarkView({mark,resolve,paints,clipIds,path,sweep}: {mark:V3SceneMa
     const id=mark.clip ? clipIds[mark.clip] : undefined
     if (mark.clip&&!id) return null
     const body=<g transform={transform} opacity={opacity} clipPath={id?`url(#${id})`:undefined}>
-      {mark.children.map((child,index)=><SceneMarkView key={index} mark={child} resolve={resolve} paints={paints} clipIds={clipIds} path={`${path}.${index}`} sweep={sweep}/>) }
+      {mark.children.map((child,index)=><SceneMarkView key={index} mark={child} resolve={resolve} paints={paints} clipIds={clipIds} path={`${path}.${index}`} sweep={sweep} gliding={gliding}/>) }
     </g>
     if (!angles||!mark.sweep||!mark.rotate) return body
     const cx=sceneNumber(mark.rotate[1],resolve),cy=sceneNumber(mark.rotate[2],resolve)

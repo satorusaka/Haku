@@ -86,3 +86,21 @@ test('dash patterns resolve expressions and fall back to solid on invalid length
   assert.equal(dashArray([{ref:'$missing.value'}],unit),undefined)
   assert.equal(dashArray([{op:'sub',args:[0,2]}],unit),undefined)
 })
+
+test('scene glides ease in and out and take the short way round a clock', async () => {
+  const { easeInOut, glideTarget, glideValue, glideDuration } = await import('../src/v3/glide-math.ts')
+  assert.equal(easeInOut(0), 0)
+  assert.equal(easeInOut(1), 1)
+  // cubic-bezier(0.77, 0, 0.175, 1) is 0.596 at the midpoint, checked by bisecting the curve directly.
+  assert.ok(Math.abs(easeInOut(0.5) - 0.596) < 0.002)
+  assert.ok(easeInOut(0.1) < 0.02 && easeInOut(0.9) > 0.98, 'slow at both ends')
+  for (let x = 0.05; x < 1; x += 0.05) assert.ok(easeInOut(x) >= easeInOut(x - 0.05))
+  // 354° to 0° is a 6° step forward; ordinary values glide straight.
+  assert.equal(glideTarget('$clock.minuteAngle', 354, 0), 360)
+  assert.equal(glideTarget('$clock.hourAngle', 2, 358), -2)
+  assert.equal(glideTarget('level.value', 354, 0), 0)
+  const glide = { from: 10, to: 90, reported: 90, start: 1000 }
+  assert.equal(glideValue(glide, 1000), 10)
+  assert.equal(glideValue(glide, 1000 + glideDuration), 90)
+  assert.equal(glideValue(glide, 5000), 90)
+})
