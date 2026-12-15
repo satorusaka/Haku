@@ -107,8 +107,8 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact; lab: Lab }) {
   const sceneNow = useSyncExternalStore(clock.subscribe,clock.getSnapshot)
   const env = { ...fixture, sceneNow }
   const host = useRef<HTMLDivElement>(null)
-  const { locale, theme, tinted, keyColor, font, hourCycle, lowPower, reducedMotion } = env
-  const placement = { footprint, bindings, settings, environment: { locale, theme, tinted, keyColor, font, hourCycle, lowPower, reducedMotion } }
+  const { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } = env
+  const placement = { footprint, bindings, settings, environment: { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } }
   const stamp = JSON.stringify(placement)
 
   async function publish() {
@@ -128,7 +128,7 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact; lab: Lab }) {
     <section className="flex min-w-0 flex-col gap-5 p-6">
       <div className="flex flex-wrap items-center gap-2 [&>button]:w-auto [&>button]:min-w-24">
         <h2 className="mr-auto text-lg font-medium">{manifest.title}</h2>
-        {Object.entries({ zoom: ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], orientation: ["landscape","portrait"], font: ["sans","mono"] }).map(([name, items]) =>
+        {Object.entries({ zoom: ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], week: ["mon","sun","sat"], orientation: ["landscape","portrait"], font: ["sans","mono"] }).map(([name, items]) =>
           <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%" : value }))}
             value={options.get(name) ?? items[0]} change={value => {
               const next = new URLSearchParams(options)

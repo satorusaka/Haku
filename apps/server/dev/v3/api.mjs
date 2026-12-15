@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import Fastify from 'fastify'
 import { z } from 'zod'
 import { v2ReportValidator, v2ValueValidator } from '@haku/contracts'
-import { conditionMatches, rangeLimits, readBinding, stepDomain, canonicalJson, guidelineHints, parseManifest, validateManifest, validateSettings } from '@haku/contracts/v3'
+import { conditionMatches, drawerControls, rangeLimits, readBinding, stepDomain, canonicalJson, guidelineHints, parseManifest, validateManifest, validateSettings } from '@haku/contracts/v3'
 import { measure } from './measurement.mjs'
 import { clock, fixtures, registry, zone } from './fixtures.mjs'
 
@@ -14,6 +14,7 @@ const environment = z.strictObject({
   theme: z.enum(['dark','light']).default('dark'), tinted: z.boolean().default(false),
   keyColor: z.enum(['#28C697','#C8A2FF']).default('#28C697'),
   font: z.enum(['sans','mono']).default('sans'), hourCycle: z.enum(['h12','h23']).default('h23'),
+  firstWeekday: z.union([z.literal(0),z.literal(1),z.literal(6)]).default(1),
   lowPower: z.boolean().default(false), reducedMotion: z.boolean().default(false),
 })
 const placement = z.strictObject({
@@ -90,7 +91,8 @@ function resolve(instance, artifact, catalog, registryDigest) {
     if (!Object.hasOwn(manifest.inputs, input)) throw new Problem(422, 'UNKNOWN_INPUT', 'Remove undeclared bindings.')
   }
   const bound = Object.create(null)
-  const controls = actionsOf(layout.interactive ?? layout.root)
+  // The drawer opens from every layout (by long-press if not by its button), so its rows count as the layout's controls.
+  const controls = [...actionsOf(layout.interactive ?? layout.root), ...drawerControls(manifest.drawer)]
   for (const [alias, input] of Object.entries(manifest.inputs)) {
     const id = instance.bindings[alias]
     if (id === undefined && input.optional) continue
@@ -194,7 +196,7 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       const layout = current.manifest.layouts.find(layout => layout.footprint === current.footprint)
       const scope = Object.fromEntries(Object.entries(current.resources).map(([key,resource])=>[key,resource.report]))
       scope.$settings = {...Object.fromEntries(Object.entries(current.manifest.settings).map(([key,setting])=>[key,setting.default])),...current.settings}
-      const allowed = actionsOf(layout.interactive ?? layout.root,scope).some(control => {
+      const allowed = [...actionsOf(layout.interactive ?? layout.root,scope), ...drawerControls(current.manifest.drawer,scope)].some(control => {
         if (control.action.input !== body.input || control.action.name !== body.action) return false
         if (control.type==='button') return canonicalJson(args) === canonicalJson(
           control.sendValue !== undefined ? {[control.arg]:control.sendValue} : control.args ?? {})

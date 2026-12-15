@@ -78,7 +78,8 @@ export type V3Node = V3Common & (
   | V3Scene
   | V3Chart
   | ({ type: 'row' | 'column'; children: V3Node[]; align?:'baseline' } & V3Stack)
-  | { type:'more'; label:string; children:V3Node[] }
+  /** The More button: opens the widget's host-drawn drawer (ADR-039). The host draws the glyph and names it. */
+  | { type:'more' }
   | { type:'disc'; content:V3Node }
   | { type:'rule'; axis:'horizontal'|'vertical' }
   | { type:'progress'; value:V3Ref; total:V3Ref; at?:V3Ref; running?:Extract<V3Predicate,{equals:V3Scalar}> }
@@ -117,7 +118,32 @@ export type V3Manifest = {
   settings: Record<string, V3Setting>
   layouts: V3Layout[]
   palette?: Record<string, { light: string; dark: string; tinted?: 'key' }>
+  /** The More drawer, shared by every layout (ADR-039). The widget says what each row is; the host draws it. */
+  drawer?: V3Drawer
 }
+
+type DrawerControl = { label: string; value: V3Ref; action: V3Action; arg: string; policy?: V3Policy; when?: V3Predicate[] }
+/** One option from a list of strings, drawn as a track (up to 5 options) or a select row with a list page. */
+export type V3DrawerChoice = DrawerControl & {
+  kind: 'choice'; options: V3Ref; labels?: Record<string, string>; icons?: Record<string, V2IconName>
+}
+/** A row of the drawer. Each row follows the rules of the control of the same name. */
+export type V3DrawerRow = V3DrawerChoice
+  /** Two choices side by side, such as swing up/down and left/right. */
+  | { kind: 'pair'; rows: [V3DrawerChoice, V3DrawerChoice]; when?: V3Predicate[] }
+  | (DrawerControl & { kind: 'stepper'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref }; unit?: string })
+  /** A switch carrying its glyph (`power` unless `icon` names another). */
+  | (DrawerControl & { kind: 'toggle'; icon?: V2IconName })
+  /** A level on a groove: tap or drag where the finger is. `gradient: 'warmth'` paints it warm to cool (kelvin). */
+  | (DrawerControl & { kind: 'level'; min: number; max: number; step: number; limits?: { min?: V3Ref; max?: V3Ref; step?: V3Ref }; unit?: string; gradient?: 'warmth' })
+  /**
+   * A switch for each item of a list, such as a group's members. `itemLabel`, `value` and `args` read the item as `$item`;
+   * a tap sends `args` and the opposite of `value` as `arg`. Up to 8 show in place, the rest behind Show all.
+   */
+  | { kind: 'toggles'; label: string; items: V3Ref; itemLabel: V3Ref; value: V3Ref; action: V3Action; arg: string
+    args?: Record<string, V3Ref | V3Scalar>; policy?: V3Policy; when?: V3Predicate[] }
+/** The drawer: sections of rows, titled by `title`, else the bound device's name, else the widget's title. */
+export type V3Drawer = { title?: V3Expr; sections: { label?: string; when?: V3Predicate[]; rows: V3DrawerRow[] }[] }
 export type V3Diagnostic = {
   phase: 'structural' | 'semantic' | 'presentation'
   severity: 'error' | 'warning'

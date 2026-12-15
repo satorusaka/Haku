@@ -27,6 +27,9 @@ import { archiveSpace, assignMember, createSpace, listMemberships, removeMember,
 import { registerResourceRoutes } from '../spaces/resource-routes.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
 import { registerWidgetRoutes } from '../widgets/routes.ts'
+import { registerWidgetFormat } from '../widgets/format.ts'
+import type { WidgetPublishing } from '../widgets/format.ts'
+import type { V3Measure } from '../widgets/v3-measurement.ts'
 import { disableEditor, enableEditor, listAccounts } from './accounts.ts'
 import { requireOwner, requireSession, sessionCookie } from './http.ts'
 import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
@@ -67,6 +70,8 @@ export type LocalIdentityOptions = {
   commands?: ReturnType<typeof createRuntimeCommands>
   smartRotate?: SmartRotate
   extensions?: ExtensionOptions
+  /** The widget format this server runs and, for format 3, how it measures placed widgets (HAK-295). */
+  widgets?: { format: 2 } | { format: 3; measure: V3Measure }
 }
 
 function setCookie(reply: FastifyReply, token: string) {
@@ -343,12 +348,23 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     return reply.code(204).send()
   })
 
-  registerDisplayRoutes(app, pool, cursorKey, changes)
+  const observations = options.integrations?.observations
+  const widgets = options.widgets ?? { format: 2 as const }
+  const publishing: WidgetPublishing = widgets.format === 2 ? widgets : {
+    ...widgets,
+    // Measurement reads the bound resources as they report now, so it sees the values the display will show first.
+    read: observations ? (resourceId, capability) => {
+      const state = observations.readResource(resourceId, capability)
+      return { availability: state.availability, value: state.value as Record<string, unknown> | null }
+    } : undefined,
+  }
+  registerWidgetFormat(app, pool, widgets.format, options.serverVersion ?? 'dev')
+  registerDisplayRoutes(app, pool, cursorKey, changes, publishing)
   registerDisplaySettingsRoutes(app, pool, changes)
   registerBackgroundRoutes(app, pool, cursorKey)
   registerPairingRoutes(app, pool, origin, cursorKey, changes)
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)
-  registerWidgetRoutes(app, pool, cursorKey, changes)
+  registerWidgetRoutes(app, pool, cursorKey, changes, publishing)
   registerExtensionRoutes(app, pool, changes, options.extensions, options.integrations)
   registerOwnerAudit(app, pool, cursorKey)
   const integrations = options.integrations

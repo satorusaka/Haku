@@ -156,6 +156,8 @@ export const v1HouseholdFormatsSchema = z.strictObject({
   hourCycle: z.enum(['auto', 'h23', 'h12']).default('auto'),
   /** Imperial is US customary, as in Home Assistant. Temperatures convert on the server (ADR-040). */
   units: z.enum(['auto', 'metric', 'imperial']).default('auto'),
+  /** The first day of the week in calendars, week lists and dates. Automatic follows the region. */
+  weekStart: z.enum(['auto', 'monday', 'sunday', 'saturday']).default('auto'),
 })
 export type V1HouseholdFormats = z.infer<typeof v1HouseholdFormatsSchema>
 export const defaultHouseholdFormats: V1HouseholdFormats = v1HouseholdFormatsSchema.parse({})
@@ -182,6 +184,24 @@ export const v1RuntimeHouseholdSchema = z.strictObject({
   formats: v1HouseholdFormatsSchema,
 })
 export type V1RuntimeHousehold = z.infer<typeof v1RuntimeHouseholdSchema>
+
+// CLDR's first day of the week by region (supplemental weekData, firstDay). Every region not listed starts on Monday.
+// A fixed table, so displays in different browsers agree; Intl.Locale's weekInfo isn't in every engine.
+const sundayFirst = new Set(('AG AS BD BR BS BT BW BZ CA CN CO DM DO ET GT GU HK HN ID IL IN JM JP KE KH KR LA MH MM MO MT MX MZ NI NP ' +
+  'PA PE PH PK PR PT PY SA SG SV TH TT TW UM US VE VI WS YE ZA ZW').split(' '))
+const saturdayFirst = new Set('AE AF BH DJ DZ EG IQ IR JO KW LY OM QA SD SY'.split(' '))
+const weekdayNumbers = { sunday: 0, monday: 1, saturday: 6 } as const
+
+/**
+ * The household's first day of the week, 0 = Sunday … 6 = Saturday. Automatic follows the region of `locale` (a language
+ * alone, such as en, takes its likely region); with no locale, Monday.
+ */
+export function firstWeekday(weekStart: V1HouseholdFormats['weekStart'], locale: string | undefined): 0 | 1 | 6 {
+  if (weekStart !== 'auto') return weekdayNumbers[weekStart]
+  let region: string | undefined
+  try { region = locale ? new Intl.Locale(locale).maximize().region : undefined } catch { region = undefined }
+  return !region ? 1 : sundayFirst.has(region) ? 0 : saturdayFirst.has(region) ? 6 : 1
+}
 
 export function isTimeZone(value: string) {
   try {
