@@ -2,6 +2,7 @@ import { v2StandardCapabilities } from '../v2-capabilities.ts'
 import type { V3Diagnostic, V3Manifest, V3Registry } from './types.ts'
 import { byteLimit, bytes, developmentEnvelope, duplicateKey, error, guardData, manifestSchema, pointerPart } from './wire.ts'
 import { checkBindings } from './semantics.ts'
+import { checkDrawer } from './drawer.ts'
 import { historyCapabilities } from './history.ts'
 import { calendarRangeCapability, calendarRangeContract } from './calendar-range.ts'
 
@@ -25,6 +26,8 @@ if (events?.type === 'array' && events.items.type === 'object') {
 }
 Object.assign(standardRegistry, historyCapabilities, { [calendarRangeCapability]: calendarRangeContract })
 export { developmentEnvelope }
+export { v3DrawerBudgets } from './wire.ts'
+export { drawerControls, drawerRowControl, drawerTogglesShown, drawerTrackLimit } from './drawer.ts'
 export { canonicalJson } from './wire.ts'
 export { validateSettings, validateListFields } from './semantics.ts'
 
@@ -36,7 +39,7 @@ export function validateManifest(raw: unknown, registry: V3Registry = standardRe
   if (invalid) return [invalid]
   if (bytes(JSON.stringify(raw)) > developmentEnvelope.bytes) return [byteLimit()]
   const result = manifestSchema.safeParse(raw)
-  const issues = result.success ? checkBindings(result.data,registry) : result.error.issues.map(problem => {
+  const issues = result.success ? [...checkBindings(result.data,registry),...checkDrawer(result.data,registry,checkBindings)] : result.error.issues.map(problem => {
     const path = problem.path.map(key => '/' + pointerPart(key)).join('')
     const index = problem.path[0] === 'layouts' ? problem.path[1] : undefined
     const footprint = typeof index === 'number' ? (raw as V3Manifest)?.layouts?.[index]?.footprint : undefined

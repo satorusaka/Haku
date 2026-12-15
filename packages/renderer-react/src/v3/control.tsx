@@ -217,7 +217,7 @@ function Stepper({node,domain,state,send,delivery,visuals,children}:{
       timer.current = setTimeout(repeat,160)
     }
     return <button type="button" aria-label={(dir<0?'Decrease ':'Increase ')+node.label}
-      data-step={name} data-bound={next===undefined && !state.disabled || undefined} aria-disabled={disabled} tabIndex={disabled?-1:0}
+      data-step={name} data-long-press="off" data-bound={next===undefined && !state.disabled || undefined} aria-disabled={disabled} tabIndex={disabled?-1:0}
       onPointerDown={e=>{
         if (disabled || !e.isPrimary || e.button!==0 || pointer.current!==undefined) return
         pointer.current = e.pointerId

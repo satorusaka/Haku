@@ -157,6 +157,20 @@ try {
   await display.locator('.hv3-stepper[data-pending=false]').waitFor()
   await minus.press('Enter')
   await display.waitForFunction(()=>document.querySelector('output')?.textContent?.includes('22') && !document.querySelector('output')?.textContent?.includes('22.5'))
+  // Holding the tile still opens the host-drawn drawer (ADR-039) and sends nothing; Escape closes it.
+  const tile = await widget(display).locator('.hv3').first().boundingBox()
+  const held = intents.length
+  await display.mouse.move(tile.x+24,tile.y+tile.height-20)
+  await display.mouse.down()
+  const climateDrawer = display.getByRole('dialog')
+  await climateDrawer.waitFor()
+  await display.mouse.up()
+  assert.equal(intents.length,held)
+  for (const name of ['Power','Increase Target']) await climateDrawer.getByRole(name==='Power' ? 'switch' : 'button',{name,exact:true}).waitFor()
+  await climateDrawer.getByRole('radiogroup',{name:'Mode',exact:true}).waitFor()
+  await display.screenshot({path:evidence+'drawer-climate-display.png'})
+  await display.keyboard.press('Escape')
+  await climateDrawer.waitFor({state:'hidden'})
   await check('large','zone','Living room','4 × 4',/auto/i,{...read('climate'),key:'examples.large'})
   await display.getByRole('button',{name:'Increase Fan mode'}).click()
   await widget(display).getByText(/^low$/i).waitFor()
@@ -346,12 +360,12 @@ try {
   await choose('zoom','75%')
   await check('media','player','Media playing','4 × 2',/Night Drive/)
   const openMore = async page => {
-    const trigger = widget(page).getByRole('button',{name:'More',exact:true})
+    const trigger = widget(page).getByRole('button',{name:/^More settings for /})
     await trigger.press('Enter')
-    const dialog = page.getByRole('dialog',{name:'More',exact:true})
+    const dialog = page.getByRole('dialog')
     await dialog.waitFor()
     await dialog.getByRole('switch',{name:'Shuffle',exact:true}).waitFor()
-    await dialog.getByRole('button',{name:/^Repeat:/}).waitFor()
+    await dialog.getByRole('radiogroup',{name:'Repeat',exact:true}).waitFor()
     return {trigger,dialog,seek:dialog.getByRole('slider',{name:'Position',exact:true})}
   }
   const closeMore = async ({trigger,dialog}) => {
@@ -369,17 +383,20 @@ try {
     await closeMore(more)
   }
   const mediaMore = await openMore(display)
+  await display.screenshot({path:evidence+'drawer-media-display.png'})
   const shuffle = mediaMore.dialog.getByRole('switch',{name:'Shuffle',exact:true})
   assert.equal(await shuffle.getAttribute('aria-checked'),'false')
   await Promise.all([nextSend(),shuffle.press('Space')])
   await mediaMore.dialog.getByRole('switch',{name:'Shuffle',exact:true,checked:true}).waitFor()
-  await mediaMore.dialog.getByRole('button',{name:/^Repeat:/}).waitFor()
+  const all = mediaMore.dialog.getByRole('radio',{name:'All',exact:true})
+  await Promise.all([nextSend(),all.click()])
+  await mediaMore.dialog.getByRole('radio',{name:'All',exact:true,checked:true}).waitFor()
   assert.equal(await mediaMore.seek.getAttribute('aria-disabled'),'false')
   await closeMore(mediaMore)
-  const pause = display.getByRole('button',{name:'Pause'})
+  const pause = display.getByRole('button',{name:'Pause',exact:true})
   await Promise.all([nextSend(),pause.tap()])
-  await display.getByRole('button',{name:'Play'}).waitFor()
-  await Promise.all([nextSend(),display.getByRole('button',{name:'Play'}).press('Enter')])
+  await display.getByRole('button',{name:'Play',exact:true}).waitFor()
+  await Promise.all([nextSend(),display.getByRole('button',{name:'Play',exact:true}).press('Enter')])
   await pause.waitFor()
   for(const [key,label] of [['artwork','Media artwork'],['delayed','Media delayed timing'],['noseek','Media without seek']]) {
     await check(key,'player',label,'4 × 2',/Night Drive/,{...read('media'),key:'examples.'+key})
@@ -387,8 +404,10 @@ try {
       assert.ok(await widget(page).getByRole('img',{name:'Cover artwork',exact:true}).evaluate(el=>el.complete && el.naturalWidth>0))
     }
     else {
+      // Without timing the Position row is disabled; a player that can't seek has no Position row at all.
       const more = await openMore(display)
-      assert.equal(await more.seek.getAttribute('aria-disabled'),'true')
+      if (key==='noseek') assert.equal(await more.seek.count(),0)
+      else assert.equal(await more.seek.getAttribute('aria-disabled'),'true')
       await closeMore(more)
     }
   }

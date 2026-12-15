@@ -27,6 +27,7 @@ run(node, ['--test',
   'packages/sdk/test/v3.test.mjs',
   'packages/renderer-react/test/v3-layout.test.mjs',
   'packages/renderer-react/test/v3-ui.test.mjs',
+  'packages/renderer-react/test/v3-drawer.test.mjs',
   'apps/server/test/v3-measurement.test.mjs',
   'dev/v3/stack.test.mjs',
 ])
