@@ -1,9 +1,8 @@
 /** Pure timing for scene glides (doc 28, HAK-253); the hook lives in scene-glide.ts. */
+import { easeInOutCurve, moveDuration } from './motion-tokens.ts'
 
-// Glides are computed in JavaScript, so they copy the host's motion tokens in style.css: --hv3-dur-move and
-// --hv3-ease-in-out. test/motion-tokens.test.mjs fails if the two drift apart.
-export const glideDuration = 280
-export const easeInOutCurve = [0.77, 0, 0.175, 1] as const
+/** Glides take the host's move duration and ease-in-out curve. */
+export const glideDuration = moveDuration
 
 // Solved for x by Newton steps with a bisection fallback.
 function bezier(x1: number, y1: number, x2: number, y2: number) {

@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, type CSSProperties } from 'react'
 import { rescale, type ChartShape, type ChartView } from './chart-geometry.ts'
 import { motionBudget, motionQuietGap, useMotionHost } from './motion.tsx'
+import { moveDuration, revealDuration } from './motion-tokens.ts'
 
 /**
  * Chart motion (doc 28, HAK-254). Charts move only to make an update legible:
@@ -16,7 +17,7 @@ import { motionBudget, motionQuietGap, useMotionHost } from './motion.tsx'
  * snap, so a fast-updating chart stays still. A chart in motion holds one slot of the tile's budget.
  */
 
-export const chartReveal = 600
+export const chartReveal = revealDuration
 
 /** How each drawn shape should move this render. A ghost is the previous path or bar, drawn beneath the new one. */
 export type ShapeMotion = { className?: string; style?: CSSProperties; ghost?: string; ghostBar?: { y: number; height: number }
@@ -136,7 +137,7 @@ export function useChartMotion(shapes: ChartShape[] | undefined, texts: Record<s
     if (id === undefined) return
     // Ghosts and classes come off once the longest animation is done; a hidden tile gets there on the same timer.
     const timer = setTimeout(() => { if (plan.current?.id === id) { plan.current = undefined; release(); rerender() } },
-      (plan.current?.motion.revealing ? chartReveal : 280) + 60)
+      (plan.current?.motion.revealing ? chartReveal : moveDuration) + 60)
     return () => clearTimeout(timer)
   }, [id])
   useEffect(() => release, [active])
