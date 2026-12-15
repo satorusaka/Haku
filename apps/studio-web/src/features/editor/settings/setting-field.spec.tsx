@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
+import { loadIconCatalog } from "./icon-catalog"
 import { SettingField } from "./setting-field"
 
 function draw(declaration: V2SettingDeclaration, value: V2SettingValue) {
@@ -67,6 +68,26 @@ describe("SettingField", () => {
   it("icon renders the icon picker", () => {
     draw({ kind: "icon", label: "Icon", default: "lightbulb" }, "lightbulb")
     expect(screen.getByRole("combobox", { name: "Icon" })).toBeInTheDocument()
+  })
+
+  it("the icon picker suggests Haku's icons first and searches every Material Symbol (HAK-299)", async () => {
+    await loadIconCatalog()
+    const onChange = draw({ kind: "icon", label: "Icon", default: "lightbulb" }, "lightbulb")
+    const input = screen.getByRole("combobox", { name: "Icon" })
+    input.focus()
+    fireEvent.keyDown(input, { key: "ArrowDown" })
+    expect(await screen.findByRole("option", { name: "Mode fan" })).toBeInTheDocument()
+    expect(screen.queryByRole("option", { name: "Kitchen" })).toBeNull()
+    fireEvent.change(input, { target: { value: "kitchen" } })
+    fireEvent.click(await screen.findByRole("option", { name: "Kitchen" }))
+    expect(onChange).toHaveBeenCalledWith("kitchen")
+    cleanup()
+    draw({ kind: "icon", label: "Icon", default: "lightbulb" }, "lightbulb")
+    const again = screen.getByRole("combobox", { name: "Icon" })
+    again.focus()
+    fireEvent.keyDown(again, { key: "ArrowDown" })
+    fireEvent.change(again, { target: { value: "fan mode" } })
+    expect(await screen.findByRole("option", { name: "Mode fan" })).toBeInTheDocument()
   })
 
   it("hourCycle renders the 24/12-hour control", () => {
