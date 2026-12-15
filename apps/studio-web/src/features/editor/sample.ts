@@ -5,11 +5,11 @@ import { catalogOf, type CatalogEntry } from "./catalog"
 
 export const sampleLightId = "00000000-0000-4000-8000-000000000010"
 export const sampleResources = [
-  { id: "00000000-0000-4000-8000-000000000011", label: "Desk lamp", icon: "lamp", availability: "ready", allowDeviceControl: true, capabilities: ["light.power.v1", "control.power.v1", "control.level.v1"] },
-  { id: "00000000-0000-4000-8000-000000000012", label: "Pendant", icon: "bulb", availability: "ready", allowDeviceControl: false, capabilities: ["light.power.v1", "control.power.v1"] },
-  { id: "00000000-0000-4000-8000-000000000013", label: "Living room temperature", icon: "thermometer", availability: "ready", allowDeviceControl: false, capabilities: ["sensor.number.v1"], values: { "sensor.number.v1": { value: 22.8, unit: "°C", digits: 1 } } },
-  { id: "00000000-0000-4000-8000-000000000017", label: "Front door", icon: "door", availability: "ready", allowDeviceControl: false, capabilities: ["sensor.state.v1"], values: { "sensor.state.v1": { state: "on", label: "Open", active: true, deviceClass: "door" } } },
-  { id: "00000000-0000-4000-8000-000000000018", label: "Garage door", icon: "garage", availability: "ready", allowDeviceControl: true, capabilities: ["cover.position.v1", "control.power.v1"], values: { "cover.position.v1": { state: "closed", position: null, since: null, deviceClass: "garage", supports: { open: true, close: true, stop: true, position: false } } } },
+  { id: "00000000-0000-4000-8000-000000000011", label: "Desk lamp", icon: "table_lamp", availability: "ready", allowDeviceControl: true, capabilities: ["light.power.v1", "control.power.v1", "control.level.v1"] },
+  { id: "00000000-0000-4000-8000-000000000012", label: "Pendant", icon: "lightbulb", availability: "ready", allowDeviceControl: false, capabilities: ["light.power.v1", "control.power.v1"] },
+  { id: "00000000-0000-4000-8000-000000000013", label: "Living room temperature", icon: "device_thermostat", availability: "ready", allowDeviceControl: false, capabilities: ["sensor.number.v1"], values: { "sensor.number.v1": { value: 22.8, unit: "°C", digits: 1 } } },
+  { id: "00000000-0000-4000-8000-000000000017", label: "Front door", icon: "door_front", availability: "ready", allowDeviceControl: false, capabilities: ["sensor.state.v1"], values: { "sensor.state.v1": { state: "on", label: "Open", active: true, deviceClass: "door" } } },
+  { id: "00000000-0000-4000-8000-000000000018", label: "Garage door", icon: "garage_home", availability: "ready", allowDeviceControl: true, capabilities: ["cover.position.v1", "control.power.v1"], values: { "cover.position.v1": { state: "closed", position: null, since: null, deviceClass: "garage", supports: { open: true, close: true, stop: true, position: false } } } },
 ] as const
 
 const { light, clock, text } = builtins

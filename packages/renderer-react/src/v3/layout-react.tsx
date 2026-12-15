@@ -95,10 +95,15 @@ export function Modified({node,path,render,tone}:{node:V3Node;path:string;render
         data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer} style={appearance(m,tone)}
         data-priority={i===modifiers.length-1 ? priority : undefined}>
       {output}
-      {m.op==='overlay' && <div className="hv3-decoration" aria-hidden style={{
-        [m.anchor.endsWith('End') ? 'insetInlineEnd' : 'insetInlineStart']: units(m.inset),
-        [m.anchor.startsWith('top') ? 'top' : 'bottom']: units(m.inset),
-      }}>{render(m.content,i,pointer+'/content')}</div>}
+      {m.op==='overlay' && (m.anchor==='trailingTop' || m.anchor==='trailingBottom'
+        // Beside the node (HAK-288): content such as AM/PM that belongs to the node, so it stays readable.
+        ? <div className="hv3-decoration" data-outside="true" style={{
+          insetInlineStart:'calc(100% + '+units(m.inset)+')', [m.anchor==='trailingTop' ? 'top' : 'bottom']:0,
+        }}>{render(m.content,i,pointer+'/content')}</div>
+        : <div className="hv3-decoration" aria-hidden style={{
+          [m.anchor.endsWith('End') ? 'insetInlineEnd' : 'insetInlineStart']: units(m.inset),
+          [m.anchor.startsWith('top') ? 'top' : 'bottom']: units(m.inset),
+        }}>{render(m.content,i,pointer+'/content')}</div>)}
     </div>
   })
   return output

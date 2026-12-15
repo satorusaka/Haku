@@ -13,7 +13,7 @@ const field = fields.field
 const isOn = field('isOn')
 const level = field('level')
 const kelvin = field('warmth.kelvin')
-const settings = { label: textSetting('Name', 'Light'), icon: iconSetting('Icon', 'bulb') }
+const settings = { label: textSetting('Name', 'Light'), icon: iconSetting('Icon', 'lightbulb') }
 const name = setting(settings, 'label')
 const glyph = icon(setting(settings, 'icon'), undefined, 24, isOn)
 const group = groupState(fields)
@@ -51,7 +51,7 @@ export default widget('demo.lamp', '1.0.0', 'Light', [light], {
   '4x2': litTile(dimmer('horizontal', shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, glyph, nameBlock(shown, 16)))),
 }, settings, undefined, drawer([
   section(undefined,
-    toggleRow('Power', isOn, fields.action('setPower'), { arg: 'isOn', icon: 'bulb' }),
+    toggleRow('Power', isOn, fields.action('setPower'), { arg: 'isOn', icon: 'lightbulb' }),
     levelRow('Brightness', level, fields.action('setLevel'), { arg: 'level', min: 0, max: 100, unit: '%', when: [{ field: field('supports.level'), equals: true }] }),
     levelRow('Warmth', kelvin, fields.action('setWarmth'), {
       arg: 'kelvin', min: 1000, max: 12000, step: 50, unit: ' K', gradient: 'warmth',

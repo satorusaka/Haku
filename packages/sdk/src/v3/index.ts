@@ -45,6 +45,13 @@ export const numberSetting = (label: string, initial: number, min: number, max: 
 export const iconSetting = (label: string, initial: Extract<V3Setting, { kind: 'icon' }>['default']) =>
   record({ kind: 'icon' as const, label, default: initial })
 export const toggleSetting = (label: string, initial: boolean) => record({ kind: 'toggle' as const, label, default: initial })
+/**
+ * Lets an Owner turn the tile surface off (doc 31 §3). Off: no fill, rim, blur, shadow or capsule clip; the content keeps
+ * its inset and its text follows the page behind it. Read `surface('bare')` to adjust the face. At most one per package.
+ */
+export const backgroundSetting = (label = 'Background', initial = true) => record({ kind: 'background' as const, label, default: initial })
+/** Read-only tile surface state (doc 31 §3): `bare` is true while the Owner has the background off. */
+export const surface = (key: 'bare'): V3Ref => reference(`$surface.${key}`)
 export function setting<S extends V3Manifest['settings']>(_settings: S, key: keyof S & string) {
   return reference(`$settings.${key}`)
 }

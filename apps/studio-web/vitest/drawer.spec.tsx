@@ -268,7 +268,7 @@ describe('More drawer', () => {
 
   it('a track draws each option as its icon over its label, the lit one filled; an option without an icon is its label alone', () => {
     mount({ drawer: { sections: [{ label: 'Mode', rows: [choice('Mode', 'setMode', 'mode', 'modes', {
-      where: { op: 'compare', cmp: 'ne', args: [{ bind: 'item' }, 'off'] }, icons: { cool: 'snow', heat: 'fire' } })] }] } })
+      where: { op: 'compare', cmp: 'ne', args: [{ bind: 'item' }, 'off'] }, icons: { cool: 'ac_unit', heat: 'local_fire_department' } })] }] } })
     const mode = within(open()).getByRole('radiogroup', { name: 'Mode' })
     const icon = (name: string) => within(mode).getByRole('radio', { name }).querySelector('.hd2-icon')
     expect(icon('Cool')).toHaveAttribute('data-weight', 'fill')
@@ -281,7 +281,7 @@ describe('More drawer', () => {
   it('an option icon the Owner picked replaces the fixed one, through the same setting a segmented control reads', () => {
     const glyph = (saved: Record<string, unknown>) => {
       mount({
-        drawer: { sections: [{ label: 'Mode', rows: [choice('Mode', 'setMode', 'mode', 'modes', { icons: { cool: 'snow', heat: 'fan' }, iconSetting: 'modeIcons' })] }] },
+        drawer: { sections: [{ label: 'Mode', rows: [choice('Mode', 'setMode', 'mode', 'modes', { icons: { cool: 'ac_unit', heat: 'mode_fan' }, iconSetting: 'modeIcons' })] }] },
         settings: { declared: { modeIcons: { kind: 'optionIcons', label: 'Mode icons', of: { choices: { from: { input: 'climate', field: 'modes' } } }, default: {} } }, saved },
         value: { ...report, mode: 'heat', modes: ['cool', 'heat'] },
       })
@@ -290,10 +290,10 @@ describe('More drawer', () => {
       return html
     }
     const fixed = glyph({})
-    const fan = glyph({ modeIcons: { cool: 'fan', heat: 'fan' } })
+    const fan = glyph({ modeIcons: { cool: 'mode_fan', heat: 'mode_fan' } })
     expect(fixed).toBeTruthy()
     expect(fan).not.toBe(fixed)
-    expect(fan).toBe(glyph({ modeIcons: { cool: 'fan' } }))
+    expect(fan).toBe(glyph({ modeIcons: { cool: 'mode_fan' } }))
   })
 
   it('a toggle row draws its glyph (power by default), filled when on, with no LED', () => {
@@ -347,7 +347,7 @@ describe('More drawer list page', () => {
 
   it('options lead with their icon, filled when lit; without any icons the list has no icon slot', () => {
     // A one-row drawer opens straight on its list.
-    mount({ drawer: { sections: [{ label: 'Swing', rows: [choice('Up/down', 'setSwing', 'swing', 'swingModes', { icons: { auto: 'swing-vertical' } })] }] } })
+    mount({ drawer: { sections: [{ label: 'Swing', rows: [choice('Up/down', 'setSwing', 'swing', 'swingModes', { icons: { auto: 'swap_vertical_circle' } })] }] } })
     open()
     const slots = [...list().querySelectorAll('.hd2-drawer-option')].map(option => option.querySelector('.hd2-drawer-option-icon'))
     // Every row keeps the slot so labels line up; only Auto has a glyph in it, filled because it is current.

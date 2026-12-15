@@ -8521,7 +8521,7 @@
                 "type": "null"
               }
             ],
-            "description": "The icon the integration suggests for the resource, a name from the Haku icon set (v2IconNames, drawn on the Display with Material Symbols Rounded). Included in available resource lists; Studio starts a bound widget's icon setting with it."
+            "description": "The icon the integration suggests for the resource, a Material Symbols Rounded name (ADR-037). Included in available resource lists; Studio starts a bound widget's icon setting with it."
           },
           "partOf": {
             "type": "string",
@@ -9000,7 +9000,7 @@
                           "type": "string",
                           "maxLength": 64
                         },
-                        "description": "Icons picked per option (optionIcons, HAK-151): option to Haku icon name."
+                        "description": "Icons picked per option (optionIcons, HAK-151): option to Material Symbols name."
                       }
                     ]
                   }
@@ -9931,7 +9931,7 @@
                               },
                               "icon": {
                                 "type": "string",
-                                "description": "A name from the Haku icon set."
+                                "description": "A Material Symbols Rounded name."
                               }
                             },
                             "required": [
@@ -10006,7 +10006,7 @@
                     },
                     "default": {
                       "type": "string",
-                      "description": "A name from the Haku icon set."
+                      "description": "A Material Symbols Rounded name."
                     }
                   },
                   "required": [
@@ -10081,7 +10081,7 @@
                                   },
                                   "icon": {
                                     "type": "string",
-                                    "description": "A name from the Haku icon set."
+                                    "description": "A Material Symbols Rounded name."
                                   }
                                 },
                                 "required": [
@@ -10230,7 +10230,7 @@
                       "additionalProperties": {
                         "type": "string"
                       },
-                      "description": "Option to Haku icon name; built-ins use {}."
+                      "description": "Option to Material Symbols name; built-ins use {}."
                     }
                   },
                   "required": [
@@ -10888,7 +10888,7 @@
                         "type": "string",
                         "maxLength": 64
                       },
-                      "description": "Icons picked per option (optionIcons, HAK-151): option to Haku icon name."
+                      "description": "Icons picked per option (optionIcons, HAK-151): option to Material Symbols name."
                     }
                   ]
                 }
@@ -12537,7 +12537,7 @@
                                 "type": "string",
                                 "maxLength": 64
                               },
-                              "description": "Icons picked per option (optionIcons, HAK-151): option to Haku icon name."
+                              "description": "Icons picked per option (optionIcons, HAK-151): option to Material Symbols name."
                             }
                           ]
                         }
@@ -12790,7 +12790,7 @@
                                     "type": "string",
                                     "maxLength": 64
                                   },
-                                  "description": "Icons picked per option (optionIcons, HAK-151): option to Haku icon name."
+                                  "description": "Icons picked per option (optionIcons, HAK-151): option to Material Symbols name."
                                 }
                               ]
                             }
@@ -13032,7 +13032,7 @@
                                     "type": "string",
                                     "maxLength": 64
                                   },
-                                  "description": "Icons picked per option (optionIcons, HAK-151): option to Haku icon name."
+                                  "description": "Icons picked per option (optionIcons, HAK-151): option to Material Symbols name."
                                 }
                               ]
                             }
@@ -13433,7 +13433,7 @@
                                     "type": "string",
                                     "maxLength": 64
                                   },
-                                  "description": "Icons picked per option (optionIcons, HAK-151): option to Haku icon name."
+                                  "description": "Icons picked per option (optionIcons, HAK-151): option to Material Symbols name."
                                 }
                               ]
                             }

@@ -1,9 +1,10 @@
 import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabilities.ts'
-import { v2IconNames } from '../v2-icons.ts'
+import { isIconName } from '../icons.ts'
 import type { V3Action, V3FieldPredicate, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
 import { clockField } from './clock.ts'
+import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps } from './history.ts'
 import { calendarCaps, calendarRangeCapability } from './calendar-range.ts'
@@ -22,10 +23,10 @@ function isStep(value: number, min: number, step: number) {
 export function validSetting(s: V3Setting, value: unknown) {
   switch (s.kind) {
     case 'text': return typeof value === 'string'
-    case 'toggle': return typeof value === 'boolean'
+    case 'toggle': case 'background': return typeof value === 'boolean'
     case 'number': return typeof value === 'number' && s.min <= value && value <= s.max && isStep(value, s.min, s.step)
     case 'choice': return s.options.some(option => option.value === value)
-    case 'icon': return typeof value === 'string' && (v2IconNames as readonly string[]).includes(value)
+    case 'icon': return isIconName(value)
   }
 }
 
@@ -53,7 +54,7 @@ export function settingType(setting: V3Setting): Schema {
       ? { type: values.every(Number.isInteger) ? 'integer' : 'number', minimum: Math.min(...values as number[]), maximum: Math.max(...values as number[]) }
       : { type: 'string', maxLength: 64, enum: values as string[] }
   }
-  if (setting.kind === 'icon') return { type: 'string', maxLength: 64, enum: [...v2IconNames] }
+  if (setting.kind === 'icon') return { type: 'string', maxLength: 64 }
   return setting.kind === 'text' ? { type: 'string', maxLength: 4096 } : { type: 'boolean' }
 }
 
@@ -86,6 +87,8 @@ type Scope = { decoration?: boolean; list?: boolean; alternative?:boolean; item?
 const boolean: Schema = {type:'boolean'}
 const string: Schema = {type:'string',maxLength:4096}
 const instantField: Schema = {type:'string',maxLength:64}
+const clockSchema = (field: {type:string; minimum?:number; maximum?:number}) => (field.type === 'string' ? string
+  : { type:field.type, ...(field.minimum !== undefined ? { minimum:field.minimum, maximum:field.maximum } : {}) }) as Schema
 const scalar = ['boolean','string','number','integer']
 const numeric = ['number','integer']
 export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
@@ -113,6 +116,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     else if (input.range && input.range.maxItems > calendarCaps.events)
       issues.push(issue('CALENDAR_CAP',path + '/maxItems','≤ ' + calendarCaps.events,String(input.range.maxItems),'Request fewer events.'))
   }
+  const backgrounds = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'background')
+  for (const [name] of backgrounds.slice(1)) issues.push(issue('BACKGROUND_SETTING','/settings/' + pointerPart(name),
+    'at most one background setting',String(backgrounds.length),'Keep one background setting; it switches the whole tile surface.'))
   for (const [name, setting] of Object.entries(manifest.settings)) {
     if (!validSetting(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
   }
@@ -154,18 +160,24 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             else if (key === 'asOf') field = instantField
             break
           }
+          // Doc 31 §3: whether the Owner turned the tile surface off. Always false without a background setting.
+          case '$surface': if (parts.shift() === 'bare') field = boolean; break
           // HAK-287: the host clock. Hand angles belong to scenes; every other field reads anywhere.
           case '$clock': {
             const clock = clockField(expr.ref)
             parts.length = 0
             if (clock && 'scene' in clock) available = false
-            else if (clock) field = { type: clock.type, ...(clock.minimum !== undefined ? { minimum: clock.minimum, maximum: clock.maximum } : {}) } as Schema
+            else if (clock?.type === 'array') field = { type:'array', maxItems:clock.length, items:{ type:'object',
+              properties:Object.fromEntries(Object.entries(clock.items).map(([key,item]) => [key,clockSchema(item)])) } } as Schema
+            else if (clock) field = clockSchema(clock)
             break
           }
-          // Doc 29: the next sunrise and sunset from the household location, no grant needed. Absent at the poles.
+          // Doc 29 and HAK-302: sunrise and sunset from the household location, no grant needed. Absent at the poles.
           case '$sun': {
-            const key = parts.shift()
-            if (key === 'nextRising' || key === 'nextSetting') field = {...instantField, nullable:true}
+            const sun = sunField(expr.ref)
+            parts.length = 0
+            if (sun?.type === 'instant') field = {...instantField, nullable:true}
+            else if (sun) field = {...clockSchema(sun), nullable:true} as Schema
             break
           }
           case '$list': available = !!scope.list; if (parts.shift() === 'today') field = string; break

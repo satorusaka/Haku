@@ -86,9 +86,20 @@ function mod(value: number, by: number) {
 /**
  * The host `$sun` scope for widgets and complications (doc 29): the next sunrise and sunset after `now` at the household
  * location, as instants. A value is null when the sun doesn't rise or set in the next three local days (polar day or night).
+ * `rising` and `setting` are today's (HAK-302), kept after they pass, so a dial can place the whole day; the renderer
+ * derives daylight and the countdown from these and the clock. Send it again after local midnight.
  */
 export function nextSun(latitude: number, longitude: number, timeZone: string, now: Date) {
   const today = zonedDate(now, timeZone)
+  const local = sunTimes(today.year, today.month, today.day, latitude, longitude)
+  // The solar day is computed around UTC noon, so check each time still falls on today's local date.
+  const onToday = (at: Date | null) => {
+    if (!at) return null
+    const date = zonedDate(at, timeZone)
+    return date.year === today.year && date.month === today.month && date.day === today.day ? at.toISOString() : null
+  }
+  const rising = onToday(local.sunrise)
+  const setting = onToday(local.sunset)
   let nextRising: string | null = null
   let nextSetting: string | null = null
   // Three local days cover "later today", tomorrow and a sunrise just after midnight UTC.
@@ -98,5 +109,5 @@ export function nextSun(latitude: number, longitude: number, timeZone: string, n
     if (!nextRising && sun.sunrise && sun.sunrise > now) nextRising = sun.sunrise.toISOString()
     if (!nextSetting && sun.sunset && sun.sunset > now) nextSetting = sun.sunset.toISOString()
   }
-  return { nextRising, nextSetting }
+  return { nextRising, nextSetting, rising, setting }
 }

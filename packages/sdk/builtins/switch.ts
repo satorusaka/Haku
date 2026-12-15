@@ -9,9 +9,9 @@ const group = groupOf('control')
 const layouts = templates.Switch({ input: 'control', value: bind('control.isOn'), name: setting('label'), icon: iconSetting, nameLines: 2, group })
 
 export default defineWidget({
-  key: 'haku.switch', release: '1.2.0', title: 'Switch',
+  key: 'haku.switch', release: '1.3.0', title: 'Switch',
   inputs: { control: 'control.power.v1' },
-  settings: { label: text('Name', 'Switch'), icon: icon('Icon', 'power') },
+  settings: { label: text('Name', 'Switch'), icon: icon('Icon', 'power_settings_new') },
   drawer: { sections: [group.section] },
   layouts,
   preview: { inputs: { control: { isOn: true } }, actions: { control: ['setPower'] } },

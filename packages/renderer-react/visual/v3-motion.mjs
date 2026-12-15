@@ -15,7 +15,7 @@ import { registry as fixtureRegistry } from '../../../apps/server/dev/v3/fixture
 const ref = path => ({ ref: path })
 const n = ref('$settings.n'), on = ref('$settings.on'), word = ref('$settings.word')
 const manifest = widget('proof.motion', '1.0.0', 'Motion', [], {
-  '2x2': { root: column(value(n, { digits: 1, unit: '°C', scale: 'l' }), icon('play', 'Play', 32, on), text(word, 'label'), snap(value(n, { digits: 1 }))) },
+  '2x2': { root: column(value(n, { digits: 1, unit: '°C', scale: 'l' }), icon('play_arrow', 'Play', 32, on), text(word, 'label'), snap(value(n, { digits: 1 }))) },
 }, { n: numberSetting('N', 21.4, -100, 1000, 0.1), on: toggleSetting('On', false), word: textSetting('W', 'Cooling') })
 assert.deepEqual(validateManifest(manifest), [])
 // 30 values in one tile: only the budget may animate.
@@ -24,7 +24,7 @@ const crowd = widget('proof.crowd', '1.0.0', 'Crowd', [], { '4x4': { root: grid(
 
 // A tile too short for its optional icon: fitting hides the icon, and a swap must not bring it back.
 const tight = widget('proof.tight', '1.0.0', 'Tight', [], {
-  '2x2': { root: column(value(n, { digits: 1, scale: 'l' }), optional(icon('play', 'Play', 48, on))) },
+  '2x2': { root: column(value(n, { digits: 1, scale: 'l' }), optional(icon('play_arrow', 'Play', 48, on))) },
 }, { n: numberSetting('N', 21.4, -100, 1000, 0.1), on: toggleSetting('On', false) })
 assert.deepEqual(validateManifest(tight), [])
 

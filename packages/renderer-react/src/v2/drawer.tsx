@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { feedbackFor } from '../index.tsx'
 import { DrawerRows, findChoice, findToggles, MemberToggle, trackLimit, type VisibleRow, type VisibleSection } from './drawer-rows.tsx'
 import { evaluate } from './expressions.ts'
-import { namedIcons } from './icons.ts'
+import { iconData as lookupIcon, namedIcons } from './icons.ts'
 import { Icon } from './primitives.tsx'
 import { clamp, useHeld } from './range-gesture.ts'
 import { referenceCellPitch } from './style.ts'
@@ -23,7 +23,7 @@ export const returnAfterMs = 250
 const resizeMs = 250
 
 type Choice = Extract<VisibleRow, { kind: 'choice' }>
-const iconData = (name: string | undefined) => name === undefined ? undefined : namedIcons[name as keyof typeof namedIcons]
+const iconData = (name: string | undefined) => name === undefined ? undefined : lookupIcon(name)
 
 /** Which sides of a scroller have more to show. */
 function scrollFade(element: HTMLElement | null) {
@@ -130,7 +130,7 @@ export function MoreDrawer({ title, kind, sections, context, open, onOpenChange,
         <Dialog.Popup ref={popup} className="hd2-drawer" style={size} data-motion={reduced ? 'none' : undefined}>
           <header className="hd2-drawer-header">
             {listed ? <>
-              <button type="button" className="hd2-drawer-key" data-plain data-back aria-label="Back" onClick={() => go(null)}><Icon data={namedIcons['chevron-left']} /></button>
+              <button type="button" className="hd2-drawer-key" data-plain data-back aria-label="Back" onClick={() => go(null)}><Icon data={namedIcons.chevron_left} /></button>
               <span className="hd2-drawer-heading">
                 {/* The dialog keeps its name (the drawer title) while the heading says where you are. */}
                 <span className="hd2-drawer-eyebrow"><Dialog.Title render={<span />}>{title}</Dialog.Title>{listed.section ? ` · ${listed.section}` : ''}</span>

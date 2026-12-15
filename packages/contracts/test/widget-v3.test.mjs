@@ -224,11 +224,11 @@ test('switches light the tile, pick their icon and count a group partly on (HAK-
   // An icon reads only an icon setting; the setting holds a Haku icon.
   const glyph = {type:'icon',name:ref('$settings.label')}
   assert.deepEqual(validateManifest({...sw,layouts:[{footprint:'1x1',root:glyph}]}).map(d=>[d.code,d.path]),[['FIELD_TYPE','/layouts/0/root/name']])
-  assert.deepEqual(validateSettings(sw,{icon:'fan'}),[])
+  assert.deepEqual(validateSettings(sw,{icon:'mode_fan'}),[])
   assert.deepEqual(validateSettings(sw,{icon:'not-an-icon'}).map(d=>d.code),['INVALID_SETTING'])
   assert.deepEqual(validateManifest({...sw,settings:{...sw.settings,icon:{kind:'icon',label:'Icon',default:'nope'}}}).map(d=>d.code),['INVALID_SHAPE'])
   // A lit chip reads a boolean.
-  assert.deepEqual(validateManifest({...chip,layouts:[{footprint:'1x1',root:{type:'disc',lit:ref('control.members'),content:{type:'icon',name:'plug'}}}]}).map(d=>[d.code,d.path]),[['FIELD_TYPE','/layouts/0/root/lit']])
+  assert.deepEqual(validateManifest({...chip,layouts:[{footprint:'1x1',root:{type:'disc',lit:ref('control.members'),content:{type:'icon',name:'power'}}}]}).map(d=>[d.code,d.path]),[['FIELD_TYPE','/layouts/0/root/lit']])
 })
 
 test('a toggles row switches one boolean and passes item arguments (ADR-039)', () => {
@@ -346,6 +346,11 @@ test('type picks a curated family, weight and width by name or number, and numer
   assert.equal(codes(text('A', 'body', { roundness: 101 }))[0]?.[0], 'INVALID_SHAPE')
   assert.equal(codes(text('A', 'body', { roundness: 40.5 }))[0]?.[0], 'INVALID_SHAPE')
   assert.equal(codes(text('A', 'body', { roundness: 'square' }))[0]?.[0], 'INVALID_SHAPE')
+  // HAK-289: tracking steps, italic and case forms on every family.
+  assert.deepEqual(codes(text('10:42', 'body', { family: 'serif', italic: true, caseForms: true, tracking: 'tight' })), [])
+  assert.deepEqual(codes(text('DEC', 'caption', { family: 'mono', italic: true, tracking: 'wider' })), [])
+  assert.equal(codes(text('A', 'body', { tracking: 'loose' }))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(text('A', 'body', { italic: 'yes' }))[0]?.[0], 'INVALID_SHAPE')
   // Named weights always fit: the font draws them at the nearest end of its range.
   assert.deepEqual(codes(text('A', 'body', { family: 'mono', weight: 'black' })), [])
   assert.equal(codes(text('A', 'body', { width: 160 }))[0]?.[0], 'INVALID_SHAPE')
@@ -361,6 +366,14 @@ test('type picks a curated family, weight and width by name or number, and numer
     [['GUIDE_SERIF_FIGURES', '/layouts/0/root/children/1/typography/family']])
   assert.deepEqual(Object.fromEntries(Object.entries(v3FontFamilies).map(([k, v]) => [k, v.face])),
     { sans: 'Google Sans Flex', rounded: 'Google Sans Flex', serif: 'Fraunces', mono: 'Google Sans Code' })
+})
+
+test('an overlay can sit beside its node, past the trailing edge (HAK-288)', async () => {
+  const { widget, text, modify, overlay } = await import('@haku/sdk/v3')
+  const tile = node => widget('demo.overlay', '1.0.0', 'Overlay', [], { '2x2': { root: node } })
+  for (const anchor of ['trailingTop', 'trailingBottom'])
+    assert.deepEqual(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), anchor, 4)))), [])
+  assert.equal(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), 'leadingTop', 4))))[0]?.code, 'INVALID_SHAPE')
 })
 
 test('text and values trim to cap height (HAK-286)', async () => {
@@ -387,7 +400,7 @@ test('motion is declared by kind: values, icons and text snap or auto; scene mar
   const fails = (root,code) => assert.equal(validateManifest(withRoot(readout,root))[0]?.code,code)
   ok({type:'value',value:1,transition:'auto'})
   ok(snap(value(1)))
-  ok(snap(icon('play','Play')))
+  ok(snap(icon('play_arrow','Play')))
   assert.equal(snap(text('Now','label')).transition,'none')
   assert.throws(() => snap({type:'rule',axis:'horizontal'}),TypeError)
   fails({type:'value',value:1,transition:'roll'},'INVALID_SHAPE')
@@ -429,4 +442,27 @@ test('a capsule is declared per layout, only on one-row or one-column footprints
   // The examples that used to rely on the renderer guessing from the root now say so themselves.
   assert.deepEqual(light.layouts.filter(layout=>layout.shape==='capsule').map(layout=>layout.footprint),['1x1','2x1','1x2','4x1'])
   assert.equal(dimmer.layouts.find(layout=>layout.footprint==='1x1').shape,'capsule')
+})
+
+test('a background setting lets an Owner make the tile bare, and $surface.bare tells the widget (HAK-272)', async () => {
+  const { guidelineHints } = await import('@haku/contracts/v3')
+  const background = {kind:'background',label:'Background',default:true}
+  const bare = {ref:'$surface.bare'}
+  const root = {type:'text',text:'Hi',when:[{field:bare,equals:false}]}
+  const manifest = {...readout,settings:{...readout.settings,background},layouts:[{footprint:'2x1',root}]}
+  assert.deepEqual(validateManifest(manifest),[])
+  assert.deepEqual(validateSettings(manifest,{background:false}),[])
+  assert.equal(validateSettings(manifest,{background:'off'})[0].code,'INVALID_SETTING')
+  // One switch for the whole surface.
+  const [twice] = validateManifest({...manifest,settings:{...manifest.settings,again:background}})
+  assert.equal(twice.code,'BACKGROUND_SETTING')
+  assert.equal(twice.path,'/settings/again')
+  assert.equal(validateManifest({...manifest,settings:{background:{...background,default:'yes'}}})[0].phase,'structural')
+  // $surface only offers bare, a boolean.
+  assert.equal(validateManifest({...manifest,layouts:[{footprint:'2x1',root:{...root,when:[{field:{ref:'$surface.lit'},equals:true}]}}]})[0].code,'FIELD_MISSING')
+  // A backdrop or brand surface still publishes, with a hint that the Owner can hide it.
+  const branded = {...manifest,layouts:[{footprint:'2x1',surface:'brand',backdrop:{type:'text',text:'·'},root}]}
+  assert.deepEqual(validateManifest(branded),[])
+  assert.deepEqual(guidelineHints(branded).filter(h=>h.code==='GUIDE_BARE_HIDDEN').map(h=>h.path),['/layouts/0/backdrop','/layouts/0/surface'])
+  assert.deepEqual(guidelineHints({...branded,settings:readout.settings}).filter(h=>h.code==='GUIDE_BARE_HIDDEN'),[])
 })

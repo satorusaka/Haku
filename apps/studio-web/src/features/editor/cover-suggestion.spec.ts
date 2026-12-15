@@ -17,7 +17,7 @@ describe("suggestedCoverWidget", () => {
   })
   it("suggests Cover otherwise, and reads the icon before values arrive", () => {
     for (const deviceClass of ["awning", "window", "damper", null]) expect(suggestedCoverWidget(cover(report(deviceClass)))).toBe("haku.cover")
-    expect(suggestedCoverWidget(cover(undefined, "garage"))).toBe("haku.garage")
+    expect(suggestedCoverWidget(cover(undefined, "garage_home"))).toBe("haku.garage")
     expect(suggestedCoverWidget(cover(undefined, "blinds"))).toBe("haku.cover")
   })
 })

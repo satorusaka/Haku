@@ -154,6 +154,22 @@
   corner-shape: var(--hv3-corner-shape);
 }
 
+/* Bare tiles (doc 31 §3): the Owner turned the surface off. No fill, rim, blur or shadow, so no clip either; the content
+   keeps its inset. The renderer already gives a bare tile the page's tone, and a soft halo of the opposite tone keeps
+   text readable over busy patches of a page image. Low power keeps one layer of it. */
+.hv3[data-bare] {
+  --hv3-halo: 0 1px 2px #00000066, 0 0 12px #00000059;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  text-shadow: var(--hv3-halo);
+}
+.hv3[data-bare][data-theme="light"] { --hv3-halo: 0 1px 2px #ffffff80, 0 0 12px #ffffff73; }
+.hv3[data-bare][data-quiet="true"] { --hv3-halo: 0 1px 3px #00000080; }
+.hv3[data-bare][data-quiet="true"][data-theme="light"] { --hv3-halo: 0 1px 3px #ffffff99; }
+.hv3[data-bare]::before { content: none; }
+
 /* Keep surface geometry independent from the power setting. */
 .hv3[data-quiet="true"] {
   --hv3-blur: none;
