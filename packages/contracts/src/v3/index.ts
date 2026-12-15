@@ -64,4 +64,6 @@ export function parseManifest(json: string, registry: V3Registry = standardRegis
   return diagnostics.length ? {diagnostics} : {manifest:raw as V3Manifest,diagnostics}
 }
 export { stepDomain } from './stepper.ts'
+export { layoutActions, placedGrants } from './grants.ts'
+export { v3GridScale, v3TileGeometry, type V3TileGeometry } from './targets.ts'
 export { conditionMatches, rangeLimits, readBinding } from './bindings.ts'
