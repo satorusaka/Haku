@@ -1,4 +1,4 @@
-import { bleed, button, cell, choiceRow, disc, drawer, environment, fixed, flex, grid, icon, input, modify, more, padding, pairRow, preferred, rule, section, setting, stack, stepper, stepperRow, text, toggle, toggleRow, value, when, widget } from '@haku/sdk/v3'
+import { bleed, button, capsule, cell, choiceRow, disc, drawer, environment, fixed, flex, grid, icon, input, modify, more, padding, pairRow, preferred, rule, section, setting, stack, stepper, stepperRow, text, toggle, toggleRow, value, when, widget } from '@haku/sdk/v3'
 import { adjustmentSettings as settings, numericAdjustment } from './adjustment.ts'
 
 const zone = input('zone','climate.control.v1')
@@ -131,6 +131,6 @@ export default widget('demo.climate','1.0.0','Climate',[zone],{
     cell(1,1,upper,1,2),cell(3,1,modify(rule('horizontal'),bleed('horizontal')),1,2),
     cell(4,1,modify(fan,bleed('leading'),bleed('bottom'))),cell(4,2,modify(target,bleed('trailing'),bleed('bottom'))),
   ]),
-  '2x1':compact,
+  '2x1':capsule(compact),
   '2x2':left,
 },settings,undefined,settingsDrawer)

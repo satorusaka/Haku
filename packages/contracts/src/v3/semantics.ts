@@ -124,6 +124,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     }
     if (seen.has(footprint)) fail('DUPLICATE_FOOTPRINT',base+'/footprint','unique layout',footprint,'Remove the duplicate layout.')
     seen.add(footprint)
+    if (layout.shape === 'capsule' && !footprint.split('x').includes('1'))
+      fail('CAPSULE_FOOTPRINT',base+'/shape','a one-row or one-column footprint',footprint,'Use a standard shape at this size, or declare the capsule only on 1-row or 1-column layouts.')
 
     function resolve(expr: V3Expr, path: string, scope: Scope, expected: string[]): Schema | undefined {
       let field: Schema | undefined
