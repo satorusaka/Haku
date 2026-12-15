@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.ts'
 import { sceneSchema } from './scene-wire.ts'
 import { chartSchema } from './chart-wire.ts'
+import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema } from './fonts.ts'
 import type { V3Diagnostic, V3Manifest, V3Node } from './types.ts'
 
 // Defensive parser envelopes inherited from the existing local import path. These
@@ -15,8 +16,10 @@ const action = z.strictObject({ input: name, name: v2ActionNameSchema })
 const title = z.string().max(120).refine(value => value.trim().length > 0)
 // Curated resources resolve by stable ID only. No URL or CSS input.
 const typography = z.strictObject({
-  family: z.enum(['sans','mono']).optional(),
-  weight: z.enum(['thin','light','regular','medium','bold']).optional(),
+  family: fontFamilySchema.optional(),
+  weight: fontWeightSchema.optional(),
+  width: fontWidthSchema.optional(),
+  numerals: numeralsSchema.optional(),
   size: z.number().min(8).max(96).optional(),
   transform:z.literal('uppercase').optional(),
   tracking: z.enum(['normal','wide']).optional(),

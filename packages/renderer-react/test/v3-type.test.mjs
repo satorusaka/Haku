@@ -1,0 +1,44 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fontStyle, fontVariations, typeAttributes } from '../src/v3/typography.ts'
+
+// HAK-255 step 6c: curated variable families, axes by name or number, host-owned optical size, numerals by role.
+test('weight and width become font-weight and font-stretch; author numerals win over the host default', () => {
+  assert.deepEqual(fontStyle({ weight: 'semibold', width: 'condensed' }), { fontWeight: 600, fontStretch: '75%' })
+  assert.deepEqual(fontStyle({ weight: 720, width: 151 }), { fontWeight: 720, fontStretch: '151%' })
+  assert.deepEqual(fontStyle(), {})
+  const bound = typeAttributes({ family: 'rounded', size: 18 }, 'tabular')
+  assert.equal(bound['data-family'], 'rounded')
+  assert.equal(bound['data-numerals'], 'tabular')
+  assert.deepEqual(bound.style, { '--hv3-type-size': 18 })
+  assert.equal(typeAttributes({ numerals: 'proportional' }, 'tabular')['data-numerals'], 'proportional')
+  assert.equal(typeAttributes(undefined, 'proportional').style, undefined)
+  assert.equal(typeAttributes({ weight: 'bold' })['data-weight'], 'bold')
+})
+
+test('scene text takes optical size from its drawn size, clamped to the family, and rounded adds roundness', () => {
+  assert.equal(fontVariations('sans', 72), "'opsz' 72")
+  assert.equal(fontVariations(undefined, 300), "'opsz' 144")
+  assert.equal(fontVariations('serif', 4), "'opsz' 9")
+  assert.equal(fontVariations('rounded', 12.34), "'opsz' 12.3, 'ROND' 100")
+  // Google Sans Code has no optical size axis; before measurement nothing is set.
+  assert.equal(fontVariations('mono', 40), undefined)
+  assert.equal(fontVariations('sans', undefined), undefined)
+  assert.equal(fontVariations('rounded', undefined), "'ROND' 100")
+})
+
+test('the stylesheet loads only the three runtime families and keeps figures lining', () => {
+  const css = readFileSync(new URL('../src/v3/style.css', import.meta.url), 'utf8')
+  const imports = [...css.matchAll(/@import "(@fontsource[^"]+)"/g)].map(m => m[1])
+  assert.deepEqual(imports, ['@fontsource-variable/google-sans-flex/full.css', '@fontsource-variable/fraunces/full.css', '@fontsource-variable/google-sans-code/full.css'])
+  assert.match(css, /\[data-family="rounded"\]\s*\{[^}]*'ROND' 100/)
+  assert.match(css, /\[data-numerals="tabular"\]\s*\{[^}]*lining-nums tabular-nums/)
+  assert.match(css, /\[data-numerals="proportional"\]\s*\{[^}]*lining-nums proportional-nums/)
+  // No v3 rule names an older face, and fonts snap between axis values: no rule transitions a font property.
+  for (const file of ['style.css', 'composition.css', 'calendar-views.css']) {
+    const sheet = readFileSync(new URL('../src/v3/' + file, import.meta.url), 'utf8')
+    assert.doesNotMatch(sheet, /['"](Geist|Archivo)/)
+    assert.doesNotMatch(sheet, /transition(-property)?\s*:[^;{}]*\b(font|all)\b/)
+  }
+})

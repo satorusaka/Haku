@@ -243,6 +243,35 @@ test('spacing and type guideline: named insets, bleed and backdrop validate; off
   assert.equal(validateManifest({ ...off, layouts: [{ ...off.layouts[0], padding: 'roomy' }] })[0]?.phase, 'structural')
 })
 
+test('type picks a curated family, weight and width by name or number, and numerals', async () => {
+  const { widget, text, value, stack } = await import('@haku/sdk/v3')
+  const { fontWeight, fontWidth, v3FontFamilies } = await import('@haku/contracts/v3')
+  const tile = (...nodes) => widget('demo.type', '1.0.0', 'Type', [], { '2x2': { root: stack({ axis: 'vertical' }, ...nodes) } })
+  const good = tile(text('Dentist', 'name', { family: 'serif', weight: 'semibold' }), text('Groceries', 'body', { family: 'rounded', weight: 720 }),
+    text('12', 'body', { width: 'compressed', numerals: 'tabular' }), value(21, { typography: { family: 'mono', weight: 'light' } }),
+    text('Wide', 'body', { width: 151, weight: 1000 }))
+  assert.deepEqual(validateManifest(good), [])
+  const codes = node => validateManifest(tile(node)).map(d => [d.code, d.path.split('/').slice(-1)[0]])
+  assert.deepEqual(codes(text('A', 'body', { family: 'serif', width: 'expanded' })), [['FONT_AXIS', 'width']])
+  assert.deepEqual(codes(text('A', 'body', { family: 'mono', weight: 900 })), [['FONT_AXIS', 'weight']])
+  assert.deepEqual(codes(value(1, { unit: '°', unitTypography: { family: 'serif', weight: 50 } })), [['FONT_AXIS', 'weight']])
+  // Named weights always fit: the font draws them at the nearest end of its range.
+  assert.deepEqual(codes(text('A', 'body', { family: 'mono', weight: 'black' })), [])
+  assert.equal(codes(text('A', 'body', { width: 160 }))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(text('A', 'body', { weight: 450.5 }))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(text('A', 'body', { numerals: 'oldstyle' }))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(text('A', 'body', { family: 'Comic Sans' }))[0]?.[0], 'INVALID_SHAPE')
+  assert.deepEqual([fontWeight('semibold'), fontWeight(720), fontWidth('condensed'), fontWidth(140)], [600, 720, 75, 140])
+  // Fraunces has no tabular figures: a serif number that updates gets a hint, a serif title does not.
+  const { guidelineHints } = await import('@haku/contracts/v3')
+  const serif = tile(text('Dentist', 'name', { family: 'serif' }), value(21, { typography: { family: 'serif' } }),
+    text({ ref: '$settings.title' }, 'body', { family: 'serif', numerals: 'proportional' }))
+  assert.deepEqual(guidelineHints({ ...serif, settings: { title: { kind: 'text', default: 'Home', label: 'Title' } } }).map(h => [h.code, h.path]),
+    [['GUIDE_SERIF_FIGURES', '/layouts/0/root/children/1/typography/family']])
+  assert.deepEqual(Object.fromEntries(Object.entries(v3FontFamilies).map(([k, v]) => [k, v.face])),
+    { sans: 'Google Sans Flex', rounded: 'Google Sans Flex', serif: 'Fraunces', mono: 'Google Sans Code' })
+})
+
 test('motion is declared by kind: values, icons and text snap or auto; scene marks move', async () => {
   const { snap, glide, line, group, repeat, scene, value, icon, text } = await import('@haku/sdk/v3')
   const ok = root => assert.deepEqual(validateManifest(withRoot(readout,root)),[])

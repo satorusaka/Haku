@@ -202,7 +202,7 @@ test('scene text takes literals, bound fields and number expressions, and is cha
   assert.equal(code(text({text:'x'.repeat(33)}), '/text'), 'INVALID_SHAPE')
   assert.equal(code(text({size:0}), '/size'), 'DOMAIN_MISMATCH')
   assert.equal(code(text({digits:2}), '/digits'), 'INVALID_SHAPE')
-  assert.equal(code(text({weight:'black'}), '/weight'), 'INVALID_SHAPE')
+  assert.equal(code(text({weight:'extra'}), '/weight'), 'INVALID_SHAPE')
   assert.equal(code(text({text:ref('$index')}), '/text'), 'SCOPE_INVALID')
   assert.equal(code(text({paint:'nope'}), '/paint'), 'DEFINITION_MISSING')
   // Eight segments each: twelve numerals cost 96.
@@ -210,14 +210,20 @@ test('scene text takes literals, bound fields and number expressions, and is cha
   assert.equal(cost[0]?.code,'COST_LIMIT')
 })
 
-test('scene text picks a font and case, groups cast a soft shadow, and the clock binds a weekday and day', () => {
+test('scene text picks a family, weight, width and case, groups cast a soft shadow, and the clock binds a weekday and day', () => {
   const text = (extra = {}) => ({type:'text',at:[50,20],text:'12',size:10,paint:'primary',...extra})
   const hand = {type:'group',rotate:[ref('$clock.minuteAngle'),50,50],sweep:'minute',shadow:'soft',children:[{...line,from:[50,50]}]}
-  assert.deepEqual(validateManifest(manifest(oneMark(text({font:'display',weight:'bold'})))),[])
+  assert.deepEqual(validateManifest(manifest(oneMark(text({weight:'heavy',width:151,numerals:'tabular'})))),[])
+  assert.deepEqual(validateManifest(manifest(oneMark(text({family:'rounded',weight:950,width:'condensed'})))),[])
   assert.deepEqual(validateManifest(manifest({...watch,marks:[hand,
-    text({text:ref('$clock.weekday'),case:'upper',anchor:'end'}),text({text:ref('$clock.day'),font:'mono',anchor:'start'})]})),[])
+    text({text:ref('$clock.weekday'),case:'upper',anchor:'end'}),text({text:ref('$clock.day'),family:'mono',anchor:'start'})]})),[])
   const code = (mark, at) => validateManifest(manifest(oneMark(mark))).find(d => d.path === rootPath+'/marks/0'+at)?.code
-  assert.equal(code(text({font:'serif'}), '/font'), 'INVALID_SHAPE')
+  assert.equal(code(text({font:'display'}), '/font'), 'UNKNOWN_FIELD')
+  assert.equal(code(text({family:'display'}), '/family'), 'INVALID_SHAPE')
+  // Fraunces has no width axis and stops at 900; Google Sans Code stops at 800.
+  assert.equal(code(text({family:'serif',width:'expanded'}), '/width'), 'FONT_AXIS')
+  assert.equal(code(text({family:'serif',weight:950}), '/weight'), 'FONT_AXIS')
+  assert.equal(code(text({family:'mono',weight:'black'}), '/weight'), undefined)
   assert.equal(code(text({case:'lower'}), '/case'), 'INVALID_SHAPE')
   assert.equal(code({...hand,shadow:'hard'}, '/shadow'), 'INVALID_SHAPE')
   assert.equal(code({...hand,rotate:[ref('$clock.day'),50,50],sweep:undefined}, '/rotate/0'), undefined)

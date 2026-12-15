@@ -3,6 +3,7 @@ import {
   sceneOperation, sceneSystemPaints,
 } from './scene-expression.ts'
 import type { V3Ref } from './types.ts'
+import { checkFont } from './fonts.ts'
 import type { V3Scene, V3SceneClip, V3SceneComparison, V3SceneMark, V3SceneNumber, V3ScenePoint } from './scene-types.ts'
 
 const budget = {
@@ -145,6 +146,7 @@ export function checkScene(
           if (!charge('expressionSteps',1,times,at+'/text')) return
           read(shape.text,at+'/text',['string',...numbers],indexed)
         } else if (typeof shape.text !== 'string') number(shape.text,at+'/text',times,indexed)
+        checkFont(shape,at,fail)
         if (shape.digits !== undefined && typeof shape.text === 'string')
           fail('INVALID_SHAPE',at+'/digits','numeric text','literal text','Use digits only with a number.')
         break

@@ -101,10 +101,11 @@ repeat(12, i => sceneText(at(i), add(i, 1), 9, 'primary', { weight: 'medium' }))
 ```
 
 * The `text` argument can be a literal of up to 32 characters, a bound string or number field such as `clock.shortTime`, or a number expression. Numbers are formatted in the display's locale with `digits` decimals (default 0). `digits` is rejected on literal text.
-* `size` is in scene units, so text scales with the scene. `weight` uses the type ramp's weights: thin, light, regular, medium or bold.
-* Text is drawn in the tile's curated font with tabular figures, centred vertically on `at`. `anchor` (start, middle or end) sets the horizontal edge.
+* `size` is in scene units, so text scales with the scene. The host sets optical size from the drawn pixel size, so a numeral drawn large gets the display cut.
+* `family`, `weight`, `width` and `numerals` work as they do on text nodes (see [Type](README.md#type)). The default family is the tile's.
+* Bound and computed text uses tabular figures, so a changing number does not shift; literal text uses proportional ones. Text is centred vertically on `at`, and `anchor` (start, middle or end) sets the horizontal edge.
 * Each text run costs eight segments, so the repeat limit of 400 runs fits within the 6400-segment budget. The stress proof draws 400 numerals in about 6 ms in the lab.
-* `font: 'display'` draws in the host's wide display face (Archivo at its widest), for large numerals on faces and gauges. `mono` uses Geist Mono, and the default `sans` uses the tile's font. `case: 'upper'` upper-cases the text in the display's locale.
+* For large numerals on a face or gauge, use a heavy weight and a wide width, for example `{ weight: 'heavy', width: 151 }`. `case: 'upper'` upper-cases the text in the display's locale.
 * The clock also binds `clock.weekday`, a short weekday name such as Tue in the display's locale, and `clock.day`, the day of the month. Both use the display's time zone, so a face shows the local date.
 * Bound strings are cut to 32 characters when drawn. Text glides with `glide()` like any other mark, so a number expression counts towards its new value.
 

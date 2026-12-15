@@ -35,7 +35,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
   const font = node.type === 'text' || node.type === 'value' ? node.typography : undefined
   const common = {
     'data-path':path, 'data-priority':node.priority, 'data-accent':node.accent,
-    ...typeAttributes(font),
+    // Numbers that change in place use tabular figures; literal text keeps proportional ones.
+    ...typeAttributes(font, node.type === 'value' || (node.type === 'text' && typeof node.text === 'object') ? 'tabular'
+      : node.type === 'text' ? 'proportional' : undefined),
   }
   switch (node.type) {
     case 'more':

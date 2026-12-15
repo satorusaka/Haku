@@ -1,4 +1,5 @@
 import type { V3Common, V3Ref } from './types.ts'
+import type { V3Font } from './fonts.ts'
 
 export type V3SceneComparison = {
   op: 'eq' | 'lt' | 'lte' | 'gt' | 'gte'
@@ -38,15 +39,15 @@ export type V3SceneClip = Rect | Circle | Path
 export type V3SceneTransition = 'move' | 'none'
 type Animated = { transition?: V3SceneTransition }
 /**
- * Text drawn inside a scene, in the tile's curated font at a weight from the type ramp. `size` is in scene units, so it
- * scales with the scene. `text` is a literal (at most 32 characters), a bound field, or a number expression formatted
- * with `digits` decimals and tabular figures. Text is centred vertically on `at`; `anchor` sets the horizontal edge.
+ * Text drawn inside a scene in a curated family, weight and width (see `fonts.ts`). `size` is in scene units, so it
+ * scales with the scene, and the host sets optical size from the drawn pixel size. `text` is a literal (at most 32
+ * characters), a bound field, or a number expression formatted with `digits` decimals. Bound and computed text uses
+ * tabular figures and literal text proportional ones, unless `numerals` says otherwise. Text is centred vertically on
+ * `at`; `anchor` sets the horizontal edge. For large numerals on a face, use a heavy weight and a wide width.
  */
-export type V3SceneText = {
+export type V3SceneText = V3Font & {
   type: 'text'; at: V3ScenePoint; text: string | V3SceneNumber; size: V3SceneNumber; paint: string
-  weight?: 'thin' | 'light' | 'regular' | 'medium' | 'bold'; anchor?: 'start' | 'middle' | 'end'; digits?: number
-  /** `display` is the host's wide display face, for large numerals; `mono` and `sans` match the tile's text families. */
-  font?: 'sans' | 'mono' | 'display'
+  anchor?: 'start' | 'middle' | 'end'; digits?: number
   /** Upper-case the drawn text in the display's locale, for labels such as a weekday. */
   case?: 'upper'
 }

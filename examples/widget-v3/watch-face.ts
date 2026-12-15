@@ -66,7 +66,7 @@ function sport(width: number, paint: string): V3SceneMark[] {
     ;(hour ? major : minor).push(line(x1, y1, x2, y2, hour ? 0.85 : 0.6, paint, { cap: 'round' }))
   }
   const side = hw * (wide ? 0.68 : 0.64), rise = wide ? 22 : 23, numeral = (at: [number, number], value: string) =>
-    sceneText(at, value, wide ? 21 : 16, paint, { weight: 'bold', font: 'display' })
+    sceneText(at, value, wide ? 21 : 16, paint, { weight: 'heavy', width: 151 })
   return [
     group(minor, { opacity: 0.38 }), ...major,
     group([numeral([cx, cy - rise], '12'), numeral([cx, cy + rise], '6'), numeral([round(cx - side), cy], '9'), numeral([round(cx + side), cy], '3')], { opacity: showCardinal }),

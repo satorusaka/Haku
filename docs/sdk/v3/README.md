@@ -78,13 +78,40 @@ It is a soft guideline: nothing here blocks validation or publishing.
   chart. It takes no input and is checked like decoration.
 - Text levels set emphasis apart from the role: `level(node, 'primary' | 'secondary' | 'tertiary')`. Tertiary is
   quieter than secondary, for notes such as "No more events", and is derived from secondary in every paint.
-- Type roles fill in what an author leaves out: text is `body` (Geist 13) unless given a role; `caption` is Geist Mono 11
-  uppercase in the secondary colour (10 in dense list rows); `name` (also `title`) is Geist 14 Medium on one-row or
-  one-column tiles and 16 Medium elsewhere; `label` is Geist 13 secondary. A value's `scale` of `s`, `m` or `l` is Geist
+- Type roles fill in what an author leaves out: text is `body` (sans 13) unless given a role; `caption` is mono 11
+  uppercase in the secondary colour (10 in dense list rows); `name` (also `title`) is sans 14 Medium on one-row or
+  one-column tiles and 16 Medium elsewhere; `label` is sans 13 secondary. A value's `scale` of `s`, `m` or `l` is sans
   Light 24, 32 or 40. An author's own size, weight or family always wins. A size within 2 px of the ramp but not on it gets
   `GUIDE_TYPE_SIZE`.
 - `guidelineHints(manifest)` in `@haku/contracts/v3` returns these hints as warnings. The CLI prints them to stderr, the
   development server returns them with a successful import, and the Studio widget lab lists them beside Publish.
+
+## Type
+
+The runtime draws widgets in three curated variable fonts. A family is a design of one of them, the way SF has default,
+rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's own interface uses Geist.
+
+| `family` | Font | Weight | Width | Optical size |
+| --- | --- | --- | --- | --- |
+| `sans` (default) | Google Sans Flex | 1–1000 | 25–151 | 6–144 |
+| `rounded` | Google Sans Flex, full roundness | 1–1000 | 25–151 | 6–144 |
+| `serif` | Fraunces | 100–900 | none | 9–144 |
+| `mono` | Google Sans Code | 300–800 | none | none |
+
+- `weight` is a name (`thin` 100, `light` 300, `regular` 400, `medium` 500, `semibold` 600, `bold` 700, `heavy` 800,
+  `black` 900) or a whole number in the family's range. A named weight outside a family's range draws at its nearest
+  end; a number outside it is `FONT_AXIS`.
+- `width` is a name (`compressed` 50, `condensed` 75, `normal` 100, `expanded` 125) or a percentage from 25 to 151. Only
+  `sans` and `rounded` have a width axis; width on `serif` or `mono` is `FONT_AXIS`.
+- Optical size belongs to the host. HTML text gets it from its font size; scene text gets it from the size it is drawn
+  at, so a numeral scaled up with its scene gets the display cut. Roundness shows most at heavy weights.
+- Figures are always lining. `numerals: 'tabular'` gives every digit the same advance, so a changing number does not
+  shift and columns line up; `'proportional'` spaces them for reading. Values and text bound to data default to
+  tabular, and literal text to proportional. Set `numerals` only where the default is wrong, such as a static column
+  of figures. Fraunces has no tabular figures, so a serif number that updates shifts as it changes and gets the hint
+  `GUIDE_SERIF_FIGURES`. Use the serif for words and titles, and sans or mono for numbers that change.
+- Changing family, weight or width snaps. Fonts never animate between axis values.
+- The same `family`, `weight`, `width` and `numerals` apply to text nodes, values, value units and scene text.
 
 ## Semantic controls
 
