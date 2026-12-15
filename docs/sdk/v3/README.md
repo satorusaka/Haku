@@ -75,6 +75,12 @@ It is a soft guideline: nothing here blocks validation or publishing.
   bleeds for two sides, for example `bleed('horizontal'), bleed('bottom')` for a trend along the bottom. A bled chart
   keeps its legend, axis labels and status text at the inset; only the plot reaches the edge. Bleed is for graphics, media
   and controls. Text that bleeds gets `GUIDE_TEXT_BLEED`, and `padding: 0` gets `GUIDE_EDGE`.
+- `overlay(content, anchor, inset)` draws content over a node without taking layout space: at a corner (`topStart`,
+  `topEnd`, `bottomStart`, `bottomEnd`, `inset` in from it) as decoration, or beside the node (`trailingTop`,
+  `trailingBottom`, `inset` past its trailing edge, aligned to its top or bottom) as readable content, such as AM/PM next
+  to a time. With `trim: 'cap'` on both, `trailingTop` lines the mark up with the cap top. The node keeps its place
+  whether or not the overlay shows, so a 12-hour time doesn't shift. Leave room for it: the fit check reports it once it
+  leaves the tile.
 - A layout's `backdrop` is any node drawn under the content across the whole tile, for artwork, a gradient or a full-tile
   chart. It takes no input and is checked like decoration.
 - Text levels set emphasis apart from the role: `level(node, 'primary' | 'secondary' | 'tertiary')`. Tertiary is

@@ -281,6 +281,14 @@ test('type picks a curated family, weight and width by name or number, and numer
     { sans: 'Google Sans Flex', rounded: 'Google Sans Flex', serif: 'Fraunces', mono: 'Google Sans Code' })
 })
 
+test('an overlay can sit beside its node, past the trailing edge (HAK-288)', async () => {
+  const { widget, text, modify, overlay } = await import('@haku/sdk/v3')
+  const tile = node => widget('demo.overlay', '1.0.0', 'Overlay', [], { '2x2': { root: node } })
+  for (const anchor of ['trailingTop', 'trailingBottom'])
+    assert.deepEqual(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), anchor, 4)))), [])
+  assert.equal(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), 'leadingTop', 4))))[0]?.code, 'INVALID_SHAPE')
+})
+
 test('text and values trim to cap height (HAK-286)', async () => {
   const { widget, text, value, stack } = await import('@haku/sdk/v3')
   const { guidelineHints } = await import('@haku/contracts/v3')
