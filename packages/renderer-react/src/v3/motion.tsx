@@ -97,8 +97,10 @@ function useChange<T>(value: T, same: (a: T, b: T) => boolean = Object.is): [Cha
 
 /**
  * A formatted value whose changed characters roll: in from below and out through the top when the number rises,
- * the other way when it falls. Characters are compared from the right so units and decimals stay aligned. Values
- * use tabular figures, so the width does not shift.
+ * the other way when it falls. Characters are compared from the right so units and decimals stay aligned.
+ * While it rolls, the new text is laid out whole and unseen (CSS draws it from data-text) and the rolling parts sit on
+ * top without width of their own. Splitting the run into boxes would round each box to the layout unit, which moved
+ * the width by up to 1/64 px even with tabular figures.
  */
 export function RollingText({ text, numeric }: { text: string; numeric?: number }) {
   const [change, finish] = useChange<{ text: string; numeric?: number }>({ text, numeric }, (a, b) => a.text === b.text)
@@ -122,7 +124,7 @@ export function RollingText({ text, numeric }: { text: string; numeric?: number 
     </span>)
   }
   flush()
-  return <>{parts}</>
+  return <span className="hv3-rolling" data-text={text}><span className="hv3-rolling-layer">{parts}</span></span>
 }
 
 /** Text that fades in when it changes. The old text leaves at once, so a different length never overlaps. */

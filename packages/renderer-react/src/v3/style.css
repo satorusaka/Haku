@@ -211,6 +211,11 @@
 .hv3 .hv3-sweep { transform-box: view-box; animation-name: hv3-sweep; animation-timing-function: linear; animation-iteration-count: infinite; }
 @keyframes hv3-sweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 /* Catalogue motion (doc 28, HAK-252). Only changes animate; reduced motion keeps opacity and drops movement. */
+/* A rolling value keeps the width of its plain text: the unseen ::before holds the layout as one run, and the layer of
+   rolling parts shares its cell with no width of its own, so neither box rounding nor the layer can move the width. */
+.hv3 .hv3-rolling { display: inline-grid; }
+.hv3 .hv3-rolling::before { content: attr(data-text); grid-area: 1 / 1; visibility: hidden; }
+.hv3 .hv3-rolling-layer { grid-area: 1 / 1; width: 0; justify-self: start; }
 /* overflow: clip, not clip-path: a moving digit must not add scroll extent, which layout inspection reads as overflow. */
 .hv3 .hv3-roll { display: inline-block; position: relative; overflow: clip; --hv3-roll-from: 60%; }
 .hv3 .hv3-roll[data-direction="down"] { --hv3-roll-from: -60%; }
