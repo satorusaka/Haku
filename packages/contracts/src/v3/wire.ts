@@ -4,7 +4,7 @@ import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.t
 import { sceneSchema } from './scene-wire.ts'
 import { chartSchema } from './chart-wire.ts'
 import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema, roundnessSchema } from './fonts.ts'
-import type { V3Diagnostic, V3Manifest, V3Node } from './types.ts'
+import type { V3ComplicationManifest, V3Diagnostic, V3Manifest, V3Node } from './types.ts'
 
 // Defensive parser envelopes inherited from the existing local import path. These
 // are not performance measurements or production admission profiles (HAK-106).
@@ -69,7 +69,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     arrange:z.strictObject({align:z.enum(['start','center','end','stretch','baseline']).optional(),
       justify:z.enum(['start','center','end','between']).optional(),gap:length.optional(),fill:z.boolean().optional()}).optional() }),
   z.strictObject({ ...common, type:z.literal('alternatives'), children:z.array(node).min(2).max(developmentEnvelope.depth) }),
-  z.strictObject({ ...common, type:z.literal('more'), label:title, children:z.array(node).min(1) }),
+  z.strictObject({ ...common, type:z.literal('more') }),
   z.strictObject({ ...common, type:z.literal('disc'), content:node }),
   z.strictObject({ ...common, type:z.literal('rule'), axis:z.enum(['horizontal','vertical']) }),
   z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional() }),
@@ -109,6 +109,37 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(),
   }),
 ]))
+/** The drawer's limits (ADR-039): its own budget, apart from any layout's. A pair counts as two rows. */
+export const v3DrawerBudgets = { maxSections: 4, maxRows: 8, maxLabel: 24, maxOptionLabel: 16, maxNamedOptions: 16 } as const
+const drawerLabel = z.string().max(v3DrawerBudgets.maxLabel).refine(value => value.trim().length > 0)
+const policy = control.policy
+const drawerControl = { label: drawerLabel, value: ref, action, arg: name, policy, when: conditions.optional() }
+const drawerChoice = z.strictObject({
+  ...drawerControl, kind: z.literal('choice'), options: ref,
+  labels: z.record(z.string().max(64), z.string().max(v3DrawerBudgets.maxOptionLabel))
+    .refine(labels => Object.keys(labels).length <= v3DrawerBudgets.maxNamedOptions, 'A drawer choice names at most 16 options.').optional(),
+  icons: z.record(z.string().max(64), z.enum(v2IconNames))
+    .refine(icons => Object.keys(icons).length <= v3DrawerBudgets.maxNamedOptions, 'A drawer choice gives at most 16 options an icon.').optional(),
+})
+const bound = z.union([z.number(), ref])
+const drawerRow = z.discriminatedUnion('kind', [
+  drawerChoice,
+  z.strictObject({ kind: z.literal('pair'), rows: z.tuple([drawerChoice, drawerChoice]), when: conditions.optional() }),
+  z.strictObject({ ...drawerControl, kind: z.literal('stepper'), domain: z.strictObject({ min: bound, max: bound, step: z.union([z.number().positive(), ref]) }),
+    unit: z.string().max(8).optional() }),
+  z.strictObject({ ...drawerControl, kind: z.literal('toggle'), icon: z.enum(v2IconNames).optional() }),
+  z.strictObject({ ...drawerControl, ...range, kind: z.literal('level'), unit: z.string().max(8).optional(), gradient: z.literal('warmth').optional(),
+    limits: z.strictObject({ min: ref.optional(), max: ref.optional(), step: ref.optional() }).optional() }),
+  z.strictObject({ kind: z.literal('toggles'), label: drawerLabel, items: ref, itemLabel: ref, value: ref, action, arg: name, policy,
+    args: z.record(name, z.union([ref, scalar])).refine(args => Object.keys(args).length <= 7, 'A toggles row passes at most 7 arguments.').optional(),
+    when: conditions.optional() }),
+])
+const drawer = z.strictObject({
+  title: expr.optional(),
+  sections: z.array(z.strictObject({ label: drawerLabel.optional(), when: conditions.optional(), rows: z.array(drawerRow).min(1).max(v3DrawerBudgets.maxRows) }))
+    .min(1).max(v3DrawerBudgets.maxSections),
+}).refine(value => value.sections.flatMap(section => section.rows).reduce((sum, row) => sum + (row.kind === 'pair' ? 2 : 1), 0) <= v3DrawerBudgets.maxRows,
+  `A drawer holds at most ${v3DrawerBudgets.maxRows} rows; a pair counts as 2.`)
 const color = z.string().regex(/^#[a-fA-F0-9]{6}$/)
 const token = z.strictObject({ light: color, dark: color, tinted: z.literal('key').optional() })
 const setting = z.discriminatedUnion('kind', [
@@ -120,21 +151,40 @@ const setting = z.discriminatedUnion('kind', [
     .refine(s => new Set(s.options.map(o => typeof o.value)).size === 1 && new Set(s.options.map(o => o.value)).size === s.options.length,
       'Use distinct option values of one type.'),
 ])
+const packageKey = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/)
+const release = z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/)
+const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
+  history: z.strictObject({ window: z.enum(['6h','24h','7d','localDay']), resolution: z.enum(['raw','minute','hour','day']),
+    maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional(),
+  range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
+    maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() }))
 export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
-  formatVersion: z.literal(3),
-  key: z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/),
-  release: z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/),
-  title, inputs: z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
-    history: z.strictObject({ window: z.enum(['6h','24h','7d','localDay']), resolution: z.enum(['raw','minute','hour','day']),
-      maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional(),
-    range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
-      maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() })),
-  settings: z.record(name, setting), palette: z.record(name, token).optional(),
+  formatVersion: z.literal(3), kind: z.literal('widget'), key: packageKey, release,
+  title, inputs, settings: z.record(name, setting), palette: z.record(name, token).optional(), drawer: drawer.optional(),
   layouts: z.array(z.strictObject({
     footprint: z.string().regex(/^(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)$/),
     surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
   })).min(1),
+})
+
+// Complication text parts (doc 29). Lengths and scopes are semantic checks, so authors get a named code.
+const textPart = z.union([
+  z.string().max(64), ref,
+  z.strictObject({ format: z.enum(['time','weekday','day','month']), value: ref }),
+  z.strictObject({ format: z.literal('number'), value: ref, digits: z.union([z.literal(0),z.literal(1),z.literal(2)]).optional() }),
+])
+const complicationText = z.array(textPart).min(1).max(8)
+export const complicationSchema: z.ZodType<V3ComplicationManifest> = z.strictObject({
+  formatVersion: z.literal(3), kind: z.literal('complication'), key: packageKey, release,
+  title, inputs, settings: z.record(name, setting),
+  shape: z.enum(['inline','text','value']),
+  content: z.strictObject({
+    icon: z.enum(v2IconNames).optional(), text: complicationText, label: complicationText.optional(),
+    // Required, but checked semantically so a missing form reports COMPLICATION_TEXT_REQUIRED.
+    spoken: complicationText.optional(), short: complicationText.optional(),
+  }) as z.ZodType<V3ComplicationManifest['content']>,
+  tap: z.strictObject({ action, args: z.record(name, scalar).optional() }).optional(),
 })
 
 export const pointerPart = (key: PropertyKey) => String(key).replaceAll('~','~0').replaceAll('/','~1')

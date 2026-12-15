@@ -1,0 +1,223 @@
+import assert from 'node:assert/strict'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { test } from 'node:test'
+import pg from 'pg'
+import { displayZooms } from '@haku/contracts'
+import { createV1App } from '../src/v1/app.ts'
+import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
+import { activeCatalogIdentities, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
+import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
+import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
+import { setResourceEnabled } from '../src/v1/modules/spaces/resources.ts'
+import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
+import { createV3Measure, startV3Worker } from '../src/v1/modules/widgets/v3-measurement.ts'
+import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { dropTestDatabase } from '../test-support/database.mjs'
+
+// Widget format 3 in the production server (HAK-295): handshake, import, seeds, grants and trusted measurement at
+// every display zoom on the real grid. Needs PostgreSQL (HAKU_V1_TEST_DATABASE_URL) and Playwright's Chromium.
+const database = process.env.HAKU_V1_TEST_DATABASE_URL
+const origin = 'https://haku.test'
+const password = 'test-widget-format-3-password'
+// CI runners and the lab have Google Chrome; HAKU_V3_BROWSER names another Chromium.
+const browser = process.env.HAKU_V3_BROWSER || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined)
+const measure = createV3Measure(() => startV3Worker(browser))
+
+async function server(t, widgets) {
+  const suffix = randomBytes(8).toString('hex')
+  const name = `haku_v3_prod_${suffix}`
+  const role = `haku_v3_prod_serve_${suffix}`
+  const rolePassword = randomBytes(24).toString('hex')
+  const admin = new pg.Client({ connectionString: database })
+  await admin.connect()
+  const state = {}
+  t.after(async () => {
+    try {
+      await state.app?.close()
+      await state.pool?.end()
+      await dropTestDatabase(admin, name, role)
+    } finally { await admin.end() }
+  })
+  await admin.query(`CREATE DATABASE ${name}`)
+  await admin.query(`CREATE ROLE ${role} LOGIN PASSWORD '${rolePassword}'`)
+  const url = new URL(database)
+  url.pathname = '/' + name
+  const migration = await acquireV1Database(url.href, 'migrate', () => {})
+  try { await migrateV1Schema(migration.client, await readV1Migrations(), role) } finally { await migration.close() }
+  const serving = new URL(url)
+  serving.username = role
+  serving.password = rolePassword
+  const pool = state.pool = new pg.Pool({ connectionString: serving.href })
+  if (widgets.format === 3) await seedV3Builtins(pool)
+  const code = opaqueToken()
+  const app = state.app = createV1App(() => true, process.env.HAKU_TEST_LOG === '1', {
+    pool, origin, cursorKey: randomBytes(32), widgets, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
+  })
+  let ownerCookie
+  async function call(method, path, payload, status = 200, format = String(widgets.format)) {
+    const headers = { origin, ...(ownerCookie ? { cookie: ownerCookie } : {}), ...(format ? { 'x-haku-widget-format': format } : {}) }
+    const body = typeof payload === 'string' ? payload : payload === undefined ? undefined : JSON.stringify(payload)
+    if (body !== undefined) headers['content-type'] = 'application/json'
+    const response = await app.inject({ method, url: '/api/v1' + path, payload: body, headers })
+    assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
+    return response.json()
+  }
+  const bootstrap = await app.inject({ method: 'POST', url: '/api/v1/auth/bootstrap', headers: { origin }, payload: { code, username: 'Owner', password } })
+  assert.equal(bootstrap.statusCode, 201, bootstrap.body)
+  ownerCookie = bootstrap.headers['set-cookie'].split(';')[0]
+  const spaceId = (await call('GET', '/spaces')).items[0].id
+  const display = await call('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
+
+  const cipher = integrationCredentialCipher(randomBytes(32))
+  const source = await inV1Transaction(pool, db => registerIntegration(db, cipher,
+    { name: 'Household HA', kind: 'home-assistant', endpoint: 'http://127.0.0.1:9', credential: 'token' }, randomUUID()))
+  const connection = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, source.id))
+  const identities = await inV1Transaction(pool, async db => {
+    await replaceResourceCatalog(db, source.id, connection.generation, 1, [
+      { key: 'sensor.kitchen', label: 'Kitchen', capabilities: ['sensor.number.v1'] },
+      { key: 'light.desk', label: 'Desk lamp', capabilities: ['light.power.v1'] },
+    ])
+    return activeCatalogIdentities(db, source.id)
+  })
+  for (const identity of identities) await inV1Transaction(pool, db => setResourceEnabled(db, source.id, identity.id, true))
+  const resources = Object.fromEntries(identities.map(item => [item.key, item.id]))
+  return { app, pool, call, display, resources }
+}
+
+/** Imports a package and makes it the widget's active version. */
+async function install(call, manifest) {
+  const staged = await call('POST', '/widgets/imports', manifest, 201)
+  await call('PUT', `/widgets/${staged.definitionId}/active`, { versionId: staged.id, expectedActiveVersionId: null })
+  return staged
+}
+
+async function catalog(call) {
+  const { items } = await call('GET', '/widgets?limit=100')
+  return Object.fromEntries(items.map(item => [item.key, item]))
+}
+
+/** Places widgets on the display's landscape page and publishes it. */
+async function publish(call, display, widgets, status = 201) {
+  const path = '/displays/' + display.id
+  const draft = await call('GET', path + '/draft')
+  draft.configuration.pages[0].widgets = widgets.map(({ id, definitionId, bindings, settings = {} }) => ({ id, definitionId, bindings, settings }))
+  draft.configuration.pages[0].layouts.landscape.placements = widgets.map(({ id, at }) => ({ instanceId: id, ...at }))
+  await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: draft.configuration })
+  const current = await call('GET', path)
+  return call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, status)
+}
+
+const readout = (key, root) => ({
+  formatVersion: 3, kind: 'widget', key, release: '1.0.0', title: 'Reading', inputs: { sensor: { capability: 'sensor.number.v1' } }, settings: {},
+  layouts: [{ footprint: '1x1', root }],
+})
+
+test('a format 3 server shakes hands, seeds v3 built-ins and refuses other clients', { skip: !database }, async t => {
+  const { app, call } = await server(t, { format: 3, measure })
+  const hello = (await app.inject({ method: 'GET', url: '/api/v1/handshake' })).json()
+  assert.equal(hello.widgetFormat, 3)
+  assert.match(hello.registryDigest, /^[0-9a-f]{64}$/)
+  // A v2 client sends no format, or format 2: it must update before it gets any widget data.
+  for (const format of ['', '2']) {
+    const refused = await call('GET', '/widgets', undefined, 409, format)
+    assert.equal(refused.code, 'CLIENT_UPDATE_REQUIRED')
+    assert.equal(refused.widgetFormat, 3)
+  }
+  // The runtime stream can't send headers, so it declares the format in its query.
+  const stream = await app.inject({ method: 'GET', url: '/api/v1/runtime/stream?widgetFormat=2' })
+  assert.equal(stream.json().code, 'CLIENT_UPDATE_REQUIRED')
+  // Requests that carry no widget data don't need the format.
+  await call('GET', '/spaces', undefined, 200, '')
+
+  const widgets = await catalog(call)
+  assert.deepEqual(Object.keys(widgets).sort(), ['haku.blind', 'haku.climate', 'haku.light', 'haku.media', 'haku.month', 'haku.readout',
+    'haku.three-days', 'haku.two-months', 'haku.up-next', 'haku.up-next-month', 'haku.week'])
+  assert.ok(Object.values(widgets).every(item => item.formatVersion === 3))
+  const light = await call('GET', `/widgets/${widgets['haku.light'].id}/versions/${widgets['haku.light'].activeVersionId}`)
+  assert.equal(light.package.formatVersion, 3)
+  assert.match(light.package.release, /^1\.0\.0-[0-9a-f]{12}$/)
+})
+
+test('a format 3 server imports only v3 packages through the shared parser', { skip: !database }, async t => {
+  const { call } = await server(t, { format: 3, measure })
+  const package_ = readout('test.reading', { type: 'value', value: { ref: 'sensor.value' }, fallback: '—' })
+  const staged = await install(call, package_)
+  assert.equal(staged.package.formatVersion, 3)
+  // The same release with other content is refused; a v2 package, a duplicate member and a built-in key are too.
+  const changed = { ...package_, title: 'Changed' }
+  assert.equal((await call('POST', '/widgets/imports', changed, 409)).code, 'WIDGET_VERSION_EXISTS')
+  const v2 = { ...package_, formatVersion: 2 }
+  assert.equal((await call('POST', '/widgets/imports', v2, 422)).issues[0].code, 'WIDGET_FORMAT_UNSUPPORTED')
+  const duplicate = JSON.stringify(package_).replace('"title":"Reading"', '"title":"Reading","title":"Again"')
+  assert.equal((await call('POST', '/widgets/imports', duplicate, 422)).code, 'INVALID_WIDGET_PACKAGE')
+  assert.equal((await call('POST', '/widgets/imports', { ...package_, key: 'haku.reading' }, 422)).code, 'RESERVED_WIDGET_KEY')
+  assert.ok((await catalog(call))['test.reading'])
+})
+
+test('a format 3 publication grants placed actions and measures every zoom on the real grid', { skip: !database }, async t => {
+  const { pool, call, display, resources } = await server(t, { format: 3, measure })
+  const widgets = await catalog(call)
+  const ids = { reading: randomUUID(), lamp: randomUUID() }
+  const revision = await publish(call, display, [
+    { id: ids.reading, definitionId: widgets['haku.readout'].id, bindings: { sensor: resources['sensor.kitchen'] }, settings: { label: 'Kitchen' }, at: { col: 0, row: 0, cols: 2, rows: 2 } },
+    { id: ids.lamp, definitionId: widgets['haku.light'].id, bindings: { device: resources['light.desk'] }, at: { col: 2, row: 0, cols: 2, rows: 1 } },
+  ])
+  const { rows: bindings } = await pool.query(
+    'SELECT instance_id, input_key, actions FROM haku_v1.display_revision_bindings WHERE revision_id = $1 ORDER BY input_key', [revision.id])
+  // Only what the placed footprint sends is granted: the Light's 2×1 switches power, its larger sizes also dim.
+  assert.deepEqual(bindings.map(row => [row.input_key, row.actions]), [['device', ['setPower']], ['sensor', []]])
+
+  const { rows: pinned } = await pool.query(
+    'SELECT instance_id, evidence FROM haku_v1.display_revision_widgets WHERE revision_id = $1', [revision.id])
+  for (const { evidence } of pinned) {
+    assert.match(evidence.inputDigest, /^[0-9a-f]{64}$/)
+    assert.match(evidence.browser, /^Chromium /)
+    // Every display zoom fits a 2×2 and a 2×1 on 800 × 480, each in both variants, all on the grid that zoom generates.
+    assert.deepEqual([...new Set(evidence.targets.map(target => target.displayZoom))], [...displayZooms])
+    assert.equal(evidence.targets.length, displayZooms.length * 2)
+    assert.equal(evidence.reports.length, evidence.targets.length)
+    const reference = evidence.targets.find(target => target.displayZoom === 100)
+    assert.equal(Math.round(reference.zoom), 100)
+    assert.ok(evidence.reports.every(report => report.status === 'ok'))
+  }
+  const reading = pinned.find(row => row.instance_id === ids.reading).evidence
+  assert.deepEqual(reading.targets.find(target => target.displayZoom === 100 && target.variant === 'interactive'),
+    { orientation: 'landscape', footprint: '2x2', variant: 'interactive', displayZoom: 100, pitch: reading.targets[2].pitch, width: 148.8, height: 146.66666666666666, zoom: 100 })
+})
+
+test('a format 3 publication is refused when a widget overflows, measurement fails or a v2 widget is placed', { skip: !database }, async t => {
+  let failing = false
+  const flaky = (...args) => failing ? Promise.reject(Error('no browser')) : measure(...args)
+  const { pool, call, display, resources } = await server(t, { format: 3, measure: flaky })
+  const sensor = resources['sensor.kitchen']
+  const wide = readout('test.too-wide', { type: 'text', text: 'Wide', priority: 'required', modifiers: [{ op: 'frame', width: 400, height: 40 }] })
+  const staged = await install(call, wide)
+  const refused = await publish(call, display, [{ id: randomUUID(), definitionId: staged.definitionId, bindings: { sensor }, at: { col: 0, row: 0, cols: 1, rows: 1 } }], 422)
+  assert.equal(refused.issues[0].code, 'REQUIRED_OVERFLOW')
+  assert.match(refused.issues[0].message, /landscape 1x1 at 75% interactive/)
+
+  const widgets = await catalog(call)
+  const reading = { id: randomUUID(), definitionId: widgets['haku.readout'].id, bindings: { sensor }, at: { col: 0, row: 0, cols: 2, rows: 2 } }
+  failing = true
+  assert.equal((await publish(call, display, [reading], 503)).code, 'MEASUREMENT_UNAVAILABLE')
+  failing = false
+
+  // The v2 built-in Light is still in the database until v2 is removed, but a v3 display can't place it.
+  const { rows: [v2Light] } = await pool.query("SELECT id FROM haku_v1.widget_definitions WHERE key = 'haku.light' AND format_version = 2")
+  const mixed = await publish(call, display, [reading, { id: randomUUID(), definitionId: v2Light.id, bindings: { device: resources['light.desk'] }, at: { col: 2, row: 0, cols: 2, rows: 2 } }], 422)
+  assert.ok(mixed.issues.some(issue => issue.code === 'WIDGET_FORMAT_UNSUPPORTED' || issue.code === 'WIDGET_UNAVAILABLE'))
+  await publish(call, display, [reading])
+})
+
+test('a format 2 server keeps v2 clients working and refuses v3 ones', { skip: !database }, async t => {
+  const { app, call } = await server(t, { format: 2 })
+  assert.equal((await app.inject({ method: 'GET', url: '/api/v1/handshake' })).json().widgetFormat, 2)
+  const widgets = await catalog(call)
+  assert.ok(widgets['haku.light'])
+  assert.ok(Object.values(widgets).every(item => item.formatVersion === 2))
+  await call('GET', '/widgets', undefined, 200, '')
+  assert.equal((await call('GET', '/widgets', undefined, 409, '3')).code, 'CLIENT_UPDATE_REQUIRED')
+  const v3 = readout('test.reading', { type: 'value', value: { ref: 'sensor.value' } })
+  assert.equal((await call('POST', '/widgets/imports', v3, 422)).code, 'INVALID_WIDGET_PACKAGE')
+})

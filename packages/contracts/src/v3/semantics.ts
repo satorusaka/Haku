@@ -18,7 +18,7 @@ function isStep(value: number, min: number, step: number) {
   const index = (value - min) / step
   return Number.isSafeInteger(Math.round(index)) && Math.abs(index - Math.round(index)) < 1e-8
 }
-function valid(s: V3Setting, value: unknown) {
+export function validSetting(s: V3Setting, value: unknown) {
   switch (s.kind) {
     case 'text': return typeof value === 'string'
     case 'toggle': return typeof value === 'boolean'
@@ -34,13 +34,13 @@ export function validateSettings(manifest: V3Manifest, overrides: unknown): V3Di
   const issues: V3Diagnostic[] = []
   for (const [key, value] of Object.entries(overrides)) {
     const declared = own(manifest.settings, key)
-    if (!declared || !valid(declared, value)) issues.push(issue('INVALID_SETTING','/settings/' + pointerPart(key),
+    if (!declared || !validSetting(declared, value)) issues.push(issue('INVALID_SETTING','/settings/' + pointerPart(key),
       declared?.kind ?? 'declared setting', typeof value, 'Use a declared setting and its allowed value range.'))
   }
   return issues
 }
 
-function settingType(setting: V3Setting): Schema {
+export function settingType(setting: V3Setting): Schema {
   if (setting.kind === 'number') return {
     type: Number.isInteger(setting.min) && Number.isInteger(setting.step) ? 'integer' : 'number',
     minimum: setting.min, maximum: setting.max,
@@ -79,7 +79,7 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
   return issues
 }
 
-type Scope = { dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema }
+type Scope = { decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema }
 const boolean: Schema = {type:'boolean'}
 const string: Schema = {type:'string',maxLength:4096}
 const instantField: Schema = {type:'string',maxLength:64}
@@ -111,7 +111,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       issues.push(issue('CALENDAR_CAP',path + '/maxItems','≤ ' + calendarCaps.events,String(input.range.maxItems),'Request fewer events.'))
   }
   for (const [name, setting] of Object.entries(manifest.settings)) {
-    if (!valid(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
+    if (!validSetting(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
   }
 
   manifest.layouts.forEach((layout,index) => {
@@ -155,6 +155,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             parts.length = 0
             if (clock && 'scene' in clock) available = false
             else if (clock) field = { type: clock.type, ...(clock.minimum !== undefined ? { minimum: clock.minimum, maximum: clock.maximum } : {}) } as Schema
+            break
+          }
+          // Doc 29: the next sunrise and sunset from the household location, no grant needed. Absent at the poles.
+          case '$sun': {
+            const key = parts.shift()
+            if (key === 'nextRising' || key === 'nextSetting') field = {...instantField, nullable:true}
             break
           }
           case '$list': available = !!scope.list; if (parts.shift() === 'today') field = string; break
@@ -210,6 +216,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
 
     let expanded = 0
     let fittingGroups = 0
+    let moreButtons = 0
     let graphicsCost = sceneCost()
     const palette = Object.keys(manifest.palette ?? {})
     function visit(n: V3Node, path: string, scope: Scope, copies = 1, depth = 1) {
@@ -257,12 +264,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             return { list, history }
           })
           break
+        // The More button opens the host-drawn drawer (ADR-039): one per layout, never inside a control or a list.
         case 'more':
-          if (scope.dialog || scope.control || scope.item || scope.group || scope.list || scope.decoration) {
-            fail('NESTED_CONTROL',path,'top-level control',n.type,'Keep disclosures outside other interactive or repeated content.')
-            break
-          }
-          n.children.forEach((child,i)=>visit(child,path+'/children/'+i,{...scope,dialog:true},copies,depth+1))
+          if (scope.control || scope.item || scope.group || scope.list || scope.decoration)
+            fail('NESTED_CONTROL',path,'top-level control',n.type,'Keep the More button outside controls, styles and repeated content.')
+          else if (!manifest.drawer) fail('DRAWER_MISSING',path,'a drawer','none','Declare a drawer for the More button to open.')
+          else if (++moreButtons > 1) fail('MORE_BUDGET',path,'one More button','another','Keep one More button per layout.')
           break
         case 'disc':
           visit(n.content,path+'/content',{...scope,decoration:true},copies,depth+1)
@@ -314,10 +321,16 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             return JSON.stringify(keys.sort())
           }
           const signature = required(n.children[0]!)
+          // Only one alternative shows, so each may have its own More button.
+          const buttons = moreButtons
+          let most = buttons
           n.children.forEach((child,i) => {
             if (required(child) !== signature) fail('REQUIRED_CONTENT',path+'/children/'+i,'same required roles','different roles','Retain required values and actions.')
+            moreButtons = buttons
             visit(child,path+'/children/'+i,{...scope,alternative:true},copies,depth+1)
+            most = Math.max(most,moreButtons)
           })
+          moreButtons = most
           break
         }
         case 'column': case 'row':
@@ -461,6 +474,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     for (const variant of ['root','ambient','interactive'] as const) {
       expanded = 0
       fittingGroups = 0
+      moreButtons = 0
       graphicsCost = sceneCost()
       const root = layout[variant]
       if (root) visit(root,base+'/'+variant,{})

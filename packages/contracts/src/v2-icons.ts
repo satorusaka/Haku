@@ -96,6 +96,8 @@ export const v2IconNames = [
   'stop',
   'sun',
   'sun-cloud',
+  'sunrise',
+  'sunset',
   'swing-3d',
   'swing-horizontal',
   'swing-vertical',
