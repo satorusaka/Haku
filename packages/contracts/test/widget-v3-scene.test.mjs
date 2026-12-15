@@ -63,15 +63,20 @@ test('scene validation reports stable paths for invalid geometry and expressions
   }
 })
 
-test('ordinary text can display the host minute label', () => {
+test('text, values and conditions read the host clock; hand angles stay in scenes (HAK-287)', () => {
   const text = {type:'text',text:ref('$clock.shortTime')}
   const root = {type:'column',children:[watch,text]}
   assert.deepEqual(parseManifest(canonicalJson(manifest(root))).diagnostics,[])
-  for (const misplaced of [
-    {type:'value',value:ref('$clock.shortTime')},
-    {...text,text:ref('$clock.hourAngle')},
-    {...text,when:[{field:ref('$clock.shortTime'),present:true}]},
-  ]) assert.equal(validateManifest(manifest(misplaced))[0].code,'SCOPE_INVALID')
+  for (const reads of [
+    {type:'value',value:ref('$clock.minutes')},
+    {type:'value',value:ref('$clock.year')},
+    {...text,text:ref('$clock.monthLong')},
+    {...text,text:ref('$clock.day')},
+    {...text,text:ref('$clock.dayPeriod'),when:[{field:ref('$clock.h12'),equals:true}]},
+  ]) assert.deepEqual(validateManifest(manifest(reads)),[])
+  assert.equal(validateManifest(manifest({...text,text:ref('$clock.hourAngle')}))[0].code,'SCOPE_INVALID')
+  assert.equal(validateManifest(manifest({...text,text:ref('$clock.monthName')}))[0].code,'FIELD_MISSING')
+  assert.equal(validateManifest(manifest({...text,text:ref('$clock.pm')}))[0].code,'FIELD_TYPE')
 })
 
 test('scene paint and clip definitions are local and closed', () => {

@@ -1,6 +1,6 @@
 import { assetSource } from '@haku/browser/v3'
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { connect, fixtureEnvironment, documentMinuteClock, type Artifact, type Connection, type Resource } from "@haku/browser/v3"
+import { connect, fixtureEnvironment, documentClock, type Artifact, type Connection, type Resource } from "@haku/browser/v3"
 import { guidelineHints } from "@haku/contracts/v3"
 import { WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
@@ -101,9 +101,11 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact; lab: Lab }) {
   const resources = Object.fromEntries(lab.resources.flatMap(r =>
     Object.keys(bindings).filter(k => bindings[k] === r.id).map(k => [k, simulated[k] ?? r] as const)))
   const ready = Object.entries(manifest.inputs).every(([key, input]) => input.optional || resources[key])
-  const clock = documentMinuteClock(document, ready && options.get("clock") === "live" && sceneClockDemand(manifest, footprint) === "minute")
+  const fixture = fixtureEnvironment(session, footprint, options)
+  // A widget that reads only date fields wakes at the household's midnight, not every minute (HAK-287).
+  const clock = documentClock(document, ready && options.get("clock") === "live" ? sceneClockDemand(manifest, footprint) : undefined, fixture.timeZone)
   const sceneNow = useSyncExternalStore(clock.subscribe,clock.getSnapshot)
-  const env = { ...fixtureEnvironment(session, footprint, options), sceneNow }
+  const env = { ...fixture, sceneNow }
   const host = useRef<HTMLDivElement>(null)
   const { locale, theme, tinted, keyColor, font, hourCycle, lowPower, reducedMotion } = env
   const placement = { footprint, bindings, settings, environment: { locale, theme, tinted, keyColor, font, hourCycle, lowPower, reducedMotion } }

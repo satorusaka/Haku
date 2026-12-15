@@ -1,4 +1,4 @@
-import { historyCapabilityKind, historyTime, sceneSystemPaints, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+import { clockField, historyCapabilityKind, historyTime, sceneSystemPaints, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
 
 export interface V3Environment {
   surface?: 'solid' | 'glass'
@@ -116,33 +116,43 @@ export function scenePaletteColors(palette:V3Manifest['palette'],theme:'light'|'
 
 export type Scope = Record<string, unknown>
 
-function scanSceneClock(value:unknown):{demand:boolean;caption:boolean} {
-  if (!value||typeof value!=='object') return {demand:false,caption:false}
+type ClockScan = { demand: 'minute' | 'midnight' | undefined; caption: boolean }
+const firmer = (a: ClockScan['demand'], b: ClockScan['demand']) => a === 'minute' || b === 'minute' ? 'minute' : a ?? b
+
+function scanSceneClock(value:unknown):ClockScan {
+  if (!value||typeof value!=='object') return {demand:undefined,caption:false}
   if (Array.isArray(value)) {
-    let demand=false,caption=false
-    for (const item of value) { const found=scanSceneClock(item); demand ||= found.demand; caption ||= found.caption; if(demand&&caption) break }
-    return {demand,caption}
+    let found:ClockScan={demand:undefined,caption:false}
+    for (const item of value) {
+      const next=scanSceneClock(item)
+      found={demand:firmer(found.demand,next.demand),caption:found.caption||next.caption}
+      if(found.demand==='minute'&&found.caption) break
+    }
+    return found
   }
   const record=value as Record<string,unknown>
-  let demand=record.type==='scene'&&record.cadence==='minute'
-  const caption=record.type==='text'&&!!record.text&&typeof record.text==='object'&&(record.text as {ref?:unknown}).ref==='$clock.shortTime'
-  demand ||= typeof record.ref==='string'&&record.ref.startsWith('$clock.')
-  let foundCaption=caption
+  let demand:ClockScan['demand']=record.type==='scene'&&record.cadence==='minute' ? 'minute' : undefined
+  let caption=record.type==='text'&&!!record.text&&typeof record.text==='object'&&(record.text as {ref?:unknown}).ref==='$clock.shortTime'
+  // Each field says how often it changes; an unknown $clock field is treated as minute so it never goes stale.
+  if (typeof record.ref==='string'&&record.ref.startsWith('$clock.')) demand=firmer(demand,clockField(record.ref)?.cadence ?? 'minute')
   for (const child of Object.values(record)) {
     const found=scanSceneClock(child)
-    demand ||= found.demand
-    foundCaption ||= found.caption
-    if(demand&&foundCaption) break
+    demand=firmer(demand,found.demand)
+    caption ||= found.caption
+    if(demand==='minute'&&caption) break
   }
-  return {demand,caption:foundCaption}
+  return {demand,caption}
 }
 
-/** Demand signal for host clock scheduling. Uses only the selected layout/variant. */
-export function sceneClockDemand(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive'):'minute'|undefined {
+/**
+ * Demand signal for host clock scheduling. Uses only the selected layout/variant. `minute` re-renders on every minute
+ * boundary; `midnight` (only date fields such as day, month or week) once a day, at local midnight.
+ */
+export function sceneClockDemand(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive'):'minute'|'midnight'|undefined {
   const layout=manifest.layouts.find(item=>item.footprint===footprint)
   const root=layout?.[variant]??layout?.root
   if (!root) return
-  return scanSceneClock(root).demand?'minute':undefined
+  return scanSceneClock(root).demand
 }
 
 export function sceneClockCaption(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive'):boolean {
