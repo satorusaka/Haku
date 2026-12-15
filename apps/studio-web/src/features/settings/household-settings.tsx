@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Clock01Icon, Globe02Icon, Location01Icon, RulerIcon, TranslateIcon } from "@hugeicons/core-free-icons"
+import { Calendar03Icon, Clock01Icon, Globe02Icon, Location01Icon, RulerIcon, TranslateIcon } from "@hugeicons/core-free-icons"
 import type { V1Household, V1HouseholdFormats } from "@haku/contracts"
 import { householdFormats } from "@haku/renderer-react"
 import { studioApi } from "@/api/client"
@@ -32,6 +32,10 @@ const automatic = "auto"
 const row = "max-sm:flex-wrap max-sm:[&>div:nth-child(2)]:basis-0 max-sm:[&>div:nth-child(2)]:grow max-sm:[&>div:last-child]:basis-full max-sm:[&>div:last-child]:ps-[30px]"
 const hourCycles: Record<V1HouseholdFormats["hourCycle"], string> = { auto: "Automatic", h23: "24-hour", h12: "12-hour" }
 const unitChoices: Record<V1HouseholdFormats["units"], string> = { auto: "Automatic", metric: "Metric", imperial: "Imperial" }
+// Four choices don't fit a phone's segmented control, so the week start is a menu.
+const weekStarts: { value: V1HouseholdFormats["weekStart"]; label: string }[] = [
+  { value: "auto", label: "Automatic" }, { value: "monday", label: "Monday" }, { value: "sunday", label: "Sunday" }, { value: "saturday", label: "Saturday" },
+]
 
 function regionName(tag: string) {
   try {
@@ -102,6 +106,10 @@ function SettingsForm({ household, onLocation }: { household: V1Household; onLoc
       </SettingsRow>
       <SettingsRow className={row} icon={Clock01Icon} label="Time format">
         <Choice label="Time format" value={current.hourCycle} options={hourCycles} onChange={hourCycle => change({ hourCycle })} />
+      </SettingsRow>
+      <SettingsRow className={row} icon={Calendar03Icon} label="Week starts on">
+        <Pick label="Week starts on" value={current.weekStart} items={weekStarts}
+          onChange={value => change({ weekStart: value as V1HouseholdFormats["weekStart"] })} />
       </SettingsRow>
       <SettingsRow className={row} icon={RulerIcon} label="Units">
         <Choice label="Units" value={current.units} options={unitChoices} onChange={units => change({ units })} />

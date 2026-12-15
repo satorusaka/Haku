@@ -14,7 +14,7 @@ export const v3Variants = ['interactive', 'ambient'] as const
 
 /** What a display looks like when the revision is published: its settings and the household's formats. */
 export type V3Profile = {
-  locale: string; hourCycle: 'h12' | 'h23'; timeZone: string; now: number
+  locale: string; hourCycle: 'h12' | 'h23'; firstWeekday: number; timeZone: string; now: number
   theme: 'light' | 'dark'; tinted: boolean; keyColor: string; surface: 'solid' | 'glass'; cornerScale: number
   font: 'sans'; lowPower: boolean; reducedMotion: boolean
 }
