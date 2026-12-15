@@ -1,7 +1,7 @@
 // Transport for the loopback development hosts. Never fall through to the live API.
 import { canonicalJson, validateManifest, type V3Manifest, type V3Package, type V3Registry, type V3Policy } from '@haku/contracts/v3'
 
-export { documentMinuteClock } from './v3/minute-clock.ts'
+export { documentClock, documentMinuteClock } from './v3/minute-clock.ts'
 
 /** An imported package: a widget, or a complication that faces show in their slots (doc 29). */
 export type Artifact = { manifest: V3Package; digest: string }

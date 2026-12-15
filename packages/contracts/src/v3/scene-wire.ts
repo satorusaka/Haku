@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { sceneBlurLimit, sceneCoordinateLimit, sceneDevelopmentEnvelope } from './scene-expression.ts'
-import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema } from './fonts.ts'
+import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema, roundnessSchema } from './fonts.ts'
 import type { V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber } from './scene-types.ts'
 
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).refine(key => !Object.hasOwn(Object.prototype, key))
@@ -41,7 +41,7 @@ const stroke = {stroke:numberValue,paint:name,cap:z.enum(['round','butt','square
 const transition = z.enum(['move','none']).optional()
 const mark: z.ZodType<V3SceneMark> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({type:z.literal('text'),transition,at:point,text:z.union([z.string().min(1).max(32),numberValue]),size:numberValue,paint:name,
-    family:fontFamilySchema.optional(),weight:fontWeightSchema.optional(),width:fontWidthSchema.optional(),numerals:numeralsSchema.optional(),
+    family:fontFamilySchema.optional(),weight:fontWeightSchema.optional(),width:fontWidthSchema.optional(),roundness:roundnessSchema.optional(),numerals:numeralsSchema.optional(),
     anchor:z.enum(['start','middle','end']).optional(),digits:z.int().min(0).max(3).optional(),case:z.literal('upper').optional()}),
   z.strictObject({...stroke,transition,type:z.literal('line'),from:point,to:point}),
   z.strictObject({...stroke,transition,type:z.literal('arc'),center:point,radius:numberValue,start:numberValue,sweep:numberValue}),
