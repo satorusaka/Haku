@@ -60,7 +60,7 @@ Validation measures each text form with the widest value every part can take: a 
 
 ## The `$sun` scope
 
-`$sun.nextRising` and `$sun.nextSetting` are the next sunrise and sunset after now, from the household location, calculated with the same solar code as Automatic appearance (`nextSun()` in `apps/server/src/v1/modules/displays/solar.ts`). They need no grant. Each is absent on a day the sun doesn't rise or set. Widgets can read `$sun` too.
+`$sun.nextRising` and `$sun.nextSetting` are the next sunrise and sunset after now, from the household location, calculated with the same solar code as Automatic appearance (`nextSun()` in `apps/server/src/v1/modules/displays/solar.ts`). They need no grant. Each is absent on a day the sun doesn't rise or set. Widgets can read `$sun` too, with more fields: see [Sun fields](graphics.md#sun-fields).
 
 ## What a face receives
 

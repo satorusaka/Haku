@@ -7,7 +7,8 @@
     "./fixture": "./src/fixture.tsx",
     "./v3": "./src/v3/index.tsx",
     "./v3.css": "./src/v3/style.css",
-    "./style.css": "./src/style.css"
+    "./style.css": "./src/style.css",
+    "./icon-catalog": "./src/icon-catalog.node.ts"
   },
   "scripts": {
     "icons": "node scripts/build-icons.ts"
@@ -20,12 +21,10 @@
     "@fontsource-variable/google-sans-code": "5.3.3",
     "@fontsource-variable/google-sans-flex": "5.3.5",
     "@haku/contracts": "*",
+    "@iconify-json/material-symbols": "1.2.102",
     "@paper-design/shaders-react": "0.0.82"
   },
   "peerDependencies": {
     "react": "^19.0.0"
-  },
-  "devDependencies": {
-    "@iconify-json/material-symbols": "1.2.102"
   }
 }

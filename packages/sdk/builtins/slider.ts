@@ -14,9 +14,9 @@ const singleLine = templates.Slider(options)['2x2']
 const wide = singleLine.type === 'slider' ? { ...singleLine, axis: 'horizontal' as const } : singleLine
 
 export default defineWidget({
-  key: 'haku.slider', release: '1.2.0', title: 'Slider',
+  key: 'haku.slider', release: '1.3.0', title: 'Slider',
   inputs: { control: 'control.level.v1' },
-  settings: { label: text('Name', 'Slider'), icon: icon('Icon', 'bulb') },
+  settings: { label: text('Name', 'Slider'), icon: icon('Icon', 'lightbulb') },
   drawer: { sections: [groupOf('control').section] },
   layouts: { '1x2': layouts['1x2'], '2x1': layouts['2x1'], '2x2': layouts['2x2'], '4x1': layouts['4x1'], '4x2': wide },
   preview: { inputs: { control: { level: 64, isOn: true } }, actions: { control: ['setLevel', 'setPower'] } },

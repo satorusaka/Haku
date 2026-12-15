@@ -19,9 +19,18 @@ export const modify = (node:V3Node,...modifiers:V3Modifier[]):V3Node =>
 export const padding = (all:number):V3Modifier => ({op:'padding',all})
 /** Let this child reach the tile edge on the given sides, past the tile inset (doc 24). For graphics, media and controls, not text. */
 export const bleed = (sides:Extract<V3Modifier,{op:'bleed'}>['sides']='all'):V3Modifier => ({op:'bleed',sides})
-export const clip = (radius:number):V3Modifier => ({op:'clip',radius})
+/**
+ * Rounds and clips the node. `clip('concentric')` follows its container: the tile's corner (or the nearest concentric
+ * ancestor's) minus the distance to that edge, per corner, floor 4, in the tile's corner shape. Prefer it to a number
+ * for images, wells and chips that sit near the tile edge.
+ */
+export const clip = (radius:number | 'concentric'):V3Modifier => ({op:'clip',radius})
 export const frame = (size:{width?:number;height?:number}):V3Modifier => ({op:'frame',...size})
 export const background = (paint:'primary'|'accent'|'surface'|'accentWash'):V3Modifier => ({op:'background',paint})
 export const tone = (index:V3Expr):V3Modifier => ({op:'tone',index})
+/**
+ * Draw content over a node at a corner, or beside it with `trailingTop`/`trailingBottom` (for AM/PM next to a time).
+ * It takes no layout space: leave room for it, or the fit check reports it once it leaves the tile.
+ */
 export const overlay = (content:V3Node,anchor:Extract<V3Modifier,{op:'overlay'}>['anchor']='topEnd',inset=0):V3Modifier =>
   ({op:'overlay',content,anchor,inset})

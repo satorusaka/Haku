@@ -3,15 +3,19 @@
 import type {
   V3Action, V3ComplicationContent, V3ComplicationManifest, V3ComplicationText, V3Ref, V3Scalar, V3TextPart,
 } from '@haku/contracts/v3'
+import { v3SunFields, type V3SunFieldName } from '@haku/contracts/v3'
 import { record } from './sources.ts'
 
 const reference = (ref: string): V3Ref => record({ ref })
 
 /**
- * The next sunrise and sunset, from the household location (host scope, no grant). Instants: format them with
- * `fmt.time()`. Absent on days the sun doesn't rise or set, so give the complication a `short` form.
+ * Sunrise and sunset from the household location (host scope, no grant; see `v3SunFields`). `nextRising` and
+ * `nextSetting` are instants: format them with `fmt.time()`, and complications read only those two. Widgets also get
+ * today's `rising` and `setting`, `riseHour` and `setHour` (local hours for a dial), `daylight`, `minutesToNext` and
+ * `untilNext` ("8 h 16 m"). Everything is absent on days the sun doesn't rise or set, so give it a fallback.
  */
-export const sun = Object.freeze({ nextRising: reference('$sun.nextRising'), nextSetting: reference('$sun.nextSetting') })
+export const sun: Readonly<Record<V3SunFieldName, V3Ref>> = Object.freeze(Object.fromEntries(
+  Object.keys(v3SunFields).map(name => [name, reference('$sun.' + name)])) as Record<V3SunFieldName, V3Ref>)
 
 /** Host formatting for complication text, using the household's locale and 12/24-hour choice. */
 export const fmt = Object.freeze({

@@ -47,9 +47,9 @@ export type Revision = { manifest: V3Manifest; digest: string } & Placement & {
   resources: Record<string, Resource>
   complications?: Record<string, PublishedSlot>
 }
-/** `sun` is the lab household's next sunrise and sunset after the fixture clock, for the host `$sun` scope. */
+/** `sun` is the lab household's next and today's sunrise and sunset at the fixture clock, for the host `$sun` scope. */
 type Handshake = { formatVersion: number; profile: string; registryDigest: string; clock: string; zone: string
-  sun?: { nextRising: string | null; nextSetting: string | null } }
+  sun?: { nextRising: string | null; nextSetting: string | null; rising?: string | null; setting?: string | null } }
 type Problem = { code?: string; message?: string; issues?: { path: string; hint?: string; message?: string }[] }
 
 async function request<T>(path: string, body?: string): Promise<T> {

@@ -72,24 +72,24 @@ const pkg = (key: string, capability: string, layouts: Record<string, V2WidgetNo
   layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })),
 })
 const name = setting('label')
-const light = Switch({ input: 'x', value: bind('x.isOn'), name, icon: 'bulb' })
+const light = Switch({ input: 'x', value: bind('x.isOn'), name, icon: 'lightbulb' })
 const lock = IconSwitch({ input: 'x', action: 'setLocked', value: bind('x.locked'), name, icon: 'lock', state: { on: 'Locked', off: 'Unlocked' } })
 const wifi = IconSwitch({ input: 'x', value: bind('x.isOn'), name, icon: 'wifi', state: { on: 'Home network', off: 'Off' } })
-const night = Button({ input: 'x', action: 'activate', name, icon: 'moon' })
+const night = Button({ input: 'x', action: 'activate', name, icon: 'bedtime' })
 const allOff = Button({ input: 'x', action: 'activate', name, icon: 'power', detail: 'Scene' })
-const dimmer = Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name, icon: 'bulb', tap: { action: 'setPower', value: bind('x.isOn') } })
-const volume = Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name, icon: 'music' })
-const fan = Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name, icon: 'sliders', detail: bind('x.detail') })
+const dimmer = Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name, icon: 'lightbulb', tap: { action: 'setPower', value: bind('x.isOn') } })
+const volume = Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name, icon: 'music_note' })
+const fan = Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name, icon: 'tune', detail: bind('x.detail') })
 const heating = Stepper({ input: 'x', action: 'setTarget', value: bind('x.target'), range: { min: 5, max: 35, step: 0.5 }, name, unit: '°' })
 const setpoint = Stepper({ input: 'x', action: 'setTarget', value: bind('x.target'), range: { min: 5, max: 35, step: 0.5 }, name })
 const indoor = Readout({ label: name, value: bind('x.value'), detail: bind('x.detail') })
 const media = Media({ input: 'x' })
 const mode = Mode({ input: 'x', action: 'setMode', value: bind('x.mode'), options: 'x.modes' })
 // The segmented control's icon looks (HAK-142): icons alone, named by their labels, and icons over their labels.
-const modeIcons = { auto: 'climate-auto', cool: 'snow', dry: 'droplet', fan: 'wind' } as const
+const modeIcons = { auto: 'thermostat_auto', cool: 'ac_unit', dry: 'water_drop', fan: 'air' } as const
 const modeIconOnly = Mode({ input: 'x', action: 'setMode', value: bind('x.mode'), options: 'x.modes', icons: modeIcons, show: 'icon' })
 const modeIconLabel = Mode({ input: 'x', action: 'setMode', value: bind('x.mode'), options: 'x.modes', icons: modeIcons, show: 'both' })
-const group = Switch({ input: 'x', value: bind('x.isOn'), name, icon: 'bulb', group: { mixed: true, count: '2 of 4' } })
+const group = Switch({ input: 'x', value: bind('x.isOn'), name, icon: 'lightbulb', group: { mixed: true, count: '2 of 4' } })
 
 const u1 = 70.4, u2 = 148.8, u4 = 305.6, v1 = 69.33, v2 = 146.67
 const size = (w: number, h: number) => ({ cols: w === u1 ? 1 : w === u2 ? 2 : 4, rows: h === v1 ? 1 : 2 })

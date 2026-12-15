@@ -28,7 +28,7 @@ Each template becomes a built-in widget bound to one capability: Switch and Icon
 
 ### Pickable icons
 
-An icon reference may name a string setting, `{ "setting": "icon" }`, as well as a Haku icon or an asset. The setting's default must be a Haku icon name. The renderer draws the icon the setting names, or the default when the name is unknown. Studio offers the Haku icon set for any setting an icon node refers to. Switch, Icon switch, Slider and Button use this.
+An icon reference may name a string setting, `{ "setting": "icon" }`, as well as a Material Symbols name or an asset. The setting's default must be a Material Symbols name. The renderer draws the icon the setting names, or the default when the name is unknown. Studio offers the Haku icon set for any setting an icon node refers to. Switch, Icon switch, Slider and Button use this.
 
 ### Retiring Light
 

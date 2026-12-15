@@ -27,6 +27,8 @@ run(node, ['--test',
   'packages/sdk/test/v3.test.mjs',
   'packages/renderer-react/test/v3-layout.test.mjs',
   'packages/renderer-react/test/v3-ui.test.mjs',
+  'packages/renderer-react/test/v3-concentric.test.mjs',
+  'packages/renderer-react/test/capsule.test.mjs',
   'packages/renderer-react/test/v3-drawer.test.mjs',
   'apps/server/test/v3-measurement.test.mjs',
   'packages/contracts/test/widget-v3-production.test.mjs',
@@ -41,6 +43,8 @@ run(node, ['packages/renderer-react/visual/v3-layout.mjs'])
 run(node, ['packages/renderer-react/visual/v3-scene-stress.mjs'])
 run(node, ['packages/renderer-react/visual/v3-charts.mjs'])
 run(node, ['packages/renderer-react/visual/v3-tile-states.mjs'])
+run(node, ['packages/renderer-react/visual/v3-capsules.mjs'])
+run(node, ['packages/renderer-react/visual/v3-concentric.mjs'])
 run(node, ['packages/renderer-react/visual/v3-motion.mjs'])
 run(node, ['packages/renderer-react/visual/v3-up-next.mjs'])
 run(node, ['packages/renderer-react/visual/v3-calendar.mjs'])
