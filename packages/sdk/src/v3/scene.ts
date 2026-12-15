@@ -2,7 +2,7 @@
 // geometry and clock updates are evaluated by the trusted host.
 import type { V3Font, V3Ref, V3SceneComparison, V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber, V3SceneOperation, V3ScenePaint, V3SceneTransform, V3SceneSweep, V3ScenePoint, V3Node } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-import { v3ClockFields, type V3ClockFieldName } from '@haku/contracts/v3'
+import { v3ClockFields, v3ClockWeekDay, type V3ClockFieldName } from '@haku/contracts/v3'
 
 export type { V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber, V3ScenePaint, V3ScenePoint, V3SceneTransform }
 export type SceneEquivalent = V3SceneEquivalent
@@ -25,6 +25,15 @@ const ref = (name:string):V3Ref => record({ref:name})
  */
 export const clock: Readonly<Record<V3ClockFieldName, V3Ref>> = Object.freeze(Object.fromEntries(
   Object.keys(v3ClockFields).map(name => [name, ref('$clock.' + name)])) as Record<V3ClockFieldName, V3Ref>)
+/**
+ * One day of this week by its position in the household's week, 0 (the first weekday) to 6 (HAK-302): `weekday`,
+ * `weekdayLong`, `weekdayMin`, `narrow`, `day`, `month`, `today`, `past` and `weekend`. For a strip of seven columns or a
+ * week column that spreads over a fixed height; `fitList({ source: clock.week })` lays the week out as a list instead.
+ */
+export function clockWeekDay(index: 0 | 1 | 2 | 3 | 4 | 5 | 6): Readonly<Record<keyof typeof v3ClockWeekDay, V3Ref>> {
+  if (!Number.isInteger(index) || index < 0 || index > 6) throw new RangeError('clockWeekDay takes a position from 0 to 6.')
+  return Object.freeze(Object.fromEntries(Object.keys(v3ClockWeekDay).map(name => [name, ref(`$clock.week.${index}.${name}`)]))) as Record<keyof typeof v3ClockWeekDay, V3Ref>
+}
 /**
  * The scene's resolved coordinate size: the logical size of a fixed scene, or the CSS pixels a 'fill' scene receives.
  * Use it to place marks against the real edges, for example a line at `sub(sceneSize.height, 1)`.

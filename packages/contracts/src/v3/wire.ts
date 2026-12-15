@@ -10,7 +10,8 @@ import type { V3ComplicationManifest, V3Diagnostic, V3Manifest, V3Node } from '.
 // are not performance measurements or production admission profiles (HAK-106).
 export const developmentEnvelope = { bytes: 256 * 1024, depth: 12, expanded: 1600, items: 400 } as const
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).refine(key => !Object.hasOwn(Object.prototype, key))
-const ref = z.strictObject({ ref: z.string().max(512).regex(/^\$?[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/) })
+// A single-digit segment indexes a fixed host list, such as `$clock.week.3.day` (HAK-302).
+const ref = z.strictObject({ ref: z.string().max(512).regex(/^\$?[A-Za-z]\w*(?:\.(?:[A-Za-z]\w*|\d))+$/) })
 const expr = z.union([z.string(), z.boolean(), z.number(), ref])
 const action = z.strictObject({ input: name, name: v2ActionNameSchema })
 const title = z.string().max(120).refine(value => value.trim().length > 0)
@@ -78,7 +79,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
   z.strictObject({ ...common, type: z.literal('icon'), name: z.enum(v2IconNames), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
-  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition }),
+  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2),z.literal(3),z.literal(4)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({
     ...common, transition, typography:typography.optional(), type: z.literal('value'), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),

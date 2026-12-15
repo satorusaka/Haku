@@ -146,9 +146,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const report = scope[alias] as CalendarRangeReport | undefined
       const today = civilDateOf(context.env.now, context.env.timeZone)
       const window = request ? { start: today, end: spanRange(request.span, today, context.env.firstWeekday).end } : undefined
+      // The host clock's week (HAK-302) is always whole: seven days, no resource behind it.
       const exact = !window || (!!report && rangeCoverage(report, window).exact)
       return <FittedList key={key} {...{node,scope,path}} env={context.env} until={window?.end}
-        complete={resource?.availability === 'ready' && resource.complete && exact}
+        complete={alias === '$clock' || (resource?.availability === 'ready' && resource.complete && exact)}
         render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
     }
     case 'range':

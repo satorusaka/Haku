@@ -13,6 +13,33 @@ function formatter(locale:string,options:Intl.DateTimeFormatOptions) {
   if (!format) formatters.set(key,format=new Intl.DateTimeFormat(locale,options))
   return format
 }
+const NUMBERS=['twelve','one','two','three','four','five','six','seven','eight','nine','ten','eleven']
+const ORDINALS=['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth','eleventh','twelfth',
+  'thirteenth','fourteenth','fifteenth','sixteenth','seventeenth','eighteenth','nineteenth','twentieth']
+const ordinal=(day:number)=>day<=20 ? ORDINALS[day-1]! : day===30 ? 'thirtieth' : (day<30 ? 'twenty-' : 'thirty-')+ORDINALS[day%10-1]
+/** English time in words, to the nearest five minutes: "Quarter past ten", "Almost twenty to eleven",
+ * "Just after twelve o’clock". Every phrase names a clock hour, so noon and midnight read "Twelve o’clock". */
+export function clockWords(hour:number,minute:number,capital=true) {
+  const five=Math.round(minute/5)*5
+  const near=minute===five ? '' : minute<five ? 'almost ' : 'just after '
+  const now=NUMBERS[hour%12]!, next=NUMBERS[(hour+1)%12]!
+  const phrase=five===0 ? now+' o’clock' : five===60 ? next+' o’clock' : five===15 ? 'quarter past '+now : five===30 ? 'half past '+now
+    : five===45 ? 'quarter to '+next : five<30 ? ['five','ten','','twenty','twenty-five'][five/5-1]+' past '+now
+    : ['twenty-five','twenty','','ten','five'][five/5-7]+' to '+next
+  const text=near+phrase
+  return capital ? text[0]!.toUpperCase()+text.slice(1) : text
+}
+
+/** The locale's weekend days as JavaScript weekdays (0 Sunday), from Intl week info where the engine has it. */
+function weekendDays(locale:string) {
+  try {
+    const info=(new Intl.Locale(locale) as Intl.Locale & {getWeekInfo?:()=>{weekend:number[]},weekInfo?:{weekend:number[]}})
+    const weekend=info.getWeekInfo?.().weekend ?? info.weekInfo?.weekend
+    if (weekend?.length) return weekend.map(day=>day%7)
+  } catch { /* fall through */ }
+  return [6,0]
+}
+
 const part=(parts:Intl.DateTimeFormatPart[],type:Intl.DateTimeFormatPartTypes)=>parts.find(item=>item.type===type)?.value
 
 /**
@@ -35,12 +62,30 @@ export function deriveSceneClock(now:number,timeZone:string,locale='en-GB',hourC
     const whole=(options:Intl.DateTimeFormatOptions)=>formatter(locale,{timeZone,...options}).format(now)
     const dayPeriod=part(formatter(locale,{timeZone,hour:'numeric',hourCycle:'h12'}).formatToParts(now),'dayPeriod')
     const weekday=new Date(Date.UTC(year,month-1,day)).getUTCDay()
+    const index=(weekday-firstWeekday+7)%7
+    // HAK-302: this week's days are civil dates, named in UTC at noon so no zone or DST shift can move them.
+    const weekend=weekendDays(locale)
+    const week=Array.from({length:7},(_,i)=>{
+      const date=new Date(Date.UTC(year,month-1,day+i-index,12))
+      const named=(options:Intl.DateTimeFormatOptions,type:Intl.DateTimeFormatPartTypes)=>part(formatter(locale,{timeZone:'UTC',...options}).formatToParts(date),type) ?? ''
+      const short=named({weekday:'short',day:'numeric'},'weekday')
+      return { weekday:short,weekdayLong:formatter(locale,{timeZone:'UTC',weekday:'long'}).format(date),
+        weekdayMin:Array.from(short.replace(/\.$/,'')).slice(0,2).join(''),narrow:named({weekday:'narrow',day:'numeric'},'weekday'),
+        day:date.getUTCDate(),month:date.getUTCMonth()+1,today:i===index,past:i<index,weekend:weekend.includes(date.getUTCDay()) }
+    })
+    const english=locale.toLowerCase().startsWith('en')
+    const weekdayLong=whole({weekday:'long'}),monthLong=whole({month:'long'})
+    const daysInMonth=new Date(Date.UTC(year,month,0)).getUTCDate()
     const leap=(year%4===0&&year%100!==0)||year%400===0
     const dayOfYear=Math.round((Date.UTC(year,month-1,day)-Date.UTC(year,0,1))/86_400_000)+1
     return { hourAngle:30*(hour%12+minute/60),minuteAngle:6*minute,secondAngle:6*second,shortTime:time.format(now),hour,pm:hour>=12,
       hours:part(timeParts,'hour'),minutes:part(timeParts,'minute'),...(dayPeriod?{dayPeriod}:{}),h12:hourCycle==='h12',
-      weekday:name({weekday:'short',day:'numeric'},'weekday'),weekdayLong:whole({weekday:'long'}),weekdayIndex:(weekday-firstWeekday+7)%7,
-      day,month,monthShort:whole({month:'short'}),monthLong:whole({month:'long'}),year,...isoWeek(year,month,day),
+      weekday:name({weekday:'short',day:'numeric'},'weekday'),weekdayLong,weekdayIndex:index,
+      minute,minuteOfDay:hour*60+minute,words:english ? clockWords(hour,minute) : time.format(now),
+      wordsSentence:english ? 'It’s '+clockWords(hour,minute,false) : time.format(now),
+      dateWords:english ? weekdayLong+', the '+ordinal(day)+' of '+monthLong : whole({weekday:'long',day:'numeric',month:'long'}),
+      daysInMonth,week,day,month,monthShort:whole({month:'short'}),monthLong,year,
+      ...(({week:weekNumber,weeksInYear})=>({weekNumber,weeksInYear}))(isoWeek(year,month,day)),
       dayOfYear,daysInYear:leap?366:365 }
   } catch { return undefined }
 }
