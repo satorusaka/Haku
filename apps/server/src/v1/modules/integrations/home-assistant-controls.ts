@@ -1,6 +1,7 @@
 // Generic controls for Home Assistant entities (ADR-033): what each domain can switch, dim, set, press or choose, as
 // the control.* capabilities the basic widgets bind to. Pure functions over an entity's state, so the session and
 // its tests share them.
+import type { IconName } from '@haku/contracts'
 
 export const controlPower = 'control.power.v1'
 export const controlLevel = 'control.level.v1'
@@ -165,25 +166,25 @@ export function controlService(capability: string, action: string, args: Record<
   return undefined
 }
 
-const coverIcons: Readonly<Record<string, string>> = {
-  garage: 'garage', door: 'door', gate: 'door', curtain: 'curtains',
+const coverIcons: Readonly<Record<string, IconName>> = {
+  garage: 'garage_home', door: 'door_front', gate: 'door_front', curtain: 'curtains',
   awning: 'blinds', blind: 'blinds', shade: 'blinds', shutter: 'blinds', window: 'blinds', damper: 'blinds',
 }
-const mediaIcons: Readonly<Record<string, string>> = { tv: 'tv', speaker: 'speaker', receiver: 'speaker' }
-const domainIcons: Readonly<Record<string, string>> = {
-  light: 'bulb', switch: 'power', input_boolean: 'power', fan: 'fan', cover: 'blinds',
-  input_number: 'sliders', number: 'sliders', button: 'flash', input_button: 'flash', scene: 'home', script: 'play',
-  select: 'settings', input_select: 'settings', group: 'home', climate: 'thermometer', media_player: 'music', calendar: 'calendar', weather: 'sun-cloud',
+const mediaIcons: Readonly<Record<string, IconName>> = { tv: 'tv', speaker: 'speaker', receiver: 'speaker' }
+const domainIcons: Readonly<Record<string, IconName>> = {
+  light: 'lightbulb', switch: 'power_settings_new', input_boolean: 'power_settings_new', fan: 'mode_fan', cover: 'blinds',
+  input_number: 'tune', number: 'tune', button: 'bolt', input_button: 'bolt', scene: 'home', script: 'play_arrow',
+  select: 'settings', input_select: 'settings', group: 'home', climate: 'device_thermostat', media_player: 'music_note', calendar: 'calendar_today', weather: 'partly_cloudy_day',
 }
 
 /**
  * The icon Haku suggests for an entity, from its domain and device class: a bulb for a light, a plug for an outlet,
- * a garage for a garage door. Names come from the Haku icon set (packages/contracts/src/v2-icons.ts).
+ * a garage for a garage door. Names are Material Symbols names (packages/contracts/src/icons.ts).
  */
-export function controlIcon(value: ControlState): string | undefined {
+export function controlIcon(value: ControlState): IconName | undefined {
   const domain = domainOf(value)
   const deviceClass = typeof value.attributes.device_class === 'string' ? value.attributes.device_class : ''
-  if (domain === 'switch' && deviceClass === 'outlet') return 'plug'
+  if (domain === 'switch' && deviceClass === 'outlet') return 'power'
   if (domain === 'cover' && Object.hasOwn(coverIcons, deviceClass)) return coverIcons[deviceClass]
   if (domain === 'media_player' && Object.hasOwn(mediaIcons, deviceClass)) return mediaIcons[deviceClass]
   return Object.hasOwn(domainIcons, domain) ? domainIcons[domain] : undefined

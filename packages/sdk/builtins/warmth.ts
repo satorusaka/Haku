@@ -23,9 +23,9 @@ const warmth = (lines: 1 | 2) => Slider('light', 'setWarmth', kelvin, { min: 100
 })
 
 export default defineWidget({
-  key: 'haku.warmth', release: '1.0.0', title: 'Warmth',
+  key: 'haku.warmth', release: '1.1.0', title: 'Warmth',
   inputs: { light: 'light.warmth.v1' },
-  settings: { label: text('Name', 'Warmth'), icon: icon('Icon', 'sun') },
+  settings: { label: text('Name', 'Warmth'), icon: icon('Icon', 'sunny') },
   layouts: { '4x1': warmth(1), '2x1': warmth(2) },
   preview: {
     inputs: { light: { isOn: true, kelvin: 3000, min: 2202, max: 6535 } },

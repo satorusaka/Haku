@@ -17,7 +17,7 @@ describe("retiring the Light widget", () => {
     expect(count).toBe(6)
     const widget = next.configuration.pages[0]!.widgets[0]!
     const before = draft.configuration.pages[0]!.widgets[0]!
-    expect(widget).toEqual({ id: before.id, definitionId: sliderId, settings: { label: before.settings.label, icon: "bulb" }, bindings: { control: before.bindings.light } })
+    expect(widget).toEqual({ id: before.id, definitionId: sliderId, settings: { label: before.settings.label, icon: "lightbulb" }, bindings: { control: before.bindings.light } })
     expect(next.configuration.pages[0]!.layouts.landscape!.placements[0]).toMatchObject({ cols: 2, rows: 2 })
   })
 

@@ -290,7 +290,7 @@ function ReactDisplay() {
       <nav className="react-display-toolbar" data-visible={controls || paging.dragging || !live || undefined} aria-label="Display controls"
         onFocus={showControls}>
         {live && <button type="button" disabled={position <= 0} aria-label="Previous page" onClick={() => { move(-1); showControls() }}>
-          <HakuIcon name="caret-left" /></button>}
+          <HakuIcon name="chevron_left" /></button>}
         {order.length > 1 && <button type="button" aria-label="Home"
           onClick={() => { goHome(); showControls() }}>
           {/* Fill marks where you are: Home on the first page, Settings on its page. */}
@@ -301,7 +301,7 @@ function ReactDisplay() {
         <button type="button" aria-label="Settings" aria-pressed={onSettings} onClick={() => { setOnSettings(true); showControls() }}>
           <HakuIcon name="settings" weight={onSettings ? 'fill' : 'regular'} /></button>
         {live && <button type="button" disabled={position >= order.length} aria-label={position === order.length - 1 ? 'Next: Settings' : 'Next page'}
-          onClick={() => { move(1); showControls() }}><HakuIcon name="caret-right" /></button>}
+          onClick={() => { move(1); showControls() }}><HakuIcon name="chevron_right" /></button>}
       </nav>
       {calibrating && <Calibration profile={profile} bounds={bounds}
         onClose={() => setCalibrating(false)} />}

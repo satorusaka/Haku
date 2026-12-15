@@ -29,7 +29,13 @@ export type V3NamedRoundness = 'none' | 'soft' | 'full'
  * rounded have the axis; sans defaults to 0 and rounded to 100.
  */
 export type V3Roundness = V3NamedRoundness | number
-export type V3Font = { family?: V3FontFamily; weight?: V3FontWeight; width?: V3FontWidth; roundness?: V3Roundness; numerals?: V3Numerals }
+/**
+ * `italic` draws Fraunces and Google Sans Code in their true italics and slants Google Sans Flex (its slant axis, 10°).
+ * `caseForms` turns on OpenType case-sensitive forms, which centre colons, dashes and brackets on figures and capitals,
+ * such as the colon in 10:42.
+ */
+export type V3Font = { family?: V3FontFamily; weight?: V3FontWeight; width?: V3FontWidth; roundness?: V3Roundness; numerals?: V3Numerals;
+  italic?: boolean; caseForms?: boolean }
 
 export const v3FontWeights: Readonly<Record<V3NamedWeight, number>> =
   { thin: 100, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, heavy: 800, black: 900 }

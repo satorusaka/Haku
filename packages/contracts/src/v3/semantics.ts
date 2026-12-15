@@ -3,6 +3,7 @@ import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
 import { clockField } from './clock.ts'
+import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps } from './history.ts'
 import { calendarCaps, calendarRangeCapability } from './calendar-range.ts'
@@ -23,7 +24,7 @@ function isStep(value: number, min: number, step: number) {
 export function validSetting(s: V3Setting, value: unknown) {
   switch (s.kind) {
     case 'text': return typeof value === 'string'
-    case 'toggle': return typeof value === 'boolean'
+    case 'toggle': case 'background': return typeof value === 'boolean'
     case 'number': return typeof value === 'number' && s.min <= value && value <= s.max && isStep(value, s.min, s.step)
     case 'choice': return s.options.some(option => option.value === value)
   }
@@ -85,6 +86,8 @@ type Scope = { dialog?:boolean; decoration?: boolean; list?: boolean; alternativ
 const boolean: Schema = {type:'boolean'}
 const string: Schema = {type:'string',maxLength:4096}
 const instantField: Schema = {type:'string',maxLength:64}
+const clockSchema = (field: {type:string; minimum?:number; maximum?:number}) => (field.type === 'string' ? string
+  : { type:field.type, ...(field.minimum !== undefined ? { minimum:field.minimum, maximum:field.maximum } : {}) }) as Schema
 const scalar = ['boolean','string','number','integer']
 const numeric = ['number','integer']
 export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
@@ -112,6 +115,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     else if (input.range && input.range.maxItems > calendarCaps.events)
       issues.push(issue('CALENDAR_CAP',path + '/maxItems','≤ ' + calendarCaps.events,String(input.range.maxItems),'Request fewer events.'))
   }
+  const backgrounds = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'background')
+  for (const [name] of backgrounds.slice(1)) issues.push(issue('BACKGROUND_SETTING','/settings/' + pointerPart(name),
+    'at most one background setting',String(backgrounds.length),'Keep one background setting; it switches the whole tile surface.'))
   for (const [name, setting] of Object.entries(manifest.settings)) {
     if (!validSetting(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
   }
@@ -175,18 +181,24 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             else if (key === 'asOf') field = instantField
             break
           }
+          // Doc 31 §3: whether the Owner turned the tile surface off. Always false without a background setting.
+          case '$surface': if (parts.shift() === 'bare') field = boolean; break
           // HAK-287: the host clock. Hand angles belong to scenes; every other field reads anywhere.
           case '$clock': {
             const clock = clockField(expr.ref)
             parts.length = 0
             if (clock && 'scene' in clock) available = false
-            else if (clock) field = { type: clock.type, ...(clock.minimum !== undefined ? { minimum: clock.minimum, maximum: clock.maximum } : {}) } as Schema
+            else if (clock?.type === 'array') field = { type:'array', maxItems:clock.length, items:{ type:'object',
+              properties:Object.fromEntries(Object.entries(clock.items).map(([key,item]) => [key,clockSchema(item)])) } } as Schema
+            else if (clock) field = clockSchema(clock)
             break
           }
-          // Doc 29: the next sunrise and sunset from the household location, no grant needed. Absent at the poles.
+          // Doc 29 and HAK-302: sunrise and sunset from the household location, no grant needed. Absent at the poles.
           case '$sun': {
-            const key = parts.shift()
-            if (key === 'nextRising' || key === 'nextSetting') field = {...instantField, nullable:true}
+            const sun = sunField(expr.ref)
+            parts.length = 0
+            if (sun?.type === 'instant') field = {...instantField, nullable:true}
+            else if (sun) field = {...clockSchema(sun), nullable:true} as Schema
             break
           }
           // Doc 29: the resolved complication a slot style draws. The face never sees the complication's inputs.

@@ -4,7 +4,7 @@
 // number has tabular digits and one-digit numbers are padded, so columns line up on the last digit. Horizontal lists run
 // flush with the content edges (`justify: 'between'`). Spread `weatherContainer(input)` and `weatherPalette` into the
 // package.
-import type { V2Expression, V2IconName, V2WidgetNode } from '@haku/contracts'
+import type { V2Expression, IconName, V2WidgetNode } from '@haku/contracts'
 import {
   Bar, bind, Caption, eq, fallback, format, gte, HStack, Icon, item, join, Label, match, max, min, ne, not, or, Repeat, Shape, Spacer, Text, VStack,
 } from './index.ts'
@@ -51,9 +51,9 @@ export const weatherContainer = (input: string) => ({
 
 /** The condition glyph. Pass the rendered slot size for a large weather presentation. */
 export function weatherIcon(condition: Expr, slotSizePx = 24): V2WidgetNode[] {
-  const glyphs: [V2IconName, string[]][] = [
-    ['sun', ['sunny']], ['moon', ['clear-night']], ['sun-cloud', ['partly-cloudy']], ['cloud', ['cloudy', 'fog']], ['alert', ['exceptional']],
-    ['rain', ['rainy', 'pouring', 'lightning-rainy']], ['flash', ['lightning']], ['snow', ['snowy', 'snowy-rainy', 'hail']], ['wind', ['windy']],
+  const glyphs: [IconName, string[]][] = [
+    ['sunny', ['sunny']], ['bedtime', ['clear-night']], ['partly_cloudy_day', ['partly-cloudy']], ['cloud', ['cloudy', 'fog']], ['warning', ['exceptional']],
+    ['rainy', ['rainy', 'pouring', 'lightning-rainy']], ['bolt', ['lightning']], ['ac_unit', ['snowy', 'snowy-rainy', 'hail']], ['air', ['windy']],
   ]
   const weight = slotSizePx >= 48 ? { fill: true } as const : {}
   return glyphs.map(([icon, conditions]) => Icon(icon, { ...weight, when: conditions.length === 1 ? eq(condition, conditions[0]!) : or(...conditions.map(item => eq(condition, item))) }))

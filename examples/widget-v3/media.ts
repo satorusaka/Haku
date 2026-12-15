@@ -9,9 +9,10 @@ const playing = {field:state, equals:'playing'} as const
 const position = player.field('position')
 const duration = player.field('duration')
 
-const transportButton = (action:'previous'|'play'|'pause'|'next', label:string) =>
+const transportGlyphs = {previous:'skip_previous', play:'play_arrow', pause:'pause', next:'skip_next'} as const
+const transportButton = (action:keyof typeof transportGlyphs, label:string) =>
   button(undefined, player.action(action), {
-    label, plain:true, emphasis:'muted', style:()=>icon(action, undefined, 34, true),
+    label, plain:true, emphasis:'muted', style:()=>icon(transportGlyphs[action], undefined, 34, true),
   })
 
 const playPause = stack({axis:'horizontal', align:'center', justify:'center', gap:0},
@@ -23,9 +24,9 @@ const settingsDrawer = drawer([section(undefined,
   levelRow('Position', position, player.action('seek'), {arg:'position', min:0, max:604800, limits:{max:duration}}),
   toggleRow('Shuffle', player.field('shuffle'), player.action('setShuffle'), {arg:'shuffle', icon:'shuffle'}),
   choiceRow('Repeat', player.field('repeat'), player.action('setRepeat'), {arg:'repeat', options:player.field('repeatModes'),
-    labels:{off:'Off', all:'All', one:'One'}, icons:{off:'repeat', all:'repeat', one:'repeat-one'}}),
+    labels:{off:'Off', all:'All', one:'One'}, icons:{off:'repeat', all:'repeat', one:'repeat_one'}}),
 )])
-const cover = modify(image(player.field('artwork'), icon('music', undefined, 40, true), 'Cover artwork'), clip(8))
+const cover = modify(image(player.field('artwork'), icon('music_note', undefined, 40, true), 'Cover artwork'), clip(8))
 const heading = stack({axis:'vertical', align:'start', justify:'center', gap:2, fill:true},
   preferred(when(text(player.field('title'), 'title', {size:16, weight:'regular'}), {field:player.field('title'), present:true})),
   preferred(when(text('Nothing playing', 'title', {size:16, weight:'regular'}), {field:player.field('title'), present:false})),

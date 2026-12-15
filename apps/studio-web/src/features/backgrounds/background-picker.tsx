@@ -7,7 +7,7 @@ import { backgroundImageUrl, studioApi, type BackgroundImage } from "@/api/clien
 import { problemMessage } from "@/api/errors"
 import { keys, useBackgroundImageUsage, useBackgroundImages } from "@/api/queries"
 import { StudioIcon } from "@/components/haku/icon"
-import { SettingsBlock, SettingsRow, SettingsSubRow } from "@/components/haku/settings-card"
+import { SettingsBlock, SettingsSelectRow, SettingsSubRow } from "@/components/haku/settings-card"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Radio } from "@base-ui/react/radio"
@@ -63,7 +63,8 @@ export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appeara
     </Select>
 
   if (variant === "settings") return <>
-    <SettingsRow icon={Image02Icon} label="Type">{kindSelect({ "aria-label": "Background", className: "min-w-40" })}</SettingsRow>
+    <SettingsSelectRow icon={Image02Icon} label="Type" value={kind} disabled={readOnly}
+      items={kinds.map(([id, label]) => ({ value: id, label }))} onChange={choose} />
     {kind === "solid" && value?.type === "solid" && <SettingsBlock>
       <SolidOptions value={value.color} readOnly={readOnly} onChange={color => onChange({ type: "solid", color })} />
     </SettingsBlock>}

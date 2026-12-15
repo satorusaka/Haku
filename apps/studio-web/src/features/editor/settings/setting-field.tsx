@@ -1,13 +1,9 @@
 // One setting of a widget, drawn from its declaration (ADR-035): the kind picks the control, so nothing is guessed from
 // how a layout uses the value.
 import type { V2Choices, V2FixedChoice, V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
-import { displayIcons, HakuIcon } from "@haku/renderer-react"
+import { isIconName as isMaterialSymbol, type IconName } from "@haku/contracts"
+import { IconPicker, materialSymbolsSite } from "./icon-picker"
 import { Switch } from "@/components/ui/switch"
-import { useRef, useState } from "react"
-import { UnfoldMoreIcon } from "@hugeicons/core-free-icons"
-import { StudioIcon } from "@/components/haku/icon"
-import { Button } from "@/components/ui/button"
-import { Combobox, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxPopup, ComboboxTrigger } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
@@ -59,16 +55,8 @@ export function optionLabel(labels: ReadonlyMap<string, string> | null | undefin
 
 export const fieldLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
-/** The Haku icon set, for settings that name an icon (ADR-033). */
-type IconName = keyof typeof displayIcons
-const iconNames = Object.keys(displayIcons).sort() as IconName[]
-export const isIconName = (name: string): name is IconName => Object.hasOwn(displayIcons, name)
-
-/** "volume-high" → "Volume high". */
-function iconLabel(name: string) {
-  const words = name.replace(/-/g, " ")
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
+/** Any Material Symbols Rounded name, for settings that name an icon (ADR-033, ADR-037). */
+export const isIconName = (name: string): name is IconName => isMaterialSymbol(name)
 
 export function SettingField({ name, declaration, value, onChange, context }: {
   name: string
@@ -94,8 +82,8 @@ export function SettingField({ name, declaration, value, onChange, context }: {
       <FieldLabel id={labelId} className={fieldLabel}>{declaration.label}</FieldLabel>
       <IconPicker labelId={labelId} value={typeof value === "string" ? value : null} onChange={next => { if (next !== value) onChange(next) }} />
       <FieldDescription className="text-xs">
-        Icons are from <a className="text-haku-primary underline underline-offset-2" href="https://github.com/google/material-design-icons"
-          target="_blank" rel="noreferrer">Material Symbols Rounded</a>. Type to search.
+        Icons are from <a className="text-haku-primary underline underline-offset-2" href={materialSymbolsSite}
+          target="_blank" rel="noreferrer">Material Symbols Rounded</a>.
       </FieldDescription>
     </Field>
     case "choice": {
@@ -154,82 +142,4 @@ function choicesOf(choices: V2Choices, context: SettingContext): V2FixedChoice[]
   if (Array.isArray(choices)) return choices
   const field = reportedAt(context.boundValues?.[choices.from.input], choices.from.field)
   return Array.isArray(field) ? field.filter((item): item is string => typeof item === "string").map(item => ({ value: item, label: item })) : []
-}
-
-/**
- * The Haku icon set, searchable by name, each shown as it draws. With `onClear`, a picked icon can be cleared back to
- * `fallback`, which the empty picker shows dimmed.
- */
-export function IconPicker({ labelId, value, onChange, fallback, onClear, clearLabel, variant = "field" }: {
-  labelId: string; value: string | null; onChange: (name: string) => void
-  fallback?: string; onClear?: () => void; clearLabel?: string
-  /** `compact` is a borderless button that shows only the icon, for rows in a card; the search moves into the popup. */
-  variant?: "field" | "compact"
-}) {
-  if (variant === "compact") return <CompactIconPicker labelId={labelId} value={value} onChange={onChange} fallback={fallback} onClear={onClear} clearLabel={clearLabel} />
-  const selected = value && isIconName(value) ? value : null
-  const shown = fallback && isIconName(fallback) ? fallback : null
-  // The dimmed icon shows which default; the word alone fits the narrowest inspector, and the description names it.
-  const placeholder = onClear ? shown ? "Default" : "No icon" : "Search icons"
-  return <Combobox<IconName | null> items={iconNames} value={selected} itemToStringLabel={name => name ? iconLabel(name) : ""}
-    onValueChange={name => { if (name) onChange(name); else if (onClear && selected) onClear() }}>
-    <ComboboxInput aria-labelledby={labelId} placeholder={placeholder} showClear={Boolean(onClear && selected)}
-      aria-description={onClear && shown ? `Default icon: ${iconLabel(shown)}` : undefined}
-      clearProps={clearLabel ? { "aria-label": clearLabel } : undefined}
-      startAddon={selected ? <HakuIcon name={selected} className="size-4" />
-        : onClear && shown ? <HakuIcon name={shown} className="size-4 text-haku-secondary" /> : undefined} />
-    <ComboboxPopup>
-      <ComboboxEmpty>No icons match.</ComboboxEmpty>
-      <ComboboxList>
-        {(name: IconName) => <ComboboxItem key={name} value={name}>
-          <span className="flex items-center gap-2"><HakuIcon name={name} className="size-4" />{iconLabel(name)}</span>
-        </ComboboxItem>}
-      </ComboboxList>
-    </ComboboxPopup>
-  </Combobox>
-}
-
-/**
- * The icon picker as a row's trailing control (H, 6 December 2026): the picked icon, the default dimmed with "Default",
- * or an empty slot. Searching and going back to the default happen in the popup.
- */
-function CompactIconPicker({ labelId, value, onChange, fallback, onClear, clearLabel }: {
-  labelId: string; value: string | null; onChange: (name: string) => void
-  fallback?: string; onClear?: () => void; clearLabel?: string
-}) {
-  const [open, setOpen] = useState(false)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const selected = value && isIconName(value) ? value : null
-  const shown = fallback && isIconName(fallback) ? fallback : null
-  const description = selected ? `Icon: ${iconLabel(selected)}` : shown ? `Default icon: ${iconLabel(shown)}` : "No icon"
-  return <Combobox<IconName | null> items={iconNames} value={selected} open={open} onOpenChange={setOpen}
-    itemToStringLabel={name => name ? iconLabel(name) : ""}
-    onValueChange={name => { if (name) onChange(name) }}>
-    <ComboboxTrigger ref={trigger} aria-labelledby={labelId} aria-description={description}
-      render={<Button variant="ghost" size="sm" className="shrink-0 gap-1.5 px-1.5 text-haku-secondary" />}>
-      {selected ? <HakuIcon name={selected} className="size-4 text-foreground" />
-        : shown ? <><HakuIcon name={shown} className="size-4 opacity-64" /><span className="font-mono text-xs">Default</span></>
-        : <span aria-hidden className="size-4 rounded-sm border border-dashed border-haku-tertiary" />}
-      <StudioIcon icon={UnfoldMoreIcon} className="size-4 opacity-80" aria-hidden />
-    </ComboboxTrigger>
-    <ComboboxPopup anchor={trigger} align="end" className="w-60">
-      <div className="border-b p-1.5">
-        <ComboboxInput showTrigger={false} size="sm" placeholder="Search icons" aria-label="Search icons" />
-      </div>
-      <ComboboxEmpty>No icons match.</ComboboxEmpty>
-      <ComboboxList>
-        {(name: IconName) => <ComboboxItem key={name} value={name}>
-          <span className="flex items-center gap-2"><HakuIcon name={name} className="size-4" />{iconLabel(name)}</span>
-        </ComboboxItem>}
-      </ComboboxList>
-      {/* Going back to the default sits apart from the list it would otherwise be mistaken for, and names what it restores. */}
-      {onClear && selected && <div className="border-t p-1">
-        <Button variant="ghost" size="sm" className="w-full justify-start gap-2 text-haku-secondary" aria-label={clearLabel}
-          onClick={() => { onClear(); setOpen(false) }}>
-          {shown ? <HakuIcon name={shown} className="size-4 opacity-64" /> : <span aria-hidden className="size-4 rounded-sm border border-dashed border-haku-tertiary" />}
-          {shown ? `Use default (${iconLabel(shown)})` : "Use no icon"}
-        </Button>
-      </div>}
-    </ComboboxPopup>
-  </Combobox>
 }

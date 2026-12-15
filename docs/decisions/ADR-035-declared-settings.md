@@ -18,13 +18,13 @@ Every declaration has a `kind`, a `label` of up to 64 characters and a `default`
 | `number` | `min`, `max`, `step`, `nullable` | finite number, or null when nullable |
 | `toggle` | none | boolean |
 | `choice` | `choices`, `nullable` | one choice's value |
-| `icon` | none | a Haku icon name |
+| `icon` | none | a Material Symbols name ([ADR-037](ADR-037-split-icon-system.md)) |
 | `hourCycle` | none | `h23` or `h12` |
 | `list` | `of: { choices }`, `max` (1 to 16), `min`, `offeredBy` | ordered, distinct strings |
 
 **Choices** come from one of two places:
 
-- **Fixed:** `[{ value, label, icon? }]`, 1 to 24 entries with unique values of up to 64 characters. Icons are Haku icon names.
+- **Fixed:** `[{ value, label, icon? }]`, 1 to 24 entries with unique values of up to 64 characters. Icons are Material Symbols names.
 - **From an input:** `{ from: { input, field } }`. The field must belong to a declared input and its capability must report it as an array of strings, such as Climate's `modes`. The value is one of the strings the device reports and the string is its own label. The set can change under a saved value, so the server checks only its shape.
 
 **Lists.** A fixed list defaults to a list of its values. A list from an input may default to `null`, meaning follow the device: the device's options in its own order, up to `max`. This is a statement about the setting's value, not an implicit read: a layout that wants that behaviour says so with `default(setting.x, input.field)`. A fixed list may carry `offeredBy: { input, field }`, naming an array-of-strings field of a declared input. Studio uses it to mark choices the unit does not report, such as a mode Climate's unit lacks. `offeredBy` is not allowed on a list whose choices already come from an input.

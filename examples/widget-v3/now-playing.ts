@@ -10,8 +10,9 @@ const state = player.field('state')
 const playing = { field: state, equals: 'playing' } as const
 const titled = { field: player.field('title'), present: true } as const
 
+const transportGlyphs = {previous:'skip_previous', play:'play_arrow', pause:'pause', next:'skip_next'} as const
 const transport = (action: 'previous' | 'play' | 'pause' | 'next', label: string, size: number) =>
-  button(undefined, player.action(action), { label, plain: true, emphasis: 'muted', style: () => icon(action, undefined, size, true) })
+  button(undefined, player.action(action), { label, plain: true, emphasis: 'muted', style: () => icon(transportGlyphs[action], undefined, size, true) })
 const controls = (size: number) => stack({ axis: 'horizontal', align: 'center', justify: 'center', gap: size * 0.9 },
   transport('previous', 'Previous', size * 0.7),
   when(transport('pause', 'Pause', size), playing),
@@ -19,7 +20,7 @@ const controls = (size: number) => stack({ axis: 'horizontal', align: 'center', 
   transport('next', 'Next', size * 0.7),
 )
 
-const artwork = (size: number) => modify(image(player.field('artwork'), icon('music', undefined, 96, true), 'Cover artwork'),
+const artwork = (size: number) => modify(image(player.field('artwork'), icon('music_note', undefined, 96, true), 'Cover artwork'),
   frame({ width: size, height: size }), clip(size / 16))
 
 const words = (title: number, artist: number) => stack({ axis: 'vertical', gap: 8, align: 'start' },

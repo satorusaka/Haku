@@ -4,15 +4,15 @@ import { bind, defineWidget, setting, templates, text, toggle } from '../src/ind
 // brightness slider with an edge-lit level, and a tap toggles power. Brightness sends setLevel (HAK-99); dragging to 0
 // turns the light off.
 const name = setting('label')
-const power = templates.Switch({ input: 'light', value: bind('light.isOn'), name, icon: 'bulb' })
+const power = templates.Switch({ input: 'light', value: bind('light.isOn'), name, icon: 'lightbulb' })
 const level = templates.Slider({
-  input: 'light', action: 'setLevel', value: bind('light.level'), range: { min: 0, max: 100 }, name, icon: 'bulb',
+  input: 'light', action: 'setLevel', value: bind('light.level'), range: { min: 0, max: 100 }, name, icon: 'lightbulb',
   tap: { action: 'setPower', value: bind('light.isOn') },
 })
 const wide = level['2x2'].type === 'slider' ? { ...level['2x2'], axis: 'horizontal' as const } : level['2x2']
 
 export default defineWidget({
-  key: 'haku.light', release: '3.1.1', title: 'Light',
+  key: 'haku.light', release: '3.2.0', title: 'Light',
   inputs: { light: 'light.power.v1' },
   // showLevelMeter is no longer read (the level is the tile); it stays so existing placements keep validating.
   settings: { label: text('Name', 'Light'), showLevelMeter: toggle('Show level meter', true) },
