@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { build } from 'vite'
 import { historyCapabilityKind, measureChartCost, measureSceneCost, sceneDevelopmentEnvelope as envelope, validateManifest } from '@haku/contracts/v3'
-import { add, chart, circle, div, fit, group, historyInput, line, mul, path, plot, rect, repeat, rotate, scene, sceneSize, verticalFade, widget, windowTime, zeroBased } from '@haku/sdk/v3'
+import { add, chart, circle, div, fit, sceneText, sub, group, historyInput, line, mul, path, plot, rect, repeat, rotate, scene, sceneSize, verticalFade, widget, windowTime, zeroBased } from '@haku/sdk/v3'
 import { clock, fixtures } from '../../../apps/server/dev/v3/history-fixtures-bridge.mjs'
 import { worstCaseHistory } from '../../../apps/server/dev/v3/history-fixtures.mjs'
 import { registry } from '../../../apps/server/dev/v3/fixtures.mjs'
@@ -22,6 +22,9 @@ const stress = {
     ['L', i / 4, 50 + 40 * Math.sin(i / 6)])], { stroke: .5, paint: 'accent' })], { equivalent }),
   fill400: scene('fill', [repeat({ count: add(div(sceneSize.height, 2), 1), max: envelope.repeat },
     i => rect(0, mul(i, 2), sceneSize.width, 1, 'levelStrong'))], { equivalent }),
+  // 400 text runs (the repeat limit; 3200 of the 6400 segments) laid out as a numeral grid: the measured cost of scene text.
+  text400: scene([100, 100], [repeat(20, row => repeat(20, column => sceneText([add(mul(column, 5), 2.5), add(mul(row, 5), 2.5)],
+    add(mul(row, 20), column), 2.4, 'accent', { weight: 'medium' })))], { equivalent }),
   // Definitions charge one per paint plus one per stop, so three full 16-stop gradients fill the budget; 32 marks use them.
   gradients: scene([100, 100], Array.from({ length: 32 }, (_, i) => circle([10 + (i % 8) * 11.5, 15 + Math.floor(i / 8) * 23], 5, 'g' + (i % 3))), { equivalent, paints: linear }),
 }

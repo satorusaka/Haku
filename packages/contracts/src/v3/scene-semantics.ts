@@ -135,6 +135,18 @@ export function checkScene(
     }
     if (strokePaint) paint(strokePaint,'paint')
     switch (shape.type) {
+      case 'text':
+        // A text run is charged as eight segments: glyph layout costs more than a line but is bounded at 32 characters.
+        if (!charge('expandedSegments',8,times,at)) return
+        point(shape.at,'at')
+        field(shape.size,'size',Number.MIN_VALUE)
+        if (typeof shape.text === 'object' && 'ref' in shape.text) {
+          if (!charge('expressionSteps',1,times,at+'/text')) return
+          read(shape.text,at+'/text',['string',...numbers],indexed)
+        } else if (typeof shape.text !== 'string') number(shape.text,at+'/text',times,indexed)
+        if (shape.digits !== undefined && typeof shape.text === 'string')
+          fail('INVALID_SHAPE',at+'/digits','numeric text','literal text','Use digits only with a number.')
+        break
       case 'line':
         if (!charge('expandedSegments',1,times,at)) return
         point(shape.from,'from')

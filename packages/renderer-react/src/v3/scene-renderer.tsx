@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { sceneSystemPaints, sceneWithinBudget, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneTransform } from '@haku/contracts/v3'
+import { sceneSystemPaints, sceneWithinBudget, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneText, type V3SceneTransform } from '@haku/contracts/v3'
 import { arcPath, dashArray, pathData, point, repeatCount, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
 export { sceneViewport } from './scene-geometry.ts'
 export { deriveSceneClock, deriveSweepAngles, sweepPeriods, type SweepAngles } from './scene-time.ts'
@@ -46,6 +46,29 @@ function clipMarkup(clip:V3SceneClip,resolve:SceneResolver):ReactNode {
 }
 
 type SweepMode = SceneRendererProps['sweep']
+const sceneWeights = { thin: 100, light: 300, regular: 400, medium: 500, bold: 700 } as const
+
+/** A text mark's content: a literal, a bound string or number, or a number expression in the scene's locale. */
+export function sceneText(mark: V3SceneText, resolve: SceneResolver): string | undefined {
+  const format = (value: number) => {
+    const locale = resolve('$env.locale')
+    const digits = mark.digits ?? 0
+    try { return new Intl.NumberFormat(typeof locale === 'string' ? locale : undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value) }
+    catch { return value.toFixed(digits) }
+  }
+  let text: string | undefined
+  if (typeof mark.text === 'string') text = mark.text
+  else if (typeof mark.text === 'object' && 'ref' in mark.text) {
+    const value = resolve(mark.text.ref)
+    text = typeof value === 'string' ? value : typeof value === 'number' && Number.isFinite(value) ? format(value) : undefined
+  } else {
+    const value = sceneNumber(mark.text, resolve)
+    text = value === undefined ? undefined : format(value)
+  }
+  // Bound strings are not length-checked by validation, so the draw is capped like a literal.
+  return text === undefined || text === '' ? undefined : [...text].slice(0, 32).join('')
+}
+
 type MarkProps = {mark:V3SceneMark;resolve:SceneResolver;paints:Record<string,string>;clipIds:Record<string,string>;path:string;sweep?:SweepMode;gliding?:boolean}
 
 /** A `move` mark draws through a resolver whose numbers glide; everything inside it glides with it, once. */
@@ -84,6 +107,13 @@ function SceneMarkView(props:MarkProps):ReactNode {
     const period=sweepPeriods[mark.sweep]
     return <g className="hv3-sweep" data-sweep={mark.sweep} style={{transformOrigin:`${cx}px ${cy}px`,animationDuration:`${period}s`,
       animationDelay:`${(-angles[mark.sweep]/360*period).toFixed(3)}s`}}>{body}</g>
+  }
+  if (mark.type==='text') {
+    const [x,y]=point(mark.at,resolve) ?? [],size=sceneNumber(mark.size,resolve)
+    if (x===undefined||y===undefined||size===undefined||size<=0) return null
+    const text=sceneText(mark,resolve)
+    return text===undefined?null:<text className="hv3-scene-text" x={x} y={y} fontSize={size} fill={paint(mark.paint)}
+      fontWeight={sceneWeights[mark.weight ?? 'regular']} textAnchor={mark.anchor ?? 'middle'} dominantBaseline="central">{text}</text>
   }
   if (mark.type==='line') {
     const stroke=sceneNumber(mark.stroke,resolve)
