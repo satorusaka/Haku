@@ -131,3 +131,12 @@ Each style and colour pair is its own scene, chosen with `when`. Numerals and th
 The public builders currently cover line, arc, rectangle, circle, path, text, transformed group, repeat and the Watch clock helpers, plus numeric expressions and local gradient/clip definitions. Static declarations lower to the same mark records. Repeat and expression work are bounded in the contract and validated by the host.
 
 Image scene marks are outside this slice. The Watch's visible caption is still a normal UI text node outside the scene. Linear gradients and expanded invalid-scene diagnostics need further conformance coverage. D3 evaluation is private and no dependency choice is made. Production cost thresholds require calibrated kiosk measurements; see [Scene cost and kiosk measurement](scene-measurement.md) for what the lab records and the kiosk checklist.
+
+## Lit dial example
+
+`examples/widget-v3/lit-dial.ts` is a handless clock at 2×2 and 4×4, after a lit-dial desk clock. The case is the tile and the dial is sunk into it with gradient paints for the brushed case, the bevel and the matte dial. There are no hands: the current hour's numeral lights, and the minute ticks light one by one from 12.
+
+* Each tick is drawn unlit at 12, with a lit copy and its bloom on top. The lit group's opacity is `select(compare('lte', mul(i, 6), clock.minuteAngle), 1, 0)`, and the group turns into place, so one radial `tickBloom` paint serves all 60 ticks.
+* A numeral lights while `clock.hourAngle` is inside its 30° sector, with 12 owning 0°–30°. Its bloom is a radial paint centred on 0,0 and moved into place with a `translate` transform.
+* The moon is a disc with a disc in the `dial` paint laid over it. The dial paint is in scene coordinates, so the cut-out matches the dial behind it.
+* Settings: **Finish** (Match theme, Silver, Graphite), **Date** (off by default) and **Sensor dot** (on).
