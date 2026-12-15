@@ -25,6 +25,13 @@ export function createObservationCache(monotonic = () => performance.now(), wall
     return { report, fresh }
   }
 
+  function read(integrationId: string, generation: string | null, resourceId: string, capability: string, connected: boolean): V1RuntimeInputState {
+    const { report, fresh } = current(integrationId, generation, resourceId, capability, connected)
+    if (!report) return unavailableObservation
+    if (report.value === null) return { ...unavailableObservation, receivedAt: report.receivedAt }
+    return { availability: fresh ? 'ready' : 'stale', value: report.value, receivedAt: report.receivedAt }
+  }
+
   return {
     begin(integrationId: string, generation: string) {
       const reports = sources.get(integrationId)?.reports ?? new Map<string, Map<string, Report>>()
@@ -73,11 +80,13 @@ export function createObservationCache(monotonic = () => performance.now(), wall
       }
       return recorded
     },
-    read(integrationId: string, generation: string | null, resourceId: string, capability: string, connected: boolean): V1RuntimeInputState {
-      const { report, fresh } = current(integrationId, generation, resourceId, capability, connected)
-      if (!report) return unavailableObservation
-      if (report.value === null) return { ...unavailableObservation, receivedAt: report.receivedAt }
-      return { availability: fresh ? 'ready' : 'stale', value: report.value, receivedAt: report.receivedAt }
+    read,
+    /** The report of one capability on a resource, from whichever connection supplies it (v3 publish measurement). */
+    readResource(resourceId: string, capability: string): V1RuntimeInputState {
+      for (const [integrationId, source] of sources) {
+        if (source.reports.has(resourceId)) return read(integrationId, source.generation, resourceId, capability, source.connected)
+      }
+      return unavailableObservation
     },
     /** The fresh report of one capability on a connected resource, for command checks; undefined when stale or absent. */
     readFresh(integrationId: string, generation: string, resourceId: string, capability: string) {

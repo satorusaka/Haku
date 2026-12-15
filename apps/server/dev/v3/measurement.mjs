@@ -1,28 +1,15 @@
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { canonicalJson, chartsIn, historyCapabilityKind, measureChartCost, measureSceneCost, scenesIn } from '@haku/contracts/v3'
+import { buildMeasurementBundle as buildBundle } from '../../v3-measurement/build.mjs'
+import { canonicalJson } from '@haku/contracts/v3'
+import { declaredGraphics as declaredFor } from '../../src/v1/modules/widgets/v3-measurement.ts'
 import { clock, zone, registry } from './fixtures.mjs'
 
 const digest = value => createHash('sha256').update(canonicalJson(value)).digest('hex')
 
 // Library mode embeds the exact renderer styles and curated font files as data URLs.
-export async function buildMeasurementBundle() {
-  const { build } = await import('vite')
-  const bundle = await build({
-    configFile: false, envFile: false, logLevel: 'error',
-    root: fileURLToPath(new URL('../../../../', import.meta.url)),
-    // The smoke harness also hosts Vite dev clients in this process.
-    oxc: { jsx: { development:false } },
-    define: { 'process.env.NODE_ENV': '"production"' },
-    build: {
-      write: false, lib: { entry: fileURLToPath(new URL('measurement-entry.jsx', import.meta.url)), formats: ['iife'], name: 'HakuMeasure' },
-    },
-  })
-  const entries = [bundle].flat().flatMap(result => result.output)
-  const css = entries.find(item => item.fileName.endsWith('.css'))?.source
-  const js = entries.find(item => item.type === 'chunk')?.code
-  if (!js || !css || !css.includes('data:font/')) throw Error('Missing measurement bundle or font data')
-  return { css, js, rendererDigest: digest({ css, js }) }
+export function buildMeasurementBundle() {
+  return buildBundle(fileURLToPath(new URL('measurement-entry.jsx', import.meta.url)))
 }
 
 export function targetsFor(revision) {
@@ -44,28 +31,7 @@ export function targetsFor(revision) {
 }
 
 /** Declared cost of every scene the placed footprint can show, per scene and summed (HAK-225). */
-export function declaredGraphics(revision) {
-  const index = revision.manifest?.layouts?.findIndex(layout => layout.footprint === revision.footprint) ?? -1
-  const layout = revision.manifest?.layouts?.[index]
-  if (!layout) return { scenes: [], total: null }
-  const branches = ['root', 'ambient', 'interactive'].filter(key => layout[key])
-  const scenes = branches.flatMap(key => scenesIn(layout[key], '/layouts/' + index + '/' + key))
-    .map(({ path, scene }) => ({ path, cost: measureSceneCost(scene) }))
-  // Charts are charged at the items each source may carry: the negotiated history maxItems, else the list's schema bound.
-  const itemsOf = ref => {
-    const [alias, ...fields] = ref.split('.')
-    const input = revision.manifest.inputs[alias]
-    if (input?.history) return { items: input.history.maxItems, history: historyCapabilityKind[input.capability] }
-    let schema = registry[input?.capability]?.report
-    for (const field of fields) schema = schema?.properties?.[field]
-    return { items: schema?.maxItems ?? 0 }
-  }
-  const charts = branches.flatMap(key => chartsIn(layout[key], '/layouts/' + index + '/' + key))
-    .map(({ path, chart }) => ({ path, chart: true, cost: measureChartCost(chart, itemsOf) }))
-  scenes.push(...charts)
-  const total = scenes.reduce((sum, { cost }) => Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, (sum?.[k] ?? 0) + v])), null)
-  return { scenes, total }
-}
+export const declaredGraphics = revision => declaredFor(revision.manifest, revision.footprint, registry)
 
 export function evaluateEvidence(revision, targets, reports, rendererDigest, browser, rendered) {
   if (targets.length === 0 || reports.length !== targets.length) throw Error('Incomplete measurements')
@@ -110,7 +76,7 @@ export async function measure(revision, testBrowser) {
     await page.addScriptTag({ content: js })
     const targets = targetsFor(revision)
     const { manifest, footprint, settings, resources } = revision
-    const { reports, scenes, renderMs } = await page.evaluate(input => window.measureDevelopmentTargets(input), {
+    const { reports, scenes, renderMs } = await page.evaluate(input => window.measureTargets(input), {
       props: { manifest, footprint, settings, resources, registry }, targets,
     })
     return evaluateEvidence(revision, targets, reports, rendererDigest, browser.version(), { scenes, renderMs })

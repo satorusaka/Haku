@@ -1,0 +1,62 @@
+# Widget format 3 in the production server
+
+**Status** · Built for [HAK-295](https://linear.app/haku-displays/issue/HAK-295), the server part of [HAK-275](https://linear.app/haku-displays/issue/HAK-275) in the Milestone 8 production cutover (Linear doc 31, §5). Studio, Display and the Home Assistant adapter still speak format 2 until their own HAK-275 work lands. v2 is removed in HAK-276.
+
+## One format per server
+
+A server runs one widget format, chosen with `HAKU_WIDGET_FORMAT` (`2` by default). The cutover is a fresh, empty installation started with `HAKU_WIDGET_FORMAT=3`. There is no conversion of format 2 packages, drafts or revisions.
+
+| | Format 2 server | Format 3 server |
+| --- | --- | --- |
+| Catalog (`GET /api/v1/widgets`) | Format 2 definitions | Format 3 definitions |
+| Imports | `formatVersion: 2` packages | `formatVersion: 3` packages, through the shared v3 parser |
+| Publication | v2 checks | v3 checks, grants and trusted measurement |
+| Built-ins | Seeded by migrations | Seeded by the server when it starts |
+
+A definition belongs to one format (`widget_definitions.format_version`), so a v3 built-in can share its key with the v2 one until v2 is removed.
+
+## Handshake
+
+`GET /api/v1/handshake` answers `{ widgetFormat, registryDigest, serverVersion }` without a session. Clients check it before loading anything else, and reload their capability registry when the digest changes.
+
+Requests that carry widget packages, placements or revisions declare the client's format in the `X-Haku-Widget-Format` header, or in the `widgetFormat` query parameter where a browser can't set headers (the runtime stream). That covers `/api/v1/widgets/**`, display drafts and publications, the runtime snapshot, stream and commands, and the Owner's live display view. A client for another format gets `409 CLIENT_UPDATE_REQUIRED` with the server's `widgetFormat`, before any widget data. Format 2 clients predate the header, so a format 2 server treats an undeclared client as format 2. A format 3 server requires it.
+
+## Imports
+
+The import keeps the request body as text and hands it to `parseManifest`, so duplicate members, the size envelope and the structural and semantic passes are checked exactly as the CLI and the dev lab check them. The registry is the v3 standard registry (with history and `calendar.range.v1`) plus the capabilities of installed extensions. Keys starting `haku.` are reserved for built-ins. A release is immutable: the same release with other content is refused.
+
+## Publication
+
+For each placed v3 widget the server checks:
+
+- the footprint is one of the package's layouts;
+- the settings with `validateSettings`;
+- each binding: an enabled resource with the input's capability; an extension capability only from a connection linked to its extension; an optional input may stay unbound;
+- **grants**: the actions the placed footprints' layouts send (`placedGrants`), limited to what the capability declares. A footprint that isn't placed grants nothing, so a 2×1 Light that only switches power can't be sent a level. Grants are stored per binding, and the command path already refuses anything else.
+
+A display only holds widgets of the server's format (`WIDGET_FORMAT_UNSUPPORTED`).
+
+## Trusted measurement
+
+Every v3 widget a revision places is measured in a server-side headless Chromium, inside the publication's transaction:
+
+- **Targets**: each orientation the widget is placed on, at every display zoom (75, 100, 125, 150, 200 per ADR-028) whose generated grid can hold the footprint, in both the interactive and ambient variants. Each target uses the grid that zoom generates for the orientation's screen: its real pitch, padding and gap (`v3TileGeometry` in `@haku/contracts/v3`). The renderer scale is the grid pitch over the reference pitch, so 800 × 480 at 100% renders at scale 1.
+- **Profile**: the display's appearance settings (dark for Automatic), key colour, surface, corners and low power, and the household's language, hour cycle and time zone. A household that leaves the language to each display is measured in en-GB.
+- **Data**: the bound resources' current reports, converted to the household's units, with the grants above.
+- **Worker**: the checked-out React renderer, styles and curated fonts built into one script (`apps/server/v3-measurement`, built by `npm run build`). The page blocks every network request and service worker. Authors supply data only; no author code runs.
+
+A `REQUIRED_OVERFLOW` (or other non-ok status) on any target refuses the publication with `422 INVALID_PUBLICATION`, naming the orientation, footprint, zoom and variant. A browser that can't start, or evidence that doesn't match the targets, gives `503 MEASUREMENT_UNAVAILABLE` and leaves the active revision as it was. A client can never submit its own fit.
+
+The evidence is stored per placed widget in `display_revision_widgets.evidence`: targets, bounds, renderer bundle digest, browser version, profile, declared graphics cost, and an input digest over package, settings, resources, grants, registry, profile and targets.
+
+Not yet covered: a later change to display settings or household formats doesn't re-measure; live values that stop fitting fall back at runtime as in the lab. The command path checks v3 grants and argument schemas, but not yet a range's limits and step.
+
+## Built-ins
+
+`dev/v3/build-builtins.mjs` builds the v3 built-ins from their SDK sources into `apps/server/src/v1/modules/widgets/v3-builtins.json`. Each release carries a digest of its content (`1.0.0-<12 hex>`), so a changed widget is a new version, never a rewrite. A format 3 server seeds them when it starts and makes the current one active; revisions keep the version they pinned until they are published again. Add a built-in to `builtinSources`, run the script and commit the JSON. `apps/server/test/v3-builtins.test.mjs` fails when the JSON is out of date.
+
+The first set is the v3 widgets that exist today: Readout, Light, Climate, Blind, Media, and the Calendar family (Up Next, Up Next + Month, Month, Two Months, Week, 3 Days). Clock, Date, the controls family and the rest join as their HAK-273 and HAK-274 work lands.
+
+## Deployment
+
+The server image installs Alpine's Chromium, which the server finds at `/usr/bin/chromium-browser`. A format 3 server launches it once at startup and refuses to start if it can't. `HAKU_V3_BROWSER` names another Chromium; with neither, Playwright's own browser is used.

@@ -18,6 +18,8 @@ FROM node-base AS runtime
 ARG HAKU_BUILD_VERSION=dev
 ARG HAKU_REFERENCE_V1=1
 ENV NODE_ENV=production HAKU_BUILD_VERSION=${HAKU_BUILD_VERSION} HAKU_REFERENCE_V1=${HAKU_REFERENCE_V1}
+# Widget format 3 measures published widgets in a headless Chromium (HAK-295). Curated fonts ship inside the bundle.
+RUN apk add --no-cache chromium && rm -f /var/log/apk.log
 # Build tooling and its transitive packages are unnecessary in the serving image.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
     /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
@@ -27,6 +29,7 @@ COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=dependencies /app/apps/server/package.json ./apps/server/package.json
 COPY --from=dependencies /app/apps/server/src ./apps/server/src
 COPY --from=dependencies /app/apps/server/migrations ./apps/server/migrations
+COPY --from=build /app/apps/server/v3-measurement/dist ./apps/server/v3-measurement/dist
 COPY --from=dependencies /app/packages/contracts ./packages/contracts
 COPY --from=build /app/apps/studio-web/dist ./apps/studio-web/dist
 COPY --from=build /app/apps/display/dist ./apps/display/dist

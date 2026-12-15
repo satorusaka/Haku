@@ -83,6 +83,58 @@
         }
       }
     },
+    "/api/v1/handshake": {
+      "get": {
+        "operationId": "getHandshake",
+        "summary": "Report the widget format this server runs (HAK-295)",
+        "description": "Clients check the format before loading widget data. Widget requests declare the client's format in X-Haku-Widget-Format (or the widgetFormat query parameter on the runtime stream); another format gets 409 CLIENT_UPDATE_REQUIRED. See docs/sdk/v3/production.md.",
+        "tags": [
+          "health"
+        ],
+        "security": [],
+        "x-authorization": "Public",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "widgetFormat",
+                    "registryDigest",
+                    "serverVersion"
+                  ],
+                  "properties": {
+                    "widgetFormat": {
+                      "type": "integer",
+                      "enum": [
+                        2,
+                        3
+                      ]
+                    },
+                    "registryDigest": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "serverVersion": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/auth/state": {
       "get": {
         "operationId": "getAuthState",
