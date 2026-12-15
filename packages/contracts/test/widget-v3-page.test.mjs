@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { validateManifest } from '@haku/contracts/v3'
+import { v3PageZoom, validateManifest } from '@haku/contracts/v3'
 import watchFace from '../../../examples/widget-v3/watch-face.ts'
 import typographyClock from '../../../examples/widget-v3/typography-clock.ts'
 
@@ -68,4 +68,14 @@ test('a slot style reads $complication, and nothing else does', () => {
   assert.deepEqual(codes(withInput), ['NESTED_CONTROL /layouts/0/root/style'])
   assert.deepEqual(codes(face({ type: 'column', children: [{ type: 'slot', slot: 'top' }, { type: 'icon', name: { ref: '$complication.icon' } }] })),
     ['SCOPE_INVALID /layouts/0/root/children/1/name'])
+})
+
+test('a page scales its type to the display so the reference page would fit', () => {
+  assert.equal(v3PageZoom(1180, 820), 100)
+  assert.equal(v3PageZoom(820, 1180), 100)
+  assert.equal(v3PageZoom(1180, 820, 75), 75)
+  // The Pi's 860 × 480 panel is height-bound; a portrait 4:3 tablet is width-bound.
+  assert.equal(v3PageZoom(860, 480), 58.54)
+  assert.equal(v3PageZoom(768, 1024), 86.78)
+  assert.equal(v3PageZoom(2360, 1640), 200)
 })

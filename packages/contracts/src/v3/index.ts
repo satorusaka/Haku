@@ -89,5 +89,5 @@ export function parseManifest(json: string, registry: V3Registry = standardRegis
 }
 export { stepDomain } from './stepper.ts'
 export { layoutActions, placedGrants } from './grants.ts'
-export { v3GridScale, v3TileGeometry, type V3TileGeometry } from './targets.ts'
+export { v3GridScale, v3PageShapes, v3PageZoom, v3ReferencePage, v3TileGeometry, type V3TileGeometry } from './targets.ts'
 export { conditionMatches, rangeLimits, readBinding } from './bindings.ts'

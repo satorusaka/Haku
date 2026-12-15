@@ -1,4 +1,4 @@
-import { clockField, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+import { clockField, v3ReferencePage, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
 
 export interface V3Environment {
   surface?: 'solid' | 'glass'
@@ -120,7 +120,7 @@ export const motionLevel = (env: Pick<V3Environment,'lowPower'|'reducedMotion'>)
   env.lowPower ? 'off' : env.reducedMotion ? 'reduced' : 'full'
 
 /** The reference display a page layout fills when the host gives no size: 1180 × 820 at 100% (doc 29). */
-export const referencePage = { width: 1180, height: 820 } as const
+export const referencePage = v3ReferencePage
 
 /**
  * The layout for a footprint. A `page` footprint picks the layout for the orientation, then one without an orientation.
@@ -134,7 +134,8 @@ export function layoutFor(manifest: V3Manifest, footprint: string, orientation: 
 export function environment(footprint: string, supplied?: Partial<V3Environment>): V3Environment {
   const pitch = 80 * (supplied?.zoom ?? 100) / 100
   if (footprint === 'page') {
-    // A page fills the display's safe area, which the host supplies as width and height.
+    // A page fills the display's safe area, which the host supplies as width and height. Its zoom is the host's too:
+    // v3PageZoom scales type and spacing to the display (doc 29).
     const width = supplied?.width ?? referencePage.width, height = supplied?.height ?? referencePage.height
     return environment('1x1', { orientation: width >= height ? 'landscape' : 'portrait', ...supplied, width, height })
   }

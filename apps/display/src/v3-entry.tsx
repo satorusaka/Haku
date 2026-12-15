@@ -14,6 +14,17 @@ const search = new URLSearchParams(location.search)
 // ?idle=SECONDS sets the screen saver delay; the lab default is one minute.
 const idleMs = Math.max(5, Number(search.get('idle') ?? 60)) * 1000
 
+const subscribeViewport = (change: () => void) => {
+  window.addEventListener('resize', change)
+  return () => window.removeEventListener('resize', change)
+}
+// A string snapshot keeps the store stable between resizes.
+const viewportSnapshot = () => window.innerWidth + 'x' + window.innerHeight
+const viewportSize = (snapshot: string) => {
+  const [width = 0, height = 0] = snapshot.split('x').map(Number)
+  return { width, height }
+}
+
 function DevelopmentDisplay() {
   const [current, setCurrent] = useState<{ session: Connection; revision: Revision }>()
   const [saver, setSaver] = useState<Revision | null>(null)
@@ -136,12 +147,14 @@ function DevelopmentDisplay() {
   const zone = current ? { ...fixtureEnvironment(current.session, current.revision.footprint, search), ...current.revision.environment }.timeZone : 'UTC'
   const clock = documentClock(document, live ? sceneClockDemand(current.revision.manifest, current.revision.footprint) : undefined, zone)
   const sceneNow = useSyncExternalStore(clock.subscribe,clock.getSnapshot)
+  // A page fills this window at its real size; type and spacing scale to it (doc 29).
+  const viewport = useSyncExternalStore(subscribeViewport, viewportSnapshot)
 
   if (!current) return <p role="status">{error || 'Loading the development revision…'}</p>
   const { session, revision } = current
   const { revisionId, digest, manifest, resources, settings, footprint } = revision
   if (failed === revision) return <p role="status">{manifest.title} · Content cannot fit this display</p>
-  const env = { ...fixtureEnvironment(session, footprint, search), ...revision.environment, sceneNow }
+  const env = { ...fixtureEnvironment(session, footprint, search, viewportSize(viewport)), ...revision.environment, sceneNow }
   return <>
     <div ref={host} data-artifact={digest} data-revision={revisionId} style={{ width: env.width, height: env.height }}>
       <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} complications={slotContent(revision, env)} registry={session.registry}
