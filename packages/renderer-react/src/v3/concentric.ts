@@ -21,10 +21,9 @@ export function concentricCorners(child: Box, container: Box, outer: Corners, fl
   const corner = (radius: number, a: number, b: number) => Math.max(floor, radius - Math.max(a, b))
   const radii: Corners = [corner(outer[0], left, top), corner(outer[1], right, top), corner(outer[2], right, bottom), corner(outer[3], left, bottom)]
   // Like CSS, never let two corners overlap along a side.
-  const scale = Math.min(1, ...[
-    [radii[0] + radii[1], child.width], [radii[3] + radii[2], child.width],
-    [radii[0] + radii[3], child.height], [radii[1] + radii[2], child.height],
-  ].map(([sum, side]) => sum > 0 ? side / sum : 1))
+  const fit = (sum: number, side: number) => sum > 0 ? side / sum : 1
+  const scale = Math.min(1, fit(radii[0] + radii[1], child.width), fit(radii[3] + radii[2], child.width),
+    fit(radii[0] + radii[3], child.height), fit(radii[1] + radii[2], child.height))
   return radii.map(r => r * scale) as Corners
 }
 
