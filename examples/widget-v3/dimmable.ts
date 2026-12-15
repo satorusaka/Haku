@@ -1,5 +1,5 @@
-import { column, icon, input, range, setting, stack, text, textSetting, toggle, value, widget } from '@haku/sdk/v3'
-import type { V3Node, V3Ref } from '@haku/sdk/v3'
+import { capsule, column, icon, input, range, setting, stack, text, textSetting, toggle, value, widget } from '@haku/sdk/v3'
+import type { V3Layout, V3Node, V3Ref } from '@haku/sdk/v3'
 
 // The storage-neutral control can be reused independently of the device capability.
 export function dimmable(key: string, title: string, capability: 'light.power.v1' | 'demo.dimmer.v1', color: string, referenceFaces = false) {
@@ -38,8 +38,9 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
         level(s.value,footprint==='1x2' ? 24 : 40,footprint==='1x2' ? undefined : '%'))
     },
   })
-  const layouts: Record<`${number}x${number}`, V3Node> = !referenceFaces ? {
-    '1x1': toggle(power,switchPower,{label:title,arg:'isOn'}),
+  // Controls on one row or one column are capsules (1x1 a circle); the widget declares it, per layout.
+  const layouts: Record<`${number}x${number}`, V3Node | Omit<V3Layout,'footprint'>> = !referenceFaces ? {
+    '1x1': capsule(toggle(power,switchPower,{label:title,arg:'isOn'})),
     '2x2':range(source.field('level'),source.action('setLevel'),{
       label:title,arg:'level',min:0,max:100,step:1,
       tap:{action:switchPower,arg:'isOn',value:power},
@@ -47,8 +48,8 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
       style:s=>column(icon('bulb'),text(title,'label'),value(s.value,{unit:'%'})),
     }),
   } : {
-    '1x1':switchNode(true),'2x2':adjust('2x2'),'2x1':switchNode(false),
-    '1x2':adjust('1x2'),'4x1':adjust('4x1'),'4x2':adjust('4x2'),
+    '1x1':capsule(switchNode(true)),'2x2':adjust('2x2'),'2x1':capsule(switchNode(false)),
+    '1x2':capsule(adjust('1x2')),'4x1':capsule(adjust('4x1')),'4x2':adjust('4x2'),
   }
   return widget(key,'1.0.0',title,[source],layouts,settings,{accent:{light:color,dark:color,tinted:'key'}})
 }
