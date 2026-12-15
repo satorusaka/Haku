@@ -56,8 +56,28 @@ export interface V3WidgetProps {
   complications?: Record<string, ResolvedComplication>
   /** Studio's editing canvas: draw each unfilled slot as an empty target so it can be tapped and filled (HAK-261). */
   slotTargets?: boolean
+  /**
+   * Set when this Full Page widget shows as a cover (doc 29, HAK-263): the event it shows for, when its time runs out,
+   * where the display returns, and how to dismiss it. Slots are not shown on a cover.
+   */
+  cover?: V3CoverContext
   variant?: 'ambient' | 'interactive'
   onIntent?: (intent: V3Intent) => Promise<void>
+}
+
+export interface V3CoverContext {
+  event: { kind: string; title: string; at: string; source: string }
+  /** Epoch ms when the cover closes by itself, or undefined while the occurrence lasts. */
+  endsAt?: number
+  /** The page the display returns to, for the countdown ("Back to Home in 0:42"). */
+  returnTo?: string
+  onDismiss?: () => void
+}
+
+/** "0:42" from a remaining time in ms, rounded up to the second. */
+export function countdownText(remaining: number) {
+  const seconds = Math.max(0, Math.ceil(remaining / 1000))
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
 }
 
 /** Freshness of one input, or of the whole widget, as the host sees it (doc 27). */

@@ -103,6 +103,8 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     chip: node.optional(), slots: z.int().min(1).max(6).optional(), item: node.optional(), empty: node.optional(),
   }).refine(n => !!n.chip || !!n.item, 'Draw events with a chip, an item or both.'),
   z.strictObject({ ...common, type: z.literal('slot'), slot: name, style: node.optional() }),
+  z.strictObject({ ...common, type: z.literal('countdown'), typography: typography.optional() }),
+  z.strictObject({ ...common, type: z.literal('coverAction'), command: z.literal('dismiss'), label: title, style: node.optional() }),
   z.strictObject({
     ...common, type: z.literal('columns'), source: ref, limit: z.int().min(1).max(24),
     minWidth: z.number().min(16).max(400), gap: z.number().min(0).max(40).optional(), item: node,
@@ -169,6 +171,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
     accepts: z.array(z.enum(['inline','text'])).min(1).max(2).refine(list => new Set(list).size === list.length, 'List each shape once.'),
     lines: z.union([z.literal(1), z.literal(2)]).optional(), required: z.boolean().optional(),
   })).optional(),
+  presents: z.array(z.strictObject({ event: z.string().min(1).max(64), input: name })).min(1).max(8).optional(),
   layouts: z.array(z.strictObject({
     footprint: z.string().regex(/^(?:(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)|page)$/),
     orientation: z.enum(['landscape','portrait']).optional(),

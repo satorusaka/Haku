@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import Fastify from 'fastify'
 import { z } from 'zod'
 import { v2ReportValidator, v2ValueValidator } from '@haku/contracts'
-import { conditionMatches, drawerControls, rangeLimits, readBinding, stepDomain, canonicalJson, guidelineHints, isWidget, parseManifest, validateManifest, validateSettings } from '@haku/contracts/v3'
+import { conditionMatches, drawerControls, rangeLimits, readBinding, stepDomain, canonicalJson, guidelineHints, isEventKind, isWidget, parseManifest, v3EventKinds, validateManifest, validateSettings } from '@haku/contracts/v3'
 import { measure } from './measurement.mjs'
 import { clock, fixtures, registry, sun, zone } from './fixtures.mjs'
 
@@ -26,7 +26,12 @@ const placement = z.strictObject({
     key: z.string(), release: z.string(), bindings: z.record(z.string(), z.string()).default({}), settings: z.record(z.string(), z.unknown()).default({}),
   })).optional(),
   // HAK-262: publish as the page (the default) or as the screen saver, which must be a Full Page layout.
-  target: z.enum(['page', 'screenSaver']).optional(),
+  target: z.enum(['page', 'screenSaver', 'cover']).optional(),
+  // HAK-263: the event kind a cover target opens for. Its presenting input is filled from each event's resource.
+  event: z.string().max(64).optional(),
+})
+const raisedEvent = z.strictObject({
+  kind: z.string().max(64), resourceId: z.string().max(128), phase: z.enum(['raise', 'resolve']).default('raise'),
 })
 const command = z.strictObject({
   revisionId: z.uuid(), input: z.string(), action: z.string(), args: z.record(z.string(), z.unknown()),
@@ -203,9 +208,15 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
     const body = parse(placement, request.body)
     if (body.target === 'screenSaver' && body.footprint !== 'page')
       throw new Problem(422, 'SCREEN_SAVER_PAGE_ONLY', 'Choose the Full Page layout for the screen saver.')
+    if (body.target === 'cover') {
+      if (body.footprint !== 'page') throw new Problem(422, 'COVER_PAGE_ONLY', 'Choose the Full Page layout for a cover.')
+      if (!body.event || !isEventKind(body.event)) throw new Problem(422, 'EVENT_UNKNOWN', 'Choose a host event kind for the cover.')
+    }
     return transaction(pool, async db => {
       const { rows: [artifact] } = await db.query('SELECT digest,manifest FROM demo.packages WHERE key=$1 AND release=$2', [body.key, body.release])
       if (!artifact) throw new Problem(404, 'MISSING_PACKAGE', 'Import this package first.')
+      if (body.target === 'cover' && !artifact.manifest.presents?.some(item => item.event === body.event))
+        throw new Problem(422, 'NOT_A_COVER', 'This widget doesn’t present that event. Declare it in presents.')
       const revision = resolve(body, artifact, await resources(db, catalog), registryDigest, await complicationPackages(db, body))
       const revisionId = randomUUID()
       let measurement
@@ -227,14 +238,20 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       const complicationGrants = Object.fromEntries(Object.entries(revision.complications).map(([slot, item]) =>
         [slot, Object.fromEntries(Object.entries(item.resources).map(([alias, resource]) => [alias, resource.actions]))]))
       await db.query('INSERT INTO demo.revisions VALUES ($1,$2,$3,$4)', [revisionId, artifact.digest, registryDigest, { ...body, grants, complicationGrants, evidence: revision.evidence }])
-      const table = body.target === 'screenSaver' ? 'demo.screen_saver' : 'demo.active'
-      await db.query(`INSERT INTO ${table} VALUES (true,$1) ON CONFLICT (singleton) DO UPDATE SET revision=excluded.revision`, [revisionId])
+      if (body.target === 'cover')
+        await db.query('INSERT INTO demo.covers VALUES ($1,$2) ON CONFLICT (event) DO UPDATE SET revision=excluded.revision', [body.event, revisionId])
+      else {
+        const table = body.target === 'screenSaver' ? 'demo.screen_saver' : 'demo.active'
+        await db.query(`INSERT INTO ${table} VALUES (true,$1) ON CONFLICT (singleton) DO UPDATE SET revision=excluded.revision`, [revisionId])
+      }
       return { ...revision, revisionId }
     })
   })
 
-  async function active(db, table = 'demo.active') {
-    const { rows: [row] } = await db.query(`
+  async function active(db, table = 'demo.active', revision) {
+    const { rows: [row] } = revision ? await db.query(`
+      SELECT r.id, r.instance, r.registry_digest, p.digest, p.manifest
+      FROM demo.revisions r JOIN demo.packages p ON r.digest = p.digest WHERE r.id = $1`, [revision]) : await db.query(`
       SELECT r.id, r.instance, r.registry_digest, p.digest, p.manifest
       FROM ${table} a JOIN demo.revisions r ON a.revision = r.id JOIN demo.packages p ON r.digest = p.digest
       FOR UPDATE OF a`)
@@ -253,11 +270,55 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
     await transaction(pool, db => db.query('DELETE FROM demo.screen_saver'))
     return reply.code(204).send()
   })
+  // HAK-263: simulated events. One occurrence per kind and resource: raising it again extends it, resolving starts the
+  // kind's linger. The lab keeps them in memory; HAK-264 moves raising into the extension runtime.
+  const events = new Map()
+  const liveEvents = now => [...events.values()].filter(item => !item.resolvedAt || Date.parse(item.resolvedAt) + v3EventKinds[item.kind].lingerMs > now)
+  app.post('/api/v3/events', async request => {
+    const body = parse(raisedEvent, request.body)
+    if (!isEventKind(body.kind)) throw new Problem(422, 'EVENT_UNKNOWN', 'Raise a host event kind, such as media.playing.')
+    const resource = (await transaction(pool, db => resources(db, catalog))).find(item => item.id === body.resourceId)
+    if (!resource || resource.capability !== v3EventKinds[body.kind].capability)
+      throw new Problem(422, 'EVENT_RESOURCE', 'Choose a resource of the event kind’s capability.')
+    const dedupe = body.kind + ':' + body.resourceId
+    const now = new Date().toISOString()
+    const previous = events.get(dedupe)
+    if (body.phase === 'resolve') {
+      if (!previous) throw new Problem(404, 'NO_EVENT', 'Nothing to resolve.')
+      previous.resolvedAt = now
+      return previous
+    }
+    const next = { id: previous && !previous.resolvedAt ? previous.id : randomUUID(), kind: body.kind, title: v3EventKinds[body.kind].title,
+      at: now, resourceId: resource.id, source: resource.label, dedupe, resolvedAt: null, lingerMs: v3EventKinds[body.kind].lingerMs }
+    events.set(dedupe, next)
+    return next
+  })
+  app.get('/api/v3/events', () => liveEvents(Date.now()))
+  // A cover's presenting input is filled with the newest live event's resource for its kind.
+  async function cover(db, revisionId) {
+    const { rows: [row] } = await db.query(`
+      SELECT c.event, r.id, r.instance, r.registry_digest, p.digest, p.manifest
+      FROM demo.covers c JOIN demo.revisions r ON c.revision = r.id JOIN demo.packages p ON r.digest = p.digest
+      WHERE r.id = $1`, [revisionId])
+    if (!row) return undefined
+    const { grants, complicationGrants, ...instance } = row.instance
+    const input = row.manifest.presents.find(item => item.event === row.event).input
+    const occurrence = liveEvents(Date.now()).filter(item => item.kind === row.event).sort((a, b) => b.at.localeCompare(a.at))[0]
+    if (!occurrence) throw new Problem(409, 'NO_EVENT', 'The cover’s event has ended.')
+    const result = resolve({ ...instance, bindings: { ...instance.bindings, [input]: occurrence.resourceId }, registryDigest: row.registry_digest },
+      row, await resources(db, catalog), registryDigest, await complicationPackages(db, instance))
+    return { ...result, revisionId: row.id }
+  }
+  app.get('/api/v3/revisions/covers', () => transaction(pool, async db => {
+    const { rows } = await db.query('SELECT event, revision FROM demo.covers')
+    return Promise.all(rows.map(async ({ event, revision }) => ({ event, ...await active(db, 'demo.covers', revision) })))
+  }))
   app.post('/api/v3/intents', async request => {
     const body = parse(command, request.body)
     return transaction(pool, async db => {
-      const current = await active(db)
-      if (current.revisionId !== body.revisionId) throw new Problem(409, 'STALE_REVISION', 'Reload the active revision.')
+      const page = await active(db)
+      const current = page.revisionId === body.revisionId ? page : await cover(db, body.revisionId)
+      if (!current) throw new Problem(409, 'STALE_REVISION', 'Reload the active revision.')
       const resource = current.resources[body.input]
       if (resource?.availability !== 'ready' || !resource.actions.includes(body.action))
         throw new Problem(403, 'ACTION_DENIED', 'This action is unavailable or no longer authorised.')

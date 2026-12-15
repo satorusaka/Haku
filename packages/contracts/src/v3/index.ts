@@ -17,6 +17,7 @@ export { fontWeight, fontWidth, v3FontFamilies, v3FontWeights, v3FontWidths } fr
 export { measureSceneCost, sceneWithinBudget, scenesIn, type SceneCost } from './scene-semantics.ts'
 export * from './history.ts'
 export * from './forecast.ts'
+export * from './events.ts'
 export * from './calendar.ts'
 export * from './calendar-range.ts'
 export { evaluateSceneNumber, sceneBlurLimit, sceneCoordinateLimit, sceneDevelopmentEnvelope, sceneSystemPaints } from './scene-expression.ts'

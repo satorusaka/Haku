@@ -12,6 +12,12 @@ const css = `
 .cover-layer[data-motion="reduced"][data-phase="entering"] { opacity:0; }
 .cover-layer[data-phase="leaving"] { opacity:0; pointer-events:none; transition-duration: var(--hv3-dur-base,220ms); }
 .cover-layer[data-motion="off"] { transition:none; }
+.cover-handle { all:unset; position:absolute; left:50%; bottom:0; transform:translateX(-50%); width:200px; height:44px; display:grid; place-items:center; cursor:pointer; touch-action:none; }
+.cover-handle::before { content:""; width:134px; height:5px; border-radius:3px; background:currentColor; opacity:.55; }
+.cover-handle:focus-visible::before { opacity:1; outline:2px solid currentColor; outline-offset:4px; }
+.plain-cover { display:grid; gap:12px; justify-items:center; text-align:center; color:#e8eaee; }
+.plain-cover h1 { margin:0; font:300 48px/1.1 system-ui; }
+.plain-cover-kind { margin:0; font:500 13px/1 ui-monospace,monospace; letter-spacing:.08em; text-transform:uppercase; opacity:.6; }
 `
 
 /** How long a phase lasts, so a leaving cover is unmounted even when no transition event fires (hidden tab, low power). */
@@ -64,4 +70,21 @@ export function CoverLayer({ id, cover, motion, onTouch }: {
       {item.node}
     </div>)}
   </>
+}
+
+/**
+ * The system handle bar every dismissible cover gets (doc 29): tap it or swipe up from it to close. Screen readers and
+ * keyboards get a Close button. Critical covers and the screen saver don't show it.
+ */
+export function HandleBar({ onClose }: { onClose: () => void }) {
+  const start = useRef<number | undefined>(undefined)
+  return <button type="button" className="cover-handle" aria-label="Close"
+    onPointerDown={event => { start.current = event.clientY; event.currentTarget.setPointerCapture(event.pointerId) }}
+    onPointerUp={event => {
+      const from = start.current
+      start.current = undefined
+      // A tap or an upward swipe closes; a drag down does nothing.
+      if (from === undefined || event.clientY - from < 12) onClose()
+    }}
+    onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClose() } }} />
 }

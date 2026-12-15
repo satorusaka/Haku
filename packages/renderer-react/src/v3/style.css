@@ -268,3 +268,7 @@
 .hv3-slot[data-empty="true"] { min-width: 6em; min-height: 1.2em; border-radius: .3em; outline: 1px dashed color-mix(in srgb, currentColor 35%, transparent); outline-offset: 2px; }
 /* A page fills the display's safe area: no tile rim or rounding, the face owns the whole surface. */
 .hv3[data-footprint="page"] { border-radius: 0; }
+/* Host-owned cover nodes (doc 29, HAK-263): a cover places and styles them; the host owns what they do. */
+.hv3-cover-action { all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; min-height: calc(44 * var(--hv3-unit)); min-width: calc(44 * var(--hv3-unit)); border-radius: 999px; }
+.hv3-cover-action:focus-visible { outline: 2px solid var(--hv3-color); outline-offset: 2px; }
+.hv3-countdown { color: var(--hv3-label, currentColor); }

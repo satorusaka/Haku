@@ -1,0 +1,49 @@
+# Covers
+
+Status: development (Milestone 6, HAK-262 and HAK-263). Plan: Widget Framework doc 29.
+
+A cover is a Full Page widget that the display shows above its pages for an event, such as media starting to play.
+There's no separate cover kind: any widget with a `page` layout can be a cover by declaring which event kinds it
+presents. The same package still works as a page widget, so [Now playing](../../../examples/widget-v3/now-playing.ts)
+uses the same layout and controls in both places.
+
+```ts
+const player = input('player', 'media.playback.v1')
+widget('demo.now-playing', '1.0.0', 'Now playing', [player], { 'page/landscape': …, 'page/portrait': … },
+  {}, palette, undefined, [presents('media.playing', player)])
+```
+
+## Presenting an event
+
+- `presents` lists host event kinds and the input each one fills. While the cover shows, the host binds that input to
+  the event's resource. The input's capability must match the kind's (`EVENT_INPUT`). Each kind is listed once.
+- Event kinds are the host's: `media.playing` (capability `media.playback.v1`, closes 30 seconds after playback stops).
+  Integrations raise them through the extension runtime (HAK-264). The lab raises them with **Send test**.
+- `$event` gives read-only `kind`, `title`, `at` and `source` (the resource's name). Only a cover's page layout reads it.
+
+## Host-owned nodes
+
+A cover places and styles these, and the host decides what they do. On a page they draw nothing.
+
+- `countdown()` shows "Back to Home in 0:42" once the cover's time is running out.
+- `dismissCover(label, style?)` is a labelled Dismiss.
+
+Every dismissible cover also gets the system handle bar at the bottom edge: tap it or swipe up to close. Screen readers
+and keyboards get a Close button. The screen saver and critical covers show none. A cover shows no complication slots.
+
+## On the Display
+
+The cover layer holds one cover at a time and the page to return to. Precedence, highest first: critical cover, cover,
+rotate, screen saver. A newer signal of the same rank supersedes the older one, a lower one waits and is dropped if it
+expires while waiting, and a repeat of the showing occurrence extends it. On close the display returns to the page it
+left if that page is still published and nobody navigated since, otherwise Home. The rules live in
+`apps/display/src/cover-runtime.ts` with table tests.
+
+The screen saver is the lowest cover: idle opens it, and the first touch only wakes the display. When no package
+presents an event kind, a plain built-in cover shows the event's title and source.
+
+## In the lab
+
+- Publish a Full Page placement with **Set as screen saver** or **Set as cover for media.playing**.
+- **Send test** raises the event for the chosen resource and **Stop** resolves it.
+- Open the Display with `?idle=SECONDS` to shorten the screen saver delay.

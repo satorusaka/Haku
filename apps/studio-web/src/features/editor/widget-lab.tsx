@@ -1,7 +1,7 @@
 import { assetSource } from '@haku/browser/v3'
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentMinuteClock, slotContent, type Artifact, type Connection, type PublishedSlot, type Resource } from "@haku/browser/v3"
-import { guidelineHints, isWidget, resolveComplication, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
+import { guidelineHints, isWidget, resolveComplication, v3EventKinds, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
 import { WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
 import { Button } from "@/components/ui/button"
@@ -72,6 +72,7 @@ export default function WidgetLab() {
     {problem && <p role="alert" className="break-words border-b p-4 text-destructive">{problem}</p>}
     {lab && dashboard ? <DevelopmentPreview session={lab.session} /> : lab && artifact ? <div className="grid min-h-[75dvh] md:grid-cols-[13rem_1fr]">
       <nav className="space-y-1 border-r p-3" aria-label="Widget packages">
+        <EventTester lab={lab} />
         <h2 className="mb-4 px-3 pt-2 text-xs text-muted-foreground">Packages</h2>
         {lab.catalog.map(p => <Button key={p.digest} variant={artifact.digest === p.digest ? "secondary" : "ghost"}
           className="w-full justify-start text-left sm:h-14 h-14" aria-pressed={artifact.digest === p.digest}
@@ -89,6 +90,37 @@ export default function WidgetLab() {
       {lab && <p className="text-muted-foreground">Choose a compiled v3 JSON package to preview it with simulated data.</p>}
     </div>}
   </main>
+}
+
+/**
+ * Send test (doc 29, HAK-263): raise or resolve a simulated event so the lab Display opens and closes its cover. The real
+ * Studio gets this on the integration's Events tab (HAK-264).
+ */
+function EventTester({ lab }: { lab: Lab }) {
+  const kinds = Object.entries(v3EventKinds)
+  const [kind, setKind] = useState(kinds[0]![0])
+  const fitting = lab.resources.filter(r => r.capability === v3EventKinds[kind as keyof typeof v3EventKinds].capability)
+  const [resource, setResource] = useState<string>()
+  const [status, setStatus] = useState("")
+  const chosen = resource ?? fitting[0]?.id
+  async function send(phase: "raise" | "resolve") {
+    if (!chosen) return
+    try {
+      const event = await lab.session.raise(kind, chosen, phase)
+      setStatus(phase === "raise" ? `Raised · ${event.source}` : `Resolved · closes in ${event.lingerMs / 1000} s`)
+    } catch (e) { setStatus(String(e)) }
+  }
+  return <section aria-label="Send test event" className="mb-4 grid gap-2 border-b px-1 pb-4">
+    <h2 className="px-2 pt-2 text-xs text-muted-foreground">Events</h2>
+    <Choice name="Event kind" value={kind} change={value => { setKind(value); setResource(undefined) }}
+      options={kinds.map(([value, spec]) => ({ value, label: spec.title }))} />
+    <Choice name="Event resource" value={chosen} change={setResource} options={fitting.map(r => ({ value: r.id, label: r.label }))} />
+    <div className="grid grid-cols-2 gap-2">
+      <Button variant="outline" size="sm" disabled={!chosen} onClick={() => void send("raise")}>Send test</Button>
+      <Button variant="ghost" size="sm" disabled={!chosen} onClick={() => void send("resolve")}>Stop</Button>
+    </div>
+    {status && <p role="status" className="px-2 text-xs text-muted-foreground">{status}</p>}
+  </section>
 }
 
 // Doc 29: a complication has no layouts, so the lab shows what a face would receive for it: the resolved content at the
@@ -186,14 +218,17 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
   // HAK-262: a Full Page placement can be published as the display's screen saver instead of its page. The real
   // Studio puts this on the Screen saver entry at the end of the page strip.
   const [saverStamp, setSaverStamp] = useState("")
-  async function publish(target: "page" | "screenSaver" = "page") {
+  // HAK-263: a widget that presents an event kind can be published as that kind's cover.
+  const [coverStamp, setCoverStamp] = useState("")
+  async function publish(target: "page" | "screenSaver" | "cover" = "page", event?: string) {
     setBusy(true)
     setError("")
     try {
-      const revision = await session.publish(manifest, { ...placement, target })
-      if (target === "screenSaver") {
+      const revision = await session.publish(manifest, { ...placement, target, ...(event ? { event } : {}) })
+      if (target !== "page") {
         if (revision.digest !== digest) throw Error("Published artifact changed. Reload the catalog.")
-        setSaverStamp(stamp)
+        if (target === "cover") setCoverStamp(stamp + event)
+        else setSaverStamp(stamp)
         return
       }
       if (revision.digest !== digest) throw Error("Published artifact changed. Reload the catalog.")
@@ -277,6 +312,8 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
       <Button variant="jade" className="w-full" disabled={!ready} loading={busy} onClick={() => publish()}>Publish to development</Button>
       {page && <Button variant="outline" className="w-full" disabled={!ready || busy} onClick={() => publish("screenSaver")}>
         {saverStamp === stamp ? "Screen saver set" : "Set as screen saver"}</Button>}
+      {page && manifest.presents?.map(({ event }) => <Button key={event} variant="outline" className="w-full" disabled={!ready || busy}
+        onClick={() => publish("cover", event)}>{coverStamp === stamp + event ? `Cover for ${event} set` : `Set as cover for ${event}`}</Button>)}
       {error && <p role="alert" className="break-words text-destructive">{error}</p>}
       {published === stamp && <a className="block text-center underline" href={"http://127.0.0.1:46332/?" + options}
         target="_blank" rel="noopener noreferrer">Open Display</a>}

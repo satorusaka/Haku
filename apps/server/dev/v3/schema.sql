@@ -17,8 +17,13 @@ CREATE TABLE demo.screen_saver (
   singleton boolean PRIMARY KEY CHECK (singleton),
   revision uuid NOT NULL REFERENCES demo.revisions(id)
 );
+-- HAK-263: the Full Page widget each event kind opens as a cover.
+CREATE TABLE demo.covers (
+  event text PRIMARY KEY,
+  revision uuid NOT NULL REFERENCES demo.revisions(id)
+);
 CREATE TABLE demo.reports (id text PRIMARY KEY, report jsonb NOT NULL);
 GRANT USAGE ON SCHEMA demo TO haku_app;
 GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA demo TO haku_app;
-GRANT UPDATE ON demo.active, demo.screen_saver, demo.reports TO haku_app;
+GRANT UPDATE ON demo.active, demo.screen_saver, demo.covers, demo.reports TO haku_app;
 GRANT DELETE ON demo.screen_saver TO haku_app;

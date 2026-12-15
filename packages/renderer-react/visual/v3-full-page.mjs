@@ -8,6 +8,7 @@ import watchFace from '../../../examples/widget-v3/watch-face.ts'
 import sunset from '../../../examples/widget-v3/sunset.ts'
 import date from '../../../examples/widget-v3/date.ts'
 import weatherStation from '../../../examples/widget-v3/weather-station.ts'
+import nowPlaying from '../../../examples/widget-v3/now-playing.ts'
 import { clock, fixtures, registry, sun, zone } from '../../../apps/server/dev/v3/fixtures.mjs'
 import { canonicalJson, parseManifest, resolveComplication, worstCaseComplication } from '@haku/contracts/v3'
 
@@ -89,6 +90,32 @@ try {
     }
   }
   console.log('Weather station rendered in', stations.length, 'cases.')
+
+  // Now playing (HAK-263): the same package as a page widget and as the media.playing cover.
+  const playingPackage = parseManifest(canonicalJson(nowPlaying),registry)
+  assert.deepEqual(playingPackage.diagnostics,[])
+  const media = id => { const { report, availability, label, actions, capability } = fixtures.find(item => item.id === id); return { player: { capability, report, availability, label, complete: true, actions } } }
+  const event = { kind: 'media.playing', title: 'Media playing', at: clock, source: 'Living room' }
+  const playings = [
+    ['page-landscape', {width:1180,height:820,theme:'dark'}, 'media', undefined],
+    ['cover-landscape', {width:1180,height:820,theme:'dark'}, 'media', { event }],
+    ['cover-stopping', {width:1180,height:820,theme:'light'}, 'media', { event, endsAt: Date.now() + 42_000 }],
+    ['cover-portrait', {width:820,height:1180,theme:'dark',tinted:true}, 'media', { event }],
+    ['page-75', {width:1180*.75,height:820*.75,zoom:75,theme:'dark'}, 'media', undefined],
+  ]
+  for (const [name, env, id, cover] of playings) {
+    const report = await page.evaluate(async props=>{
+      window.mount(props)
+      await document.fonts.ready
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+      return window.report()
+    },{manifest:playingPackage.manifest,registry,footprint:'page',resources:media(id),cover,env:{timeZone:zone,now:Date.parse(clock),...env}})
+    await page.locator('.hv3').screenshot({path:`${out}/now-playing-${name}.png`})
+    assert.equal(report.status,'ok',name+' '+JSON.stringify(report))
+    if (name === 'cover-stopping') assert.match(await page.locator('.hv3-countdown').innerText(), /^Back to Home in 0:4\d$/)
+    if (!cover) assert.equal(await page.locator('.hv3-countdown').count(), 0)
+  }
+  console.log('Now playing rendered in', playings.length, 'cases.')
 } finally {
   await browser.close()
 }
