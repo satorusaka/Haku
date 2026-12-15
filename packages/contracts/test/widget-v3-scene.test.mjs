@@ -101,6 +101,17 @@ test('the week, words and minute fields read anywhere; week days read by positio
   assert.equal(validateManifest(manifest({...text,typography:{lines:5}}))[0]?.code,'INVALID_SHAPE')
 })
 
+test('widgets read today’s sun as hours, daylight and the wait for the next sunrise or sunset (HAK-302)', () => {
+  for (const reads of [
+    {type:'value',value:ref('$sun.riseHour')},
+    {type:'value',value:ref('$sun.minutesToNext')},
+    {type:'text',text:ref('$sun.untilNext'),when:[{field:ref('$sun.daylight'),equals:true}]},
+    {type:'value',value:ref('$sun.setting'),format:'time'},
+    oneMark({...line,from:[op('mul',ref('$sun.setHour'),4),50],to:[op('mul',ref('$clock.minuteOfDay'),0.06),50]}),
+  ]) assert.deepEqual(validateManifest(manifest(reads)),[],JSON.stringify(reads))
+  assert.equal(validateManifest(manifest({type:'value',value:ref('$sun.noon')}))[0]?.code,'FIELD_MISSING')
+})
+
 test('scene paint and clip definitions are local and closed', () => {
   const scene = oneMark({type:'group',clip:'dial',children:[{...line,paint:'shine'}]})
   scene.clips = {dial:{type:'circle',center:[50,50],radius:40}}

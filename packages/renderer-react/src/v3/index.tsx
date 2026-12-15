@@ -17,7 +17,7 @@ import { itemTone } from './tones.ts'
 import { environment, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { clockText } from './chart-text.ts'
-import { deriveSceneClock, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
+import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps } from './model.ts'
 export { sceneClockDemand, motionLevel, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
@@ -225,7 +225,8 @@ export function WidgetV3(props: V3WidgetProps) {
   const scope: Scope = { $env: {...env, dark: env.theme === 'dark'}, $clock:clock, $settings: Object.fromEntries(Object.entries(manifest.settings)
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
   // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
-  scope.$sun = { nextRising: env.sun?.nextRising ?? undefined, nextSetting: env.sun?.nextSetting ?? undefined }
+  // HAK-302: today's sunrise and sunset as hours, daylight and the wait for the next one are derived from host time.
+  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale)
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {

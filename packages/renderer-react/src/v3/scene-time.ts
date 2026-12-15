@@ -105,3 +105,38 @@ export function deriveSweepAngles(now:number,timeZone:string):SweepAngles | unde
     return { hour:30*(wall.hour%12+minutes/60), minute:6*minutes, second:6*seconds }
   } catch { return undefined }
 }
+
+/** Local hour of the day of an instant, such as 6.97 for 06:58, in the household time zone. */
+function localHour(at:number,timeZone:string) {
+  const wall=wallClock(at,timeZone)
+  return wall ? Math.round((wall.hour+wall.minute/60+wall.second/3600)*1000)/1000 : undefined
+}
+/** A wait as hours and minutes in the display's language ("8 h 16 m", "45 m"), with Intl.DurationFormat where the engine has it. */
+export function shortDuration(minutes:number,locale:string) {
+  const hours=Math.floor(minutes/60), rest=minutes%60
+  const Duration=(Intl as unknown as {DurationFormat?:new (locale:string,options:object)=>{format:(duration:object)=>string}}).DurationFormat
+  if (Duration) try { return new Duration(locale,{style:'narrow'}).format(hours ? {hours,minutes:rest} : {minutes:rest}) } catch { /* fall through */ }
+  return hours ? `${hours} h ${rest} m` : `${rest} m`
+}
+
+type HostSun = { nextRising:string|null; nextSetting:string|null; rising?:string|null; setting?:string|null }
+/**
+ * Derive the `$sun` scope (doc 29, HAK-302) from the host's sunrise and sunset instants and authoritative host time.
+ * Fields are absent where the sun doesn't rise or set; a next event already in the past (stale host data) is dropped.
+ */
+export function deriveSun(sun:HostSun|undefined,now:number,timeZone:string,locale='en-GB') {
+  const at=(value:string|null|undefined)=>{ const time=value ? Date.parse(value) : NaN; return Number.isFinite(time) ? time : undefined }
+  const rising=at(sun?.rising),setting=at(sun?.setting)
+  const nextRising=at(sun?.nextRising),nextSetting=at(sun?.nextSetting)
+  const upcoming=[nextRising,nextSetting].filter((time):time is number=>time!==undefined&&time>now)
+  const next=upcoming.length ? Math.min(...upcoming) : undefined
+  const minutesToNext=next===undefined ? undefined : Math.max(0,Math.floor((next-now)/60_000))
+  return {
+    nextRising:sun?.nextRising ?? undefined,nextSetting:sun?.nextSetting ?? undefined,
+    rising:sun?.rising ?? undefined,setting:sun?.setting ?? undefined,
+    riseHour:rising===undefined ? undefined : localHour(rising,timeZone),
+    setHour:setting===undefined ? undefined : localHour(setting,timeZone),
+    daylight:rising===undefined||setting===undefined ? undefined : now>=rising&&now<setting,
+    minutesToNext,untilNext:minutesToNext===undefined ? undefined : shortDuration(minutesToNext,locale),
+  }
+}
