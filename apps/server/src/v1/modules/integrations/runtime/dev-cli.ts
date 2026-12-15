@@ -54,6 +54,10 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
   const runner = await startRunner({
     code, runtime, values: settings, household, store, persist: async () => {},
     onLog: (level, message) => out(`  log ${level}: ${message}`),
+    events: {
+      raise: event => { out(`  event ${event.kind} for ${event.key} (${event.id})`); return undefined },
+      resolve: id => { out(`  event resolved (${id})`) },
+    },
   })
   let problems = 0
   try {

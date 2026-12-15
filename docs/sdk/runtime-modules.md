@@ -96,6 +96,7 @@ The registry's `runtime` block is the server's own shape: `household` holds the 
 | `storageBytes` | The quota for `ctx.store` in bytes of JSON, at most 16 MiB (default 1 MiB). |
 | `actions` | Whether Haku calls `invoke` for display commands. |
 | `history` | Bounded history the module can fetch from its provider: one offer per kind, `{ "kind", "windows", "resolutions", "maxItems" }`. See [History from the provider](#history-from-the-provider). |
+| `events` | Host event kinds the module may raise: `{ "kind", "suggests", "ends", "timeoutMs" }`. See [Events](#events). |
 | `trustedCertificates` | Registry only: SHA-256 fingerprints of self-signed device certificates, by origin. A refused request names the fingerprint it saw. |
 
 ## The module
@@ -211,6 +212,23 @@ For devices that push updates or speak their own protocol (HAK-208, HAK-209), Ha
 Data is a string or bytes (`Uint8Array`). Secret handles are replaced in text data, headers, and MQTT usernames and passwords, under the same `sendTo` rules; put a secret in text, because Haku can't rewrite a binary message without breaking its lengths. Each open, send, publish and exchange counts against the request rate. Messages from a device are at most 256 KiB, and arrive at `message(ctx, events)` as `{ connection, type, topic?, data?, reason? }` with `type` one of `open`, `message`, `closed` (with the reason; Haku is reconnecting) or `dropped` (how many messages Haku dropped because the module fell behind; it keeps up to 500). A `wss` or `mqtts` device with a self-signed certificate needs its fingerprint trusted, and Haku checks it before sending anything, the same as for `https`.
 
 Limits per call: 2 s of CPU for `catalog` and `history`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results become adapter frames and pass the same checks as an external adapter's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
+
+## Events
+
+A module can tell the displays that something happened, such as music starting on one of its players (Extension Runtime doc 11, HAK-264). Declare each kind in `runtime.events`, then raise it about one of your catalog keys:
+
+```js
+const id = await ctx.events.raise('media.playing', { key: 'kitchen' })
+// later
+await ctx.events.resolve(id)
+```
+
+- `kind` is a host event kind from `v3EventKinds` (today `media.playing` and the safety kind `safety.smoke`). A module can't invent kinds. Urgency belongs to the kind: only safety kinds are critical, and declaring one asks the Owner for "Can interrupt every display for alarms" at install. A new kind in an update is a permission widening.
+- `suggests` (`cover`, `rotate` or `none`) is where each display starts; the household chooses per display. `ends` is `resolve` (the default), `timeout` with `timeoutMs` (5 s to 10 min), or `action` (only a person closes it, so `resolve` is refused).
+- Raising again with the same `dedupe` (default `kind:key`) while the event is live refreshes it and returns the same id.
+- Bounds: 10 raises a minute, 4 live events, and a payload of at most 2 KiB of JSON. A refusal throws in the module with the reason.
+
+What a display then does is the household's choice: the integration's reaction per kind caps every display's, a display reacts only to resources in its own Space except for safety kinds, and only the Owner can turn a safety kind off. The production server checks and drops raises until the v3 cutover; the v3 lab runs a module that raises `media.playing` ([covers](v3/covers.md#events)). `haku runtime dev` prints each raise.
 
 ## Logs and status
 

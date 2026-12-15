@@ -34,3 +34,21 @@ test('$event and the host-owned nodes belong to covers only', () => {
   assert.deepEqual(codes({ ...page, layouts: [{ footprint: 'page', root: words }] }), ['SCOPE_INVALID /layouts/0/root/text'])
   assert.deepEqual(codes(cover({ type: 'text', text: { ref: '$event.payload' } })), ['FIELD_MISSING /layouts/0/root/text'])
 })
+
+test('reactions: the integration caps displays, Spaces filter, and alarms reach everywhere (HAK-264)', async () => {
+  const { effectiveReaction, reactionChangeIssue } = await import('@haku/contracts/v3')
+  const base = { kind: 'media.playing', sameSpace: true, hasCover: true, pageShowsResource: true }
+  assert.equal(effectiveReaction(base), 'cover')
+  assert.equal(effectiveReaction({ ...base, sameSpace: false }), 'off')
+  assert.equal(effectiveReaction({ ...base, integration: 'off', display: 'cover' }), 'off', 'a display can’t turn a kind back up')
+  assert.equal(effectiveReaction({ ...base, integration: 'rotate' }), 'rotate')
+  assert.equal(effectiveReaction({ ...base, hasCover: false }), 'rotate', 'no cover widget: rotate to the page that shows it')
+  assert.equal(effectiveReaction({ ...base, hasCover: false, pageShowsResource: false }), 'cover', 'else the plain cover')
+  assert.equal(effectiveReaction({ ...base, display: 'rotate', pageShowsResource: false }), 'off')
+  const smoke = { ...base, kind: 'safety.smoke', sameSpace: false, hasCover: false, pageShowsResource: false }
+  assert.equal(effectiveReaction(smoke), 'cover')
+  assert.equal(reactionChangeIssue('safety.smoke', 'off', 'editor').code, 'OWNER_ONLY')
+  assert.equal(reactionChangeIssue('safety.smoke', 'rotate', 'owner').code, 'CRITICAL_COVER_ONLY')
+  assert.equal(reactionChangeIssue('safety.smoke', 'off', 'owner'), undefined)
+  assert.equal(reactionChangeIssue('media.playing', 'off', 'editor'), undefined)
+})

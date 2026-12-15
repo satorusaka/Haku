@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { RequestError } from "@haku/browser"
 import {
-  ColorPickerIcon, ComputerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Layers01Icon, Leaf01Icon, LockPasswordIcon, Moon02Icon,
+  ColorPickerIcon, ComputerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Layers01Icon, Leaf01Icon, LockPasswordIcon, Moon02Icon, Notification01Icon,
   PaintBoardIcon, ScreenRotationIcon, SparklesIcon, SquareRoundCornerIcon, Sun03Icon,
 } from "@hugeicons/core-free-icons"
 import type { V1DisplaySettings } from "@haku/contracts"
@@ -214,6 +214,11 @@ function SettingsForm({ displayId, document, onDialog }: {
       </SettingsRow>
       <SettingsRow icon={SparklesIcon} label="Smart rotate" note="Jumps to Media or Calendar while they’re active">
         <Switch aria-label="Smart rotate" checked={settings.smartRotate} onCheckedChange={smartRotate => change({ smartRotate })} />
+      </SettingsRow>
+      {/* HAK-264: per-display Cover, Rotate or Off for each event kind. Covers need SDK v3 widgets, so production shows
+          the row disabled until the cutover; the v3 lab has the working list (full-page/events.tsx). */}
+      <SettingsRow icon={Notification01Icon} label="Events" note="Show a cover or rotate when music starts or an alarm goes off">
+        <span className="text-xs text-haku-tertiary" aria-disabled="true">With SDK v3</span>
       </SettingsRow>
       <SettingsRow icon={Leaf01Icon} label="Low power" note="For older tablets">
         <Switch aria-label="Low power" checked={settings.lowPower} onCheckedChange={lowPower => change({ lowPower })} />

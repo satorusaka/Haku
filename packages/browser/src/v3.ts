@@ -36,7 +36,16 @@ export type Placement = {
 }
 /** A simulated event occurrence (HAK-263). Raising the same kind and resource again extends it. */
 export type LabEvent = { id: string; kind: string; title: string; at: string; resourceId: string; source: string; dedupe: string
-  resolvedAt: string | null; lingerMs: number }
+  resolvedAt: string | null; lingerMs: number; urgency: 'normal' | 'critical'; space: string
+  /** Only when listed for one display: what it does, and for a rotate the page that shows the resource (HAK-264). */
+  reaction?: 'cover' | 'rotate'; page?: string }
+export type LabReaction = 'cover' | 'rotate' | 'off'
+/** Who reacts to what (HAK-264): the integration's choice per kind caps each display's. */
+export type LabReactions = {
+  spaces: Record<string, string>
+  displays: { id: string; title: string; space: string }[]
+  kinds: { kind: string; title: string; urgency: 'normal' | 'critical'; suggests: LabReaction; integration: LabReaction; displays: Record<string, LabReaction> }[]
+}
 /** A published slot: the complication and the resources bound with its own grants. Only the host reads these. */
 export type PublishedSlot = SlotChoice & { digest: string; manifest: V3ComplicationManifest; resources: Record<string, Resource> }
 export type Revision = { manifest: V3Manifest; digest: string } & Placement & {
@@ -52,11 +61,11 @@ type Handshake = { formatVersion: number; profile: string; registryDigest: strin
   sun?: { nextRising: string | null; nextSetting: string | null } }
 type Problem = { code?: string; message?: string; issues?: { path: string; hint?: string; message?: string }[] }
 
-async function request<T>(path: string, body?: string): Promise<T> {
+async function request<T>(path: string, body?: string, options: { method?: string; headers?: Record<string, string> } = {}): Promise<T> {
   const response = await fetch('/api/v3/' + path, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: options.method ?? (body === undefined ? 'GET' : 'POST'),
     credentials: 'omit', redirect: 'error', cache: 'no-store',
-    headers: { 'x-haku-format': '3', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    headers: { 'x-haku-format': '3', ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...options.headers },
     body,
   })
   if (!response.ok) {
@@ -113,7 +122,12 @@ async function createSession(hello: Handshake, registry: V3Registry) {
     /** The published cover for each event kind, as a revision whose presenting input is filled per event. */
     covers: async () => Promise.all((await request<(Revision & { event: string })[]>('revisions/covers'))
       .map(async item => ({ ...await checkRevision(item), event: item.event }))),
-    events: () => request<LabEvent[]>('events'),
+    /** Every live event, or with a display only those it reacts to, each with its reaction. */
+    events: (display?: string) => request<LabEvent[]>(display ? 'events?display=' + encodeURIComponent(display) : 'events'),
+    reactions: () => request<LabReactions>('reactions'),
+    /** The lab has no sign-in, so the caller says whether it acts as the Owner or an Editor. */
+    setReaction: (kind: string, scope: string, reaction: LabReaction, role: 'owner' | 'editor' = 'owner') =>
+      request<{ ok: true }>('reactions', JSON.stringify({ kind, scope, reaction }), { method: 'PUT', headers: { 'x-haku-role': role } }),
     raise: (kind: string, resourceId: string, phase: 'raise' | 'resolve' = 'raise') =>
       request<LabEvent>('events', JSON.stringify({ kind, resourceId, phase })),
     send: (revisionId: string, intent: { input: string; action: string; args: Record<string, unknown> }) =>

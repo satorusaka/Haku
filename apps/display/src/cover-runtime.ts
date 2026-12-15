@@ -106,3 +106,18 @@ export function republished(state: CoverState, screenSaver: boolean, now: number
   if (state.showing?.rank === 'screenSaver' && !screenSaver) return close(state, state.showing.id, now, publication)
   return { state, changed: false }
 }
+
+/**
+ * Smart rotate (ADR-026) as a cover-layer signal (HAK-264): media starting or a calendar event beginning moves the pages
+ * like any rotate, so a cover or an alarm outranks it, it ends the screen saver, and repeats of the same navigation only
+ * extend it.
+ */
+export function smartRotateSignal(navigation: { navigationId: string; pageId: string; expiresAt: string; signal?: string }, now: number): CoverSignal {
+  return { id: navigation.navigationId, rank: 'rotate', at: now, dedupe: `smart:${navigation.signal ?? 'rotate'}`, expiresAt: Date.parse(navigation.expiresAt), page: navigation.pageId }
+}
+
+/** An event the display reacts to, as a signal: a critical kind outranks every cover; a rotate moves to a page that shows its resource. */
+export function eventSignal(event: { id: string; at: string; dedupe: string; reaction: 'cover' | 'rotate'; urgency: 'normal' | 'critical'; expiresAt?: number; page?: string }): CoverSignal {
+  const rank: CoverRank = event.reaction === 'rotate' ? 'rotate' : event.urgency === 'critical' ? 'critical' : 'cover'
+  return { id: event.id, rank, at: Date.parse(event.at), dedupe: event.dedupe, expiresAt: event.expiresAt, ...(rank === 'rotate' ? { page: event.page } : {}) }
+}

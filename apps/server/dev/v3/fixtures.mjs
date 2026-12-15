@@ -82,6 +82,13 @@ function forecast(id, label, overrides = {}) {
     rainAt: hourly[4].time, hourly, daily, ...overrides,
   } }
 }
+// HAK-264: the lab home's Spaces and displays. A display reacts to events about resources in its own Space; resources
+// not listed here are in the Living room.
+export const spaces = { living: 'Living room', kitchen: 'Kitchen', hall: 'Hall' }
+export const resourceSpaces = { 'media-art': 'kitchen', 'smoke-hall': 'hall' }
+export const labDisplays = [{ id: 'living', title: 'Living room display', space: 'living' }, { id: 'kitchen', title: 'Kitchen display', space: 'kitchen' }]
+export const spaceOf = id => resourceSpaces[id] ?? 'living'
+
 export const fixtures = [
   // Cover reports stay authoritative while commands are pending. The moving
   // fixture acknowledges a position command by changing state only.
@@ -125,6 +132,9 @@ export const fixtures = [
   media('media-art','Media artwork',{artwork:'demo.cover'}),
   media('media-delayed','Media delayed timing',{position:null,duration:null,positionAt:null}),
   media('media-no-seek','Media without seek',{},false),
+  // HAK-264: the first safety kind's resource. A smoke alarm reaches every display, whatever its Space.
+  { id: 'smoke-hall', label: 'Hall smoke alarm', capability: 'sensor.state.v1', availability: 'ready', actions: [],
+    report: { state: 'clear', label: 'Clear', active: false, deviceClass: 'smoke' } },
   dimmer('power', 'Power only', 'light.power.v1', { isOn: false }),
   dimmer('light', 'Desk light', 'light.power.v1', { isOn: true, level: 64 }),
   dimmer('locked', 'Read only', 'light.power.v1', { isOn: true, level: 64 }, false),

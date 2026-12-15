@@ -6,13 +6,15 @@ import { connect, offlineSnapshot, remember, fixtureEnvironment, documentMinuteC
 import { WidgetV3, inspectLayout, motionLevel, sceneClockDemand } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
 import { CoverLayer, HandleBar } from './cover-layer.tsx'
-import { close, emptyCovers, raise, republished, tick, wake, type CoverState } from './cover-runtime.ts'
+import { close, emptyCovers, eventSignal, raise, republished, tick, wake, type CoverState } from './cover-runtime.ts'
 
 // The lab has one page. A real publication lists its pages and Home; restore falls back to Home (doc 29).
 const publication = { pages: ['page'], home: 'page' }
 const search = new URLSearchParams(location.search)
 // ?idle=SECONDS sets the screen saver delay; the lab default is one minute.
 const idleMs = Math.max(5, Number(search.get('idle') ?? 60)) * 1000
+// ?display=living|kitchen picks which lab display this is, so it reacts only to events in its own Space (HAK-264).
+const displayId = search.get('display') ?? 'living'
 
 function DevelopmentDisplay() {
   const [current, setCurrent] = useState<{ session: Connection; revision: Revision }>()
@@ -96,15 +98,21 @@ function DevelopmentDisplay() {
     let live = true
     async function poll() {
       if (!session) return
-      const [list, resources] = await Promise.all([session.events(), session.resources()]).catch(() => [undefined, undefined])
+      const [list, resources] = await Promise.all([session.events(displayId), session.resources()]).catch(() => [undefined, undefined])
       if (!live || !list || !resources) return
       setEvents(list)
       setEventResources(resources)
       setCovers(state => list.reduce((next, item) => {
         if (dismissed.current.has(item.id + item.at)) return next
         const expiresAt = item.resolvedAt ? Date.parse(item.resolvedAt) + item.lingerMs : undefined
-        return raise(next, { id: item.id, rank: 'cover', at: Date.parse(item.at), dedupe: item.dedupe, expiresAt }, 'page', Date.now()).state
-      }, state))
+        return raise(next, eventSignal({ ...item, reaction: item.reaction ?? 'cover', expiresAt }), 'page', Date.now()).state
+      }, ended(state, list)))
+    }
+    // An event this display no longer lists ended, or someone turned its reaction off: close it here too.
+    function ended(state: CoverState, list: LabEvent[]) {
+      const ids = new Set(list.map(item => item.id))
+      const gone = [state.showing, ...state.waiting].filter(signal => signal && signal.rank !== 'screenSaver' && !ids.has(signal.id))
+      return gone.reduce((next, signal) => close(next, signal!.id, Date.now(), publication).state, state)
     }
     void poll()
     const timer = setInterval(poll, 2000)
@@ -189,13 +197,16 @@ function EventCover({ session, showing, events, revisions, resources, onDismiss 
   const item = events.find(event => event.id === showing)
   if (!item) return null
   const endsAt = item.resolvedAt ? Date.parse(item.resolvedAt) + item.lingerMs : undefined
-  const handle = <HandleBar onClose={() => onDismiss(item.id)} />
+  // An alarm has no handle bar: it stays until its integration resolves it (doc 29).
+  const critical = item.urgency === 'critical'
+  const handle = critical ? null : <HandleBar onClose={() => onDismiss(item.id)} />
   const revision = revisions.find(cover => cover.event === item.kind)
   const resource = resources.find(entry => entry.id === item.resourceId)
   if (!revision || !resource) return <>
-    <section className="plain-cover" role="dialog" aria-label={item.title}>
+    <section className="plain-cover" data-critical={critical || undefined} role={critical ? 'alertdialog' : 'dialog'} aria-label={item.title}>
       <p className="plain-cover-kind">{item.title}</p>
       <h1>{item.source}</h1>
+      {critical && <p className="plain-cover-detail">Check the {item.source.toLowerCase()} now.</p>}
       {endsAt !== undefined && <p>Back to Home soon</p>}
     </section>
     {handle}

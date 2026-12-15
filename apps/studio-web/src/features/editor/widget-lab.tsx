@@ -1,6 +1,6 @@
 import { assetSource } from '@haku/browser/v3'
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { connect, fixtureEnvironment, documentMinuteClock, slotContent, type Artifact, type Connection, type PublishedSlot, type Resource } from "@haku/browser/v3"
+import { connect, fixtureEnvironment, documentMinuteClock, slotContent, type Artifact, type Connection, type LabReactions as LabReactionsState, type PublishedSlot, type Resource } from "@haku/browser/v3"
 import { guidelineHints, isWidget, resolveComplication, v3EventKinds, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
 import { WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
@@ -10,6 +10,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/c
 import { DevelopmentPreview } from "@/features/overview/development-preview"
 import { FitInspector } from "./fit-inspector"
 import { ComplicationsSection, SlotMenu } from "./full-page/complications"
+import { EventsSection } from "./full-page/events"
 import { slotsOf } from "./full-page/slots"
 import mark from "@/shell/haku-mark.svg"
 
@@ -73,6 +74,7 @@ export default function WidgetLab() {
     {lab && dashboard ? <DevelopmentPreview session={lab.session} /> : lab && artifact ? <div className="grid min-h-[75dvh] md:grid-cols-[13rem_1fr]">
       <nav className="space-y-1 border-r p-3" aria-label="Widget packages">
         <EventTester lab={lab} />
+        <LabReactions lab={lab} />
         <h2 className="mb-4 px-3 pt-2 text-xs text-muted-foreground">Packages</h2>
         {lab.catalog.map(p => <Button key={p.digest} variant={artifact.digest === p.digest ? "secondary" : "ghost"}
           className="w-full justify-start text-left sm:h-14 h-14" aria-pressed={artifact.digest === p.digest}
@@ -111,7 +113,7 @@ function EventTester({ lab }: { lab: Lab }) {
     } catch (e) { setStatus(String(e)) }
   }
   return <section aria-label="Send test event" className="mb-4 grid gap-2 border-b px-1 pb-4">
-    <h2 className="px-2 pt-2 text-xs text-muted-foreground">Events</h2>
+    <h2 className="px-2 pt-2 text-xs text-muted-foreground">Test events</h2>
     <Choice name="Event kind" value={kind} change={value => { setKind(value); setResource(undefined) }}
       options={kinds.map(([value, spec]) => ({ value, label: spec.title }))} />
     <Choice name="Event resource" value={chosen} change={setResource} options={fitting.map(r => ({ value: r.id, label: r.label }))} />
@@ -121,6 +123,25 @@ function EventTester({ lab }: { lab: Lab }) {
     </div>
     {status && <p role="status" className="px-2 text-xs text-muted-foreground">{status}</p>}
   </section>
+}
+
+// HAK-264: who reacts to what, as the integration's Events tab and each display's Events list will show it. The lab has
+// no sign-in, so it says whom it acts as.
+function LabReactions({ lab }: { lab: Lab }) {
+  const [state, setState] = useState<LabReactionsState>()
+  const [role, setRole] = useState<"owner" | "editor">("owner")
+  const [status, setStatus] = useState("")
+  const load = () => lab.session.reactions().then(setState, e => setStatus(String(e)))
+  useEffect(() => { void load() }, [lab.session])
+  if (!state) return null
+  return <div className="mb-4 grid gap-3 border-b px-2 pb-4 text-sm">
+    <Choice name="Acting as" value={role} change={value => setRole(value as "owner" | "editor")}
+      options={[{ value: "owner", label: "Acting as Owner" }, { value: "editor", label: "Acting as Editor" }]} />
+    <EventsSection kinds={state.kinds} displays={state.displays} role={role} onChange={async (kind, scope, reaction) => {
+      try { await lab.session.setReaction(kind, scope, reaction, role); setStatus(""); await load() } catch (e) { setStatus(String(e)) }
+    }} />
+    {status && <p role="status" className="text-xs text-destructive">{status}</p>}
+  </div>
 }
 
 // Doc 29: a complication has no layouts, so the lab shows what a face would receive for it: the resolved content at the

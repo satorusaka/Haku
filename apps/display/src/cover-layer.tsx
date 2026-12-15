@@ -18,6 +18,12 @@ const css = `
 .plain-cover { display:grid; gap:12px; justify-items:center; text-align:center; color:#e8eaee; }
 .plain-cover h1 { margin:0; font:300 48px/1.1 system-ui; }
 .plain-cover-kind { margin:0; font:500 13px/1 ui-monospace,monospace; letter-spacing:.08em; text-transform:uppercase; opacity:.6; }
+.plain-cover-detail { margin:0; font:400 20px/1.3 system-ui; opacity:.8; }
+/* An alarm (HAK-264) fills the layer in a steady warning red; no pulsing, so it reads at a glance without strobing. */
+.cover-layer:has(.plain-cover[data-critical]) { background:#7a1712; }
+.plain-cover[data-critical] { color:#fff; }
+.plain-cover[data-critical] .plain-cover-kind { opacity:.85; }
+.plain-cover[data-critical] h1 { font-weight:500; font-size:64px; }
 `
 
 /** How long a phase lasts, so a leaving cover is unmounted even when no transition event fires (hidden tab, low power). */
