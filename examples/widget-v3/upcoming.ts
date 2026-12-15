@@ -9,8 +9,10 @@ const supporting: V3Typography = { weight:'regular', size:13 }
 const small: V3Typography = { weight:'regular', size:11 }
 type Fields = Readonly<Record<string,V3Ref>>
 
+type Inset = Parameters<typeof padding>[0]
+
 /** A plain SDK composition shared by schedule and deadline lists. */
-export function eventCard(item:Fields, compact:boolean|'inline', inset=4) {
+export function eventCard(item:Fields, compact:boolean|'inline', inset:Inset=4) {
   const focus = { typography:meta, accent:true, allDay:item.allDay }
   const title = { ...text(item.title,'title',compact === 'inline' ? {...titleType,size:13} : titleType), accent:true }
   if (compact === 'inline') {
@@ -33,7 +35,7 @@ export function eventCard(item:Fields, compact:boolean|'inline', inset=4) {
 }
 
 /** The Up Next list over any event source: compact cards at 2×2, day groups with a today header above that. */
-export function agenda(events:V3Ref,noun:{one:string; other:string},limit:number,compact:boolean|'inline' = false,cardInset=4) {
+export function agenda(events:V3Ref,noun:{one:string; other:string},limit:number,compact:boolean|'inline' = false,cardInset:Inset=4) {
   // The list sits at the tile's regular inset (doc 24); it used to add 6 px to the old 8 px default.
   return fitList(events,{
     limit,
@@ -52,6 +54,8 @@ export function agenda(events:V3Ref,noun:{one:string; other:string},limit:number
   })
 }
 
+const cardRound3 = {block:2,inline:4}
+
 export function upcoming(key:string,title:string,capability:'calendar.range.v1'|'demo.tasks.v1',noun:{one:string; other:string}) {
   // Calendars ask for the month ahead as a range, so remainders are exact only when the provider covers it (doc 25).
   const source = capability === 'calendar.range.v1'
@@ -61,7 +65,8 @@ export function upcoming(key:string,title:string,capability:'calendar.range.v1'|
   return widget(key,'1.0.0',title,[source],{
     '2x2':agenda(events,noun,2,true,3),
     '4x2':agenda(events,noun,6,false,2),
-    '4x4':agenda(events,noun,12),
-    '4x6':agenda(events,noun,16),
+    // Round 3 cards: 2 px above and below the two time lines, 4 px beside the strip, so 4×4 reaches the fifth day.
+    '4x4':agenda(events,noun,12,false,cardRound3),
+    '4x6':agenda(events,noun,16,false,cardRound3),
   })
 }

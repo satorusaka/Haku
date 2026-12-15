@@ -2,8 +2,9 @@
 .hv3 .hv3-modifier[data-flex-content] { flex:1; flex-direction:column; min-height:0; align-self:stretch; align-items:stretch; }
 .hv3-list[data-list-leading="true"] .hv3-entry { padding-block-end:calc(2 * var(--u)); }
 .hv3-footer { white-space:nowrap; }
-/* Day groups breathe: each day heading opens a new block, set off from the cards (or the empty-day note) above it. */
-.hv3-list[data-list-leading="true"] .hv3-entry > .hv3-heading { padding-block:calc(6 * var(--u)) calc(2 * var(--u)); }
+/* Day groups breathe: each day heading opens a new block, set off from the cards (or the empty-day note) above it.
+   4u (not 6u) so Up Next 4×4 reaches a fifth day with its location lines kept. */
+.hv3-list[data-list-leading="true"] .hv3-entry > .hv3-heading { padding-block:calc(4 * var(--u)) calc(2 * var(--u)); }
 /* The first heading follows the today block, which already ends in padding; 4×2 must still fit two cards. */
 .hv3-list[data-list-leading="true"] > .hv3-list-leading + .hv3-entry > .hv3-heading { padding-block-start:calc(3 * var(--u)); }
 .hv3 .hv3-list { display:flex; flex-direction:column; min-width:0; min-height:0; }

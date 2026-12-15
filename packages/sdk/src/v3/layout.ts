@@ -16,7 +16,9 @@ export const alternatives = (...children:V3Node[]):V3Node => record({type:'alter
 export const preferred = (node:V3Node):V3Node => record({...node,priority:'preferred'})
 export const modify = (node:V3Node,...modifiers:V3Modifier[]):V3Node =>
   record({...node,modifiers:[...(node.modifiers ?? []),...modifiers]})
-export const padding = (all:number):V3Modifier => ({op:'padding',all})
+/** Inset a node on every side, or by block (top and bottom) and inline (leading and trailing) amounts. */
+export const padding = (inset:number|{block:number;inline:number}):V3Modifier =>
+  typeof inset === 'number' ? {op:'padding',block:inset,inline:inset} : {op:'padding',...inset}
 /** Let this child reach the tile edge on the given sides, past the tile inset (doc 24). For graphics, media and controls, not text. */
 export const bleed = (sides:Extract<V3Modifier,{op:'bleed'}>['sides']='all'):V3Modifier => ({op:'bleed',sides})
 export const clip = (radius:number):V3Modifier => ({op:'clip',radius})

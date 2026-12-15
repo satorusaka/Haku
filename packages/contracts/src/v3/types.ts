@@ -28,7 +28,7 @@ export type V3Setting =
 export type V3Track = { kind: 'fixed'; size: number } | { kind:'intrinsic' } | { kind:'flex'; weight:number }
 export type V3Cell = { row:number; column:number; rowSpan:number; columnSpan:number; child:V3Node }
 export type V3Modifier =
-  | { op:'padding'; all:number }
+  | { op:'padding'; block:number; inline:number }
   | { op:'frame'; width?:number; height?:number }
   | { op:'clip'; radius:number }
   | { op:'background'; paint:'primary' | 'surface' | 'accent' | 'accentWash' }

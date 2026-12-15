@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { canonicalJson, validateManifest } from '@haku/contracts/v3'
-import { input, label, numberSetting, row, setting, textSetting, value, widget } from '@haku/sdk/v3'
+import { input, label, modify, numberSetting, padding, row, setting, text, textSetting, value, widget } from '@haku/sdk/v3'
 import readout from '../../../examples/widget-v3/readout.ts'
 
 test('the published SDK surface emits the same JSON as P1 without any author functions', () => {
@@ -59,4 +59,13 @@ test('CLI emits stable canonical bytes, digest and a separate pointer map and sh
   const check = run('check',file)
   assert.equal(check.status,1)
   assert.deepEqual(JSON.parse(check.stderr).diagnostics,validateManifest(bad))
+})
+
+test('padding takes one inset or separate block and inline insets, and both validate', () => {
+  assert.deepEqual(padding(4), { op: 'padding', block: 4, inline: 4 })
+  assert.deepEqual(padding({ block: 2, inline: 4 }), { op: 'padding', block: 2, inline: 4 })
+  const card = widget('demo.padded', '1.0.0', 'Padded', [], { '2x2': modify(text('Hi'), padding({ block: 2, inline: 4 })) })
+  assert.deepEqual(validateManifest(JSON.parse(canonicalJson(card))).filter(d => d.severity === 'error'), [])
+  const old = JSON.parse(canonicalJson(card).replace('"block":2,"inline":4', '"all":4'))
+  assert.ok(validateManifest(old).some(d => d.severity === 'error'))
 })

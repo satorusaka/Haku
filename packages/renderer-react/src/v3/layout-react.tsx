@@ -56,7 +56,7 @@ export function Grid({node,render,path,zoom}:{node:GridNode; render:Render; path
 
 function appearance(m:V3Modifier,tone:(index:V3Expr)=>string):CSSProperties {
   switch(m.op) {
-    case 'padding': return {padding:units(m.all)}
+    case 'padding': return {padding:units(m.block)+' '+units(m.inline)}
     case 'clip': return {borderRadius:units(m.radius),overflow:'hidden'}
     case 'background': return {background:m.paint==='accent' ? 'var(--hv3-color)' :
       m.paint==='accentWash' ? 'color-mix(in srgb, var(--hv3-tone, var(--hv3-color)) 17%, transparent)' :
