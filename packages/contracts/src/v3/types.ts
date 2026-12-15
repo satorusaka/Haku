@@ -83,6 +83,12 @@ export type V3Stack = {
 }
 /** Text emphasis: primary ink, secondary (label grey) or tertiary (quieter than secondary). Derived from the theme, including tinted paints. */
 export type V3TextLevel = 'primary' | 'secondary' | 'tertiary'
+/**
+ * Paint text in a colour instead of its level's ink: `accent` is the key colour at full strength (the `accent` flag
+ * mixes it towards the ink for small labels), any other name is one of the package's palette colours. In tinted mode a
+ * palette colour marked `tinted: 'key'` follows the key.
+ */
+export type V3TextPaint = string
 export type V3Node = V3Common & (
   | V3Scene
   | V3Chart
@@ -95,8 +101,8 @@ export type V3Node = V3Common & (
   | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
   | { type:'alternatives'; children:V3Node[] }
   | { type: 'icon'; name: IconName; label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
-  | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines, then end with an ellipsis. */ lines?: 1 | 2 | 3 | 4 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition }
-  | { type: 'value'; transition?: V3Transition; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
+  | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines, then end with an ellipsis. */ lines?: 1 | 2 | 3 | 4 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
+  | { type: 'value'; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued' } & Omit<Control,'value'|'arg'>)
   | { type:'image'; source:V3Ref; fallback:V3Node; label?:string }
