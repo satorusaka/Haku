@@ -191,6 +191,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
           : <radialGradient key={name} id={gradientIds[name]} gradientUnits="userSpaceOnUse" cx={gradient.center[0] * plot.width} cy={gradient.center[1] * plot.height} r={gradient.radius * Math.max(plot.width, plot.height)}>{stops}</radialGradient>
       })}
       <clipPath id={`${id}-plot`}><rect width={plot.width} height={plot.height}/></clipPath>
+      {motion.sweep && <clipPath id={`${id}-sweep`}><rect className="hv3-chart-sweep" width={plot.width} height={plot.height}/></clipPath>}
       <pattern id={`${id}-unknown`} patternUnits="userSpaceOnUse" width={6} height={6} patternTransform="rotate(45)">
         <line x1={0} y1={0} x2={0} y2={6} stroke={paint('track')} strokeWidth={2}/>
       </pattern>
@@ -214,11 +215,10 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
               const draw = (d: string, extra: Record<string, unknown>) => shape.fill
                 ? <path {...data} d={d} fill={paint(shape.paint)} stroke="none" {...extra}/>
                 : <path {...data} d={d} fill="none" stroke={paint(shape.paint)} strokeWidth={shape.stroke} strokeLinejoin="round"
-                    strokeLinecap="round" strokeDasharray={move?.className === 'hv3-chart-draw' ? undefined : dashes[shape.pattern ?? 'solid']}
-                    vectorEffect="non-scaling-stroke" {...extra}/>
-              return <g key={i}>
+                    strokeLinecap="round" strokeDasharray={dashes[shape.pattern ?? 'solid']} vectorEffect="non-scaling-stroke" {...extra}/>
+              return <g key={i} clipPath={motion.sweep ? `url(#${id}-sweep)` : undefined}>
                 {move?.ghost !== undefined && draw(move.ghost, { className: move.ghostClassName ?? 'hv3-chart-out', style: move.ghostStyle, 'aria-hidden': true, 'data-ghost': true })}
-                {draw(shape.d, move ? { className: move.className, style: move.style, ...(move.className === 'hv3-chart-draw' ? { pathLength: 1 } : {}) } : {})}
+                {draw(shape.d, move ? { className: move.className, style: move.style } : {})}
               </g>
             }
             case 'dot': return <circle key={i} {...data} cx={shape.at[0]} cy={shape.at[1]} r={shape.radius} fill={paint(shape.paint)}/>
@@ -229,11 +229,15 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
               const type = chart.marks[shape.mark]?.type
               const inset = type === 'bar' && geometry.y ? Math.min(1, shape.width * 0.15)
                 : type === 'rect' ? (shape.width >= 4 ? Math.min(1, shape.width * 0.12) : 0) : 0
+              const opacity = (shape.opacity ?? 1) * (shape.partial && !shape.current ? 0.7 : 1)
+              const bar = (y: number, h: number, extra: Record<string, unknown>) => <rect {...extra} x={shape.x + inset} y={y + (type === 'rect' ? inset : 0)}
+                width={Math.max(0, shape.width - inset * 2)} height={Math.max(0, h - (type === 'rect' ? inset * 2 : 0))} rx={type === 'rect' && shape.width >= 8 ? 1 : undefined}
+                fill={paint(shape.paint)} opacity={opacity === 1 ? undefined : opacity}/>
+              // A ghost is the old bar under a reduced-motion update (see useChartMotion).
               return <g key={i}>
-                <rect {...data} className={move?.className} style={move?.style} x={shape.x + inset} y={shape.y + (type === 'rect' ? inset : 0)} width={Math.max(0, shape.width - inset * 2)}
-                  height={Math.max(0, shape.height - (type === 'rect' ? inset * 2 : 0))} rx={type === 'rect' && shape.width >= 8 ? 1 : undefined} fill={paint(shape.paint)}
-                  data-current={shape.current || undefined} data-partial={shape.partial || undefined} data-open-end={shape.openEnd || undefined}
-                  opacity={(shape.opacity ?? 1) * (shape.partial && !shape.current ? 0.7 : 1) === 1 ? undefined : (shape.opacity ?? 1) * (shape.partial && !shape.current ? 0.7 : 1)}/>
+                {move?.ghostBar && bar(move.ghostBar.y, move.ghostBar.height, { className: move.ghostClassName, 'aria-hidden': true, 'data-ghost': true })}
+                {bar(shape.y, shape.height, { ...data, className: move?.className, style: move?.style,
+                  'data-current': shape.current || undefined, 'data-partial': shape.partial || undefined, 'data-open-end': shape.openEnd || undefined })}
                 {shape.openEnd && <line className="hv3-chart-cutoff" x1={shape.x + shape.width} x2={shape.x + shape.width} y1={0} y2={shape.height}
                   stroke={paint('primary')} strokeWidth={2} vectorEffect="non-scaling-stroke"/>}
               </g>

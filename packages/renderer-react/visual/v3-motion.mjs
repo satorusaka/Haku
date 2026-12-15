@@ -197,8 +197,8 @@ try {
       assert.equal(await page.evaluate(() => document.querySelector('article').dataset.motion), 'full')
     }
   }
-  // Chart motion (HAK-254): the current bar grows from its baseline, a changed line crossfades without morphing, the
-  // legend text fades, and `reveal` draws the line once on first appearance, never on a data update.
+  // Chart motion (HAK-254): the current bar grows from its baseline, a changed line's old path fades out beneath it
+  // without morphing, the legend text fades, and `reveal` sweeps the line in once on first appearance, never on a data update.
   {
     const meter = historyInput('meter', 'history.delta.v1', { window: '24h', resolution: 'hour', maxItems: 26 })
     const indoor = historyInput('indoor', 'history.sample.v1', { window: '6h', resolution: 'raw', maxItems: 72 })
@@ -215,7 +215,8 @@ try {
     const draw = (manifest, level, resources) => show2(manifest, envAt(level), resources)
     const show2 = (m, env, resources) => page.evaluate(d => window.show(d), { manifest: m, footprint: '4x2', env, settings: {}, resources, registry: fixtureRegistry })
     const classes = () => page.evaluate(() => ({ grow: [...document.querySelectorAll('.hv3-chart-grow')].map(r => getComputedStyle(r).getPropertyValue('--hv3-grow-from').trim()),
-      ghosts: document.querySelectorAll('[data-ghost]').length, faded: [...document.querySelectorAll('path[data-kind="path"]:not([data-ghost])')].filter(p => getComputedStyle(p).animationName.includes('fade')).length, draws: document.querySelectorAll('.hv3-chart-draw').length,
+      ghosts: document.querySelectorAll('[data-ghost]').length, faded: [...document.querySelectorAll('path[data-kind="path"]:not([data-ghost])')].filter(p => getComputedStyle(p).animationName.includes('fade')).length, sweeps: document.querySelectorAll('.hv3-chart-sweep').length, swept: document.querySelectorAll('g[clip-path*="-sweep"] > path').length,
+      bars: [...document.querySelectorAll('rect[data-ghost]')].map(r => [Math.round(r.getBBox().height), r.getAttribute('class')]),
       appear: document.querySelectorAll('.hv3-chart-appear').length, legend: document.querySelectorAll('.hv3-chart-legend.hv3-fade-in').length,
       animations: document.getAnimations().map(a => a.animationName).sort() }))
     const meterOf = delta => ({ meter: { ...withLast(byId['energy-history'], 'buckets', b => ({ ...b, delta })), id: 'meter' } })
@@ -230,10 +231,25 @@ try {
       await draw(energy, level, meterOf(0.4))
       const bars = await classes()
       if (level === 'full') assert.deepEqual(bars.grow.map(v => Number(v).toFixed(3)), ['0.125'], 'only the changed current bar grows, from 0.05/0.4 of its height')
-      else if (level === 'reduced') assert.deepEqual([bars.grow.length, bars.appear], [0, 1], 'reduced motion fades the bar in instead')
+      else if (level === 'reduced') {
+        assert.deepEqual([bars.grow.length, bars.appear], [0, 1], 'reduced motion fades the grown bar in instead')
+        // The old height holds beneath, so the part of the bar that was already there never dims.
+        assert.equal(bars.bars.length, 1, 'the old bar stays beneath the one fading in')
+        assert.equal(bars.bars[0][1], 'hv3-chart-hold')
+      }
       else assert.deepEqual(bars.animations, [], 'low power snaps')
       await page.waitForTimeout(450)
-      assert.equal(await page.evaluate(() => document.querySelectorAll('.hv3-chart-grow, .hv3-chart-appear').length), 0, `${level}: settles`)
+      assert.equal(await page.evaluate(() => document.querySelectorAll('.hv3-chart-grow, .hv3-chart-appear, [data-ghost]').length), 0, `${level}: settles`)
+      if (level === 'reduced') {
+        const grown = await page.evaluate(() => Math.round(document.querySelector('rect[data-current]').getBBox().height))
+        await quiet()
+        await draw(energy, level, meterOf(0.1))
+        const shrunk = await classes()
+        // A shrunk bar stays solid at its new height; only the part that went away fades out.
+        assert.deepEqual([shrunk.appear, shrunk.bars.length, shrunk.bars[0]?.[1], shrunk.bars[0]?.[0]], [0, 1, 'hv3-chart-out', grown], 'reduced motion fades the old height out beneath a shrunk bar')
+        await page.waitForTimeout(450)
+        assert.equal(await page.evaluate(() => document.querySelectorAll('[data-ghost]').length), 0, 'the old height is gone once faded')
+      }
 
       await page.evaluate(() => window.reset())
       await draw(temperature, level, indoorOf(22.8))
@@ -245,16 +261,28 @@ try {
         await page.screenshot({ path: `${out}/v3-chart-reveal-mid.png`, clip: { x: 0, y: 0, width: 420, height: 210 } })
         await page.evaluate(() => document.getAnimations().forEach(a => a.play()))
       }
-      // The fixture has an outage, so the line is two segments; both draw.
-      if (level === 'full') assert.equal(first.draws, 2, 'reveal draws the line on first appearance')
-      else if (level === 'reduced') assert.deepEqual([first.draws, first.appear], [0, 2], 'reduced motion reveals with a fade')
+      // The fixture has an outage, so the line is two segments; one sweep clips both, so they reach each moment together.
+      if (level === 'full') {
+        assert.deepEqual([first.sweeps, first.swept, first.appear], [1, 2, 0], 'reveal sweeps the line in on first appearance')
+        const mid = await page.evaluate(() => {
+          const a = document.getAnimations().find(a => a.animationName === 'hv3-chart-sweep')
+          a.pause(); a.currentTime = 100
+          const rect = document.querySelector('.hv3-chart-sweep'), plot = rect.getBBox().width
+          const shown = new DOMMatrix(getComputedStyle(rect).transform).a
+          a.play()
+          return { shown, duration: a.effect.getComputedTiming().duration, plot }
+        })
+        assert.equal(mid.duration, 400, 'the reveal takes 400ms')
+        assert.ok(mid.shown > 0.4 && mid.shown < 0.95, `a quarter of the way in, ease-out has swept most of the plot: ${mid.shown}`)
+      }
+      else if (level === 'reduced') assert.deepEqual([first.sweeps, first.appear], [0, 2], 'reduced motion reveals with a fade')
       else assert.deepEqual(first.animations, [], 'low power shows the line at once')
-      await page.waitForTimeout(800)
-      assert.equal(await page.evaluate(() => document.querySelectorAll('.hv3-chart-draw, .hv3-chart-appear').length), 0)
+      await page.waitForTimeout(600)
+      assert.equal(await page.evaluate(() => document.querySelectorAll('.hv3-chart-sweep, .hv3-chart-appear').length), 0)
       await quiet()
       await draw(temperature, level, indoorOf(23.6))
       const update = await classes()
-      assert.equal(update.draws, 0, `${level}: a data update never redraws the reveal`)
+      assert.equal(update.sweeps, 0, `${level}: a data update never replays the reveal`)
       if (level === 'off') assert.deepEqual(update.animations, [])
       else {
         assert.deepEqual([update.ghosts, update.faded], [1, 0], `${level}: the old line fades out under the new one, which is never faded`)

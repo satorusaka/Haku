@@ -9,17 +9,21 @@ import { motionBudget, motionQuietGap, useMotionHost } from './motion.tsx'
  *    Paths never morph: a morph between two series implies readings that were never reported. When the axes moved
  *    (a fitted y range or a sliding time window), the line moves with them instead: both paths are the same readings
  *    under an affine change of scale, so they travel together and only the old tail fades;
- *  - with `reveal`, lines draw in once when the chart first appears, never on data updates.
- * Reduced motion turns growth and drawing into fades; low power snaps. Updates within `motionQuietGap` of the last one
+ *  - with `reveal`, lines and areas sweep in from the left once when the chart first appears, never on data updates.
+ *    One sweep clips every series, so they all reach a moment in time together.
+ * Reduced motion turns growth into fades: a bar that grew fades its new height in over the old one, which stays until
+ * it is covered, and a bar that shrank fades its old height out from under the new one. Low power snaps. Updates within `motionQuietGap` of the last one
  * snap, so a fast-updating chart stays still. A chart in motion holds one slot of the tile's budget.
  */
 
-export const chartReveal = 640
+export const chartReveal = 400
 
-/** How each drawn shape should move this render. A ghost is the previous path, drawn beneath and on its way out. */
-export type ShapeMotion = { className?: string; style?: CSSProperties; ghost?: string; ghostClassName?: string; ghostStyle?: CSSProperties }
-/** `texts` flags legend and summary text that changed in this update, so it can fade in. */
-export type ChartMotion = { shapes: ShapeMotion[]; revealing: boolean; texts: Set<string> }
+/** How each drawn shape should move this render. A ghost is the previous path or bar, drawn beneath the new one. */
+export type ShapeMotion = { className?: string; style?: CSSProperties; ghost?: string; ghostBar?: { y: number; height: number }
+  ghostClassName?: string; ghostStyle?: CSSProperties }
+/** `sweep` marks a full-motion reveal, which clips the paths with one widening rect. `texts` flags legend and summary
+ * text that changed in this update, so it can fade in. */
+export type ChartMotion = { shapes: ShapeMotion[]; revealing: boolean; sweep: boolean; texts: Set<string> }
 
 const pathKey = (shape: Extract<ChartShape, { kind: 'path' }>, nth: number) => `p${shape.mark}${shape.fill ? 'a' : 'l'}${nth}`
 const barKey = (shape: Extract<ChartShape, { kind: 'rect' }>) => `r${shape.mark}:${Math.round(shape.x + shape.width)}`
@@ -51,7 +55,7 @@ export function useChartMotion(shapes: ChartShape[] | undefined, texts: Record<s
   const ids = useRef(0)
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const release = () => { if (counted.current) { counted.current = false; active.count = Math.max(0, active.count - 1) } }
-  const none: ChartMotion = { shapes: [], revealing: false, texts: new Set() }
+  const none: ChartMotion = { shapes: [], revealing: false, sweep: false, texts: new Set() }
   const now = shapes ? seen(shapes, texts, view) : undefined
   const resized = lastFrame.current !== frame
   lastFrame.current = frame
@@ -72,7 +76,7 @@ export function useChartMotion(shapes: ChartShape[] | undefined, texts: Record<s
     if (first) revealed.current = true
     const room = active.count < motionBudget
     if (level !== 'off' && room && (wantsReveal || (!first && quiet))) {
-      const motion: ChartMotion = { shapes: [], revealing: wantsReveal, texts: new Set() }
+      const motion: ChartMotion = { shapes: [], revealing: wantsReveal, sweep: wantsReveal && level === 'full', texts: new Set() }
       const counts = new Map<string, number>()
       let moving = false
       shapes.forEach((shape, i) => {
@@ -81,9 +85,8 @@ export function useChartMotion(shapes: ChartShape[] | undefined, texts: Record<s
           const nth = counts.get(base) ?? 0
           counts.set(base, nth + 1)
           if (wantsReveal) {
-            // Solid lines draw along their length; areas and patterned lines fade in under them.
-            const draw = level === 'full' && !shape.fill && (shape.pattern ?? 'solid') === 'solid'
-            motion.shapes[i] = { className: draw ? 'hv3-chart-draw' : 'hv3-chart-appear' }
+            // Full motion sweeps every path in with one clip; reduced motion fades them in.
+            if (level !== 'full') motion.shapes[i] = { className: 'hv3-chart-appear' }
             moving = true
             return
           }
@@ -104,9 +107,16 @@ export function useChartMotion(shapes: ChartShape[] | undefined, texts: Record<s
           if (from === 1 || !Number.isFinite(from)) return
           // The edge that stayed put is the baseline: a bar that grew upward keeps its bottom.
           const bottom = old ? Math.abs((old.y + old.height) - (shape.y + shape.height)) <= Math.abs(old.y - shape.y) : true
-          motion.shapes[i] = level === 'full'
-            ? { className: 'hv3-chart-grow', style: { '--hv3-grow-from': Math.min(4, from), transformOrigin: bottom ? 'center bottom' : 'center top' } as CSSProperties }
-            : { className: 'hv3-chart-appear' }
+          if (level === 'full') motion.shapes[i] = { className: 'hv3-chart-grow', style: { '--hv3-grow-from': Math.min(4, from), transformOrigin: bottom ? 'center bottom' : 'center top' } as CSSProperties }
+          else if (!old) motion.shapes[i] = { className: 'hv3-chart-appear' }
+          else {
+            // Reduced motion never dims the part of the bar that stayed: a grown bar fades in over its old height, which
+            // holds beneath until covered; a shrunk bar stays solid while the old height fades out beneath it.
+            const covers = shape.y <= old.y + 0.5 && shape.y + shape.height >= old.y + old.height - 0.5
+            const within = shape.y >= old.y - 0.5 && shape.y + shape.height <= old.y + old.height + 0.5
+            motion.shapes[i] = covers ? { className: 'hv3-chart-appear', ghostBar: old, ghostClassName: 'hv3-chart-hold' }
+              : { className: within ? undefined : 'hv3-chart-appear', ghostBar: old, ghostClassName: 'hv3-chart-out' }
+          }
           moving = true
         }
       })
