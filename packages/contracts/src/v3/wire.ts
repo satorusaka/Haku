@@ -166,7 +166,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   title, inputs, settings: z.record(name, setting), palette: z.record(name, token).optional(), drawer: drawer.optional(),
   layouts: z.array(z.strictObject({
     footprint: z.string().regex(/^(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)$/),
-    surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),
+    shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
   })).min(1),
 })
