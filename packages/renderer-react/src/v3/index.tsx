@@ -195,7 +195,8 @@ export function WidgetV3(props: V3WidgetProps) {
   const quiet=!!(env.lowPower||env.reducedMotion)
   const sweep={quiet,angles:needsSceneClock&&env.sceneNow!==undefined&&!quiet ? deriveSweepAngles(Date.now(),env.timeZone) : undefined}
   const scenePaints=scenePaletteColors(manifest.palette,env.theme,env.tinted,env.keyColor)
-  const scope: Scope = { $env: env, $clock:clock, $settings: Object.fromEntries(Object.entries(manifest.settings)
+  // `$env.dark` is derived from the theme, so conditions and scenes can bind it as a boolean.
+  const scope: Scope = { $env: {...env, dark: env.theme === 'dark'}, $clock:clock, $settings: Object.fromEntries(Object.entries(manifest.settings)
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
   let stale = false
   for (const [alias,input] of Object.entries(manifest.inputs)) {

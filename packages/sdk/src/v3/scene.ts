@@ -23,6 +23,8 @@ export const clock = Object.freeze({
   secondAngle: ref('$clock.secondAngle'), shortTime: ref('$clock.shortTime'),
   /** Short weekday name in the display's locale, such as Tue. */ weekday: ref('$clock.weekday'),
   /** Day of the month, 1–31. */ day: ref('$clock.day'),
+  /** Hour of the day on a 24-hour clock, 0–23, whatever the display's 12- or 24-hour setting. */ hour: ref('$clock.hour'),
+  /** True from noon (12:00) to 23:59. Use it in select() to light a mark by AM or PM. */ pm: ref('$clock.pm'),
 })
 /**
  * The scene's resolved coordinate size: the logical size of a fixed scene, or the CSS pixels a 'fill' scene receives.

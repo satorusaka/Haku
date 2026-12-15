@@ -133,7 +133,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             if (s) field = settingType(s)
             break
           }
-          case '$env': if (parts.shift() === 'zoom') field = {type:'number'}; break
+          case '$env': {
+            const key = parts.shift()
+            if (key === 'zoom') field = {type:'number'}
+            else if (key === 'dark') field = boolean
+            break
+          }
           case '$list': available = !!scope.list; if (parts.shift() === 'today') field = string; break
           case '$group': available = !!scope.group; if (parts.shift() === 'key') field = scope.group; break
           case '$control': {

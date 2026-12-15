@@ -55,7 +55,8 @@ const mark: z.ZodType<V3SceneMark> = z.lazy(() => z.discriminatedUnion('type', [
 ]))
 const ratio = z.number().min(0).max(1)
 const boundedSize = z.number().min(1 / sceneCoordinateLimit).max(sceneCoordinateLimit)
-const stop = z.union([z.tuple([ratio,name]),z.tuple([ratio,name,ratio])])
+const stopOpacity = z.union([ratio,z.strictObject({light:ratio,dark:ratio})])
+const stop = z.union([z.tuple([ratio,name]),z.tuple([ratio,name,stopOpacity])])
 const stops = z.array(stop).min(2).max(sceneDevelopmentEnvelope.gradientStops)
 const literalPoint = z.tuple([literal,literal])
 export const scenePaintSchema = z.discriminatedUnion('type', [

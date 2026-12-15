@@ -5,10 +5,10 @@ import { checkHistory, historyCapabilityKind, historyFresh, historyKinds, histor
 import { chartGeometry, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
 import { chooseTimeTicks, chooseValueTicks, clockText, describeChart, formatNumber, type Measure, type TextEnv, type TickLabel } from './chart-text.ts'
 import type { V3Resource } from './model.ts'
-import { defaultPaints, resolvedPaint, useLayoutSize } from './scene-renderer.tsx'
+import { defaultPaints, resolvedPaint, stopOpacity, useLayoutSize } from './scene-renderer.tsx'
 import { useChartMotion } from './chart-motion.ts'
 
-type Props = { chart: V3Chart; resources: Record<string, V3Resource>; now: number; env: TextEnv; paints?: Record<string, string>; path?: string; limits?: Record<string, number> }
+type Props = { chart: V3Chart; resources: Record<string, V3Resource>; now: number; env: TextEnv & { theme?: 'light' | 'dark' }; paints?: Record<string, string>; path?: string; limits?: Record<string, number> }
 type Resolved = { sources: Record<string, ChartSourceData>; failed?: string; unavailable?: boolean }
 
 const isHistory = (report: Record<string, unknown>) => historyKinds.includes(report.kind as never) && typeof report.window === 'object'
@@ -189,7 +189,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
     <defs>
       {Object.entries(chart.paints ?? {}).map(([name, gradient]) => {
         // Chart gradients are in plot fractions, so they stretch with the plot.
-        const stops = gradient.stops.map(([offset, color, opacity], i) => <stop key={i} offset={offset} stopColor={resolvedPaint(color, { ...defaultPaints, ...provided })} stopOpacity={opacity}/>)
+        const stops = gradient.stops.map(([offset, color, opacity], i) => <stop key={i} offset={offset} stopColor={resolvedPaint(color, { ...defaultPaints, ...provided })} stopOpacity={stopOpacity(opacity, env.theme !== 'light')}/>)
         return gradient.type === 'linear'
           ? <linearGradient key={name} id={gradientIds[name]} gradientUnits="userSpaceOnUse" x1={gradient.from[0] * plot.width} y1={gradient.from[1] * plot.height} x2={gradient.to[0] * plot.width} y2={gradient.to[1] * plot.height}>{stops}</linearGradient>
           : <radialGradient key={name} id={gradientIds[name]} gradientUnits="userSpaceOnUse" cx={gradient.center[0] * plot.width} cy={gradient.center[1] * plot.height} r={gradient.radius * Math.max(plot.width, plot.height)}>{stops}</radialGradient>

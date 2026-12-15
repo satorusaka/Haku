@@ -69,7 +69,10 @@ export type V3SceneMark =
       blur?: number }
   /** A literal count, or an expression (for example from `$scene.height`) bounded by a literal `max`. */
   | { type: 'repeat'; count: number | V3SceneNumber; max?: number; body: V3SceneMark }
-export type V3ScenePaintStop = [number, string, number?]
+/** A stop opacity: one literal, or a light and a dark value picked by the display's theme. */
+export type V3SceneStopOpacity = number | { light: number; dark: number }
+/** `[offset, color, opacity?]`. The color is a system or palette paint, so a palette token already varies by theme. */
+export type V3ScenePaintStop = [number, string, V3SceneStopOpacity?]
 export type V3ScenePaint = (
   | { type: 'linear'; from: [number,number]; to: [number,number] }
   | { type: 'radial'; center: [number,number]; radius: number }

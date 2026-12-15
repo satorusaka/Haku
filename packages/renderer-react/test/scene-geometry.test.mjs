@@ -112,3 +112,15 @@ test('the scene clock names the weekday and day in the display zone and locale',
   assert.equal(clock.day,15)
   assert.equal(deriveSceneClock(Date.parse('2026-12-14T23:30:00Z'),'UTC','de-DE').weekday,'Mo.')
 })
+
+test('the scene clock gives a 24-hour hour and a PM flag in the display zone, whatever the hour cycle', () => {
+  // 23:30 UTC on 14 December is 07:30 the next morning in Singapore.
+  const morning=deriveSceneClock(Date.parse('2026-12-14T23:30:00Z'),'Asia/Singapore','en-US','h12')
+  assert.equal(morning.hour,7)
+  assert.equal(morning.pm,false)
+  const evening=deriveSceneClock(Date.parse('2026-12-15T10:05:00Z'),'Asia/Singapore','en-US','h12')
+  assert.equal(evening.hour,18)
+  assert.equal(evening.pm,true)
+  assert.equal(deriveSceneClock(Date.parse('2026-12-15T16:00:00Z'),'Asia/Singapore').hour,0)
+  assert.equal(deriveSceneClock(Date.parse('2026-12-15T04:00:00Z'),'Asia/Singapore').pm,true)
+})

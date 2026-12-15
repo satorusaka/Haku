@@ -109,6 +109,30 @@ repeat(12, i => sceneText(at(i), add(i, 1), 9, 'primary', { weight: 'medium' }))
 * The clock also binds `clock.weekday`, a short weekday name such as Tue in the display's locale, and `clock.day`, the day of the month. Both use the display's time zone, so a face shows the local date.
 * Bound strings are cut to 32 characters when drawn. Text glides with `glide()` like any other mark, so a number expression counts towards its new value.
 
+## Day and night
+
+The clock binds two values for the time of day, both in the display's time zone and on a 24-hour clock whatever the display's 12- or 24-hour setting:
+
+* `clock.hour` (`$clock.hour`): the hour of the day, 0–23.
+* `clock.pm` (`$clock.pm`): true from 12:00 to 23:59.
+
+Use them with `select()` to light a mark by day or night, for example `select(clock.pm, 1, 0)` for a PM lamp, or `select(compare('gte', clock.hour, 19), 1, 0)` for a mark that lights after 7 pm. Like the other clock values, they update with the minute cadence.
+
+## Theme
+
+`environment('dark')` (`$env.dark` on the wire) is true while the display shows its dark theme. It works in a `when` condition, to choose a layout per theme, and in a scene `select()`, so a mark can change strength between themes: `group(glow, { opacity: select(environment('dark'), 0.7, 0.9) })`.
+
+Palette colours already carry a light and a dark value. A gradient stop's opacity can do the same: write `{ light, dark }` in place of the literal, each 0–1.
+
+```ts
+// A recess bevel that shades deeper and catches less light on a dark tile.
+bevel: { type: 'linear', from: [22, 16], to: [78, 84], stops: [
+  [0, 'shade', { light: 0.3, dark: 0.55 }], [0.5, 'shade', 0], [1, 'shine', { light: 0.5, dark: 0.2 }],
+] }
+```
+
+The pair is a literal, so gradients stay definitions with no expressions. Chart gradients, such as `verticalFade(paint, top, bottom)`, take the same pair.
+
 ## Soft shadow
 
 `group(children, { shadow: 'soft' })` casts the host's soft shadow under the group. The host sets the offset, blur and colour, and scales them with the scene. The shadow always falls down the screen, even when the group rotates or sweeps, so a turning hand casts it onto the hands beneath it. Each shadowed group costs one clip use.
@@ -145,4 +169,5 @@ Image scene marks are outside this slice. The Watch's visible caption is still a
 * Each tick is drawn unlit at 12 and turned into place. A lit copy on top has the opacity `select(compare('lte', mul(i, 6), clock.minuteAngle), 1, 0)`.
 * A numeral lights while `clock.hourAngle` is inside its 30° sector, with 12 owning 0°–30°.
 * The glow is one blurred group holding wider copies of the lit ticks and numerals, under the sharp ones.
+* The bevel's stop opacities follow the theme: a deeper shade and a softer catch light on a dark tile.
 * Settings: **Finish** (Match theme, Silver, Graphite) and **Date**, on by default, in the centre of the dial.
