@@ -31,12 +31,12 @@ export const widget = defineWidget({
   palette: { leaf: { light: '#1a7f37', dark: '#3fb950' } },
   layouts: {
     '4x2': VStack([
-      HStack([Icon('github'), Label(contrib.bind('login')), Spacer(), contrib.Button('refresh', { icon: 'refresh' })]),
+      HStack([Icon('integration_instructions'), Label(contrib.bind('login')), Spacer(), contrib.Button('refresh', { icon: 'refresh' })]),
       GridRepeat('contrib.days', { limit: 371, flow: 'column', lines: 7, gap: 2, cell }),
       Caption(format.number(contrib.bind('total'), { unit: 'contributions' })),
     ]),
     '2x2': VStack([
-      HStack([Icon('github'), Label(contrib.bind('login'))]),
+      HStack([Icon('integration_instructions'), Label(contrib.bind('login'))]),
       Value(contrib.bind('total'), { accent: true, transition: 'numberRoll' }),
       Caption('contributions this year'),
       contrib.Button('refresh', { icon: 'refresh', label: 'Refresh' }),

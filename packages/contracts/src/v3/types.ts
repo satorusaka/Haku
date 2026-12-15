@@ -1,7 +1,7 @@
 // Capability wire contracts and widget package formats version independently.
 import type { V2CapabilityRegistry } from '../v2-capabilities.ts'
 
-import type { V2IconName } from '../v2-icons.ts'
+import type { IconName } from '../icons.ts'
 import type { V3Scene } from './scene-types.ts'
 import type { V3Chart } from './chart-types.ts'
 import type { V3Font } from './fonts.ts'
@@ -79,7 +79,7 @@ export type V3Node = V3Common & (
   | { type:'progress'; value:V3Ref; total:V3Ref; at?:V3Ref; running?:Extract<V3Predicate,{equals:V3Scalar}> }
   | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
   | { type:'alternatives'; children:V3Node[] }
-  | { type: 'icon'; name: V2IconName; label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
+  | { type: 'icon'; name: IconName; label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
   | { type: 'text'; typography?: V3Typography & { lines?: 1 | 2 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition }
   | { type: 'value'; transition?: V3Transition; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }

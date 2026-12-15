@@ -12,7 +12,7 @@ export function Disclosure({label,active,children}:{label:string;active:boolean;
         dialog.current?.showModal()
         setOpen(true)
       }}>
-      <NamedIconSvg width="calc(24 * var(--u))" height="calc(24 * var(--u))" paths={namedIcons['more-horizontal'].regular}/>
+      <NamedIconSvg width="calc(24 * var(--u))" height="calc(24 * var(--u))" paths={namedIcons.more_horiz.regular}/>
     </button>
     <dialog className="hv3-dialog" ref={dialog} aria-label={label} onClose={event=>{
       // The native close event is queued. Ignore it if the user reopened the dialog

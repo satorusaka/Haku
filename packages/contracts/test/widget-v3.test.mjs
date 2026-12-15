@@ -279,7 +279,7 @@ test('motion is declared by kind: values, icons and text snap or auto; scene mar
   const fails = (root,code) => assert.equal(validateManifest(withRoot(readout,root))[0]?.code,code)
   ok({type:'value',value:1,transition:'auto'})
   ok(snap(value(1)))
-  ok(snap(icon('play','Play')))
+  ok(snap(icon('play_arrow','Play')))
   assert.equal(snap(text('Now','label')).transition,'none')
   assert.throws(() => snap({type:'rule',axis:'horizontal'}),TypeError)
   fails({type:'value',value:1,transition:'roll'},'INVALID_SHAPE')

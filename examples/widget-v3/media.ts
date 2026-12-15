@@ -9,9 +9,10 @@ const playing = {field:state, equals:'playing'} as const
 const position = player.field('position')
 const duration = player.field('duration')
 
-const transportButton = (action:'previous'|'play'|'pause'|'next', label:string) =>
+const transportGlyphs = {previous:'skip_previous', play:'play_arrow', pause:'pause', next:'skip_next'} as const
+const transportButton = (action:keyof typeof transportGlyphs, label:string) =>
   button(undefined, player.action(action), {
-    label, plain:true, emphasis:'muted', style:()=>icon(action, undefined, 34, true),
+    label, plain:true, emphasis:'muted', style:()=>icon(transportGlyphs[action], undefined, 34, true),
   })
 
 const playPause = stack({axis:'horizontal', align:'center', justify:'center', gap:0},
@@ -25,7 +26,7 @@ const shuffle = toggle(player.field('shuffle'), player.action('setShuffle'), {
     text('Shuffle'),
   ),
 })
-const repeats = [['off','all','repeat','Off'],['all','one','repeat','All'],['one','off','repeat-one','One']] as const
+const repeats = [['off','all','repeat','Off'],['all','one','repeat','All'],['one','off','repeat_one','One']] as const
 const repeat = repeats.map(([current, target, glyph, label]) => when(button(player.field('repeat'), player.action('setRepeat'), {
   label:'Repeat: '+label, args:{repeat:target}, style:()=>stack({axis:'horizontal', align:'center', justify:'center', gap:8},
     {...icon(glyph), accent:current!=='off'}, text('Repeat · '+label),
@@ -35,7 +36,7 @@ const seek = range(position, player.action('seek'), {
   arg:'position', label:'Position', min:0, max:604800, step:1, limits:{max:duration}, track:'bar',
   style:()=>text(''),
 })
-const cover = modify(image(player.field('artwork'), icon('music', undefined, 40, true), 'Cover artwork'), clip(8))
+const cover = modify(image(player.field('artwork'), icon('music_note', undefined, 40, true), 'Cover artwork'), clip(8))
 const heading = stack({axis:'vertical', align:'start', justify:'center', gap:2, fill:true},
   preferred(when(text(player.field('title'), 'title', {size:16, weight:'regular'}), {field:player.field('title'), present:true})),
   preferred(when(text('Nothing playing', 'title', {size:16, weight:'regular'}), {field:player.field('title'), present:false})),

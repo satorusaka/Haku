@@ -1,4 +1,4 @@
-import { v2IconNames } from '../v2-icons.ts'
+import { iconNameSchema } from '../icons.ts'
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.ts'
 import { sceneSchema } from './scene-wire.ts'
@@ -73,7 +73,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional() }),
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
-  z.strictObject({ ...common, type: z.literal('icon'), name: z.enum(v2IconNames), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
+  z.strictObject({ ...common, type: z.literal('icon'), name: iconNameSchema, label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
   z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({

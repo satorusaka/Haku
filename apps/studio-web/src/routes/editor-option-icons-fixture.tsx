@@ -10,7 +10,7 @@ import { editorSample, sampleCatalog, sampleResources } from "@/features/editor/
 const modeId = "00000000-0000-4000-8000-000000000402"
 const unit = { id: "00000000-0000-4000-8000-000000000412", label: "Bedroom fan", availability: "ready", allowDeviceControl: true,
   capabilities: ["control.mode.v1"], values: { "control.mode.v1": {
-    mode: "Quiet", modes: ["auto", "cool", "Quiet", "Boost"], icons: { auto: "climate-auto", cool: "snow" }, labels: { auto: "Auto", cool: "Cool" },
+    mode: "Quiet", modes: ["auto", "cool", "Quiet", "Boost"], icons: { auto: "thermostat_auto", cool: "ac_unit" }, labels: { auto: "Auto", cool: "Cool" },
   } } }
 
 export default function EditorOptionIconsFixture() {
@@ -18,7 +18,7 @@ export default function EditorOptionIconsFixture() {
   const initial = editorSample()
   const home = initial.configuration.pages[0]!
   const mode = { id: "00000000-0000-4000-8000-000000000422", definitionId: modeId,
-    settings: { label: "Bedroom fan", options: null, icons: { Quiet: "moon" } },
+    settings: { label: "Bedroom fan", options: null, icons: { Quiet: "bedtime" } },
     bindings: params.has("unbound") ? {} as Record<string, string> : { control: unit.id } }
   home.widgets.push(mode)
   for (const orientation of ["landscape", "portrait"] as const) home.layouts[orientation]?.placements.push({ instanceId: mode.id, col: 4, row: 2, cols: 4, rows: 1 })

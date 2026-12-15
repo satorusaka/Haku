@@ -120,7 +120,8 @@ export { defaultDisplayStyle, referenceCellPitch, squircleCornerBoost, styleVari
 export type { Appearance, DisplayStyle, RenderingMode, Surface, TypeRole } from './v2/style.ts'
 export { evaluate } from './v2/expressions.ts'
 export { segmentedOptionCounts } from './v2/segmented.tsx'
-/** The Haku icon set (v2IconNames): Material Symbols Rounded outline and fill paths, for Studio's icon choices. */
-export { namedIcons as displayIcons } from './v2/icons.ts'
-export type { ChromeIconName, IconWeight } from './v2/icons.ts'
+/** The Material Symbols the renderer bundles, by name, and Studio's suggested icons (ADR-037). */
+export { iconData, namedIcons as bundledIcons } from './v2/icons.ts'
+export { suggestedIcons } from './v2/icon-sources.ts'
+export type { BundledIconName, IconData, IconWeight } from './v2/icons.ts'
 export { HakuIcon } from './v2/haku-icon.tsx'

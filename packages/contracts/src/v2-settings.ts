@@ -1,13 +1,13 @@
 // Typed setting declarations for a widget package (ADR-035): what an Owner may configure, and the values that fit.
 import { z } from 'zod'
-import { v2IconNames, type V2IconName } from './v2-icons.ts'
+import { iconNameSchema, isIconName, type IconName } from './icons.ts'
 
 const label = z.string().min(1).max(64).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 const choiceValue = z.string().min(1).max(64).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
-const iconName = z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames).' })
+const iconName = iconNameSchema
 const inputField = z.strictObject({ input: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/), field: z.string().min(1).max(128) })
 
-export type V2FixedChoice = { value: string; label: string; icon?: V2IconName }
+export type V2FixedChoice = { value: string; label: string; icon?: IconName }
 /** Fixed choices, or the strings a declared input's array-of-strings field reports. */
 export type V2Choices = V2FixedChoice[] | { from: { input: string; field: string } }
 /** A map from option to Haku icon name is the value of an optionIcons setting (HAK-151). */
@@ -80,7 +80,7 @@ export function v2SettingValueIssue(declaration: V2SettingDeclaration, value: un
     }
     case 'toggle': case 'background': return typeof value === 'boolean' ? null : 'Use on or off.'
     case 'hourCycle': return value === 'auto' || value === 'h23' || value === 'h12' ? null : 'Use auto, h23 or h12.'
-    case 'icon': return typeof value === 'string' && (v2IconNames as readonly string[]).includes(value) ? null : 'Use a Haku icon name.'
+    case 'icon': return isIconName(value) ? null : 'Use a Material Symbols Rounded name.'
     case 'choice': {
       if (value === null) return nullable ? null : 'Pick one of the choices.'
       if (typeof value !== 'string') return 'Pick one of the choices.'
@@ -103,7 +103,7 @@ export function v2SettingValueIssue(declaration: V2SettingDeclaration, value: un
       const entries = Object.entries(value)
       if (entries.length > 16) return 'Pick icons for at most 16 options.'
       if (entries.some(([option]) => !choiceValue.safeParse(option).success)) return 'Options must be 1 to 64 characters.'
-      if (entries.some(([, name]) => typeof name !== 'string' || !(v2IconNames as readonly string[]).includes(name))) return 'Use a Haku icon name.'
+      if (entries.some(([, name]) => !isIconName(name))) return 'Use a Material Symbols Rounded name.'
       return null
     }
   }

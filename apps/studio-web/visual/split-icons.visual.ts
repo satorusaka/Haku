@@ -58,7 +58,7 @@ for (const theme of ["dark", "light"] as const) {
     await page.getByRole("button", { name: /^Icons/ }).click()
     const boost = page.getByRole("combobox", { name: "Icons Boost" })
     await boost.click()
-    await page.getByRole("combobox", { name: "Search icons" }).fill("flash")
+    await page.getByRole("combobox", { name: "Search icons" }).fill("bolt")
     const option = page.getByRole("option", { name: "Flash" })
     const outline = await option.locator("svg path").getAttribute("d")
     await capture("icon-picker")

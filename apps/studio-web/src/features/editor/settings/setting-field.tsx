@@ -1,7 +1,7 @@
 // One setting of a widget, drawn from its declaration (ADR-035): the kind picks the control, so nothing is guessed from
 // how a layout uses the value.
 import type { V2Choices, V2FixedChoice, V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
-import { displayIcons, HakuIcon } from "@haku/renderer-react"
+import { bundledIcons, HakuIcon, suggestedIcons, type BundledIconName } from "@haku/renderer-react"
 import { Switch } from "@/components/ui/switch"
 import { useRef, useState } from "react"
 import { UnfoldMoreIcon } from "@hugeicons/core-free-icons"
@@ -59,14 +59,14 @@ export function optionLabel(labels: ReadonlyMap<string, string> | null | undefin
 
 export const fieldLabel = "font-mono text-xs/4 font-normal tracking-wider text-haku-secondary uppercase sm:text-xs/4"
 
-/** The Haku icon set, for settings that name an icon (ADR-033). */
-type IconName = keyof typeof displayIcons
-const iconNames = Object.keys(displayIcons).sort() as IconName[]
-export const isIconName = (name: string): name is IconName => Object.hasOwn(displayIcons, name)
+/** Material Symbols the picker offers and Studio can draw, for settings that name an icon (ADR-033, ADR-037). */
+type IconName = BundledIconName
+const iconNames: IconName[] = [...suggestedIcons].sort()
+export const isIconName = (name: string): name is IconName => Object.hasOwn(bundledIcons, name)
 
-/** "volume-high" → "Volume high". */
+/** "volume_up" → "Volume up". */
 function iconLabel(name: string) {
-  const words = name.replace(/-/g, " ")
+  const words = name.replace(/_/g, " ")
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
@@ -157,7 +157,7 @@ function choicesOf(choices: V2Choices, context: SettingContext): V2FixedChoice[]
 }
 
 /**
- * The Haku icon set, searchable by name, each shown as it draws. With `onClear`, a picked icon can be cleared back to
+ * The suggested Material Symbols, searchable by name, each shown as it draws. With `onClear`, a picked icon can be cleared back to
  * `fallback`, which the empty picker shows dimmed.
  */
 export function IconPicker({ labelId, value, onChange, fallback, onClear, clearLabel, variant = "field" }: {
