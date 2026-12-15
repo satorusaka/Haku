@@ -99,6 +99,26 @@
 .hv3 [data-numerals="proportional"] { font-variant-numeric: lining-nums proportional-nums; }
 .hv3 [data-tracking="wide"] { letter-spacing: .04em; }
 .hv3 [data-leading="relaxed"] { line-height: 1.4; }
+/* Cap trim (HAK-286): the box runs from the top of the capitals to the baseline, so a numeral fills its space and its
+   neighbours line up with the ink. Line height still sets the height of rolling digit cells, which are not trimmed, so a
+   roll keeps room above and below the digits. Without text-box, a measured fallback sets line height 1 and pulls the
+   box in by each face's distance from that line box to the cap top and baseline (Flex and Code .121/.160, Fraunces
+   .158/.139, measured in Chromium). */
+.hv3 [data-trim="cap"] { text-box: trim-both cap alphabetic; }
+/* Round tops, overshoot and descending punctuation ink past the cap box, and text clips its overflow. Trimmed text keeps
+   .12em of padding above and below as room for that ink; the matching negative margin keeps the layout on the cap box. */
+.hv3 [data-trim="cap"] { padding-block: .12em; margin-block: -.12em; }
+/* A rolling digit in trimmed text rolls in a cap-height window that reaches .06em past the cap top and baseline, so the
+   still digit and its overshoot are never cut, and the old digit leaves and fades inside its own line, not over its
+   neighbours. Padding makes the window; the matching negative margin keeps the layout trimmed. */
+.hv3 [data-trim="cap"] :is(.hv3-roll, .hv3-roll-in, .hv3-roll-out) { text-box: trim-both cap alphabetic; }
+.hv3 [data-trim="cap"] .hv3-roll { padding-block: .06em; margin-block: -.06em; }
+.hv3 [data-trim="cap"] .hv3-roll-out { inset: .06em auto auto 0; }
+@supports not (text-box: trim-both cap alphabetic) {
+  .hv3 [data-trim="cap"] { line-height: 1 !important; margin-block: calc((var(--hv3-cap-over) + .12) * -1em) calc((var(--hv3-cap-under) + .12) * -1em);
+    --hv3-cap-over: .121; --hv3-cap-under: .160; }
+  .hv3 [data-trim="cap"][data-family="serif"] { --hv3-cap-over: .158; --hv3-cap-under: .139; }
+}
 .hv3-control[aria-disabled="true"], .hv3-control:disabled { border: 1px dashed currentColor; }
 
 .hv3 .hv3-stepper { display:grid; grid-template-columns: minmax(44px,1fr) auto minmax(44px,1fr); align-items:center; gap:4px; width:100%; }

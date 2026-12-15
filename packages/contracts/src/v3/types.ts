@@ -8,12 +8,17 @@ import type { V3Font } from './fonts.ts'
 export type { V3Font, V3FontFamily, V3FontWeight, V3FontWidth, V3NamedWeight, V3NamedWidth, V3Numerals } from './fonts.ts'
 /** How a changed value, icon or text arrives: `auto` (default) uses the host's motion for that role; `none` snaps, for values that change every second. */
 export type V3Transition = 'auto' | 'none'
-/** A curated family, weight, width and numerals (see `fonts.ts`), plus size, case, tracking and leading. */
+/** A curated family, weight, width and numerals (see `fonts.ts`), plus size, case, tracking, leading and trim. */
 export type V3Typography = V3Font & {
   size?: number
   transform?: 'uppercase'
   tracking?: 'normal' | 'wide'
   leading?: 'normal' | 'relaxed'
+  /**
+   * `cap` trims the text box to the top of the capitals and the baseline, so big numerals fill their space and
+   * neighbours line up with the ink. Leading does not apply to trimmed text.
+   */
+  trim?: 'cap'
 }
 export type V3Registry = V2CapabilityRegistry
 export type V3Ref = { ref: string }
