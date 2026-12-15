@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Haku v3 motion playground</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #101113; color: #f6f6f8; font: 14px/1.4 system-ui, sans-serif; }
+    header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; padding: 14px 24px;
+      background: #101113ee; border-bottom: 1px solid #ffffff14; }
+    header h1 { margin: 0; font-size: 15px; font-weight: 600; }
+    .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: #ffffff10; }
+    .seg button { border: 0; padding: 5px 10px; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+    .seg button[aria-pressed="true"] { background: #ffffff24; }
+    .label { opacity: .6; margin-right: 8px; }
+    main { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 20px; padding: 24px; }
+    section { padding: 18px; border-radius: 14px; background: #ffffff08; }
+    section h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+    section p { margin: 0 0 14px; opacity: .6; font-size: 13px; }
+    .stage { display: grid; place-items: center; min-height: 240px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .controls button { border: 1px solid #ffffff24; padding: 6px 12px; border-radius: 8px; background: #ffffff0a; color: inherit; font: inherit; cursor: pointer; }
+    .controls button:hover { background: #ffffff16; }
+    .note { margin-top: 10px; opacity: .5; font-size: 12px; min-height: 1.4em; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="./main.jsx"></script>
+</body>
+</html>

@@ -13,6 +13,10 @@ Use a non-root Unix account, the project's supported Node version, npm, installe
 
 The Fastify entry point lives in [apps/server/dev/v3](../../apps/server/dev/v3/). It uses the shared v3 validator and existing capability schemas. Every data request declares widget format 3. Immutable imports and atomic revision changes use PostgreSQL transactions. Intents recheck the active revision and intersect current grants with those originally published. All effects stay in the local reports table. This lab does not implement production sign-in, rollout, calibrated budgets or trusted browser layout certification.
 
+## Motion playground
+
+To try value, chart and glide motion by hand, run `npm run playground:motion` from the repository root and open http://127.0.0.1:46340/ in any browser. It needs no database, server or Studio: each card mounts one widget and changes it from buttons. Switch between full, reduced and off (low power) motion, and slow everything to ¼× or ⅒× to see the curves. It serves the renderer from source, so edits to motion code reload on save. Set `PORT` to use another port. Changes within 1.5 s of the last one snap by design; the **Burst** button shows it.
+
 ## Milestone 1 verification
 
 Stop the manual server and clients, then run the local CI entry point from the repository root.
