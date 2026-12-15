@@ -7,6 +7,8 @@ import { createPaging, namedEntity, validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
+import { v2Publishing } from '../widgets/format.ts'
+import type { WidgetPublishing } from '../widgets/format.ts'
 import { listRevisions, maximumDraftVersion, publishDisplay, readRevision, saveDraft } from './publications.ts'
 import { archiveDisplay, createDisplay, listDisplays, readDisplay, readDraft, renameDisplay } from './store.ts'
 
@@ -19,7 +21,9 @@ const publicationRequest = z.strictObject({ expectedVersion, expectedRevisionId:
 /** A new display's name and, optionally, its screen size; without one, calibrating the display sets it. */
 const displayCreation = namedEntity.extend({ screen: v1ViewportSchema.optional() })
 
-export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges) {
+export function registerDisplayRoutes(
+  app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges, publishing: WidgetPublishing = v2Publishing,
+) {
   const { readPage, pageOf } = createPaging(cursorKey)
   app.get('/api/v1/spaces/:spaceId/displays', async request => {
     const actor = await requireSession(pool, request)
@@ -80,7 +84,7 @@ export function registerDisplayRoutes(app: FastifyInstance, pool: Pool, cursorKe
     const actor = await requireSession(pool, request)
     const { displayId } = validate(displayParams, request.params)
     const { expectedVersion, expectedRevisionId } = validate(publicationRequest, request.body)
-    const revision = await publishDisplay(pool, actor.id, displayId, expectedVersion, expectedRevisionId, humanAudit(actor, request.id))
+    const revision = await publishDisplay(pool, actor.id, displayId, expectedVersion, expectedRevisionId, humanAudit(actor, request.id), publishing)
     changes.emit('display', displayId)
     return reply.code(201).send(revision)
   })

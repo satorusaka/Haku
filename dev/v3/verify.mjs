@@ -28,6 +28,8 @@ run(node, ['--test',
   'packages/renderer-react/test/v3-layout.test.mjs',
   'packages/renderer-react/test/v3-ui.test.mjs',
   'apps/server/test/v3-measurement.test.mjs',
+  'packages/contracts/test/widget-v3-production.test.mjs',
+  'apps/server/test/v3-builtins.test.mjs',
   'dev/v3/stack.test.mjs',
 ])
 run(node, ['dev/v3/consumer.mjs'])

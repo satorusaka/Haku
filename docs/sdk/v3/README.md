@@ -139,6 +139,7 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
 
 - [Material and surface behaviour](materials.md)
 - [Scene cost and kiosk measurement](scene-measurement.md)
+- [Widget format 3 in the production server](production.md)
 - [Bounded history reports](history.md)
 - [Charts](charts.md)
 - [Motion](motion.md)
