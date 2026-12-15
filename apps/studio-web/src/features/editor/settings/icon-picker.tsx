@@ -126,16 +126,18 @@ export function IconPicker({ labelId, value, onChange, fallback, onClear, clearL
             rel="noreferrer">Material Symbols</a> and paste a name here.
         </p>}
       </ScrollArea>
-      <div className="flex items-center gap-2.5 border-t px-3 py-2">
+      {/* One height whether or not there is an icon to name, so the footer never jumps. */}
+      <div className="flex h-14 shrink-0 items-center gap-2.5 border-t px-3">
         {footerIcon
-          ? <>
-            <HakuIcon name={footerIcon} className={cn("size-7 shrink-0", !highlighted && !selected && "opacity-64")} />
-            <span className="grid min-w-0 flex-1">
-              <span className="truncate text-sm">{iconLabel(footerIcon)}{!highlighted && !selected && <span className="text-muted-foreground"> · Default</span>}</span>
-              <code className="truncate font-mono text-xs text-muted-foreground">{footerIcon}</code>
-            </span>
-          </>
-          : <span className="flex-1 text-sm text-muted-foreground">No icon</span>}
+          ? <HakuIcon name={footerIcon} className={cn("size-7 shrink-0", !highlighted && !selected && "opacity-64")} />
+          : <span aria-hidden className="size-7 shrink-0 rounded-md border border-dashed border-haku-tertiary" />}
+        <span className="grid min-w-0 flex-1">
+          <span className={cn("truncate text-sm", !footerIcon && "text-muted-foreground")}>
+            {footerIcon ? iconLabel(footerIcon) : "No icon"}
+            {footerIcon && !highlighted && !selected && <span className="text-muted-foreground"> · Default</span>}
+          </span>
+          {footerIcon && <code className="truncate font-mono text-xs text-muted-foreground">{footerIcon}</code>}
+        </span>
         <Button variant="ghost" size="sm" className="shrink-0 gap-1 text-haku-secondary"
           render={<a href={materialSymbolsSite} target="_blank" rel="noreferrer" />} aria-label="Browse Material Symbols on Google Fonts">
           Browse<StudioIcon icon={ArrowUpRight01Icon} className="size-3.5" aria-hidden />
@@ -143,7 +145,7 @@ export function IconPicker({ labelId, value, onChange, fallback, onClear, clearL
         {/* Going back to the default sits apart from the grid it would otherwise be mistaken for. */}
         {onClear && selected && <Button variant="outline" size="sm" className="shrink-0" aria-label={clearLabel}
           onClick={() => { onClear(); setOpen(false) }}>
-          {shown ? "Use default" : "Use no icon"}
+          Clear
         </Button>}
       </div>
     </ComboboxPopup>
