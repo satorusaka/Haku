@@ -8,8 +8,8 @@ import { bindResource, type BindableLight } from "./widget-inspector"
 const entry: CatalogEntry = { id: "00000000-0000-4000-8000-000000000001", key: "haku.switch", title: "Switch", manifest: builtins.switch.package }
 const resource = (id: string, label: string, icon?: string): BindableLight =>
   ({ id, label, icon, availability: "ready", allowDeviceControl: true, capabilities: ["control.power.v1"] })
-const lamp = resource("00000000-0000-4000-8000-00000000000a", "Desk lamp", "bulb")
-const fan = resource("00000000-0000-4000-8000-00000000000b", "Ceiling fan", "fan")
+const lamp = resource("00000000-0000-4000-8000-00000000000a", "Desk lamp", "lightbulb")
+const fan = resource("00000000-0000-4000-8000-00000000000b", "Ceiling fan", "mode_fan")
 const plain = resource("00000000-0000-4000-8000-00000000000c", "Kettle")
 const resources = [lamp, fan, plain]
 const switchDefaults = v2SettingDefaults(builtins.switch.package.settings)
@@ -19,12 +19,12 @@ describe("bindResource", () => {
   it("gives a new widget the resource's name and suggested icon", () => {
     const bound = bindResource(newWidget(entry), entry, resources, "control", lamp.id, icons)
     expect(bound.bindings.control).toBe(lamp.id)
-    expect(bound.settings).toMatchObject({ label: "Desk lamp", icon: "bulb" })
+    expect(bound.settings).toMatchObject({ label: "Desk lamp", icon: "lightbulb" })
   })
 
   it("follows the next resource while the icon is still the last one's", () => {
     const first = bindResource(newWidget(entry), entry, resources, "control", lamp.id, icons)
-    expect(bindResource(first, entry, resources, "control", fan.id, icons).settings).toMatchObject({ label: "Ceiling fan", icon: "fan" })
+    expect(bindResource(first, entry, resources, "control", fan.id, icons).settings).toMatchObject({ label: "Ceiling fan", icon: "mode_fan" })
     expect(bindResource(first, entry, resources, "control", plain.id, icons).settings.icon, "back to the widget's default")
       .toBe(switchDefaults.icon)
   })
@@ -48,7 +48,7 @@ describe("bindResource", () => {
 
   it("clears options and option icons taken from the input when its resource changes", () => {
     const first = bindResource(newWidget(modeEntry), modeEntry, [speed, preset], "control", speed.id, new Set())
-    const edited = { ...first, settings: { ...first.settings, options: ["Low", "Boost"], icons: { Low: "moon" }, show: "label" } }
+    const edited = { ...first, settings: { ...first.settings, options: ["Low", "Boost"], icons: { Low: "bedtime" }, show: "label" } }
     const rebound = bindResource(edited, modeEntry, [speed, preset], "control", preset.id, new Set())
     expect(rebound.settings.options).toEqual(modeDefaults.options)
     expect(rebound.settings.icons).toEqual(modeDefaults.icons)

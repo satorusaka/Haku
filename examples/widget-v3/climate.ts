@@ -10,12 +10,12 @@ const offeredModes = zone.field('modes')
 const fanMode = zone.field('fanMode')
 const fanModes = zone.field('fanModes')
 const modes = [
-  ['auto','Auto','Auto','climate-auto'],
-  ['heat','Heat','Heating','fire'],
-  ['fan_only','Fan','Fan','fan'],
-  ['cool','Cool','Cooling','snow'],
-  ['heat_cool','Heat/Cool','Heat/Cool','heat-cool'],
-  ['dry','Dry','Drying','droplet'],
+  ['auto','Auto','Auto','thermostat_auto'],
+  ['heat','Heat','Heating','local_fire_department'],
+  ['fan_only','Fan','Fan','mode_fan'],
+  ['cool','Cool','Cooling','ac_unit'],
+  ['heat_cool','Heat/Cool','Heat/Cool','swap_vert'],
+  ['dry','Dry','Drying','water_drop'],
 ] as const
 
 const labelType = {size:13,weight:'regular',leading:'normal'} as const
@@ -41,7 +41,7 @@ const status = (long:boolean) => stack({axis:'horizontal',gap:3,align:'center',j
 )
 
 const power = toggle(isOn,zone.action('setPower'),{
-  label:'Power',arg:'isOn',emphasis:'accent',style:()=>icon('power',undefined,20),
+  label:'Power',arg:'isOn',emphasis:'accent',style:()=>icon('power_settings_new',undefined,20),
 })
 const named = (long:boolean,compact=false) => stack({
   axis:'vertical',gap:0,fill:true,align:'start',justify:long?'center':'end',
@@ -52,8 +52,8 @@ const named = (long:boolean,compact=false) => stack({
 const compact = toggle(isOn,zone.action('setPower'),{
   label:'Power',arg:'isOn',plain:true,
   style:()=>stack({axis:'horizontal',align:'center',justify:'start',fill:true,gap:12},
-    when(disc(icon('power',undefined,20)),{field:isOn,equals:false}),
-    when(disc(icon('power',undefined,20)),powered,...unknownMode),
+    when(disc(icon('power_settings_new',undefined,20)),{field:isOn,equals:false}),
+    when(disc(icon('power_settings_new',undefined,20)),powered,...unknownMode),
     ...modes.map(([id,,,glyph])=>when(disc(icon(glyph,undefined,20)),powered,{field:mode,equals:id})),
     named(true,true),
   ),
@@ -63,7 +63,7 @@ const target = numericAdjustment(zone,'°')
 const fanLabels = [['auto','Auto'],['low','Low'],['medium','Mid'],['high','High'],['on','On'],['off','Off'],['quiet','Quiet']] as const
 const fan = when(stepper(fanMode,zone.action('setFanMode'),{
   label:'Fan mode',arg:'fanMode',axis:'vertical',controls:'leading',domain:{choices:fanModes},
-  decrement:icon('chevron-down',undefined,24),increment:icon('chevron-up',undefined,24),
+  decrement:icon('keyboard_arrow_down',undefined,24),increment:icon('keyboard_arrow_up',undefined,24),
   style:s=>stack({axis:'vertical',align:'end',justify:'center',gap:0},
     caption('Fan mode'),
     ...fanLabels.map(([id,word])=>when(value(word,{typography:{size:32,weight:'thin'}}),{field:s.value,equals:id})),

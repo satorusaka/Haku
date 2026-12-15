@@ -1,12 +1,15 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
-import { Component, Fragment, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Component, Fragment, useCallback, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useContinuousCapsule } from '../capsule.ts'
+import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
+import { isIconName } from '@haku/contracts'
 import { mappedIcon, standardRegistry } from '@haku/contracts/v3'
 import { Columns } from './columns.tsx'
-import { namedIcons } from '../v2/icons.ts'
+import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
@@ -15,13 +18,13 @@ import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
-import { environment, layoutFor, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
+import { environment, layoutFor, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { clockText } from './chart-text.ts'
-import { deriveSceneClock, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
+import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps } from './model.ts'
-export { sceneClockDemand, motionLevel, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
+export { sceneClockDemand, motionLevel, showsBackground, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
 
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
   /** The More drawer, when the widget has one with rows to show now. */
@@ -59,8 +62,8 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const complication = { shape: resolved.shape, icon: resolved.icon, label: resolved.label,
         text: resolved.unavailable ? resolved.short : resolved.text, unavailable: resolved.unavailable }
       const inner = node.style ? render(node.style,{...scope,$complication:complication},context,0,path+'/style')
-        : <>{resolved.icon && resolved.icon in namedIcons && <NamedIconSvg width="1.2em" height="1.2em"
-            paths={namedIcons[resolved.icon as keyof typeof namedIcons].regular}/>}<span className="hv3-text">{complication.text}</span></>
+        : <>{resolved.icon && iconData(resolved.icon) && <NamedIconSvg width="1.2em" height="1.2em"
+            paths={iconData(resolved.icon)!.regular}/>}<span className="hv3-text">{complication.text}</span></>
       return <span key={key} className="hv3-slot" data-slot={node.slot} data-shape={resolved.shape} data-faded={resolved.unavailable || undefined}
         role="group" aria-label={resolved.unavailable ? resolved.short + ', unavailable' : resolved.spoken} {...common}>
         <span aria-hidden="true" className="hv3-slot-content">{inner}</span></span>
@@ -100,14 +103,15 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const size = node.size===undefined ? '1.2em' : node.size*context.env.zoom/100
       // A swapping icon keeps the node's attributes on its stable wrapper; a snapping one keeps them on the svg.
       const draw = (identity:string, attributes:object = {}) => {
-        const [name,filled] = identity.split('|') as [keyof typeof namedIcons,string]
-        const paths = namedIcons[name]
-        return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={filled==='1' ? paths.fill ?? paths.regular : paths.regular} />
+        const [name,filled] = identity.split('|') as [string,string]
+        // A valid name this renderer has no drawing for yet keeps its box, so the layout holds.
+        const paths = iconData(name)
+        return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={!paths ? [] : filled==='1' ? paths.fill : paths.regular} />
       }
       // A slot style may draw the complication's own icon; an unknown or missing name draws nothing.
       const name = typeof node.name !== 'object' ? node.name
         : 'map' in node.name ? mappedIcon(node.name.map,read({ref:node.name.ref},scope)) : read(node.name,scope)
-      if (typeof name !== 'string' || !(name in namedIcons)) return null
+      if (!isIconName(name)) return null
       const identity = `${name}|${read(node.filled,scope)===true ? 1 : 0}`
       return node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
         : <SwappingIcon key={key} identity={identity} attributes={common}>{icon => draw(icon)}</SwappingIcon>
@@ -168,9 +172,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const report = scope[alias] as CalendarRangeReport | undefined
       const today = civilDateOf(context.env.now, context.env.timeZone)
       const window = request ? { start: today, end: spanRange(request.span, today, context.env.firstWeekday).end } : undefined
+      // The host clock's week (HAK-302) is always whole: seven days, no resource behind it.
       const exact = !window || (!!report && rangeCoverage(report, window).exact)
       return <FittedList key={key} {...{node,scope,path}} env={context.env} until={window?.end}
-        complete={resource?.availability === 'ready' && resource.complete && exact}
+        complete={alias === '$clock' || (resource?.availability === 'ready' && resource.complete && exact)}
         render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
     }
     case 'range':
@@ -228,9 +233,26 @@ export function WidgetV3(props: V3WidgetProps) {
   const canOpen = useRef(false)
   const longPress = useLongPress(() => canOpen.current, () => setDrawerOpen(true), setPressing)
   useFitting(article)
+  // Redraw when a drawing for one of its icons arrives after the bundle (Studio's catalog, or the server).
+  useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   const { manifest, footprint, resources, variant, registry = standardRegistry } = props
-  const env = environment(footprint,props.env)
-  const layout = layoutFor(manifest,footprint,env.orientation)
+  // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
+  const bare = !showsBackground(manifest, props.settings)
+  const supplied = environment(footprint,props.env)
+  const layout = layoutFor(manifest,footprint,supplied.orientation)
+  const env = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? Object.freeze({...supplied,theme:supplied.backdrop}) : supplied
+  // Doc 31 §2: a declared capsule takes the continuous outline (ADR-032), clipped to a path fitted to its size. A bare
+  // tile draws no surface, so it needs no clip; a 1x1 stays a CSS circle (the hook leaves squares alone).
+  const continuous = layout?.shape === 'capsule' && !bare
+  const fitCapsule = useContinuousCapsule(continuous, 'hv3')
+  const attach = useCallback((element: HTMLElement | null) => {
+    article.current = element
+    const release = fitCapsule(element)
+    return () => { article.current = null; release?.() }
+  }, [fitCapsule])
+  // Doc 31 §2b: concentric corners and tile clips follow the tile's corner, scaled like every radius.
+  const squircle = typeof CSS !== 'undefined' && CSS.supports?.('corner-shape', 'squircle') === true
+  useConcentric(article, { unit: env.zoom / 100 * (env.cornerScale ?? 1) * (squircle ? 1.75 : 1), squircle, capsule: layout?.shape === 'capsule', bare })
   if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
   const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive',env.orientation)!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle,env.firstWeekday) : undefined
@@ -243,7 +265,8 @@ export function WidgetV3(props: V3WidgetProps) {
   const scope: Scope = { $env: {...env, dark: env.theme === 'dark'}, $clock:clock, $settings: Object.fromEntries(Object.entries(manifest.settings)
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
   // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
-  scope.$sun = { nextRising: env.sun?.nextRising ?? undefined, nextSetting: env.sun?.nextSetting ?? undefined }
+  // HAK-302: today's sunrise and sunset as hours, daylight and the wait for the next one are derived from host time.
+  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale)
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {
@@ -262,6 +285,7 @@ export function WidgetV3(props: V3WidgetProps) {
   // input is stale or unavailable, and screen readers hear why. `$status` lets a widget say more if it wants to.
   const status = tileStatus(manifest, resources, env.now)
   scope.$status = status
+  scope.$surface = { bare }
   const faded = status.stale || status.unavailable
   const spoken = faded ? (status.unavailable ? 'Unavailable' : 'Stale') + (status.asOf ? ', updated ' + clockText(Date.parse(status.asOf), env) : '') : undefined
   // The drawer reads the same scope as the tile. It opens only on an active, interactive display (never in Studio's canvas).
@@ -280,13 +304,17 @@ export function WidgetV3(props: V3WidgetProps) {
   } as CSSProperties
   const root = layout[variant ?? 'interactive'] ?? layout.root
   const level = motionLevel(env)
-  return <><article ref={article} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
-    data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'}
+  return <>
+  {/* The clip would cut the tile's shadow and focus ring, so this pill under the tile draws them (ADR-032). */}
+  {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
+    data-quiet={env.lowPower || env.reducedMotion} style={{'--hv3-color':style['--hv3-color' as never]} as CSSProperties} />}
+  <article ref={attach} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
+    data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
     <MotionProvider value={{level,active:animating.current,clock:frames.current}}>
-    {layout.backdrop && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
+    {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
         <Tree root={layout.backdrop} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep,drawer}} />
       </Boundary>

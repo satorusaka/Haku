@@ -2,7 +2,7 @@
 // preset, oscillation and direction, a media player's volume, each a resource of its own with one generic capability. Pure functions over an
 // entity's state, so the session and its tests share them.
 
-import { climateOptionIcons, type V2IconName } from '@haku/contracts'
+import { climateOptionIcons, type IconName } from '@haku/contracts'
 
 type Attributes = Record<string, unknown>
 export type PartState = { entity_id: string; state: string; attributes: Attributes }
@@ -42,7 +42,7 @@ function options(value: unknown, allowed?: readonly string[]) {
  */
 type ModePart = {
   label: string; list: string; current?: string; service: string; field: string; allowed?: readonly string[]
-  icons?: Readonly<Record<string, V2IconName>>; labels?: Readonly<Record<string, string>>
+  icons?: Readonly<Record<string, IconName>>; labels?: Readonly<Record<string, string>>
 }
 const onOff = { off: 'Off', on: 'On' }
 /** A climate unit's mode rows: the attribute that lists the options, the one that holds the current one, and the service. */
@@ -55,7 +55,7 @@ const climateModes: Record<string, ModePart> = {
   // Presets: Home Assistant's own (eco, away, boost, comfort, home, sleep, activity, none) and any the integration adds (HAK-155).
   preset_mode: {
     label: 'Preset', list: 'preset_modes', current: 'preset_mode', service: 'set_preset_mode', field: 'preset_mode',
-    icons: { none: 'minus', eco: 'leaf', away: 'walking', boost: 'flash', comfort: 'sofa', home: 'home', sleep: 'bed', activity: 'motion' },
+    icons: { none: 'remove', eco: 'eco', away: 'directions_walk', boost: 'bolt', comfort: 'weekend', home: 'home', sleep: 'bed', activity: 'sensor_occupied' },
     labels: { none: 'None', eco: 'Eco', away: 'Away', boost: 'Boost', comfort: 'Comfort', home: 'Home', sleep: 'Sleep', activity: 'Activity' },
   },
   fan_mode: {
@@ -83,7 +83,7 @@ const climateModes: Record<string, ModePart> = {
 const fanModes: Record<string, ModePart> = {
   preset_mode: {
     label: 'Preset', list: 'preset_modes', current: 'preset_mode', service: 'set_preset_mode', field: 'preset_mode',
-    icons: { auto: 'fan', sleep: 'moon', nature: 'leaf', breeze: 'wind', eco: 'leaf', boost: 'flash', quiet: 'volume-low' },
+    icons: { auto: 'mode_fan', sleep: 'bedtime', nature: 'eco', breeze: 'air', eco: 'eco', boost: 'bolt', quiet: 'volume_down' },
     labels: { auto: 'Auto', sleep: 'Sleep', nature: 'Nature', breeze: 'Breeze', eco: 'Eco', boost: 'Boost', quiet: 'Quiet' },
   },
 }
@@ -134,7 +134,7 @@ export function partReport(name: string, value: PartState, target?: ClimateTarge
     const direction = attributes.direction
     return {
       mode: fanDirections.includes(direction as typeof fanDirections[number]) ? direction : null, modes: [...fanDirections],
-      icons: { forward: 'arrow-right', reverse: 'arrow-left' }, labels: { forward: 'Forward', reverse: 'Reverse' },
+      icons: { forward: 'arrow_forward', reverse: 'arrow_back' }, labels: { forward: 'Forward', reverse: 'Reverse' },
     }
   }
   if (name === 'temperature' && target) {

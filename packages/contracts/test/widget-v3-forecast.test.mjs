@@ -16,7 +16,7 @@ const cell = { type: 'column', children: [
 
 test('every weather condition has a host glyph', () => {
   for (const condition of weatherConditions) assert.ok(weatherConditionIcons[condition], condition)
-  assert.equal(mappedIcon('weather', 'partly-cloudy'), 'sun-cloud')
+  assert.equal(mappedIcon('weather', 'partly-cloudy'), 'partly_cloudy_day')
   assert.equal(mappedIcon('weather', 'tornado'), undefined)
   assert.equal(mappedIcon('weather', null), undefined)
 })

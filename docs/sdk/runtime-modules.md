@@ -125,7 +125,7 @@ globalThis.__module = {
 }
 ```
 
-A catalog resource takes the same fields as an adapter's: `key`, `label`, `capabilities`, and optionally `icon` (from the Haku icon set), `order` (for pickers) and `partOf`. `partOf` names the key of the device the resource belongs to, such as a NAS's disks or a player's volume, so pickers list parts under their device as they do for Home Assistant (ADR-036, HAK-234).
+A catalog resource takes the same fields as an adapter's: `key`, `label`, `capabilities`, and optionally `icon` (a Material Symbols name), `order` (for pickers) and `partOf`. `partOf` names the key of the device the resource belongs to, such as a NAS's disks or a player's volume, so pickers list parts under their device as they do for Home Assistant (ADR-036, HAK-234).
 
 `ctx` is the module's only way out:
 

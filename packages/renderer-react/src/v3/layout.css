@@ -2,6 +2,7 @@
 .hv3 [data-fit-removed] { display: none; }
 .hv3 .hv3-modifier { display: inline-flex; flex: none; align-self: center; align-items: center; position: relative; min-width: 0; }
 .hv3 .hv3-decoration { position: absolute; pointer-events: none; display: flex; }
+.hv3 .hv3-decoration[data-outside] { white-space: nowrap; }
 .hv3 .hv3-grid { display: grid; min-width: 0; min-height: 0; position: relative; flex: 1; }
 .hv3 .hv3-cell { display: flex; min-width: 0; min-height: 0; position: relative; align-items: center; }
 .hv3 .hv3-cell > :is(.hv3-column,.hv3-row) { width: 100%; }
@@ -12,3 +13,8 @@
 .hv3 .hv3-modifier[data-op="bleed"] > * { flex: 1 1 auto; min-width: 0; }
 /* At the root or in a grid cell, a bled child takes the whole area it bleeds from. */
 .hv3 .hv3-cell > .hv3-modifier[data-op="bleed"], .hv3 > .hv3-modifier[data-op="bleed"] { flex: 1 1 auto; min-height: 0; }
+/* A concentric clip (doc 31 §2b) rounds the box it is given, so a well stretched by its stack keeps its background,
+   padding and content filling that box instead of shrinking to the content inside rounded corners it never reaches.
+   Clip, background, padding and tone never change size (L3), so filling is a no-op when nothing stretched the clip. */
+.hv3 .hv3-modifier[data-concentric] > *,
+.hv3 [data-concentric] .hv3-modifier:is([data-op="background"],[data-op="padding"],[data-op="tone"]) > * { flex: 1 1 auto; align-self: stretch; }

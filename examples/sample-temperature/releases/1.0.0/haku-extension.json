@@ -26,7 +26,7 @@
   "runtime": {
     "module": {
       "path": "runtime.js",
-      "sha256": "a1654b8528931f211a2641fa0c51438fba91efe3e37a4de8aed674df381a284b"
+      "sha256": "27f74906007246c66b7da617367ea1a76ceee24069f526ece12e8b56192575ba"
     },
     "refreshSeconds": 15,
     "local": [
