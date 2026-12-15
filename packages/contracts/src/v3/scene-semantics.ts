@@ -4,6 +4,7 @@ import {
 } from './scene-expression.ts'
 import type { V3Ref } from './types.ts'
 import { checkFont } from './fonts.ts'
+import { clockField } from './clock.ts'
 import type { V3Scene, V3SceneClip, V3SceneComparison, V3SceneMark, V3SceneNumber, V3ScenePoint } from './scene-types.ts'
 /** The reserved group clip that follows the tile's inner shape (doc 31 §2b). */
 export const tileClip = 'tile'
@@ -56,12 +57,8 @@ export function checkScene(
       fail('SCOPE_INVALID',at,'repeat body',ref.ref,'Use the zero-based index inside a repeat body.')
       return
     }
-    let kind: string | undefined
+    let kind: string | undefined = scope === '$clock' && ref.ref !== '$clock.secondAngle' ? clockField(ref.ref)?.type : undefined
     switch (ref.ref) {
-      case '$clock.shortTime': case '$clock.weekday': kind = 'string'; break
-      case '$clock.day': case '$clock.hour': kind = 'integer'; break
-      case '$clock.pm': kind = 'boolean'; break
-      case '$clock.hourAngle': case '$clock.minuteAngle': kind = 'number'; break
       case '$clock.secondAngle':
         // Seconds are never re-rendered: the angle is only valid as the pivot angle of a second sweep.
         if (at !== secondSweepAt) {
@@ -72,7 +69,7 @@ export function checkScene(
       case '$scene.width': case '$scene.height': case '$scene.unit': kind = 'number'; break
       case '$index': kind = 'integer'; break
     }
-    if (!kind) fail('FIELD_MISSING',at,expected.join(' or '),ref.ref,'Select a supported minute clock, scene size or repeat binding.')
+    if (!kind) fail('FIELD_MISSING',at,expected.join(' or '),ref.ref,'Select a supported clock field, scene size or repeat binding.')
     else if (!expected.includes(kind)) fail('FIELD_TYPE',at,expected.join(' or '),kind,'Select a compatible scene binding.')
   }
 
