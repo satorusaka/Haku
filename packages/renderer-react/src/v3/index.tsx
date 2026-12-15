@@ -76,13 +76,15 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     }
     case 'icon': {
       const size = node.size===undefined ? '1.2em' : node.size*context.env.zoom/100
-      const draw = (identity:string) => {
+      // A swapping icon keeps the node's attributes on its stable wrapper; a snapping one keeps them on the svg.
+      const draw = (identity:string, attributes:object = {}) => {
         const [name,filled] = identity.split('|') as [keyof typeof namedIcons,string]
         const paths = namedIcons[name]
-        return <NamedIconSvg {...common} label={node.label} width={size} height={size} paths={filled==='1' ? paths.fill ?? paths.regular : paths.regular} />
+        return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={filled==='1' ? paths.fill ?? paths.regular : paths.regular} />
       }
       const identity = `${node.name}|${read(node.filled,scope)===true ? 1 : 0}`
-      return node.transition==='none' ? <Fragment key={key}>{draw(identity)}</Fragment> : <SwappingIcon key={key} identity={identity}>{draw}</SwappingIcon>
+      return node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
+        : <SwappingIcon key={key} identity={identity} attributes={common}>{icon => draw(icon)}</SwappingIcon>
     }
     case 'text': {
       const value = read(node.text,scope)

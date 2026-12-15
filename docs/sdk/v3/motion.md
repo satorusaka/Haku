@@ -47,7 +47,8 @@ Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dasho
 * After an animation ends, the node renders as plain content again. A change in a hidden element ends itself after 1 s.
 * A change that lands while the node is still animating, or within **1.5 s** of its previous change, snaps. Content that changes about once a second or faster never moves, and nothing restarts from the old glyph. `snap()` is still the explicit way to opt out.
 * A node removed mid-change gives its budget slot back.
+* A swapping icon sits in one wrapper that stays the same element before, during and after a swap and carries its `data-path` and `data-priority`. Fitting sees one element per icon, and an optional icon hidden to fit stays hidden after a swap.
 * At most **24 elements** animate at once in one tile. Any change past that snaps.
-* `packages/renderer-react/visual/v3-motion.mjs`, run by `dev/v3/verify.mjs`, checks each level, that the width holds, the direction, settling back to plain content, interrupted and frequent changes snapping, and the budget, including its release on unmount.
+* `packages/renderer-react/visual/v3-motion.mjs`, run by `dev/v3/verify.mjs`, checks each level, that the width holds, the direction, settling back to plain content, interrupted and frequent changes snapping, and the budget, including its release on unmount, and that an icon hidden by fitting stays hidden through a swap.
 
 Status: scene glides (HAK-253) and chart motion (HAK-254) come next. Until then `move` and `reveal` behave like `none`.

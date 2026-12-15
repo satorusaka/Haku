@@ -110,12 +110,17 @@ export function FadingText({ text, children }: { text: string; children: (fade: 
   return <>{children(change ? { className: 'hv3-fade-in', onAnimationEnd: finish } : {})}</>
 }
 
-/** An icon that swaps: the old one shrinks and fades while the new one grows in, in the same box. */
-export function SwappingIcon({ identity, children }: { identity: string; children: (icon: string) => ReactNode }) {
+/**
+ * An icon that swaps: the old one shrinks and fades while the new one grows in, in the same box. The wrapper stays the
+ * same element before, during and after a swap and carries the node's attributes (`data-path`, `data-priority`), so
+ * fitting sees one element per icon and a decision such as `data-fit-removed` outlives the swap.
+ */
+export function SwappingIcon({ identity, attributes, children }: { identity: string; attributes: Record<string, unknown>; children: (icon: string) => ReactNode }) {
   const [change, finish] = useChange(identity)
-  if (!change) return <>{children(identity)}</>
-  return <span className="hv3-swap" key={change.id}>
-    <span className="hv3-swap-in" onAnimationEnd={finish}>{children(identity)}</span>
-    <span className="hv3-swap-out" aria-hidden>{children(change.previous)}</span>
+  return <span className="hv3-swap" {...attributes}>
+    {change ? <>
+      <span className="hv3-swap-in" key={change.id} onAnimationEnd={finish}>{children(identity)}</span>
+      <span className="hv3-swap-out" aria-hidden>{children(change.previous)}</span>
+    </> : children(identity)}
   </span>
 }

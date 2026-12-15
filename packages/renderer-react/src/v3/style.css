@@ -201,7 +201,8 @@
 @keyframes hv3-fade-in { from { opacity: 0; } }
 @keyframes hv3-fade-out { to { opacity: 0; } }
 .hv3 .hv3-swap { display: inline-grid; place-items: center; }
-.hv3 .hv3-swap > span { grid-area: 1 / 1; display: flex; }
+.hv3 .hv3-swap > * { grid-area: 1 / 1; }
+.hv3 .hv3-swap > span { display: flex; }
 .hv3 .hv3-swap-in { animation: hv3-swap-in var(--hv3-dur-base) var(--hv3-ease-out) both; }
 .hv3 .hv3-swap-out { animation: hv3-swap-out var(--hv3-dur-base) var(--hv3-ease-out) forwards; pointer-events: none; }
 @keyframes hv3-swap-in { from { transform: scale(0.9); opacity: 0; } }

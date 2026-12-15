@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { build } from 'vite'
 import { validateManifest } from '@haku/contracts/v3'
-import { column, icon, numberSetting, row, snap, text, textSetting, toggleSetting, value, widget } from '@haku/sdk/v3'
+import { column, icon, numberSetting, optional, row, snap, text, textSetting, toggleSetting, value, widget } from '@haku/sdk/v3'
 
 const ref = path => ({ ref: path })
 const n = ref('$settings.n'), on = ref('$settings.on'), word = ref('$settings.word')
@@ -17,6 +17,12 @@ assert.deepEqual(validateManifest(manifest), [])
 // 30 values in one tile: only the budget may animate.
 const grid = () => column(...Array.from({ length: 6 }, () => row(...Array.from({ length: 5 }, () => value(n, { digits: 1 })))))
 const crowd = widget('proof.crowd', '1.0.0', 'Crowd', [], { '4x4': { root: grid() }, '4x2': { root: grid() } }, { n: numberSetting('N', 1, 0, 1000) })
+
+// A tile too short for its optional icon: fitting hides the icon, and a swap must not bring it back.
+const tight = widget('proof.tight', '1.0.0', 'Tight', [], {
+  '2x2': { root: column(value(n, { digits: 1, scale: 'l' }), optional(icon('play', 'Play', 48, on))) },
+}, { n: numberSetting('N', 21.4, -100, 1000, 0.1), on: toggleSetting('On', false) })
+assert.deepEqual(validateManifest(tight), [])
 
 const result = await build({ configFile: false, envFile: false, logLevel: 'error', define: { 'process.env.NODE_ENV': '"production"' },
   build: { write: false, lib: { entry: 'packages/renderer-react/visual/v3-motion-entry.mjs', name: 'MotionProof', formats: ['iife'] } } })
@@ -42,7 +48,7 @@ try {
   const settled = () => page.evaluate(async () => {
     await Promise.all(document.getAnimations().map(a => { a.play(); return a.finished }))
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
-    return { html: document.querySelector('.hv3-value').innerHTML, extra: document.querySelectorAll('.hv3-roll, .hv3-swap, .hv3-fade-in').length, animations: document.getAnimations().length }
+    return { html: document.querySelector('.hv3-value').innerHTML, extra: document.querySelectorAll('.hv3-roll, .hv3-swap-in, .hv3-fade-in').length, animations: document.getAnimations().length }
   })
   const first = { n: 21.4, on: false, word: 'Cooling' }, next = { n: 21.9, on: true, word: 'Idle' }
   const expected = {
@@ -89,7 +95,7 @@ try {
     await page.addStyleTag({ content: '.hv3-roll-in, .hv3-swap-in, .hv3-fade-in { animation-play-state: paused !important; }' })
     await show(manifest, '2x2', env, next)
     assert.equal(await page.evaluate(() => document.querySelectorAll('.hv3-roll').length), 1)
-    await page.waitForFunction(() => document.querySelectorAll('.hv3-roll, .hv3-swap, .hv3-fade-in').length === 0, null, { timeout: 2500 })
+    await page.waitForFunction(() => document.querySelectorAll('.hv3-roll, .hv3-swap-in, .hv3-fade-in').length === 0, null, { timeout: 2500 })
     await page.evaluate(() => document.querySelector('style:last-of-type').remove())
   }
   // A change that lands mid-animation snaps instead of restarting from the old glyph, and so does one that follows
@@ -97,7 +103,7 @@ try {
   {
     await page.evaluate(() => window.reset())
     const env = { width: 220, height: 220, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark' }
-    const playing = () => page.evaluate(() => document.querySelectorAll('.hv3-roll, .hv3-swap, .hv3-fade-in').length)
+    const playing = () => page.evaluate(() => document.querySelectorAll('.hv3-roll, .hv3-swap-in, .hv3-fade-in').length)
     await show(manifest, '2x2', env, first)
     const hold = await page.addStyleTag({ content: '.hv3-roll-in, .hv3-roll-out, .hv3-swap-in, .hv3-swap-out, .hv3-fade-in { animation-play-state: paused !important; }' })
     await show(manifest, '2x2', env, next)
@@ -125,6 +131,21 @@ try {
     await show(crowd, '4x2', env, { n: 3 })
     assert.equal(await page.evaluate(() => document.querySelectorAll('.hv3-roll-in').length), 24, 'unmounted nodes released their slots')
     await hold.evaluate(x => x.remove())
+  }
+  // Fitting decisions survive an icon swap: an optional icon hidden to fit stays hidden once the swap settles,
+  // and fitting only ever sees one element per icon.
+  {
+    await page.evaluate(() => window.reset())
+    const env = { width: 220, height: 64, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark' }
+    const icons = () => page.evaluate(() => ({ shown: [...document.querySelectorAll('article svg')].filter(x => x.getClientRects().length).length,
+      fitted: document.querySelectorAll('article [data-priority]').length }))
+    await show(tight, '2x2', env, { n: 21.4, on: false })
+    await page.evaluate(() => document.fonts.ready)
+    assert.deepEqual(await icons(), { shown: 0, fitted: 1 }, 'the tight tile hides its optional icon')
+    await show(tight, '2x2', env, { n: 21.9, on: true })
+    assert.equal((await icons()).fitted, 1, 'mid-swap, fitting sees one element for the icon')
+    await settled()
+    assert.deepEqual(await icons(), { shown: 0, fitted: 1 }, 'the icon stays hidden after its swap')
   }
   await page.evaluate(() => window.reset())
   const env = { width: 420, height: 420, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark' }
