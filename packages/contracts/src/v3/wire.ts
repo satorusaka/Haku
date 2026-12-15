@@ -10,7 +10,8 @@ import type { V3ComplicationManifest, V3Diagnostic, V3Manifest, V3Node } from '.
 // are not performance measurements or production admission profiles (HAK-106).
 export const developmentEnvelope = { bytes: 256 * 1024, depth: 12, expanded: 1600, items: 400 } as const
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).refine(key => !Object.hasOwn(Object.prototype, key))
-const ref = z.strictObject({ ref: z.string().max(512).regex(/^\$?[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/) })
+// A single-digit segment indexes a fixed host list, such as `$clock.week.3.day` (HAK-302).
+const ref = z.strictObject({ ref: z.string().max(512).regex(/^\$?[A-Za-z]\w*(?:\.(?:[A-Za-z]\w*|\d))+$/) })
 const expr = z.union([z.string(), z.boolean(), z.number(), ref])
 const action = z.strictObject({ input: name, name: v2ActionNameSchema })
 const title = z.string().max(120).refine(value => value.trim().length > 0)
@@ -20,10 +21,12 @@ const typography = z.strictObject({
   weight: fontWeightSchema.optional(),
   width: fontWidthSchema.optional(),
   roundness: roundnessSchema.optional(),
+  italic: z.boolean().optional(),
+  caseForms: z.boolean().optional(),
   numerals: numeralsSchema.optional(),
   size: z.number().min(8).max(200).optional(),
   transform:z.literal('uppercase').optional(),
-  tracking: z.enum(['normal','wide']).optional(),
+  tracking: z.enum(['tight','normal','wide','wider']).optional(),
   leading: z.enum(['normal','relaxed']).optional(),
   trim: z.literal('cap').optional(),
 })
@@ -42,7 +45,7 @@ const modifiers = z.array(z.discriminatedUnion('op',[
   z.strictObject({op:z.literal('background'),paint:z.enum(['primary','surface','accent','accentWash'])}),
   z.strictObject({op:z.literal('tone'),index:expr}),
   z.strictObject({op:z.literal('overlay'),content:z.lazy((): z.ZodType<V3Node> => node),
-    anchor:z.enum(['topStart','topEnd','bottomStart','bottomEnd']),inset:length}),
+    anchor:z.enum(['topStart','topEnd','bottomStart','bottomEnd','trailingTop','trailingBottom']),inset:length}),
   z.strictObject({op:z.literal('bleed'),sides:z.enum(['all','horizontal','vertical','top','bottom','leading','trailing'])}),
 ])).max(developmentEnvelope.depth)
 const scalar = z.union([z.string().max(256),z.boolean(),z.number()])
@@ -76,7 +79,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
   z.strictObject({ ...common, type: z.literal('icon'), name: iconNameSchema, label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
-  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition }),
+  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2),z.literal(3),z.literal(4)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({
     ...common, transition, typography:typography.optional(), type: z.literal('value'), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),

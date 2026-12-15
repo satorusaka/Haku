@@ -12,7 +12,8 @@ export type V3Transition = 'auto' | 'none'
 export type V3Typography = V3Font & {
   size?: number
   transform?: 'uppercase'
-  tracking?: 'normal' | 'wide'
+  /** Letter spacing: tight −0.02 em, normal, wide 0.04 em (captions), wider 0.12 em (spaced capitals). */
+  tracking?: 'tight' | 'normal' | 'wide' | 'wider'
   leading?: 'normal' | 'relaxed'
   /**
    * `cap` trims the text box to the top of the capitals and the baseline, so big numerals fill their space and
@@ -38,9 +39,15 @@ export type V3Modifier =
   | { op:'clip'; radius:number }
   | { op:'background'; paint:'primary' | 'surface' | 'accent' | 'accentWash' }
   | { op:'tone'; index:V3Expr }
-  | { op:'overlay'; content:V3Node; anchor:'topStart'|'topEnd'|'bottomStart'|'bottomEnd'; inset:number }
+  /**
+   * Draw `content` over this node at a corner, `inset` in from it. `trailingTop` and `trailingBottom` place it just past
+   * the trailing edge instead, `inset` away, aligned to the node's top or bottom (with `trim: 'cap'`, the cap top or
+   * the baseline), such as AM/PM beside a time. An overlay never takes layout space, so the node doesn't move.
+   */
+  | { op:'overlay'; content:V3Node; anchor:V3OverlayAnchor; inset:number }
   /** Reach past the tile inset to the tile edge on these sides (doc 24). The tile still clips to its shape. */
   | { op:'bleed'; sides:V3BleedSides }
+export type V3OverlayAnchor = 'topStart'|'topEnd'|'bottomStart'|'bottomEnd'|'trailingTop'|'trailingBottom'
 export type V3BleedSides = 'all'|'horizontal'|'vertical'|'top'|'bottom'|'leading'|'trailing'
 /** Named tile insets in reference px: tight 8, regular 14 (the default), loose 20; capsules add 2. */
 export type V3Inset = 'tight'|'regular'|'loose'
@@ -86,7 +93,7 @@ export type V3Node = V3Common & (
   | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
   | { type:'alternatives'; children:V3Node[] }
   | { type: 'icon'; name: IconName; label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
-  | { type: 'text'; typography?: V3Typography & { lines?: 1 | 2 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition }
+  | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines, then end with an ellipsis. */ lines?: 1 | 2 | 3 | 4 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition }
   | { type: 'value'; transition?: V3Transition; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued' } & Omit<Control,'value'|'arg'>)
