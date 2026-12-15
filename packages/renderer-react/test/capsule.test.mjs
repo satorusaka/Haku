@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { capsuleClip, capsulePath, capsuleRim } from '../src/v2/capsule.ts'
+import { capsuleClip, capsulePath, capsuleRim } from '../src/capsule.ts'
 
 const numbers = path => path.match(/-?\d+(\.\d+)?/g).map(Number)
 
