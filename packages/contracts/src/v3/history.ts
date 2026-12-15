@@ -272,3 +272,40 @@ export function historyDerived(report: HistoryReport, now: number) {
   const summary = summarizeHistory(report, now)
   return { latest: summary.latest?.value ?? null, min: summary.min?.value ?? null, max: summary.max?.value ?? null, total: summary.knownTotal ?? null }
 }
+
+// ---- Windows ----
+const hourMs = 3_600_000
+/** The civil date at an instant in the zone, as a sortable number such as 20261215. */
+function zonedDate(time: number, zone: string) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(time).map(part => [part.type, part.value]))
+  return +parts.year! * 10_000 + +parts.month! * 100 + +parts.day!
+}
+/**
+ * The first instant of a civil date in the zone, to the minute. Searching instead of subtracting an offset also gets a
+ * day that starts in a DST gap right: it starts at the end of the gap.
+ */
+function zonedMidnight(date: number, zone: string) {
+  const wall = Date.UTC(Math.floor(date / 10_000), Math.floor(date / 100) % 100 - 1, date % 100)
+  let low = wall - 15 * hourMs, high = wall + 15 * hourMs
+  while (high - low > 60_000) {
+    const middle = low + Math.floor((high - low) / 120_000) * 60_000
+    if (zonedDate(middle, zone) >= date) high = middle
+    else low = middle
+  }
+  return high
+}
+/**
+ * The span a window profile covers at `now`. Elapsed windows end at `now`; localDay runs from the zone's midnight to the
+ * next one (23 or 25 hours across a DST change). Half-open like every span.
+ */
+export function historyWindowSpan(window: typeof historyWindows[number], now: number, zone: string): HistorySpan {
+  const iso = (time: number) => new Date(time).toISOString().replace('.000Z', 'Z')
+  if (window !== 'localDay') {
+    const end = Math.floor(now / 1000) * 1000
+    return { start: iso(end - { '6h': 6, '24h': 24, '7d': 168 }[window] * hourMs), end: iso(end) }
+  }
+  const today = zonedDate(now, zone)
+  const next = new Date(Date.UTC(Math.floor(today / 10_000), Math.floor(today / 100) % 100 - 1, today % 100 + 1))
+  return { start: iso(zonedMidnight(today, zone)), end: iso(zonedMidnight(next.getUTCFullYear() * 10_000 + (next.getUTCMonth() + 1) * 100 + next.getUTCDate(), zone)) }
+}

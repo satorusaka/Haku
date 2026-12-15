@@ -95,6 +95,7 @@ The registry's `runtime` block is the server's own shape: `household` holds the 
 | `settings` | The extension's adapter settings the module receives. A `secret` setting reaches the module only as a handle, and `sendTo` lists the hosts, or `local:<setting>` devices, that may receive its value. |
 | `storageBytes` | The quota for `ctx.store` in bytes of JSON, at most 16 MiB (default 1 MiB). |
 | `actions` | Whether Haku calls `invoke` for display commands. |
+| `history` | Bounded history the module can fetch from its provider: one offer per kind, `{ "kind", "windows", "resolutions", "maxItems" }`. See [History from the provider](#history-from-the-provider). |
 | `trustedCertificates` | Registry only: SHA-256 fingerprints of self-signed device certificates, by origin. A refused request names the fingerprint it saw. |
 
 ## The module
@@ -119,6 +120,8 @@ globalThis.__module = {
   async invoke(ctx, { key, capability, action, args }) { return 'accepted' },
   // Optional. What happened on the module's connections, in order, up to 50 events a call. Returns reports, as refresh does.
   async message(ctx, events) { return [] },
+  // Optional, with a runtime.history offer. One bounded report for one resource, or null when it has none.
+  async history(ctx, { key, kind, window, windowName, resolution, maxItems, zone }) { return { unit: '°C', samples: [], coverage: [] } },
 }
 ```
 
@@ -174,6 +177,29 @@ For a service that signs people in with OAuth 2, such as Spotify or Google Calen
 
 A `media.playback.v1` report's `artwork` is a URL the module chooses, such as an album cover on Jellyfin or Plex (HAK-210). Displays never load it: they get a path on the Haku server, and Haku fetches the picture itself when a display asks, under the same rules as the module's own requests. The host must be a declared `network` host or a `local` device, and a secret handle in the URL, such as `?api_key=${ctx.secret('apiKey')}`, is filled in only where that setting may go. The fetch counts against the module's rate limit. Haku keeps the picture only when it answers 200 with an `image/` type, re-encodes it as a 512-pixel WebP, and caches it for an hour. Report a new URL when the picture changes. The bytes never pass through the sandbox.
 
+### History from the provider
+
+A chart needs history the provider already keeps, such as a Prometheus range query, Beszel's stats or Uptime Kuma's response times (HAK-211). Declare what the module can serve in `runtime.history`, one offer per report kind:
+
+```json
+"history": [
+  { "kind": "sample", "windows": ["6h", "24h"], "resolutions": ["raw"], "maxItems": 288 },
+  { "kind": "envelope", "windows": ["7d"], "resolutions": ["hour"], "maxItems": 64 }
+]
+```
+
+The kinds and their payloads are the bounded history reports of the widget SDK v3 ([Widget Framework doc 16](https://linear.app/haku-displays/document/16-bounded-history-and-coverage-hak-176-ea88b9a98f92), `packages/contracts/src/v3/history.ts`): `sample` (`samples` of `{ at, value }`, null for a break), `envelope` (`buckets` with `first`, `last`, `min`, `max`, `count` and an optional `mean`), `delta` (`buckets` with `delta`, `partial` and `reset`) and `state` (`intervals` of open, closed or unknown). `maxItems` is at most the kind's cap: 400 samples, 64 envelope buckets, 168 delta buckets or 200 state intervals.
+
+A widget asks for a profile: a kind, a window (`6h`, `24h` and `7d` end now; `localDay` is the household's day, 23 or 25 hours across a DST change), a resolution and a number of items. Haku negotiates it against the offer before the module runs, so `history` only sees requests it promised to serve, and refuses the rest with `HISTORY_KIND`, `HISTORY_WINDOW`, `HISTORY_RESOLUTION` or `HISTORY_CAP`. The handler gets the key, the profile, the window as UTC instants and the zone, and returns:
+
+- `unit`, and the kind's list: `samples`, `buckets` or `intervals`, inside the window and no more than `maxItems`. Return fewer by asking the provider for coarser data, never by cutting the list.
+- `coverage`: the spans the provider actually answered for, and `gaps` with a reason (`outage`, `truncated`, `unknown` or `reset`). Time up to `asOf` that is neither becomes an unknown gap, so leaving coverage out claims nothing.
+- Optionally `metric` (the key by default), `asOf` (the time the data runs to; now by default) and `freshUntil` (`asOf` plus `refreshSeconds` by default).
+
+Haku sets the kind, window, zone, resolution, `maxItems`, `generatedAt` and `revision` itself, derives the summary (latest, low, high, known total), and checks the report against the contract: bad instants, reversed or overlapping spans, items outside the window, a future `asOf` or too many items refuse the whole report, and the refusal shows in the connection's status log. Return null for a resource without history.
+
+Reports are cached per resource and profile until their `freshUntil`, and every reader shares one call. When a later call fails, readers keep the last good report, which already reads as stale. Displays read history at `/api/v1/runtime/resource-history/{resourceId}` for resources their published revision binds, Studio at `/api/v1/spaces/{spaceId}/resource-history/{resourceId}` and `/api/v1/owner/resource-history/{resourceId}`, each with `kind`, `window`, `resolution` and `maxItems` in the query. Only v3 widgets have history inputs, and they run in the v3 lab for now, so nothing published reads these routes yet. Try a module's history with `npm run runtime:dev -- <folder> --history sample:6h:raw:72`.
+
 ### Connections and exchanges
 
 For devices that push updates or speak their own protocol (HAK-208, HAK-209), Haku holds the socket and the module sees messages:
@@ -184,7 +210,7 @@ For devices that push updates or speak their own protocol (HAK-208, HAK-209), Ha
 
 Data is a string or bytes (`Uint8Array`). Secret handles are replaced in text data, headers, and MQTT usernames and passwords, under the same `sendTo` rules; put a secret in text, because Haku can't rewrite a binary message without breaking its lengths. Each open, send, publish and exchange counts against the request rate. Messages from a device are at most 256 KiB, and arrive at `message(ctx, events)` as `{ connection, type, topic?, data?, reason? }` with `type` one of `open`, `message`, `closed` (with the reason; Haku is reconnecting) or `dropped` (how many messages Haku dropped because the module fell behind; it keeps up to 500). A `wss` or `mqtts` device with a self-signed certificate needs its fingerprint trusted, and Haku checks it before sending anything, the same as for `https`.
 
-Limits per call: 2 s of CPU for `catalog`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results become adapter frames and pass the same checks as an external adapter's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
+Limits per call: 2 s of CPU for `catalog` and `history`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results become adapter frames and pass the same checks as an external adapter's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
 
 ## Logs and status
 

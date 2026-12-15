@@ -5,7 +5,7 @@ export type RunnerLimits = {
   /** The WebAssembly memory the engine may address. The spike showed this, not the heap limit, stops a memory bomb. */
   wasmBytes: number
   stackBytes: number
-  /** CPU time for loading the module, `catalog`, and `refresh` or `invoke`. */
+  /** CPU time for loading the module, `catalog` and `history`, and `refresh` or `invoke`. */
   loadCpuMs: number
   catalogCpuMs: number
   callCpuMs: number
@@ -25,7 +25,7 @@ export const defaultRunnerLimits: RunnerLimits = {
   responseBytes: 2 * 1024 * 1024, requestMs: 10_000, inFlight: 4, burst: 300, perMinute: 600,
 }
 
-export type RunnerHandler = 'catalog' | 'refresh' | 'invoke' | 'message'
+export type RunnerHandler = 'catalog' | 'refresh' | 'invoke' | 'message' | 'history'
 
 /** Messages from the server to a runner. */
 export type RunnerRequest =

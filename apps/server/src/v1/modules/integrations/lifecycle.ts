@@ -26,7 +26,8 @@ import {
 } from './home-assistant-oauth.ts'
 import { isRuntimeEndpoint } from './runtime/registry.ts'
 import { connectRuntimeModule } from './runtime/session.ts'
-import type { RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
+import type { RuntimeHistoryOutcome, RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
+import type { HistoryRequest } from '@haku/contracts/v3'
 import { createRuntimeStore } from './runtime/store.ts'
 import { createBroker } from './runtime/broker.ts'
 import { testDeviceAddress } from './runtime/address-test.ts'
@@ -47,6 +48,8 @@ type Session = Awaited<ReturnType<typeof connectExternalAdapter>> & {
   fetchArtwork?: (key: string, reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
   /** Live diagnostics for an extension runtime module (HAK-207). */
   status?: () => Promise<RuntimeStatus>
+  /** Bounded provider history from an extension runtime module (HAK-211). */
+  history?: (key: string, request: HistoryRequest, zone: string) => Promise<RuntimeHistoryOutcome>
 }
 type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome'] | 'unavailable'
 type Connected = {
@@ -417,6 +420,15 @@ export function createIntegrationLifecycle(
       const connection = connected.get(id)
       if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
       return connection.session.fetchArtwork?.(key, reference, AbortSignal.any([signal, closing.signal]))
+    },
+    /**
+     * A resource's bounded history from its connection (HAK-211). Undefined when the connection isn't live at this
+     * generation or can't report history.
+     */
+    async history(id: string, generation: string, key: string, request: HistoryRequest, zone: string) {
+      const connection = connected.get(id)
+      if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
+      return connection.session.history?.(key, request, zone)
     },
     /**
      * The location a runtime connection's module asks for and whether the Owner lowered it to approximate (HAK-207).

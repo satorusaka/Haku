@@ -59,6 +59,7 @@ export {
 } from './v1-extensions.ts'
 export type { V1ExtensionAdapterSetting, V1ExtensionAdapterSettingType, V1ExtensionManifest } from './v1-extensions.ts'
 export {
+  runtimeHistorySchema,
   runtimeHostSchema, runtimeIssues, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimeRefreshSecondsSchema,
   runtimeOAuthIssues, runtimeOAuthReservedParams, runtimeOAuthSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening,
   v1ExtensionRuntimeSchema, validTopicFilter,

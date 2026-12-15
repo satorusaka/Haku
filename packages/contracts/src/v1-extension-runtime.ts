@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { historyCaps, historyKinds, historyResolutions, historyWindows } from './v3/history.ts'
 
 // What a runtime module may do (ADR-041, HAK-204). Shared by the extension manifest's `runtime` block and the server's
 // development registry, so both check the same rules.
@@ -28,6 +29,18 @@ export const runtimeLocalSchema = z.array(z.strictObject({
 })).max(8)
 export const runtimeRefreshSecondsSchema = z.int().min(15).max(86_400)
 export const runtimeStorageBytesSchema = z.int().min(0).max(16 * 1024 * 1024)
+/**
+ * Bounded history the module can fetch from its provider (HAK-211, Widget Framework doc 16): one offer per report kind,
+ * with the windows, resolutions and most items it can serve. Haku negotiates a widget's request against these and
+ * checks every report the module returns.
+ */
+export const runtimeHistorySchema = z.array(z.strictObject({
+  kind: z.enum(historyKinds),
+  windows: z.array(z.enum(historyWindows)).min(1).max(historyWindows.length),
+  resolutions: z.array(z.enum(historyResolutions)).min(1).max(historyResolutions.length),
+  maxItems: z.int().min(1).max(Math.max(...Object.values(historyCaps))),
+})).max(historyKinds.length).refine(offers => new Set(offers.map(offer => offer.kind)).size === offers.length, 'Offer each history kind once.')
+  .refine(offers => offers.every(offer => offer.maxItems <= historyCaps[offer.kind]), 'Keep maxItems within the kind\'s cap.')
 
 /** An https URL on a plain host name: no port, credentials or fragment. */
 const oauthUrlSchema = z.string().max(500).refine(value => {
@@ -126,6 +139,7 @@ export const v1ExtensionRuntimeSchema = z.strictObject({
   storageBytes: runtimeStorageBytesSchema.default(1024 * 1024),
   actions: z.boolean().default(false),
   oauth: runtimeOAuthSchema.optional(),
+  history: runtimeHistorySchema.default([]),
 })
 export type V1ExtensionRuntime = z.infer<typeof v1ExtensionRuntimeSchema>
 
