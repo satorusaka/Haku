@@ -12,7 +12,8 @@ export type V3Transition = 'auto' | 'none'
 export type V3Typography = V3Font & {
   size?: number
   transform?: 'uppercase'
-  tracking?: 'normal' | 'wide'
+  /** Letter spacing: tight −0.02 em, normal, wide 0.04 em (captions), wider 0.12 em (spaced capitals). */
+  tracking?: 'tight' | 'normal' | 'wide' | 'wider'
   leading?: 'normal' | 'relaxed'
   /**
    * `cap` trims the text box to the top of the capitals and the baseline, so big numerals fill their space and

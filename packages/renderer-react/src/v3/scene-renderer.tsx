@@ -75,9 +75,9 @@ function SceneTextView({mark,resolve,fill}:{mark:V3SceneText;resolve:SceneResolv
   // Bound and computed text changes in place, so it gets tabular figures; a literal keeps proportional ones.
   const numerals=mark.numerals ?? (typeof mark.text==='string' ? 'proportional' : 'tabular')
   const variations=fontVariations(mark.family,scale===undefined ? undefined : size*scale,mark.roundness)
-  return text===undefined?null:<text className="hv3-scene-text" data-family={mark.family} data-numerals={numerals} data-case={mark.case} x={x} y={y}
+  return text===undefined?null:<text className="hv3-scene-text" data-family={mark.family} data-numerals={numerals} data-case={mark.case} data-case-forms={mark.caseForms} x={x} y={y}
     fontSize={size} fill={fill} fontWeight={fontWeight(mark.weight ?? 'regular')} textAnchor={mark.anchor ?? 'middle'} dominantBaseline="central"
-    style={{...fontStyle({width:mark.width}),...(variations?{fontVariationSettings:variations}:{})}}>{text}</text>
+    style={{...fontStyle({width:mark.width,italic:mark.italic}),...(variations?{fontVariationSettings:variations}:{})}}>{text}</text>
 }
 
 /** A text mark's content: a literal, a bound string or number, or a number expression in the scene's locale. */

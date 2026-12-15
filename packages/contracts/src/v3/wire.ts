@@ -20,10 +20,12 @@ const typography = z.strictObject({
   weight: fontWeightSchema.optional(),
   width: fontWidthSchema.optional(),
   roundness: roundnessSchema.optional(),
+  italic: z.boolean().optional(),
+  caseForms: z.boolean().optional(),
   numerals: numeralsSchema.optional(),
   size: z.number().min(8).max(200).optional(),
   transform:z.literal('uppercase').optional(),
-  tracking: z.enum(['normal','wide']).optional(),
+  tracking: z.enum(['tight','normal','wide','wider']).optional(),
   leading: z.enum(['normal','relaxed']).optional(),
   trim: z.literal('cap').optional(),
 })

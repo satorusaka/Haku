@@ -221,6 +221,7 @@ test('scene text picks a family, weight, width and case, groups cast a soft shad
   assert.deepEqual(validateManifest(manifest(oneMark(text({weight:'heavy',width:151,numerals:'tabular'})))),[])
   assert.deepEqual(validateManifest(manifest(oneMark(text({family:'rounded',weight:950,width:'condensed'})))),[])
   assert.deepEqual(validateManifest(manifest(oneMark(text({family:'rounded',weight:650,width:30,roundness:40})))),[])
+  assert.deepEqual(validateManifest(manifest(oneMark(text({family:'serif',italic:true,caseForms:true})))),[])
   assert.deepEqual(validateManifest(manifest({...watch,marks:[hand,
     text({text:ref('$clock.weekday'),case:'upper',anchor:'end'}),text({text:ref('$clock.day'),family:'mono',anchor:'start'})]})),[])
   const code = (mark, at) => validateManifest(manifest(oneMark(mark))).find(d => d.path === rootPath+'/marks/0'+at)?.code

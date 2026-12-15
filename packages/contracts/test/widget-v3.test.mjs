@@ -318,6 +318,11 @@ test('type picks a curated family, weight and width by name or number, and numer
   assert.equal(codes(text('A', 'body', { roundness: 101 }))[0]?.[0], 'INVALID_SHAPE')
   assert.equal(codes(text('A', 'body', { roundness: 40.5 }))[0]?.[0], 'INVALID_SHAPE')
   assert.equal(codes(text('A', 'body', { roundness: 'square' }))[0]?.[0], 'INVALID_SHAPE')
+  // HAK-289: tracking steps, italic and case forms on every family.
+  assert.deepEqual(codes(text('10:42', 'body', { family: 'serif', italic: true, caseForms: true, tracking: 'tight' })), [])
+  assert.deepEqual(codes(text('DEC', 'caption', { family: 'mono', italic: true, tracking: 'wider' })), [])
+  assert.equal(codes(text('A', 'body', { tracking: 'loose' }))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(text('A', 'body', { italic: 'yes' }))[0]?.[0], 'INVALID_SHAPE')
   // Named weights always fit: the font draws them at the nearest end of its range.
   assert.deepEqual(codes(text('A', 'body', { family: 'mono', weight: 'black' })), [])
   assert.equal(codes(text('A', 'body', { width: 160 }))[0]?.[0], 'INVALID_SHAPE')
