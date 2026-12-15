@@ -203,6 +203,32 @@ test('drawer rows check as the controls they draw, with their own budget (ADR-03
   assert.deepEqual(withDrawer(one({...power,label:'x'.repeat(v3DrawerBudgets.maxLabel+1)})).map(d=>d.code),['INVALID_SHAPE'])
 })
 
+test('a choice takes one of its input\'s registered strings, named by the device or the author (HAK-294)', async () => {
+  const { default:mode } = await import('../../../examples/widget-v3/mode.ts')
+  const { v3ChoiceBudgets } = await import('@haku/contracts/v3')
+  assert.deepEqual(validateManifest(mode),[])
+  const node = mode.layouts.find(layout=>layout.footprint==='4x1').root
+  const check = (change,extra={}) => validateManifest({...mode,...extra,layouts:[{footprint:'4x1',root:{...node,...change}}]}).map(d=>[d.code,d.path])
+  const at = '/layouts/0/root'
+  assert.deepEqual(check({value:ref('control.modes')}),[['FIELD_TYPE',at+'/value']])
+  assert.deepEqual(check({options:ref('control.mode')}),[['LIST_REQUIRED',at+'/options']])
+  assert.deepEqual(check({arg:'other'}),[['ACTION_ARGUMENT',at+'/arg']])
+  // The value, options and the device's names all read the input the command goes to.
+  const other = {...mode.inputs,other:{capability:'control.mode.v1'}}
+  assert.deepEqual(check({options:ref('other.modes')},{inputs:other}),[['ACTION_INPUT',at+'/options']])
+  assert.deepEqual(check({reported:{labels:ref('other.labels')}},{inputs:other}),[['ACTION_INPUT',at+'/reported/labels']])
+  assert.deepEqual(check({reported:{labels:ref('control.modes')}}),[['FIELD_TYPE',at+'/reported/labels']])
+  // `show` is fixed, or a setting that offers only label, icon and both.
+  assert.deepEqual(check({show:'icon'}),[])
+  const settings = {...mode.settings,show:{...mode.settings.show,options:[...mode.settings.show.options,{value:'large',label:'Large'}]}}
+  assert.deepEqual(check({},{settings}),[['DOMAIN_MISMATCH',at+'/show']])
+  assert.deepEqual(check({limit:v3ChoiceBudgets.maxOptions+1}).map(([code])=>code),['INVALID_SHAPE'])
+  assert.deepEqual(check({labels:{auto:'x'.repeat(v3ChoiceBudgets.maxOptionLabel+1)}}).map(([code])=>code),['INVALID_SHAPE'])
+  // Controls never nest: not in a toggle's style.
+  const toggle = {type:'toggle',label:'Power',value:ref('control.mode'),action:{input:'control',name:'setMode'},arg:'mode',style:node}
+  assert.ok(validateManifest({...mode,layouts:[{footprint:'4x1',root:toggle}]}).some(d=>d.code==='NESTED_CONTROL' && d.path===at+'/style'))
+})
+
 test('a toggles row switches one boolean and passes item arguments (ADR-039)', () => {
   const registry = structuredClone(standardRegistry)
   registry['demo.group.v1'] = {

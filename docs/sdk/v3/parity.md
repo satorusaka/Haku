@@ -19,7 +19,7 @@
 | stepper | 2×1, 2×2 | Reuse trusted boolean and numeric controls, chip shapes, labels and action arguments. Verify each grant and value domain before migration. Specialised warmth colour ramps and full drawer parity remain separate. |
 | button | 1×1, 2×1, 2×2 | Reuse trusted boolean and numeric controls, chip shapes, labels and action arguments. Verify each grant and value domain before migration. Specialised warmth colour ramps and full drawer parity remain separate. |
 | cover | 2×2, 4×1 | Reuse trusted boolean and numeric controls, chip shapes, labels and action arguments. Verify each grant and value domain before migration. Specialised warmth colour ramps and full drawer parity remain separate. |
-| mode | 4×1, 4×2, 2×2, 2×1, 1×1 | Needs a reusable selection group with keyboard focus and registered choices. A list stepper alone does not reproduce segments. |
+| mode | 4×1, 4×2, 2×2, 2×1, 1×1 | Built on the `choice` control (HAK-294): flush segments with v2's limits and arrangements per footprint, device names and icons, a Show setting, and every option in the drawer. v2's per-Owner option order and icon picks wait for v3 list and icon settings. |
 | clock | 2×2, 4×2, 2×1 | Host time, civil calendar formatting and measured text can share types. Defer ticking and decorative geometry to the time and Graphics specifications. |
 | date | 2×2, 2×1 | Host time, civil calendar formatting and measured text can share types. Defer ticking and decorative geometry to the time and Graphics specifications. |
 | blind | 2×2, 2×4 | Slat drawing, progress arcs and motion need shared paths and lifecycle support. Reuse numeric or boolean input semantics. Leave drawing and spin outside M1. |

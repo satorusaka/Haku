@@ -10,6 +10,7 @@ import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
 import { drawerTitle, visibleDrawer } from './drawer-model.ts'
+import { Choice } from './choice.tsx'
 import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
@@ -169,6 +170,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
           : <span className="hv3-switch">{typeof state.value === 'boolean'
             ? state.value ? 'On' : 'Off' : String(state.value ?? '—')}</span>}
       </Control>
+    case 'choice':
+      return <Choice key={key} node={node} scope={scope} path={path}
+        context={{resources:context.resources,onIntent:context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}}/>
     default: return <span key={key} role="status">Unavailable</span>
   }
 }

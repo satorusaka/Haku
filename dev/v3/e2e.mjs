@@ -174,6 +174,34 @@ try {
   await display.screenshot({path:evidence+'drawer-climate-display.png'})
   await display.keyboard.press('Escape')
   await climateDrawer.waitFor({state:'hidden'})
+  // Mode (HAK-294): the first five speeds as segments, named and drawn as the device says; a tap sends that speed and
+  // lights it. Every speed is in the drawer, which a long press opens straight on its list.
+  await check('mode','control','Fan speed','4 × 1',/Low/)
+  const speeds = widget(display).getByRole('radiogroup',{name:'Mode',exact:true})
+  assert.deepEqual(await speeds.getByRole('radio').evaluateAll(radios=>radios.map(r=>r.getAttribute('aria-label') ?? r.textContent)),
+    ['Off','Low','Medium','High','Boost'])
+  assert.equal(await speeds.getByRole('radio',{checked:true}).getAttribute('aria-label') ?? await speeds.getByRole('radio',{checked:true}).textContent(),'Low')
+  const sent = intents.length
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),speeds.getByRole('radio',{name:'High'}).click()])
+  assert.deepEqual(intents.slice(sent).map(intent=>[intent.action,intent.args]),[['setMode',{mode:'high'}]])
+  await speeds.getByRole('radio',{name:'High',checked:true}).waitFor()
+  await speeds.getByRole('radio',{name:'High'}).press('ArrowRight')
+  assert.ok(await speeds.getByRole('radio',{name:'Boost'}).evaluate(element=>element===document.activeElement))
+  await display.screenshot({path:evidence+'mode-display.png'})
+  const modeTile = await widget(display).locator('.hv3').first().boundingBox()
+  const beforeHold = intents.length
+  await display.mouse.move(modeTile.x+modeTile.width/2,modeTile.y+modeTile.height/2)
+  await display.mouse.down()
+  const modeDrawer = display.getByRole('dialog')
+  await modeDrawer.waitFor()
+  await display.mouse.up()
+  assert.equal(intents.length,beforeHold)
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),modeDrawer.getByRole('radio',{name:'Sleep'}).click()])
+  assert.deepEqual(intents.at(-1).args,{mode:'sleep'})
+  await display.keyboard.press('Escape')
+  await modeDrawer.waitFor({state:'hidden'})
+  // Sleep is past the tile's five, so no segment is lit.
+  assert.equal(await speeds.getByRole('radio',{checked:true}).count(),0)
   await check('large','zone','Living room','4 × 4',/auto/i,{...read('climate'),key:'examples.large'})
   await display.getByRole('button',{name:'Increase Fan mode'}).click()
   await widget(display).getByText(/^low$/i).waitFor()

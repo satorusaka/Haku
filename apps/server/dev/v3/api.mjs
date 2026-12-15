@@ -71,7 +71,7 @@ async function resources(db, catalog) {
 function actionsOf(node, scope) {
   if (scope && !conditionMatches(node.when,scope)) return []
   if (node.type === 'grid') return node.cells.flatMap(cell=>actionsOf(cell.child,scope))
-  if (['button','stepper','toggle','range'].includes(node.type))
+  if (['button','stepper','toggle','range','choice'].includes(node.type))
     return [node, ...(node.tap ? [node.tap] : []), ...(node.chip ? actionsOf(node.chip,scope) : [])]
   return node.children?.flatMap(child=>actionsOf(child,scope)) ?? []
 }
@@ -205,6 +205,11 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
           const domain = stepDomain(control,resource.report)
           const actual = resource.report?.[control.value.ref.split('.')[1]]
           return domain && domain.index(actual)>=0 && domain.index(value)>=0
+        }
+        // A choice takes one of the options its input offers now (HAK-294), past the tile's limit too: the drawer has them all.
+        if (control.type==='choice') {
+          const options = readBinding(control.options,scope)
+          return Array.isArray(options) && options.includes(value)
         }
         if (control.type !== 'range') return true
         const limits = rangeLimits(control,scope)

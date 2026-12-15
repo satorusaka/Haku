@@ -3,7 +3,7 @@
 import { v2ValueValidator } from '../v2-capabilities.ts'
 import type { V3Diagnostic, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Manifest, V3Node, V3Registry, V3Scalar } from './types.ts'
 import { conditionMatches, readBinding } from './bindings.ts'
-import { pointerPart } from './wire.ts'
+import { pointerPart, v3ChoiceBudgets } from './wire.ts'
 
 /** A choice of up to this many options draws as a track; past it, as a select row that opens a list page. */
 export const drawerTrackLimit = 5
@@ -15,7 +15,8 @@ export function drawerRowControl(row: Exclude<V3DrawerRow, { kind: 'pair' | 'tog
   const { label, value, action, arg, policy, when } = row
   const common = { label, value, action, arg, ...(policy ? { policy } : {}), ...(when ? { when } : {}) }
   switch (row.kind) {
-    case 'choice': return { type: 'stepper', ...common, domain: { choices: row.options } }
+    case 'choice': return { type: 'choice', ...common, options: row.options, limit: v3ChoiceBudgets.maxOptions,
+      ...(row.labels ? { labels: row.labels } : {}), ...(row.icons ? { icons: row.icons } : {}), ...(row.reported ? { reported: row.reported } : {}) }
     case 'toggle': return { type: 'toggle', ...common }
     case 'stepper': return { type: 'stepper', ...common, domain: row.domain }
     case 'level': return { type: 'range', ...common, min: row.min, max: row.max, step: row.step, track: 'bar',
@@ -67,7 +68,7 @@ function drawerPath(path: string, drawer: V3Drawer, base: string): string {
     }
     return at + rest
   }
-  return at + rest.replace(/^\/domain\/choices/, '/options').replace(/^\/domain(?=\/|$)/, row?.kind === 'choice' ? '/options' : '/domain')
+  return at + rest
 }
 
 type Check = (manifest: V3Manifest, registry: V3Registry) => V3Diagnostic[]

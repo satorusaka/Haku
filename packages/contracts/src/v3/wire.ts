@@ -53,6 +53,16 @@ const conditions = z.array(z.union([
 const common = { when:conditions.optional(), modifiers:modifiers.optional(), priority: z.enum(['required', 'preferred', 'optional']).optional(), accent: z.boolean().optional() }
 const range = { min: z.number(), max: z.number(), step: z.number().positive() }
 const buttonFace = {plain:z.boolean().optional(), emphasis:z.enum(['accent','muted','subdued']).optional()}
+/** A choice's limits (HAK-294): options shown at once, and named options. Labels fit a segment or a drawer track. */
+export const v3ChoiceBudgets = { maxOptions: 16, maxOptionLabel: 16 } as const
+const choiceOptions = {
+  options: ref,
+  labels: z.record(z.string().max(64), z.string().max(v3ChoiceBudgets.maxOptionLabel))
+    .refine(labels => Object.keys(labels).length <= v3ChoiceBudgets.maxOptions, 'A choice names at most 16 options.').optional(),
+  icons: z.record(z.string().max(64), z.enum(v2IconNames))
+    .refine(icons => Object.keys(icons).length <= v3ChoiceBudgets.maxOptions, 'A choice gives at most 16 options an icon.').optional(),
+  reported: z.strictObject({ labels: ref.optional(), icons: ref.optional() }).optional(),
+}
 const control = {
   ...common, value: ref, action, arg: name, label: title,
   policy: z.strictObject({ send: z.enum(['continuous', 'release']), feedback: z.enum(['confirmed', 'optimistic']) }).optional(),
@@ -91,6 +101,9 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
       min:z.union([z.number(),ref]),max:z.union([z.number(),ref]),step:z.union([z.number().positive(),ref]),
     })]) }),
   z.strictObject({ ...control, ...buttonFace, type: z.literal('toggle') }),
+  z.strictObject({ ...common, value: ref, action, arg: name, label: title, policy: control.policy, ...choiceOptions, type: z.literal('choice'),
+    limit: z.int().min(1).max(v3ChoiceBudgets.maxOptions), arrangement: z.enum(['row','stack','balanced']).optional(),
+    show: z.union([z.enum(['label','icon','both']), ref]).optional() }),
   z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none']).optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
   z.strictObject({
     ...common, type: z.literal('dateGrid'), source: ref, month: z.union([z.int().min(-12).max(12), ref]).optional(),
@@ -108,17 +121,11 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   }),
 ]))
 /** The drawer's limits (ADR-039): its own budget, apart from any layout's. A pair counts as two rows. */
-export const v3DrawerBudgets = { maxSections: 4, maxRows: 8, maxLabel: 24, maxOptionLabel: 16, maxNamedOptions: 16 } as const
+export const v3DrawerBudgets = { maxSections: 4, maxRows: 8, maxLabel: 24 } as const
 const drawerLabel = z.string().max(v3DrawerBudgets.maxLabel).refine(value => value.trim().length > 0)
 const policy = control.policy
 const drawerControl = { label: drawerLabel, value: ref, action, arg: name, policy, when: conditions.optional() }
-const drawerChoice = z.strictObject({
-  ...drawerControl, kind: z.literal('choice'), options: ref,
-  labels: z.record(z.string().max(64), z.string().max(v3DrawerBudgets.maxOptionLabel))
-    .refine(labels => Object.keys(labels).length <= v3DrawerBudgets.maxNamedOptions, 'A drawer choice names at most 16 options.').optional(),
-  icons: z.record(z.string().max(64), z.enum(v2IconNames))
-    .refine(icons => Object.keys(icons).length <= v3DrawerBudgets.maxNamedOptions, 'A drawer choice gives at most 16 options an icon.').optional(),
-})
+const drawerChoice = z.strictObject({ ...drawerControl, ...choiceOptions, kind: z.literal('choice') })
 const bound = z.union([z.number(), ref])
 const drawerRow = z.discriminatedUnion('kind', [
   drawerChoice,

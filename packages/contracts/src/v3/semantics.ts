@@ -1,5 +1,5 @@
 import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabilities.ts'
-import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
+import type { V3Action, V3ChoiceOptions, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
@@ -196,6 +196,38 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           range.min < (arg.minimum ?? -Infinity) || range.max > (arg.maximum ?? Infinity)) {
           fail('DOMAIN_MISMATCH',path+'/step','step and bounds within the command domain',String(range.step),'Use valid endpoints and an aligned step.')
         }
+      }
+    }
+
+    /**
+     * A choice (HAK-294), on a tile or as a drawer row: its value, options and the device's names read one input, the
+     * options are strings the command takes, and the command takes the option as its one string argument.
+     */
+    function checkChoice(n: V3ChoiceOptions & {value: V3Ref; action: V3Action; arg: string; show?: V3Expr}, path: string,
+                         read: (expr: V3Expr, key: string, expected: string[]) => Schema | undefined) {
+      const owner = n.action.input
+      const args = own(capability(owner)?.actions ?? {},n.action.name)?.args
+      const arg = args && own(args.properties,n.arg)
+      if (!arg || args?.required?.some(k=>k!==n.arg) || arg.type!=='string')
+        fail('ACTION_ARGUMENT',path+'/arg','single string argument',owner+'.'+n.action.name+'.'+n.arg,'Choose a command that takes the option as text.')
+      const bound: [string, V3Ref | undefined][] = [['value',n.value],['options',n.options],['reported/labels',n.reported?.labels],['reported/icons',n.reported?.icons]]
+      for (const [key,ref] of bound)
+        if (ref && ref.ref.split('.')[0]!==owner) fail('ACTION_INPUT',path+'/'+key,owner,ref.ref,'Bind the choice to one resource.')
+      read(n.value,'value',['string'])
+      const list = read(n.options,'options',['array'])
+      if (list?.type==='array' && (list.items.type!=='string' || (arg?.type==='string' && arg.enum &&
+        (!list.items.enum || list.items.enum.some(choice=>!arg.enum?.includes(choice))))))
+        fail('DOMAIN_MISMATCH',path+'/options','allowed strings','incompatible options','Use the registered options.')
+      for (const key of ['labels','icons'] as const) {
+        const ref = n.reported?.[key]
+        if (!ref) continue
+        const map = read(ref,'reported/'+key,['map'])
+        if (map?.type==='map' && map.values.type!=='string') fail('FIELD_TYPE',path+'/reported/'+key,'map of strings',map.values.type,'Bind a map of text keyed by option.')
+      }
+      if (typeof n.show==='object') {
+        const show = read(n.show,'show',['string'])
+        if (show?.type==='string' && show.enum?.some(value=>!['label','icon','both'].includes(value)))
+          fail('DOMAIN_MISMATCH',path+'/show','label, icon or both',show.enum.join(', '),'Offer only label, icon and both.')
       }
     }
 
@@ -411,6 +443,14 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             if (n.chip.type!=='button') fail('INVALID_SHAPE',path+'/chip','button',n.chip.type,'Use a button for the corner chip.')
             else visit(n.chip,path+'/chip',scope,copies,depth+1)
           }
+          break
+        }
+        case 'choice': {
+          if (scope.control || scope.item || scope.group || scope.list || scope.decoration) {
+            fail('NESTED_CONTROL',path,'noninteractive content',n.type,'Keep controls outside styles and repeated content.')
+            break
+          }
+          checkChoice(n,path,read)
           break
         }
         case 'dateGrid': case 'dayColumns': {
