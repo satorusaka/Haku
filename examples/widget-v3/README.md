@@ -24,9 +24,19 @@ Run `node dev/v3/build-examples.mjs` to compile the examples and write `dist/reg
 
 - [Readout](readout.ts) demonstrates compact units and precision with zero, negative and unavailable sensor values.
 - [Light](light.ts) and [Panel](dimmer.ts) share a [semantic range and custom visual tree](dimmable.ts). Try **Desk light**, **Power only**, **Read only** and **Panel brightness** to see how the available actions change.
-- [Up Next](calendar.ts) covers the Round 3 list at 2×2, 4×2, 4×4 and 4×6. It shares [measured rows and headings](upcoming.ts) with [Deadlines](tasks.ts). Compare **Calendar Round 3**, **Calendar long title** and **Incomplete coverage**. Exact remainder counts require an explicitly complete source window. See [fitted lists](../../docs/sdk/v3/fitted-lists.md).
+- [Up Next](calendar.ts) covers the Round 3 list at 2×2, 4×2, 4×4 and 4×6 from a month-ahead calendar range. It shares [measured rows and headings](upcoming.ts) with [Deadlines](tasks.ts). Compare **Calendar Round 3**, **Calendar long title** and **Incomplete coverage**. Exact remainder counts require the range to be covered and not truncated. See [fitted lists](../../docs/sdk/v3/fitted-lists.md).
 - [Climate](climate.ts) and [Storage](capacity.ts) share a [numeric adjustment](adjustment.ts) against two capabilities. Climate uses split steppers, mode chips in the large tile and More for available modes. Try **At maximum** and **Missing target** to exercise limits and missing data.
 - [Media](media.ts) demonstrates a 4×2 composition with cover art or a fallback, three transport controls and a read-only elapsed progress bar. Open More for seek, shuffle and repeat. At 75%, the cover gives up space to preserve the transport hit areas. Compare **Media playing**, **Media artwork**, **Media delayed timing** and **Media without seek**.
+
+## Calendar examples
+
+These follow the Calendar Round 3 board and read `calendar.range.v1`. See [Calendar views](../../docs/sdk/v3/calendar.md).
+
+- [Month](month.ts) is a compact month at 2×2 and a grid with lanes of [event chips](calendar-chip.ts) at 4×4 and 6×4. Its **Show** setting picks the previous, this or next month. Try **Busy month** for stacked multi-day lanes and "+N", and **Incomplete coverage** for unknown days.
+- [Two Months](two-months.ts) shows this month and next at 4×2.
+- [Up Next + Month](up-next-month.ts) puts a one-line agenda beside this month at 4×2, from one month range.
+- [3 Days](three-days.ts) shows today and the next two days as columns of timed cards, with all-day events as chips.
+- [Week](week.ts) shows the week containing today at 4×2 and 6×2, every event a chip in stable lanes.
 
 ## Graphics examples
 

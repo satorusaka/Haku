@@ -1,6 +1,7 @@
 // Synthetic reports only. There is deliberately no provider transport in this process.
 import { standardRegistry } from '@haku/contracts/v3'
 import { historyFixtures } from './history-fixtures.mjs'
+import { calendarFixtures, rangeFixture } from './calendar-fixtures.mjs'
 
 export const clock = '2026-12-12T02:09:30Z'
 export const zone = 'Asia/Singapore'
@@ -60,15 +61,6 @@ const events = ['Design review', 'Lunch', '街の図書館でワークショッ�
 const days = events.map((item, i) => ({
   ...item, start: item.start.replace('-12T', '-' + (12 + i) + 'T'), end: item.end.replace('-12T', '-' + (12 + i) + 'T'),
 }))
-function fixtureEvent(title,day,start,end,calendarIndex,location=null,allDay=false) {
-  const date = '2026-12-'+String(day).padStart(2,'0')
-  const endDate = '2026-12-'+String(day+1).padStart(2,'0')
-  return {
-    title, start:allDay ? date : date+'T'+start+':00+08:00',
-    end:allDay ? endDate : date+'T'+end+':00+08:00',
-    calendarIndex, location, allDay,
-  }
-}
 export const fixtures = [
   // Cover reports stay authoritative while commands are pending. The moving
   // fixture acknowledges a position command by changing state only.
@@ -115,34 +107,18 @@ export const fixtures = [
   dimmer('light', 'Desk light', 'light.power.v1', { isOn: true, level: 64 }),
   dimmer('locked', 'Read only', 'light.power.v1', { isOn: true, level: 64 }, false),
   dimmer('dimmer', 'Panel brightness', 'demo.dimmer.v1', { isOn: true, level: 64 }),
-  agenda('round3', 'Calendar Round 3', [
-    fixtureEvent('New event',13,'09:00','10:00',0),
-    fixtureEvent('New event 1',13,'09:00','23:59',0),
-    fixtureEvent('Planning workshop',22,'09:00','09:30',1,'Community centre, west entrance'),
-    fixtureEvent('Project review',23,'12:00','13:00',2),
-    fixtureEvent('Christmas Day',25,'00:00','00:00',3,null,true),
-    fixtureEvent('Family holiday',25,'00:00','00:00',1,null,true),
-    fixtureEvent('Badminton',28,'19:00','21:00',2,'Sports hall'),
-  ]),
-  agenda('long-title', 'Calendar long title', [
-    fixtureEvent('Planning workshop with the neighbourhood arts and community group',22,'09:00','09:30',1,
-      'Community centre at the far end of the courtyard, west entrance'),
-    fixtureEvent('Design review',24,'11:00','12:00',0),
-    fixtureEvent('Lunch',26,'12:00','13:00',3),
-    fixtureEvent('Badminton',28,'19:00','21:00',2),
-  ]),
-  agenda('events', 'One day', events),
-  agenda('days', 'Four days', days),
-  agenda('missing-events', 'Unavailable schedule', [], false, 'calendar.events.v1', 'unavailable'),
-  agenda('empty', 'Empty calendar', []),
-  agenda('partial', 'Incomplete coverage', events, false),
-  agenda('stale-events', 'Stale events', events, false, 'calendar.events.v1', 'stale'),
-  agenda('overnight', 'Midnight and all day', [
+  // Calendar views read calendar.range.v1 (doc 25). The Round 3, long title, empty, incomplete and stale fixtures are
+  // in calendar-fixtures.mjs; these keep the older list proofs on the same contract.
+  rangeFixture('events', 'One day', { events: events.map(({ calendar, ...event }) => event) }),
+  rangeFixture('days', 'Four days', { events: days.map(({ calendar, ...event }) => event) }),
+  rangeFixture('missing-events', 'Unavailable schedule', { events: [] }, { availability: 'unavailable' }),
+  rangeFixture('overnight', 'Midnight and all day', { events: [
     { title: 'Late shift', start: '2026-12-12T22:00:00+08:00', end: '2026-12-13T00:00:00+08:00', allDay: false },
-    { title: 'Holiday', start: '2026-12-13T00:00:00+08:00', end: '2026-12-14T00:00:00+08:00', allDay: true },
-  ]),
+    { title: 'Holiday', start: '2026-12-13', end: '2026-12-14', allDay: true },
+  ] }),
   agenda('tasks', 'Tasks', days.map((item, i) => ({
     ...item, title: ['Submit invoices', 'Send proposal', 'Review translations', 'Collect supplies'][i],
   })), true, 'demo.tasks.v1'),
   ...historyFixtures(clock),
+  ...calendarFixtures(),
 ].map(resource => ({ policies: {}, complete: true, ...resource }))

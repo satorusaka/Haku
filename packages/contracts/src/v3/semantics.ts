@@ -3,6 +3,7 @@ import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps } from './history.ts'
+import { calendarCaps, calendarRangeCapability } from './calendar-range.ts'
 import { developmentEnvelope, error, pointerPart } from './wire.ts'
 
 function own<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
@@ -20,6 +21,7 @@ function valid(s: V3Setting, value: unknown) {
     case 'text': return typeof value === 'string'
     case 'toggle': return typeof value === 'boolean'
     case 'number': return typeof value === 'number' && s.min <= value && value <= s.max && isStep(value, s.min, s.step)
+    case 'choice': return s.options.some(option => option.value === value)
   }
 }
 
@@ -40,6 +42,12 @@ function settingType(setting: V3Setting): Schema {
   if (setting.kind === 'number') return {
     type: Number.isInteger(setting.min) && Number.isInteger(setting.step) ? 'integer' : 'number',
     minimum: setting.min, maximum: setting.max,
+  }
+  if (setting.kind === 'choice') {
+    const values = setting.options.map(option => option.value)
+    return values.every(value => typeof value === 'number')
+      ? { type: values.every(Number.isInteger) ? 'integer' : 'number', minimum: Math.min(...values as number[]), maximum: Math.max(...values as number[]) }
+      : { type: 'string', maxLength: 64, enum: values as string[] }
   }
   return setting.kind === 'text' ? { type: 'string', maxLength: 4096 } : { type: 'boolean' }
 }
@@ -89,6 +97,15 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       const cap = historyCaps[historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]]
       if (input.history.maxItems > cap) issues.push(issue('HISTORY_CAP','/inputs/' + alias + '/history/maxItems','≤ ' + cap,String(input.history.maxItems),'Request fewer items or a coarser resolution.'))
     }
+  }
+  for (const [alias,input] of Object.entries(manifest.inputs)) {
+    const path = '/inputs/' + alias + '/range'
+    if (input.range && input.capability !== calendarRangeCapability)
+      issues.push(issue('CALENDAR_REQUEST',path,calendarRangeCapability,input.capability,'Request a date range only from a calendar range input.'))
+    else if (!input.range && input.capability === calendarRangeCapability)
+      issues.push(issue('CALENDAR_REQUEST',path,'span and maxItems','none','Declare which dates the widget shows and how many events it can take.'))
+    else if (input.range && input.range.maxItems > calendarCaps.events)
+      issues.push(issue('CALENDAR_CAP',path + '/maxItems','≤ ' + calendarCaps.events,String(input.range.maxItems),'Request fewer events.'))
   }
   for (const [name, setting] of Object.entries(manifest.settings)) {
     if (!valid(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
@@ -368,6 +385,29 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             // The chip sits beside the drag surface, not inside it, so it is an ordinary top-level button.
             if (n.chip.type!=='button') fail('INVALID_SHAPE',path+'/chip','button',n.chip.type,'Use a button for the corner chip.')
             else visit(n.chip,path+'/chip',scope,copies,depth+1)
+          }
+          break
+        }
+        case 'dateGrid': case 'dayColumns': {
+          if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone calendar view',n.type,'Move the calendar view outside repeated or styled content.')
+          const [alias = '', field] = n.source.ref.split('.')
+          const input = own(manifest.inputs,alias)
+          if (!input || input.capability !== calendarRangeCapability || field !== 'events' || n.source.ref.split('.').length !== 2) {
+            fail('CALENDAR_SOURCE',path+'/source','<calendar range input>.events',n.source.ref,'Draw calendar views from the events of a calendar range input.')
+            break
+          }
+          const source = read(n.source,'source',['array'])
+          if (source?.type !== 'array') break
+          if (n.type === 'dateGrid' && input.range && !['month','twoMonths'].includes(input.range.span))
+            fail('CALENDAR_SPAN',path+'/source','month or twoMonths',input.range.span,'Request a month range for a month grid.')
+          if (n.type === 'dateGrid' && n.month !== undefined && typeof n.month !== 'number') read(n.month,'month',['integer'])
+          const inner = {...scope,list:true,item:source.items}
+          const cells = n.type === 'dateGrid' ? 42 : n.days
+          const slots = n.slots ?? (n.type === 'dateGrid' ? 2 : 3)
+          if (n.chip) visit(n.chip,path+'/chip',inner,copies * cells * slots,depth+1)
+          if (n.type === 'dayColumns') {
+            if (n.item) visit(n.item,path+'/item',inner,copies * Math.min(source.maxItems, n.days * 4),depth+1)
+            if (n.empty) visit(n.empty,path+'/empty',{...scope,list:true},copies * n.days,depth+1)
           }
           break
         }

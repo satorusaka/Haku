@@ -135,7 +135,8 @@ test('isolated package import, development publication, grants and recovery', { 
   catalog.find(item => item.id === 'locked').actions = ['setPower']
   await send('intents', { revisionId: restricted.revisionId, input: 'device', action: 'setPower', args: { isOn: true } }, 403)
   const partial = await publish(calendar, '4x2', { schedule: 'partial' })
-  assert.equal(partial.resources.schedule.complete, false)
+  // Calendar ranges carry their own coverage: this one is known only up to 19 Dec (doc 25).
+  assert.deepEqual(partial.resources.schedule.report.coverage, [{ start: '2026-10-25', end: '2026-12-20' }])
   const last = await publish(tasks, '4x2', { schedule: 'tasks' })
   await app.close()
   app = createServer(db.pool, catalog)

@@ -22,6 +22,8 @@ export type V3Setting =
   | { kind: 'text'; default: string; label: string }
   | { kind: 'number'; default: number; label: string; min: number; max: number; step: number }
   | { kind: 'toggle'; default: boolean; label: string }
+  /** One of a fixed list, such as which month a calendar shows. Values are all strings or all numbers. */
+  | { kind: 'choice'; default: string | number; label: string; options: { value: string | number; label: string }[] }
 export type V3Track = { kind: 'fixed'; size: number } | { kind:'intrinsic' } | { kind:'flex'; weight:number }
 export type V3Cell = { row:number; column:number; rowSpan:number; columnSpan:number; child:V3Node }
 export type V3Modifier =
@@ -64,6 +66,8 @@ export type V3Stack = {
     fill?: boolean
   }
 }
+/** Text emphasis: primary ink, secondary (label grey) or tertiary (quieter than secondary). Derived from the theme, including tinted paints. */
+export type V3TextLevel = 'primary' | 'secondary' | 'tertiary'
 export type V3Node = V3Common & (
   | V3Scene
   | V3Chart
@@ -75,7 +79,7 @@ export type V3Node = V3Common & (
   | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
   | { type:'alternatives'; children:V3Node[] }
   | { type: 'icon'; name: V2IconName; label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
-  | { type: 'text'; typography?: V3Typography & { lines?: 1 | 2 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; transition?: V3Transition }
+  | { type: 'text'; typography?: V3Typography & { lines?: 1 | 2 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition }
   | { type: 'value'; transition?: V3Transition; typography?: V3Typography; /** Value ramp: Geist Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued' } & Omit<Control,'value'|'arg'>)
@@ -87,17 +91,23 @@ export type V3Node = V3Common & (
       chip?: V3Node;
       /** While every condition holds the device is travelling; when they stop holding, an outstanding target clears. */
       travel?: V3Predicate[]; tap?: { action: V3Action; arg: string; value: V3Ref } } & Control)
+  /** Month grid from a calendar range input (doc 25). Date cells are host-drawn; `chip` draws each event segment ($item). */
+  | { type: 'dateGrid'; source: V3Ref; month?: number | V3Ref; rows?: 'fit' | 'six'; header?: boolean; outside?: 'muted' | 'hidden'; marks?: 'underline' | 'none'; chip?: V3Node; slots?: number }
+  /** Consecutive day columns (3 days from today, or the week containing today) with all-day lanes on top and timed items below. */
+  | { type: 'dayColumns'; source: V3Ref; days: 3 | 7; header?: boolean; chip?: V3Node; slots?: number; item?: V3Node; empty?: V3Node }
   | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string} }
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
 export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number }
+/** What a calendar range input asks for: the dates it shows and how many events it can take (doc 25). */
+export type V3CalendarRangeRequest = { span: 'upcoming' | 'days3' | 'week' | 'month' | 'twoMonths'; maxItems: number }
 export type V3Layout = { footprint: string; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; root: V3Node; ambient?: V3Node; interactive?: V3Node }
 export type V3Manifest = {
   formatVersion: 3
   key: string
   release: string
   title: string
-  inputs: Record<string, { capability: string; optional?: boolean; history?: V3HistoryRequest }>
+  inputs: Record<string, { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }>
   settings: Record<string, V3Setting>
   layouts: V3Layout[]
   palette?: Record<string, { light: string; dark: string; tinted?: 'key' }>

@@ -173,6 +173,9 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact; lab: Lab }) {
         <div key={key} className="flex flex-col gap-2">{spec.label}
           {spec.kind === "toggle" ? <Choice name={spec.label} options={[{ value:"true", label:"On" },{ value:"false", label:"Off" }]}
             value={String(settings[key] ?? spec.default)} change={v => setSettings({ ...settings, [key]: v === "true" })} />
+            : spec.kind === "choice" ? <Choice name={spec.label} options={spec.options.map(o => ({ value: String(o.value), label: o.label }))}
+              value={String(settings[key] ?? spec.default)}
+              change={v => setSettings({ ...settings, [key]: spec.options.find(o => String(o.value) === v)?.value ?? spec.default })} />
             : <Input aria-label={spec.label} value={String(settings[key] ?? spec.default)}
               {...(spec.kind === "number" ? { type:"number", min:spec.min, max:spec.max, step:spec.step } : {})}
               onChange={e => setSettings({ ...settings, [key]: spec.kind === "number" ? Number(e.target.value) : e.target.value })} />}

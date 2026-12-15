@@ -19,6 +19,7 @@ run(node, ['--test',
   'packages/contracts/test/widget-v3.test.mjs',
   'packages/contracts/test/widget-v3-history.test.mjs',
   'packages/contracts/test/widget-v3-chart.test.mjs',
+  'packages/contracts/test/widget-v3-calendar.test.mjs',
   'packages/renderer-react/test/chart-geometry.test.mjs',
   'packages/renderer-react/test/chart-text.test.mjs',
   'packages/sdk/test/v3.test.mjs',
@@ -36,6 +37,7 @@ run(node, ['packages/renderer-react/visual/v3-scene-stress.mjs'])
 run(node, ['packages/renderer-react/visual/v3-charts.mjs'])
 run(node, ['packages/renderer-react/visual/v3-motion.mjs'])
 run(node, ['packages/renderer-react/visual/v3-up-next.mjs'])
+run(node, ['packages/renderer-react/visual/v3-calendar.mjs'])
 run(node, ['dev/v3/e2e.mjs'])
 run(node, ['dev/v3/review.mjs'])
 run(node, ['dev/v3/gallery.mjs'])

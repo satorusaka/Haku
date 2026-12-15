@@ -1,4 +1,4 @@
-import { background, clip, fitList, input, modify, optional, padding, stack, strip, text, tone, value, when, widget } from '@haku/sdk/v3'
+import { background, calendarInput, clip, fitList, input, level, modify, optional, padding, stack, strip, text, tone, value, when, widget } from '@haku/sdk/v3'
 import type { V3Ref } from '@haku/sdk/v3'
 
 type V3Typography = NonNullable<Parameters<typeof text>[2]>
@@ -10,9 +10,15 @@ const small: V3Typography = { weight:'regular', size:11 }
 type Fields = Readonly<Record<string,V3Ref>>
 
 /** A plain SDK composition shared by schedule and deadline lists. */
-export function eventCard(item:Fields, compact:boolean, inset=4) {
+export function eventCard(item:Fields, compact:boolean|'inline', inset=4) {
   const focus = { typography:meta, accent:true, allDay:item.allDay }
-  const title = { ...text(item.title,'title',titleType), accent:true }
+  const title = { ...text(item.title,'title',compact === 'inline' ? {...titleType,size:13} : titleType), accent:true }
+  if (compact === 'inline') {
+    // One line beside a month: title and start time only (Up Next + Month).
+    const line = stack({axis:'horizontal',align:'center',justify:'between',gap:6,fill:true},title,value(item.start,{...focus,format:'time'}))
+    return modify(stack({axis:'horizontal',align:'stretch',justify:'start',gap:6},strip(item.calendarIndex),line),
+      padding(inset),background('accentWash'),clip(5),tone(item.calendarIndex))
+  }
   const details = compact
     ? [title,value(item.start,{...focus,format:'relativeTime',typography:clock})]
     : [title,optional(text(item.location,'label',supporting))]
@@ -26,28 +32,36 @@ export function eventCard(item:Fields, compact:boolean, inset=4) {
   return modify(card,padding(inset),background('accentWash'),clip(5),tone(item.calendarIndex))
 }
 
-export function upcoming(key:string,title:string,capability:'calendar.events.v1'|'demo.tasks.v1',noun:{one:string; other:string}) {
-  const source = input('schedule',capability)
+/** The Up Next list over any event source: compact cards at 2×2, day groups with a today header above that. */
+export function agenda(events:V3Ref,noun:{one:string; other:string},limit:number,compact:boolean|'inline' = false,cardInset=4) {
   // The list sits at the tile's regular inset (doc 24); it used to add 6 px to the old 8 px default.
-  const list = (limit:number,compact = false, cardInset=4) => (fitList(source.field('events'),{
+  return fitList(events,{
     limit,
     end:item=>item.end,
     sortBy:item=>item.start,
     leading:today=>value(today,{format:'day',typography:meta,accent:true}),
-    ...(!compact ? {
+    ...(compact !== true ? {
       groupBy:(item:Fields)=>item.start,
       heading:(day:V3Ref)=>value(day,{format:'relativeDay',typography:meta}),
-      emptyDay:text('No more events','label',small),
+      emptyDay:level(text('No more events','label',small),'tertiary'),
     } : {}),
     remainderBy:item=>item.calendarIndex,
     remainderNoun:noun,
     row:item=>eventCard(item,compact,cardInset),
     empty:text('No upcoming events','label',supporting),
-  }))
+  })
+}
+
+export function upcoming(key:string,title:string,capability:'calendar.range.v1'|'demo.tasks.v1',noun:{one:string; other:string}) {
+  // Calendars ask for the month ahead as a range, so remainders are exact only when the provider covers it (doc 25).
+  const source = capability === 'calendar.range.v1'
+    ? calendarInput('schedule',{span:'upcoming',maxItems:80})
+    : input('schedule',capability)
+  const events = source.field('events')
   return widget(key,'1.0.0',title,[source],{
-    '2x2':list(2,true),
-    '4x2':list(6,false,2),
-    '4x4':list(12),
-    '4x6':list(16),
+    '2x2':agenda(events,noun,2,true,3),
+    '4x2':agenda(events,noun,6,false,2),
+    '4x4':agenda(events,noun,12),
+    '4x6':agenda(events,noun,16),
   })
 }

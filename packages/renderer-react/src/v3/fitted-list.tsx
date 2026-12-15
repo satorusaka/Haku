@@ -10,17 +10,24 @@ type Props = {
   env:V3Environment
   path:string
   complete:boolean
+  /** Civil date after the last day the list answers for: later items are outside its range. */
+  until?:string
   render:(node:V3Node, scope:Scope, path:string)=>ReactNode
 }
 
-export function FittedList({node,scope,env,path,complete,render}:Props) {
+export function FittedList({node,scope,env,path,complete,until,render}:Props) {
   const root = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLDivElement>(null)
   const footer = useRef<HTMLDivElement>(null)
   const today = localDay(env.now,env)
   const listScope = {...scope,$list:{today}}
   const available = Array.isArray(read(node.source,scope))
-  const rows = entries(node,listScope,env)
+  const rows = entries(node,listScope,env).filter(({row})=>{
+    if (!until) return true
+    const start = (row.$item as {start?:unknown} | undefined)?.start
+    const day = typeof start === 'string' ? localDay(start,env) : undefined
+    return !day || day < until
+  })
   const limit = Math.min(rows.length,node.limit)
   const empty = complete && rows.length === 0
   const [fit,setFit] = useState({count:limit,compact:false,remaining:null as number|null,overflow:false})

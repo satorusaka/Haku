@@ -1,5 +1,5 @@
 import { ChartRenderer } from './chart-renderer.tsx'
-import { checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
+import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
 import { Component, Fragment, useRef, type CSSProperties, type ReactNode } from 'react'
 import { typeAttributes } from './typography.ts'
@@ -11,6 +11,7 @@ import { FadingText, MotionProvider, RollingText, SwappingIcon } from './motion.
 import { Disclosure } from './disclosure.tsx'
 import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
+import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
 import { environment, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
@@ -91,7 +92,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       if (value == null) return null
       const text = String(value)
       const span = (fade:{className?:string;onAnimationEnd?:()=>void}) => <span className={fade.className ? 'hv3-text '+fade.className : 'hv3-text'}
-        onAnimationEnd={fade.onAnimationEnd} data-role={node.role} data-lines={node.typography?.lines} {...common} title={text}>{text}</span>
+        onAnimationEnd={fade.onAnimationEnd} data-role={node.role} data-level={node.level} data-lines={node.typography?.lines} {...common} title={text}>{text}</span>
       return node.transition==='none' ? <Fragment key={key}>{span({})}</Fragment> : <FadingText key={key} text={text}>{span}</FadingText>
     }
     case 'value': {
@@ -124,10 +125,23 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     case 'chart':
       return <ChartRenderer key={key} chart={node} resources={context.resources} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}
         limits={Object.fromEntries(Object.entries(context.manifest.inputs).flatMap(([alias, input]) => input.history ? [[alias, input.history.maxItems]] : []))}/>
+    case 'dateGrid':
+      return <DateGrid key={key} {...{node,scope,path}} env={context.env}
+        render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
+    case 'dayColumns':
+      return <DayColumns key={key} {...{node,scope,path}} env={context.env}
+        render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
     case 'fitList': {
-      const resource = context.resources[node.source.ref.split('.')[0]!]
-      return <FittedList key={key} {...{node,scope,path}} env={context.env}
-        complete={resource?.availability === 'ready' && resource.complete}
+      const alias = node.source.ref.split('.')[0]!
+      const resource = context.resources[alias]
+      // A calendar range answers for its span from today on: counts are exact only when that is covered (doc 25).
+      const request = context.manifest.inputs[alias]?.range
+      const report = scope[alias] as CalendarRangeReport | undefined
+      const today = civilDateOf(context.env.now, context.env.timeZone)
+      const window = request ? { start: today, end: spanRange(request.span, today, context.env.firstWeekday).end } : undefined
+      const exact = !window || (!!report && rangeCoverage(report, window).exact)
+      return <FittedList key={key} {...{node,scope,path}} env={context.env} until={window?.end}
+        complete={resource?.availability === 'ready' && resource.complete && exact}
         render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
     }
     case 'range':
@@ -192,6 +206,8 @@ export function WidgetV3(props: V3WidgetProps) {
       const checked = checkHistory(scope[alias] as never)
       scope[alias] = checked.report ? {...checked.report, summary: historyDerived(checked.report, env.now)} : undefined
     }
+    // Calendar ranges are checked and normalised once; a report that needs guessing reads as unavailable.
+    if (scope[alias] && input.capability === calendarRangeCapability) scope[alias] = checkCalendarRange(scope[alias] as never).report
   }
   const accent = manifest.palette?.accent
   const style = {

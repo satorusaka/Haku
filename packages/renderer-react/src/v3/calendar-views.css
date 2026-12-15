@@ -1,0 +1,59 @@
+/* Month grids and day columns (doc 25). Sizes follow the Calendar Round 3 board at the reference pitch. */
+.hv3 .hv3-cal { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; align-self:stretch; gap:calc(4 * var(--u));
+  font-variant-numeric:tabular-nums; --hv3-holiday:#ff716f; }
+.hv3[data-theme="light"] .hv3-cal { --hv3-holiday:#a22426; }
+.hv3 .hv3-cal-title { font:600 max(9px, calc(11 * var(--u)))/1.2 'Geist Mono Variable', ui-monospace, monospace; text-transform:uppercase; flex:none; }
+.hv3 .hv3-cal-columns > .hv3-cal-title { color:var(--hv3-color); }
+.hv3 .hv3-cal-weekdays { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); flex:none; text-align:center;
+  font:500 max(7px, calc(8 * var(--u)))/1 'Geist Mono Variable', ui-monospace, monospace; color:var(--hv3-secondary); }
+.hv3 .hv3-cal-weeks { display:flex; flex-direction:column; flex:1; min-height:0; }
+.hv3 .hv3-cal-week { display:grid; flex:1; min-height:0; grid-template-columns:repeat(var(--hv3-cal-days, 7), minmax(0, 1fr)); column-gap:calc(2 * var(--u)); align-content:start; }
+.hv3 .hv3-cal-date { display:flex; justify-content:center; align-items:center; min-width:0; min-height:0;
+  font-size:max(8px, calc(10 * var(--u))); line-height:1; }
+/* Every date sits in the same centred box, so today's square never changes a row's height (iOS minical). */
+.hv3 .hv3-cal-date > b { position:relative; display:grid; place-items:center; box-sizing:border-box; font-weight:500;
+  width:2em; height:1.7em; max-height:100%; border-radius:calc(4 * var(--u)); }
+.hv3 .hv3-cal-date[data-weekend] { color:var(--hv3-secondary); }
+.hv3 .hv3-cal-date[data-holiday] { color:var(--hv3-holiday); }
+.hv3 .hv3-cal-date[data-outside="muted"] { opacity:.4; }
+/* A date with events gets a short bar under its number: grey, or the holiday red. Today's square replaces it. */
+.hv3 .hv3-cal-grid[data-marks="underline"] .hv3-cal-date[data-marked]:not([data-today]) > b::after { content:''; position:absolute;
+  left:50%; bottom:.12em; width:.9em; height:max(1px, calc(1.5 * var(--u))); translate:-50% 0; border-radius:1px;
+  background:color-mix(in srgb, var(--hv3-secondary) 70%, transparent); }
+.hv3 .hv3-cal-grid[data-marks="underline"] .hv3-cal-date[data-marked][data-holiday] > b::after { background:var(--hv3-holiday); }
+.hv3 .hv3-cal-date[data-today] > b { background:color-mix(in srgb, var(--hv3-primary) 86%, transparent); color:#1c1c1e; font-weight:600; }
+.hv3[data-theme="light"] .hv3-cal-date[data-today] > b { background:color-mix(in srgb, var(--hv3-primary) 12%, transparent); color:var(--hv3-primary); }
+.hv3 .hv3-cal-chip { min-width:0; overflow:hidden; display:flex; align-items:stretch; margin-block:calc(.5 * var(--u));
+  font-size:max(6px, calc(7.5 * var(--u))); line-height:1; }
+.hv3 .hv3-cal-chip > * { flex:1; min-width:0; }
+.hv3 .hv3-cal-chip[data-continues-before] > * { border-start-start-radius:0; border-end-start-radius:0; }
+.hv3 .hv3-cal-chip[data-continues-after] > * { border-start-end-radius:0; border-end-end-radius:0; }
+.hv3 .hv3-cal-chip .hv3-text { font-size:inherit; }
+.hv3 .hv3-cal-more { align-self:center; text-align:center; font-size:max(6px, calc(7.5 * var(--u))); color:var(--hv3-secondary); }
+.hv3 .hv3-cal-week[data-unknown] { opacity:.5; }
+.hv3 .hv3-cal-date[data-unknown] > b { opacity:.5; }
+/* Month grids with event chips mark today like Week and 3 Days: a light panel down the day and the number in the key colour. */
+.hv3 .hv3-cal-grid[data-today-style="panel"] .hv3-cal-date[data-today] > b { background:none; color:var(--hv3-color); font-weight:600; }
+.hv3 .hv3-cal-grid .hv3-cal-day { border-radius:calc(4 * var(--u)); }
+/* Day columns: a header per day, all-day lanes, then timed items. Today's column sits on a light panel. */
+.hv3 .hv3-cal-days { column-gap:calc(4 * var(--u)); }
+.hv3 .hv3-cal-day { grid-row:1 / -1; border-radius:calc(6 * var(--u)); }
+.hv3 .hv3-cal-day[data-today] { background:color-mix(in srgb, currentColor 7%, transparent); }
+.hv3 .hv3-cal-day-head { display:flex; flex-direction:column; align-items:center; gap:calc(2 * var(--u)); padding:calc(4 * var(--u)) 0 calc(3 * var(--u));
+  font-size:max(9px, calc(11 * var(--u))); line-height:1; }
+.hv3 .hv3-cal-columns[data-days="3"] .hv3-cal-day-head { align-items:start; padding-inline:calc(5 * var(--u)); }
+.hv3 .hv3-cal-day-head > small { font:500 max(7px, calc(8 * var(--u)))/1 'Geist Mono Variable', ui-monospace, monospace; text-transform:uppercase; color:var(--hv3-secondary); }
+.hv3 .hv3-cal-columns[data-days="3"] .hv3-cal-day-head > small { font-size:max(8px, calc(10 * var(--u))); color:inherit; }
+.hv3 .hv3-cal-day-head[data-today], .hv3 .hv3-cal-day-head[data-today] > small { color:var(--hv3-color); }
+.hv3 .hv3-cal-day-head[data-holiday] > b { color:var(--hv3-holiday); }
+.hv3 .hv3-cal-items { display:flex; flex-direction:column; gap:calc(3 * var(--u)); min-width:0; min-height:0; overflow:hidden; padding-inline:calc(4 * var(--u)); }
+/* Timed items take the full width of their day, so every column reads as one even stack. */
+.hv3 .hv3-cal-item { display:flex; flex-direction:column; min-width:0; }
+.hv3 .hv3-cal-item > *, .hv3 .hv3-cal-item .hv3-modifier { width:100%; max-width:100%; min-width:0; box-sizing:border-box; align-self:stretch; }
+.hv3 .hv3-cal-columns[data-days="7"] .hv3-cal-chip { margin-inline:calc(1 * var(--u)); }
+.hv3 .hv3-cal-chip :is(.hv3-modifier,.hv3-row,.hv3-column,.hv3-text) { min-width:0; max-width:100%; }
+.hv3 .hv3-cal-chip .hv3-modifier { width:100%; }
+/* Side by side with a calendar view, a fitted list keeps to the row's height and shares its width. */
+.hv3 .hv3-row > .hv3-list { align-self:stretch; flex:1 1 0; min-height:0; max-height:100%; overflow:hidden; }
+.hv3 .hv3-row > .hv3-cal { flex:1 1 0; }
+.hv3 .hv3-row:has(> .hv3-list, > .hv3-cal) { min-height:0; max-height:100%; }
