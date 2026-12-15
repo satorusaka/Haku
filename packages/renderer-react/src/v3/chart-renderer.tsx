@@ -171,7 +171,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
   const svg = { ref, width: '100%', height: '100%', 'data-chart': 'true', 'data-fit': 'fill', 'aria-hidden': true }
   const wrap = (content: ReactNode, extra: Record<string, unknown> = {}) =>
     <div className="hv3-scene hv3-chart" role="img" aria-label={description} data-path={path} data-description={description} {...extra}>{content}</div>
-  // Unavailable, empty and stale each look different from a healthy chart, not only sound different.
+  // Unavailable, empty and stale each look different from a healthy chart, not only sound different; the host adds the stale fade.
   if (resolved.unavailable) return wrap(<><svg {...svg} data-unavailable="true"/><span className="hv3-chart-status" aria-hidden="true">Unavailable</span></>, { 'data-state': 'unavailable' })
   if (!size || !chrome) return wrap(<svg {...svg}/>)
   const { width, height } = size
@@ -208,7 +208,8 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
     {chrome.xLabels.map((label, i) => <text key={i} className="hv3-chart-tick" data-axis="x" x={label.anchor === 'start' ? Math.max(chrome.edges.left, plot.left + label.at) : label.anchor === 'end' ? Math.min(width - chrome.edges.right, plot.left + label.at) : plot.left + label.at} y={plot.top + plot.height + chrome.lineHeight * 0.4 + baseline} textAnchor={label.anchor}>{label.text}</text>)}
     <g transform={`translate(${plot.left} ${plot.top})`}>
       {chrome.yTicks.map((tick, i) => <line key={i} className="hv3-chart-grid" x1={0} x2={plot.width} y1={tick.y} y2={tick.y} stroke={paint('track')} strokeWidth={1} vectorEffect="non-scaling-stroke"/>)}
-      <g clipPath={`url(#${id}-plot)`} opacity={stale ? 0.45 : undefined}>
+      {/* No plot dim when stale: the host fades the whole tile once (doc 27). The "Updated" note stays. */}
+      <g clipPath={`url(#${id}-plot)`}>
         {geometry.shapes.map((shape, i) => {
           const data = { 'data-mark': shape.mark, 'data-kind': shape.kind }
           const move = motion.shapes[i]

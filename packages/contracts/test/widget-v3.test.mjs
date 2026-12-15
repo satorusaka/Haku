@@ -9,6 +9,7 @@ import light from '../../../examples/widget-v3/light.ts'
 import calendar from '../../../examples/widget-v3/calendar.ts'
 import tasks from '../../../examples/widget-v3/tasks.ts'
 import dimmer from '../../../examples/widget-v3/dimmer.ts'
+import lastHeard from '../../../examples/widget-v3/last-heard.ts'
 
 function withRoot(base,root) {
   return {...base,layouts:[{footprint:'2x1',root}]}
@@ -291,4 +292,18 @@ test('motion is declared by kind: values, icons and text snap or auto; scene mar
   ok(face)
   assert.equal(face.marks[2].body.transition,'move')
   fails({...face,marks:[{...face.marks[0],transition:'auto'}]},'INVALID_SHAPE')
+})
+
+test('$status is a read-only scope for the widget and each declared input (doc 27)', () => {
+  for (const path of ['$status.stale','$status.unavailable','$status.inputs.sensor.stale']) {
+    assert.deepEqual(validateManifest(withRoot(readout,{type:'text',text:'Old data',when:[{field:ref(path),equals:true}]})),[])
+  }
+  for (const path of ['$status.asOf','$status.inputs.sensor.asOf']) {
+    assert.deepEqual(validateManifest(withRoot(readout,{type:'value',format:'time',value:ref(path)})),[])
+  }
+  for (const path of ['$status.fresh','$status.inputs.other.stale','$status.inputs.sensor','$status.inputs']) {
+    assert.equal(validateManifest(withRoot(readout,{type:'value',value:ref(path)}))[0].code,'FIELD_MISSING')
+  }
+  assert.equal(validateManifest(withRoot(readout,{type:'value',format:'number',value:ref('$status.asOf')}))[0].code,'FIELD_TYPE')
+  assert.deepEqual(validateManifest(lastHeard),[])
 })

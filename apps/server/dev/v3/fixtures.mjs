@@ -83,7 +83,8 @@ export const fixtures = [
   sensor('active', 'Active minutes', { value: 41, digits: 0, unit: 'min' }),
   sensor('water', 'Water', { value: 3, digits: 0, unit: 'glasses' }),
   sensor('negative', 'Freezer', { value: -18.3, unit: '°C' }),
-  sensor('stale', 'Stale temperature', { value: 20.5, unit: '°C' }, 'stale'),
+  // Last heard 18 minutes ago, so the tile can say "Stale, updated …" to screen readers (doc 27).
+  { ...sensor('stale', 'Stale temperature', { value: 20.5, unit: '°C' }, 'stale'), asOf: new Date(Date.now() - 18 * 60_000).toISOString() },
   sensor('missing', 'Disconnected sensor', null, 'unavailable'),
   sensor('no-unit', 'Count', { value: 12 }),
   ...[

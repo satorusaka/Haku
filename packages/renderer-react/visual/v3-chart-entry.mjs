@@ -30,6 +30,7 @@ window.mountChart = async (json, keep = false) => {
     shapes, nonFinite: /NaN|Infinity/.test(values),
     description: host.querySelector('.hv3-chart')?.getAttribute('aria-label') ?? null,
     state: host.querySelector('.hv3-chart')?.dataset.state ?? null,
+    faded: tile?.dataset.faded === 'true', spoken: tile?.querySelector('.hv3-tile-status')?.textContent ?? null,
     status: host.querySelector('.hv3-chart-status, [data-status]')?.textContent ?? null,
     plot: svg?.dataset.plot?.split(' ').map(Number) ?? null,
     ticks: svg ? Object.fromEntries(['x', 'y'].map(axis => [axis, [...svg.querySelectorAll(`[data-axis=${axis}]`)].map(t => {

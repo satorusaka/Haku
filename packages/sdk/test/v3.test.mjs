@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { canonicalJson, validateManifest } from '@haku/contracts/v3'
-import { input, label, numberSetting, row, setting, textSetting, value, widget } from '@haku/sdk/v3'
+import { input, label, numberSetting, row, setting, status, textSetting, value, widget } from '@haku/sdk/v3'
 import readout from '../../../examples/widget-v3/readout.ts'
 
 test('the published SDK surface emits the same JSON as P1 without any author functions', () => {
@@ -59,4 +59,9 @@ test('CLI emits stable canonical bytes, digest and a separate pointer map and sh
   const check = run('check',file)
   assert.equal(check.status,1)
   assert.deepEqual(JSON.parse(check.stderr).diagnostics,validateManifest(bad))
+})
+
+test('status references read the widget or one input (doc 27)', () => {
+  assert.deepEqual(status('stale'), { ref: '$status.stale' })
+  assert.deepEqual(status('asOf', 'sensor'), { ref: '$status.inputs.sensor.asOf' })
 })
