@@ -91,7 +91,8 @@ export function inspectLayout(root:HTMLElement) {
     // Expanded pseudo-elements contribute scroll extent even when the visual box fits.
     // Their true bounds are checked independently against the widget and neighbouring targets.
     // A bled descendant overflows its containers on purpose (doc 24); it is still checked against the tile itself.
-    const containsHit = control || !!child.querySelector('.hv3-stepper button,.hv3-control,.hv3-modifier[data-op="bleed"]')
+    // Text trimmed to cap height (HAK-286) keeps its untrimmed line as scroll extent; its box is checked, not the line.
+    const containsHit = control || child.matches('[data-trim]') || !!child.querySelector('.hv3-stepper button,.hv3-control,.hv3-modifier[data-op="bleed"],[data-trim]')
     const dx = Math.max(0,box.left-r.left,r.right-box.right,containsHit ? 0 : child.scrollWidth-child.clientWidth)
     const dy = Math.max(0,box.top-r.top,r.bottom-box.bottom,containsHit ? 0 : child.scrollHeight-child.clientHeight)
     if (dx > 1 || dy > 1 || (control && unreachable(child,box)) || child.dataset.overflow === 'true' || child.dataset.impossible === 'true') {
