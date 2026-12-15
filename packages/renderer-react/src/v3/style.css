@@ -230,3 +230,5 @@
 .hv3 .hv3-chart-hold { pointer-events: none; }
 .hv3 .hv3-chart-sweep { transform-box: fill-box; transform-origin: 0 0; animation: hv3-chart-sweep var(--hv3-dur-reveal) var(--hv3-ease-in-out) both; }
 @keyframes hv3-chart-sweep { from { transform: scaleX(0); } }
+/* Scene text (doc 28, HAK-255): the tile's curated font with tabular figures, so numerals never shift as they change. */
+.hv3 .hv3-scene-text { font-family: inherit; font-variant-numeric: tabular-nums; }

@@ -64,6 +64,10 @@ export const rect = (x:V3SceneNumber,y:V3SceneNumber,width:V3SceneNumber,height:
   record({type:'rect',x,y,width,height,fill,...(radius===undefined?{}:{radius})}) as V3SceneMark
 export const circle = (center:Point,radius:V3SceneNumber,fill:string):V3SceneMark =>
   record({type:'circle',center:[...center],radius,fill}) as V3SceneMark
+/** Text inside a scene: a literal, a bound field or a number expression, centred vertically on `at`. */
+export const sceneText = (at:Point,text:string|V3SceneNumber,size:V3SceneNumber,paint='primary',
+  options:{weight?:'thin'|'light'|'regular'|'medium'|'bold';anchor?:'start'|'middle'|'end';digits?:number}={}):V3SceneMark =>
+  record({type:'text',at:[...at],text,size,paint,...options}) as V3SceneMark
 export const path = (commands:Extract<V3SceneMark,{type:'path'}>['commands'], options:Partial<Omit<Extract<V3SceneMark,{type:'path'}>,'type'|'commands'>>={}):V3SceneMark =>
   record({type:'path',commands:[...commands],...options}) as V3SceneMark
 export const group = (children:V3SceneMark[], options:Partial<Omit<Extract<V3SceneMark,{type:'group'}>,'type'|'children'>>={}):V3SceneMark =>

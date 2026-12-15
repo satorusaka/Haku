@@ -189,3 +189,23 @@ test('dashed strokes and level paints validate', () => {
   assert.equal(produce({type:'rect',x:0,y:0,width:10,height:10,fill:'accent',dash:[2]})?.code,'UNKNOWN_FIELD')
   assert.equal(produce({type:'path',commands:[['M',0,0],['L',5,5]],fill:'accent',dash:[2]})?.code,'INVALID_PAINT')
 })
+
+test('scene text takes literals, bound fields and number expressions, and is charged as eight segments', () => {
+  const text = (extra = {}) => ({type:'text',at:[50,20],text:'12',size:10,paint:'primary',...extra})
+  const numerals = {type:'repeat',count:12,body:text({text:op('add',ref('$index'),1),
+    at:[op('add',50,op('mul',38,op('sinDeg',op('mul',op('add',ref('$index'),1),30)))),op('sub',50,op('mul',38,op('cosDeg',op('mul',op('add',ref('$index'),1),30))))],
+    weight:'medium',digits:0})}
+  assert.deepEqual(validateManifest(manifest({...watch,marks:[...watch.marks,numerals]})),[])
+  assert.deepEqual(validateManifest(manifest(oneMark(text({text:ref('$clock.shortTime'),anchor:'start',weight:'light'})))),[])
+  const code = (mark, at) => validateManifest(manifest(oneMark(mark))).find(d => d.path === rootPath+'/marks/0'+at)?.code
+  assert.equal(code(text({text:''}), '/text'), 'INVALID_SHAPE')
+  assert.equal(code(text({text:'x'.repeat(33)}), '/text'), 'INVALID_SHAPE')
+  assert.equal(code(text({size:0}), '/size'), 'DOMAIN_MISMATCH')
+  assert.equal(code(text({digits:2}), '/digits'), 'INVALID_SHAPE')
+  assert.equal(code(text({weight:'black'}), '/weight'), 'INVALID_SHAPE')
+  assert.equal(code(text({text:ref('$index')}), '/text'), 'SCOPE_INVALID')
+  assert.equal(code(text({paint:'nope'}), '/paint'), 'DEFINITION_MISSING')
+  // Eight segments each: twelve numerals cost 96.
+  const cost = validateManifest(manifest({...watch,marks:[{type:'repeat',count:sceneDevelopmentEnvelope.expandedSegments,body:text()}]}))
+  assert.equal(cost[0]?.code,'COST_LIMIT')
+})

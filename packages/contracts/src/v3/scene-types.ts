@@ -37,7 +37,17 @@ export type V3SceneClip = Rect | Circle | Path
 /** `move` lets the host glide a mark's geometry, transform and opacity between values; the host picks the curve and duration. */
 export type V3SceneTransition = 'move' | 'none'
 type Animated = { transition?: V3SceneTransition }
+/**
+ * Text drawn inside a scene, in the tile's curated font at a weight from the type ramp. `size` is in scene units, so it
+ * scales with the scene. `text` is a literal (at most 32 characters), a bound field, or a number expression formatted
+ * with `digits` decimals and tabular figures. Text is centred vertically on `at`; `anchor` sets the horizontal edge.
+ */
+export type V3SceneText = {
+  type: 'text'; at: V3ScenePoint; text: string | V3SceneNumber; size: V3SceneNumber; paint: string
+  weight?: 'thin' | 'light' | 'regular' | 'medium' | 'bold'; anchor?: 'start' | 'middle' | 'end'; digits?: number
+}
 export type V3SceneMark =
+  | (V3SceneText & Animated)
   | ({ type: 'line'; from: V3ScenePoint; to: V3ScenePoint } & Stroke & Animated)
   | ({ type: 'arc'; center: V3ScenePoint; radius: V3SceneNumber; start: V3SceneNumber; sweep: V3SceneNumber } & Stroke & Animated)
   | ((Rect | Circle) & { fill: string } & Animated)

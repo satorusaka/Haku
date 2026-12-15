@@ -90,8 +90,24 @@ The [Blind example](../../../examples/widget-v3/blind.ts) makes a vertical absol
 
 The matched-pitch review renders both footprints at 75% and 100% next to v2. See the [example verification guide](../../../examples/widget-v3/README.md#verify-the-examples) for the comparison boards.
 
+## Scene text
+
+`sceneText(at, text, size, paint, options)` draws text inside a scene. Use it for numerals on a face or a reading at the centre of a gauge.
+
+```ts
+// Twelve numerals on a 36-unit radius; $index runs 0–11.
+const at = i => [add(50, mul(36, sinDeg(mul(add(i, 1), 30)))), sub(50, mul(36, cosDeg(mul(add(i, 1), 30))))]
+repeat(12, i => sceneText(at(i), add(i, 1), 9, 'primary', { weight: 'medium' }))
+```
+
+* The `text` argument can be a literal of up to 32 characters, a bound string or number field such as `clock.shortTime`, or a number expression. Numbers are formatted in the display's locale with `digits` decimals (default 0). `digits` is rejected on literal text.
+* `size` is in scene units, so text scales with the scene. `weight` uses the type ramp's weights: thin, light, regular, medium or bold.
+* Text is drawn in the tile's curated font with tabular figures, centred vertically on `at`. `anchor` (start, middle or end) sets the horizontal edge.
+* Each text run costs eight segments, so the repeat limit of 400 runs fits within the 6400-segment budget. The stress proof draws 400 numerals in about 6 ms in the lab.
+* Bound strings are cut to 32 characters when drawn. Text glides with `glide()` like any other mark, so a number expression counts towards its new value.
+
 ## Current slice and limits
 
-The public builders currently cover line, arc, rectangle, circle, path, transformed group, repeat and the Watch clock helpers, plus numeric expressions and local gradient/clip definitions. Static declarations lower to the same mark records. Repeat and expression work are bounded in the contract and validated by the host.
+The public builders currently cover line, arc, rectangle, circle, path, text, transformed group, repeat and the Watch clock helpers, plus numeric expressions and local gradient/clip definitions. Static declarations lower to the same mark records. Repeat and expression work are bounded in the contract and validated by the host.
 
-Text and image scene marks are outside this slice. The Watch's visible caption is a normal UI text node outside the scene. Linear gradients and expanded invalid-scene diagnostics need further conformance coverage. D3 evaluation is private and no dependency choice is made. Production cost thresholds require calibrated kiosk measurements; see [Scene cost and kiosk measurement](scene-measurement.md) for what the lab records and the kiosk checklist.
+Image scene marks are outside this slice. The Watch's visible caption is still a normal UI text node outside the scene. Linear gradients and expanded invalid-scene diagnostics need further conformance coverage. D3 evaluation is private and no dependency choice is made. Production cost thresholds require calibrated kiosk measurements; see [Scene cost and kiosk measurement](scene-measurement.md) for what the lab records and the kiosk checklist.

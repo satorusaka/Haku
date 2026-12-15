@@ -39,6 +39,8 @@ const clip: z.ZodType<V3SceneClip> = z.discriminatedUnion('type',[z.strictObject
 const stroke = {stroke:numberValue,paint:name,cap:z.enum(['round','butt','square']).optional(),dash:z.array(numberValue).min(1).max(8).optional()}
 const transition = z.enum(['move','none']).optional()
 const mark: z.ZodType<V3SceneMark> = z.lazy(() => z.discriminatedUnion('type', [
+  z.strictObject({type:z.literal('text'),transition,at:point,text:z.union([z.string().min(1).max(32),numberValue]),size:numberValue,paint:name,
+    weight:z.enum(['thin','light','regular','medium','bold']).optional(),anchor:z.enum(['start','middle','end']).optional(),digits:z.int().min(0).max(3).optional()}),
   z.strictObject({...stroke,transition,type:z.literal('line'),from:point,to:point}),
   z.strictObject({...stroke,transition,type:z.literal('arc'),center:point,radius:numberValue,start:numberValue,sweep:numberValue}),
   z.strictObject({...rect,transition,fill:name}),
