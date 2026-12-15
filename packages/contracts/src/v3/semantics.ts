@@ -2,6 +2,7 @@ import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabiliti
 import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
+import { clockField } from './clock.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps } from './history.ts'
 import { calendarCaps, calendarRangeCapability } from './calendar-range.ts'
@@ -170,6 +171,14 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             if (key === 'inputs') key = own(manifest.inputs,parts.shift()!) ? parts.shift() : undefined
             if (key === 'stale' || key === 'unavailable') field = boolean
             else if (key === 'asOf') field = instantField
+            break
+          }
+          // HAK-287: the host clock. Hand angles belong to scenes; every other field reads anywhere.
+          case '$clock': {
+            const clock = clockField(expr.ref)
+            parts.length = 0
+            if (clock && 'scene' in clock) available = false
+            else if (clock) field = { type: clock.type, ...(clock.minimum !== undefined ? { minimum: clock.minimum, maximum: clock.maximum } : {}) } as Schema
             break
           }
           // Doc 29: the next sunrise and sunset from the household location, no grant needed. Absent at the poles.
@@ -382,10 +391,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           break
         case 'text':
           if (n.typography) checkFont(n.typography,path+'/typography',fail)
-          // The host provides the minute label as presentation data. Other UI
-          // fields still resolve through their ordinary input and lexical scopes.
-          if (typeof n.text === 'object' && n.text.ref === '$clock.shortTime') break
-          read(n.text,'text',['string'])
+          // Text may show a clock number (day, year, week) as plain digits; use a value to format other numbers.
+          read(n.text,'text',typeof n.text === 'object' && n.text.ref.startsWith('$clock.') ? ['string','integer'] : ['string'])
           break
         case 'icon':
           if (typeof n.name === 'object' && 'map' in n.name) {
