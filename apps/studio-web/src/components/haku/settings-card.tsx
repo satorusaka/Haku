@@ -43,45 +43,59 @@ export function SettingsRow({ icon, label, note, children, className }: {
 // secondary text, and the row never wraps; a long value truncates instead.
 const pressableRow = "flex min-h-11 w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset data-popup-open:bg-accent/50 data-disabled:pointer-events-none data-disabled:opacity-64"
 
-/** A pick-one setting: the whole row opens the menu, which lines up with the value. */
-export function SettingsSelectRow<T extends string>({ icon, label, value, items, onChange, disabled, className }: {
-  icon: StudioGlyph
+/** The leading part of a pressable row: the icon and label of a top-level row, or an indented secondary label for a
+ * follow-on row (no icon), with an optional note under the label. */
+function RowLead({ icon, label, labelId, note }: { icon?: StudioGlyph; label: ReactNode; labelId?: string; note?: ReactNode }) {
+  return <>
+    {icon ? <StudioIcon icon={icon} size={18} strokeWidth={1.5} className="shrink-0 text-haku-secondary" /> : <span aria-hidden className="w-[18px] shrink-0" />}
+    <span className="max-w-[65%] min-w-0 shrink-0">
+      <span id={labelId} className={cn("block", !icon && "text-haku-secondary")}>{label}</span>
+      {note && <span className="mt-0.5 block text-xs text-haku-secondary">{note}</span>}
+    </span>
+  </>
+}
+
+/** A pick-one setting: the whole row opens the menu, which lines up with the value. Leave out the icon for a
+ * follow-on row. */
+export function SettingsSelectRow<T extends string | number>({ icon, label, note, value, items, onChange, placeholder = "Choose", disabled, className }: {
+  icon?: StudioGlyph
   label: string
-  value: T
-  items: { value: T; label: string }[]
+  note?: ReactNode
+  value: T | null
+  items: readonly { value: T; label: string }[]
   onChange: (value: T) => void
+  placeholder?: string
   disabled?: boolean
   className?: string
 }) {
   const labelId = useId()
   const valueRef = useRef<HTMLSpanElement>(null)
   // The wrapper keeps Select's hidden form input out of the card's row dividers.
-  return <div><Select items={items} value={value} disabled={disabled}
+  return <div><Select items={items as { value: T; label: string }[]} value={value} disabled={disabled}
     onValueChange={next => { if (next !== null && next !== value) onChange(next as T) }}>
     <SelectPrimitive.Trigger aria-labelledby={labelId} className={cn(pressableRow, className)}>
-      <StudioIcon icon={icon} size={18} strokeWidth={1.5} className="shrink-0 text-haku-secondary" />
-      <span id={labelId} className="shrink-0">{label}</span>
+      <RowLead icon={icon} label={label} labelId={labelId} note={note} />
       <span ref={valueRef} className="ms-auto flex min-w-0 items-center gap-1 text-haku-secondary">
-        <SelectPrimitive.Value className="truncate" />
+        <SelectPrimitive.Value className="truncate" placeholder={placeholder} />
         <StudioIcon icon={UnfoldMoreIcon} size={16} className="-me-1 shrink-0 opacity-80" />
       </span>
     </SelectPrimitive.Trigger>
     <SelectPopup anchor={valueRef} align="end" alignItemWithTrigger={false}>{items.map(item =>
-      <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+      <SelectItem key={String(item.value)} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
   </Select></div>
 }
 
 /** A setting that opens something else (a dialog, a page): the whole row is the button, with a chevron. */
-export function SettingsLinkRow({ icon, label, value, onClick, className }: {
-  icon: StudioGlyph
+export function SettingsLinkRow({ icon, label, note, value, onClick, className }: {
+  icon?: StudioGlyph
   label: string
+  note?: ReactNode
   value?: ReactNode
   onClick: () => void
   className?: string
 }) {
   return <button type="button" onClick={onClick} className={cn(pressableRow, className)}>
-    <StudioIcon icon={icon} size={18} strokeWidth={1.5} className="shrink-0 text-haku-secondary" />
-    <span className="shrink-0">{label}</span>
+    <RowLead icon={icon} label={label} note={note} />
     <span className="ms-auto flex min-w-0 items-center gap-1 text-haku-secondary">
       {value !== undefined && <span className="truncate">{value}</span>}
       <StudioIcon icon={ArrowRight01Icon} size={16} className="-me-1 shrink-0 opacity-80" />
