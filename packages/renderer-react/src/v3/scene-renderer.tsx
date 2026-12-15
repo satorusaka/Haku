@@ -67,15 +67,42 @@ function usesText(marks:V3SceneMark[]):boolean {
 /** CSS px per scene unit, so scene text can take its optical size from the drawn size. */
 const SceneTextScale=createContext<number|undefined>(undefined)
 
+/**
+ * True while the face a text element needs is still loading. Curated faces load on first use, so the first frame would
+ * draw in the fallback font and then swap; the text stays hidden until its face is ready instead. Runs before paint.
+ */
+function useFaceLoading(element:{current:SVGTextElement|null}) {
+  const [loading,setLoading]=useState(false)
+  useLayoutEffect(() => {
+    const text=element.current, fonts=typeof document==='undefined' ? undefined : document.fonts
+    if (!text||!fonts) return
+    const style=getComputedStyle(text)
+    // The `font` shorthand takes no stretch percentage; each curated family is one variable file across its widths, so
+    // style, weight and family pick the same face.
+    const face=`${style.fontStyle} ${style.fontWeight} 16px ${style.fontFamily}`
+    let ready=true
+    try { ready=fonts.check(face) } catch { /* an unparsable face can't be waited for */ }
+    if (ready) { setLoading(false); return }
+    let live=true
+    setLoading(true)
+    const done=() => { if (live) setLoading(false) }
+    fonts.load(face).then(done,done)
+    return () => { live=false }
+  })
+  return loading
+}
+
 function SceneTextView({mark,resolve,fill}:{mark:V3SceneText;resolve:SceneResolver;fill:string}) {
   const scale=useContext(SceneTextScale)
+  const element=useRef<SVGTextElement>(null)
+  const loading=useFaceLoading(element)
   const [x,y]=point(mark.at,resolve) ?? [],size=sceneNumber(mark.size,resolve)
   if (x===undefined||y===undefined||size===undefined||size<=0) return null
   const text=sceneText(mark,resolve)
   // Bound and computed text changes in place, so it gets tabular figures; a literal keeps proportional ones.
   const numerals=mark.numerals ?? (typeof mark.text==='string' ? 'proportional' : 'tabular')
   const variations=fontVariations(mark.family,scale===undefined ? undefined : size*scale,mark.roundness)
-  return text===undefined?null:<text className="hv3-scene-text" data-family={mark.family} data-numerals={numerals} data-case={mark.case} x={x} y={y}
+  return text===undefined?null:<text ref={element} visibility={loading ? 'hidden' : undefined} className="hv3-scene-text" data-family={mark.family} data-numerals={numerals} data-case={mark.case} x={x} y={y}
     fontSize={size} fill={fill} fontWeight={fontWeight(mark.weight ?? 'regular')} textAnchor={mark.anchor ?? 'middle'} dominantBaseline="central"
     style={{...fontStyle({width:mark.width}),...(variations?{fontVariationSettings:variations}:{})}}>{text}</text>
 }
