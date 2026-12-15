@@ -58,6 +58,8 @@ try {
     await studio.getByRole('option',{name:option,exact:true}).click()
   }
   const widget = page => page.locator('[data-artifact]')
+  // Let the drawer's entrance finish before a capture.
+  const settle = dialog => dialog.evaluate(element => Promise.all(element.getAnimations({subtree:true}).map(animation => animation.finished)))
   const read = name => JSON.parse(readFileSync(out + name + '.json','utf8'))
   const importJson = async manifest => {
     await upload.setInputFiles({name:'package.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(manifest))})
@@ -168,6 +170,7 @@ try {
   assert.equal(intents.length,held)
   for (const name of ['Power','Increase Target']) await climateDrawer.getByRole(name==='Power' ? 'switch' : 'button',{name,exact:true}).waitFor()
   await climateDrawer.getByRole('radiogroup',{name:'Mode',exact:true}).waitFor()
+  await settle(climateDrawer)
   await display.screenshot({path:evidence+'drawer-climate-display.png'})
   await display.keyboard.press('Escape')
   await climateDrawer.waitFor({state:'hidden'})
@@ -383,6 +386,7 @@ try {
     await closeMore(more)
   }
   const mediaMore = await openMore(display)
+  await settle(mediaMore.dialog)
   await display.screenshot({path:evidence+'drawer-media-display.png'})
   const shuffle = mediaMore.dialog.getByRole('switch',{name:'Shuffle',exact:true})
   assert.equal(await shuffle.getAttribute('aria-checked'),'false')
