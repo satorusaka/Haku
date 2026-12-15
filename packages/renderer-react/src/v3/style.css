@@ -20,7 +20,16 @@
   padding: var(--hv3-inset); text-align: start;
   /* Body is the default role (doc 24): Geist 13. Roles below are :where() rules, so an author's own size, weight or family wins. */
   font: 400 max(11px, calc(13 * var(--u)))/1.2 var(--hv3-font);
+  /* Motion tokens (doc 28). Widgets declare what changes; only the host chooses curves and durations.
+     Strong ease-out for arrivals, ease-in-out for things moving on screen; never ease-in. */
+  --hv3-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --hv3-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --hv3-dur-quick: 150ms;
+  --hv3-dur-base: 220ms;
+  --hv3-dur-move: 280ms;
 }
+/* Low power: every change is instant. Reduced motion keeps durations, and each motion rule drops movement for opacity. */
+.hv3[data-motion="off"] { --hv3-dur-quick: 0ms; --hv3-dur-base: 0ms; --hv3-dur-move: 0ms; }
 .hv3[data-font="mono"] { --hv3-font: 'Geist Mono Variable', monospace; }
 .hv3-row, .hv3-column { display: flex; align-items: center; justify-content: space-between; gap: calc(5 * var(--u)); min-width: 0; }
 .hv3-column { flex-direction: column; align-items: start; }

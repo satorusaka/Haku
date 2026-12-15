@@ -70,6 +70,14 @@ export const caption = (expr: V3Expr) => text(expr, 'caption')
 export const value = (value: V3Expr, options: Omit<NodeOf<'value'>, 'type' | 'value'> = {}): V3Node =>
   record({ type: 'value', value, ...options })
 export const strip = (index: V3Expr): V3Node => record({ type: 'strip', index })
+/**
+ * Make a value, icon or text change instantly instead of using the host's motion. Use it for content that changes every
+ * second, such as a running timer, where a roll or crossfade would never settle.
+ */
+export function snap(node: V3Node): V3Node {
+  if (node.type !== 'value' && node.type !== 'icon' && node.type !== 'text') throw new TypeError('snap() applies to value, icon or text nodes.')
+  return record({ ...node, transition: 'none' }) as V3Node
+}
 export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3Node =>
   record({...node,when:[...(node.when ?? []),...conditions]})
 export const image = (source:V3Ref,fallback:V3Node,label?:string):V3Node =>

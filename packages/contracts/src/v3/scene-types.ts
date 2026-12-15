@@ -34,12 +34,15 @@ type Path = { type: 'path'; commands: V3SceneCommand[]; fillRule?: 'nonzero' | '
 /** `dash` alternates drawn and gap lengths in scene coordinates (up to 8 entries). */
 type Stroke = { stroke: V3SceneNumber; paint: string; cap?: 'round' | 'butt' | 'square'; dash?: V3SceneNumber[] }
 export type V3SceneClip = Rect | Circle | Path
+/** `move` lets the host glide a mark's geometry, transform and opacity between values; the host picks the curve and duration. */
+export type V3SceneTransition = 'move' | 'none'
+type Animated = { transition?: V3SceneTransition }
 export type V3SceneMark =
-  | ({ type: 'line'; from: V3ScenePoint; to: V3ScenePoint } & Stroke)
-  | ({ type: 'arc'; center: V3ScenePoint; radius: V3SceneNumber; start: V3SceneNumber; sweep: V3SceneNumber } & Stroke)
-  | ((Rect | Circle) & { fill: string })
-  | (Path & Partial<Stroke> & { fill?: string; join?: 'round' | 'bevel' })
-  | { type: 'group'; children: V3SceneMark[]; transforms?: V3SceneTransform[]; rotate?: [V3SceneNumber,V3SceneNumber,V3SceneNumber]; clip?: string; opacity?: V3SceneNumber
+  | ({ type: 'line'; from: V3ScenePoint; to: V3ScenePoint } & Stroke & Animated)
+  | ({ type: 'arc'; center: V3ScenePoint; radius: V3SceneNumber; start: V3SceneNumber; sweep: V3SceneNumber } & Stroke & Animated)
+  | ((Rect | Circle) & { fill: string } & Animated)
+  | (Path & Partial<Stroke> & { fill?: string; join?: 'round' | 'bevel' } & Animated)
+  | { type: 'group'; transition?: V3SceneTransition; children: V3SceneMark[]; transforms?: V3SceneTransform[]; rotate?: [V3SceneNumber,V3SceneNumber,V3SceneNumber]; clip?: string; opacity?: V3SceneNumber
       /** Turn a clock-bound rotation into a continuous host sweep. The rotate angle must be the matching `$clock.<unit>Angle`. */
       sweep?: V3SceneSweep }
   /** A literal count, or an expression (for example from `$scene.height`) bounded by a literal `max`. */

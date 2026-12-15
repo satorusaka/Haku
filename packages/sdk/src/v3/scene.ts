@@ -70,6 +70,11 @@ export const group = (children:V3SceneMark[], options:Partial<Omit<Extract<V3Sce
   record({type:'group',children:[...children],...options}) as V3SceneMark
 export const rotate = (angle:V3SceneNumber,cx:V3SceneNumber,cy:V3SceneNumber,...children:V3SceneMark[]):V3SceneMark =>
   group(children,{rotate:[num(angle),cx,cy] as Extract<V3SceneMark,{type:'group'}>['rotate']})
+/** Let the host glide this mark between reported values (geometry, transform and opacity) instead of snapping. */
+export function glide(mark:V3SceneMark):V3SceneMark {
+  if (mark.type==='repeat') return record({...mark,body:glide(mark.body)}) as V3SceneMark
+  return record({...mark,transition:'move'}) as V3SceneMark
+}
 export const transform = (kind:'translate',x:V3SceneNumber,y:V3SceneNumber):V3SceneTransform => ['translate',x,y]
 export const rotation = (angle:V3SceneNumber,x:V3SceneNumber,y:V3SceneNumber):V3SceneTransform => ['rotate',num(angle),x,y] as V3SceneTransform
 export const scale = (factor:number):V3SceneTransform => ['scale',factor] as V3SceneTransform

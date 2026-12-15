@@ -1,0 +1,38 @@
+# Motion
+
+Widgets say **what kind** of change happens, and the host decides **how** it moves. A widget never writes a duration or a curve, so every widget moves the same way, and the host can shorten or remove motion in one place. The plan and the full catalogue are in [28 · Milestone 5 plan](https://linear.app/haku-displays/document/28-milestone-5-expressive-widgets-and-motion-implementation-plan-7ae98310aaba).
+
+## What a widget declares
+
+| Where | Field | Values | Default |
+| --- | --- | --- | --- |
+| `value`, `icon`, `text` nodes | `transition` | `auto`: the host's motion for that role (a number rolls its changed digits, an icon swaps, text crossfades). `none`: snap. | `auto` |
+| Scene marks (line, arc, rect, circle, path, group) | `transition` | `move`: glide geometry, transform and opacity between reported values. `none`: snap. | `none` |
+| Charts | `reveal` | `true`: lines draw in once, when the page or cover first appears, never on data updates. | `false` |
+| Scene groups | `sweep` | Continuous clock hands; see [Sweeping hands](graphics.md#sweeping-hands). | none |
+
+In the SDK:
+
+* `snap(node)` sets `transition: 'none'` on a value, icon or text. Use it for content that changes every second, such as a running timer.
+* `glide(mark)` sets `transition: 'move'` on a scene mark, or on a repeat's body.
+* `value(...)` and `chart(...)` take `transition` and `reveal` as options.
+
+## Host policy
+
+The widget's article carries `data-motion`:
+
+| Level | When | Effect |
+| --- | --- | --- |
+| `full` | Default | The catalogue motion |
+| `reduced` | `reducedMotion` | Opacity only: no movement, scaling or sweeps. Second hands are hidden. |
+| `off` | `lowPower` | Every change is instant. All durations are 0 ms. |
+
+Tokens on `.hv3` are the only source of timing:
+
+* `--hv3-ease-out: cubic-bezier(0.23, 1, 0.32, 1)` for anything arriving;
+* `--hv3-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` for things moving on screen;
+* `--hv3-dur-quick` (150 ms), `--hv3-dur-base` (220 ms) and `--hv3-dur-move` (280 ms).
+
+Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dashoffset` in SVG. Motion only ever bridges a change: the first render is static, so pinned previews and visual baselines stay deterministic.
+
+Status: the contract, tokens and policy are in place. The catalogue motions land in the next Milestone 5 steps (HAK-252 to HAK-254). Until then `auto` and `move` behave like `none`.

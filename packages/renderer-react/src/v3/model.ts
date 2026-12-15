@@ -52,6 +52,14 @@ export interface V3WidgetProps {
   onIntent?: (intent: V3Intent) => Promise<void>
 }
 
+/**
+ * Host motion policy (doc 28): `off` under low power (changes are instant), `reduced` under reduced motion (opacity only,
+ * no movement or sweeps), otherwise `full`.
+ */
+export type V3MotionLevel = 'full' | 'reduced' | 'off'
+export const motionLevel = (env: Pick<V3Environment,'lowPower'|'reducedMotion'>): V3MotionLevel =>
+  env.lowPower ? 'off' : env.reducedMotion ? 'reduced' : 'full'
+
 export function environment(footprint: string, supplied?: Partial<V3Environment>): V3Environment {
   const [cols = 1, rows = 1] = footprint.split('x').map(Number)
   const pitch = 80 * (supplied?.zoom ?? 100) / 100
