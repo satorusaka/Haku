@@ -3,6 +3,7 @@ import type { V3ComplicationManifest, V3Diagnostic, V3Manifest, V3Package, V3Reg
 import { byteLimit, bytes, complicationSchema, developmentEnvelope, duplicateKey, error, guardData, manifestSchema, pointerPart } from './wire.ts'
 import { checkComplication } from './complication.ts'
 import { checkBindings } from './semantics.ts'
+import { checkDrawer } from './drawer.ts'
 import { historyCapabilities } from './history.ts'
 import { calendarRangeCapability, calendarRangeContract } from './calendar-range.ts'
 
@@ -26,6 +27,8 @@ if (events?.type === 'array' && events.items.type === 'object') {
 }
 Object.assign(standardRegistry, historyCapabilities, { [calendarRangeCapability]: calendarRangeContract })
 export { developmentEnvelope }
+export { v3DrawerBudgets } from './wire.ts'
+export { drawerControls, drawerRowControl, drawerTogglesShown, drawerTrackLimit } from './drawer.ts'
 export { canonicalJson } from './wire.ts'
 export { validateSettings, validateListFields } from './semantics.ts'
 export {
@@ -53,7 +56,7 @@ export function validateManifest(raw: unknown, registry: V3Registry = standardRe
   }
   const result = kind === 'widget' ? manifestSchema.safeParse(raw) : complicationSchema.safeParse(raw)
   const issues = result.success
-    ? (isWidget(result.data) ? checkBindings(result.data,registry) : checkComplication(result.data,registry))
+    ? (isWidget(result.data) ? [...checkBindings(result.data,registry),...checkDrawer(result.data,registry,checkBindings)] : checkComplication(result.data,registry))
     : result.error.issues.map(problem => {
     const path = problem.path.map(key => '/' + pointerPart(key)).join('')
     const index = problem.path[0] === 'layouts' ? problem.path[1] : undefined

@@ -14,7 +14,7 @@ export function buildMeasurementBundle() {
 
 export function targetsFor(revision) {
   const [columns, rows] = revision.footprint.split('x').map(Number)
-  const { locale, theme, tinted, keyColor, font, hourCycle, lowPower, reducedMotion } = revision.environment
+  const { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } = revision.environment
   const targets = []
   for (const zoom of [75, 100]) {
     const pitch = 80 * zoom / 100
@@ -22,7 +22,7 @@ export function targetsFor(revision) {
       for (const variant of ['interactive', 'ambient']) {
         targets.push({ variant, env: {
           pitch, width: columns * pitch - 8, height: rows * pitch - 8, orientation, zoom,
-          timeZone: zone, now: Date.parse(clock), locale, theme, tinted, keyColor, font, hourCycle, lowPower, reducedMotion,
+          timeZone: zone, now: Date.parse(clock), locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion,
         } })
       }
     }

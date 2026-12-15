@@ -67,7 +67,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     arrange:z.strictObject({align:z.enum(['start','center','end','stretch','baseline']).optional(),
       justify:z.enum(['start','center','end','between']).optional(),gap:length.optional(),fill:z.boolean().optional()}).optional() }),
   z.strictObject({ ...common, type:z.literal('alternatives'), children:z.array(node).min(2).max(developmentEnvelope.depth) }),
-  z.strictObject({ ...common, type:z.literal('more'), label:title, children:z.array(node).min(1) }),
+  z.strictObject({ ...common, type:z.literal('more') }),
   z.strictObject({ ...common, type:z.literal('disc'), content:node }),
   z.strictObject({ ...common, type:z.literal('rule'), axis:z.enum(['horizontal','vertical']) }),
   z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional() }),
@@ -107,6 +107,37 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(),
   }),
 ]))
+/** The drawer's limits (ADR-039): its own budget, apart from any layout's. A pair counts as two rows. */
+export const v3DrawerBudgets = { maxSections: 4, maxRows: 8, maxLabel: 24, maxOptionLabel: 16, maxNamedOptions: 16 } as const
+const drawerLabel = z.string().max(v3DrawerBudgets.maxLabel).refine(value => value.trim().length > 0)
+const policy = control.policy
+const drawerControl = { label: drawerLabel, value: ref, action, arg: name, policy, when: conditions.optional() }
+const drawerChoice = z.strictObject({
+  ...drawerControl, kind: z.literal('choice'), options: ref,
+  labels: z.record(z.string().max(64), z.string().max(v3DrawerBudgets.maxOptionLabel))
+    .refine(labels => Object.keys(labels).length <= v3DrawerBudgets.maxNamedOptions, 'A drawer choice names at most 16 options.').optional(),
+  icons: z.record(z.string().max(64), z.enum(v2IconNames))
+    .refine(icons => Object.keys(icons).length <= v3DrawerBudgets.maxNamedOptions, 'A drawer choice gives at most 16 options an icon.').optional(),
+})
+const bound = z.union([z.number(), ref])
+const drawerRow = z.discriminatedUnion('kind', [
+  drawerChoice,
+  z.strictObject({ kind: z.literal('pair'), rows: z.tuple([drawerChoice, drawerChoice]), when: conditions.optional() }),
+  z.strictObject({ ...drawerControl, kind: z.literal('stepper'), domain: z.strictObject({ min: bound, max: bound, step: z.union([z.number().positive(), ref]) }),
+    unit: z.string().max(8).optional() }),
+  z.strictObject({ ...drawerControl, kind: z.literal('toggle'), icon: z.enum(v2IconNames).optional() }),
+  z.strictObject({ ...drawerControl, ...range, kind: z.literal('level'), unit: z.string().max(8).optional(), gradient: z.literal('warmth').optional(),
+    limits: z.strictObject({ min: ref.optional(), max: ref.optional(), step: ref.optional() }).optional() }),
+  z.strictObject({ kind: z.literal('toggles'), label: drawerLabel, items: ref, itemLabel: ref, value: ref, action, arg: name, policy,
+    args: z.record(name, z.union([ref, scalar])).refine(args => Object.keys(args).length <= 7, 'A toggles row passes at most 7 arguments.').optional(),
+    when: conditions.optional() }),
+])
+const drawer = z.strictObject({
+  title: expr.optional(),
+  sections: z.array(z.strictObject({ label: drawerLabel.optional(), when: conditions.optional(), rows: z.array(drawerRow).min(1).max(v3DrawerBudgets.maxRows) }))
+    .min(1).max(v3DrawerBudgets.maxSections),
+}).refine(value => value.sections.flatMap(section => section.rows).reduce((sum, row) => sum + (row.kind === 'pair' ? 2 : 1), 0) <= v3DrawerBudgets.maxRows,
+  `A drawer holds at most ${v3DrawerBudgets.maxRows} rows; a pair counts as 2.`)
 const color = z.string().regex(/^#[a-fA-F0-9]{6}$/)
 const token = z.strictObject({ light: color, dark: color, tinted: z.literal('key').optional() })
 const setting = z.discriminatedUnion('kind', [
@@ -127,7 +158,7 @@ const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchem
     maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() }))
 export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   formatVersion: z.literal(3), kind: z.literal('widget'), key: packageKey, release,
-  title, inputs, settings: z.record(name, setting), palette: z.record(name, token).optional(),
+  title, inputs, settings: z.record(name, setting), palette: z.record(name, token).optional(), drawer: drawer.optional(),
   layouts: z.array(z.strictObject({
     footprint: z.string().regex(/^(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)$/),
     surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),

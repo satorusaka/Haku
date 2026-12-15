@@ -1,13 +1,13 @@
 // The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
 import type {
-  V3Action, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Ref, V3Setting,
+  V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Ref, V3Scalar, V3Setting,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-export type { V3Action, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Ref, V3Setting }
+export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Ref, V3Setting }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
-  'media.playback.v1': { fields:'state'|'title'|'artist'|'artwork'|'position'|'duration'|'positionAt'|'shuffle'|'repeat'|'supports.seek'; actions:'play'|'pause'|'previous'|'next'|'setShuffle'|'setRepeat'|'seek' }
+  'media.playback.v1': { fields:'state'|'title'|'artist'|'artwork'|'position'|'duration'|'positionAt'|'shuffle'|'repeat'|'repeatModes'|'supports.seek'; actions:'play'|'pause'|'previous'|'next'|'setShuffle'|'setRepeat'|'seek' }
   'climate.control.v1': { fields: 'isOn'|'unit'|'current'|'target'|'min'|'max'|'step'|'mode'|'modes'|'action'|'fanMode'|'fanModes'|'swing'|'swingModes'|'swingHorizontal'|'swingHorizontalModes'; actions: 'setTarget'|'setMode'|'setPower'|'setFanMode'|'setSwing'|'setSwingHorizontal' }
   'sensor.number.v1': { fields: 'value' | 'digits' | 'unit' | 'deviceClass'; actions: never }
   'light.power.v1': { fields: 'isOn' | 'level'; actions: 'setPower' | 'setLevel' }
@@ -53,6 +53,8 @@ export function widget(
   inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { history?: V3Manifest['inputs'][string]['history']; range?: V3Manifest['inputs'][string]['range'] })[],
   layouts: Record<Footprint, V3Node | Variant>,
   settings: V3Manifest['settings'] = {}, palette?: V3Manifest['palette'],
+  /** The More drawer, shared by every layout (see `drawer()`). */
+  drawer?: V3Drawer,
 ): V3Manifest {
   const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, history, range }) =>
     [alias, { capability, ...(optional ? { optional } : {}), ...(history ? { history } : {}), ...(range ? { range } : {}) }]))
@@ -62,11 +64,13 @@ export function widget(
     layouts: Object.entries(layouts).map(([footprint, entry]) =>
       'type' in entry ? { footprint, root: entry } : { ...entry, footprint }),
     ...(palette ? { palette } : {}),
+    ...(drawer ? { drawer } : {}),
   })
 }
 
 type NodeOf<T extends V3Node['type']> = Extract<V3Node, { type: T }>
-export const more = (label:string,...children:V3Node[]):V3Node => record({type:'more',label,children})
+/** The More button: the host draws its glyph and opens the widget's drawer with it. Holding the tile opens it too. */
+export const more = ():V3Node => record({type:'more'})
 export const rule = (axis:'horizontal'|'vertical'='horizontal'):V3Node => record({type:'rule',axis})
 export const disc = (content:V3Node):V3Node => record({type:'disc',content})
 export const progress = (value:V3Ref,total:V3Ref,options:Pick<NodeOf<'progress'>,'at'|'running'> = {}):V3Node =>
@@ -165,3 +169,41 @@ export * from './scene.ts'
 export * from './chart.ts'
 export * from './calendar.ts'
 export * from './complication.ts'
+
+// The More drawer (ADR-039). The widget says what each row is; the host draws, lays out and animates it.
+type RowOptions = { policy?: V3Policy; when?: V3Predicate[] }
+/** The drawer: sections of rows. `title` defaults to the bound device's name, else the widget's title. */
+export const drawer = (sections: V3Drawer['sections'], title?: V3Expr): V3Drawer =>
+  record({ ...(title !== undefined ? { title } : {}), sections })
+/** A section: an optional label (`undefined` for none) over its rows. */
+export const section = (label: string | undefined, ...rows: V3DrawerRow[]): V3Drawer['sections'][number] =>
+  record({ ...(label !== undefined ? { label } : {}), rows })
+/** One option from a list of strings: a track of up to five options, else a select row with a list page. */
+export const choiceRow = (label: string, value: V3Ref, action: V3Action, options: RowOptions & {
+  arg: string; options: V3Ref; labels?: V3DrawerChoice['labels']; icons?: V3DrawerChoice['icons']
+}): V3DrawerChoice => record({ kind: 'choice' as const, label, value, action, ...options })
+/** Two choices side by side; with one hidden, the other takes the full width. */
+export const pairRow = (first: V3DrawerChoice, second: V3DrawerChoice, when?: V3Predicate[]): V3DrawerRow =>
+  record({ kind: 'pair' as const, rows: [first, second] as [V3DrawerChoice, V3DrawerChoice], ...(when ? { when } : {}) })
+/** A switch carrying its glyph (`power` unless `icon` names another). */
+export const toggleRow = (label: string, value: V3Ref, action: V3Action, options: RowOptions & { arg: string; icon?: Extract<V3DrawerRow,{kind:'toggle'}>['icon'] }): V3DrawerRow =>
+  record({ kind: 'toggle' as const, label, value, action, ...options })
+/** − and + around the value, in `domain` steps. */
+export const stepperRow = (label: string, value: V3Ref, action: V3Action, options: RowOptions & {
+  arg: string; domain: Extract<V3DrawerRow,{kind:'stepper'}>['domain']; unit?: string
+}): V3DrawerRow => record({ kind: 'stepper' as const, label, value, action, ...options })
+/** A level on a groove; `gradient: 'warmth'` paints it warm to cool for a colour temperature in kelvin. */
+export const levelRow = (label: string, value: V3Ref, action: V3Action, options: RowOptions & {
+  arg: string; min: number; max: number; step?: number; limits?: { min?: V3Ref; max?: V3Ref; step?: V3Ref }; unit?: string; gradient?: 'warmth'
+}): V3DrawerRow => record({ kind: 'level' as const, label, value, action, ...options, step: options.step ?? 1 })
+/**
+ * A switch for each item of a list, such as a group's members. The functions read the item; a tap sends `args` and the
+ * opposite of `value` as `arg`.
+ */
+export function togglesRow(label: string, items: V3Ref, action: V3Action, options: RowOptions & {
+  arg: string; itemLabel: (item: Fields) => V3Ref; value: (item: Fields) => V3Ref; args?: (item: Fields) => Record<string, V3Ref | V3Scalar>
+}): V3DrawerRow {
+  const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
+  const { itemLabel, value, args, ...rest } = options
+  return record({ kind: 'toggles' as const, label, items, action, ...rest, itemLabel: itemLabel(item), value: value(item), ...(args ? { args: args(item) } : {}) })
+}
