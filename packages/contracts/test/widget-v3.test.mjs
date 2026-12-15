@@ -318,6 +318,11 @@ test('type picks a curated family, weight and width by name or number, and numer
   assert.equal(codes(text('A', 'body', { roundness: 101 }))[0]?.[0], 'INVALID_SHAPE')
   assert.equal(codes(text('A', 'body', { roundness: 40.5 }))[0]?.[0], 'INVALID_SHAPE')
   assert.equal(codes(text('A', 'body', { roundness: 'square' }))[0]?.[0], 'INVALID_SHAPE')
+  // HAK-289: tracking steps, italic and case forms on every family.
+  assert.deepEqual(codes(text('10:42', 'body', { family: 'serif', italic: true, caseForms: true, tracking: 'tight' })), [])
+  assert.deepEqual(codes(text('DEC', 'caption', { family: 'mono', italic: true, tracking: 'wider' })), [])
+  assert.equal(codes(text('A', 'body', { tracking: 'loose' }))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(text('A', 'body', { italic: 'yes' }))[0]?.[0], 'INVALID_SHAPE')
   // Named weights always fit: the font draws them at the nearest end of its range.
   assert.deepEqual(codes(text('A', 'body', { family: 'mono', weight: 'black' })), [])
   assert.equal(codes(text('A', 'body', { width: 160 }))[0]?.[0], 'INVALID_SHAPE')
@@ -333,6 +338,14 @@ test('type picks a curated family, weight and width by name or number, and numer
     [['GUIDE_SERIF_FIGURES', '/layouts/0/root/children/1/typography/family']])
   assert.deepEqual(Object.fromEntries(Object.entries(v3FontFamilies).map(([k, v]) => [k, v.face])),
     { sans: 'Google Sans Flex', rounded: 'Google Sans Flex', serif: 'Fraunces', mono: 'Google Sans Code' })
+})
+
+test('an overlay can sit beside its node, past the trailing edge (HAK-288)', async () => {
+  const { widget, text, modify, overlay } = await import('@haku/sdk/v3')
+  const tile = node => widget('demo.overlay', '1.0.0', 'Overlay', [], { '2x2': { root: node } })
+  for (const anchor of ['trailingTop', 'trailingBottom'])
+    assert.deepEqual(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), anchor, 4)))), [])
+  assert.equal(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), 'leadingTop', 4))))[0]?.code, 'INVALID_SHAPE')
 })
 
 test('text and values trim to cap height (HAK-286)', async () => {
@@ -359,7 +372,7 @@ test('motion is declared by kind: values, icons and text snap or auto; scene mar
   const fails = (root,code) => assert.equal(validateManifest(withRoot(readout,root))[0]?.code,code)
   ok({type:'value',value:1,transition:'auto'})
   ok(snap(value(1)))
-  ok(snap(icon('play','Play')))
+  ok(snap(icon('play_arrow','Play')))
   assert.equal(snap(text('Now','label')).transition,'none')
   assert.throws(() => snap({type:'rule',axis:'horizontal'}),TypeError)
   fails({type:'value',value:1,transition:'roll'},'INVALID_SHAPE')

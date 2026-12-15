@@ -6,7 +6,7 @@ import type { V2Drawer, V2DrawerChoice, V2DrawerRow } from '@haku/contracts'
 import { feedbackFor, feedbackKey, statusTone } from '../index.tsx'
 import { display, evaluate, truthy } from './expressions.ts'
 import { useHoldRepeat } from './hold-repeat.ts'
-import { namedIcons } from './icons.ts'
+import { iconData, namedIcons } from './icons.ts'
 import { Icon } from './primitives.tsx'
 import { clamp, decimals, fixed, isNumber, useHeld, useRangeGesture } from './range-gesture.ts'
 import { RangeTrack } from './range-track.tsx'
@@ -116,7 +116,7 @@ export function SelectRow({ choice, context, onOpen, half }: { choice: Choice; c
       {(half || row.label !== choice.section) && <span className="hd2-drawer-caption">{row.label}</span>}
       <span className="hd2-drawer-select-value">{value}</span>
     </span>
-    <span className="hd2-drawer-key" data-icon="chevron-right" aria-hidden><Icon data={namedIcons['chevron-right']} /></span>
+    <span className="hd2-drawer-key" data-icon="chevron-right" aria-hidden><Icon data={namedIcons.chevron_right} /></span>
   </button>
   return <div className="hd2-drawer-row" data-row={half ? 'half' : 'choice'} data-look="select">
     {body}
@@ -160,7 +160,7 @@ function StepperRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'stepp
     minimumFractionDigits: decimals(size), maximumFractionDigits: decimals(size) }).format(value) + (row.unit ?? '') : '—'
   const key = (direction: 1 | -1) => <button type="button" className="hd2-drawer-key" aria-label={`${direction > 0 ? 'Increase' : 'Decrease'} ${row.label}`}
     disabled={!live || (direction > 0 ? value >= max : value <= min)} data-long-press="off" {...keys(direction)}>
-    <Icon data={direction > 0 ? namedIcons.plus : namedIcons.minus} />
+    <Icon data={direction > 0 ? namedIcons.add : namedIcons.remove} />
   </button>
   return <div className="hd2-drawer-row" data-row="stepper">
     <span className="hd2-drawer-label">{row.label}</span>
@@ -178,10 +178,10 @@ function StepperRow({ row, context }: { row: Extract<V2DrawerRow, { kind: 'stepp
  * 104×44, with a raised thumb carrying the row's icon. Off, the thumb sits left and the icon is an outline; on, it
  * slides right, the icon fills in the accent and the track takes an accent tint.
  */
-function DrawerSwitch({ label, icon, isOn, live, onToggle }: { label: string; icon: keyof typeof namedIcons; isOn: boolean; live: boolean; onToggle: () => void }) {
+function DrawerSwitch({ label, icon, isOn, live, onToggle }: { label: string; icon: string; isOn: boolean; live: boolean; onToggle: () => void }) {
   return <button type="button" role="switch" className="hd2-drawer-switch" aria-label={label} aria-checked={isOn} disabled={!live}
     onClick={() => { if (live) onToggle() }}>
-    <span className="hd2-drawer-switch-thumb" aria-hidden><Icon data={namedIcons[icon]} weight={isOn ? 'fill' : 'regular'} /></span>
+    <span className="hd2-drawer-switch-thumb" aria-hidden><Icon data={iconData(icon) ?? namedIcons.power_settings_new} weight={isOn ? 'fill' : 'regular'} /></span>
   </button>
 }
 
@@ -256,7 +256,7 @@ function TogglesRow({ toggles, context, onOpen }: { toggles: Toggles; context: C
     {items.slice(0, more ? togglesShown - 1 : togglesShown).map(item => <MemberToggle key={item.id} toggles={toggles} item={item} context={context} />)}
     {more && <button type="button" className="hd2-drawer-select" data-show-all onClick={() => onOpen(toggles.path)}>
       <span className="hd2-drawer-select-text"><span className="hd2-drawer-select-value">Show all {items.length}</span></span>
-      <span className="hd2-drawer-key" data-icon="chevron-right" aria-hidden><Icon data={namedIcons['chevron-right']} /></span>
+      <span className="hd2-drawer-key" data-icon="chevron-right" aria-hidden><Icon data={namedIcons.chevron_right} /></span>
     </button>}
     <RowStatus context={context} input={row.input} action={row.action} />
   </div>

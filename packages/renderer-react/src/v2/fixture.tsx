@@ -92,7 +92,7 @@ const contributions: V2WidgetPackage = {
   palette: { leaf: { light: '#1a7f37', dark: '#3fb950' } },
   layouts: [{ footprint: '4x2', root: { type: 'stack', gap: 1.5, children: [
     { type: 'stack', axis: 'horizontal', justify: 'between', children: [
-      { type: 'stack', axis: 'horizontal', gap: 1.5, children: [{ type: 'icon', icon: { name: 'github' } }, { type: 'text', text: { bind: 'setting.label' }, role: 'label' }] },
+      { type: 'stack', axis: 'horizontal', gap: 1.5, children: [{ type: 'icon', icon: { name: 'integration_instructions' } }, { type: 'text', text: { bind: 'setting.label' }, role: 'label' }] },
       { type: 'text', role: 'caption', text: { op: 'format', value: { bind: 'contrib.total' }, style: 'number', unit: 'this year' } },
     ] },
     { type: 'gridRepeat', items: { bind: 'contrib.days' }, limit: 371, flow: 'column', lines: 7, gap: 1,
@@ -103,7 +103,7 @@ const thermostat: V2WidgetPackage = {
   formatVersion: 2, key: 'example.thermostat', release: '1.0.0', title: 'Thermostat',
   inputs: { climate: { capability: 'example.climate.control.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'Living room' } },
   layouts: [{ footprint: '2x2', root: { type: 'stack', children: [
-    { type: 'stack', axis: 'horizontal', gap: 1.5, children: [{ type: 'icon', icon: { name: 'thermometer-warm' }, accent: true }, { type: 'text', text: { bind: 'setting.label' }, role: 'label' }] },
+    { type: 'stack', axis: 'horizontal', gap: 1.5, children: [{ type: 'icon', icon: { name: 'thermometer_add' }, accent: true }, { type: 'text', text: { bind: 'setting.label' }, role: 'label' }] },
     { type: 'value', value: { op: 'format', value: { bind: 'climate.current' }, style: 'number', digits: 1 }, unit: '°C' },
     { type: 'stepper', input: 'climate', action: 'setTarget', value: { bind: 'climate.target' }, min: 10, max: 28, step: 0.5 },
   ] } }],
@@ -112,7 +112,7 @@ const dimmer: V2WidgetPackage = {
   formatVersion: 2, key: 'example.dimmer', release: '1.0.0', title: 'Dimmer',
   inputs: { light: { capability: 'example.dimmer.v1' } }, settings: { label: { kind: 'text', label: 'Name', default: 'Desk lamp' } },
   layouts: [{ footprint: '2x2', root: { type: 'stack', children: [
-    { type: 'stack', axis: 'horizontal', justify: 'between', children: [{ type: 'text', text: { bind: 'setting.label' }, role: 'label' }, { type: 'icon', icon: { name: 'bulb' }, accent: true }] },
+    { type: 'stack', axis: 'horizontal', justify: 'between', children: [{ type: 'text', text: { bind: 'setting.label' }, role: 'label' }, { type: 'icon', icon: { name: 'lightbulb' }, accent: true }] },
     { type: 'value', role: 'title', transition: 'numberRoll', value: { op: 'format', value: { bind: 'light.level' }, style: 'percent' } },
     { type: 'slider', input: 'light', action: 'setLevel', value: { bind: 'light.level' }, min: 0, max: 100, step: 1 },
   ] } }],
@@ -141,9 +141,9 @@ const scenes: V2WidgetPackage = {
   formatVersion: 2, key: 'example.scenes', release: '1.0.0', title: 'Scenes',
   inputs: { home: { capability: 'example.scenes.v1' } }, settings: {},
   layouts: [{ footprint: '4x1', root: { type: 'stack', axis: 'horizontal', gap: 2, children: [
-    { type: 'button', input: 'home', action: 'activate', icon: { name: 'sun' }, label: 'Morning', args: { scene: 'morning' } },
+    { type: 'button', input: 'home', action: 'activate', icon: { name: 'sunny' }, label: 'Morning', args: { scene: 'morning' } },
     { type: 'button', input: 'home', action: 'activate', icon: { name: 'tv' }, label: 'Movie', args: { scene: 'movie' } },
-    { type: 'button', input: 'home', action: 'activate', icon: { name: 'moon' }, label: 'Night', args: { scene: 'night' } },
+    { type: 'button', input: 'home', action: 'activate', icon: { name: 'bedtime' }, label: 'Night', args: { scene: 'night' } },
     { type: 'bar', value: { bind: 'home.progress' } },
   ] } }],
 }
@@ -244,7 +244,7 @@ const volumeColumn: V2WidgetPackage = {
   layouts: [{ footprint: '2x3', root: { type: 'stack', axis: 'horizontal', gap: 2, align: 'stretch', justify: 'between', children: [
     { type: 'progress', position: { bind: 'media.position' }, duration: { bind: 'media.duration' }, showTimes: true, axis: 'vertical' },
     { type: 'slider', input: 'media', action: 'setVolume', value: { bind: 'media.volume' }, min: 0, max: 100, step: 1, presentation: 'groove', axis: 'vertical',
-      icons: { low: { name: 'volume-low' }, high: { name: 'volume-high' } } },
+      icons: { low: { name: 'volume_down' }, high: { name: 'volume_up' } } },
   ] } }],
 }
 const rangeThemes: { name: string; style: Partial<DisplayStyle>; tinted?: boolean }[] = [

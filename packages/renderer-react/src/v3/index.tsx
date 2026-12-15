@@ -1,12 +1,12 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
-import { Component, Fragment, useCallback, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Component, Fragment, useCallback, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { useContinuousCapsule } from '../capsule.ts'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
 import { standardRegistry } from '@haku/contracts/v3'
-import { namedIcons } from '../v2/icons.ts'
+import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
@@ -18,7 +18,7 @@ import { itemTone } from './tones.ts'
 import { environment, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { clockText } from './chart-text.ts'
-import { deriveSceneClock, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
+import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps } from './model.ts'
 export { sceneClockDemand, motionLevel, showsBackground, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
@@ -86,9 +86,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const size = node.size===undefined ? '1.2em' : node.size*context.env.zoom/100
       // A swapping icon keeps the node's attributes on its stable wrapper; a snapping one keeps them on the svg.
       const draw = (identity:string, attributes:object = {}) => {
-        const [name,filled] = identity.split('|') as [keyof typeof namedIcons,string]
-        const paths = namedIcons[name]
-        return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={filled==='1' ? paths.fill ?? paths.regular : paths.regular} />
+        const [name,filled] = identity.split('|') as [string,string]
+        // A valid name this renderer has no drawing for yet keeps its box, so the layout holds.
+        const paths = iconData(name)
+        return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={!paths ? [] : filled==='1' ? paths.fill : paths.regular} />
       }
       const identity = `${node.name}|${read(node.filled,scope)===true ? 1 : 0}`
       return node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
@@ -147,9 +148,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const report = scope[alias] as CalendarRangeReport | undefined
       const today = civilDateOf(context.env.now, context.env.timeZone)
       const window = request ? { start: today, end: spanRange(request.span, today, context.env.firstWeekday).end } : undefined
+      // The host clock's week (HAK-302) is always whole: seven days, no resource behind it.
       const exact = !window || (!!report && rangeCoverage(report, window).exact)
       return <FittedList key={key} {...{node,scope,path}} env={context.env} until={window?.end}
-        complete={resource?.availability === 'ready' && resource.complete && exact}
+        complete={alias === '$clock' || (resource?.availability === 'ready' && resource.complete && exact)}
         render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
     }
     case 'range':
@@ -207,6 +209,8 @@ export function WidgetV3(props: V3WidgetProps) {
   const canOpen = useRef(false)
   const longPress = useLongPress(() => canOpen.current, () => setDrawerOpen(true), setPressing)
   useFitting(article)
+  // Redraw when a drawing for one of its icons arrives after the bundle (Studio's catalog, or the server).
+  useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   const { manifest, footprint, resources, variant, registry = standardRegistry } = props
   const layout = manifest.layouts.find(x => x.footprint === footprint)
   // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
@@ -234,7 +238,8 @@ export function WidgetV3(props: V3WidgetProps) {
   const scope: Scope = { $env: {...env, dark: env.theme === 'dark'}, $clock:clock, $settings: Object.fromEntries(Object.entries(manifest.settings)
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
   // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
-  scope.$sun = { nextRising: env.sun?.nextRising ?? undefined, nextSetting: env.sun?.nextSetting ?? undefined }
+  // HAK-302: today's sunrise and sunset as hours, daylight and the wait for the next one are derived from host time.
+  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale)
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {

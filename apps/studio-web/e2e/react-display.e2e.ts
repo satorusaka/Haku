@@ -55,8 +55,8 @@ test("Home Assistant sensor tiles stay live on the paired display at every footp
   const home = spaces.find((item: { name: string }) => item.name === "Home")
   const { items: resources } = await request("GET", "/spaces/" + home.id + "/resources", 200)
   const resource = (label: string) => resources.find((item: { label: string }) => item.label === label)
-  expect(resource("Fixture temperature")?.icon).toBe("thermometer")
-  expect(resource("Fixture front door")?.icon).toBe("door")
+  expect(resource("Fixture temperature")?.icon).toBe("device_thermostat")
+  expect(resource("Fixture front door")?.icon).toBe("door_front")
   const { id } = await request("POST", `/spaces/${home.id}/displays`, 201,
     { name: "Home Assistant sensor tiles", screen: { widthCssPx: 800, heightCssPx: 480 } })
   const path = `/displays/${id}`

@@ -1,4 +1,4 @@
-import { clockField, historyCapabilityKind, historyTime, sceneSystemPaints, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+import { clockField, sunField, historyCapabilityKind, historyTime, sceneSystemPaints, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
 
 export interface V3Environment {
   surface?: 'solid' | 'glass'
@@ -24,7 +24,7 @@ export interface V3Environment {
   lowPower: boolean
   reducedMotion: boolean
   /** The host `$sun` scope (doc 29): the next sunrise and sunset from the household location, null where there is none. */
-  sun?: { nextRising: string | null; nextSetting: string | null }
+  sun?: { nextRising: string | null; nextSetting: string | null; rising?: string | null; setting?: string | null }
   direction: 'ltr' | 'rtl'
   firstWeekday: number
   units: 'auto' | 'metric' | 'imperial'
@@ -147,6 +147,8 @@ function scanSceneClock(value:unknown):ClockScan {
   let caption=record.type==='text'&&!!record.text&&typeof record.text==='object'&&(record.text as {ref?:unknown}).ref==='$clock.shortTime'
   // Each field says how often it changes; an unknown $clock field is treated as minute so it never goes stale.
   if (typeof record.ref==='string'&&record.ref.startsWith('$clock.')) demand=firmer(demand,clockField(record.ref)?.cadence ?? 'minute')
+  // HAK-302: daylight and the countdown to the next sunrise or sunset change with the clock too.
+  if (typeof record.ref==='string'&&record.ref.startsWith('$sun.')) demand=firmer(demand,sunField(record.ref)?.cadence ?? 'minute')
   for (const child of Object.values(record)) {
     const found=scanSceneClock(child)
     demand=firmer(demand,found.demand)

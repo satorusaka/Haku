@@ -23,5 +23,9 @@ export const clip = (radius:number):V3Modifier => ({op:'clip',radius})
 export const frame = (size:{width?:number;height?:number}):V3Modifier => ({op:'frame',...size})
 export const background = (paint:'primary'|'accent'|'surface'|'accentWash'):V3Modifier => ({op:'background',paint})
 export const tone = (index:V3Expr):V3Modifier => ({op:'tone',index})
+/**
+ * Draw content over a node at a corner, or beside it with `trailingTop`/`trailingBottom` (for AM/PM next to a time).
+ * It takes no layout space: leave room for it, or the fit check reports it once it leaves the tile.
+ */
 export const overlay = (content:V3Node,anchor:Extract<V3Modifier,{op:'overlay'}>['anchor']='topEnd',inset=0):V3Modifier =>
   ({op:'overlay',content,anchor,inset})

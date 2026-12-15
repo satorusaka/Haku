@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { v2StandardCapabilities, type V2CapabilityRegistry, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
-import { displayIcons, WidgetV2, type DisplayWidget, type LightFeedback, type WidgetIntent } from '@haku/renderer-react'
+import { bundledIcons, WidgetV2, type DisplayWidget, type LightFeedback, type WidgetIntent } from '@haku/renderer-react'
 import builtins from '@haku/sdk/builtins'
 
 const integer = { type: 'integer', minimum: 0, maximum: 100 } as const
@@ -221,14 +221,14 @@ describe('slider', () => {
 describe('switch', () => {
   const toggle: V2WidgetNode = { type: 'toggle', input: 'x', action: 'setPower', value: { bind: 'x.isOn' } }
 
-  it.each(['wifi', 'power'] as const)('keeps the outline-only %s glyph in both 1×1 switch states', name => {
+  it.each(['wifi', 'power_settings_new'] as const)('keeps the outline-only %s glyph in both 1×1 switch states', name => {
     for (const isOn of [false, true]) {
       const withIcon: V2WidgetNode = { ...toggle, content: [{ type: 'icon', icon: { name } }] }
       mount('light.test-dimmer.v1', '1x1', withIcon, { isOn }, ['setPower'])
       const control = screen.getByRole('switch')
       expect(control).toHaveAttribute('aria-checked', String(isOn))
       expect(control.querySelector('.hd2-switch-mark')).toBeNull()
-      expect(control.querySelector('.hd2-icon path')).toHaveAttribute('d', displayIcons[name].regular[0])
+      expect(control.querySelector('.hd2-icon path')).toHaveAttribute('d', bundledIcons[name].regular[0])
       cleanup()
     }
   })
@@ -241,7 +241,7 @@ describe('switch', () => {
   })
 
   it('keeps the separate cue when a switch uses an always-filled transport glyph', () => {
-    mount('light.test-dimmer.v1', '1x1', { ...toggle, content: [{ type: 'icon', icon: { name: 'play' } }] }, { isOn: true }, ['setPower'])
+    mount('light.test-dimmer.v1', '1x1', { ...toggle, content: [{ type: 'icon', icon: { name: 'play_arrow' } }] }, { isOn: true }, ['setPower'])
     expect(screen.getByRole('switch').querySelector('.hd2-switch-mark')).toHaveAttribute('aria-hidden', 'true')
   })
 
@@ -261,7 +261,7 @@ describe('switch', () => {
   })
 
   it('leaves a lit 1×1 chip to its chip fill instead of adding a check', () => {
-    mount('light.test-dimmer.v1', '1x1', { ...toggle, presentation: 'chip', content: [{ type: 'icon', icon: { name: 'play' } }] }, { isOn: true }, ['setPower'])
+    mount('light.test-dimmer.v1', '1x1', { ...toggle, presentation: 'chip', content: [{ type: 'icon', icon: { name: 'play_arrow' } }] }, { isOn: true }, ['setPower'])
     const control = screen.getByRole('switch')
     expect(control.querySelector('.hd2-chip[data-lit]')).toBeInTheDocument()
     expect(control.querySelector('.hd2-switch-mark')).toBeNull()
@@ -543,7 +543,7 @@ describe('climate 1.4.0', async () => {
     const heat = glyph('Heat')
     const cool = glyph('Cool')
     cleanup()
-    climate('4x4', base, all, { modeIcons: { cool: 'fire' } })
+    climate('4x4', base, all, { modeIcons: { cool: 'local_fire_department' } })
     expect(glyph('Cool')).toBe(heat)
     expect(glyph('Cool')).not.toBe(cool)
     expect(glyph('Heat')).toBe(heat)
@@ -602,7 +602,7 @@ describe('climate 1.4.0', async () => {
     for (const footprint of ['4x4', '4x2'] as const) {
       climate(footprint, base)
       expect(screen.getAllByRole('button', { name: /^More settings for / }), footprint).toHaveLength(1)
-      const gearPath = displayIcons.settings.regular[0]
+      const gearPath = bundledIcons.settings.regular[0]
       expect([...document.querySelectorAll('svg path')].filter(path => path.getAttribute('d') === gearPath), footprint).toHaveLength(0)
       cleanup()
     }
@@ -645,7 +645,7 @@ describe('mode 1.4.0', async () => {
   })
 
   it('draws the icon and name the device reports over the label, and the label alone where it reports none (HAK-153)', () => {
-    mode({ mode: 'low', modes: ['cool', 'heat_cool', 'low', 'Turbo'], icons: { cool: 'snow', heat_cool: 'heat-cool' }, labels: { cool: 'cool', heat_cool: 'Heat/Cool' } })
+    mode({ mode: 'low', modes: ['cool', 'heat_cool', 'low', 'Turbo'], icons: { cool: 'ac_unit', heat_cool: 'swap_vert' }, labels: { cool: 'cool', heat_cool: 'Heat/Cool' } })
     const segment = (name: string) => screen.getByRole('radio', { name })
     for (const name of ['cool', 'Heat/Cool']) {
       expect(segment(name).querySelector('svg')).not.toBeNull()
