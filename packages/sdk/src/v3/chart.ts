@@ -1,7 +1,7 @@
 // Chart builders (HAK-228, Widget Framework doc 17). They only construct JSON; scales, layout and drawing belong to the
 // host. Marks live under `plot` so they never clash with scene marks such as line or rect.
 import type {
-  V3Chart, V3ChartLinear, V3ChartMark, V3ChartScales, V3ChartStat, V3HistoryRequest, V3Node, V3Ref, V3ScenePaint,
+  V3Chart, V3ChartLinear, V3ChartMark, V3ChartScales, V3ChartStat, V3HistoryRequest, V3Node, V3Ref, V3ScenePaint, V3SceneStopOpacity,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
 
@@ -38,7 +38,8 @@ export const band = (field: string, count: number) => record({ kind: 'band' as c
 export const steps = (field: string, thresholds: number[], paints: string[]): NonNullable<V3ChartScales['color']> =>
   record({ kind: 'steps', field, thresholds, paints })
 /** A vertical gradient across the plot, from `top` opacity to `bottom` opacity of one paint. */
-export const verticalFade = (paint: string, top: number, bottom: number): V3ScenePaint =>
+/** A top-to-bottom fade of one paint. Each opacity is a literal or a `{ light, dark }` pair that follows the theme. */
+export const verticalFade = (paint: string, top: V3SceneStopOpacity, bottom: V3SceneStopOpacity): V3ScenePaint =>
   record({ type: 'linear', from: [0, 0], to: [0, 1], stops: [[0, paint, top], [1, paint, bottom]] })
 
 // ---- Marks ----

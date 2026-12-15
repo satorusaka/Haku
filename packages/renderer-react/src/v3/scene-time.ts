@@ -15,7 +15,7 @@ export function deriveSceneClock(now:number,timeZone:string,locale='en-GB',hourC
     const label=new Intl.DateTimeFormat(locale,{timeZone,hour:hourCycle==='h12'?'numeric':'2-digit',minute:'2-digit',hourCycle}).format(now)
     const date=new Intl.DateTimeFormat(locale,{timeZone,weekday:'short',day:'numeric'}).formatToParts(now)
     const weekday=date.find(part=>part.type==='weekday')?.value,day=Number(date.find(part=>part.type==='day')?.value)
-    return { hourAngle:30*(hour%12+minute/60),minuteAngle:6*minute,secondAngle:6*second,shortTime:label,
+    return { hourAngle:30*(hour%12+minute/60),minuteAngle:6*minute,secondAngle:6*second,shortTime:label,hour,pm:hour>=12,
       ...(weekday?{weekday}:{}),...(Number.isInteger(day)?{day}:{}) }
   } catch { return undefined }
 }

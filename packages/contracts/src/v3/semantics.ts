@@ -134,7 +134,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             if (s) field = settingType(s)
             break
           }
-          case '$env': if (parts.shift() === 'zoom') field = {type:'number'}; break
+          case '$env': {
+            const key = parts.shift()
+            if (key === 'zoom') field = {type:'number'}
+            else if (key === 'dark') field = boolean
+            break
+          }
           // Doc 27: read-only freshness for the widget (required inputs) and for each declared input.
           case '$status': {
             let key = parts.shift()

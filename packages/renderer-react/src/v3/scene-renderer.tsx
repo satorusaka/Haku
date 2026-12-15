@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { fontWeight, sceneSystemPaints, sceneWithinBudget, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneText, type V3SceneTransform } from '@haku/contracts/v3'
+import { fontWeight, sceneSystemPaints, sceneWithinBudget, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneStopOpacity, type V3SceneText, type V3SceneTransform } from '@haku/contracts/v3'
 import { arcPath, dashArray, pathData, point, repeatCount, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
 export { sceneViewport } from './scene-geometry.ts'
 export { deriveSceneClock, deriveSweepAngles, sweepPeriods, type SweepAngles } from './scene-time.ts'
@@ -176,8 +176,13 @@ function SceneMarkView(props:MarkProps):ReactNode {
   return <path d={d} fill={mark.fill?paint(mark.fill):'none'} stroke={mark.stroke===undefined?undefined:paint(mark.paint!)} strokeWidth={stroke} strokeLinecap={mark.cap} strokeDasharray={dashArray(mark.dash,resolve)} strokeLinejoin={mark.join} fillRule={mark.fillRule}/>
 }
 
-function paintDefinition(paint:V3ScenePaint,id:string,paints:Record<string,string>) {
-  const stops=paint.stops.map(([offset,color,opacity],index)=><stop key={index} offset={offset} stopColor={resolvedPaint(color,paints)} stopOpacity={opacity}/>)
+/** A gradient stop's opacity for the display theme: a literal, or its light or dark value. */
+export function stopOpacity(opacity:V3SceneStopOpacity|undefined,dark:boolean) {
+  return typeof opacity==='object' ? opacity[dark?'dark':'light'] : opacity
+}
+
+function paintDefinition(paint:V3ScenePaint,id:string,paints:Record<string,string>,dark:boolean) {
+  const stops=paint.stops.map(([offset,color,opacity],index)=><stop key={index} offset={offset} stopColor={resolvedPaint(color,paints)} stopOpacity={stopOpacity(opacity,dark)}/>)
   if (paint.type==='linear') return <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={paint.from[0]} y1={paint.from[1]} x2={paint.to[0]} y2={paint.to[1]}>{stops}</linearGradient>
   return <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={paint.center[0]} cy={paint.center[1]} r={paint.radius}>{stops}</radialGradient>
 }
@@ -239,13 +244,15 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
     }
     return value
   }
+  // A per-theme stop opacity follows the display theme; a host without one draws the dark value, its default theme.
+  const dark=resolver('$env.theme')!=='light'
   const labelValue=typeof scene.equivalent==='string' ? scene.equivalent
     : typeof scene.equivalent==='number' ? scene.equivalent
     : 'ref' in scene.equivalent ? resolver(scene.equivalent.ref)
     : sceneNumber(scene.equivalent,resolver)
   const label=labelValue===undefined||labelValue===null ? scene.fallback ?? 'Unavailable' : String(labelValue)+(scene.unit??'')
   const defs=<defs>
-    {Object.entries(scene.paints??{}).map(([name,paint])=>paintDefinition(paint,paintIds[name]!,providedPaints))}
+    {Object.entries(scene.paints??{}).map(([name,paint])=>paintDefinition(paint,paintIds[name]!,providedPaints,dark))}
     {Object.entries(scene.clips??{}).map(([name,clip])=><clipPath key={name} id={clipIds[name]}>{clipMarkup(clip,resolver)}</clipPath>)}
     <clipPath id={viewportId}><rect width={logicalWidth} height={logicalHeight}/></clipPath>
     {shadowed&&<filter id={clipIds[shadowKey]} filterUnits="userSpaceOnUse" x={-logicalWidth*0.1} y={-logicalHeight*0.1} width={logicalWidth*1.2} height={logicalHeight*1.2}>

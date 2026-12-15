@@ -24,7 +24,11 @@ export function input<const Alias extends string, const C extends string>(alias:
   }
 }
 
-export const environment = (key:'zoom'):V3Ref => reference(`$env.${key}`)
+/**
+ * A display environment binding: `zoom` (a number, 75–150) or `dark` (true while the display shows its dark theme).
+ * `dark` works in `when` conditions and in scene `select()`, so a mark can change strength between themes.
+ */
+export const environment = (key:'zoom'|'dark'):V3Ref => reference(`$env.${key}`)
 
 /**
  * Read-only freshness from the host (doc 27): `stale`, `unavailable` (booleans) and `asOf` (an instant, absent when

@@ -244,3 +244,28 @@ test('groups blur by a literal standard deviation, charged like a clip use', () 
   const many = {type:'repeat',count:sceneDevelopmentEnvelope.expandedClipUses / sceneDevelopmentEnvelope.repeat + 1,body:blurred}
   assert.equal(validateManifest(manifest(oneMark(many)))[0]?.code,'COST_LIMIT')
 })
+
+test('the scene clock binds a 24-hour hour and a PM flag, and $env.dark picks a value by theme', () => {
+  const lamp = opacity => ({type:'group',opacity,children:[line]})
+  const valid = opacity => assert.deepEqual(validateManifest(manifest(oneMark(lamp(opacity)))),[])
+  valid(op('select',ref('$clock.pm'),1,0))
+  valid(op('select',op('gte',ref('$clock.hour'),18),1,0))
+  valid(op('select',ref('$env.dark'),0.6,0.9))
+  const code = opacity => validateManifest(manifest(oneMark(lamp(opacity)))).find(d => d.path.startsWith(rootPath+'/marks/0/opacity'))?.code
+  // The hour is a number, the PM flag and dark theme are booleans.
+  assert.equal(code(ref('$clock.pm')), 'FIELD_TYPE')
+  assert.equal(code(op('select',ref('$clock.hour'),1,0)), 'FIELD_TYPE')
+  assert.equal(code(ref('$env.dark')), 'FIELD_TYPE')
+  assert.equal(code(op('select',ref('$env.light'),1,0)), 'FIELD_MISSING')
+  // A layout condition can switch on the theme too.
+  assert.deepEqual(validateManifest(manifest({...watch,when:[{field:ref('$env.dark'),equals:true}]})),[])
+})
+
+test('gradient stop opacity is a literal or a light and dark pair', () => {
+  const paints = stops => ({...watch,paints:{glow:{type:'radial',center:[50,50],radius:40,stops}},marks:[{type:'circle',center:[50,50],radius:40,fill:'glow'}]})
+  assert.deepEqual(validateManifest(manifest(paints([[0,'accent',{light:0.2,dark:0.5}],[1,'accent',0]]))),[])
+  const code = stops => validateManifest(manifest(paints(stops)))[0]?.code
+  assert.equal(code([[0,'accent',{light:0.2}],[1,'accent']]), 'INVALID_SHAPE')
+  assert.equal(code([[0,'accent',{light:0.2,dark:1.5}],[1,'accent']]), 'INVALID_SHAPE')
+  assert.equal(code([[0,'accent',ref('$env.dark')],[1,'accent']]), 'INVALID_SHAPE')
+})

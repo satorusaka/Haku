@@ -49,8 +49,11 @@ function face(finish: Finish) {
   const p = (name: string) => finish + name[0]!.toUpperCase() + name.slice(1)
   const paints: Record<string, V3ScenePaint> = {
     // The recess: shaded where the rim hides the light at the top left, catching it at the bottom right. The stops are
-    // translucent, so the bevel works on any tile background.
-    bevel: { type: 'linear', from: [22, 16], to: [78, 84], stops: [[0, 'shade', 0.34], [0.5, 'shade', 0], [1, 'shine', 0.42]] },
+    // translucent, so the bevel works on any tile background. A dark tile needs a deeper shade and a softer catch light
+    // than a light one, so each stop's opacity follows the display theme.
+    bevel: { type: 'linear', from: [22, 16], to: [78, 84], stops: [
+      [0, 'shade', { light: 0.3, dark: 0.55 }], [0.5, 'shade', 0], [1, 'shine', { light: 0.5, dark: 0.2 }],
+    ] },
     // The matte dial, a touch brighter off-centre towards the light.
     dial: { type: 'radial', center: [40, 38], radius: 62, stops: [[0, p('dialHigh')], [0.62, p('dial')], [1, p('dialLow')]] },
   }
@@ -95,7 +98,7 @@ const palette = {
   })),
 }
 
-export default widget('demo.lit-dial', '1.1.0', 'Lit dial', [], {
+export default widget('demo.lit-dial', '1.2.0', 'Lit dial', [], {
   // The dial bleeds to the tile edge; Haku draws the tile's background and corners.
   '2x2': { root: modify(dial, bleed('all')) },
   '4x4': { root: modify(dial, bleed('all')) },

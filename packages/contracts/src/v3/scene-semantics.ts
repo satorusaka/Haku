@@ -57,7 +57,8 @@ export function checkScene(
     let kind: string | undefined
     switch (ref.ref) {
       case '$clock.shortTime': case '$clock.weekday': kind = 'string'; break
-      case '$clock.day': kind = 'integer'; break
+      case '$clock.day': case '$clock.hour': kind = 'integer'; break
+      case '$clock.pm': kind = 'boolean'; break
       case '$clock.hourAngle': case '$clock.minuteAngle': kind = 'number'; break
       case '$clock.secondAngle':
         // Seconds are never re-rendered: the angle is only valid as the pivot angle of a second sweep.
