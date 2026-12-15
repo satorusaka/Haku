@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { arcPath, pathData, sceneNumber, transformMatrix } from '../src/v3/scene-geometry.ts'
-import { deriveSceneClock } from '../src/v3/scene-time.ts'
+import { deriveSceneClock, deriveSweepAngles, sweepPeriods } from '../src/v3/scene-time.ts'
 import { scenePaletteColors } from '../src/v3/model.ts'
 
 const scope={ '$clock':{hourAngle:304.5,minuteAngle:54,shortTime:'10:09'}, '$index':0 }
@@ -33,6 +33,22 @@ test('host clock derivation follows pinned instant, timezone and locale',()=>{
   assert.equal(clock.minuteAngle,54)
   assert.equal(clock.shortTime,'10:09')
   assert.equal(deriveSceneClock(NaN,'UTC'),undefined)
+})
+
+test('sweep angles are continuous at the exact instant and phase a linear turn',()=>{
+  // 10:09:30.500 in Singapore.
+  const now=Date.parse('2026-12-14T02:09:30.500Z')
+  const angles=deriveSweepAngles(now,'Asia/Singapore')
+  assert.equal(angles.second,183)
+  assert.equal(angles.minute,6*(9+30.5/60))
+  assert.equal(angles.hour,30*(10+(9+30.5/60)/60))
+  assert.equal(deriveSceneClock(now,'Asia/Singapore').secondAngle,180)
+  // A turn of each unit's period at its angular speed lands back on the same angle.
+  for (const unit of ['hour','minute','second']) {
+    const later=deriveSweepAngles(now+sweepPeriods[unit]*1000/4,'Asia/Singapore')
+    assert.ok(Math.abs(((later[unit]-angles[unit])%360+360)%360-90)<1e-9,unit)
+  }
+  assert.equal(deriveSweepAngles(NaN,'UTC'),undefined)
 })
 
 test('manifest palette names resolve by theme and tinted key without replacing system paints',()=>{

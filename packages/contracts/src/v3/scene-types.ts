@@ -18,6 +18,8 @@ export type V3SceneCommand =
   | ['Q', V3SceneNumber, V3SceneNumber, V3SceneNumber, V3SceneNumber]
   | ['C', V3SceneNumber, V3SceneNumber, V3SceneNumber, V3SceneNumber, V3SceneNumber, V3SceneNumber]
   | ['Z']
+/** Clock unit a group sweeps through in one turn: 12 h, 60 min or 60 s. */
+export type V3SceneSweep = 'hour' | 'minute' | 'second'
 export type V3SceneTransform =
   | ['translate', V3SceneNumber, V3SceneNumber]
   | ['rotate', V3SceneNumber, V3SceneNumber, V3SceneNumber]
@@ -37,7 +39,9 @@ export type V3SceneMark =
   | ({ type: 'arc'; center: V3ScenePoint; radius: V3SceneNumber; start: V3SceneNumber; sweep: V3SceneNumber } & Stroke)
   | ((Rect | Circle) & { fill: string })
   | (Path & Partial<Stroke> & { fill?: string; join?: 'round' | 'bevel' })
-  | { type: 'group'; children: V3SceneMark[]; transforms?: V3SceneTransform[]; rotate?: [V3SceneNumber,V3SceneNumber,V3SceneNumber]; clip?: string; opacity?: V3SceneNumber }
+  | { type: 'group'; children: V3SceneMark[]; transforms?: V3SceneTransform[]; rotate?: [V3SceneNumber,V3SceneNumber,V3SceneNumber]; clip?: string; opacity?: V3SceneNumber
+      /** Turn a clock-bound rotation into a continuous host sweep. The rotate angle must be the matching `$clock.<unit>Angle`. */
+      sweep?: V3SceneSweep }
   /** A literal count, or an expression (for example from `$scene.height`) bounded by a literal `max`. */
   | { type: 'repeat'; count: number | V3SceneNumber; max?: number; body: V3SceneMark }
 export type V3ScenePaintStop = [number, string, number?]
