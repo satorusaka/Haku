@@ -14,25 +14,44 @@ export type MotionHost = { level: V3MotionLevel; active: { count: number } }
 const MotionContext = createContext<MotionHost>({ level: 'off', active: { count: 0 } })
 export const MotionProvider = MotionContext.Provider
 
+/**
+ * A change that follows the previous one on the same node within this many milliseconds snaps. Content that changes
+ * about once a second or faster (a running counter, a live sensor) would otherwise move all the time, and a change
+ * that lands mid-animation would restart it from the old glyph.
+ */
+export const motionQuietGap = 1500
+
 let changeIds = 0
 type Change<T> = { id: number; previous: T }
 
 /**
  * Remember the last committed value and report a change while it plays. A change starts only at full or reduced motion,
- * within the tile's budget, and ends when its animation does. A newer change replaces an unfinished one.
+ * within the tile's budget, and when the node has been still for `motionQuietGap`; it ends when its animation does.
+ * A change that arrives while another plays ends it and snaps, so nothing restarts from the old glyph.
  */
 function useChange<T>(value: T, same: (a: T, b: T) => boolean = Object.is): [Change<T> | undefined, () => void] {
-  const host = useContext(MotionContext)
+  const { level, active } = useContext(MotionContext)
   const last = useRef(value)
+  const changedAt = useRef(-Infinity)
   const change = useRef<Change<T> | undefined>(undefined)
+  // Whether this node holds one of the tile's budget slots. Released exactly once: on finish, on a newer change, or on unmount.
+  const counted = useRef(false)
   const [, rerender] = useReducer((n: number) => n + 1, 0)
+  const release = () => {
+    if (!counted.current) return
+    counted.current = false
+    active.count = Math.max(0, active.count - 1)
+  }
   if (!same(last.current, value)) {
-    const playing = change.current !== undefined
-    if (host.level !== 'off' && (playing || host.active.count < motionBudget)) {
-      if (!playing) host.active.count++
+    const now = performance.now()
+    const settled = now - changedAt.current >= motionQuietGap
+    changedAt.current = now
+    release()
+    if (level !== 'off' && settled && active.count < motionBudget) {
+      active.count++
+      counted.current = true
       change.current = { id: ++changeIds, previous: last.current }
     } else {
-      if (playing) host.active.count--
       change.current = undefined
     }
     last.current = value
@@ -41,15 +60,17 @@ function useChange<T>(value: T, same: (a: T, b: T) => boolean = Object.is): [Cha
   const finish = useCallback(() => {
     if (change.current === undefined || change.current.id !== id) return
     change.current = undefined
-    host.active.count = Math.max(0, host.active.count - 1)
+    release()
     rerender()
-  }, [host, id])
-  // A hidden or removed element never reports animationend: end the change anyway so the budget cannot leak.
+  }, [active, id]) // release reads only refs and the stable `active` object
+  // A hidden element never reports animationend: end the change anyway so the budget cannot leak.
   useEffect(() => {
     if (id === undefined) return
     const timer = setTimeout(finish, 1000)
     return () => clearTimeout(timer)
   }, [id, finish])
+  // A node removed mid-change gives its slot back; its timer above is cleared with it.
+  useEffect(() => release, [active])
   return [change.current, finish]
 }
 

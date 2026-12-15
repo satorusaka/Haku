@@ -15,9 +15,8 @@ const manifest = widget('proof.motion', '1.0.0', 'Motion', [], {
 }, { n: numberSetting('N', 21.4, -100, 1000, 0.1), on: toggleSetting('On', false), word: textSetting('W', 'Cooling') })
 assert.deepEqual(validateManifest(manifest), [])
 // 30 values in one tile: only the budget may animate.
-const crowd = widget('proof.crowd', '1.0.0', 'Crowd', [], {
-  '4x4': { root: column(...Array.from({ length: 6 }, () => row(...Array.from({ length: 5 }, () => value(n, { digits: 1 }))))) },
-}, { n: numberSetting('N', 1, 0, 1000) })
+const grid = () => column(...Array.from({ length: 6 }, () => row(...Array.from({ length: 5 }, () => value(n, { digits: 1 })))))
+const crowd = widget('proof.crowd', '1.0.0', 'Crowd', [], { '4x4': { root: grid() }, '4x2': { root: grid() } }, { n: numberSetting('N', 1, 0, 1000) })
 
 const result = await build({ configFile: false, envFile: false, logLevel: 'error', define: { 'process.env.NODE_ENV': '"production"' },
   build: { write: false, lib: { entry: 'packages/renderer-react/visual/v3-motion-entry.mjs', name: 'MotionProof', formats: ['iife'] } } })
@@ -74,8 +73,9 @@ try {
     if (level === 'reduced') assert.equal(mid.roll, 'none', 'reduced motion does not move')
     const end = await settled()
     assert.deepEqual(end, { html: '21.9 °C', extra: 0, animations: 0 }, `${level}: settles back to plain content`)
-    // A falling value rolls down.
+    // A falling value rolls down. Wait out the quiet gap first, or the change would snap.
     if (level === 'full') {
+      await page.waitForTimeout(1600)
       await show(manifest, '2x2', env, { ...next, n: 21.2 })
       assert.match((await frozen()).roll, /matrix\(1, 0, 0, 1, 0, -/)
       await settled()
@@ -92,6 +92,40 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('.hv3-roll, .hv3-swap, .hv3-fade-in').length === 0, null, { timeout: 2500 })
     await page.evaluate(() => document.querySelector('style:last-of-type').remove())
   }
+  // A change that lands mid-animation snaps instead of restarting from the old glyph, and so does one that follows
+  // a settled change within the quiet gap. Neither leaks a budget slot: after the gap, the next change rolls again.
+  {
+    await page.evaluate(() => window.reset())
+    const env = { width: 220, height: 220, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark' }
+    const playing = () => page.evaluate(() => document.querySelectorAll('.hv3-roll, .hv3-swap, .hv3-fade-in').length)
+    await show(manifest, '2x2', env, first)
+    const hold = await page.addStyleTag({ content: '.hv3-roll-in, .hv3-roll-out, .hv3-swap-in, .hv3-swap-out, .hv3-fade-in { animation-play-state: paused !important; }' })
+    await show(manifest, '2x2', env, next)
+    assert.ok(await playing() > 0, 'the first change animates')
+    await show(manifest, '2x2', env, { n: 22.3, on: false, word: 'Heating' })
+    assert.equal(await playing(), 0, 'a change during an animation snaps')
+    assert.equal(await page.evaluate(() => document.querySelector('.hv3-value').textContent), '22.3 °C')
+    await show(manifest, '2x2', env, { n: 22.4, on: true, word: 'Idle' })
+    assert.equal(await playing(), 0, 'a change inside the quiet gap snaps')
+    await hold.evaluate(x => x.remove())
+    await page.waitForTimeout(1600)
+    await show(manifest, '2x2', env, { n: 22.5, on: false, word: 'Cooling' })
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.hv3-roll-in')].map(x => x.textContent)), ['5'], 'motion resumes after the quiet gap')
+    await settled()
+  }
+  // Nodes removed mid-roll give their budget slots back: the tile animates fully again afterwards.
+  {
+    await page.evaluate(() => window.reset())
+    const env = { width: 420, height: 420, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark' }
+    await show(crowd, '4x4', env, { n: 1 })
+    const hold = await page.addStyleTag({ content: '.hv3-roll-in, .hv3-roll-out, .hv3-swap-in, .hv3-swap-out, .hv3-fade-in { animation-play-state: paused !important; }' })
+    await show(crowd, '4x4', env, { n: 2 })
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.hv3-roll-in').length), 24)
+    await show(crowd, '4x2', env, { n: 2 })
+    await show(crowd, '4x2', env, { n: 3 })
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.hv3-roll-in').length), 24, 'unmounted nodes released their slots')
+    await hold.evaluate(x => x.remove())
+  }
   await page.evaluate(() => window.reset())
   const env = { width: 420, height: 420, zoom: 100, timeZone: 'UTC', now: 0, theme: 'dark' }
   await show(crowd, '4x4', env, { n: 1 })
@@ -100,7 +134,7 @@ try {
   assert.equal(moving, 24, 'at most 24 elements animate in one tile')
   assert.equal(await page.evaluate(() => [...document.querySelectorAll('.hv3-value')].every(v => v.textContent === '2.0')), true)
   assert.deepEqual(errors, [])
-  console.log('Motion proof: full, reduced and off levels, width held, budget of 24 holds')
+  console.log('Motion proof: full, reduced and off levels, width held, interrupted and frequent changes snap, budget of 24 holds and is released on unmount')
 } finally {
   await browser.close()
 }
