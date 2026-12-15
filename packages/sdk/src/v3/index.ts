@@ -71,7 +71,7 @@ export const level = (node: V3Node, level: NonNullable<NodeOf<'text'>['level']>)
   if (node.type !== 'text') throw new TypeError('level() applies to text nodes')
   return record({ ...node, level })
 }
-/** Geist Mono 11 uppercase, secondary: a tile heading such as "INDOOR · 24 H". */
+/** Mono 11 uppercase, secondary: a tile heading such as "INDOOR · 24 H". */
 export const caption = (expr: V3Expr) => text(expr, 'caption')
 export const value = (value: V3Expr, options: Omit<NodeOf<'value'>, 'type' | 'value'> = {}): V3Node =>
   record({ type: 'value', value, ...options })

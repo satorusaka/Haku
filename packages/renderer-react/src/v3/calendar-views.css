@@ -2,10 +2,10 @@
 .hv3 .hv3-cal { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; align-self:stretch; gap:calc(4 * var(--u));
   font-variant-numeric:tabular-nums; --hv3-holiday:#ff716f; }
 .hv3[data-theme="light"] .hv3-cal { --hv3-holiday:#a22426; }
-.hv3 .hv3-cal-title { font:600 max(9px, calc(11 * var(--u)))/1.2 'Geist Mono Variable', ui-monospace, monospace; text-transform:uppercase; flex:none; }
+.hv3 .hv3-cal-title { font:600 max(9px, calc(11 * var(--u)))/1.2 var(--hv3-font-mono); text-transform:uppercase; flex:none; }
 .hv3 .hv3-cal-columns > .hv3-cal-title { color:var(--hv3-color); }
 .hv3 .hv3-cal-weekdays { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); flex:none; text-align:center;
-  font:500 max(7px, calc(8 * var(--u)))/1 'Geist Mono Variable', ui-monospace, monospace; color:var(--hv3-secondary); }
+  font:500 max(7px, calc(8 * var(--u)))/1 var(--hv3-font-mono); color:var(--hv3-secondary); }
 .hv3 .hv3-cal-weeks { display:flex; flex-direction:column; flex:1; min-height:0; }
 .hv3 .hv3-cal-week { display:grid; flex:1; min-height:0; grid-template-columns:repeat(var(--hv3-cal-days, 7), minmax(0, 1fr)); column-gap:calc(2 * var(--u)); align-content:start; }
 .hv3 .hv3-cal-date { display:flex; justify-content:center; align-items:center; min-width:0; min-height:0;
@@ -42,7 +42,7 @@
 .hv3 .hv3-cal-day-head { display:flex; flex-direction:column; align-items:center; gap:calc(2 * var(--u)); padding:calc(4 * var(--u)) 0 calc(3 * var(--u));
   font-size:max(9px, calc(11 * var(--u))); line-height:1; }
 .hv3 .hv3-cal-columns[data-days="3"] .hv3-cal-day-head { align-items:start; padding-inline:calc(5 * var(--u)); }
-.hv3 .hv3-cal-day-head > small { font:500 max(7px, calc(8 * var(--u)))/1 'Geist Mono Variable', ui-monospace, monospace; text-transform:uppercase; color:var(--hv3-secondary); }
+.hv3 .hv3-cal-day-head > small { font:500 max(7px, calc(8 * var(--u)))/1 var(--hv3-font-mono); text-transform:uppercase; color:var(--hv3-secondary); }
 .hv3 .hv3-cal-columns[data-days="3"] .hv3-cal-day-head > small { font-size:max(8px, calc(10 * var(--u))); color:inherit; }
 .hv3 .hv3-cal-day-head[data-today], .hv3 .hv3-cal-day-head[data-today] > small { color:var(--hv3-color); }
 .hv3 .hv3-cal-day-head[data-holiday] > b { color:var(--hv3-holiday); }

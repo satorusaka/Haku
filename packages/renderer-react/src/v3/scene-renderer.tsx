@@ -1,10 +1,11 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { sceneSystemPaints, sceneWithinBudget, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneText, type V3SceneTransform } from '@haku/contracts/v3'
+import { createContext, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { fontWeight, sceneSystemPaints, sceneWithinBudget, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneText, type V3SceneTransform } from '@haku/contracts/v3'
 import { arcPath, dashArray, pathData, point, repeatCount, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
 export { sceneViewport } from './scene-geometry.ts'
 export { deriveSceneClock, deriveSweepAngles, sweepPeriods, type SweepAngles } from './scene-time.ts'
 import { sweepPeriods, type SweepAngles } from './scene-time.ts'
 import { useGlide } from './scene-glide.ts'
+import { fontStyle, fontVariations } from './typography.ts'
 
 export type SceneRendererProps = {
   scene: V3Scene
@@ -51,7 +52,24 @@ const shadowKey='$shadow'
 function usesShadow(marks:V3SceneMark[]):boolean {
   return marks.some(mark=>mark.type==='group'?!!mark.shadow||usesShadow(mark.children):mark.type==='repeat'?usesShadow([mark.body]):false)
 }
-const sceneWeights = { thin: 100, light: 300, regular: 400, medium: 500, bold: 700 } as const
+function usesText(marks:V3SceneMark[]):boolean {
+  return marks.some(mark=>mark.type==='text'||(mark.type==='group'?usesText(mark.children):mark.type==='repeat'?usesText([mark.body]):false))
+}
+/** CSS px per scene unit, so scene text can take its optical size from the drawn size. */
+const SceneTextScale=createContext<number|undefined>(undefined)
+
+function SceneTextView({mark,resolve,fill}:{mark:V3SceneText;resolve:SceneResolver;fill:string}) {
+  const scale=useContext(SceneTextScale)
+  const [x,y]=point(mark.at,resolve) ?? [],size=sceneNumber(mark.size,resolve)
+  if (x===undefined||y===undefined||size===undefined||size<=0) return null
+  const text=sceneText(mark,resolve)
+  // Bound and computed text changes in place, so it gets tabular figures; a literal keeps proportional ones.
+  const numerals=mark.numerals ?? (typeof mark.text==='string' ? 'proportional' : 'tabular')
+  const variations=fontVariations(mark.family,scale===undefined ? undefined : size*scale)
+  return text===undefined?null:<text className="hv3-scene-text" data-family={mark.family} data-numerals={numerals} data-case={mark.case} x={x} y={y}
+    fontSize={size} fill={fill} fontWeight={fontWeight(mark.weight ?? 'regular')} textAnchor={mark.anchor ?? 'middle'} dominantBaseline="central"
+    style={{...fontStyle({width:mark.width}),...(variations?{fontVariationSettings:variations}:{})}}>{text}</text>
+}
 
 /** A text mark's content: a literal, a bound string or number, or a number expression in the scene's locale. */
 export function sceneText(mark: V3SceneText, resolve: SceneResolver): string | undefined {
@@ -116,13 +134,7 @@ function SceneMarkView(props:MarkProps):ReactNode {
     return shadow(<g className="hv3-sweep" data-sweep={mark.sweep} style={{transformOrigin:`${cx}px ${cy}px`,animationDuration:`${period}s`,
       animationDelay:`${(-angles[mark.sweep]/360*period).toFixed(3)}s`}}>{body}</g>)
   }
-  if (mark.type==='text') {
-    const [x,y]=point(mark.at,resolve) ?? [],size=sceneNumber(mark.size,resolve)
-    if (x===undefined||y===undefined||size===undefined||size<=0) return null
-    const text=sceneText(mark,resolve)
-    return text===undefined?null:<text className="hv3-scene-text" data-font={mark.font ?? 'sans'} data-case={mark.case} x={x} y={y} fontSize={size} fill={paint(mark.paint)}
-      fontWeight={sceneWeights[mark.weight ?? 'regular']} textAnchor={mark.anchor ?? 'middle'} dominantBaseline="central">{text}</text>
-  }
+  if (mark.type==='text') return <SceneTextView mark={mark} resolve={resolve} fill={paint(mark.paint)}/>
   if (mark.type==='line') {
     const stroke=sceneNumber(mark.stroke,resolve)
     const from=point(mark.from,resolve),to=point(mark.to,resolve)
@@ -177,7 +189,9 @@ export function useLayoutSize(enabled:boolean) {
 export function SceneRenderer({scene,width,height,scope={},paints:providedPaints={},className,decorative=true,unit=1,path,sweep}:SceneRendererProps) {
   const reactId=useId()
   const fill=scene.size==='fill'
-  const [svgRef,measured]=useLayoutSize(fill)
+  // Scenes with text are measured too, so the host can set optical size from the drawn size.
+  const texts=useMemo(()=>usesText(scene.marks),[scene.marks])
+  const [svgRef,measured]=useLayoutSize(fill||texts)
   // useId repeats across separate React roots on one page; the instance number keeps paint and clip ids unique.
   const [instance]=useState(()=>++sceneInstances)
   const prefix=`hv3-scene-${instance}-${idPart(reactId)}`
@@ -195,6 +209,8 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   if (shadowed) clipIds[shadowKey]=`${prefix}-shadow`
   // The host's soft shadow, sized from the scene's shorter side so it scales with the scene.
   const shade=Math.min(logicalWidth,logicalHeight)
+  // A fill scene draws one unit per CSS px; a fixed scene is scaled to fit its measured box.
+  const textScale=fill ? 1 : measured&&measured.width>0&&measured.height>0 ? Math.min(measured.width/logicalWidth,measured.height/logicalHeight) : undefined
   const viewportId=`${prefix}-viewport`
   const paints={...defaultPaints,...providedPaints,...Object.fromEntries(Object.entries(paintIds).map(([name,id])=>[name,`url(#${id})`]))}
   const sceneScope={...scope,$scene:{width:logicalWidth,height:logicalHeight,unit:fill&&Number.isFinite(unit)&&unit>0?unit:1}}
@@ -221,8 +237,9 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   </defs>
   return <svg ref={svgRef} className={className} width="100%" height="100%" viewBox={`0 0 ${logicalWidth} ${logicalHeight}`} preserveAspectRatio={viewport.preserve} data-fit={fill?'fill':undefined} aria-hidden={decorative||undefined} role={decorative?undefined:'img'} aria-label={decorative?undefined:label} data-scene="true" data-path={path}>
     {defs}
-    <g clipPath={`url(#${viewportId})`}>
+    <g clipPath={`url(#${viewportId})`}><SceneTextScale.Provider value={textScale}>
       {scene.marks.map((mark,index)=><SceneMarkView key={index} mark={mark} resolve={resolver} paints={paints} clipIds={clipIds} path={String(index)} sweep={sweep}/>) }
+    </SceneTextScale.Provider>
     </g>
   </svg>
 }

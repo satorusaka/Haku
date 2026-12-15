@@ -1,6 +1,7 @@
 import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabilities.ts'
 import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
+import { checkFont } from './fonts.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps } from './history.ts'
 import { calendarCaps, calendarRangeCapability } from './calendar-range.ts'
@@ -304,6 +305,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           visit(n.fallback,path+'/fallback',{...scope,decoration:true},copies,depth+1)
           break
         case 'text':
+          if (n.typography) checkFont(n.typography,path+'/typography',fail)
           // The host provides the minute label as presentation data. Other UI
           // fields still resolve through their ordinary input and lexical scopes.
           if (typeof n.text === 'object' && n.text.ref === '$clock.shortTime') break
@@ -315,6 +317,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         case 'strip': read(n.index,'index',['integer']); break
         case 'value': {
           const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime'
+          if (n.typography) checkFont(n.typography,path+'/typography',fail)
+          if (n.unitTypography) checkFont(n.unitTypography,path+'/unitTypography',fail)
           read(n.value,'value',time ? ['string'] : n.format === 'number' || n.digits !== undefined ? numeric : scalar)
           if (n.unit !== undefined) read(n.unit,'unit',['string'])
           if (n.allDay !== undefined) read(n.allDay,'allDay',['boolean'])

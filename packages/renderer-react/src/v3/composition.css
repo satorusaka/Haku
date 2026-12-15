@@ -1,8 +1,6 @@
 .hv3 :is(.hv3-text,.hv3-value)[data-sized="true"] { font-size: calc(var(--hv3-type-size) * var(--u)); }
 .hv3 .hv3-text[data-lines="2"] { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
 .hv3 :is(.hv3-text,.hv3-value)[data-leading="normal"] { line-height:1.25; }
-.hv3 [data-weight="thin"] { font-weight: 100; }
-.hv3 [data-weight="light"] { font-weight: 300; }
 .hv3 [data-case="uppercase"] { text-transform: uppercase; }
 .hv3 .hv3-value[data-sized="true"] { line-height:1.25; }
 .hv3 .hv3-value[data-unit-style="compact"] { display:flex; align-items:baseline; gap:calc(3 * var(--u)); }

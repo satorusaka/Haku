@@ -1,6 +1,7 @@
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
-@import "@fontsource-variable/archivo/wdth.css";
+/* The runtime's curated families (HAK-255 step 6c): every axis of each variable font. Studio keeps Geist for its own UI. */
+@import "@fontsource-variable/google-sans-flex/full.css";
+@import "@fontsource-variable/fraunces/full.css";
+@import "@fontsource-variable/google-sans-code/full.css";
 @import "./materials.css";
 @import "./layout.css";
 @import "./control-surfaces.css";
@@ -13,14 +14,19 @@
 .hv3 {
   --u: var(--hv3-unit);
   -webkit-font-smoothing: antialiased;
-  --hv3-font: 'Geist Variable', sans-serif;
+  --hv3-font-sans: 'Google Sans Flex Variable', system-ui, sans-serif;
+  --hv3-font-serif: 'Fraunces Variable', Georgia, serif;
+  --hv3-font-mono: 'Google Sans Code Variable', ui-monospace, monospace;
+  --hv3-font: var(--hv3-font-sans);
+  /* Figures are always lining; text picks tabular or proportional spacing with data-numerals. */
+  font-variant-numeric: lining-nums;
   /* Named insets (doc 24): regular 14 by default, tight 8, loose 20; capsules add 2 so content clears the round ends. */
   --hv3-inset-base: 14;
   --hv3-inset: calc((var(--hv3-inset-base) + var(--hv3-inset-capsule, 0)) * var(--u));
   display: flex; flex-direction: column; align-items: stretch; justify-content: center;
   position: relative; overflow: hidden; isolation: isolate;
   padding: var(--hv3-inset); text-align: start;
-  /* Body is the default role (doc 24): Geist 13. Roles below are :where() rules, so an author's own size, weight or family wins. */
+  /* Body is the default role (doc 24): Google Sans Flex 13. Roles below are :where() rules, so an author's own size, weight or family wins. */
   font: 400 max(11px, calc(13 * var(--u)))/1.2 var(--hv3-font);
   /* Motion tokens (doc 28). Widgets declare what changes; only the host chooses curves and durations.
      Strong ease-out for arrivals, ease-in-out for things moving on screen; never ease-in. */
@@ -32,7 +38,7 @@
 }
 /* Low power: every change is instant. Reduced motion keeps durations, and each motion rule drops movement for opacity. */
 .hv3[data-motion="off"] { --hv3-dur-quick: 0ms; --hv3-dur-base: 0ms; --hv3-dur-move: 0ms; }
-.hv3[data-font="mono"] { --hv3-font: 'Geist Mono Variable', monospace; }
+.hv3[data-font="mono"] { --hv3-font: var(--hv3-font-mono); }
 .hv3-row, .hv3-column { display: flex; align-items: center; justify-content: space-between; gap: calc(5 * var(--u)); min-width: 0; }
 .hv3-column { flex-direction: column; align-items: start; }
 .hv3-row > :is(.hv3-column,.hv3-row) { flex: 1; }
@@ -44,8 +50,8 @@
 .hv3 .hv3-text[data-level="tertiary"] { color: color-mix(in srgb, var(--hv3-secondary) 58%, transparent); }
 .hv3-text[data-role="label"]:not([data-sized]) { font-size: max(11px, calc(13 * var(--u))); }
 .hv3-heading, .hv3-footer { font-size: max(10px, calc(11 * var(--u))); }
-/* The type ramp from ADR-032: caption Geist Mono 11 uppercase (10 in dense repeats), name Geist 14 or 16 Medium, values Light 24/32/40. */
-.hv3 :where(.hv3-text[data-role="caption"]) { font-family: 'Geist Mono Variable', ui-monospace, monospace; font-size: max(10px, calc(11 * var(--u))); line-height: calc(14 / 11); text-transform: uppercase; color: var(--hv3-secondary); }
+/* The type ramp from ADR-032: caption mono 11 uppercase (10 in dense repeats), name sans 14 or 16 Medium, values Light 24/32/40. */
+.hv3 :where(.hv3-text[data-role="caption"]) { font-family: var(--hv3-font-mono); font-size: max(10px, calc(11 * var(--u))); line-height: calc(14 / 11); text-transform: uppercase; color: var(--hv3-secondary); }
 .hv3 :where(.hv3-list, [data-repeat]) :where(.hv3-row) :where(.hv3-text[data-role="caption"]) { font-size: max(9px, calc(10 * var(--u))); }
 .hv3 :where(.hv3-text:is([data-role="name"], [data-role="title"])) { font-weight: 500; font-size: calc(16 * var(--u)); }
 .hv3:is([data-footprint^="1x"], [data-footprint$="x1"]) :where(.hv3-text:is([data-role="name"], [data-role="title"])) { font-size: calc(14 * var(--u)); }
@@ -55,7 +61,7 @@
 .hv3 .hv3-value[data-scale="s"]:not([data-sized]) { font-size: calc(24 * var(--u)); }
 .hv3 .hv3-value[data-scale="m"]:not([data-sized]) { font-size: calc(32 * var(--u)); }
 .hv3 .hv3-value[data-scale="l"]:not([data-sized]) { font-size: calc(40 * var(--u)); }
-.hv3-value { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hv3-value { flex: none; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 .hv3 > .hv3-value, .hv3 > .hv3-row > .hv3-value, .hv3-control .hv3-value { font-size: var(--hv3-digits); text-align: center; }
 .hv3-list { flex: 1; min-height: 0; }
 .hv3-heading { padding-bottom: calc(3 * var(--u)); font-weight: 600; }
@@ -75,11 +81,14 @@
 .hv3-fill { position: absolute; inset: 0 auto 0 0; z-index: -1; }
 .hv3-stale { align-self: center; font-size: 11px; line-height: 1.2; color: var(--hv3-secondary); pointer-events: none; }
 .hv3-control[data-pending="true"]::after { content: '…'; position: absolute; top: 0; inset-inline-end: 10px; }
-.hv3 [data-family="mono"] { font-family: 'Geist Mono Variable', ui-monospace, monospace; }
-.hv3 [data-family="sans"] { font-family: 'Geist Variable', system-ui, sans-serif; }
-.hv3 [data-weight="regular"] { font-weight: 400; }
-.hv3 [data-weight="medium"] { font-weight: 500; }
-.hv3 [data-weight="bold"] { font-weight: 700; }
+/* Families are designs of three variable fonts. Weight and width arrive as inline font-weight and font-stretch, and
+   optical size follows the font size, so none of them is set here. Axis changes snap: nothing transitions a font. */
+.hv3 [data-family="sans"] { font-family: var(--hv3-font-sans); font-variation-settings: normal; }
+.hv3 [data-family="rounded"] { font-family: var(--hv3-font-sans); font-variation-settings: 'ROND' 100; }
+.hv3 [data-family="serif"] { font-family: var(--hv3-font-serif); font-variation-settings: normal; }
+.hv3 [data-family="mono"] { font-family: var(--hv3-font-mono); font-variation-settings: normal; }
+.hv3 [data-numerals="tabular"] { font-variant-numeric: lining-nums tabular-nums; }
+.hv3 [data-numerals="proportional"] { font-variant-numeric: lining-nums proportional-nums; }
 .hv3 [data-tracking="wide"] { letter-spacing: .04em; }
 .hv3 [data-leading="relaxed"] { line-height: 1.4; }
 .hv3-control[aria-disabled="true"], .hv3-control:disabled { border: 1px dashed currentColor; }
@@ -231,10 +240,7 @@
 .hv3 .hv3-chart-hold { pointer-events: none; }
 .hv3 .hv3-chart-sweep { transform-box: fill-box; transform-origin: 0 0; animation: hv3-chart-sweep var(--hv3-dur-reveal) var(--hv3-ease-in-out) both; }
 @keyframes hv3-chart-sweep { from { transform: scaleX(0); } }
-/* Scene text (doc 28, HAK-255): the tile's curated font with tabular figures, so numerals never shift as they change. */
-.hv3 .hv3-scene-text { font-family: inherit; font-variant-numeric: tabular-nums; }
-.hv3 .hv3-scene-text[data-font="mono"] { font-family: 'Geist Mono Variable', ui-monospace, monospace; }
-/* The display face: Archivo at its widest, for large numerals on faces and gauges. */
-.hv3 .hv3-scene-text[data-font="display"] { font-family: 'Archivo Variable', 'Geist Variable', sans-serif; font-stretch: 125%; }
+/* Scene text (doc 28, HAK-255): the tile's family unless the mark picks one. The renderer sets optical size inline. */
+.hv3 .hv3-scene-text { font-family: inherit; }
 .hv3 .hv3-scene-text[data-case="upper"] { text-transform: uppercase; }
 .hv3 { --hv3-scene-shadow: #000; }

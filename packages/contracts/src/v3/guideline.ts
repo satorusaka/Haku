@@ -48,6 +48,12 @@ export function guidelineHints(manifest: V3Manifest): V3Diagnostic[] {
           if (Math.abs(near - size) <= 2) hints.push(hint('GUIDE_TYPE_SIZE', path + '/typography/size', footprint, 'a size on the type ramp',
             String(size), `${size} px is close to ${role} (${near}). Use the ramp size unless the difference is intentional.`))
         }
+        // Fraunces has no tabular figures, so a serif number that updates shifts sideways as its digits change.
+        const type = node.typography as { family?: string; numerals?: string } | undefined
+        const changes = node.type === 'value' || (node.type === 'text' && typeof node.text === 'object')
+        if (changes && type?.family === 'serif' && type.numerals !== 'proportional')
+          hints.push(hint('GUIDE_SERIF_FIGURES', path + '/typography/family', footprint, 'sans or mono for numbers that update', 'serif',
+            'The serif has no tabular figures, so this number shifts as it changes. Use sans or mono, or set numerals to proportional if that is fine.'))
         // Scenes and charts draw their own text at their own scale: the ramp does not apply inside them.
         if (node.type === 'scene' || node.type === 'chart') { walk(node.modifiers, path + '/modifiers'); return }
       }

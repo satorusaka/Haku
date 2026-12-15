@@ -48,13 +48,17 @@ const dashes = { solid: undefined, dash: '6 4', dot: '0.5 4' } as const
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 let canvas: CanvasRenderingContext2D | null | undefined
-/** Text width in the chart's own computed font. Falls back to an average glyph width where canvas is unavailable. */
+/**
+ * Text width in the chart's own computed font. Chart text uses tabular figures, which canvas cannot request, so digits
+ * are measured as zeros: in these fonts the tabular advance matches the zero. Falls back to an average glyph width
+ * where canvas is unavailable.
+ */
 function measurer(element: Element | null, fontSize: number): Measure {
   if (canvas === undefined) canvas = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d')
   const style = element ? getComputedStyle(element) : undefined
   if (!canvas || !style) return text => text.length * fontSize * 0.6
   const font = `${style.fontWeight} ${fontSize}px ${style.fontFamily}`
-  return text => { canvas!.font = font; return canvas!.measureText(text).width }
+  return text => { canvas!.font = font; return canvas!.measureText(text.replace(/[0-9]/g, '0')).width }
 }
 
 type Chrome = {
