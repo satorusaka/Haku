@@ -10,7 +10,7 @@ export type CoverWidgetKey = keyof typeof coverWidgets
 const doorClasses = new Set(["garage", "gate", "door"])
 const blindClasses = new Set(["blind", "shade", "curtain", "shutter"])
 // Without a report (the resource list before Studio reads values), the icon the integration suggests stands in.
-const doorIcons = new Set(["garage", "door"])
+const doorIcons = new Set(["garage_home", "door_front"])
 const blindIcons = new Set(["curtains"])
 
 /** The cover widget that suits a resource, from its device class (else its icon) and whether it reports a position. */

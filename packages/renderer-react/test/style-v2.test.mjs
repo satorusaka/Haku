@@ -143,14 +143,14 @@ test('author backgrounds clamp to mid brightness so white text passes 4.5:1 (ADR
 })
 
 test('settings fall back to their declared defaults', () => {
-  const settings = { label: { kind: 'text', label: 'Name', default: 'Desk' }, icon: { kind: 'icon', label: 'Icon', default: 'fan' } }
+  const settings = { label: { kind: 'text', label: 'Name', default: 'Desk' }, icon: { kind: 'icon', label: 'Icon', default: 'mode_fan' } }
   const manifest = { settings }
-  assert.deepEqual(settingValues(manifest, {}), { label: 'Desk', icon: 'fan' })
-  assert.deepEqual(settingValues(manifest, { label: 'Lamp' }), { label: 'Lamp', icon: 'fan' })
+  assert.deepEqual(settingValues(manifest, {}), { label: 'Desk', icon: 'mode_fan' })
+  assert.deepEqual(settingValues(manifest, { label: 'Lamp' }), { label: 'Lamp', icon: 'mode_fan' })
   const scope = { inputs: {}, settings: settingValues(manifest, {}), now: new Date('2026-11-29T12:00:00Z') }
   assert.equal(display(evaluate({ bind: 'setting.label' }, scope)), 'Desk')
   // An icon setting with no instance value resolves to the declared default, which iconFor draws (the fan).
-  assert.equal(settingValues(manifest, {}).icon, 'fan')
+  assert.equal(settingValues(manifest, {}).icon, 'mode_fan')
 })
 
 test('includes is true when the list holds the value', () => {
@@ -199,10 +199,10 @@ test('repeat items from default(...) read the setting, else the device', () => {
 })
 
 test('a repeat over fixed choices gives each item its label and icon', () => {
-  const manifest = { settings: { modes: { kind: 'list', label: 'Modes', of: { choices: [{ value: 'cool', label: 'Cool', icon: 'snowflake' }, { value: 'heat', label: 'Heat', icon: 'fire' }] }, max: 4, default: ['heat'] } } }
+  const manifest = { settings: { modes: { kind: 'list', label: 'Modes', of: { choices: [{ value: 'cool', label: 'Cool', icon: 'snowflake' }, { value: 'heat', label: 'Heat', icon: 'local_fire_department' }] }, max: 4, default: ['heat'] } } }
   const scope = repeatScope({ modes: ['cool', 'heat'] })
   const entries = repeatEntries({ items: { bind: 'setting.modes' }, limit: 8 }, manifest, scope)
-  assert.deepEqual(entries.map(entry => [entry.itemLabel, entry.itemIcon]), [['Cool', 'snowflake'], ['Heat', 'fire']])
+  assert.deepEqual(entries.map(entry => [entry.itemLabel, entry.itemIcon]), [['Cool', 'snowflake'], ['Heat', 'local_fire_department']])
   const inside = entry => ({ ...scope, item: entry.item, index: entry.index, itemLabel: entry.itemLabel, itemIcon: entry.itemIcon })
   assert.equal(evaluate({ bind: 'item.label' }, inside(entries[0])), 'Cool')
   // A button in the repeat sends the item as its argument.
@@ -243,7 +243,7 @@ test('climate 4×4 mode row follows the setting, filtered to what the unit offer
   const entries = (settings, modes = device) => repeatEntries(row, manifest, { inputs: { climate: { availability: 'ready', value: modes } }, settings: settingValues(manifest, settings), now: new Date() })
   // The default, in the setting's order, without Off.
   assert.deepEqual(entries({}).map(entry => entry.item), ['auto', 'heat', 'fan_only', 'cool'])
-  assert.deepEqual(entries({}).map(entry => [entry.itemLabel, entry.itemIcon]), [['Auto', 'climate-auto'], ['Heat', 'fire'], ['Fan', 'fan'], ['Cool', 'snow']])
+  assert.deepEqual(entries({}).map(entry => [entry.itemLabel, entry.itemIcon]), [['Auto', 'thermostat_auto'], ['Heat', 'local_fire_department'], ['Fan', 'mode_fan'], ['Cool', 'ac_unit']])
   // A chosen mode the unit doesn't list is skipped.
   assert.deepEqual(entries({ modes: ['dry', 'cool'] }).map(entry => entry.item), ['cool'])
   assert.deepEqual(entries({ modes: ['cool', 'auto'] }).map(entry => entry.item), ['cool', 'auto'])

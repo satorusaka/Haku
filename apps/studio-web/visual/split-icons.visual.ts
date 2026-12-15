@@ -12,11 +12,11 @@ for (const theme of ["dark", "light"] as const) {
     await expect(tile("wifi").getByRole("switch")).toHaveAttribute("aria-checked", "true")
     await expect(tile("wifi").locator(".hd2-switch-mark")).toHaveCount(0)
     const wifi = await glyph("wifi").getAttribute("d")
-    await expect(tile("bulb").locator(".hd2-switch-mark")).toHaveCount(0)
+    await expect(tile("lightbulb").locator(".hd2-switch-mark")).toHaveCount(0)
     // Weather glyphs are filled (ADR-033 weather widgets amendment); the large one is the same glyph at 48 px.
     await expect(tile("Weather").locator("[data-weight='fill']").first()).toBeVisible()
     await expect(tile("Large weather").locator("[data-weight='fill']")).toHaveCSS("width", "48px")
-    const on = await Promise.all(["bulb", "Front door", "Bedroom blinds"].map(name => glyph(name).getAttribute("d")))
+    const on = await Promise.all(["lightbulb", "Front door", "Bedroom blinds"].map(name => glyph(name).getAttribute("d")))
     const largeCloud = await glyph("Large weather").getAttribute("d")
     expect(largeCloud).toEqual(await glyph("Weather").getAttribute("d"))
 
@@ -28,7 +28,7 @@ for (const theme of ["dark", "light"] as const) {
     await expect(tile("wifi").getByRole("switch")).toHaveAttribute("aria-checked", "false")
     await expect(glyph("wifi")).toHaveAttribute("d", wifi!)
     await expect(tile("wifi").locator(".hd2-switch-mark")).toHaveCount(0)
-    for (const [index, name] of ["bulb", "Front door", "Bedroom blinds"].entries()) {
+    for (const [index, name] of ["lightbulb", "Front door", "Bedroom blinds"].entries()) {
       await expect(glyph(name)).not.toHaveAttribute("d", on[index]!)
     }
     await board.screenshot({ path: info.outputPath(`display-${theme}-off.png`), animations: "disabled" })
@@ -58,7 +58,7 @@ for (const theme of ["dark", "light"] as const) {
     await page.getByRole("button", { name: /^Icons/ }).click()
     const boost = page.getByRole("combobox", { name: "Icons Boost" })
     await boost.click()
-    await page.getByRole("combobox", { name: "Search icons" }).fill("flash")
+    await page.getByRole("combobox", { name: "Search icons" }).fill("bolt")
     const option = page.getByRole("option", { name: "Flash" })
     const outline = await option.locator("svg path").getAttribute("d")
     await capture("icon-picker")

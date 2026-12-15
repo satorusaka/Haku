@@ -252,7 +252,7 @@ test('a map holds values under text keys, bounded in number and key length', () 
   } } }
   assert.ok(v2CapabilityDefinitionSchema.safeParse(tags).success, JSON.stringify(v2CapabilityDefinitionSchema.safeParse(tags).error?.issues))
   const valid = v2ReportValidator(tags)
-  assert.ok(valid.safeParse({ tags: { eco: 'leaf', 'Night mode': null } }).success, 'keys are any text, not field names')
+  assert.ok(valid.safeParse({ tags: { eco: 'eco', 'Night mode': null } }).success, 'keys are any text, not field names')
   assert.ok(valid.safeParse({ tags: {} }).success)
   assert.equal(valid.safeParse({ tags: { a: 'x', b: 'x', c: 'x', d: 'x', e: 'x' } }).success, false, 'at most maxEntries')
   assert.equal(valid.safeParse({ tags: { ['k'.repeat(65)]: 'x' } }).success, false, 'keys are at most 64 characters')
@@ -278,14 +278,14 @@ test('a map holds values under text keys, bounded in number and key length', () 
 
 test('a mode report may carry an icon and a name for an option, keyed by the option (ADR-036)', () => {
   const valid = v2ReportValidator(v2StandardCapabilities['control.mode.v1'])
-  const report = { mode: 'eco', modes: ['none', 'eco', 'Night mode'], icons: { eco: 'leaf', 'Night mode': 'moon' }, labels: { none: 'None' } }
+  const report = { mode: 'eco', modes: ['none', 'eco', 'Night mode'], icons: { eco: 'eco', 'Night mode': 'bedtime' }, labels: { none: 'None' } }
   assert.equal(valid.safeParse(report).success, true)
   assert.equal(valid.safeParse({ mode: 'eco', modes: ['eco'] }).success, true, 'both are optional')
-  const many = Object.fromEntries(Array.from({ length: 17 }, (_, index) => [`m${index}`, 'leaf']))
+  const many = Object.fromEntries(Array.from({ length: 17 }, (_, index) => [`m${index}`, 'eco']))
   assert.equal(valid.safeParse({ ...report, icons: many }).success, false, 'at most 16, like modes')
   assert.equal(valid.safeParse({ ...report, labels: { eco: 'x'.repeat(65) } }).success, false)
   assert.equal(valid.safeParse({ ...report, icons: { eco: 7 } }).success, false)
-  assert.equal(valid.safeParse({ ...report, icons: [null, 'leaf', null] }).success, false, 'not a list in the order of modes')
+  assert.equal(valid.safeParse({ ...report, icons: [null, 'eco', null] }).success, false, 'not a list in the order of modes')
 })
 
 test('weather.forecast.v1 carries today and up to 9 days after', () => {

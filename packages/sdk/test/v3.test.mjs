@@ -66,6 +66,21 @@ test('status references read the widget or one input (doc 27)', () => {
   assert.deepEqual(status('asOf', 'sensor'), { ref: '$status.inputs.sensor.asOf' })
 })
 
+test('clockWeekDay reads one day of the household week by position (HAK-302)', async () => {
+  const { clock, clockWeekDay } = await import('../src/v3/index.ts')
+  assert.deepEqual(clockWeekDay(3).day, { ref: '$clock.week.3.day' })
+  assert.deepEqual(clockWeekDay(0).today, { ref: '$clock.week.0.today' })
+  assert.deepEqual(clock.week, { ref: '$clock.week' })
+  assert.throws(() => clockWeekDay(7), RangeError)
+})
+
+test('sun names every host sun field (HAK-302)', async () => {
+  const { sun } = await import('../src/v3/index.ts')
+  assert.deepEqual(sun.riseHour, { ref: '$sun.riseHour' })
+  assert.deepEqual(sun.nextSetting, { ref: '$sun.nextSetting' })
+  assert.deepEqual(Object.keys(sun), ['nextRising', 'nextSetting', 'rising', 'setting', 'riseHour', 'setHour', 'daylight', 'minutesToNext', 'untilNext'])
+})
+
 test('capsule() declares the layout shape and keeps the other layout fields (HAK-270)', async () => {
   const { capsule } = await import('@haku/sdk/v3')
   const root = value(input('sensor','sensor.number.v1').field('value'))
@@ -74,5 +89,13 @@ test('capsule() declares the layout shape and keeps the other layout fields (HAK
   })
   assert.deepEqual(manifest.layouts.map(({footprint,shape,padding})=>({footprint,shape,padding})),
     [{footprint:'4x1',shape:'capsule',padding:'tight'},{footprint:'4x2',shape:undefined,padding:undefined}])
+  assert.deepEqual(validateManifest(manifest),[])
+})
+
+test('backgroundSetting() and surface() spell the bare-tile contract (HAK-272)', async () => {
+  const { backgroundSetting, surface, text } = await import('@haku/sdk/v3')
+  assert.deepEqual(backgroundSetting(), { kind:'background', label:'Background', default:true })
+  assert.deepEqual(surface('bare'), { ref:'$surface.bare' })
+  const manifest = widget('demo.bare','1.0.0','Bare',[],{ '2x2':text('Hi') },{ background:backgroundSetting('Tile',false) })
   assert.deepEqual(validateManifest(manifest),[])
 })

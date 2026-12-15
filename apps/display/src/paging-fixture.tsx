@@ -24,7 +24,7 @@ const blinds = {
 const lamp = {
   formatVersion: 2 as const, key: 'fixture.lamp', release: '1.0.0', title: 'Lamp', inputs: { x: { capability: 'control.power.v1' } },
   settings: { label: { kind: 'text' as const, label: 'Name', default: 'Lamp' } },
-  layouts: Object.entries(templates.only(templates.IconSwitch({ input: 'x', action: 'setPower', value: bind('x.isOn'), name: setting('label'), icon: 'bulb', state: { on: 'On', off: 'Off' } }), '2x2'))
+  layouts: Object.entries(templates.only(templates.IconSwitch({ input: 'x', action: 'setPower', value: bind('x.isOn'), name: setting('label'), icon: 'lightbulb', state: { on: 'On', off: 'Off' } }), '2x2'))
     .map(([footprint, root]) => ({ footprint, root })),
 }
 const pages: { id: string; name: string; background?: V1Background; tiles: Tile[] }[] = [

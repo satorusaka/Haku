@@ -1,7 +1,7 @@
 // A choice's options (HAK-294), shared by the tile's segmented control and the drawer's choice rows. Pure, so the
 // rules can be tested without a browser.
 import type { V3ChoiceOptions } from '@haku/contracts/v3'
-import { namedIcons } from '../v2/icons.ts'
+import { isIconName } from '@haku/contracts'
 import { read, type Scope } from './model.ts'
 
 export type ChoiceOption = { value: string; label: string; icon?: string }
@@ -17,7 +17,7 @@ function reportedMap(ref: V3ChoiceOptions['options'] | undefined, scope: Scope, 
   const value = ref === undefined ? undefined : read(ref, scope)
   if (!value || typeof value !== 'object' || Array.isArray(value)) return new Map<string, string>()
   return new Map(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string' &&
-    (icons ? Object.hasOwn(namedIcons, entry[1]) : entry[1].trim() !== '')))
+    (icons ? isIconName(entry[1]) : entry[1].trim() !== '')))
 }
 
 /**

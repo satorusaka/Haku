@@ -3,15 +3,15 @@ import assert from 'node:assert/strict'
 import { choiceOptions, choiceRows, focusIndex } from '../src/v3/choice-model.ts'
 
 const ref = ref => ({ref})
-const report = {mode:'eco',modes:['eco','boost','eco',7,'away_home','sleep'],labels:{boost:'Turbo',sleep:'  '},icons:{eco:'leaf-x',boost:'fire'}}
+const report = {mode:'eco',modes:['eco','boost','eco',7,'away_home','sleep'],labels:{boost:'Turbo',sleep:'  '},icons:{eco:'leaf-x',boost:'local_fire_department'}}
 
 test('a choice names its options from the device, then the author, then the option itself (HAK-294)', () => {
-  const choice = {options:ref('control.modes'),labels:{boost:'Boost',eco:'Eco'},icons:{eco:'fan'},
+  const choice = {options:ref('control.modes'),labels:{boost:'Boost',eco:'Eco'},icons:{eco:'mode_fan'},
     reported:{labels:ref('control.labels'),icons:ref('control.icons')}}
   assert.deepEqual(choiceOptions(choice,{control:report}),[
     // The device's icon must be a Haku icon name; an unknown one falls back to the author's.
-    {value:'eco',label:'Eco',icon:'fan'},
-    {value:'boost',label:'Turbo',icon:'fire'},
+    {value:'eco',label:'Eco',icon:'mode_fan'},
+    {value:'boost',label:'Turbo',icon:'local_fire_department'},
     {value:'away_home',label:'Away home'},
     // A blank reported label is no label.
     {value:'sleep',label:'Sleep'},

@@ -3,7 +3,7 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { isSegmentedShowMode, segmentedRows, v2WidgetBudgets, type SegmentedShowMode, type V2DrawerChoice, type V2WidgetNode, type V2WidgetPackage } from '@haku/contracts'
 import { evaluate, repeatEntries, type Scope } from './expressions.ts'
-import { namedIcons } from './icons.ts'
+import { iconData } from './icons.ts'
 import { optionLabel } from './list-stepper.ts'
 import { Icon } from './primitives.tsx'
 import { controlLabel, useTap } from './surface-control.tsx'
@@ -62,7 +62,7 @@ export function choiceSegments(row: V2DrawerChoice, context: Context): Segment[]
 function reportedNames(node: Node, context: Context) {
   const report = context.scope.inputs[node.input]?.value as Record<string, unknown> | null | undefined
   const entries = (field: unknown) => field && typeof field === 'object' && !Array.isArray(field) ? Object.entries(field) : []
-  const icons = new Map(entries(report?.icons).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && Object.hasOwn(namedIcons, entry[1])))
+  const icons = new Map(entries(report?.icons).filter((entry): entry is [string, string] => iconData(entry[1]) !== undefined))
   const labels = new Map(entries(report?.labels).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== ''))
   return { icons, labels }
 }
@@ -71,7 +71,7 @@ function reportedNames(node: Node, context: Context) {
 function pickedIcons(node: Node, context: Context): Record<string, string> {
   const saved = node.iconSetting === undefined ? undefined : context.scope.settings[node.iconSetting]
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {}
-  return Object.fromEntries(Object.entries(saved).filter(([, name]) => typeof name === 'string' && Object.hasOwn(namedIcons, name)))
+  return Object.fromEntries(Object.entries(saved).filter(([, name]) => iconData(name) !== undefined))
 }
 
 export function Segmented({ node, context, path, common, label, track = false }: {
@@ -207,7 +207,7 @@ function SegmentButton({ option, show, lit, ready, tabIndex, buttonRef, onChoose
 }) {
   // Taps only: a drag that starts on a segment pages the display instead (ADR-032).
   const tap = useTap(onChoose)
-  const icon = show !== 'label' && option.icon ? namedIcons[option.icon as keyof typeof namedIcons] : undefined
+  const icon = show !== 'label' && option.icon ? iconData(option.icon) : undefined
   // Icon only, but without an icon to draw: the label stands in, so no segment is blank.
   const label = show === 'both' || !icon
   return <button ref={buttonRef} type="button" role="radio" className="hd2-segment" aria-checked={lit} data-lit={lit || undefined}

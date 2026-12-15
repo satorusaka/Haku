@@ -23,7 +23,7 @@ const transport = templates.mediaTransport('media')
 const progress = (showTimes = false) => templates.mediaProgress('media', showTimes, { seek: showTimes })
 // Power and More flank the transport in secondary, a step below the glyphs you reach for most. More opens the drawer.
 const power = Button('media', 'setPower', {
-  icon: { name: 'power' }, color: 'secondary', args: { isOn: not(bind('media.isOn')) },
+  icon: { name: 'power_settings_new' }, color: 'secondary', args: { isOn: not(bind('media.isOn')) },
   when: and(setting('powerButton'), bind('media.supports.setPower')),
 })
 const more = More({ id: 'more' })
@@ -39,7 +39,7 @@ const shuffleButton = HStack([
 const repeatButton = HStack([
   Button('media', 'setRepeat', { icon: { name: 'repeat' }, color: 'tertiary', args: { repeat: 'all' }, when: and(not(eq(repeat, 'all')), not(eq(repeat, 'one'))) }),
   Button('media', 'setRepeat', { icon: { name: 'repeat' }, color: 'accent', args: { repeat: 'one' }, when: eq(repeat, 'all') }),
-  Button('media', 'setRepeat', { icon: { name: 'repeat-one' }, color: 'accent', args: { repeat: 'off' }, when: eq(repeat, 'one') }),
+  Button('media', 'setRepeat', { icon: { name: 'repeat_one' }, color: 'accent', args: { repeat: 'off' }, when: eq(repeat, 'one') }),
 ], { id: 'repeat', gap: 0, when: bind('media.supports.repeat') })
 // Shuffle, the transport and repeat across the row, centred. Seven targets don't fit across a 4-column tile, so power
 // and More sit in the top corner instead (corner()).
@@ -63,7 +63,7 @@ const labels = (options: { align?: 'center', grow?: boolean, inset?: number } = 
 const heading = labels({ grow: true })
 // A groove with its glyphs at the ends: 16 px, 10 px from the groove, outside the drag area.
 const volume = Slider('media', 'setVolume', bind('media.volume'), { min: 0, max: 100 }, {
-  id: 'volume', presentation: 'groove', icons: { low: { name: 'volume-low' }, high: { name: 'volume-high' } }, when: bind('media.supports.setVolume'),
+  id: 'volume', presentation: 'groove', icons: { low: { name: 'volume_down' }, high: { name: 'volume_up' } }, when: bind('media.supports.setVolume'),
 })
 
 // The More drawer (Haku DS Media drawer on "Widget language v2"): power and volume, the input (only when the player lists
@@ -81,13 +81,13 @@ const drawer = {
     Section(undefined, [DrawerToggle('Shuffle', 'media', 'setShuffle', field('shuffle'), { icon: 'shuffle' })], { when: field('supports.shuffle') }),
     Section('Repeat', [Choice('Repeat', 'media', 'setRepeat', field('repeat'), 'media.repeatModes', {
       labels: { off: 'Off', all: 'All', one: 'One' },
-      icons: { off: 'repeat', all: 'repeat', one: 'repeat-one' },
+      icons: { off: 'repeat', all: 'repeat', one: 'repeat_one' },
     })], { when: field('supports.repeat') }),
   ],
 }
 
 export default defineWidget({
-  key: 'haku.media', release: '4.5.1', title: 'Media',
+  key: 'haku.media', release: '4.6.0', title: 'Media',
   inputs: { media: 'media.playback.v1' },
   settings: { label: text('Name', 'Now playing'), powerButton: toggle('Power button', false), sourceLabel: toggle('Playing from', false) },
   drawer,

@@ -159,7 +159,7 @@ function ControlRow({ item, context }: { item: Extract<VisibleRow, { kind: 'step
       {(state, part) => {
         if (part) return <Glyph name={part === 'increment' ? 'plus' : 'minus'} />
         if (row.kind === 'toggle') return <span className="hv3-drawer-switch-thumb" aria-hidden>
-          <Glyph name={row.icon ?? 'power'} fill={state.value === true} size={22} />
+          <Glyph name={row.icon ?? 'power_settings_new'} fill={state.value === true} size={22} />
         </span>
         const unit = row.unit
         const text = numberText(state.value, step, unit, context.env.locale)
@@ -184,7 +184,7 @@ function MemberToggle({ toggles, item, context }: { toggles: VisibleToggles; ite
     <button type="button" role="switch" className="hv3-drawer-switch" aria-label={item.label} aria-checked={isOn}
       disabled={!command.ready} data-pending={command.pending || undefined}
       onClick={() => command.send({ ...item.args, [row.arg]: !isOn }, !isOn)}>
-      <span className="hv3-drawer-switch-thumb" aria-hidden><Glyph name="power" fill={isOn} size={22} /></span>
+      <span className="hv3-drawer-switch-thumb" aria-hidden><Glyph name="power_settings_new" fill={isOn} size={22} /></span>
     </button>
     <Rejected shown={command.error} />
   </div>
@@ -333,7 +333,7 @@ export function MoreDrawer({ title, subtitle, sections, context, open, onOpenCha
 export function MoreButton({ title, disabled, onOpen }: { title: string; disabled: boolean; onOpen: () => void }) {
   return <button type="button" className="hv3-control hv3-more" data-plain="true" aria-label={`More settings for ${title}`}
     aria-haspopup="dialog" disabled={disabled} onClick={onOpen}>
-    <NamedIconSvg width="calc(24 * var(--u))" height="calc(24 * var(--u))" paths={namedIcons['more-horizontal'].regular} />
+    <NamedIconSvg width="calc(24 * var(--u))" height="calc(24 * var(--u))" paths={namedIcons.more_horiz.regular} />
   </button>
 }
 

@@ -10,12 +10,12 @@ import { bind, Choice, defineWidget, DrawerStepper, DrawerToggle, fromInput, ite
 // long-press. Mode, fan and swing options show the icon the Owner picked for them, else the one the unit reports, else the
 // glyph the Home Assistant integration gives that option (climateOptionIcons).
 const modes = [
-  { value: 'auto', label: 'Auto', icon: 'climate-auto' as const },
-  { value: 'heat', label: 'Heat', icon: 'fire' as const },
-  { value: 'cool', label: 'Cool', icon: 'snow' as const },
-  { value: 'heat_cool', label: 'Heat/Cool', icon: 'heat-cool' as const },
-  { value: 'dry', label: 'Dry', icon: 'droplet' as const },
-  { value: 'fan_only', label: 'Fan', icon: 'fan' as const },
+  { value: 'auto', label: 'Auto', icon: 'thermostat_auto' as const },
+  { value: 'heat', label: 'Heat', icon: 'local_fire_department' as const },
+  { value: 'cool', label: 'Cool', icon: 'ac_unit' as const },
+  { value: 'heat_cool', label: 'Heat/Cool', icon: 'swap_vert' as const },
+  { value: 'dry', label: 'Dry', icon: 'water_drop' as const },
+  { value: 'fan_only', label: 'Fan', icon: 'mode_fan' as const },
 ]
 // Home Assistant's swing values by name, as its climate card shows them; any other value reads with its underscores as spaces.
 const swingLabels = {
@@ -54,7 +54,7 @@ const drawer = {
 const climate = templates.Climate({ input: 'climate', name: setting('label'), modes: setting('modes'), modeIcons: 'modeIcons', nameLines: 2 })
 
 export default defineWidget({
-  key: 'haku.climate', release: '1.4.1', title: 'Climate',
+  key: 'haku.climate', release: '1.5.0', title: 'Climate',
   inputs: { climate: 'climate.control.v1' },
   settings: {
     label: text('Name', 'Living Room'),

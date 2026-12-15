@@ -49,7 +49,7 @@ export function migrateLights(draft: EditorDraft, catalog: WidgetCatalog, resour
             const next = chosen.get(widget.id)
             if (!next) return widget
             const label = typeof widget.settings.label === "string" && widget.settings.label.trim() ? widget.settings.label : "Light"
-            return { id: widget.id, definitionId: next.id, settings: { label, icon: "bulb" }, bindings: { control: widget.bindings.light ?? null } }
+            return { id: widget.id, definitionId: next.id, settings: { label, icon: "lightbulb" }, bindings: { control: widget.bindings.light ?? null } }
           }),
           layouts: Object.fromEntries(Object.entries(page.layouts).map(([orientation, layout]) => [orientation, layout && {
             ...layout, placements: layout.placements.map(item => chosen.has(item.instanceId) ? { ...item, ...fit(item.instanceId, item) } : item),

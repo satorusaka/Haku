@@ -47,7 +47,7 @@ export const homeTiles: Tile[] = [
   { name: 'Kitchen', col: 4, row: 4, cols: 2, rows: 1, pkg: builtin('light'), input: 'light', value: { isOn: true, level: 80 }, actions: ['setPower', 'setLevel'], label: 'Kitchen' },
   { name: 'Indoor', col: 6, row: 4, cols: 2, rows: 1, pkg: pkg('readout', 'fixture.reading.v1', only(Readout({ label: setting('label'), value: bind('x.value'), detail: bind('x.detail') }), '2x1')),
     value: { value: '22.8°', detail: '54% RH' }, label: 'Indoor' },
-  { name: 'Evening', col: 4, row: 5, cols: 2, rows: 1, pkg: pkg('scene', 'fixture.scene.v1', only(Button({ input: 'x', action: 'activate', name: setting('label'), icon: 'sun' }), '2x1')), value: {}, actions: ['activate'], label: 'Evening' },
+  { name: 'Evening', col: 4, row: 5, cols: 2, rows: 1, pkg: pkg('scene', 'fixture.scene.v1', only(Button({ input: 'x', action: 'activate', name: setting('label'), icon: 'sunny' }), '2x1')), value: {}, actions: ['activate'], label: 'Evening' },
   { name: 'All off', col: 6, row: 5, cols: 2, rows: 1, pkg: pkg('scene', 'fixture.scene.v1', only(Button({ input: 'x', action: 'activate', name: setting('label'), icon: 'power' }), '2x1')), value: {}, actions: ['activate'], label: 'All off' },
   { name: 'Living room', col: 8, row: 4, cols: 2, rows: 2, pkg: builtin('light'), input: 'light', value: { isOn: true, level: 64 }, actions: ['setPower', 'setLevel'], label: 'Living room' },
 ]
@@ -70,7 +70,7 @@ export function iconReviewTiles(on: boolean): Tile[] {
       ? { ...tile, value: { ...(tile.value as object), ...reviewOff[tile.name] } } : tile),
     { ...blinds, rows: 1, label: 'Blinds', pkg: pkg('blinds', 'fixture.level.v1', blindsLayout),
       value: on ? blinds.value : reviewOff[blinds.name] },
-    ...(['wifi', 'bulb'] as const).map((icon, index): Tile => ({
+    ...(['wifi', 'lightbulb'] as const).map((icon, index): Tile => ({
       name: icon, col: 4 + index, row: 5, cols: 1, rows: 1,
       pkg: pkg(icon, 'control.power.v1', only(Switch({ input: 'x', value: bind('x.isOn'), name: setting('label'), icon }), '1x1')),
       value: { isOn: on }, actions: ['setPower'], label: icon,

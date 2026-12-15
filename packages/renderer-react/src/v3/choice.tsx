@@ -5,7 +5,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import type { V3Node } from '@haku/contracts/v3'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
-import { namedIcons } from '../v2/icons.ts'
+import { iconData } from '../v2/icons.ts'
 import { choiceOptions, choiceRows, focusIndex, type ChoiceOption } from './choice-model.ts'
 import { useCommand, type CommandContext } from './command.ts'
 import { read, type Scope } from './model.ts'
@@ -62,13 +62,12 @@ export function Choice({ node, scope, context, path }: { node: Node; scope: Scop
 }
 
 
-type IconName = keyof typeof namedIcons
 
 function Segment({ option, show, lit, ready, tabIndex, buttonRef, onChoose, onKeyDown, onFocus }: {
   option: ChoiceOption; show: Show; lit: boolean; ready: boolean; tabIndex: number
   buttonRef: (element: HTMLButtonElement | null) => void; onChoose: () => void; onKeyDown: (event: KeyboardEvent) => void; onFocus: () => void
 }) {
-  const paths = show !== 'label' && option.icon && Object.hasOwn(namedIcons, option.icon) ? namedIcons[option.icon as IconName] : undefined
+  const paths = show !== 'label' && option.icon ? iconData(option.icon) : undefined
   // Icon only, but without an icon to draw: the label stands in, so no segment is blank.
   const label = show === 'both' || !paths
   return <button ref={buttonRef} type="button" role="radio" className="hv3-segment" aria-checked={lit} data-lit={lit || undefined}

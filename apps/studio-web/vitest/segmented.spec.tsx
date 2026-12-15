@@ -146,14 +146,14 @@ describe('segmented', () => {
   })
 
   it('draws icons with labels, or icons alone named by their label', () => {
-    mount({ icons: { auto: 'fan' }, show: 'both' }, { mode: 'auto', modes: ['auto', 'low'] })
+    mount({ icons: { auto: 'mode_fan' }, show: 'both' }, { mode: 'auto', modes: ['auto', 'low'] })
     const auto = screen.getByRole('radio', { name: 'Auto' })
     expect(auto.querySelector('.hd2-icon')).not.toBeNull()
     expect(auto).toHaveTextContent('Auto')
   })
 
   it('icon-only segments name themselves by label and fall back to the label without an icon', () => {
-    mount({ icons: { auto: 'fan' }, show: 'icon' }, { mode: 'auto', modes: ['auto', 'low'] })
+    mount({ icons: { auto: 'mode_fan' }, show: 'icon' }, { mode: 'auto', modes: ['auto', 'low'] })
     const auto = screen.getByRole('radio', { name: 'Auto' })
     expect(auto.querySelector('.hd2-icon')).not.toBeNull()
     expect(auto).not.toHaveTextContent('Auto')
@@ -173,7 +173,7 @@ describe('segmented', () => {
       { value: 'both', label: 'Both' }, { value: 'label', label: 'Label' }, { value: 'icon', label: 'Icon' },
     ] }
     const { intents } = mount({ show: 'both', showSetting: 'show' },
-      { mode: 'auto', modes: ['auto', 'low'], icons: { auto: 'fan' } }, { settings: { show }, saved: value === undefined ? undefined : { show: value } })
+      { mode: 'auto', modes: ['auto', 'low'], icons: { auto: 'mode_fan' } }, { settings: { show }, saved: value === undefined ? undefined : { show: value } })
     const auto = screen.getByRole('radio', { name: 'Auto' })
     const low = screen.getByRole('radio', { name: 'Low' })
     expect(Boolean(auto.querySelector('.hd2-icon'))).toBe(icon)
@@ -189,7 +189,7 @@ describe('segmented', () => {
 
   it('takes labels and icons from the fixed choices of a list setting', () => {
     const modes: V2SettingDeclaration = { kind: 'list', label: 'Modes', max: 3, default: ['cool', 'heat'],
-      of: { choices: [{ value: 'cool', label: 'Chill', icon: 'snow' }, { value: 'heat', label: 'Warm', icon: 'fire' }] } }
+      of: { choices: [{ value: 'cool', label: 'Chill', icon: 'ac_unit' }, { value: 'heat', label: 'Warm', icon: 'local_fire_department' }] } }
     mount({ input: 'x', value: { bind: 'x.mode' }, options: { bind: 'setting.modes' }, show: 'icon' },
       { isOn: true, mode: 'cool', modes: ['cool', 'heat'] }, { capability: 'climate.control.v1', settings: { modes } })
     const cool = screen.getByRole('radio', { name: 'Chill' })
@@ -201,12 +201,12 @@ describe('segmented', () => {
   describe('icons the Owner picks (HAK-151)', () => {
     const icons: V2SettingDeclaration = { kind: 'optionIcons', label: 'Icons', of: { choices: { from: { input: 'x', field: 'modes' } } }, default: {} }
     const picked = (saved: Record<string, string>, root: Partial<Extract<V2WidgetNode, { type: 'segmented' }>> = {}) =>
-      mount({ iconSetting: 'icons', icons: { auto: 'fan' }, show: 'both', ...root }, { mode: 'auto', modes: ['auto', 'Quiet'] },
+      mount({ iconSetting: 'icons', icons: { auto: 'mode_fan' }, show: 'both', ...root }, { mode: 'auto', modes: ['auto', 'Quiet'] },
         { settings: { icons }, saved: { icons: saved } as never })
     const glyph = (name: string) => screen.getByRole('radio', { name }).querySelector('.hd2-icon')?.innerHTML
 
     it('draws the icon the Owner picked for an option with no built-in icon', () => {
-      picked({ Quiet: 'moon' })
+      picked({ Quiet: 'bedtime' })
       expect(glyph('Quiet')).toBeTruthy()
       expect(screen.getByRole('radio', { name: 'Quiet' })).toHaveAttribute('data-show', 'both')
     })
@@ -215,7 +215,7 @@ describe('segmented', () => {
       picked({})
       const builtIn = glyph('Auto')
       cleanup()
-      picked({ auto: 'moon' })
+      picked({ auto: 'bedtime' })
       expect(glyph('Auto')).toBeTruthy()
       expect(glyph('Auto')).not.toEqual(builtIn)
     })
@@ -235,7 +235,7 @@ describe('segmented', () => {
 
   describe('icons and names the device reports (HAK-153)', () => {
     const glyph = (name: string) => screen.getByRole('radio', { name }).querySelector('.hd2-icon')?.innerHTML
-    const reported = { mode: 'auto', modes: ['auto', 'eco', 'Quiet'], icons: { auto: 'fan', eco: 'leaf' }, labels: { auto: 'Auto', eco: 'Eco mode' } }
+    const reported = { mode: 'auto', modes: ['auto', 'eco', 'Quiet'], icons: { auto: 'mode_fan', eco: 'eco' }, labels: { auto: 'Auto', eco: 'Eco mode' } }
 
     it('draws the icon and name the report gives an option, keyed by the option', () => {
       mount({ show: 'both', case: 'original' }, reported)
@@ -246,16 +246,16 @@ describe('segmented', () => {
 
     it('ranks the report after the Owner and ahead of the node', () => {
       const icons: V2SettingDeclaration = { kind: 'optionIcons', label: 'Icons', of: { choices: { from: { input: 'x', field: 'modes' } } }, default: {} }
-      mount({ show: 'both', icons: { auto: 'snow', Quiet: 'moon' }, labels: { auto: 'Node auto', Quiet: 'Hush' }, iconSetting: 'icons' }, reported, { settings: { icons } })
+      mount({ show: 'both', icons: { auto: 'ac_unit', Quiet: 'bedtime' }, labels: { auto: 'Node auto', Quiet: 'Hush' }, iconSetting: 'icons' }, reported, { settings: { icons } })
       const fromReport = glyph('Auto')
       expect(radios().map(radio => radio.textContent)).toEqual(['Auto', 'Eco mode', 'Hush'])
       expect(glyph('Hush')).toBeTruthy()
       cleanup()
-      mount({ show: 'both', icons: { auto: 'snow' } }, { mode: 'auto', modes: ['auto'] })
+      mount({ show: 'both', icons: { auto: 'ac_unit' } }, { mode: 'auto', modes: ['auto'] })
       const fromNode = glyph('Auto')
       expect(fromReport).not.toEqual(fromNode)
       cleanup()
-      mount({ show: 'both', iconSetting: 'icons' }, reported, { settings: { icons }, saved: { icons: { auto: 'moon' } } as never })
+      mount({ show: 'both', iconSetting: 'icons' }, reported, { settings: { icons }, saved: { icons: { auto: 'bedtime' } } as never })
       expect(glyph('Auto')).not.toEqual(fromReport)
     })
 

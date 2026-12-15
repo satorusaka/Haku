@@ -107,7 +107,7 @@ export const fixtures = [
   // A fan's speeds as control.mode.v1 (HAK-294): seven options, so Mode's 4×1 shows five and the drawer the rest.
   // The device names two of them and draws one with an icon (ADR-036).
   { id:'fan-speed',label:'Fan speed',capability:'control.mode.v1',availability:'ready',
-    report:{mode:'low',modes:['off','low','medium','high','turbo','auto','sleep'],labels:{turbo:'Boost'},icons:{off:'power',sleep:'moon',auto:'fan'}},
+    report:{mode:'low',modes:['off','low','medium','high','turbo','auto','sleep'],labels:{turbo:'Boost'},icons:{off:'power_settings_new',sleep:'bedtime',auto:'mode_fan'}},
     actions:['setMode'] },
   media('media','Media playing'),
   media('media-art','Media artwork',{artwork:'demo.cover'}),

@@ -74,11 +74,22 @@ It is a soft guideline: nothing here blocks validation or publishing.
   one-row or one-column footprint can be a capsule, and 1x1 is a circle; anything else fails with `CAPSULE_FOOTPRINT`.
   The shape is per layout, so a widget can be a capsule at 4x1 and a card at 4x2. The renderer never infers it from the
   root node, and the capsule inset allowance follows the declared shape.
+- A package may declare one `background` setting (SDK: `background: backgroundSetting()`, default on). With it off the
+  tile is bare: no fill, rim, blur, shadow or capsule clip, and no `backdrop`; the content keeps its inset, its text takes
+  the page's tone (`env.backdrop`, default the theme) with a soft halo. Read `$surface.bare` (SDK: `surface('bare')`) to
+  adjust the face. A brand surface or backdrop on such a package gets the hint `GUIDE_BARE_HIDDEN`; a second background
+  setting fails with `BACKGROUND_SETTING`.
 - Set a layout's `padding` to a name. A number still works, and the hint `GUIDE_INSET` names the nearest inset.
 - `modify(node, bleed(sides))` takes `all`, `horizontal`, `vertical`, `top`, `bottom`, `leading` or `trailing`. Chain two
   bleeds for two sides, for example `bleed('horizontal'), bleed('bottom')` for a trend along the bottom. A bled chart
   keeps its legend, axis labels and status text at the inset; only the plot reaches the edge. Bleed is for graphics, media
   and controls. Text that bleeds gets `GUIDE_TEXT_BLEED`, and `padding: 0` gets `GUIDE_EDGE`.
+- `overlay(content, anchor, inset)` draws content over a node without taking layout space: at a corner (`topStart`,
+  `topEnd`, `bottomStart`, `bottomEnd`, `inset` in from it) as decoration, or beside the node (`trailingTop`,
+  `trailingBottom`, `inset` past its trailing edge, aligned to its top or bottom) as readable content, such as AM/PM next
+  to a time. With `trim: 'cap'` on both, `trailingTop` lines the mark up with the cap top. The node keeps its place
+  whether or not the overlay shows, so a 12-hour time doesn't shift. Leave room for it: the fit check reports it once it
+  leaves the tile.
 - A layout's `backdrop` is any node drawn under the content across the whole tile, for artwork, a gradient or a full-tile
   chart. It takes no input and is checked like decoration.
 - Text levels set emphasis apart from the role: `level(node, 'primary' | 'secondary' | 'tertiary')`. Tertiary is
@@ -124,8 +135,14 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
   leading (`TYPE_TRIM`). Lowercase letters, descenders and accents draw past the trimmed box, so a literal with them gets
   `GUIDE_TRIM_INK`. Rolling digits in trimmed text still roll inside their full line height, so nothing is cut mid-roll.
   Text and value sizes go up to 200.
+- `tracking` is `tight` (−0.02 em, for big numerals), `normal`, `wide` (0.04 em) or `wider` (0.12 em, for spaced
+  capitals such as a month header).
+- `italic: true` draws Fraunces and Google Sans Code in their true italics and slants Google Sans Flex by 10° on its
+  slant axis.
+- `caseForms: true` turns on OpenType case-sensitive forms: colons, dashes and brackets move up to sit centred on
+  figures and capitals, as in `10:42`. Use it for times and all-caps text.
 - Changing family, weight, width or roundness snaps. Fonts never animate between axis values.
-- The same `family`, `weight`, `width`, `roundness` and `numerals` apply to text nodes, values, value units and scene text.
+- The same `family`, `weight`, `width`, `roundness`, `numerals`, `italic` and `caseForms` apply to text nodes, values, value units and scene text.
 
 ## Semantic controls
 
