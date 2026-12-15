@@ -66,6 +66,8 @@ Validation measures each text form with the widest value every part can take: a 
 
 The host resolves a complication with its own grants and hands the face only the result, from `resolveComplication()`: `shape`, `icon`, `text`, `label`, `spoken`, `short` and `unavailable`. A face never sees a complication's inputs.
 
+A page lays out at the display's real size. Its type and spacing scale by `v3PageZoom(width, height, zoom)`: the household zoom times the smaller side ratio to the 1180 × 820 reference (portrait swaps the sides). On the Pi's 860 × 480 panel that is 58.5%, so a 16 px caption draws at about 9 px. Scenes fill their box at any size. The lab measures a page at the reference (75% and 100%), 16:9 (1280 × 720) and 4:3 (1024 × 768), in both orientations; Studio previews any of these and the Pi's shape with `?size=`, and the lab Display uses its window.
+
 Three reference faces take complications in a `top` slot (text, one line) and a `bottom` slot (inline or text, one line): the [watch face](../../../examples/widget-v3/watch-face.ts), the [Weather station](../../../examples/widget-v3/weather-station.ts) and the [Typography clock](../../../examples/widget-v3/typography-clock.ts). The Typography clock draws its numerals as scene text, so they scale with the display past the text size cap: hours in a palette `ink` that stays white on dark and near-black on light, minutes in the key colour, Google Sans Flex at weight 860 and width 40.
 
 ## Diagnostics

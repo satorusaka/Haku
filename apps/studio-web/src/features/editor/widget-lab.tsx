@@ -266,8 +266,10 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
     <section className="flex min-w-0 flex-col gap-5 p-6">
       <div className="flex flex-wrap items-center gap-2 [&>button]:w-auto [&>button]:min-w-24">
         <h2 className="mr-auto text-lg font-medium">{manifest.title}</h2>
-        {Object.entries({ zoom: ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], week: ["mon","sun","sat"], orientation: ["landscape","portrait"], font: ["sans","mono"] }).map(([name, items]) =>
-          <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%" : value }))}
+        {Object.entries({ zoom: ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], week: ["mon","sun","sat"], orientation: ["landscape","portrait"], font: ["sans","mono"],
+          // Full Page previews at the reference or another display shape; the page scales its type to fit (doc 29).
+          ...footprint === "page" ? { size: ["1180x820","1280x720","1024x768","860x480"] } : {} }).map(([name, items]) =>
+          <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%" : name === "size" ? value.replace("x", " × ") : value }))}
             value={options.get(name) ?? items[0]} change={value => {
               const next = new URLSearchParams(options)
               next.set(name, value)
