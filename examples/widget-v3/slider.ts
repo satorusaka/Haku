@@ -1,0 +1,43 @@
+// Slider (HAK-292): v2's haku.slider (ADR-033) on v3, for control.level.v1: a dimmable light, a fan's speed, a blind's
+// position. The whole tile is the track with an edge-lit level; a drag follows the finger from where it lands, and a
+// tap switches power where the device switches. The level reads "Off" at 0. Bound to a group (ADR-033 amendment,
+// groups) the level is the group's, and a long press opens a drawer with each member as a switch.
+import { capsule, drawer, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget } from '@haku/sdk/v3'
+import type { V3Node, V3Ref } from '@haku/sdk/v3'
+import { membersSection } from './switches.ts'
+
+const control = input('control', 'control.level.v1')
+const fields = control as unknown as { field: (name: string) => V3Ref; action: (name: string) => { input: string; name: string } }
+const settings = { label: textSetting('Name', 'Slider'), icon: iconSetting('Icon', 'lightbulb') }
+const name = setting(settings, 'label')
+const glyph = icon(setting(settings, 'icon'), undefined, 24, fields.field('isOn'))
+const title = (size: number, lines: 1 | 2 = 2) => text(name, 'title', { size, weight: 'medium', lines })
+/** The level as v2 sets it: thin numerals, "Off" at 0. */
+const level = (shown: V3Ref, size: number, unit?: string): V3Node =>
+  value(shown, { ...(unit ? { unit } : {}), words: { zero: 'Off' }, typography: { size, weight: 'thin' } })
+
+type Face = '1x2' | '2x1' | '2x2' | '4x1' | '4x2'
+const faces: Record<Face, (shown: V3Ref) => V3Node> = {
+  '1x2': shown => stack({ axis: 'vertical', align: 'center', justify: 'between', fill: true }, glyph, level(shown, 24)),
+  '2x1': shown => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph,
+    stack({ axis: 'vertical', align: 'start', gap: 2 }, title(14), value(shown, { unit: '%', words: { zero: 'Off' }, typography: { size: 13, weight: 'regular' } }))),
+  '2x2': shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, title(16), level(shown, 40, '%')),
+  '4x1': shown => stack({ axis: 'horizontal', align: 'center', justify: 'between', fill: true },
+    stack({ axis: 'horizontal', align: 'center', gap: 12 }, glyph, title(14, 1)), level(shown, 24, '%')),
+  '4x2': shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, title(16), level(shown, 40, '%')),
+}
+const slider = (face: Face) => range(fields.field('level'), fields.action('setLevel'), {
+  label: 'Level', arg: 'level', min: 0, max: 100, step: 1, drag: 'relative',
+  axis: face === '1x2' || face === '2x2' ? 'vertical' : 'horizontal',
+  tap: { action: fields.action('setPower'), arg: 'isOn', value: fields.field('isOn') },
+  policy: { send: 'continuous', feedback: 'optimistic' },
+  style: s => faces[face](s.value), tapStyle: s => faces[face](s.value),
+})
+
+export default widget('demo.slider', '1.0.0', 'Slider', [control], {
+  '1x2': capsule(slider('1x2')),
+  '2x1': capsule(slider('2x1')),
+  '2x2': slider('2x2'),
+  '4x1': capsule(slider('4x1')),
+  '4x2': slider('4x2'),
+}, settings, undefined, drawer([membersSection(fields)]))

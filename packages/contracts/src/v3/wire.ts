@@ -99,7 +99,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
       min:z.union([z.number(),ref]),max:z.union([z.number(),ref]),step:z.union([z.number().positive(),ref]),
     })]) }),
   z.strictObject({ ...control, ...buttonFace, type: z.literal('toggle') }),
-  z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none']).optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
+  z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none']).optional(), gradient:z.literal('warmth').optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
   z.strictObject({
     ...common, type: z.literal('dateGrid'), source: ref, month: z.union([z.int().min(-12).max(12), ref]).optional(),
     rows: z.enum(['fit','six']).optional(), header: z.boolean().optional(), outside: z.enum(['muted','hidden']).optional(),

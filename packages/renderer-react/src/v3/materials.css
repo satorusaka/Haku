@@ -255,3 +255,14 @@
 /* v2's icon switch chip (HAK-291): a disc with `lit` is the state, a faint chip off and the lit key chip on. */
 .hv3 .hv3-disc[data-lit] { background: var(--hv3-chip-off); color: var(--hv3-secondary); }
 .hv3 .hv3-disc[data-lit="true"] { background: var(--hv3-lit-chip, var(--hv3-lit-top)); color: var(--hv3-lit-icon); }
+/* v2's Warmth tile (HAK-292): a range with `gradient: 'warmth'` paints the tile warm to cool across its range, muted
+   under a dark wash, in white ink; the level is a glowing white edge rather than a fill. */
+.hv3 .hv3-control[data-gradient="warmth"] {
+  background: linear-gradient(#0000004d, #00000026), var(--hv3-range-gradient);
+  border-radius: inherit; corner-shape: inherit;
+  --hv3-primary: #ffffff; --hv3-secondary: #ffffffcc; --hv3-ink: #ffffff; color: #ffffff;
+}
+.hv3 .hv3-control[data-gradient="warmth"] > .hv3-fill { background: none; }
+.hv3 .hv3-control[data-gradient="warmth"] > .hv3-fill[data-positive="true"]::after {
+  content: ""; width: 3px; background: #ffffff; mask-image: none; box-shadow: 0 0 0 1px #00000040, 0 0 8px #ffffff99;
+}
