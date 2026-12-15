@@ -79,7 +79,7 @@ In the examples:
 | A line or area changes | The new path is drawn at full opacity and the old one fades out beneath it, base duration. Paths never morph, because a morph would draw readings that were never reported. | Same | Instant |
 | A line's axes move (a fitted y range, or a time window that slid) | The line moves with its axes, move duration, ease-in-out. The old and new paths are the same readings under a change of scale, so they travel together and only the old tail fades. Areas keep the plain fade, because moving one would lift its floor. | The new line is drawn in place; the old one fades | Instant |
 | Legend or summary text changes | Fades in | Fades in | Instant |
-| `reveal: true`, first appearance | One clip sweeps every line and area in from the left over `--hv3-dur-reveal` (400 ms), ease-out, so all series reach each moment together. | Fades in | Instant |
+| `reveal: true`, first appearance | One clip sweeps every line and area in from the left over `--hv3-dur-reveal` (600 ms), ease-in-out, so all series reach each moment together. Ease-in-out keeps the sweep's speed even across the middle of the plot, where ease-out would rush the early readings. | Fades in | Instant |
 
 * A reveal plays once per mount and never on a data update. It survives the relayouts that follow mounting, such as fonts loading.
 * A resize redraws without motion. Bars that only shifted along a sliding window don't animate; only bars whose value changed do.

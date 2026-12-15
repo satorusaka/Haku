@@ -266,18 +266,18 @@ try {
         assert.deepEqual([first.sweeps, first.swept, first.appear], [1, 2, 0], 'reveal sweeps the line in on first appearance')
         const mid = await page.evaluate(() => {
           const a = document.getAnimations().find(a => a.animationName === 'hv3-chart-sweep')
-          a.pause(); a.currentTime = 100
+          a.pause(); a.currentTime = 300
           const rect = document.querySelector('.hv3-chart-sweep'), plot = rect.getBBox().width
           const shown = new DOMMatrix(getComputedStyle(rect).transform).a
           a.play()
           return { shown, duration: a.effect.getComputedTiming().duration, plot }
         })
-        assert.equal(mid.duration, 400, 'the reveal takes 400ms')
-        assert.ok(mid.shown > 0.4 && mid.shown < 0.95, `a quarter of the way in, ease-out has swept most of the plot: ${mid.shown}`)
+        assert.equal(mid.duration, 600, 'the reveal takes 600ms')
+        assert.ok(mid.shown > 0.35 && mid.shown < 0.65, `halfway through, ease-in-out has swept about half the plot: ${mid.shown}`)
       }
       else if (level === 'reduced') assert.deepEqual([first.sweeps, first.appear], [0, 2], 'reduced motion reveals with a fade')
       else assert.deepEqual(first.animations, [], 'low power shows the line at once')
-      await page.waitForTimeout(600)
+      await page.waitForTimeout(800)
       assert.equal(await page.evaluate(() => document.querySelectorAll('.hv3-chart-sweep, .hv3-chart-appear').length), 0)
       await quiet()
       await draw(temperature, level, indoorOf(23.6))

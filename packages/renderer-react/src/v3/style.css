@@ -210,7 +210,7 @@
 .hv3[data-motion="reduced"] :is(.hv3-roll-in, .hv3-swap-in) { animation-name: hv3-fade-in; animation-duration: var(--hv3-dur-quick); }
 .hv3[data-motion="reduced"] :is(.hv3-roll-out, .hv3-swap-out) { animation-name: hv3-fade-out; animation-duration: var(--hv3-dur-quick); }
 /* Chart motion (doc 28, HAK-254): bars grow from their baseline, old paths fade out beneath new ones, `reveal` sweeps paths in once. */
-.hv3 { --hv3-dur-reveal: 400ms; }
+.hv3 { --hv3-dur-reveal: 600ms; }
 .hv3[data-motion="off"] { --hv3-dur-reveal: 0ms; }
 .hv3 .hv3-chart-grow { transform-box: fill-box; animation: hv3-chart-grow var(--hv3-dur-move) var(--hv3-ease-out) both; }
 @keyframes hv3-chart-grow { from { transform: scaleY(var(--hv3-grow-from)); } }
@@ -223,5 +223,5 @@
 @keyframes hv3-chart-rescale-out { to { transform: var(--hv3-rescale-to); opacity: 0; } }
 .hv3 .hv3-chart-appear { animation: hv3-fade-in var(--hv3-dur-base) var(--hv3-ease-out) both; }
 .hv3 .hv3-chart-hold { pointer-events: none; }
-.hv3 .hv3-chart-sweep { transform-box: fill-box; transform-origin: 0 0; animation: hv3-chart-sweep var(--hv3-dur-reveal) var(--hv3-ease-out) both; }
+.hv3 .hv3-chart-sweep { transform-box: fill-box; transform-origin: 0 0; animation: hv3-chart-sweep var(--hv3-dur-reveal) var(--hv3-ease-in-out) both; }
 @keyframes hv3-chart-sweep { from { transform: scaleX(0); } }

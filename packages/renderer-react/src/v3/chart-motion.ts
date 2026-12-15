@@ -16,7 +16,7 @@ import { motionBudget, motionQuietGap, useMotionHost } from './motion.tsx'
  * snap, so a fast-updating chart stays still. A chart in motion holds one slot of the tile's budget.
  */
 
-export const chartReveal = 400
+export const chartReveal = 600
 
 /** How each drawn shape should move this render. A ghost is the previous path or bar, drawn beneath the new one. */
 export type ShapeMotion = { className?: string; style?: CSSProperties; ghost?: string; ghostBar?: { y: number; height: number }
