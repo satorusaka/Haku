@@ -10,6 +10,7 @@ import light from '../../../examples/widget-v3/light.ts'
 import calendar from '../../../examples/widget-v3/calendar.ts'
 import dimmer from '../../../examples/widget-v3/dimmer.ts'
 import tasks from '../../../examples/widget-v3/tasks.ts'
+import sunset from '../../../examples/widget-v3/sunset.ts'
 
 const headers = { 'x-haku-format': '3', 'content-type': 'application/json' }
 const skip = process.env.V3_POSTGRES_TEST === '1' ? false : 'Set V3_POSTGRES_TEST=1 with local PostgreSQL binaries to run the private cluster.'
@@ -60,8 +61,15 @@ test('isolated package import, development publication, grants and recovery', { 
   assert.deepEqual(await send('packages', readout), first)
   await send('packages', { ...readout, title: 'Changed' }, 409)
   for (const pkg of [light, dimmer, calendar, tasks, climate, media]) await send('packages', pkg)
-  const { registryDigest } = await send('handshake')
+  // Doc 29: complications import like widgets, show in the package list, and can't be placed on their own.
+  await send('packages', sunset)
+  await send('packages', { ...sunset, kind: undefined }, 422)
+  const { registryDigest, sun } = await send('handshake')
+  assert.match(sun.nextSetting, /^2026-12-12T11:0/)
   const packages = await send('packages')
+  assert.ok(packages.some(item => item.manifest.kind === 'complication' && item.manifest.key === sunset.key))
+  assert.equal((await send('revisions', { key: sunset.key, release: sunset.release, digest: packages.find(item => item.manifest.key === sunset.key).digest,
+    registryDigest, footprint: '2x1', bindings: {}, settings: {} }, 422)).code, 'NOT_A_WIDGET')
   await send('revisions', { key: readout.key, release: readout.release, footprint: '2x1', bindings: { sensor: 'temp' }, settings: {} }, 422)
   const publish = (pkg, footprint, bindings, more = {}, status) => {
     const { digest } = packages.find(item => item.manifest.key === pkg.key)

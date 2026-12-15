@@ -58,7 +58,7 @@ export function widget(
     [alias, { capability, ...(optional ? { optional } : {}), ...(history ? { history } : {}), ...(range ? { range } : {}) }]))
   if (Object.keys(declarations).length !== inputs.length) throw new Error('Duplicate input alias')
   return record({
-    formatVersion: 3 as const, key, release, title, inputs: declarations, settings,
+    formatVersion: 3 as const, kind: 'widget' as const, key, release, title, inputs: declarations, settings,
     layouts: Object.entries(layouts).map(([footprint, entry]) =>
       'type' in entry ? { footprint, root: entry } : { ...entry, footprint }),
     ...(palette ? { palette } : {}),
@@ -164,3 +164,4 @@ export * from './layout.ts'
 export * from './scene.ts'
 export * from './chart.ts'
 export * from './calendar.ts'
+export * from './complication.ts'
