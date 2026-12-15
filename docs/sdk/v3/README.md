@@ -126,8 +126,14 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
   leading (`TYPE_TRIM`). Lowercase letters, descenders and accents draw past the trimmed box, so a literal with them gets
   `GUIDE_TRIM_INK`. Rolling digits in trimmed text still roll inside their full line height, so nothing is cut mid-roll.
   Text and value sizes go up to 200.
+- `tracking` is `tight` (−0.02 em, for big numerals), `normal`, `wide` (0.04 em) or `wider` (0.12 em, for spaced
+  capitals such as a month header).
+- `italic: true` draws Fraunces and Google Sans Code in their true italics and slants Google Sans Flex by 10° on its
+  slant axis.
+- `caseForms: true` turns on OpenType case-sensitive forms: colons, dashes and brackets move up to sit centred on
+  figures and capitals, as in `10:42`. Use it for times and all-caps text.
 - Changing family, weight, width or roundness snaps. Fonts never animate between axis values.
-- The same `family`, `weight`, `width`, `roundness` and `numerals` apply to text nodes, values, value units and scene text.
+- The same `family`, `weight`, `width`, `roundness`, `numerals`, `italic` and `caseForms` apply to text nodes, values, value units and scene text.
 
 ## Semantic controls
 

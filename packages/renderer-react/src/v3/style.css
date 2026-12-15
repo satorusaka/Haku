@@ -1,7 +1,9 @@
 /* The runtime's curated families (HAK-255 step 6c): every axis of each variable font. Studio keeps Geist for its own UI. */
 @import "@fontsource-variable/google-sans-flex/full.css";
 @import "@fontsource-variable/fraunces/full.css";
+@import "@fontsource-variable/fraunces/full-italic.css";
 @import "@fontsource-variable/google-sans-code/full.css";
+@import "@fontsource-variable/google-sans-code/full-italic.css";
 @import "./materials.css";
 @import "./layout.css";
 @import "./control-surfaces.css";
@@ -96,7 +98,12 @@
 .hv3 [data-family="mono"] { font-family: var(--hv3-font-mono); font-variation-settings: normal; }
 .hv3 [data-numerals="tabular"] { font-variant-numeric: lining-nums tabular-nums; }
 .hv3 [data-numerals="proportional"] { font-variant-numeric: lining-nums proportional-nums; }
+.hv3 [data-tracking="tight"] { letter-spacing: -.02em; }
+.hv3 [data-tracking="normal"] { letter-spacing: normal; }
 .hv3 [data-tracking="wide"] { letter-spacing: .04em; }
+.hv3 [data-tracking="wider"] { letter-spacing: .12em; }
+/* OpenType case-sensitive forms (HAK-289): colons and dashes sit centred on figures and capitals. */
+.hv3 [data-case-forms="true"] { font-feature-settings: 'case'; }
 .hv3 [data-leading="relaxed"] { line-height: 1.4; }
 /* Cap trim (HAK-286): the box runs from the top of the capitals to the baseline, so a numeral fills its space and its
    neighbours line up with the ink. Line height still sets the height of rolling digit cells, which are not trimmed, so a
