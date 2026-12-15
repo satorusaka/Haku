@@ -18,7 +18,7 @@ async function open(page: Page, flags = "") {
   await header.click()
   return icons
 }
-/** Opens a picker and chooses "Use default". */
+/** Opens a picker and chooses Clear, which goes back to the default. */
 async function clear(page: Page, icons: ReturnType<Page["locator"]>, option: string) {
   await icons.getByRole("combobox", { name: `Icons ${option}` }).click()
   await page.getByRole("button", { name: `Use the default icon for ${option}` }).click()
@@ -30,7 +30,7 @@ test("rows, defaults and the tile", async ({ page }) => {
   await expect(icons.getByRole("combobox")).toHaveCount(4)
   await expect(icons.getByRole("combobox", { name: "Icons Auto" })).toHaveAttribute("aria-description", /^Default icon: /)
   await expect(icons.getByRole("combobox", { name: "Icons Auto" })).toContainText("Default")
-  await expect(icons.getByRole("combobox", { name: "Icons Quiet" })).toHaveAttribute("aria-description", "Icon: Moon")
+  await expect(icons.getByRole("combobox", { name: "Icons Quiet" })).toHaveAttribute("aria-description", "Icon: Bedtime")
   await expect(icons.getByRole("combobox", { name: "Icons Boost" })).toHaveAttribute("aria-description", "No icon")
   await expect(icons.getByText("1 of 4 set", { exact: true })).toBeVisible()
   await expect(segment(page, "Quiet")).toHaveAttribute("data-show", "both")
@@ -45,9 +45,9 @@ test("search picks an icon, and the tile draws it", async ({ page }) => {
   await boost.click()
   const search = page.getByRole("combobox", { name: "Search icons" })
   await expect(search).toBeFocused()
-  await search.fill("fla")
-  await page.getByRole("option", { name: "Flash" }).click()
-  await expect(boost).toHaveAttribute("aria-description", "Icon: Flash")
+  await search.fill("bolt")
+  await page.getByRole("gridcell", { name: "Bolt", exact: true }).click()
+  await expect(boost).toHaveAttribute("aria-description", "Icon: Bolt")
   await expect(segment(page, "Boost")).toHaveAttribute("data-show", "both")
   await expect(icons.getByText("2 of 4 set", { exact: true })).toBeVisible()
 })
@@ -61,8 +61,8 @@ test("clearing goes back to the default", async ({ page }) => {
   const auto = icons.getByRole("combobox", { name: "Icons Auto" })
   await auto.click()
   await page.getByRole("combobox", { name: "Search icons" }).fill("bedtime")
-  await page.getByRole("option", { name: "Moon" }).click()
-  await expect(auto).toHaveAttribute("aria-description", "Icon: Moon")
+  await page.getByRole("gridcell", { name: "Bedtime", exact: true }).click()
+  await expect(auto).toHaveAttribute("aria-description", "Icon: Bedtime")
   await clear(page, icons, "Auto")
   await expect(auto).toContainText("Default")
   await expect(segment(page, "auto")).toHaveAttribute("data-show", "both")

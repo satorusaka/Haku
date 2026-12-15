@@ -57,10 +57,11 @@ test('the closed drawings differ from the matching open drawings', () => {
 })
 
 // Studio and the Display Runtime shell draw Hugeicons (ADR-037, amended 6 December 2026); widgets and the renderer don't.
-test('Studio and the display shell own Hugeicons and the renderer generator owns the Material source dependency', () => {
+// The Material package is read only by the renderer's Node-side catalog reader (Studio's build, the generator, the server).
+test('Studio and the display shell own Hugeicons and the renderer catalog reader owns the Material source dependency', () => {
   const root = fileURLToPath(new URL('../../../', import.meta.url))
   const materialPackage = '@iconify-json/material-symbols'
-  let generatorImports = 0
+  let catalogImports = 0
   for (const directory of ['apps', 'packages']) {
     for (const item of readdirSync(resolve(root, directory), { withFileTypes: true, recursive: true })) {
       if (!item.isFile() || !/\.(?:[mc]?[jt]sx?|json)$/.test(item.name)) continue
@@ -71,15 +72,14 @@ test('Studio and the display shell own Hugeicons and the renderer generator owns
       assert.doesNotMatch(source, /['"]@phosphor-icons\//, path)
       if (/['"]@hugeicons\//.test(source)) assert.ok(path.startsWith('apps/studio-web/') || path.startsWith('apps/display/'), path)
       if (!source.includes("'"+materialPackage) && !source.includes('"'+materialPackage)) continue
-      if (path === 'packages/renderer-react/scripts/build-icons.ts') {
-        generatorImports++
+      if (path === 'packages/renderer-react/src/icon-catalog.node.ts') {
+        catalogImports++
       } else {
         assert.equal(path, 'packages/renderer-react/package.json')
         const manifest = JSON.parse(source)
-        assert.ok(manifest.devDependencies[materialPackage])
-        assert.equal(manifest.dependencies[materialPackage], undefined)
+        assert.ok(manifest.dependencies[materialPackage])
       }
     }
   }
-  assert.equal(generatorImports, 1)
+  assert.equal(catalogImports, 1)
 })

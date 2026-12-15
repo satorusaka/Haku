@@ -6,6 +6,10 @@ import { builtInIcons } from "./option-icons"
 import { forgetSettingSections } from "./setting-section"
 import { SettingField, type SettingContext } from "./setting-field"
 
+// jsdom has no Web Animations; the icon picker's scroll area asks for running animations after it scrolls. Only these
+// specs get the stub: Base UI's drawers close at once when the method is missing, which other specs rely on.
+Element.prototype.getAnimations ??= () => []
+
 const declaration: V2SettingDeclaration = { kind: "optionIcons", label: "Icons", of: { choices: { from: { input: "control", field: "modes" } } }, default: {} }
 const reporting = (modes: string[]): SettingContext => ({ boundValues: { control: { mode: modes[0], modes } }, boundInputs: ["control"] })
 
@@ -88,7 +92,7 @@ describe("optionIcons setting", () => {
     // Base UI opens the list from the keyboard in jsdom; typing to search is covered in the browser.
     quiet.focus()
     fireEvent.keyDown(quiet, { key: "ArrowDown" })
-    fireEvent.click(screen.getByRole("option", { name: "Bedtime" }))
+    fireEvent.click(screen.getByRole("gridcell", { name: "Bedtime" }))
     expect(onChange).toHaveBeenCalledWith({ auto: "mode_fan", Quiet: "bedtime" })
   })
 
@@ -104,7 +108,7 @@ describe("optionIcons setting", () => {
     // Base UI opens the list from the keyboard in jsdom; typing to search is covered in the browser.
     quiet.focus()
     fireEvent.keyDown(quiet, { key: "ArrowDown" })
-    fireEvent.click(screen.getByRole("option", { name: "Bedtime" }))
+    fireEvent.click(screen.getByRole("gridcell", { name: "Bedtime" }))
     expect(onChange).toHaveBeenCalledWith({ Quiet: "bedtime" })
   })
 

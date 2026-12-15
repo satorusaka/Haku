@@ -66,7 +66,8 @@ export function IconPicker({ labelId, value, onChange, fallback, onClear, clearL
     const recentIcons = recent.filter(known)
     return [
       ...recentIcons.length ? [{ value: "recent", label: "Recent", items: recentIcons }] : [],
-      { value: "suggested", label: "Suggested for Haku", count: suggestedIconNames.length, items: [...suggestedIconNames] },
+      // Each icon shows once: a recent pick leaves the suggestions.
+      { value: "suggested", label: "Suggested for Haku", count: suggestedIconNames.length, items: suggestedIconNames.filter(name => !recentIcons.includes(name)) },
     ]
   }, [searching, matches, chip, catalog.categories, recent])
 
