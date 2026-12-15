@@ -80,7 +80,9 @@ function DevelopmentDisplay() {
   // A page fills this window at its real size; type and spacing scale to it (doc 29).
   const viewport = useSyncExternalStore(subscribeViewport, viewportSnapshot)
 
-  if (!current) return <p role="status">{error || 'Loading the development revision…'}</p>
+  // A live clock has no time until it is subscribed; drawing before that would show the fixture time, then jump.
+  const clockPending = live && sceneClockDemand(current.revision.manifest, current.revision.footprint) !== undefined && !sceneNow
+  if (!current || clockPending) return <p role="status">{error || 'Loading the development revision…'}</p>
   const { session, revision } = current
   const { revisionId, digest, manifest, resources, settings, footprint } = revision
   if (failed === revision) return <p role="status">{manifest.title} · Content cannot fit this display</p>
