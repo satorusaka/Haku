@@ -1,0 +1,37 @@
+import type { V3Action, V3Layout, V3Manifest, V3Registry } from './types.ts'
+
+const isAction = (value: unknown): value is V3Action => !!value && typeof value === 'object'
+  && typeof (value as V3Action).input === 'string' && typeof (value as V3Action).name === 'string'
+
+/** Every action a layout subtree can send: controls, a range's tap, a chip's button, overlays and drawers included. */
+export function layoutActions(node: unknown, found: V3Action[] = []): V3Action[] {
+  if (Array.isArray(node)) {
+    for (const item of node) layoutActions(item, found)
+  } else if (node && typeof node === 'object') {
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'action' && isAction(value)) found.push({ input: value.input, name: value.name })
+      else layoutActions(value, found)
+    }
+  }
+  return found
+}
+
+/**
+ * The actions the placed footprints of a widget send to each input, limited to what each input's capability
+ * declares, in name order: the grants a publication records (ADR-042, V5). A footprint that is not placed grants nothing.
+ */
+export function placedGrants(manifest: V3Manifest, footprints: Iterable<string>, registry: V3Registry): Record<string, string[]> {
+  const placed = new Set(footprints)
+  const layouts: V3Layout[] = manifest.layouts.filter(layout => placed.has(layout.footprint))
+  const grants: Record<string, Set<string>> = {}
+  // A host-drawn More drawer (HAK-290) sends commands too, from any footprint that is placed.
+  const drawer = layouts.length ? (manifest as { drawer?: unknown }).drawer : undefined
+  for (const layout of layouts) {
+    for (const { input, name } of layoutActions([layout.backdrop, layout.root, layout.ambient, layout.interactive, drawer])) {
+      const capability = Object.hasOwn(manifest.inputs, input) ? manifest.inputs[input]!.capability : undefined
+      const contract = capability && Object.hasOwn(registry, capability) ? registry[capability] : undefined
+      if (contract && Object.hasOwn(contract.actions, name)) (grants[input] ??= new Set()).add(name)
+    }
+  }
+  return Object.fromEntries(Object.entries(grants).map(([input, names]) => [input, [...names].sort()]))
+}

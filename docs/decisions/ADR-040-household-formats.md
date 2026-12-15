@@ -22,6 +22,10 @@ Displays receive the household's time zone and formats with their runtime settin
 
 The `hourCycle` setting kind gains `auto`, and a `time` node with `auto` or no hour cycle shows the household's: the chosen Time format, else the Region's clock, else 24-hour. Clock 3.3.0 defaults to `auto` (shown as "Household" in the inspector). Migration 0088 moves Clocks on the old default (`h23`) to `auto` in drafts, published revisions and screen savers, keeps `h12`, and pins published Clocks to 3.3.0.
 
+### Week start
+
+Added 16 December 2026 (HAK-303). `formats.weekStart` (`auto`, `monday`, `sunday`, `saturday`; migration 0098) is the first day of the week for calendars, week lists and dates, shown as **Week starts on** in Settings › Formats. `firstWeekday(weekStart, locale)` in `@haku/contracts` turns it into 0 = Sunday … 6 = Saturday; Automatic follows the language's region from a fixed CLDR table, so displays in different browsers agree, and Monday when there is no region. v3 hosts pass the result as `env.firstWeekday` (`displayFirstWeekday` in the renderer resolves it for a display); the server measures v3 widgets with it. ISO week numbers stay ISO.
+
 ### Units
 
 With Metric or Imperial, the server converts temperatures between °C and °F when it projects reports for displays, the Overview and Studio's previews: `weather.forecast.v1`, `climate.control.v1`, and `sensor.number.v1` and `control.number.v1` reports whose unit is °C or °F. A settable range becomes whole °F or half °C inside the device's range. A command's target is converted back to the device's unit and step before dispatch, so confirmation compares like with like. Automatic converts nothing. Imperial is US customary, as in Home Assistant; wind, rain and distance follow when Haku first shows them.

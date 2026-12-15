@@ -1,0 +1,45 @@
+// Builds the v3 built-in widgets a format 3 server seeds when it starts (HAK-295) into
+// apps/server/src/v1/modules/widgets/v3-builtins.json. Run it after changing a built-in's source, and commit the result.
+// Each built-in's release carries a digest of its content, so a changed widget is a new release, never a rewrite.
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { canonicalJson, validateManifest } from '@haku/contracts/v3'
+
+const root = fileURLToPath(new URL('../../', import.meta.url))
+export const builtinsFile = root + 'apps/server/src/v1/modules/widgets/v3-builtins.json'
+
+/** Built-in key and the SDK source that builds it. Sources default-export the widget, as the SDK CLI expects. */
+export const builtinSources = {
+  'haku.readout': 'examples/widget-v3/readout.ts',
+  'haku.light': 'examples/widget-v3/light.ts',
+  'haku.climate': 'examples/widget-v3/climate.ts',
+  'haku.blind': 'examples/widget-v3/blind.ts',
+  'haku.media': 'examples/widget-v3/media.ts',
+  'haku.up-next': 'examples/widget-v3/calendar.ts',
+  'haku.up-next-month': 'examples/widget-v3/up-next-month.ts',
+  'haku.month': 'examples/widget-v3/month.ts',
+  'haku.two-months': 'examples/widget-v3/two-months.ts',
+  'haku.week': 'examples/widget-v3/week.ts',
+  'haku.three-days': 'examples/widget-v3/three-days.ts',
+}
+
+export async function buildBuiltins() {
+  const packages = []
+  for (const [key, source] of Object.entries(builtinSources)) {
+    const { default: widget } = await import(root + source)
+    const [release] = widget.release.split('-')
+    const manifest = { ...JSON.parse(JSON.stringify(widget)), key, release }
+    const content = createHash('sha256').update(canonicalJson(manifest)).digest('hex').slice(0, 12)
+    manifest.release = release + '-' + content
+    // Built-ins use standard capabilities only, so they validate against the standard registry alone.
+    const errors = validateManifest(manifest).filter(item => item.severity === 'error')
+    if (errors.length) throw new Error(`${key} (${source}) is not a valid v3 package: ${errors[0].code} at ${errors[0].path}`)
+    packages.push(manifest)
+  }
+  return '[\n' + packages.map(item => JSON.stringify(item)).join(',\n') + '\n]\n'
+}
+
+export const builtinsCurrent = async () => readFileSync(builtinsFile, 'utf8') === await buildBuiltins()
+
+if (import.meta.main) writeFileSync(builtinsFile, await buildBuiltins())
