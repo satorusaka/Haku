@@ -10,6 +10,7 @@
 @import "./fitted-list.css";
 @import "./calendar-views.css";
 @import "./composition.css";
+@import "./drawer.css";
 
 .hv3, .hv3 * { box-sizing: border-box; margin: 0; padding: 0; letter-spacing: normal; text-transform: none; }
 .hv3 [hidden] { display: none; }
@@ -145,7 +146,7 @@
   width:max(100%,44px); height:max(100%,44px); touch-action:none;
 }
 
-.hv3 .hv3-disclosure {
+.hv3 .hv3-more {
   position:relative;
   inset:auto;
   flex:none;
@@ -156,24 +157,6 @@
   border-radius:50%;
   color:var(--hv3-secondary);
 }
-.hv3 .hv3-dialog {
-  margin:auto;
-  padding:16px;
-  width:min(360px,95vw);
-  max-height:90dvh;
-  overflow:auto;
-  background:var(--hv3-satin);
-  color:var(--hv3-primary);
-  border:1px solid var(--hv3-secondary);
-  border-radius:18px;
-  font:500 16px/1.3 var(--hv3-font);
-  --u:1px;
-}
-.hv3-dialog::backdrop { background:#0008 }
-.hv3-dialog header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px }
-.hv3-dialog header button { padding-inline:12px; border-radius:10px; min-height:44px; color:inherit; background:transparent; border:1px solid }
-.hv3-dialog > .hv3-column { gap:12px; align-items:stretch }
-.hv3-dialog > .hv3-column > .hv3-control { min-height:44px }
 .hv3 .hv3-rule { display:block; flex:none; background:color-mix(in srgb,currentColor 13%,transparent) }
 .hv3-rule[data-axis="horizontal"] { height:1px; width:100% }
 .hv3-rule[data-axis="vertical"] { width:1px; height:calc(40 * var(--u)); align-self:center }

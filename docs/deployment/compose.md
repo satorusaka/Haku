@@ -41,6 +41,7 @@ Edit `.env` to configure the deployment. The container uses its own database set
 | `HAKU_BIND_ADDRESS` | Address on the Docker host for the published app port. Defaults to `127.0.0.1`. |
 | `HAKU_HOST_PORT` | Published app port on the Docker host. Defaults to `3000`. |
 | `HAKU_TRUSTED_PROXIES` | Optional proxy addresses or CIDRs as seen by Haku. Separate multiple entries with commas. Forwarded headers are untrusted by default. |
+| `HAKU_WIDGET_FORMAT` | `2` (default) or `3`. A server runs one widget format. Use `3` only for a fresh SDK v3 install: it seeds the v3 built-ins, accepts only v3 packages and clients, and measures every publication in the image's Chromium. See [v3 in production](../sdk/v3/production.md). |
 
 If you're using the published image, run `docker compose pull` after setting `HAKU_IMAGE`. Start the stack, then open `/studio/` at the configured origin. The app logs contain the ten-minute, one-time Owner setup code. Protect access to those logs.
 
