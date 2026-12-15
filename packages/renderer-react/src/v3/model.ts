@@ -1,4 +1,4 @@
-import { clockField, v3ReferencePage, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+import { clockField, sunField, v3ReferencePage, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
 
 export interface V3Environment {
   surface?: 'solid' | 'glass'
@@ -16,13 +16,15 @@ export interface V3Environment {
   /** Optional host-scheduled scene time. `now` stays pinned for ordinary display formatting. */
   sceneNow?: number
   theme: 'light' | 'dark'
+  /** Whether the page behind the tiles is light or dark. Bare tiles take this tone for their text; default `theme`. */
+  backdrop?: 'light' | 'dark'
   tinted: boolean
   keyColor: string
   font: 'sans' | 'mono'
   lowPower: boolean
   reducedMotion: boolean
   /** The host `$sun` scope (doc 29): the next sunrise and sunset from the household location, null where there is none. */
-  sun?: { nextRising: string | null; nextSetting: string | null }
+  sun?: { nextRising: string | null; nextSetting: string | null; rising?: string | null; setting?: string | null }
   direction: 'ltr' | 'rtl'
   firstWeekday: number
   units: 'auto' | 'metric' | 'imperial'
@@ -138,6 +140,14 @@ export function scenePaletteColors(palette:V3Manifest['palette'],theme:'light'|'
     .map(([name,colors])=>[name,tinted&&colors.tinted==='key'?keyColor:colors[theme]]))
 }
 
+/** Whether the tile draws its surface: true unless the package declares a background setting that is off. */
+export function showsBackground(manifest: Pick<V3Manifest,'settings'>, settings: Record<string, unknown> = {}): boolean {
+  const entry = Object.entries(manifest.settings).find(([, setting]) => setting.kind === 'background')
+  if (!entry) return true
+  const value = Object.hasOwn(settings, entry[0]) ? settings[entry[0]] : entry[1].default
+  return typeof value === 'boolean' ? value : entry[1].default !== false
+}
+
 export type Scope = Record<string, unknown>
 
 type ClockScan = { demand: 'minute' | 'midnight' | undefined; caption: boolean }
@@ -159,6 +169,8 @@ function scanSceneClock(value:unknown):ClockScan {
   let caption=record.type==='text'&&!!record.text&&typeof record.text==='object'&&(record.text as {ref?:unknown}).ref==='$clock.shortTime'
   // Each field says how often it changes; an unknown $clock field is treated as minute so it never goes stale.
   if (typeof record.ref==='string'&&record.ref.startsWith('$clock.')) demand=firmer(demand,clockField(record.ref)?.cadence ?? 'minute')
+  // HAK-302: daylight and the countdown to the next sunrise or sunset change with the clock too.
+  if (typeof record.ref==='string'&&record.ref.startsWith('$sun.')) demand=firmer(demand,sunField(record.ref)?.cadence ?? 'minute')
   for (const child of Object.values(record)) {
     const found=scanSceneClock(child)
     demand=firmer(demand,found.demand)

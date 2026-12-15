@@ -57,7 +57,7 @@ export type V3SceneMark =
   | ({ type: 'arc'; center: V3ScenePoint; radius: V3SceneNumber; start: V3SceneNumber; sweep: V3SceneNumber } & Stroke & Animated)
   | ((Rect | Circle) & { fill: string } & Animated)
   | (Path & Partial<Stroke> & { fill?: string; join?: 'round' | 'bevel' } & Animated)
-  | { type: 'group'; transition?: V3SceneTransition; children: V3SceneMark[]; transforms?: V3SceneTransform[]; rotate?: [V3SceneNumber,V3SceneNumber,V3SceneNumber]; clip?: string; opacity?: V3SceneNumber
+  | { type: 'group'; transition?: V3SceneTransition; children: V3SceneMark[]; transforms?: V3SceneTransform[]; rotate?: [V3SceneNumber,V3SceneNumber,V3SceneNumber]; /** A declared clip's name, or `tile` for the host's clip to the tile's inner shape (top-level groups only). */ clip?: string; opacity?: V3SceneNumber
       /** Turn a clock-bound rotation into a continuous host sweep. The rotate angle must be the matching `$clock.<unit>Angle`. */
       sweep?: V3SceneSweep
       /** Cast the host's soft shadow under the group's content, offset down the screen however the group turns. */

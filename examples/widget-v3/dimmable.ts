@@ -8,7 +8,7 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
   const switchPower = source.action('setPower')
   const settings = {label:textSetting('Label',title)}
   const name = setting(settings,'label')
-  const glyph = (state?:V3Ref) => icon('bulb',undefined,24,state)
+  const glyph = (state?:V3Ref) => icon('lightbulb',undefined,24,state)
   const labels = (size:number) => text(name,'title',{size,weight:'medium'})
   const switchFace = (state:V3Ref) => stack({axis:'horizontal',align:'center',justify:'start',gap:12,fill:true},
     glyph(state),
@@ -45,7 +45,7 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
       label:title,arg:'level',min:0,max:100,step:1,
       tap:{action:switchPower,arg:'isOn',value:power},
       policy:{send:'continuous',feedback:'optimistic'},
-      style:s=>column(icon('bulb'),text(title,'label'),value(s.value,{unit:'%'})),
+      style:s=>column(icon('lightbulb'),text(title,'label'),value(s.value,{unit:'%'})),
     }),
   } : {
     '1x1':capsule(switchNode(true)),'2x2':adjust('2x2'),'2x1':capsule(switchNode(false)),

@@ -1,4 +1,4 @@
-import type { V2IconName } from '@haku/contracts'
+import type { IconName } from '@haku/contracts'
 
 export const sensorNumber = 'sensor.number.v1'
 export const sensorState = 'sensor.state.v1'
@@ -80,24 +80,24 @@ export function sensorReport(capability: SensorCapability, sensor: Sensor, preci
   return { state: raw, label, active: null, ...device }
 }
 
-const numberIcons: Readonly<Record<string, V2IconName>> = {
-  temperature: 'thermometer', humidity: 'humidity', moisture: 'droplet', power: 'flash', energy: 'flash',
-  current: 'flash', voltage: 'flash', battery: 'battery-full', illuminance: 'sun', co2: 'wind', pm25: 'wind', aqi: 'wind',
-  pressure: 'gauge', speed: 'gauge', wind_speed: 'gauge', signal_strength: 'wifi',
+const numberIcons: Readonly<Record<string, IconName>> = {
+  temperature: 'device_thermostat', humidity: 'humidity_percentage', moisture: 'water_drop', power: 'bolt', energy: 'bolt',
+  current: 'bolt', voltage: 'bolt', battery: 'battery_full', illuminance: 'sunny', co2: 'air', pm25: 'air', aqi: 'air',
+  pressure: 'speed', speed: 'speed', wind_speed: 'speed', signal_strength: 'wifi',
 }
-const binaryIcons: Readonly<Record<string, V2IconName>> = {
-  door: 'door', garage_door: 'door', window: 'blinds', opening: 'blinds', motion: 'motion', occupancy: 'motion', presence: 'motion',
-  moisture: 'droplet', smoke: 'alert', gas: 'alert', carbon_monoxide: 'alert', safety: 'alert', problem: 'alert',
-  glass_break: 'alert', tamper: 'alert', lock: 'lock', connectivity: 'wifi', plug: 'plug', power: 'plug', battery: 'battery-low',
+const binaryIcons: Readonly<Record<string, IconName>> = {
+  door: 'door_front', garage_door: 'door_front', window: 'blinds', opening: 'blinds', motion: 'sensor_occupied', occupancy: 'sensor_occupied', presence: 'sensor_occupied',
+  moisture: 'water_drop', smoke: 'warning', gas: 'warning', carbon_monoxide: 'warning', safety: 'warning', problem: 'warning',
+  glass_break: 'warning', tamper: 'warning', lock: 'lock', connectivity: 'wifi', plug: 'power', power: 'power', battery: 'battery_low',
 }
 
-export function sensorIcon(sensor: Sensor, capability: SensorCapability): V2IconName {
+export function sensorIcon(sensor: Sensor, capability: SensorCapability): IconName {
   const deviceClass = typeof sensor.attributes.device_class === 'string' ? sensor.attributes.device_class : ''
   if (capability === sensorNumber) {
     const reading = deviceClass === 'battery' ? numericReading(sensor.state) : null
-    if (reading && reading.value < 20) return 'battery-low'
-    return Object.hasOwn(numberIcons, deviceClass) ? numberIcons[deviceClass]! : 'gauge'
+    if (reading && reading.value < 20) return 'battery_low'
+    return Object.hasOwn(numberIcons, deviceClass) ? numberIcons[deviceClass]! : 'speed'
   }
   return sensor.entity_id.startsWith('binary_sensor.') && Object.hasOwn(binaryIcons, deviceClass)
-    ? binaryIcons[deviceClass]! : 'activity'
+    ? binaryIcons[deviceClass]! : 'monitoring'
 }

@@ -41,7 +41,7 @@ test('each broken complication fails validation with its own code', () => {
   const cases = [
     [edit(sunset, m => { m.shape = 'value' }), 'COMPLICATION_SHAPE /shape'],
     [edit(sunset, m => { delete m.content.icon }), 'COMPLICATION_ICON /content/icon'],
-    [edit(date, m => { m.content.icon = 'calendar' }), 'COMPLICATION_ICON /content/icon'],
+    [edit(date, m => { m.content.icon = 'calendar_today' }), 'COMPLICATION_ICON /content/icon'],
     [edit(sunset, m => { delete m.content.spoken }), 'COMPLICATION_TEXT_REQUIRED /content/spoken'],
     [edit(sunset, m => { delete m.content.short }), 'COMPLICATION_TEXT_REQUIRED /content/short'],
     [edit(sunset, m => { m.content.short = [{ format: 'time', value: { ref: '$sun.nextSetting' } }] }), 'COMPLICATION_SHORT_SCOPE /content/short/0'],
@@ -60,7 +60,7 @@ const sensor = {
   formatVersion: 3, kind: 'complication', key: 'demo.indoor', release: '1.0.0', title: 'Indoor', shape: 'inline',
   inputs: { sensor: { capability: 'sensor.number.v1' } }, settings: {},
   content: {
-    icon: 'thermometer', text: [{ format: 'number', value: { ref: 'sensor.value' }, digits: 1 }, '°'],
+    icon: 'device_thermostat', text: [{ format: 'number', value: { ref: 'sensor.value' }, digits: 1 }, '°'],
     spoken: ['Indoor ', { format: 'number', value: { ref: 'sensor.value' }, digits: 1 }, ' degrees'], short: ['Indoor'],
   },
 }
@@ -79,7 +79,7 @@ test('complications read their own inputs, bounded, and may tap a declared comma
 
   const light = {
     ...sensor, key: 'demo.lamp', inputs: { light: { capability: 'light.power.v1' } },
-    content: { icon: 'bulb', text: ['Lamp'], spoken: ['Lamp'], short: ['Lamp'] },
+    content: { icon: 'lightbulb', text: ['Lamp'], spoken: ['Lamp'], short: ['Lamp'] },
   }
   assert.deepEqual(codes({ ...light, tap: { action: { input: 'light', name: 'setPower' }, args: { isOn: true } } }), [])
   assert.deepEqual(codes({ ...light, tap: { action: { input: 'light', name: 'setLevel' }, args: { on: true } } }), ['ACTION_ARGUMENT /tap'])
@@ -90,7 +90,7 @@ test('the host resolves content in the household format and falls back to the sh
   const sun = { nextRising: '2026-12-12T22:58:22Z', nextSetting: '2026-12-12T11:00:45Z' }
   const read = ref => ref.startsWith('$sun.') ? sun[ref.slice(5)] : undefined
   assert.deepEqual(resolveComplication(sunset, read, now, sg),
-    { shape: 'inline', icon: 'sunset', text: '19:00', label: 'Sunset', spoken: 'Sunset at 19:00', short: 'Sunset', unavailable: false })
+    { shape: 'inline', icon: 'wb_twilight', text: '19:00', label: 'Sunset', spoken: 'Sunset at 19:00', short: 'Sunset', unavailable: false })
   assert.equal(resolveComplication(sunset, read, now, { ...sg, hourCycle: 'h12' }).text, '7:00 pm')
   // Polar night: no sunset to show, so the face shows "Sunset" faded rather than a blank slot.
   const polar = resolveComplication(sunset, () => undefined, now, sg)
@@ -104,7 +104,7 @@ test('the host resolves content in the household format and falls back to the sh
 
 test('worst-case content fills every binding with its widest value, for slot measurement', () => {
   assert.deepEqual(worstCaseComplication(sunset, standardRegistry),
-    { shape: 'inline', icon: 'sunset', text: '12:58 pm', label: 'Sunset', spoken: 'Sunset at 12:58 pm', short: 'Sunset', unavailable: false })
+    { shape: 'inline', icon: 'wb_twilight', text: '12:58 pm', label: 'Sunset', spoken: 'Sunset at 12:58 pm', short: 'Sunset', unavailable: false })
   const worstDate = worstCaseComplication(date, standardRegistry)
   assert.equal(worstDate.text, 'Wed 28')
   assert.equal(worstDate.label, 'Sept')

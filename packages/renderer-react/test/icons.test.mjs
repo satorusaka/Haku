@@ -1,51 +1,67 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
-import { v2IconNames } from '@haku/contracts'
+import { iconNames, isIconName } from '@haku/contracts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { alwaysFilled } from '../src/v2/icon-sources.ts'
-import { chromeIcons, namedIcons } from '../src/v2/icons.ts'
+import { alwaysFilled, chromeIcons, suggestedIcons } from '../src/v2/icon-sources.ts'
+import { iconData, namedIcons } from '../src/v2/icons.ts'
 
-test('icons.generated.ts matches icon-sources.ts and the pinned Material Symbols release', () => {
+test('the generated icon files match icon-sources.ts and the pinned Material Symbols release', () => {
   execFileSync(process.execPath, [new URL('../scripts/build-icons.ts', import.meta.url).pathname, '--check'], { stdio: 'pipe' })
 })
 
-test('every Haku icon has a Regular and a Fill drawing', () => {
-  assert.deepEqual(Object.keys(namedIcons).sort(), [...v2IconNames].sort())
-  for (const [name, icon] of Object.entries(chromeIcons)) {
+test('every Material Symbols Rounded glyph has a name, in Google\'s spelling', () => {
+  assert.ok(iconNames.length > 4000, `${iconNames.length} names`)
+  for (const name of iconNames) assert.match(name, /^[a-z0-9]+(?:_[a-z0-9]+)*$/, name)
+  for (const name of ['mode_fan', 'thermostat', 'ac_unit', '3d_rotation', 'lightbulb']) assert.ok(isIconName(name), name)
+  for (const name of ['bulb', 'mode-fan', 'Thermostat', '', 42, undefined]) assert.equal(isIconName(name), false, String(name))
+})
+
+test('every bundled icon is a catalog name with a Regular and a Fill drawing', () => {
+  assert.deepEqual(Object.keys(namedIcons).sort(), [...new Set([...suggestedIcons, ...chromeIcons])].sort())
+  for (const [name, icon] of Object.entries(namedIcons)) {
+    assert.ok(isIconName(name), `${name} is not a Material Symbols name`)
     assert.ok(icon.regular.length && icon.fill.length, `${name} is missing a weight`)
     for (const d of [...icon.regular, ...icon.fill]) assert.match(d, /^[Mm][\d.,\sA-Za-z+-]+$/, `${name} has odd path data`)
   }
 })
 
+test('a valid name the renderer has no drawing for yet looks up as nothing', () => {
+  assert.equal(iconData('mode_fan'), namedIcons.mode_fan)
+  assert.equal(iconData('bulb'), undefined)
+  assert.ok(isIconName('kitchen'))
+  assert.equal(iconData('kitchen'), undefined)
+})
+
 test('identifies every static Fill pair and keeps media transport always filled', () => {
   const identical = [
-    'arrow-down', 'arrow-down-left', 'arrow-down-right', 'arrow-left', 'arrow-right', 'arrows-outward',
-    'activity', 'battery-full', 'battery-low', 'blinds', 'bluetooth', 'chart', 'chevron-down', 'chevron-left', 'chevron-right',
-    'chevron-up', 'climate-auto', 'close', 'fan-diffuse', 'fan-focus', 'first-page', 'heat-cool', 'horizontal-center', 'last-page',
-    'minus', 'more-horizontal', 'music',
-    'plus', 'power', 'refresh', 'repeat', 'repeat-one', 'restaurant', 'shuffle', 'sliders', 'snow', 'thermometer',
-    'thermometer-cold', 'thermometer-warm', 'vertical-bottom', 'vertical-middle', 'vertical-top', 'walking', 'wifi', 'wifi-off', 'wind',
+    'arrow_downward', 'south_west', 'south_east', 'arrow_back', 'arrow_forward', 'arrows_outward',
+    'monitoring', 'battery_full', 'battery_low', 'blinds', 'bluetooth', 'show_chart', 'keyboard_arrow_down', 'chevron_left', 'chevron_right',
+    'keyboard_arrow_up', 'thermostat_auto', 'close', 'fan_indirect', 'fan_focus', 'first_page', 'swap_vert', 'horizontal_align_center', 'last_page',
+    'remove', 'more_horiz', 'music_note',
+    'add', 'power_settings_new', 'refresh', 'repeat', 'repeat_one', 'restaurant', 'shuffle', 'tune', 'ac_unit', 'device_thermostat',
+    'thermometer_minus', 'thermometer_add', 'vertical_align_bottom', 'vertical_align_center', 'vertical_align_top', 'directions_walk', 'wifi', 'wifi_off', 'air',
     ...alwaysFilled,
   ]
-  const staticNames = v2IconNames.filter(name => JSON.stringify(namedIcons[name].regular) === JSON.stringify(namedIcons[name].fill))
-  assert.deepEqual(staticNames.sort(), identical.sort())
+  const staticNames = suggestedIcons.filter(name => JSON.stringify(namedIcons[name].regular) === JSON.stringify(namedIcons[name].fill))
+  assert.deepEqual([...staticNames].sort(), identical.sort())
 })
 
 test('the closed drawings differ from the matching open drawings', () => {
-  for (const [open, closed] of [['blinds', 'blinds-closed'], ['curtains', 'curtains-closed'], ['door', 'door-open']]) {
-    assert.notDeepEqual(chromeIcons[open].regular, chromeIcons[closed].regular)
-    assert.notDeepEqual(chromeIcons[open].fill, chromeIcons[closed].fill)
+  for (const [open, closed] of [['blinds', 'blinds_closed'], ['curtains', 'curtains_closed'], ['door_front', 'door_open']]) {
+    assert.notDeepEqual(namedIcons[open].regular, namedIcons[closed].regular)
+    assert.notDeepEqual(namedIcons[open].fill, namedIcons[closed].fill)
   }
 })
 
 // Studio and the Display Runtime shell draw Hugeicons (ADR-037, amended 6 December 2026); widgets and the renderer don't.
-test('Studio and the display shell own Hugeicons and the renderer generator owns the Material source dependency', () => {
+// The Material package is read only by the renderer's Node-side catalog reader (Studio's build, the generator, the server).
+test('Studio and the display shell own Hugeicons and the renderer catalog reader owns the Material source dependency', () => {
   const root = fileURLToPath(new URL('../../../', import.meta.url))
   const materialPackage = '@iconify-json/material-symbols'
-  let generatorImports = 0
+  let catalogImports = 0
   for (const directory of ['apps', 'packages']) {
     for (const item of readdirSync(resolve(root, directory), { withFileTypes: true, recursive: true })) {
       if (!item.isFile() || !/\.(?:[mc]?[jt]sx?|json)$/.test(item.name)) continue
@@ -56,15 +72,14 @@ test('Studio and the display shell own Hugeicons and the renderer generator owns
       assert.doesNotMatch(source, /['"]@phosphor-icons\//, path)
       if (/['"]@hugeicons\//.test(source)) assert.ok(path.startsWith('apps/studio-web/') || path.startsWith('apps/display/'), path)
       if (!source.includes("'"+materialPackage) && !source.includes('"'+materialPackage)) continue
-      if (path === 'packages/renderer-react/scripts/build-icons.ts') {
-        generatorImports++
+      if (path === 'packages/renderer-react/src/icon-catalog.node.ts') {
+        catalogImports++
       } else {
         assert.equal(path, 'packages/renderer-react/package.json')
         const manifest = JSON.parse(source)
-        assert.ok(manifest.devDependencies[materialPackage])
-        assert.equal(manifest.dependencies[materialPackage], undefined)
+        assert.ok(manifest.dependencies[materialPackage])
       }
     }
   }
-  assert.equal(generatorImports, 1)
+  assert.equal(catalogImports, 1)
 })
