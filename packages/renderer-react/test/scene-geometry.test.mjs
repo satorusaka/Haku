@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { arcPath, pathData, sceneNumber, transformMatrix } from '../src/v3/scene-geometry.ts'
-import { deriveSceneClock, clockWords, deriveSweepAngles, sweepPeriods } from '../src/v3/scene-time.ts'
+import { deriveSceneClock, clockWords, deriveSun, shortDuration, deriveSweepAngles, sweepPeriods } from '../src/v3/scene-time.ts'
 import { scenePaletteColors } from '../src/v3/model.ts'
 
 const scope={ '$clock':{hourAngle:304.5,minuteAngle:54,shortTime:'10:09'}, '$index':0 }
@@ -179,4 +179,29 @@ test('the time in words rounds to five minutes and says which side it is on (HAK
     [10,15,'Quarter past ten'],[10,30,'Half past ten'],[10,25,'Twenty-five past ten'],[10,5,'Five past ten'],[10,55,'Five to eleven'],
     [23,58,'Almost twelve o’clock'],[0,2,'Just after twelve o’clock'],[12,0,'Twelve o’clock'],[15,1,'Just after three o’clock']])
     assert.equal(clockWords(hour,minute),words,`${hour}:${minute}`)
+})
+
+test('the sun scope places today on a dial and counts down to the next sunrise or sunset (HAK-302)', () => {
+  // Singapore, Tuesday 15 December 2026: sunrise 06:58, sunset 19:05.
+  const sun={rising:'2026-12-14T22:58:00Z',setting:'2026-12-15T11:05:00Z',nextRising:'2026-12-15T22:58:30Z',nextSetting:'2026-12-15T11:05:00Z'}
+  const day=deriveSun(sun,Date.parse('2026-12-15T07:42:00Z'),'Asia/Singapore')
+  assert.deepEqual([day.riseHour,day.setHour,day.daylight,day.minutesToNext],[6.967,19.083,true,203])
+  assert.equal(day.untilNext,shortDuration(203,'en-GB'))
+  // After sunset today's times stay put, and the countdown runs to tomorrow's sunrise.
+  const night=deriveSun({...sun,nextSetting:'2026-12-16T11:05:30Z'},Date.parse('2026-12-15T14:42:00Z'),'Asia/Singapore')
+  assert.deepEqual([night.riseHour,night.setHour,night.daylight,night.minutesToNext],[6.967,19.083,false,496])
+  assert.equal(night.nextRising,sun.nextRising)
+  // Polar night or no location: every field is absent.
+  assert.deepEqual(Object.values(deriveSun({nextRising:null,nextSetting:null,rising:null,setting:null},0,'UTC')).filter(v=>v!==undefined),[])
+  assert.deepEqual(Object.values(deriveSun(undefined,0,'UTC')).filter(v=>v!==undefined),[])
+  // A next event already past (stale host data) is not counted down to.
+  assert.equal(deriveSun({...sun,nextRising:'2026-12-14T22:58:00Z'},Date.parse('2026-12-15T12:00:00Z'),'Asia/Singapore').minutesToNext,undefined)
+})
+
+test('waits read as hours and minutes', () => {
+  // Node has no Intl.DurationFormat, so this is the fallback; Chromium formats with the locale's narrow units.
+  if (!Intl.DurationFormat) {
+    assert.equal(shortDuration(496,'en-GB'),'8 h 16 m')
+    assert.equal(shortDuration(45,'en-GB'),'45 m')
+  } else assert.match(shortDuration(496,'en-GB'),/8.*16/)
 })
