@@ -19,15 +19,16 @@ export const complicationLimits = {
  * Host scopes a complication may read. `$clock` is civil time in the display's zone; `$sun` is the next sunrise and
  * sunset from the household location (instants, absent where the sun doesn't rise or set that day).
  */
-export const complicationClockFields = ['shortTime', 'weekday', 'day', 'month', 'hour'] as const
+// Names match the v3 `$clock` fields (HAK-287): `monthShort` is the short month name.
+export const complicationClockFields = ['shortTime', 'weekday', 'day', 'monthShort', 'hour'] as const
 export const sunFields = ['nextRising', 'nextSetting'] as const
 
 // Widest output of each host-formatted part, in characters, across the supported locales (en-GB "Sept", "12:59 pm").
 const widest = { time: 8, weekday: 3, day: 2, month: 4, hour: 2 } as const
 const clockKinds: Record<(typeof complicationClockFields)[number], 'string' | 'integer'> =
-  { shortTime: 'string', weekday: 'string', day: 'integer', month: 'string', hour: 'integer' }
+  { shortTime: 'string', weekday: 'string', day: 'integer', monthShort: 'string', hour: 'integer' }
 const clockWidth: Record<(typeof complicationClockFields)[number], number> =
-  { shortTime: widest.time, weekday: widest.weekday, day: widest.day, month: widest.month, hour: widest.hour }
+  { shortTime: widest.time, weekday: widest.weekday, day: widest.day, monthShort: widest.month, hour: widest.hour }
 
 function own<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
   return Object.hasOwn(record, key) ? record[key] : undefined
@@ -209,7 +210,7 @@ function clockField(key: string, now: Date, format: ComplicationFormat): string 
     case 'shortTime': return part({ hour: 'numeric', minute: '2-digit', hourCycle })
     case 'weekday': return part({ weekday: 'short' })
     case 'day': return Number(part({ day: 'numeric' }).replace(/\D/g, ''))
-    case 'month': return part({ month: 'short' })
+    case 'monthShort': return part({ month: 'short' })
     case 'hour': return Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(now))
   }
 }
@@ -261,7 +262,7 @@ export function resolveComplication(
 }
 
 // Representative widest strings per part, for measuring slots against every complication (doc 29 step 2).
-const worstText = { time: '12:58 pm', weekday: 'Wed', day: '28', month: 'Sept', hour: '23' } as const
+const worstText = { time: '12:58 pm', weekday: 'Wed', day: '28', month: 'Sept', monthShort: 'Sept', hour: '23' } as const
 /**
  * The worst-case content of a complication: every binding replaced by its widest value. Faces measure their slots with
  * this, in both orientations and at 75% and 100% zoom, so a real value never overflows.

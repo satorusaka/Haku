@@ -43,7 +43,7 @@ The label is at most 16 characters, `short` at most 10 and `spoken` at most 120.
 Each text form is a list of parts joined in order. Build it with `concat(...)`, or pass one part.
 
 * A literal string.
-* A binding: a string or whole-number field of the complication's own inputs, a setting, a `$clock` field (`shortTime`, `weekday`, `day`, `month`, `hour`) or a `$sun` field.
+* A binding: a string or whole-number field of the complication's own inputs, a setting, a `$clock` field (`shortTime`, `weekday`, `day`, `monthShort`, `hour`) or a `$sun` field.
 * A formatted binding: `fmt.time()`, `fmt.weekday()`, `fmt.day()` and `fmt.month()` format an instant (an RFC 3339 string or `$sun`), and `fmt.number(value, digits)` formats a number with 0 to 2 decimals. The host uses the household's locale and 12- or 24-hour choice.
 
 Every complication needs a plain `spoken` form for screen readers and a `short` form. The host shows `short` when the slot is too small, and with the [doc 27](https://linear.app/haku-displays/document/27-tile-states-widgets-own-content-host-fades-a8c014657684) fade when a binding has no value, so a slot is never blank. Because `short` shows exactly when data is missing, it may only use literals and `$clock`.
