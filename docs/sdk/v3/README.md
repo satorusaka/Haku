@@ -70,6 +70,10 @@ It is a soft guideline: nothing here blocks validation or publishing.
 | `regular` (default) | 14 | 16 | Everything else |
 | `loose` | 20 | 22 | Calm faces such as a large clock |
 
+- A layout declares its tile shape: `shape: 'capsule'` (SDK: `'4x1': capsule(root)`) or `standard`, the default. Only a
+  one-row or one-column footprint can be a capsule, and 1x1 is a circle; anything else fails with `CAPSULE_FOOTPRINT`.
+  The shape is per layout, so a widget can be a capsule at 4x1 and a card at 4x2. The renderer never infers it from the
+  root node, and the capsule inset allowance follows the declared shape.
 - Set a layout's `padding` to a name. A number still works, and the hint `GUIDE_INSET` names the nearest inset.
 - `modify(node, bleed(sides))` takes `all`, `horizontal`, `vertical`, `top`, `bottom`, `leading` or `trailing`. Chain two
   bleeds for two sides, for example `bleed('horizontal'), bleed('bottom')` for a trend along the bottom. A bled chart

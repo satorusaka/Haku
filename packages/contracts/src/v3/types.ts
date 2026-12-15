@@ -123,11 +123,13 @@ export type V3Node = V3Common & (
 export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number }
 /** What a calendar range input asks for: the dates it shows and how many events it can take (doc 25). */
 export type V3CalendarRangeRequest = { span: 'upcoming' | 'days3' | 'week' | 'month' | 'twoMonths'; maxItems: number }
+/** A tile's outline. `capsule` is declared by the widget, per layout, on a one-row or one-column footprint (1x1 is a circle). */
+export type V3Shape = 'standard'|'capsule'
 /**
  * A tile footprint such as `4x2`, or `page`: the whole display inside its safe area (doc 29). A package can have both.
  * A page layout may be split by `orientation`; one without an orientation serves both.
  */
-export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; root: V3Node; ambient?: V3Node; interactive?: V3Node }
+export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; root: V3Node; ambient?: V3Node; interactive?: V3Node }
 /** A complication slot: the shapes it takes, how many lines its text may use, and whether publishing needs it filled. */
 export type V3SlotDeclaration = { accepts: ('inline' | 'text')[]; lines?: 1 | 2; required?: boolean }
 /** What a package is (doc 29). Required, never inferred. A Full Page widget is a `widget` with a `page` layout. */
