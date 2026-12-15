@@ -65,7 +65,7 @@ describe("SettingField", () => {
   })
 
   it("icon renders the icon picker", () => {
-    draw({ kind: "icon", label: "Icon", default: "bulb" }, "bulb")
+    draw({ kind: "icon", label: "Icon", default: "lightbulb" }, "lightbulb")
     expect(screen.getByRole("combobox", { name: "Icon" })).toBeInTheDocument()
   })
 

@@ -5,7 +5,7 @@ import { Component, Fragment, useRef, useState, type CSSProperties, type ReactNo
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
 import { standardRegistry } from '@haku/contracts/v3'
-import { namedIcons } from '../v2/icons.ts'
+import { iconData } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
@@ -85,9 +85,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const size = node.size===undefined ? '1.2em' : node.size*context.env.zoom/100
       // A swapping icon keeps the node's attributes on its stable wrapper; a snapping one keeps them on the svg.
       const draw = (identity:string, attributes:object = {}) => {
-        const [name,filled] = identity.split('|') as [keyof typeof namedIcons,string]
-        const paths = namedIcons[name]
-        return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={filled==='1' ? paths.fill ?? paths.regular : paths.regular} />
+        const [name,filled] = identity.split('|') as [string,string]
+        // A valid name this renderer has no drawing for yet keeps its box, so the layout holds.
+        const paths = iconData(name)
+        return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={!paths ? [] : filled==='1' ? paths.fill : paths.regular} />
       }
       const identity = `${node.name}|${read(node.filled,scope)===true ? 1 : 0}`
       return node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>

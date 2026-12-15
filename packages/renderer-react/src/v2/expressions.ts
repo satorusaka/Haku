@@ -1,7 +1,7 @@
 // Evaluates version 2 expressions (ADR-031) against live inputs, settings and repeat items.
 // The set is fixed and bounded by the validator; nothing here runs author code.
 import { calendarDays, dateFormat, wallClock } from './formats.ts'
-import { v2ListItemChoice, v2RepeatItemSetting, v2SettingDefaults, type V2Expression, type V2IconName, type V2WidgetPackage } from '@haku/contracts'
+import { v2ListItemChoice, v2RepeatItemSetting, v2SettingDefaults, type V2Expression, type IconName, type V2WidgetPackage } from '@haku/contracts'
 
 export type InputState = { availability: 'ready' | 'stale' | 'unavailable'; value: unknown }
 export type Scope = {
@@ -10,7 +10,7 @@ export type Scope = {
   item?: unknown
   /** When the repeat walks a list setting: the item's label, and the icon of its fixed choice. */
   itemLabel?: string
-  itemIcon?: V2IconName
+  itemIcon?: IconName
   index?: number
   now: Date
   /** The household's language with its clock folded in (ADR-040); the browser's when absent. */
@@ -53,7 +53,7 @@ function read(path: string, scope: Scope): Value {
 }
 
 /** One repeated item: its value, its place after filtering, and the label and icon its list setting's choice gives it. */
-export type RepeatEntry = { item: unknown; index: number; itemLabel?: string; itemIcon?: V2IconName }
+export type RepeatEntry = { item: unknown; index: number; itemLabel?: string; itemIcon?: IconName }
 
 /** What a repeat draws: the items, kept where `where` holds with the item in scope, then capped at the limit. */
 export function repeatEntries(node: { items: V2Expression; where?: V2Expression; limit: number }, manifest: Pick<V2WidgetPackage, 'settings'>, scope: Scope): RepeatEntry[] {

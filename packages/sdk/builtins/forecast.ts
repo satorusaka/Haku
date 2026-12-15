@@ -5,7 +5,7 @@ import { weatherPreview } from './weather-preview.ts'
 // tinted by the condition now. Each day has a bar from its low to its high on the scale of the whole span. 4×4 four days,
 // 4×6 eight days spread down the tile.
 export default defineWidget({
-  key: 'haku.forecast', release: '2.0.0', title: 'Forecast',
+  key: 'haku.forecast', release: '2.1.0', title: 'Forecast',
   inputs: { weather: 'weather.forecast.v1' },
   settings: { label: text('Name', 'Forecast') },
   palette: templates.weatherPalette,

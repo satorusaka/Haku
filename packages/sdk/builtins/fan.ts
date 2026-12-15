@@ -36,20 +36,20 @@ const speedSlider = (axis: 'horizontal' | 'vertical', content: V2WidgetNode[]): 
 const choiceLabels = { forward: 'Forward', reverse: 'Reverse' }
 
 export default defineWidget({
-  key: 'haku.fan', release: '1.0.0', title: 'Fan',
+  key: 'haku.fan', release: '1.1.0', title: 'Fan',
   inputs: { fan: 'fan.control.v1' },
-  settings: { label: text('Name', 'Fan'), icon: icon('Icon', 'fan') },
+  settings: { label: text('Name', 'Fan'), icon: icon('Icon', 'mode_fan') },
   container: { lit: isOn },
   drawer: {
     sections: [
       Section(undefined, [
-        DrawerToggle('Power', 'fan', 'setPower', isOn, { icon: 'fan' }),
+        DrawerToggle('Power', 'fan', 'setPower', isOn, { icon: 'mode_fan' }),
         DrawerLevel('Speed', 'fan', 'setSpeed', speed, { min: 0, max: 100 }, { unit: '%', when: field('supports.speed') }),
-        DrawerToggle('Oscillate', 'fan', 'setOscillating', field('oscillating'), { icon: 'swing-horizontal', when: field('supports.oscillate') }),
+        DrawerToggle('Oscillate', 'fan', 'setOscillating', field('oscillating'), { icon: 'swap_horizontal_circle', when: field('supports.oscillate') }),
       ]),
       Section('Preset', [Choice('Preset', 'fan', 'setPreset', field('preset'), 'fan.presets')], { when: field('supports.preset') }),
       Section('Direction', [Choice('Direction', 'fan', 'setDirection', field('direction'), 'fan.directions', {
-        labels: choiceLabels, icons: { forward: 'arrow-right', reverse: 'arrow-left' },
+        labels: choiceLabels, icons: { forward: 'arrow_forward', reverse: 'arrow_back' },
       })], { when: field('supports.direction') }),
       group.section,
     ],

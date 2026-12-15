@@ -2,7 +2,7 @@
 // built from Haku primitives and styled through the system's roles, palette and transitions.
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2CombinableCapabilities, v2ResolveField, v2StandardCapabilities, type V2CapabilityRegistry, type V2ScalarSchema, type V2ValueSchema } from './v2-capabilities.ts'
-import { v2IconNames, type V2IconName } from './v2-icons.ts'
+import { iconNameSchema, isIconName, type IconName } from './icons.ts'
 import { isSegmentedShowMode, segmentedArrangements, segmentedShowModes, type SegmentedArrangement, type SegmentedShowMode } from './segmented-layout.ts'
 import { v2SettingDeclaration, type V2SettingDeclaration } from './v2-settings.ts'
 
@@ -89,7 +89,7 @@ export function v2RepeatItemSetting(items: V2Expression): string | null {
 }
 
 /** The label and icon of a repeated value of a list setting: a fixed choice's own, else the value itself. */
-export function v2ListItemChoice(declaration: V2SettingDeclaration | undefined, value: unknown): { label: string; icon?: V2IconName } | null {
+export function v2ListItemChoice(declaration: V2SettingDeclaration | undefined, value: unknown): { label: string; icon?: IconName } | null {
   if (declaration?.kind !== 'list' || typeof value !== 'string') return null
   if (!Array.isArray(declaration.of.choices)) return { label: value }
   const choice = declaration.of.choices.find(item => item.value === value)
@@ -171,7 +171,7 @@ type SurfaceContent = { content?: V2WidgetNode[]; contentLayout?: 'named' }
 export type V2Axis = 'horizontal' | 'vertical'
 /** A named Haku icon, a bundled asset, the icon a string setting names (ADR-033), or the icon of a repeated choice. */
 /** `{ item: 'icon', setting }` takes the Owner's pick for the item in an optionIcons setting, else the item's own icon. */
-export type V2IconRef = { name: V2IconName } | { asset: string } | { setting: string } | { item: 'icon'; setting?: string }
+export type V2IconRef = { name: IconName } | { asset: string } | { setting: string } | { item: 'icon'; setting?: string }
 export type V2WidgetNode = Common & (
   | { type: 'stack'; axis?: 'vertical' | 'horizontal'; gap?: number; align?: 'start' | 'center' | 'end' | 'stretch'; justify?: 'start' | 'center' | 'end' | 'between'; inset?: number; children: V2WidgetNode[] }
   | { type: 'grid'; columns: number; gap?: number; children: V2WidgetNode[] }
@@ -236,7 +236,7 @@ export type V2WidgetNode = Common & (
    * (HAK-151), else `icons`, else the fixed choice's.
    */
   | ({ type: 'segmented'; value: V2Expression; options: V2Expression; where?: V2Expression; limit: number; arrangement?: SegmentedArrangement
-    labels?: Record<string, string>; icons?: Record<string, V2IconName>; iconSetting?: string; show?: SegmentedShowMode; showSetting?: string
+    labels?: Record<string, string>; icons?: Record<string, IconName>; iconSetting?: string; show?: SegmentedShowMode; showSetting?: string
     /** `original` shows an option without a label of its own as the device gives it, rather than capitalised. */
     case?: 'original' } & Control)
   | { type: 'slot'; slot: string }
@@ -247,7 +247,7 @@ export type V2WidgetNode = Common & (
 /** One option from a list in the More drawer (HAK-143): the segmented control's options, drawn by the system. */
 export type V2DrawerChoice = Control & {
   kind: 'choice'; label: string; value: V2Expression; options: V2Expression; where?: V2Expression
-  labels?: Record<string, string>; icons?: Record<string, V2IconName>; iconSetting?: string; when?: V2Expression
+  labels?: Record<string, string>; icons?: Record<string, IconName>; iconSetting?: string; when?: V2Expression
 }
 /** A row of the More drawer. The widget says what each row is; the system owns layout, look and motion. */
 export type V2DrawerRow = V2DrawerChoice
@@ -256,7 +256,7 @@ export type V2DrawerRow = V2DrawerChoice
   | (Control & { kind: 'stepper'; label: string; value: V2Expression; min: number; max: number; step: number; unit?: string
     limits?: { min?: V2Expression; max?: V2Expression; step?: V2Expression }; when?: V2Expression })
   /** A switch drawn as its glyph (`icon`, `power` unless given), filled and lit when on. */
-  | (Control & { kind: 'toggle'; label: string; value: V2Expression; icon?: V2IconName; when?: V2Expression })
+  | (Control & { kind: 'toggle'; label: string; value: V2Expression; icon?: IconName; when?: V2Expression })
   /**
    * A level on a groove track (a light's brightness or warmth, ADR-039 amendment): drag or tap to set it, sent on release.
    * `limits` narrow min and max to the device's range; `gradient: warmth` paints the track warm to cool.
@@ -274,7 +274,7 @@ export type V2DrawerRow = V2DrawerChoice
 export type V2Drawer = { title?: V2Expression; sections: { label?: string; when?: V2Expression; rows: V2DrawerRow[] }[] }
 
 const iconRef = z.union([
-  z.strictObject({ name: z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames), or bundle the icon in assets.' }) }),
+  z.strictObject({ name: z.custom<IconName>(isIconName, { error: 'Use a Material Symbols Rounded name, such as mode_fan, or bundle the icon in assets.' }) }),
   z.strictObject({ asset: key }),
   // The icon named by a string setting, so the Owner can pick it (ADR-033). Its default must name a Haku icon.
   z.strictObject({ setting: key }),
@@ -412,7 +412,7 @@ const node: z.ZodType<V2WidgetNode> = z.lazy(() => (z.discriminatedUnion('type',
     ...common, ...control, type: z.literal('segmented'), value: expression, options: expression, where: expression.optional(),
     limit: z.int().min(1).max(10), arrangement: z.enum(segmentedArrangements).optional(),
     labels: z.record(boundedText(64), boundedText(16)).refine(labels => Object.keys(labels).length <= 16, 'A segmented control names at most 16 options.').optional(),
-    icons: z.record(boundedText(64), z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames).' }))
+    icons: z.record(boundedText(64), iconNameSchema)
       .refine(icons => Object.keys(icons).length <= 16, 'A segmented control gives at most 16 options an icon.').optional(),
     iconSetting: key.optional(),
     show: z.enum(segmentedShowModes).optional(), showSetting: key.optional(), case: z.literal('original').optional(),
@@ -425,7 +425,7 @@ const drawerLabel = boundedText(v2DrawerBudgets.maxLabel)
 const drawerChoice = z.strictObject({
   kind: z.literal('choice'), label: drawerLabel, ...control, value: expression, options: expression, where: expression.optional(),
   labels: z.record(boundedText(64), boundedText(16)).refine(labels => Object.keys(labels).length <= 16, 'A drawer choice names at most 16 options.').optional(),
-  icons: z.record(boundedText(64), z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames).' }))
+  icons: z.record(boundedText(64), iconNameSchema)
     .refine(icons => Object.keys(icons).length <= 16, 'A drawer choice gives at most 16 options an icon.').optional(),
   iconSetting: key.optional(), when: expression.optional(),
 })
@@ -439,7 +439,7 @@ const drawerRow = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('toggle'), label: drawerLabel, ...control, value: expression,
-    icon: z.enum(v2IconNames, { error: 'Use a name from the Haku icon set (v2IconNames).' }).optional(), when: expression.optional(),
+    icon: iconNameSchema.optional(), when: expression.optional(),
   }),
   z.strictObject({
     kind: z.literal('level'), label: drawerLabel, ...control, value: expression, min: z.number(), max: z.number(), step: z.number().positive(),

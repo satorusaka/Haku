@@ -13,7 +13,7 @@ export function numericAdjustment(zone: AdjustmentInput, unitLabel?: string, rea
   return stepper(zone.field('target'),zone.action('setTarget'),{
     label:'Target',arg:'target',axis:'vertical',controls:'trailing',
     domain:{min:zone.field('min'),max:zone.field('max'),step:zone.field('step')},
-    decrement:icon('minus',undefined,24),increment:icon('plus',undefined,24),
+    decrement:icon('remove',undefined,24),increment:icon('add',undefined,24),
     style:s=>stack({axis:'vertical',align:'start',justify:'center',gap:0},
       text('Target','label',{size:13,weight:'regular'}),
       ...(unitLabel === '°' ? [

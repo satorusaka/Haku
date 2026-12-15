@@ -38,7 +38,7 @@ test('extension widgets validate against the capabilities they bring', () => {
   const graph = defineWidget({
     key: 'github.contributions', release: '1.0.0', title: 'Contributions', inputs: { contrib: 'github.contributions.v1' },
     palette: { leaf: { light: '#1a7f37', dark: '#3fb950' } },
-    layouts: { '4x2': VStack([HStack([Icon('github'), Label('GitHub')]),
+    layouts: { '4x2': VStack([HStack([Icon('integration_instructions'), Label('GitHub')]),
       GridRepeat('contrib.days', { limit: 371, flow: 'column', lines: 7, cell: Shape('roundedSquare', ramp('leaf', scale(bind('item.count'), [0, 8], 5), 5)) })]) },
   })
   assert.deepEqual(validate(graph.package), [{ path: 'inputs.contrib.capability', message: 'Unknown capability github.contributions.v1.' }])
@@ -193,10 +193,10 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
   }
   const label = name('label')
   const cases = [
-    ['test.dimmer.v1', templates.Switch({ input: 'x', value: bind('x.isOn'), name: label, icon: 'bulb', group: { mixed: bind('x.mixed'), count: bind('x.count') } }), ['1x1', '2x1', '2x2']],
+    ['test.dimmer.v1', templates.Switch({ input: 'x', value: bind('x.isOn'), name: label, icon: 'lightbulb', group: { mixed: bind('x.mixed'), count: bind('x.count') } }), ['1x1', '2x1', '2x2']],
     ['test.dimmer.v1', templates.IconSwitch({ input: 'x', value: bind('x.isOn'), name: label, icon: 'lock' }), ['1x1', '2x1', '2x2']],
-    ['test.dimmer.v1', templates.Button({ input: 'x', action: 'activate', name: label, icon: 'moon', detail: 'Scene' }), ['1x1', '2x1', '2x2']],
-    ['test.dimmer.v1', templates.Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name: label, icon: 'bulb', tap: { action: 'setPower', value: bind('x.isOn') } }), ['1x2', '2x2', '2x1', '4x1']],
+    ['test.dimmer.v1', templates.Button({ input: 'x', action: 'activate', name: label, icon: 'bedtime', detail: 'Scene' }), ['1x1', '2x1', '2x2']],
+    ['test.dimmer.v1', templates.Slider({ input: 'x', action: 'setLevel', value: bind('x.level'), range: { min: 0, max: 100 }, name: label, icon: 'lightbulb', tap: { action: 'setPower', value: bind('x.isOn') } }), ['1x2', '2x2', '2x1', '4x1']],
     ['test.setpoint.v1', templates.Stepper({ input: 'x', action: 'setTarget', value: bind('x.target'), range: { min: 5, max: 35, step: 0.5 }, name: label, unit: '°' }), ['2x1', '2x2']],
     ['test.mode.v1', templates.Mode({ input: 'x', action: 'setMode', value: bind('x.mode'), options: 'x.modes', labels: { auto: 'Auto', cool: 'Cool' } }), ['4x1']],
     ['test.setpoint.v1', templates.Readout({ label, value: bind('x.target') }), ['2x1', '2x2']],
@@ -209,7 +209,7 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
   ]
   for (const [capability, layouts, footprints] of cases) {
     assert.deepEqual(Object.keys(layouts), footprints)
-    const pkg = { formatVersion: 2, key: 'test.template', release: '1.0.0', title: 'Template', inputs: { x: { capability } }, settings: { label: { kind: 'text', label: 'Name', default: 'Hall' }, modes: { kind: 'list', label: 'Modes', of: { choices: [{ value: 'cool', label: 'Cool', icon: 'snow' }] }, max: 4, default: ['cool'] } },
+    const pkg = { formatVersion: 2, key: 'test.template', release: '1.0.0', title: 'Template', inputs: { x: { capability } }, settings: { label: { kind: 'text', label: 'Name', default: 'Hall' }, modes: { kind: 'list', label: 'Modes', of: { choices: [{ value: 'cool', label: 'Cool', icon: 'ac_unit' }] }, max: 4, default: ['cool'] } },
       layouts: Object.entries(layouts).map(([footprint, root]) => ({ footprint, root })),
       // A template with a More button (Climate) opens the package's drawer, so its package declares one.
       ...(JSON.stringify(layouts).includes('"type":"more"') ? { drawer: { sections: [{ rows: [{ kind: 'toggle', label: 'Power', input: 'x', action: 'setPower', value: bind('x.isOn') }] }] } } : {}) }
@@ -222,7 +222,7 @@ test('every template fills its footprints with layouts that validate (ADR-032)',
       assert.equal(v2LayoutShape(pkg, footprint), thin ? 'capsule' : 'standard', `${capability} ${footprint}`)
     }
   }
-  assert.deepEqual(Object.keys(templates.only(templates.Switch({ input: 'x', value: true, name: 'A', icon: 'bulb' }), '2x1')), ['2x1'])
+  assert.deepEqual(Object.keys(templates.only(templates.Switch({ input: 'x', value: true, name: 'A', icon: 'lightbulb' }), '2x1')), ['2x1'])
 })
 
 test('Weather and Media tiles are tinted by their data, with a fallback colour', () => {
@@ -237,7 +237,7 @@ test('Weather and Media tiles are tinted by their data, with a fallback colour',
 })
 
 test('defineWidget turns setting helpers into declarations', () => {
-  const fixed = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B', icon: 'bulb' }]
+  const fixed = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B', icon: 'lightbulb' }]
   const widget = defineWidget({
     key: 'example.settings', release: '1.0.0', title: 'Settings',
     settings: {
@@ -249,7 +249,7 @@ test('defineWidget turns setting helpers into declarations', () => {
       on: toggle('Show meter', true),
       mode: choice('Mode', fixed, 'a'),
       maybe: choice('Maybe', fromInput('light', 'modes'), null, { nullable: true }),
-      symbol: icon('Icon', 'plug'),
+      symbol: icon('Icon', 'power'),
       cycle: hourCycle('Clock', 'h23'),
       picks: list('Picks', fixed, { max: 2, min: 1, default: ['a'], offeredBy: { input: 'light', field: 'modes' } }),
     },
@@ -264,7 +264,7 @@ test('defineWidget turns setting helpers into declarations', () => {
     on: { kind: 'toggle', label: 'Show meter', default: true },
     mode: { kind: 'choice', label: 'Mode', choices: fixed, default: 'a' },
     maybe: { kind: 'choice', label: 'Maybe', choices: { from: { input: 'light', field: 'modes' } }, default: null, nullable: true },
-    symbol: { kind: 'icon', label: 'Icon', default: 'plug' },
+    symbol: { kind: 'icon', label: 'Icon', default: 'power' },
     cycle: { kind: 'hourCycle', label: 'Clock', default: 'h23' },
     picks: { kind: 'list', label: 'Picks', of: { choices: fixed }, max: 2, min: 1, default: ['a'], offeredBy: { input: 'light', field: 'modes' } },
   })
@@ -281,20 +281,20 @@ const builtInDefaults = {
   'haku.calendar': { label: 'Calendar', days: '1' },
   'haku.climate': { label: 'Living Room', modes: ['auto', 'heat', 'fan_only', 'cool'], modeIcons: {}, fanIcons: {}, swingIcons: {}, swingHorizontalIcons: {} },
   'haku.weather': { label: 'Weather' },
-  'haku.switch': { label: 'Switch', icon: 'power' },
-  'haku.icon-switch': { label: 'Switch', icon: 'plug' },
-  'haku.slider': { label: 'Slider', icon: 'bulb' },
+  'haku.switch': { label: 'Switch', icon: 'power_settings_new' },
+  'haku.icon-switch': { label: 'Switch', icon: 'power' },
+  'haku.slider': { label: 'Slider', icon: 'lightbulb' },
   'haku.stepper': { label: 'Stepper' },
-  'haku.button': { label: 'Button', icon: 'play' },
+  'haku.button': { label: 'Button', icon: 'play_arrow' },
   'haku.mode': { label: 'Segmented Control', show: 'both', options: null, icons: {} },
-  'haku.readout': { label: 'Readout', icon: 'gauge', digits: 'auto' },
-  'haku.status': { label: 'Status', icon: 'activity' },
+  'haku.readout': { label: 'Readout', icon: 'speed', digits: 'auto' },
+  'haku.status': { label: 'Status', icon: 'monitoring' },
   'haku.blind': { label: 'Blind' },
   'haku.cover': { label: 'Cover', icon: 'blinds' },
-  'haku.garage': { label: 'Garage', icon: 'garage' },
-  'haku.lamp': { label: 'Light', icon: 'bulb' },
-  'haku.warmth': { label: 'Warmth', icon: 'sun' },
-  'haku.fan': { label: 'Fan', icon: 'fan' },
+  'haku.garage': { label: 'Garage', icon: 'garage_home' },
+  'haku.lamp': { label: 'Light', icon: 'lightbulb' },
+  'haku.warmth': { label: 'Warmth', icon: 'sunny' },
+  'haku.fan': { label: 'Fan', icon: 'mode_fan' },
   'haku.forecast': { label: 'Forecast' },
   'haku.hourly': { label: 'Hourly forecast' },
   'haku.daily': { label: 'Daily forecast' },
@@ -353,19 +353,19 @@ test('the compact built-ins opt into two name lines on the audited footprints', 
     assert.deepEqual(pkg.layouts.filter(({ root }) => root.contentLayout === 'named').map(layout => layout.footprint),
       key === 'stepper' ? ['2x2'] : expected.includes('2x1') ? ['2x1'] : [], key)
   }
-  const original = templates.Switch({ input: 'light', value: bind('light.isOn'), name: setting('label'), icon: 'bulb' })
+  const original = templates.Switch({ input: 'light', value: bind('light.isOn'), name: setting('label'), icon: 'lightbulb' })
   assert.deepEqual(findNodes(original['2x1'], node => node.role === 'title').map(node => node.lines), [1])
   assert.equal(original['2x1'].contentLayout, undefined)
 })
 
 test('climate declares modes without off', () => {
   const { package: pkg } = builtins.climate
-  assert.equal(pkg.release, '1.4.1')
+  assert.equal(pkg.release, '1.5.0')
   assert.deepEqual(pkg.settings.modes, {
     kind: 'list', label: 'Modes', max: 4, default: ['auto', 'heat', 'fan_only', 'cool'], offeredBy: { input: 'climate', field: 'modes' },
     of: { choices: [
-      { value: 'auto', label: 'Auto', icon: 'climate-auto' }, { value: 'heat', label: 'Heat', icon: 'fire' }, { value: 'cool', label: 'Cool', icon: 'snow' },
-      { value: 'heat_cool', label: 'Heat/Cool', icon: 'heat-cool' }, { value: 'dry', label: 'Dry', icon: 'droplet' }, { value: 'fan_only', label: 'Fan', icon: 'fan' },
+      { value: 'auto', label: 'Auto', icon: 'thermostat_auto' }, { value: 'heat', label: 'Heat', icon: 'local_fire_department' }, { value: 'cool', label: 'Cool', icon: 'ac_unit' },
+      { value: 'heat_cool', label: 'Heat/Cool', icon: 'swap_vert' }, { value: 'dry', label: 'Dry', icon: 'water_drop' }, { value: 'fan_only', label: 'Fan', icon: 'mode_fan' },
     ] },
   })
   assert.ok(!pkg.settings.modes.of.choices.some(choice => choice.value === 'off'))
@@ -422,7 +422,7 @@ test('climate 2×2 is the 4×2 left half, and 2×1 an icon switch for power (HAK
   const [row] = icon.content
   assert.equal(row.type, 'stack')
   const glyphs = row.children.filter(node => node.type === 'icon').map(node => node.icon.name)
-  assert.deepEqual(glyphs, ['climate-auto', 'fire', 'snow', 'heat-cool', 'droplet', 'fan', 'power'])
+  assert.deepEqual(glyphs, ['thermostat_auto', 'local_fire_department', 'ac_unit', 'swap_vert', 'water_drop', 'mode_fan', 'power_settings_new'])
   assert.ok(JSON.stringify(row).includes('"bind":"setting.label"'))
   assert.equal(findNodes(icon, node => node.type === 'stepper').length, 0)
 })

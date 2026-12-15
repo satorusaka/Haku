@@ -60,7 +60,7 @@ test("clearing goes back to the default", async ({ page }) => {
   // A built-in icon: the pick replaces it, and clearing brings it back.
   const auto = icons.getByRole("combobox", { name: "Icons Auto" })
   await auto.click()
-  await page.getByRole("combobox", { name: "Search icons" }).fill("moon")
+  await page.getByRole("combobox", { name: "Search icons" }).fill("bedtime")
   await page.getByRole("option", { name: "Moon" }).click()
   await expect(auto).toHaveAttribute("aria-description", "Icon: Moon")
   await clear(page, icons, "Auto")

@@ -1,7 +1,7 @@
 // Capability wire contracts and widget package formats version independently.
 import type { V2CapabilityRegistry } from '../v2-capabilities.ts'
 
-import type { V2IconName } from '../v2-icons.ts'
+import type { IconName } from '../icons.ts'
 import type { V3Scene } from './scene-types.ts'
 import type { V3Chart } from './chart-types.ts'
 import type { V3Font } from './fonts.ts'
@@ -92,7 +92,7 @@ export type V3Node = V3Common & (
   | { type:'progress'; value:V3Ref; total:V3Ref; at?:V3Ref; running?:Extract<V3Predicate,{equals:V3Scalar}> }
   | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
   | { type:'alternatives'; children:V3Node[] }
-  | { type: 'icon'; name: V2IconName; label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
+  | { type: 'icon'; name: IconName; label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
   | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines, then end with an ellipsis. */ lines?: 1 | 2 | 3 | 4 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition }
   | { type: 'value'; transition?: V3Transition; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }
@@ -152,7 +152,7 @@ export type V3TextPart =
 export type V3ComplicationText = V3TextPart[]
 export type V3ComplicationContent = {
   /** Required for `inline`, refused for `text`. */
-  icon?: V2IconName
+  icon?: IconName
   text: V3ComplicationText
   label?: V3ComplicationText
   /** Plain form for screen readers. Required. */
@@ -179,15 +179,15 @@ export type V3Package = V3Manifest | V3ComplicationManifest
 type DrawerControl = { label: string; value: V3Ref; action: V3Action; arg: string; policy?: V3Policy; when?: V3Predicate[] }
 /** One option from a list of strings, drawn as a track (up to 5 options) or a select row with a list page. */
 export type V3DrawerChoice = DrawerControl & {
-  kind: 'choice'; options: V3Ref; labels?: Record<string, string>; icons?: Record<string, V2IconName>
+  kind: 'choice'; options: V3Ref; labels?: Record<string, string>; icons?: Record<string, IconName>
 }
 /** A row of the drawer. Each row follows the rules of the control of the same name. */
 export type V3DrawerRow = V3DrawerChoice
   /** Two choices side by side, such as swing up/down and left/right. */
   | { kind: 'pair'; rows: [V3DrawerChoice, V3DrawerChoice]; when?: V3Predicate[] }
   | (DrawerControl & { kind: 'stepper'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref }; unit?: string })
-  /** A switch carrying its glyph (`power` unless `icon` names another). */
-  | (DrawerControl & { kind: 'toggle'; icon?: V2IconName })
+  /** A switch carrying its glyph (`power_settings_new` unless `icon` names another). */
+  | (DrawerControl & { kind: 'toggle'; icon?: IconName })
   /** A level on a groove: tap or drag where the finger is. `gradient: 'warmth'` paints it warm to cool (kelvin). */
   | (DrawerControl & { kind: 'level'; min: number; max: number; step: number; limits?: { min?: V3Ref; max?: V3Ref; step?: V3Ref }; unit?: string; gradient?: 'warmth' })
   /**

@@ -1,4 +1,4 @@
-import { v2IconNames } from '../v2-icons.ts'
+import { iconNameSchema } from '../icons.ts'
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.ts'
 import { sceneSchema } from './scene-wire.ts'
@@ -78,7 +78,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional() }),
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
-  z.strictObject({ ...common, type: z.literal('icon'), name: z.enum(v2IconNames), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
+  z.strictObject({ ...common, type: z.literal('icon'), name: iconNameSchema, label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
   z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2),z.literal(3),z.literal(4)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({
@@ -121,7 +121,7 @@ const drawerChoice = z.strictObject({
   ...drawerControl, kind: z.literal('choice'), options: ref,
   labels: z.record(z.string().max(64), z.string().max(v3DrawerBudgets.maxOptionLabel))
     .refine(labels => Object.keys(labels).length <= v3DrawerBudgets.maxNamedOptions, 'A drawer choice names at most 16 options.').optional(),
-  icons: z.record(z.string().max(64), z.enum(v2IconNames))
+  icons: z.record(z.string().max(64), iconNameSchema)
     .refine(icons => Object.keys(icons).length <= v3DrawerBudgets.maxNamedOptions, 'A drawer choice gives at most 16 options an icon.').optional(),
 })
 const bound = z.union([z.number(), ref])
@@ -130,7 +130,7 @@ const drawerRow = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('pair'), rows: z.tuple([drawerChoice, drawerChoice]), when: conditions.optional() }),
   z.strictObject({ ...drawerControl, kind: z.literal('stepper'), domain: z.strictObject({ min: bound, max: bound, step: z.union([z.number().positive(), ref]) }),
     unit: z.string().max(8).optional() }),
-  z.strictObject({ ...drawerControl, kind: z.literal('toggle'), icon: z.enum(v2IconNames).optional() }),
+  z.strictObject({ ...drawerControl, kind: z.literal('toggle'), icon: iconNameSchema.optional() }),
   z.strictObject({ ...drawerControl, ...range, kind: z.literal('level'), unit: z.string().max(8).optional(), gradient: z.literal('warmth').optional(),
     limits: z.strictObject({ min: ref.optional(), max: ref.optional(), step: ref.optional() }).optional() }),
   z.strictObject({ kind: z.literal('toggles'), label: drawerLabel, items: ref, itemLabel: ref, value: ref, action, arg: name, policy,
@@ -183,7 +183,7 @@ export const complicationSchema: z.ZodType<V3ComplicationManifest> = z.strictObj
   title, inputs, settings: z.record(name, setting),
   shape: z.enum(['inline','text','value']),
   content: z.strictObject({
-    icon: z.enum(v2IconNames).optional(), text: complicationText, label: complicationText.optional(),
+    icon: iconNameSchema.optional(), text: complicationText, label: complicationText.optional(),
     // Required, but checked semantically so a missing form reports COMPLICATION_TEXT_REQUIRED.
     spoken: complicationText.optional(), short: complicationText.optional(),
   }) as z.ZodType<V3ComplicationManifest['content']>,
