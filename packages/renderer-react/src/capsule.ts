@@ -66,17 +66,17 @@ export function capsuleRim(width: number, height: number, rimWidth: number): str
 }
 
 /**
- * A ref for a capsule tile that keeps its continuous outline fitted to its size. It sets --hd2-capsule-clip and
- * --hd2-capsule-rim on the element (style.css applies them under [data-continuous]); a square (a 1×1 circle) and any
- * element that isn't a capsule are left alone.
+ * A ref for a capsule tile that keeps its continuous outline fitted to its size. It sets --{prefix}-capsule-clip and
+ * --{prefix}-capsule-rim on the element (the stylesheet applies them under [data-continuous]); a square (a 1×1 circle)
+ * and any element that isn't a capsule are left alone. v2 tiles use the prefix hd2, v3 tiles hv3.
  *
  * The clip would cut the tile's shadow and focus ring away, and a clip that spared everything outside the round pill
  * left a hairline of the pill's own anti-aliased edge floating past the shoulders. So the shadow is drawn by the
- * .hd2-capsule-shadow element the widget renders just before the tile, underneath it: an empty round pill inset by
+ * .{prefix}-capsule-shadow element the widget renders just before the tile, underneath it: an empty round pill inset by
  * shadowInset·R, so that its shadow starts inside the continuous outline everywhere and leaves no unshaded crescent at
  * the shoulders. The strip under the tile's edge is too thin to show through the glass.
  */
-export function useContinuousCapsule(enabled: boolean) {
+export function useContinuousCapsule(enabled: boolean, prefix: 'hd2' | 'hv3' = 'hd2') {
   const observer = useRef<ResizeObserver | null>(null)
   return useCallback((element: HTMLElement | null) => {
     observer.current?.disconnect()
@@ -88,11 +88,11 @@ export function useContinuousCapsule(enabled: boolean) {
         element.removeAttribute('data-continuous')
         return
       }
-      const rim = parseFloat(getComputedStyle(element).getPropertyValue('--hd2-rim-width')) || 1.5
-      element.style.setProperty('--hd2-capsule-clip', capsuleClip(width, height))
-      element.style.setProperty('--hd2-capsule-rim', capsuleRim(width, height, rim))
+      const rim = parseFloat(getComputedStyle(element).getPropertyValue(`--${prefix}-rim-width`)) || 1.5
+      element.style.setProperty(`--${prefix}-capsule-clip`, capsuleClip(width, height))
+      element.style.setProperty(`--${prefix}-capsule-rim`, capsuleRim(width, height, rim))
       const shadow = element.previousElementSibling
-      if (shadow instanceof HTMLElement && shadow.classList.contains('hd2-capsule-shadow')) {
+      if (shadow instanceof HTMLElement && shadow.classList.contains(`${prefix}-capsule-shadow`)) {
         const inset = fixed(shadowInset * Math.min(width, height) / 2)
         Object.assign(shadow.style, {
           left: `${element.offsetLeft + inset}px`, top: `${element.offsetTop + inset}px`,
@@ -104,5 +104,11 @@ export function useContinuousCapsule(enabled: boolean) {
     fit()
     observer.current = new ResizeObserver(fit)
     observer.current.observe(element)
-  }, [enabled])
+    // React 19 calls this instead of the ref with null. Turning the capsule off (a bare tile) leaves no stale clip.
+    return () => {
+      observer.current?.disconnect()
+      observer.current = null
+      element.removeAttribute('data-continuous')
+    }
+  }, [enabled, prefix])
 }

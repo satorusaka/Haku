@@ -18,7 +18,7 @@ import { Segmented } from './segmented.tsx'
 import { Icon, iconFor } from './primitives.tsx'
 import { namedIcons } from './icons.ts'
 import { useDisplayStyle } from './surface.tsx'
-import { useContinuousCapsule } from './capsule.ts'
+import { useContinuousCapsule } from '../capsule.ts'
 import { artworkTone, clampBackground, litVariables, rampColor, withAlpha, tintColor, typeRoles, warmthColor, type DisplayStyle } from './style.ts'
 
 export type Context = {
