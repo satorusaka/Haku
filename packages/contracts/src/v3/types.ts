@@ -103,16 +103,61 @@ export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resol
 /** What a calendar range input asks for: the dates it shows and how many events it can take (doc 25). */
 export type V3CalendarRangeRequest = { span: 'upcoming' | 'days3' | 'week' | 'month' | 'twoMonths'; maxItems: number }
 export type V3Layout = { footprint: string; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; root: V3Node; ambient?: V3Node; interactive?: V3Node }
+/** What a package is (doc 29). Required, never inferred. A Full Page widget is a `widget` with a `page` layout. */
+export type V3PackageKind = 'widget' | 'complication'
+export type V3InputDeclaration = { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }
 export type V3Manifest = {
   formatVersion: 3
+  kind: 'widget'
   key: string
   release: string
   title: string
-  inputs: Record<string, { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }>
+  inputs: Record<string, V3InputDeclaration>
   settings: Record<string, V3Setting>
   layouts: V3Layout[]
   palette?: Record<string, { light: string; dark: string; tinted?: 'key' }>
 }
+/**
+ * Complication shapes (doc 29). `inline` is an icon and text, `text` is short text with an optional label. `value`
+ * (bars and rings) is reserved: validation refuses it until a later milestone.
+ */
+export type V3ComplicationShape = 'inline' | 'text' | 'value'
+/**
+ * One piece of complication text: a literal, a binding (a string or whole-number field, a setting, `$clock` or `$sun`),
+ * or a binding the host formats with the household's locale and 12/24-hour choice.
+ */
+export type V3TextPart =
+  | string
+  | V3Ref
+  | { format: 'time' | 'weekday' | 'day' | 'month'; value: V3Ref }
+  | { format: 'number'; value: V3Ref; digits?: 0 | 1 | 2 }
+/** Complication text: parts joined in order. */
+export type V3ComplicationText = V3TextPart[]
+export type V3ComplicationContent = {
+  /** Required for `inline`, refused for `text`. */
+  icon?: V2IconName
+  text: V3ComplicationText
+  label?: V3ComplicationText
+  /** Plain form for screen readers. Required. */
+  spoken: V3ComplicationText
+  /** Shown when the slot is too small or the complication is unavailable. Literals and `$clock` only. Required. */
+  short: V3ComplicationText
+}
+/** A complication: inputs, settings and grants like a widget, but one shape and its content instead of layouts. */
+export type V3ComplicationManifest = {
+  formatVersion: 3
+  kind: 'complication'
+  key: string
+  release: string
+  title: string
+  inputs: Record<string, V3InputDeclaration>
+  settings: Record<string, V3Setting>
+  shape: V3ComplicationShape
+  content: V3ComplicationContent
+  /** Optional trusted action, the same contract as a widget button's command. */
+  tap?: { action: V3Action; args?: Record<string, V3Scalar> }
+}
+export type V3Package = V3Manifest | V3ComplicationManifest
 export type V3Diagnostic = {
   phase: 'structural' | 'semantic' | 'presentation'
   severity: 'error' | 'warning'

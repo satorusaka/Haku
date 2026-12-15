@@ -211,6 +211,8 @@ export function WidgetV3(props: V3WidgetProps) {
   // `$env.dark` is derived from the theme, so conditions and scenes can bind it as a boolean.
   const scope: Scope = { $env: {...env, dark: env.theme === 'dark'}, $clock:clock, $settings: Object.fromEntries(Object.entries(manifest.settings)
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
+  // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
+  scope.$sun = { nextRising: env.sun?.nextRising ?? undefined, nextSetting: env.sun?.nextSetting ?? undefined }
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {

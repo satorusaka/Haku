@@ -74,6 +74,10 @@ For a list stepper use `domain: { choices: room.field('modes') }` with the curre
 
 Use `grid` with one-based `cell` coordinates, fixed, intrinsic or flexible tracks. Modifiers in `modify` wrap from first to last. For example, `modify(label('Room'), frame({width:80,height:20}), padding(6), background('surface'))` paints 92 × 32 reference units. Moving the background before padding paints 80 × 20. A variant supports one ordered alternatives group. Optional then preferred removal is bounded. The retry guard is a development safety bound without kiosk calibration.
 
+## Complications
+
+[Sunset](sunset.ts) (`inline`) and [Date](date.ts) (`text`) are complications: packages with `kind: 'complication'`, one shape and its content instead of layouts. Full Page faces show them in slots from Milestone 6 step 2. Import either JSON in the lab Studio to see what a face would receive at the fixture clock (Sunset reads the lab household's `$sun`), its short and spoken forms, and the worst case that slots are measured with. See [Package kinds and complications](../../docs/sdk/v3/complications.md).
+
 ## Verify the examples
 
 With the manual lab stopped, run `node dev/v3/verify.mjs` for the clean consumer build, browser journey and visual checks. Inspect paired screenshots and `dist/evidence/results.json` for digests, dimensions, fit decisions and simulated intents. The offline journey exercises an unreachable API while the development shell remains available in the same tab.
