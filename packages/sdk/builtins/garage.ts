@@ -25,9 +25,9 @@ const toggle = Button('cover', 'open', {
 })
 
 export default defineWidget({
-  key: 'haku.garage', release: '1.0.0', title: 'Garage door',
+  key: 'haku.garage', release: '1.1.0', title: 'Garage door',
   inputs: { cover: 'cover.position.v1' },
-  settings: { label: text('Name', 'Garage'), icon: icon('Icon', 'garage') },
+  settings: { label: text('Name', 'Garage'), icon: icon('Icon', 'garage_home') },
   container: { attention: isOpen },
   layouts: {
     '2x2': toggle,
@@ -35,8 +35,8 @@ export default defineWidget({
       Icon(iconSetting, { chip: true }),
       nameBlock(lines),
       Spacer(),
-      Button('cover', 'open', { label: 'Open', icon: { name: 'chevron-up' }, presentation: 'pill', when: and(isClosed, field('supports.open')) }),
-      Button('cover', 'close', { label: 'Close', icon: { name: 'chevron-down' }, presentation: 'pill', when: and(isOpen, field('supports.close')) }),
+      Button('cover', 'open', { label: 'Open', icon: { name: 'keyboard_arrow_up' }, presentation: 'pill', when: and(isClosed, field('supports.open')) }),
+      Button('cover', 'close', { label: 'Close', icon: { name: 'keyboard_arrow_down' }, presentation: 'pill', when: and(isOpen, field('supports.close')) }),
       Button('cover', 'stop', { label: 'Stop', icon: { name: 'stop' }, presentation: 'pill', accent: true, when: canStop }),
     ], { gap: 3 }),
   },

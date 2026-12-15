@@ -43,7 +43,8 @@ test('HTML text sets roundness inline and leaves optical size to the browser', (
 test('the stylesheet loads only the three runtime families and keeps figures lining', () => {
   const css = readFileSync(new URL('../src/v3/style.css', import.meta.url), 'utf8')
   const imports = [...css.matchAll(/@import "(@fontsource[^"]+)"/g)].map(m => m[1])
-  assert.deepEqual(imports, ['@fontsource-variable/google-sans-flex/full.css', '@fontsource-variable/fraunces/full.css', '@fontsource-variable/google-sans-code/full.css'])
+  assert.deepEqual(imports, ['@fontsource-variable/google-sans-flex/full.css', '@fontsource-variable/fraunces/full.css', '@fontsource-variable/fraunces/full-italic.css',
+    '@fontsource-variable/google-sans-code/full.css', '@fontsource-variable/google-sans-code/full-italic.css'])
   assert.match(css, /\[data-family="rounded"\]\s*\{[^}]*'ROND' 100/)
   assert.match(css, /\[data-numerals="tabular"\]\s*\{[^}]*lining-nums tabular-nums/)
   assert.match(css, /\[data-numerals="proportional"\]\s*\{[^}]*lining-nums proportional-nums/)
@@ -64,4 +65,17 @@ test('cap trim uses text-box with a measured fallback, and digits roll in a wind
   // The roll window is padding with a matching negative margin, so layout stays trimmed while the clip reaches past it.
   assert.match(css, /\[data-trim="cap"\] \.hv3-roll \{ padding-block: \.06em; margin-block: -\.06em; \}/)
   assert.match(css, /\[data-trim="cap"\] \.hv3-roll-out \{ inset: \.06em auto auto 0; \}/)
+})
+
+test('tracking steps, italic and case forms (HAK-289)', () => {
+  const css = readFileSync(new URL('../src/v3/style.css', import.meta.url), 'utf8')
+  for (const [step, spacing] of [['tight', '-.02em'], ['wide', '.04em'], ['wider', '.12em']])
+    assert.match(css, new RegExp(`\\[data-tracking="${step}"\\]\\s*\\{\\s*letter-spacing: ${spacing.replace('.', '\\.')};`))
+  assert.match(css, /\[data-case-forms="true"\]\s*\{\s*font-feature-settings: 'case';/)
+  assert.deepEqual(fontStyle({ italic: true }), { fontStyle: 'italic' })
+  assert.deepEqual(fontStyle({ italic: false, roundness: 40 }), { fontVariationSettings: "'ROND' 40", fontStyle: 'normal' })
+  assert.equal(typeAttributes({ caseForms: true })['data-case-forms'], true)
+  assert.equal(typeAttributes({ italic: true })['data-italic'], true)
+  assert.match(css, /\.hv3-text\[data-italic="true"\] \{ padding-inline-end: \.2em; margin-inline-end: -\.2em; \}/)
+  assert.equal(typeAttributes({ tracking: 'wider' })['data-tracking'], 'wider')
 })

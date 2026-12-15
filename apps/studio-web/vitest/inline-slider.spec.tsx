@@ -152,7 +152,7 @@ describe('progress', () => {
 // and a progress with the remaining time above the bar and the elapsed time below it.
 describe('vertical', () => {
   const tall = { x: 0, y: 20, left: 0, top: 20, width: 44, height: 200, right: 44, bottom: 220, toJSON: () => ({}) } as DOMRect
-  const icons = { low: { name: 'volume-low' }, high: { name: 'volume-high' } } as const
+  const icons = { low: { name: 'volume_down' }, high: { name: 'volume_up' } } as const
 
   it('rises from the bottom when dragged up and steps with the keys', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(tall)

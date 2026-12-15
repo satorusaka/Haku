@@ -5,7 +5,7 @@ import { v2SettingDefaults, type V2IconRef, type V2WidgetNode } from '@haku/cont
 import { ArtworkImage, isMediaArtwork } from './artwork.tsx'
 import { display, evaluate, repeatEntries, truthy, type RepeatEntry, type Scope } from './expressions.ts'
 import { HakuIcon, NamedIconSvg } from './haku-icon.tsx'
-import { chromeIcons, namedIcons, transportIconViewBoxes, type IconData, type IconWeight } from './icons.ts'
+import { iconData as namedIconData, namedIcons, transportIconViewBoxes, type IconData, type IconWeight } from './icons.ts'
 import { listOptions, optionLabel, stepOption } from './list-stepper.ts'
 import { fixed, sliderBounds, useRangeGesture } from './range-gesture.ts'
 import { warmthGradient } from './style.ts'
@@ -46,7 +46,7 @@ export function Icon({ data, weight = 'regular', label, color, size, switchCue, 
   const needsMark = switchCue && (typeof data === 'string' || transportIconViewBoxes.has(data))
   if (needsMark) return <span className="hd2-icon hd2-switch-glyph" data-size={size}>
     <Icon data={data} weight={weight} label={label} color={color} size={size} />
-    <HakuIcon name="check-small" className="hd2-switch-mark" />
+    <HakuIcon name="check_small" className="hd2-switch-mark" />
   </span>
   if (typeof data === 'string') {
     // Bundled icons were checked at import (no scripts, handlers or external links) and draw in currentColor.
@@ -56,19 +56,18 @@ export function Icon({ data, weight = 'regular', label, color, size, switchCue, 
   return <NamedIconSvg className="hd2-icon" paths={data[weight]} viewBox={viewBox} data-weight={weight} data-size={size} label={label} style={{ color }} />
 }
 
-/** An icon's drawing: a named Haku icon, a bundled asset, or the Haku icon a setting names (its default when unknown). */
+/** An icon's drawing: a Material Symbol, a bundled asset, or the icon a setting names (its default when unknown). */
 export function iconFor(icon: V2IconRef, context: Context) {
-  if ('name' in icon) return namedIcons[icon.name as keyof typeof namedIcons]
+  if ('name' in icon) return namedIconData(icon.name)
   if ('item' in icon) {
     // The Owner's pick for this item in an optionIcons setting, when the ref names one, else the fixed choice's icon.
     const picks = icon.setting === undefined ? undefined : context.scope.settings[icon.setting]
     const picked = picks && typeof picks === 'object' && !Array.isArray(picks) && typeof context.scope.item === 'string'
       ? (picks as Record<string, unknown>)[context.scope.item] : undefined
-    const name = typeof picked === 'string' && Object.hasOwn(namedIcons, picked) ? picked : context.scope.itemIcon
-    return name ? namedIcons[name as keyof typeof namedIcons] : undefined
+    return namedIconData(picked) ?? namedIconData(context.scope.itemIcon)
   }
   if ('setting' in icon) {
-    const named = (value: unknown) => typeof value === 'string' && Object.hasOwn(namedIcons, value) ? namedIcons[value as keyof typeof namedIcons] : undefined
+    const named = namedIconData
     return named(context.scope.settings[icon.setting]) ?? named(v2SettingDefaults(context.manifest.settings)[icon.setting])
   }
   return context.manifest.assets?.icons?.[icon.asset]
@@ -153,8 +152,8 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       const filled = node.fill === undefined ? context.surface?.lit : truthy(evaluate(node.fill, context.scope))
       let data = iconData(node.icon, context)
       if (context.surface?.closedCover) {
-        if (data === namedIcons.blinds) data = chromeIcons['blinds-closed']
-        if (data === namedIcons.curtains) data = chromeIcons['curtains-closed']
+        if (data === namedIcons.blinds) data = namedIcons.blinds_closed
+        if (data === namedIcons.curtains) data = namedIcons.curtains_closed
       }
       const label = node.label === undefined ? null : evaluate(node.label, context.scope)
       const glyph = <Icon key={path} data={data} weight={filled ? 'fill' : 'regular'} size={node.size} label={typeof label === 'string' ? label : undefined}
@@ -172,7 +171,7 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       if (isMediaArtwork(node.source, context.manifest.inputs)) {
         const src = typeof source === 'string' ? source.trim() : ''
         return <span key={path} className="hd2-image" data-artwork="" data-fit={node.fit ?? 'fill'} data-aspect={node.aspect} aria-hidden>
-          <Icon data={namedIcons.music} />
+          <Icon data={namedIcons.music_note} />
           {src && <ArtworkImage src={src} lazy transition={node.transition ?? 'crossfade'} />}
         </span>
       }
@@ -301,10 +300,10 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
         const text = typeof reported === 'string' ? optionLabel(reported, node.labels) : '—'
         return <div key={path} {...common} className="hd2-stepper" data-long-press="off" role="group" aria-label={`${label} ${node.action}`} {...holdGesture}>
           <button type="button" disabled={!ready || stepOption(options, reported, -1) === undefined} aria-label="Previous option" onClick={() => go(-1)}>
-            <Icon data={namedIcons['chevron-down']} /></button>
+            <Icon data={namedIcons.keyboard_arrow_down} /></button>
           <span className="hd2-stepper-value"><Transition kind={node.transition ?? 'numberRoll'} value={text}>{text}</Transition></span>
           <button type="button" disabled={!ready || stepOption(options, reported, 1) === undefined} aria-label="Next option" onClick={() => go(1)}>
-            <Icon data={namedIcons['chevron-up']} /></button>
+            <Icon data={namedIcons.keyboard_arrow_up} /></button>
         </div>
       }
       const [min, max, stepSize] = [node.min, node.max, node.step]
@@ -315,10 +314,10 @@ export function renderPrimitive(node: V2WidgetNode, context: Context, path: stri
       }
       return <div key={path} {...common} className="hd2-stepper" data-long-press="off" role="group" aria-label={`${label} ${node.action}`} {...holdGesture}>
         <button type="button" disabled={!ready || value <= min} aria-label="Decrease" onClick={() => send(value - stepSize)}>
-          <Icon data={namedIcons.minus} /></button>
+          <Icon data={namedIcons.remove} /></button>
         <span className="hd2-stepper-value"><Transition kind={node.transition ?? 'numberRoll'} value={String(value)}>{display(value)}</Transition></span>
         <button type="button" disabled={!ready || value >= max} aria-label="Increase" onClick={() => send(value + stepSize)}>
-          <Icon data={namedIcons.plus} /></button>
+          <Icon data={namedIcons.add} /></button>
       </div>
     }
     case 'slot':

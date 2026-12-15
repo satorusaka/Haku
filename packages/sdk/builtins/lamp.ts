@@ -36,14 +36,14 @@ const dimmer = (axis: 'horizontal' | 'vertical', content: V2WidgetNode[], named 
 })
 
 export default defineWidget({
-  key: 'haku.lamp', release: '1.0.0', title: 'Light',
+  key: 'haku.lamp', release: '1.1.0', title: 'Light',
   inputs: { light: 'light.control.v1' },
-  settings: { label: text('Name', 'Light'), icon: icon('Icon', 'bulb') },
+  settings: { label: text('Name', 'Light'), icon: icon('Icon', 'lightbulb') },
   container: { lit: isOn, litTint: kelvin },
   drawer: {
     sections: [
       Section(undefined, [
-        DrawerToggle('Power', 'light', 'setPower', isOn, { icon: 'bulb' }),
+        DrawerToggle('Power', 'light', 'setPower', isOn, { icon: 'lightbulb' }),
         DrawerLevel('Brightness', 'light', 'setLevel', level, { min: 0, max: 100 }, { unit: '%', when: field('supports.level') }),
         DrawerLevel('Warmth', 'light', 'setWarmth', kelvin, { min: 1000, max: 12000, step: 50 }, {
           unit: ' K', gradient: 'warmth', limits: { min: field('warmth.min'), max: field('warmth.max') }, when: field('supports.warmth'),

@@ -2,6 +2,7 @@
 .hv3 [data-fit-removed] { display: none; }
 .hv3 .hv3-modifier { display: inline-flex; flex: none; align-self: center; align-items: center; position: relative; min-width: 0; }
 .hv3 .hv3-decoration { position: absolute; pointer-events: none; display: flex; }
+.hv3 .hv3-decoration[data-outside] { white-space: nowrap; }
 .hv3 .hv3-grid { display: grid; min-width: 0; min-height: 0; position: relative; flex: 1; }
 .hv3 .hv3-cell { display: flex; min-width: 0; min-height: 0; position: relative; align-items: center; }
 .hv3 .hv3-cell > :is(.hv3-column,.hv3-row) { width: 100%; }

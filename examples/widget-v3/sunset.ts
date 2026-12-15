@@ -4,7 +4,7 @@ import { concat, defineComplication, fmt, sun } from '@haku/sdk/v3'
 export default defineComplication({
   key: 'demo.sunset', release: '1.0.0', title: 'Sunset', shape: 'inline',
   content: {
-    icon: 'sunset',
+    icon: 'wb_twilight',
     text: fmt.time(sun.nextSetting),
     label: 'Sunset',
     spoken: concat('Sunset at ', fmt.time(sun.nextSetting)),
