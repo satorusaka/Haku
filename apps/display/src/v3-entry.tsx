@@ -2,7 +2,7 @@ import { assetSource } from '@haku/browser/v3'
 // Only imported in the isolated v3 development mode. No pairing or live device adapter.
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connect, offlineSnapshot, remember, fixtureEnvironment, documentMinuteClock, type Connection, type Revision } from '@haku/browser/v3'
+import { connect, offlineSnapshot, remember, fixtureEnvironment, documentClock, type Connection, type Revision } from '@haku/browser/v3'
 import { WidgetV3, inspectLayout, sceneClockDemand } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
 
@@ -61,9 +61,10 @@ function DevelopmentDisplay() {
     return () => { live = false; cancelAnimationFrame(frame) }
   }, [current])
   const search = new URLSearchParams(location.search)
-  const live = search.get('clock') === 'live' && current !== undefined && failed !== current.revision &&
-    sceneClockDemand(current.revision.manifest, current.revision.footprint) === 'minute'
-  const clock = documentMinuteClock(document,live)
+  const live = search.get('clock') === 'live' && current !== undefined && failed !== current.revision
+  // A widget that reads only date fields wakes at the household's midnight, not every minute (HAK-287).
+  const zone = current ? { ...fixtureEnvironment(current.session, current.revision.footprint, search), ...current.revision.environment }.timeZone : 'UTC'
+  const clock = documentClock(document, live ? sceneClockDemand(current.revision.manifest, current.revision.footprint) : undefined, zone)
   const sceneNow = useSyncExternalStore(clock.subscribe,clock.getSnapshot)
 
   if (!current) return <p role="status">{error || 'Loading the development revision…'}</p>
