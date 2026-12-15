@@ -33,6 +33,8 @@ Tokens on `.hv3` are the only source of timing:
 * `--hv3-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` for things moving on screen;
 * `--hv3-dur-quick` (150 ms), `--hv3-dur-base` (220 ms) and `--hv3-dur-move` (280 ms).
 
+Scene glides are computed in JavaScript, so `glide-math.ts` copies `--hv3-dur-move` and `--hv3-ease-in-out`. `test/motion-tokens.test.mjs` fails if a token and its copy drift apart, so change both together.
+
 Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dashoffset` in SVG. Motion only ever bridges a change: the first render is static, so pinned previews and visual baselines stay deterministic.
 
 ## Values, icons and text (HAK-252)

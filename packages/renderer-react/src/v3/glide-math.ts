@@ -1,8 +1,11 @@
 /** Pure timing for scene glides (doc 28, HAK-253); the hook lives in scene-glide.ts. */
 
+// Glides are computed in JavaScript, so they copy the host's motion tokens in style.css: --hv3-dur-move and
+// --hv3-ease-in-out. test/motion-tokens.test.mjs fails if the two drift apart.
 export const glideDuration = 280
+export const easeInOutCurve = [0.77, 0, 0.175, 1] as const
 
-// cubic-bezier(0.77, 0, 0.175, 1): --hv3-ease-in-out. Solved for x by Newton steps with a bisection fallback.
+// Solved for x by Newton steps with a bisection fallback.
 function bezier(x1: number, y1: number, x2: number, y2: number) {
   const curve = (a: number, b: number, t: number) => ((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t * t + 3 * a * t
   const slope = (a: number, b: number, t: number) => 3 * (1 - 3 * b + 3 * a) * t * t + 2 * (3 * b - 6 * a) * t + 3 * a
@@ -23,7 +26,7 @@ function bezier(x1: number, y1: number, x2: number, y2: number) {
     return curve(y1, y2, t)
   }
 }
-export const easeInOut = bezier(0.77, 0, 0.175, 1)
+export const easeInOut = bezier(...easeInOutCurve)
 
 /**
  * `to` can differ from `reported` only for a wrapped clock angle, which glides to an equivalent angle. A glide that
