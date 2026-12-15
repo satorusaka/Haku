@@ -3,6 +3,7 @@ import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
 import { clockField } from './clock.ts'
+import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps } from './history.ts'
 import { calendarCaps, calendarRangeCapability } from './calendar-range.ts'
@@ -163,10 +164,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             else if (clock) field = clockSchema(clock)
             break
           }
-          // Doc 29: the next sunrise and sunset from the household location, no grant needed. Absent at the poles.
+          // Doc 29 and HAK-302: sunrise and sunset from the household location, no grant needed. Absent at the poles.
           case '$sun': {
-            const key = parts.shift()
-            if (key === 'nextRising' || key === 'nextSetting') field = {...instantField, nullable:true}
+            const sun = sunField(expr.ref)
+            parts.length = 0
+            if (sun?.type === 'instant') field = {...instantField, nullable:true}
+            else if (sun) field = {...clockSchema(sun), nullable:true} as Schema
             break
           }
           case '$list': available = !!scope.list; if (parts.shift() === 'today') field = string; break

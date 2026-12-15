@@ -148,6 +148,29 @@ values and `when` conditions, so a clock or date can be ordinary text. A typo is
 * `words`, `wordsSentence` and `dateWords` come from a host phrase table, never from author strings. Only English has one
   today. Give phrases room with `typography: { lines: 3 }` (text wraps to at most four lines).
 
+### Sun fields
+
+`sun` (`$sun.*` on the wire) is sunrise and sunset from the household location, with no grant. The host sends today's and
+the next sunrise and sunset; the renderer derives the rest from them and the clock, so daylight and the countdown stay
+live. Every field is absent on a day the sun doesn't rise or set, so give text a fallback. Complications read only
+`nextRising` and `nextSetting`.
+
+| Field | Type | Example (Singapore, 15 Dec, 15:42) | Changes |
+| --- | --- | --- | --- |
+| `nextRising`, `nextSetting` | instant | tomorrow's 06:58, today's 19:05; format with `value(…, { format: 'time' })` | minute |
+| `rising`, `setting` | instant | today's 06:58 and 19:05, kept after they pass | midnight |
+| `riseHour`, `setHour` | number 0–24 | `6.967`, `19.083`: local hours, to place them on a dial or curve | midnight |
+| `daylight` | boolean | true between today's sunrise and sunset | minute |
+| `minutesToNext` | integer | `203`, to whichever of the next sunrise or sunset comes first, rounded down | minute |
+| `untilNext` | string | `3h 23m` in the display's language | minute |
+
+A 24-hour dial with noon at the top turns hour `h` to `(h − 12) × 15` degrees: rotate the sun marker by
+`mul(sub(div(clock.minuteOfDay, 60), 12), 15)` and draw the daylight arc from `riseHour` to `setHour` (arcs start at
+3 o'clock, so subtract 90 from the start). Dim the marker at night with `select(sun.daylight, 1, 0.45)`.
+
+The host sends `$sun` again after local midnight so today's fields move to the new day. In the dev lab they are fixed at
+the fixture clock.
+
 ### The week
 
 `clock.week` is this week's seven days, starting on the household's first weekday (Monday or Sunday, or Saturday where

@@ -137,5 +137,8 @@ test('clock demand follows the fields a layout reads: minute fields tick every m
   assert.equal(sceneClockDemand(tile({ type: 'column', children: [text('day'), { type: 'value', value: { ref: '$clock.minutes' } }] }), '2x2'), 'minute')
   assert.equal(sceneClockDemand(tile({ ...text('dayPeriod'), when: [{ field: { ref: '$clock.h12' }, equals: true }] }), '2x2'), 'minute')
   assert.equal(sceneClockDemand(tile(text('year')), '2x2'), 'midnight')
+  // HAK-302: daylight and the countdown follow the clock; today's sunrise hour changes once a day.
+  assert.equal(sceneClockDemand(tile({ type: 'text', text: { ref: '$sun.untilNext' } }), '2x2'), 'minute')
+  assert.equal(sceneClockDemand(tile({ type: 'value', value: { ref: '$sun.riseHour' } }), '2x2'), 'midnight')
   assert.equal(sceneClockDemand(tile({ type: 'text', text: 'Hi' }), '2x2'), undefined)
 })
