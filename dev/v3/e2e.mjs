@@ -206,6 +206,21 @@ try {
   assert.equal(await tileOf(display).getAttribute('data-lit'),'on')
   assert.match(await tileOf(display).evaluate(el=>el.style.getPropertyValue('--hv3-lit-key')),/^oklch\(/)
   await display.screenshot({path:evidence+'lamp-lit-display.png'})
+  // Slider and Warmth (HAK-292): the whole tile is the track. Arrow keys step it; Warmth paints its range warm to cool.
+  await check('slider','control','Ceiling fan','4 × 1',/64%/)
+  const level = widget(display).getByRole('slider',{name:'Level'})
+  let sentBefore = intents.length
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),level.press('ArrowRight')])
+  assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['setLevel',{level:65}]])
+  await display.screenshot({path:evidence+'slider-display.png'})
+  await check('warmth','light','Living room','4 × 1',/3,000 K/)
+  const warmthTrack = widget(display).getByRole('slider',{name:'Warmth'})
+  assert.equal(await warmthTrack.getAttribute('data-gradient'),'warmth')
+  assert.match(await warmthTrack.evaluate(el=>el.style.getPropertyValue('--hv3-range-gradient')),/^linear-gradient\(to right, oklch/)
+  sentBefore = intents.length
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),warmthTrack.press('ArrowRight')])
+  assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['setWarmth',{kelvin:3050}]])
+  await display.screenshot({path:evidence+'warmth-display.png'})
   await check('large','zone','Living room','4 × 4',/auto/i,{...read('climate'),key:'examples.large'})
   await display.getByRole('button',{name:'Increase Fan mode'}).click()
   await widget(display).getByText(/^low$/i).waitFor()

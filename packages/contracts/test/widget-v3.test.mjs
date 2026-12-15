@@ -466,3 +466,16 @@ test('a background setting lets an Owner make the tile bare, and $surface.bare t
   assert.deepEqual(guidelineHints(branded).filter(h=>h.code==='GUIDE_BARE_HIDDEN').map(h=>h.path),['/layouts/0/backdrop','/layouts/0/surface'])
   assert.deepEqual(guidelineHints({...branded,settings:readout.settings}).filter(h=>h.code==='GUIDE_BARE_HIDDEN'),[])
 })
+
+test('a range can paint the warmth scale, and a value takes an ink level (HAK-292)', async () => {
+  const { default:warmth } = await import('../../../examples/widget-v3/warmth.ts')
+  const { default:slider } = await import('../../../examples/widget-v3/slider.ts')
+  assert.deepEqual(validateManifest(warmth),[])
+  assert.deepEqual(validateManifest(slider),[])
+  const range = warmth.layouts[0].root
+  assert.equal(range.gradient,'warmth')
+  const bad = {...warmth,layouts:[{...warmth.layouts[0],root:{...range,gradient:'cool'}}]}
+  assert.deepEqual(validateManifest(bad).map(d=>d.code),['INVALID_SHAPE'])
+  const shade = {...warmth,layouts:[{footprint:'4x1',root:{type:'value',value:ref('light.kelvin'),level:'faint'}}]}
+  assert.deepEqual(validateManifest(shade).map(d=>d.code),['INVALID_SHAPE'])
+})
