@@ -21,6 +21,8 @@ export interface V3Environment {
   font: 'sans' | 'mono'
   lowPower: boolean
   reducedMotion: boolean
+  /** The host `$sun` scope (doc 29): the next sunrise and sunset from the household location, null where there is none. */
+  sun?: { nextRising: string | null; nextSetting: string | null }
   direction: 'ltr' | 'rtl'
   firstWeekday: number
   units: 'auto' | 'metric' | 'imperial'

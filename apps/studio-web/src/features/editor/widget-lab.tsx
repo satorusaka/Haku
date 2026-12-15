@@ -1,7 +1,7 @@
 import { assetSource } from '@haku/browser/v3'
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentMinuteClock, type Artifact, type Connection, type Resource } from "@haku/browser/v3"
-import { guidelineHints } from "@haku/contracts/v3"
+import { guidelineHints, isWidget, resolveComplication, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
 import { WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
 import { Button } from "@/components/ui/button"
@@ -75,10 +75,13 @@ export default function WidgetLab() {
           className="w-full justify-start text-left sm:h-14 h-14" aria-pressed={artifact.digest === p.digest}
           onClick={() => setSelected(p.digest)}>
           <span className="min-w-0 truncate">{p.manifest.title}
-            <span className="block truncate font-mono text-xs text-muted-foreground">{p.manifest.key} · {p.manifest.release}</span>
+            <span className="block truncate font-mono text-xs text-muted-foreground">
+              {p.manifest.kind === "complication" ? `${p.manifest.shape} complication · ` : ""}{p.manifest.key} · {p.manifest.release}</span>
           </span></Button>)}
       </nav>
-      <PlacementEditor key={artifact.digest} artifact={artifact} lab={lab} />
+      {isWidget(artifact.manifest)
+        ? <PlacementEditor key={artifact.digest} artifact={{ ...artifact, manifest: artifact.manifest }} lab={lab} />
+        : <ComplicationPreview key={artifact.digest} manifest={artifact.manifest} digest={artifact.digest} lab={lab} />}
     </div> : !problem && <div className="grid min-h-[65dvh] place-content-center gap-2 px-8 text-center">
       <h2 className="text-xl font-medium">{lab ? "Import your first widget" : "Connecting to the development server…"}</h2>
       {lab && <p className="text-muted-foreground">Choose a compiled v3 JSON package to preview it with simulated data.</p>}
@@ -86,7 +89,57 @@ export default function WidgetLab() {
   </main>
 }
 
-function PlacementEditor({ artifact, lab }: { artifact: Artifact; lab: Lab }) {
+// Doc 29: a complication has no layouts, so the lab shows what a face would receive for it: the resolved content at the
+// fixture clock, and the worst case that slots are measured with.
+function ComplicationPreview({ manifest, digest, lab }: { manifest: V3ComplicationManifest; digest: string; lab: Lab }) {
+  const { session } = lab
+  const [bindings, setBindings] = useState<Record<string, string>>({})
+  const hours = new URLSearchParams(location.search).get("hours") === "12" ? "h12" as const : "h23" as const
+  const format = { locale: "en-GB", timeZone: session.hello.zone, hourCycle: hours }
+  const read = (ref: string) => {
+    const [alias = "", ...path] = ref.split(".")
+    let value: unknown = alias === "$sun" ? session.hello.sun ?? undefined
+      : alias === "$settings" ? Object.fromEntries(Object.entries(manifest.settings).map(([key, s]) => [key, s.default]))
+      : lab.resources.find(r => r.id === bindings[alias] && r.availability !== "unavailable")?.report ?? undefined
+    for (const key of path) value = value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined
+    return value
+  }
+  const ready = Object.entries(manifest.inputs).every(([key, input]) => input.optional || bindings[key])
+  const now = resolveComplication(manifest, read, new Date(session.hello.clock), format)
+  const worst = worstCaseComplication(manifest, session.registry)
+  const rows: [string, string | undefined][] = [["Text", now.text], ["Label", now.label], ["Short", now.short], ["Spoken", now.spoken]]
+  return <section className="grid gap-6 p-6 lg:grid-cols-[1fr_20rem]" aria-label="Complication preview">
+    <div className="space-y-6">
+      <div className="flex items-center gap-2">
+        <h2 className="mr-auto text-lg font-medium">{manifest.title}</h2>
+        <span className="rounded-md border px-2 py-0.5 text-xs text-muted-foreground">{manifest.shape} complication</span>
+      </div>
+      <p className="text-muted-foreground">Complications have no layout of their own. A Full Page widget shows this content in a slot, in its own type and colour.</p>
+      {ready ? <dl className="grid grid-cols-[6rem_1fr] gap-x-4 gap-y-2" data-complication={digest}>
+        {rows.filter(([, value]) => value !== undefined).map(([name, value]) => <div key={name} className="contents">
+          <dt className="text-muted-foreground">{name}</dt><dd className="font-mono">{value}</dd></div>)}
+        <dt className="text-muted-foreground">State</dt><dd>{now.unavailable ? "Unavailable, the face shows the short form, faded" : "Available"}</dd>
+        {manifest.content.icon && <><dt className="text-muted-foreground">Icon</dt><dd className="font-mono">{manifest.content.icon}</dd></>}
+        {manifest.tap && <><dt className="text-muted-foreground">Tap</dt><dd className="font-mono">{manifest.tap.action.input}.{manifest.tap.action.name}</dd></>}
+      </dl> : <p className="text-muted-foreground">Choose a resource for each input.</p>}
+      <div className="space-y-2">
+        <h3 className="text-xs text-muted-foreground">Worst case, used to measure slots</h3>
+        <p className="font-mono" data-worst-case>{worst.text}{worst.label ? ` · ${worst.label}` : ""} · {worst.short}</p>
+      </div>
+      <p className="text-xs text-muted-foreground">Fixture clock {new Date(session.hello.clock).toLocaleString("en-GB", { timeZone: session.hello.zone })} · {session.hello.zone}</p>
+    </div>
+    <aside className="space-y-3" aria-label="Inputs">
+      {Object.keys(manifest.inputs).length === 0 && <p className="text-muted-foreground">No inputs. This complication reads host scopes only.</p>}
+      {Object.entries(manifest.inputs).map(([key, input]) => <label key={key} className="grid gap-1">
+        <span>{key}</span>
+        <Choice name={key} value={bindings[key]} change={id => setBindings({ ...bindings, [key]: id })}
+          options={lab.resources.filter(r => r.capability === input.capability).map(r => ({ value: r.id, label: r.label }))} />
+      </label>)}
+    </aside>
+  </section>
+}
+
+function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V3Manifest }; lab: Lab }) {
   const { manifest, digest } = artifact
   const { session } = lab
   const [footprint, setFootprint] = useState(manifest.layouts[0]!.footprint)
