@@ -14,6 +14,7 @@ const environment = z.strictObject({
   theme: z.enum(['dark','light']).default('dark'), tinted: z.boolean().default(false),
   keyColor: z.enum(['#28C697','#C8A2FF']).default('#28C697'),
   font: z.enum(['sans','mono']).default('sans'), hourCycle: z.enum(['h12','h23']).default('h23'),
+  firstWeekday: z.union([z.literal(0),z.literal(1),z.literal(6)]).default(1),
   lowPower: z.boolean().default(false), reducedMotion: z.boolean().default(false),
 })
 const placement = z.strictObject({

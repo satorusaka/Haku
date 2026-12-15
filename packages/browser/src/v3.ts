@@ -18,7 +18,7 @@ export type Resource = {
 }
 export type TargetEnvironment = {
   locale: string; theme: 'light' | 'dark'; tinted: boolean; keyColor: string; font: 'sans' | 'mono'
-  hourCycle: 'h12' | 'h23'; lowPower: boolean; reducedMotion: boolean
+  hourCycle: 'h12' | 'h23'; firstWeekday: 0 | 1 | 6; lowPower: boolean; reducedMotion: boolean
 }
 export type Placement = {
   environment?: TargetEnvironment
@@ -110,6 +110,7 @@ export function fixtureEnvironment(connection: Connection, footprint: string, se
     tinted: search.get('theme') === 'tinted', keyColor: search.get('key') === 'iris' ? '#C8A2FF' : '#28C697',
     font: search.get('font') === 'mono' ? 'mono' as const : 'sans' as const,
     hourCycle: search.get('hours') === '12' ? 'h12' as const : 'h23' as const,
+    firstWeekday: search.get('week') === 'sun' ? 0 as const : search.get('week') === 'sat' ? 6 as const : 1 as const,
     lowPower: search.get('power') === 'low',
     reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   }

@@ -19,7 +19,7 @@ export const maximumSettingsVersion = 2_147_483_646
 type SettingsRow = { version: number; settings: unknown; pin_salt: Buffer | null; pin_hash: Buffer | null; pin_iterations: number | null }
 type HouseholdRow = {
   version: number; location_label: string | null; latitude: number | null; longitude: number | null; time_zone: string | null
-  locale: string | null; hour_cycle: string; units: string
+  locale: string | null; hour_cycle: string; units: string; week_start: string
 }
 
 /** The server's own time zone, used when the Owner hasn't set a household location. */
@@ -44,14 +44,14 @@ export async function readSettingsRow(db: PoolClient, displayId: string, lock = 
 
 export async function readHousehold(db: Pick<PoolClient, 'query'>): Promise<V1Household> {
   const { rows: [row] } = await db.query<HouseholdRow>(
-    'SELECT version, location_label, latitude, longitude, time_zone, locale, hour_cycle, units FROM haku_v1.household_settings WHERE singleton',
+    'SELECT version, location_label, latitude, longitude, time_zone, locale, hour_cycle, units, week_start FROM haku_v1.household_settings WHERE singleton',
   )
   // The time zone can be set without a location (ADR-040); a location always has one.
   const location: V1HouseholdLocation | null = row?.location_label != null && row.latitude != null && row.longitude != null && row.time_zone
     ? { label: row.location_label, latitude: row.latitude, longitude: row.longitude, timeZone: row.time_zone }
     : null
   // A value an older or newer server wrote that this one doesn't know reads as its default.
-  const formats = v1HouseholdFormatsSchema.safeParse({ locale: row?.locale ?? null, hourCycle: row?.hour_cycle, units: row?.units })
+  const formats = v1HouseholdFormatsSchema.safeParse({ locale: row?.locale ?? null, hourCycle: row?.hour_cycle, units: row?.units, weekStart: row?.week_start })
   return {
     version: row?.version ?? 0, location, timeZone: row?.time_zone ?? serverTimeZone(), timeZoneSet: Boolean(row?.time_zone),
     formats: formats.success ? formats.data : v1HouseholdFormatsSchema.parse({}),
@@ -237,9 +237,9 @@ export async function saveHouseholdTimeZone(db: PoolClient, timeZone: string | n
 
 export async function saveHouseholdFormats(db: PoolClient, formats: V1HouseholdFormats) {
   await db.query(`
-    UPDATE haku_v1.household_settings SET version = version + 1, locale = $1, hour_cycle = $2, units = $3
+    UPDATE haku_v1.household_settings SET version = version + 1, locale = $1, hour_cycle = $2, units = $3, week_start = $4
     WHERE singleton
-  `, [formats.locale === null ? null : Intl.getCanonicalLocales(formats.locale)[0], formats.hourCycle, formats.units])
+  `, [formats.locale === null ? null : Intl.getCanonicalLocales(formats.locale)[0], formats.hourCycle, formats.units, formats.weekStart])
   return readHousehold(db)
 }
 
