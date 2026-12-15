@@ -165,7 +165,21 @@ function rows(items: readonly string[]) {
 
 /** Suggested, then Material's categories; scrolls sideways when they don't fit. */
 function CategoryChips({ categories, chip, onChip }: { categories: string[]; chip: string; onChip: (chip: string) => void }) {
-  return <div role="group" aria-label="Icon categories" className="-mx-2 flex gap-1.5 overflow-x-auto px-2 [scrollbar-width:none]">
+  const row = useRef<HTMLDivElement>(null)
+  // A mouse wheel only scrolls up and down: turn that into sideways scrolling here. React's wheel handler is passive,
+  // so it can't stop the page from scrolling too; a native listener can.
+  useEffect(() => {
+    const element = row.current
+    if (!element) return
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || element.scrollWidth <= element.clientWidth) return
+      event.preventDefault()
+      element.scrollLeft += event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY
+    }
+    element.addEventListener("wheel", onWheel, { passive: false })
+    return () => element.removeEventListener("wheel", onWheel)
+  }, [])
+  return <div ref={row} role="group" aria-label="Icon categories" className="-mx-2 flex gap-1.5 overflow-x-auto px-2 [scrollbar-width:none]">
     {[suggestedChip, ...[...categories].sort((a, b) => chipOrder(a) - chipOrder(b) || a.localeCompare(b))].map(name => <button key={name} type="button" aria-pressed={chip === name} onClick={() => onChip(name)}
       className="shrink-0 cursor-pointer rounded-full bg-accent px-2.5 py-0.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-foreground aria-pressed:text-background">
       {name}
