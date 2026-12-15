@@ -127,9 +127,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const formatted = formatValue(smallUnit ? {...node,unit:undefined} : node,scope,context.env)
       const contentLength = formatted.length+(smallUnit ? unit.length : 0)
       const compact = node.unitStyle==='compact'
-      // Numbers roll their changed digits; words, dates and times that are not numbers fade in.
-      const rolls = node.transition!=='none' && typeof actual==='number'
-      const shown = rolls ? <RollingText text={formatted} numeric={actual}/> : formatted
+      // Numbers and digit strings (clock hours and minutes, HAK-287) roll their changed digits; words, dates and times
+      // that are not numbers fade in. A digit string has no direction of its own: it rolls up, the way time moves.
+      const rolls = node.transition!=='none' && (typeof actual==='number' || (typeof actual==='string' && /^\d+$/.test(actual)))
+      const shown = rolls ? <RollingText text={formatted} numeric={typeof actual==='number' ? actual : undefined}/> : formatted
       const span = (fade:{className?:string;onAnimationEnd?:()=>void}) => <span className={fade.className ? 'hv3-value '+fade.className : 'hv3-value'}
         onAnimationEnd={fade.onAnimationEnd} data-unit-style={node.unitStyle} data-scale={node.scale}
         data-value-length={compact ? contentLength>=8 ? 'longer' : contentLength>=6 ? 'long' : undefined : undefined}
@@ -232,7 +233,7 @@ export function WidgetV3(props: V3WidgetProps) {
   const layout = layoutFor(manifest,footprint,env.orientation)
   if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
   const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive',env.orientation)!==undefined
-  const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle) : undefined
+  const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle,env.firstWeekday) : undefined
   const hasClockCaption=sceneClockCaption(manifest,footprint,variant ?? 'interactive',env.orientation)
   // Sweeps run only on a live host clock: pinned previews and baselines stay deterministic and draw hands statically.
   const quiet=!!(env.lowPower||env.reducedMotion)
