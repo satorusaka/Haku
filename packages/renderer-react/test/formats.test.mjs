@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { evaluate } from '../src/v2/expressions.ts'
-import { calendarDays, clockTime, effectiveLocale, householdFormats, resolvedHourCycle, wallClock } from '../src/v2/formats.ts'
+import { calendarDays, clockTime, displayFirstWeekday, effectiveLocale, householdFormats, resolvedHourCycle, wallClock } from '../src/v2/formats.ts'
 
 // Household formats (ADR-040): the household's clock folds into the language, and its time zone sets the wall clock.
 const instant = '2026-12-12T12:00:00Z' // 20:00 in Singapore, 07:00 in New York
@@ -35,9 +35,19 @@ test('times and days are counted in the household time zone, not the device one'
 })
 
 test('householdFormats leaves out what the household leaves to each display', () => {
-  assert.deepEqual(householdFormats({ timeZone: 'Asia/Singapore', formats: { locale: null, hourCycle: 'auto', units: 'auto' } }), { timeZone: 'Asia/Singapore' })
-  assert.deepEqual(householdFormats({ timeZone: 'UTC', formats: { locale: 'en-SG', hourCycle: 'h12', units: 'metric' } }), { locale: 'en-SG', hourCycle: 'h12', timeZone: 'UTC' })
+  assert.deepEqual(householdFormats({ timeZone: 'Asia/Singapore', formats: { locale: null, hourCycle: 'auto', units: 'auto', weekStart: 'auto' } }), { timeZone: 'Asia/Singapore' })
+  assert.deepEqual(householdFormats({ timeZone: 'UTC', formats: { locale: 'en-SG', hourCycle: 'h12', units: 'metric', weekStart: 'monday' } }),
+    { locale: 'en-SG', hourCycle: 'h12', timeZone: 'UTC', weekStart: 'monday' })
   assert.deepEqual(householdFormats(undefined), {})
+})
+
+test('the first day of the week is the household choice, else the language default', () => {
+  assert.equal(displayFirstWeekday({ locale: 'en-GB' }), 1)
+  assert.equal(displayFirstWeekday({ locale: 'en-US' }), 0)
+  assert.equal(displayFirstWeekday({ locale: 'en-SG' }), 0)
+  assert.equal(displayFirstWeekday({ locale: 'ar-AE' }), 6)
+  assert.equal(displayFirstWeekday({ locale: 'en-US', weekStart: 'monday' }), 1)
+  assert.equal(displayFirstWeekday({ locale: 'en-GB', weekStart: 'saturday' }), 6)
 })
 
 test('wall-clock times follow the household clock', () => {

@@ -109,7 +109,7 @@ async function publish(call, display, widgets, status = 201) {
 }
 
 const readout = (key, root) => ({
-  formatVersion: 3, key, release: '1.0.0', title: 'Reading', inputs: { sensor: { capability: 'sensor.number.v1' } }, settings: {},
+  formatVersion: 3, kind: 'widget', key, release: '1.0.0', title: 'Reading', inputs: { sensor: { capability: 'sensor.number.v1' } }, settings: {},
   layouts: [{ footprint: '1x1', root }],
 })
 

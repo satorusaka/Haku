@@ -78,7 +78,7 @@ export {
 export type { V1ExtensionPreview, V1ExtensionReleaseList } from './v1-extension-studio.ts'
 
 export {
-  defaultDisplaySettings, defaultHouseholdFormats, isLocale, isTimeZone, v1AppearanceScheduleSchema, v1DisplaySettingsDocumentSchema, v1DisplaySettingsSchema,
+  defaultDisplaySettings, defaultHouseholdFormats, firstWeekday, isLocale, isTimeZone, v1AppearanceScheduleSchema, v1DisplaySettingsDocumentSchema, v1DisplaySettingsSchema,
   v1DisplaySettingsWriteSchema, v1HouseholdFormatsSchema, v1HouseholdLocationSchema, v1HouseholdSchema, v1HouseholdTimeZoneWriteSchema, v1LocalSettingsImportSchema, v1PinVerifierSchema,
   v1RuntimeHouseholdSchema, v1RuntimeSettingsSchema, v1SettingsPinWriteSchema, v1ViewportSchema, v1CalibrationSchema,
 } from './v1-display-settings.ts'

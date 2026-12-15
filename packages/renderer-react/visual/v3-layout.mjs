@@ -44,6 +44,19 @@ try {
     assert.deepEqual(badge,[direction==='ltr'?76:4,4])
     assert.deepEqual(await size('overlay'),[96,96])
   }
+  // HAK-286: a numeral trimmed to cap height is measured by its box, not its untrimmed line, and still overflows honestly.
+  const numeral = size => value(42,{typography:{family:'rounded',weight:650,width:30,size,trim:'cap'}})
+  const trimmed = await mount(numeral(150))
+  assert.equal(trimmed.status,'ok')
+  const capBox = await page.locator('.hv3-value').evaluate(e=>{
+    // The box pads .12em past the cap top and baseline as clip room for ink, and takes it back with a negative margin.
+    const style = getComputedStyle(e)
+    return [e.getBoundingClientRect().height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom),parseFloat(style.paddingTop),parseFloat(style.marginTop)]
+  })
+  assert.ok(Math.abs(capBox[0] - 150 * 0.719) < 2, `cap box ${capBox}`)
+  assert.deepEqual(capBox.slice(1),[18,-18])
+  // 240 draws a 173 px cap box, past the 160 px tile.
+  assert.equal((await mount(numeral(240))).status,'REQUIRED_OVERFLOW')
   await mount(baseline(label('X'),value(5)))
   assert.equal(await page.locator('.hv3-row').evaluate(e=>getComputedStyle(e).alignItems),'baseline')
   await mount(grid([fixed(40),fixed(68),flex()],[flex()],[cell(1,1,label('A')),cell(1,2,label('B'),1,2)],6),{width:316})
