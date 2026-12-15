@@ -15,7 +15,7 @@ export type ChartShape =
   | { kind: 'unknown'; mark: -1; x: number; width: number }
   /** The full lane under a state timeline, so known closed time differs from unknown time. */
   | { kind: 'track'; mark: number; x: number; width: number; height: number }
-export type ChartGeometry = { shapes: ChartShape[]; y?: { domain: [number, number]; step?: number }; clipped: number; empty: boolean }
+export type ChartGeometry = { shapes: ChartShape[]; y?: { domain: [number, number]; step?: number }; x?: { domain: [number, number] }; clipped: number; empty: boolean }
 
 // ---- Scales ----
 /** x = W × (t − start) / (end − start), on instants, never on item index. */
@@ -24,6 +24,28 @@ export const timeScale = (start: number, end: number, width: number) => (t: numb
 export const linearScale = ([min, max]: [number, number], height: number) => (v: number) => height * (max - v) / (max - min)
 /** Band edges are shared and snapped to whole pixels, so neighbouring cells never overlap or leave hairlines. */
 export const bandEdge = (index: number, count: number, size: number) => Math.round(size * index / count)
+
+/** The plot size and the domains its pixels map from: time on x when the chart is windowed, values on y. */
+export type ChartView = { width: number; height: number; x?: [number, number]; y?: [number, number] }
+
+/**
+ * The move that carries a path drawn in the old view to the new one, as CSS transform lists, or undefined when the axes
+ * did not move. Pixel x = W·(t − start)/(end − start) and y = H·(max − v)/(max − min), so a change of domain maps old
+ * pixels to new ones by p′ = a·p + b on each axis. The old path travels by `translate(b) scale(a)`; the new path starts
+ * at the inverse, `translate(−b/a) scale(1/a)`. Both lists interpolate linearly per function, so a reading on both
+ * paths sits at the same point at every moment of the move.
+ */
+export function rescale(from: ChartView | undefined, to: ChartView): { from: string; to: string } | undefined {
+  if (!from || from.width !== to.width || from.height !== to.height) return undefined
+  const axis = (a?: [number, number], b?: [number, number]) => a && b && b[1] !== b[0] ? { scale: (a[1] - a[0]) / (b[1] - b[0]), shift: a[0] - b[0], span: b[1] - b[0] } : undefined
+  const x = axis(from.x, to.x), y = axis(from.y, to.y)
+  const ax = x?.scale ?? 1, bx = x ? to.width * x.shift / x.span : 0
+  // y counts down from the maximum, so it shifts by the change in maximum.
+  const ay = y?.scale ?? 1, by = y && from.y && to.y ? to.height * (to.y[1] - from.y[1]) / y.span : 0
+  if (![ax, bx, ay, by].every(Number.isFinite) || ax <= 0 || ay <= 0) return undefined
+  if (Math.abs(ax - 1) < 1e-6 && Math.abs(ay - 1) < 1e-6 && Math.abs(bx) < 0.05 && Math.abs(by) < 0.05) return undefined
+  return { from: `translate(${-bx / ax}px, ${-by / ay}px) scale(${1 / ax}, ${1 / ay})`, to: `translate(${bx}px, ${by}px) scale(${ax}, ${ay})` }
+}
 
 /** The smallest 1, 2 or 5 × 10^k at least span / intervals, and never finer than the declared resolution. */
 export function niceStep(span: number, intervals: number, resolution = 0) {
@@ -263,5 +285,6 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
     }
   })
   const empty = !Object.values(sources).some(source => source.items.length)
-  return { shapes, ...(yInfo ? { y: yInfo } : {}), clipped, empty }
+  // The time window is reported so motion can tell a rescale or a sliding window from changed readings.
+  return { shapes, ...(yInfo ? { y: yInfo } : {}), ...(windowed ? { x: { domain: [start, end] as [number, number] } } : {}), clipped, empty }
 }

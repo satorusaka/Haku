@@ -76,7 +76,8 @@ In the examples:
 | Change | Full | Reduced | Off |
 | --- | --- | --- | --- |
 | A bar's value changes | Grows or shrinks with `scaleY` from its baseline (the edge that stayed put), move duration, ease-out. A new current bar grows from the baseline. | Fades in | Instant |
-| A line or area changes | Crossfades: the old path fades out under the new one, base duration. Paths never morph, because a morph would draw readings that were never reported. | Same crossfade | Instant |
+| A line or area changes | The new path is drawn at full opacity and the old one fades out beneath it, base duration. Paths never morph, because a morph would draw readings that were never reported. | Same | Instant |
+| A line's axes move (a fitted y range, or a time window that slid) | The line moves with its axes, move duration, ease-in-out. The old and new paths are the same readings under a change of scale, so they travel together and only the old tail fades. Areas keep the plain fade, because moving one would lift its floor. | The new line is drawn in place; the old one fades | Instant |
 | Legend or summary text changes | Fades in | Fades in | Instant |
 | `reveal: true`, first appearance | Solid lines draw along their length over `--hv3-dur-reveal` (640 ms), ease-out. Areas and patterned lines fade in. | Fades in | Instant |
 

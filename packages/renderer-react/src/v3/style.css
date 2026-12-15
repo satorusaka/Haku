@@ -214,8 +214,13 @@
 .hv3[data-motion="off"] { --hv3-dur-reveal: 0ms; }
 .hv3 .hv3-chart-grow { transform-box: fill-box; animation: hv3-chart-grow var(--hv3-dur-move) var(--hv3-ease-out) both; }
 @keyframes hv3-chart-grow { from { transform: scaleY(var(--hv3-grow-from)); } }
-.hv3 .hv3-chart-in { animation: hv3-fade-in var(--hv3-dur-base) var(--hv3-ease-out) both; }
 .hv3 .hv3-chart-out { animation: hv3-fade-out var(--hv3-dur-base) var(--hv3-ease-out) forwards; pointer-events: none; }
+/* A rescaled line moves with its axes: transforms act in plot coordinates, from the plot's origin. */
+.hv3 :is(.hv3-chart-rescale, .hv3-chart-rescale-out) { transform-box: view-box; transform-origin: 0 0; }
+.hv3 .hv3-chart-rescale { animation: hv3-chart-rescale var(--hv3-dur-move) var(--hv3-ease-in-out) both; }
+.hv3 .hv3-chart-rescale-out { animation: hv3-chart-rescale-out var(--hv3-dur-move) var(--hv3-ease-in-out) forwards; pointer-events: none; }
+@keyframes hv3-chart-rescale { from { transform: var(--hv3-rescale-from); } }
+@keyframes hv3-chart-rescale-out { to { transform: var(--hv3-rescale-to); opacity: 0; } }
 .hv3 .hv3-chart-appear { animation: hv3-fade-in var(--hv3-dur-base) var(--hv3-ease-out) both; }
 .hv3 .hv3-chart-draw { stroke-dasharray: 1; animation: hv3-chart-draw var(--hv3-dur-reveal) var(--hv3-ease-out) both; }
 @keyframes hv3-chart-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }

@@ -161,7 +161,8 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
   const motionTexts: Record<string, string> = {}
   chrome?.legend.forEach((item, i) => { motionTexts['legend' + i] = item.text })
   chrome?.geometry.shapes.forEach((shape, i) => { if (shape.kind === 'label') motionTexts['label' + i] = String(shape.text) })
-  const motion = useChartMotion(chrome?.geometry.shapes, motionTexts, chrome ? `${Math.round(chrome.plot.width)}x${Math.round(chrome.plot.height)}` : '', chart.reveal)
+  const motion = useChartMotion(chrome?.geometry.shapes, motionTexts, chrome ? `${Math.round(chrome.plot.width)}x${Math.round(chrome.plot.height)}` : '', chart.reveal,
+    chrome ? { width: chrome.plot.width, height: chrome.plot.height, x: chrome.geometry.x?.domain, y: chrome.geometry.y?.domain } : undefined)
   if (resolved.failed) return <span data-render-failed="true" data-reason={resolved.failed} data-path={path} hidden/>
   const svg = { ref, width: '100%', height: '100%', 'data-chart': 'true', 'data-fit': 'fill', 'aria-hidden': true }
   const wrap = (content: ReactNode, extra: Record<string, unknown> = {}) =>
@@ -208,15 +209,16 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
           const move = motion.shapes[i]
           switch (shape.kind) {
             case 'path': {
-              // A changed line or area crossfades: the old path fades out under the new one, which fades in. No morphing.
+              // A changed line or area: the old path fades out beneath the new one, which is never faded. When the axes moved,
+              // both travel with them (see rescale in chart-motion.ts). No morphing.
               const draw = (d: string, extra: Record<string, unknown>) => shape.fill
                 ? <path {...data} d={d} fill={paint(shape.paint)} stroke="none" {...extra}/>
                 : <path {...data} d={d} fill="none" stroke={paint(shape.paint)} strokeWidth={shape.stroke} strokeLinejoin="round"
                     strokeLinecap="round" strokeDasharray={move?.className === 'hv3-chart-draw' ? undefined : dashes[shape.pattern ?? 'solid']}
                     vectorEffect="non-scaling-stroke" {...extra}/>
               return <g key={i}>
-                {move?.ghost !== undefined && draw(move.ghost, { className: 'hv3-chart-out', 'aria-hidden': true, 'data-ghost': true })}
-                {draw(shape.d, move ? { className: move.className, ...(move.className === 'hv3-chart-draw' ? { pathLength: 1 } : {}) } : {})}
+                {move?.ghost !== undefined && draw(move.ghost, { className: move.ghostClassName ?? 'hv3-chart-out', style: move.ghostStyle, 'aria-hidden': true, 'data-ghost': true })}
+                {draw(shape.d, move ? { className: move.className, style: move.style, ...(move.className === 'hv3-chart-draw' ? { pathLength: 1 } : {}) } : {})}
               </g>
             }
             case 'dot': return <circle key={i} {...data} cx={shape.at[0]} cy={shape.at[1]} r={shape.radius} fill={paint(shape.paint)}/>

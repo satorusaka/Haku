@@ -1,30 +1,31 @@
 import { useEffect, useReducer, useRef, type CSSProperties } from 'react'
-import type { ChartShape } from './chart-geometry.ts'
+import { rescale, type ChartShape, type ChartView } from './chart-geometry.ts'
 import { motionBudget, motionQuietGap, useMotionHost } from './motion.tsx'
 
 /**
  * Chart motion (doc 28, HAK-254). Charts move only to make an update legible:
  *  - a bar whose value changed grows or shrinks from its baseline with scaleY; a new current bar grows from the baseline;
- *  - a line or area whose path changed crossfades from the old path. Paths never morph: a morph between two series
- *    implies readings that were never reported;
+ *  - a line or area whose path changed keeps the new path at full opacity, and the old one fades out beneath it.
+ *    Paths never morph: a morph between two series implies readings that were never reported. When the axes moved
+ *    (a fitted y range or a sliding time window), the line moves with them instead: both paths are the same readings
+ *    under an affine change of scale, so they travel together and only the old tail fades;
  *  - with `reveal`, lines draw in once when the chart first appears, never on data updates.
  * Reduced motion turns growth and drawing into fades; low power snaps. Updates within `motionQuietGap` of the last one
  * snap, so a fast-updating chart stays still. A chart in motion holds one slot of the tile's budget.
  */
 
-export const chartCrossfade = 220
 export const chartReveal = 640
 
-/** How each drawn shape should move this render. */
-export type ShapeMotion = { className?: string; style?: CSSProperties; ghost?: string }
+/** How each drawn shape should move this render. A ghost is the previous path, drawn beneath and on its way out. */
+export type ShapeMotion = { className?: string; style?: CSSProperties; ghost?: string; ghostClassName?: string; ghostStyle?: CSSProperties }
 /** `texts` flags legend and summary text that changed in this update, so it can fade in. */
 export type ChartMotion = { shapes: ShapeMotion[]; revealing: boolean; texts: Set<string> }
 
 const pathKey = (shape: Extract<ChartShape, { kind: 'path' }>, nth: number) => `p${shape.mark}${shape.fill ? 'a' : 'l'}${nth}`
 const barKey = (shape: Extract<ChartShape, { kind: 'rect' }>) => `r${shape.mark}:${Math.round(shape.x + shape.width)}`
-type Seen = { paths: Map<string, string>; bars: Map<string, { y: number; height: number }>; texts: Map<string, string> }
+type Seen = { paths: Map<string, string>; bars: Map<string, { y: number; height: number }>; texts: Map<string, string>; view?: ChartView }
 
-function seen(shapes: ChartShape[], texts: Record<string, string>): Seen {
+function seen(shapes: ChartShape[], texts: Record<string, string>, view?: ChartView): Seen {
   const paths = new Map<string, string>(), bars = new Map<string, { y: number; height: number }>(), counts = new Map<string, number>()
   for (const shape of shapes) {
     if (shape.kind === 'path') {
@@ -34,11 +35,12 @@ function seen(shapes: ChartShape[], texts: Record<string, string>): Seen {
       paths.set(pathKey(shape, nth), shape.d)
     } else if (shape.kind === 'rect') bars.set(barKey(shape), { y: shape.y, height: shape.height })
   }
-  return { paths, bars, texts: new Map(Object.entries(texts)) }
+  return { paths, bars, texts: new Map(Object.entries(texts)), view }
 }
 
+
 /** `frame` names the plot size: a chart that was resized, not updated, redraws without motion. */
-export function useChartMotion(shapes: ChartShape[] | undefined, texts: Record<string, string>, frame: string, reveal: boolean | undefined): ChartMotion {
+export function useChartMotion(shapes: ChartShape[] | undefined, texts: Record<string, string>, frame: string, reveal: boolean | undefined, view?: ChartView): ChartMotion {
   const { level, active } = useMotionHost()
   const last = useRef<Seen | undefined>(undefined)
   const lastFrame = useRef(frame)
@@ -50,7 +52,7 @@ export function useChartMotion(shapes: ChartShape[] | undefined, texts: Record<s
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const release = () => { if (counted.current) { counted.current = false; active.count = Math.max(0, active.count - 1) } }
   const none: ChartMotion = { shapes: [], revealing: false, texts: new Set() }
-  const now = shapes ? seen(shapes, texts) : undefined
+  const now = shapes ? seen(shapes, texts, view) : undefined
   const resized = lastFrame.current !== frame
   lastFrame.current = frame
   const revealing = plan.current?.motion.revealing === true
@@ -86,7 +88,16 @@ export function useChartMotion(shapes: ChartShape[] | undefined, texts: Record<s
             return
           }
           const old = previous?.paths.get(pathKey(shape, nth))
-          if (old !== undefined && old !== shape.d) { motion.shapes[i] = { className: 'hv3-chart-in', ghost: old }; moving = true }
+          if (old !== undefined && old !== shape.d) {
+            // Moving is movement, so only full motion does it. An area's closing edge sits on the plot floor, which a
+            // change of scale would lift, so areas keep the plain fade-out.
+            const move = level === 'full' && !shape.fill && view ? rescale(previous?.view, view) : undefined
+            motion.shapes[i] = move
+              ? { className: 'hv3-chart-rescale', style: { '--hv3-rescale-from': move.from } as CSSProperties,
+                  ghost: old, ghostClassName: 'hv3-chart-rescale-out', ghostStyle: { '--hv3-rescale-to': move.to } as CSSProperties }
+              : { ghost: old }
+            moving = true
+          }
         } else if (shape.kind === 'rect' && !wantsReveal && previous) {
           const old = previous.bars.get(barKey(shape))
           const from = old ? (shape.height > 0 ? old.height / shape.height : 1) : shape.current ? 0 : 1

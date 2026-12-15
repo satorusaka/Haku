@@ -215,7 +215,7 @@ try {
     const draw = (manifest, level, resources) => show2(manifest, envAt(level), resources)
     const show2 = (m, env, resources) => page.evaluate(d => window.show(d), { manifest: m, footprint: '4x2', env, settings: {}, resources, registry: fixtureRegistry })
     const classes = () => page.evaluate(() => ({ grow: [...document.querySelectorAll('.hv3-chart-grow')].map(r => getComputedStyle(r).getPropertyValue('--hv3-grow-from').trim()),
-      ghosts: document.querySelectorAll('[data-ghost]').length, fresh: document.querySelectorAll('.hv3-chart-in').length, draws: document.querySelectorAll('.hv3-chart-draw').length,
+      ghosts: document.querySelectorAll('[data-ghost]').length, faded: [...document.querySelectorAll('path[data-kind="path"]:not([data-ghost])')].filter(p => getComputedStyle(p).animationName.includes('fade')).length, draws: document.querySelectorAll('.hv3-chart-draw').length,
       appear: document.querySelectorAll('.hv3-chart-appear').length, legend: document.querySelectorAll('.hv3-chart-legend.hv3-fade-in').length,
       animations: document.getAnimations().map(a => a.animationName).sort() }))
     const meterOf = delta => ({ meter: { ...withLast(byId['energy-history'], 'buckets', b => ({ ...b, delta })), id: 'meter' } })
@@ -257,14 +257,50 @@ try {
       assert.equal(update.draws, 0, `${level}: a data update never redraws the reveal`)
       if (level === 'off') assert.deepEqual(update.animations, [])
       else {
-        assert.deepEqual([update.ghosts, update.fresh], [1, 1], `${level}: the old line fades out under the new one`)
+        assert.deepEqual([update.ghosts, update.faded], [1, 0], `${level}: the old line fades out under the new one, which is never faded`)
         assert.equal(update.legend, 1, `${level}: the legend value fades in`)
       }
       await page.waitForTimeout(450)
-      assert.equal(await page.evaluate(() => document.querySelectorAll('[data-ghost], .hv3-chart-in').length), 0, `${level}: the ghost goes`)
+      assert.equal(await page.evaluate(() => document.querySelectorAll('[data-ghost], .hv3-chart-rescale').length), 0, `${level}: the ghost goes`)
       // An update right after another snaps.
       await draw(temperature, level, indoorOf(23.9))
       assert.equal((await classes()).ghosts, 0, `${level}: a change inside the quiet gap snaps`)
+    }
+    // A reading that rescales a fitted axis moves the line rather than drawing it twice: at the start the new path sits
+    // on the old one (its readings in the old scale), both move together, and only the old tail fades. The new path is
+    // never faded, so the line does not dim. Reduced motion does not move it.
+    const line = () => page.evaluate(() => {
+      const at = (el, length) => { const p = el.getPointAtLength(length), m = el.getScreenCTM(); return [p.x * m.a + p.y * m.c + m.e, p.x * m.b + p.y * m.d + m.f] }
+      const fresh = document.querySelector('path[data-kind="path"]:not([data-ghost])'), ghost = document.querySelector('path[data-ghost]')
+      return { domain: document.querySelector('svg[data-chart]').dataset.domain, opacity: Number(getComputedStyle(fresh).opacity),
+        fresh: at(fresh, 0), ghost: ghost && at(ghost, 0), ghostOpacity: ghost && Number(getComputedStyle(ghost).opacity) }
+    })
+    const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.75
+    for (const level of ['full', 'reduced']) {
+      await page.evaluate(() => window.reset())
+      await draw(temperature, level, indoorOf(22.8))
+      await page.waitForTimeout(800)
+      await quiet()
+      const before = await line()
+      await draw(temperature, level, indoorOf(26.5))
+      await page.evaluate(() => document.getAnimations().forEach(a => { a.pause(); a.currentTime = 0 }))
+      const start = await line()
+      assert.notEqual(start.domain, before.domain, 'the new reading rescales the fitted axis')
+      assert.equal(start.opacity, 1, `${level}: the new line is never faded`)
+      assert.ok(start.ghost, `${level}: the old line stays under the new one while it goes`)
+      if (level === 'full') {
+        assert.ok(near(start.fresh, before.fresh), `full: the new line starts on the old one: ${start.fresh} vs ${before.fresh}`)
+        await page.evaluate(() => document.getAnimations().forEach(a => { a.currentTime = 140 }))
+        const mid = await line()
+        assert.ok(near(mid.fresh, mid.ghost), `full: old and new move together: ${mid.fresh} vs ${mid.ghost}`)
+        assert.ok(!near(mid.fresh, before.fresh), 'full: mid-move the line has left its old place')
+      } else {
+        assert.ok(!near(start.fresh, before.fresh), 'reduced: the line is drawn in its new place at once')
+      }
+      await page.evaluate(() => Promise.all(document.getAnimations().map(a => { a.play(); return a.finished })))
+      await page.waitForTimeout(450)
+      const end = await line()
+      assert.equal(end.ghost, null, `${level}: the old line is gone`)
     }
   }
   assert.deepEqual(errors, [])
