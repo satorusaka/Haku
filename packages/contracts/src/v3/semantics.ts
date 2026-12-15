@@ -1,5 +1,6 @@
 import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabilities.ts'
-import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
+import { v2IconNames } from '../v2-icons.ts'
+import type { V3Action, V3FieldPredicate, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
 import { clockField } from './clock.ts'
@@ -24,6 +25,7 @@ export function validSetting(s: V3Setting, value: unknown) {
     case 'toggle': return typeof value === 'boolean'
     case 'number': return typeof value === 'number' && s.min <= value && value <= s.max && isStep(value, s.min, s.step)
     case 'choice': return s.options.some(option => option.value === value)
+    case 'icon': return typeof value === 'string' && (v2IconNames as readonly string[]).includes(value)
   }
 }
 
@@ -51,6 +53,7 @@ export function settingType(setting: V3Setting): Schema {
       ? { type: values.every(Number.isInteger) ? 'integer' : 'number', minimum: Math.min(...values as number[]), maximum: Math.max(...values as number[]) }
       : { type: 'string', maxLength: 64, enum: values as string[] }
   }
+  if (setting.kind === 'icon') return { type: 'string', maxLength: 64, enum: [...v2IconNames] }
   return setting.kind === 'text' ? { type: 'string', maxLength: 4096 } : { type: 'boolean' }
 }
 
@@ -233,18 +236,27 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         if (m.op === 'tone') resolve(m.index,path+'/modifiers/'+i+'/index',scope,['integer'])
         if (m.op === 'overlay') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true},copies,depth+1)
       })
-      const conditions = (list: V3Predicate[] | undefined, key: string) => { for (const [index, condition] of (list ?? []).entries()) {
-        const at = path+'/'+key+'/'+index+'/field'
+      const conditions = (list: V3Predicate[] | undefined, key: string) => { for (const [index, item] of (list ?? []).entries()) {
+        if ('any' in item) { conditionsAt(item.any,key+'/'+index+'/any'); continue }
+        check(item,key+'/'+index)
+      } }
+      const conditionsAt = (list: V3FieldPredicate[], key: string) => list.forEach((item,index) => check(item,key+'/'+index))
+      const check = (condition: V3FieldPredicate, key: string) => {
+        const at = path+'/'+key+'/field'
         if ('includes' in condition) {
           const list = resolve(condition.field,at,scope,['array'])
           const type = typeof condition.includes
           if (list?.type === 'array' && !(type === list.items.type || type === 'number' && list.items.type === 'integer'))
             fail('FIELD_TYPE',at,type,list.items.type,'Match the array item type.')
+        } else if ('above' in condition || 'below' in condition) {
+          resolve(condition.field,at,scope,numeric)
+          const bound = 'above' in condition ? condition.above : condition.below
+          if (typeof bound === 'object') resolve(bound,path+'/'+key+('above' in condition ? '/above' : '/below'),scope,numeric)
         } else if ('equals' in condition) {
           const type = typeof condition.equals
           resolve(condition.field,at,scope,type === 'number' ? numeric : [type])
         } else resolve(condition.field,at,scope,[...scalar,'array','object','map'])
-      } }
+      }
       conditions(n.when,'when')
       if (n.type === 'range') conditions(n.travel,'travel')
       switch (n.type) {
@@ -274,6 +286,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           else if (++moreButtons > 1) fail('MORE_BUDGET',path,'one More button','another','Keep one More button per layout.')
           break
         case 'disc':
+          if (n.lit !== undefined) read(n.lit,'lit',['boolean'])
           visit(n.content,path+'/content',{...scope,decoration:true},copies,depth+1)
           break
         case 'progress':
@@ -349,6 +362,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           break
         case 'icon':
           if (n.filled !== undefined) read(n.filled,'filled',['boolean'])
+          // A named icon from the Owner: only an icon setting holds a Haku icon name.
+          if (typeof n.name === 'object') {
+            const key = n.name.ref.startsWith('$settings.') ? n.name.ref.slice(10) : undefined
+            if (key === undefined || own(manifest.settings,key)?.kind !== 'icon')
+              fail('FIELD_TYPE',path+'/name','an icon setting',n.name.ref,'Name a Haku icon, or an icon setting as $settings.<key>.')
+          }
           break
         case 'strip': read(n.index,'index',['integer']); break
         case 'value': {
@@ -480,6 +499,15 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       graphicsCost = sceneCost()
       const root = layout[variant]
       if (root) visit(root,base+'/'+variant,{})
+    }
+    // A lit tile (HAK-291): its conditions are checked as a node's, and its tint as a number, at the layout's lit paths.
+    if (layout.lit) {
+      const from = issues.length
+      const { when, mixed, tint } = layout.lit
+      visit({ type:'rule', axis:'horizontal', when },base+'/lit',{decoration:true})
+      if (mixed) visit({ type:'rule', axis:'horizontal', when:mixed },base+'/lit/mixed',{decoration:true})
+      if (tint) visit({ type:'strip', index:tint },base+'/lit/tint',{decoration:true})
+      for (const item of issues.slice(from)) item.path = item.path.replace(base+'/lit/mixed/when/',base+'/lit/mixed/').replace(base+'/lit/tint/index',base+'/lit/tint')
     }
     // The backdrop sits under every variant and takes no input: it is checked once, as decoration, with its own budget.
     if (layout.backdrop) {

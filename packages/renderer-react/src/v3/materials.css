@@ -173,3 +173,58 @@
   .hv3::before { background: none; mask: none; border-color: CanvasText; }
   .hv3 .hv3-fill { border-color: Highlight; }
 }
+
+/* v2's lit tile (HAK-291), declared by a layout's `lit`: the key colour (or a light's warmth, as --hv3-lit-key) at mid
+   lightness, dark lit ink and a faint key glow, from v2's litColors in OKLCH. A partly-on group is half lit instead:
+   a key wash over the satin and a key outline, keeping the theme's ink. */
+.hv3 {
+  --hv3-lit-key: var(--hv3-color);
+  --hv3-lit-top: color-mix(in srgb, var(--hv3-lit-key) 30%, white);
+  --hv3-lit-bottom: color-mix(in srgb, var(--hv3-lit-key) 45%, white);
+  --hv3-lit-ink: color-mix(in srgb, var(--hv3-lit-key) 20%, black);
+  --hv3-lit-icon: color-mix(in srgb, var(--hv3-lit-key) 55%, black);
+  --hv3-lit-edge: var(--hv3-lit-key);
+  --hv3-chip-off: #ffffff1f;
+}
+.hv3:where([data-theme="light"]) { --hv3-chip-off: #1012140f; }
+@supports (color: oklch(from red l c h)) {
+  .hv3 {
+    --hv3-lit-top: oklch(from var(--hv3-lit-key) .881 min(c, .062) h);
+    --hv3-lit-bottom: oklch(from var(--hv3-lit-key) .811 min(c, .086) h);
+    --hv3-lit-ink: oklch(from var(--hv3-lit-key) .2 min(c, .03) h);
+    --hv3-lit-icon: oklch(from var(--hv3-lit-key) .425 min(c, .1) h);
+    --hv3-lit-chip: oklch(from var(--hv3-lit-key) .894 min(c, .06) h);
+  }
+  .hv3:where([data-theme="light"]) {
+    --hv3-lit-top: oklch(from var(--hv3-lit-key) .894 min(c, .062) h);
+    --hv3-lit-bottom: oklch(from var(--hv3-lit-key) .822 min(c, .086) h);
+    --hv3-lit-edge: oklch(from var(--hv3-lit-key) .67 min(c, .14) h);
+  }
+}
+.hv3[data-lit="on"] {
+  --hv3-primary: var(--hv3-lit-ink);
+  --hv3-secondary: color-mix(in srgb, var(--hv3-lit-ink) 70%, transparent);
+  --hv3-ink: var(--hv3-lit-ink);
+  --hv3-highlight: #ffffffb3;
+  --hv3-rim: linear-gradient(to bottom right, #ffffff 0%, #ffffff59 45%, #ffffffb3 100%);
+  --hv3-surface: linear-gradient(var(--hv3-lit-top), var(--hv3-lit-bottom));
+  color-scheme: light;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--hv3-lit-edge) 40%, transparent), 0 2px 4px #00000080, inset 0 1px var(--hv3-highlight);
+}
+.hv3:where([data-theme="light"])[data-lit="on"] {
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--hv3-lit-edge) 35%, transparent), 0 1px 2px #0000001f, inset 0 1px var(--hv3-highlight);
+}
+.hv3:where([data-surface="glass"])[data-lit="on"] {
+  --hv3-surface: linear-gradient(color-mix(in srgb, var(--hv3-lit-top) 92%, transparent), color-mix(in srgb, var(--hv3-lit-bottom) 88%, transparent));
+}
+.hv3[data-quiet="true"][data-lit="on"] { box-shadow: 0 2px 4px #00000040, inset 0 1px var(--hv3-highlight); }
+.hv3[data-lit="mixed"] {
+  --hv3-surface: linear-gradient(color-mix(in srgb, var(--hv3-lit-edge) 18%, transparent), color-mix(in srgb, var(--hv3-lit-edge) 18%, transparent)), var(--hv3-satin);
+  box-shadow: var(--hv3-shadow), inset 0 1px var(--hv3-highlight), inset 0 0 0 1.5px var(--hv3-lit-edge);
+}
+.hv3:where([data-theme="light"])[data-lit="mixed"] {
+  --hv3-surface: linear-gradient(color-mix(in srgb, var(--hv3-lit-edge) 24%, transparent), color-mix(in srgb, var(--hv3-lit-edge) 24%, transparent)), var(--hv3-satin);
+}
+/* v2's icon switch chip (HAK-291): a disc with `lit` is the state, a faint chip off and the lit key chip on. */
+.hv3 .hv3-disc[data-lit] { background: var(--hv3-chip-off); color: var(--hv3-secondary); }
+.hv3 .hv3-disc[data-lit="true"] { background: var(--hv3-lit-chip, var(--hv3-lit-top)); color: var(--hv3-lit-icon); }

@@ -41,6 +41,9 @@ export const status = (key:'stale'|'unavailable'|'asOf', input?:string):V3Ref =>
 export const textSetting = (label: string, initial: string) => record({ kind: 'text' as const, label, default: initial })
 export const numberSetting = (label: string, initial: number, min: number, max: number, step = 1) =>
   record({ kind: 'number' as const, label, default: initial, min, max, step })
+/** One Haku icon the Owner picks (HAK-291). Show it with `icon(setting(settings, key))`. */
+export const iconSetting = (label: string, initial: Extract<V3Setting, { kind: 'icon' }>['default']) =>
+  record({ kind: 'icon' as const, label, default: initial })
 export const toggleSetting = (label: string, initial: boolean) => record({ kind: 'toggle' as const, label, default: initial })
 export function setting<S extends V3Manifest['settings']>(_settings: S, key: keyof S & string) {
   return reference(`$settings.${key}`)
@@ -53,6 +56,12 @@ type Variant = Omit<V3Layout, 'footprint'>
  */
 export const capsule = (root: V3Node, options: Omit<Variant, 'root' | 'shape'> = {}): Variant =>
   record({ ...options, shape: 'capsule' as const, root })
+/**
+ * v2's lit tile for one layout (HAK-291): `lit(root, { when })`, or `lit(capsule(root), { when, mixed, tint })`. While
+ * `when` holds the host lights the tile in the key colour (or the warmth of `tint`, in kelvin); while `mixed` holds, half lit.
+ */
+export const lit = (layout: V3Node | Variant, options: NonNullable<V3Layout['lit']>): Variant =>
+  record({ ...('root' in layout ? layout : { root: layout }), lit: options })
 type Footprint = `${number}x${number}`
 export function widget(
   key: string, release: string, title: string,
@@ -78,7 +87,8 @@ type NodeOf<T extends V3Node['type']> = Extract<V3Node, { type: T }>
 /** The More button: the host draws its glyph and opens the widget's drawer with it. Holding the tile opens it too. */
 export const more = ():V3Node => record({type:'more'})
 export const rule = (axis:'horizontal'|'vertical'='horizontal'):V3Node => record({type:'rule',axis})
-export const disc = (content:V3Node):V3Node => record({type:'disc',content})
+/** A round chip behind its content. With `lit`, v2's icon switch chip: faint while false, lit in the key while true. */
+export const disc = (content:V3Node, lit?:V3Expr):V3Node => record({type:'disc',content,...(lit === undefined ? {} : {lit})})
 export const progress = (value:V3Ref,total:V3Ref,options:Pick<NodeOf<'progress'>,'at'|'running'> = {}):V3Node =>
   record({type:'progress',value,total,...options})
 export const row = (...children: V3Node[]): V3Node => record({ type: 'row', children })

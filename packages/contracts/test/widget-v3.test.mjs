@@ -203,6 +203,34 @@ test('drawer rows check as the controls they draw, with their own budget (ADR-03
   assert.deepEqual(withDrawer(one({...power,label:'x'.repeat(v3DrawerBudgets.maxLabel+1)})).map(d=>d.code),['INVALID_SHAPE'])
 })
 
+test('switches light the tile, pick their icon and count a group partly on (HAK-291)', async () => {
+  const { conditionMatches } = await import('@haku/contracts/v3')
+  const [{ default:sw }, { default:chip }, { default:lamp }] = await Promise.all(['switch','icon-switch','lamp'].map(name=>import('../../../examples/widget-v3/'+name+'.ts')))
+  for (const pkg of [sw,chip,lamp]) assert.deepEqual(validateManifest(pkg),[])
+  // Comparisons read a number against a number or another field; `any` holds when one of its conditions does.
+  const on = ref('c.members.on'), total = ref('c.members.total')
+  const mixed = [{field:on,above:0},{field:on,below:total}]
+  const whole = [{any:[{field:on,above:0,not:true},{field:on,below:total,not:true}]}]
+  for (const [members,isMixed] of [[{on:2,total:4},true],[{on:0,total:4},false],[{on:4,total:4},false],[undefined,false]]) {
+    assert.equal(conditionMatches(mixed,{c:{members}}),isMixed)
+    assert.equal(conditionMatches(whole,{c:{members}}),!isMixed)
+  }
+  const layout = sw.layouts.find(layout=>layout.footprint==='2x2')
+  const check = change => validateManifest({...sw,layouts:[{...layout,...change}]}).map(d=>[d.code,d.path])
+  assert.deepEqual(check({lit:{when:[{field:ref('control.isOn'),above:0}]}}),[['FIELD_TYPE','/layouts/0/lit/when/0/field']])
+  assert.deepEqual(check({lit:{...layout.lit,mixed:[{field:ref('control.members.on'),below:ref('control.isOn')}]}}),[['FIELD_TYPE','/layouts/0/lit/mixed/0/below']])
+  assert.deepEqual(check({lit:{...layout.lit,tint:ref('control.isOn')}}),[['FIELD_TYPE','/layouts/0/lit/tint']])
+  assert.deepEqual(check({lit:{...layout.lit,when:[{any:[{field:ref('control.isOn'),equals:1},{field:ref('control.isOn'),equals:true}]}]}}),[['FIELD_TYPE','/layouts/0/lit/when/0/any/0/field']])
+  // An icon reads only an icon setting; the setting holds a Haku icon.
+  const glyph = {type:'icon',name:ref('$settings.label')}
+  assert.deepEqual(validateManifest({...sw,layouts:[{footprint:'1x1',root:glyph}]}).map(d=>[d.code,d.path]),[['FIELD_TYPE','/layouts/0/root/name']])
+  assert.deepEqual(validateSettings(sw,{icon:'fan'}),[])
+  assert.deepEqual(validateSettings(sw,{icon:'not-an-icon'}).map(d=>d.code),['INVALID_SETTING'])
+  assert.deepEqual(validateManifest({...sw,settings:{...sw.settings,icon:{kind:'icon',label:'Icon',default:'nope'}}}).map(d=>d.code),['INVALID_SHAPE'])
+  // A lit chip reads a boolean.
+  assert.deepEqual(validateManifest({...chip,layouts:[{footprint:'1x1',root:{type:'disc',lit:ref('control.members'),content:{type:'icon',name:'plug'}}}]}).map(d=>[d.code,d.path]),[['FIELD_TYPE','/layouts/0/root/lit']])
+})
+
 test('a toggles row switches one boolean and passes item arguments (ADR-039)', () => {
   const registry = structuredClone(standardRegistry)
   registry['demo.group.v1'] = {
