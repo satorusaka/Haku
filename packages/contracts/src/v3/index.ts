@@ -1,6 +1,7 @@
 import { v2StandardCapabilities } from '../v2-capabilities.ts'
-import type { V3Diagnostic, V3Manifest, V3Registry } from './types.ts'
-import { byteLimit, bytes, developmentEnvelope, duplicateKey, error, guardData, manifestSchema, pointerPart } from './wire.ts'
+import type { V3ComplicationManifest, V3Diagnostic, V3Manifest, V3Package, V3Registry } from './types.ts'
+import { byteLimit, bytes, complicationSchema, developmentEnvelope, duplicateKey, error, guardData, manifestSchema, pointerPart } from './wire.ts'
+import { checkComplication } from './complication.ts'
 import { checkBindings } from './semantics.ts'
 import { checkDrawer } from './drawer.ts'
 import { historyCapabilities } from './history.ts'
@@ -31,7 +32,16 @@ export { v3DrawerBudgets } from './wire.ts'
 export { drawerControls, drawerRowControl, drawerTogglesShown, drawerTrackLimit } from './drawer.ts'
 export { canonicalJson } from './wire.ts'
 export { validateSettings, validateListFields } from './semantics.ts'
+export {
+  complicationClockFields, complicationLimits, resolveComplication, sunFields, worstCaseComplication,
+  type ComplicationFormat, type ResolvedComplication,
+} from './complication.ts'
 
+/** True for a widget package; complications have no layouts and can't be placed on a page by themselves. */
+export const isWidget = (manifest: V3Package): manifest is V3Manifest => manifest.kind === 'widget'
+export const isComplication = (manifest: V3Package): manifest is V3ComplicationManifest => manifest.kind === 'complication'
+
+/** Validate a widget or complication package. Every diagnostic carries a shared code for the CLI, Studio and server. */
 export function validateManifest(raw: unknown, registry: V3Registry = standardRegistry): V3Diagnostic[] {
   if (raw && typeof raw === 'object' && 'formatVersion' in raw && raw.formatVersion !== 3) {
     return [error('WIDGET_FORMAT_UNSUPPORTED','/formatVersion','3',typeof raw.formatVersion === 'number' ? String(raw.formatVersion) : typeof raw.formatVersion,'Rebuild using @haku/sdk/v3.')]
@@ -39,8 +49,16 @@ export function validateManifest(raw: unknown, registry: V3Registry = standardRe
   const invalid = guardData(raw)
   if (invalid) return [invalid]
   if (bytes(JSON.stringify(raw)) > developmentEnvelope.bytes) return [byteLimit()]
-  const result = manifestSchema.safeParse(raw)
-  const issues = result.success ? [...checkBindings(result.data,registry),...checkDrawer(result.data,registry,checkBindings)] : result.error.issues.map(problem => {
+  // Doc 29: every package says what it is. Nothing is guessed from its shape.
+  const kind = raw && typeof raw === 'object' && 'kind' in raw ? raw.kind : undefined
+  if (kind !== 'widget' && kind !== 'complication') {
+    return [error('PACKAGE_KIND','/kind','widget or complication',kind === undefined ? 'missing' : String(kind),
+      "Declare kind: 'widget' or 'complication'. Rebuild with @haku/sdk/v3.")]
+  }
+  const result = kind === 'widget' ? manifestSchema.safeParse(raw) : complicationSchema.safeParse(raw)
+  const issues = result.success
+    ? (isWidget(result.data) ? [...checkBindings(result.data,registry),...checkDrawer(result.data,registry,checkBindings)] : checkComplication(result.data,registry))
+    : result.error.issues.map(problem => {
     const path = problem.path.map(key => '/' + pointerPart(key)).join('')
     const index = problem.path[0] === 'layouts' ? problem.path[1] : undefined
     const footprint = typeof index === 'number' ? (raw as V3Manifest)?.layouts?.[index]?.footprint : undefined
@@ -57,7 +75,7 @@ export function validateManifest(raw: unknown, registry: V3Registry = standardRe
 }
 
 export function parseManifest(json: string, registry: V3Registry = standardRegistry):
-  {manifest?: V3Manifest; diagnostics: V3Diagnostic[]} {
+  {manifest?: V3Package; diagnostics: V3Diagnostic[]} {
   if (bytes(json) > developmentEnvelope.bytes) return {diagnostics:[byteLimit()]}
   let raw: unknown
   try { raw = JSON.parse(json) }
@@ -65,7 +83,7 @@ export function parseManifest(json: string, registry: V3Registry = standardRegis
   const duplicate = duplicateKey(json)
   if (duplicate) return {diagnostics:[duplicate]}
   const diagnostics = validateManifest(raw,registry)
-  return diagnostics.length ? {diagnostics} : {manifest:raw as V3Manifest,diagnostics}
+  return diagnostics.length ? {diagnostics} : {manifest:raw as V3Package,diagnostics}
 }
 export { stepDomain } from './stepper.ts'
 export { layoutActions, placedGrants } from './grants.ts'

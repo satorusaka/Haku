@@ -1,9 +1,10 @@
 // Transport for the loopback development hosts. Never fall through to the live API.
-import { canonicalJson, validateManifest, type V3Manifest, type V3Registry, type V3Policy } from '@haku/contracts/v3'
+import { canonicalJson, validateManifest, type V3Manifest, type V3Package, type V3Registry, type V3Policy } from '@haku/contracts/v3'
 
 export { documentClock, documentMinuteClock } from './v3/minute-clock.ts'
 
-export type Artifact = { manifest: V3Manifest; digest: string }
+/** An imported package: a widget, or a complication that faces show in their slots (doc 29). */
+export type Artifact = { manifest: V3Package; digest: string }
 export type Resource = {
   id: string
   label: string
@@ -26,14 +27,16 @@ export type Placement = {
   settings: Record<string, unknown>
   bindings: Record<string, string>
 }
-export type Revision = Artifact & Placement & {
+export type Revision = { manifest: V3Manifest; digest: string } & Placement & {
   revisionId: string
   profile: 'development'
   registryDigest: string
   evidence: { inputDigest: string; rendererDigest: string; browser: string; targets: unknown[] }
   resources: Record<string, Resource>
 }
-type Handshake = { formatVersion: number; profile: string; registryDigest: string; clock: string; zone: string }
+/** `sun` is the lab household's next sunrise and sunset after the fixture clock, for the host `$sun` scope. */
+type Handshake = { formatVersion: number; profile: string; registryDigest: string; clock: string; zone: string
+  sun?: { nextRising: string | null; nextSetting: string | null } }
 type Problem = { code?: string; message?: string; issues?: { path: string; hint?: string; message?: string }[] }
 
 async function request<T>(path: string, body?: string): Promise<T> {
@@ -77,7 +80,7 @@ async function createSession(hello: Handshake, registry: V3Registry) {
 
   async function checkRevision(revision: Revision) {
     if (!revision.evidence?.inputDigest || revision.profile !== 'development' || revision.registryDigest !== hello.registryDigest ||
-        !revision.manifest.layouts.some(l => l.footprint === revision.footprint)) {
+        revision.manifest.kind !== 'widget' || !revision.manifest.layouts.some(l => l.footprint === revision.footprint)) {
       throw new Error('Incompatible development revision. Reconnect and republish.')
     }
     return verify(revision)
@@ -113,6 +116,7 @@ export function fixtureEnvironment(connection: Connection, footprint: string, se
     firstWeekday: search.get('week') === 'sun' ? 0 as const : search.get('week') === 'sat' ? 6 as const : 1 as const,
     lowPower: search.get('power') === 'low',
     reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    ...(connection.hello.sun ? { sun: connection.hello.sun } : {}),
   }
 }
 

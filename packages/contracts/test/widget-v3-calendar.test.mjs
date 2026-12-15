@@ -183,7 +183,7 @@ test('range requests negotiate explicitly', () => {
 })
 
 test('calendar range inputs must declare their dates', () => {
-  const manifest = range => ({ formatVersion: 3, key: 'demo.month', release: '1.0.0', title: 'Month', settings: {},
+  const manifest = range => ({ formatVersion: 3, kind: 'widget', key: 'demo.month', release: '1.0.0', title: 'Month', settings: {},
     inputs: { cal: { capability: 'calendar.range.v1', ...(range ? { range } : {}) } },
     layouts: [{ footprint: '2x2', root: { type: 'text', text: 'x' } }] })
   assert.ok(standardRegistry['calendar.range.v1'])
@@ -195,7 +195,7 @@ test('calendar range inputs must declare their dates', () => {
 
 test('date grids and day columns read a calendar range of the right span', () => {
   const chip = { type: 'text', text: { ref: '$item.title' } }
-  const manifest = (span, root, settings = {}) => ({ formatVersion: 3, key: 'demo.month', release: '1.0.0', title: 'Month', settings,
+  const manifest = (span, root, settings = {}) => ({ formatVersion: 3, kind: 'widget', key: 'demo.month', release: '1.0.0', title: 'Month', settings,
     inputs: { cal: { capability: 'calendar.range.v1', range: { span, maxItems: 60 } }, temp: { capability: 'sensor.number.v1' } },
     layouts: [{ footprint: '4x4', root }] })
   const errors = raw => validateManifest(raw).filter(d => d.severity === 'error').map(d => d.code)
@@ -214,7 +214,7 @@ test('date grids and day columns read a calendar range of the right span', () =>
 })
 
 test('text takes a primary, secondary or tertiary level', () => {
-  const manifest = level => ({ formatVersion: 3, key: 'demo.level', release: '1.0.0', title: 'Level', settings: {}, inputs: {},
+  const manifest = level => ({ formatVersion: 3, kind: 'widget', key: 'demo.level', release: '1.0.0', title: 'Level', settings: {}, inputs: {},
     layouts: [{ footprint: '2x2', root: { type: 'text', text: 'No more events', role: 'label', level } }] })
   const errors = raw => validateManifest(raw).filter(d => d.severity === 'error').map(d => d.code)
   for (const level of ['primary', 'secondary', 'tertiary']) assert.deepEqual(errors(manifest(level)), [])
