@@ -48,16 +48,16 @@ export function Choice({ node, scope, context, path }: { node: Node; scope: Scop
       buttonRef={element => { buttons.current[index] = element }} onChoose={() => choose(option)}
       onKeyDown={event => keyDown(event, index, row, start)} onFocus={() => setFocused(option.value)} />
   let start = 0
-  return <div className="hv3-choice" role="radiogroup" aria-label={node.label} data-path={path} data-rows={rows.length}
+  return <div className="hv3-segments" role="radiogroup" aria-label={node.label} data-path={path} data-rows={rows.length}
     data-pending={command.pending || undefined}>
     {rows.map((count, row) => {
       const first = start
       start += count
-      return <div className="hv3-choice-row" key={row}>
+      return <div className="hv3-segments-row" key={row}>
         {options.slice(first, first + count).map((option, col) => segment(option, first + col, row, first))}
       </div>
     })}
-    {command.error && <span className="hv3-choice-status" role="status">Rejected</span>}
+    {command.error && <span className="hv3-segments-status" role="status">Rejected</span>}
   </div>
 }
 
@@ -71,11 +71,11 @@ function Segment({ option, show, lit, ready, tabIndex, buttonRef, onChoose, onKe
   const paths = show !== 'label' && option.icon && Object.hasOwn(namedIcons, option.icon) ? namedIcons[option.icon as IconName] : undefined
   // Icon only, but without an icon to draw: the label stands in, so no segment is blank.
   const label = show === 'both' || !paths
-  return <button ref={buttonRef} type="button" role="radio" className="hv3-choice-segment" aria-checked={lit} data-lit={lit || undefined}
+  return <button ref={buttonRef} type="button" role="radio" className="hv3-segment" aria-checked={lit} data-lit={lit || undefined}
     data-show={paths ? show : 'label'} aria-label={label ? undefined : option.label} aria-disabled={!ready || undefined} tabIndex={tabIndex}
     onKeyDown={onKeyDown} onFocus={onFocus} onClick={() => { if (ready) onChoose() }}>
     {/* Lit, the glyph fills (ADR-034's selected state). */}
     {paths && <NamedIconSvg width={24} height={24} paths={lit ? paths.fill ?? paths.regular : paths.regular} />}
-    {label && <span className="hv3-choice-label">{option.label}</span>}
+    {label && <span className="hv3-segment-label">{option.label}</span>}
   </button>
 }
