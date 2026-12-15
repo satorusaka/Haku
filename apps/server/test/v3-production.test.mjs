@@ -134,7 +134,7 @@ test('a format 3 server shakes hands, seeds v3 built-ins and refuses other clien
   // Every built-in in the generated list is seeded, whichever threads added them.
   const builtins = JSON.parse(readFileSync(new URL('../src/v1/modules/widgets/v3-builtins.json', import.meta.url), 'utf8'))
   assert.deepEqual(Object.keys(widgets).sort(), builtins.map(item => item.key).sort())
-  assert.ok(widgets['haku.light'] && widgets['haku.mode'])
+  assert.ok(widgets['haku.light'] && widgets['haku.segmented-control'])
   assert.ok(Object.values(widgets).every(item => item.formatVersion === 3))
   const light = await call('GET', `/widgets/${widgets['haku.light'].id}/versions/${widgets['haku.light'].activeVersionId}`)
   assert.equal(light.package.formatVersion, 3)

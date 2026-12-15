@@ -204,7 +204,7 @@ test('drawer rows check as the controls they draw, with their own budget (ADR-03
 })
 
 test('a choice takes one of its input\'s registered strings, named by the device or the author (HAK-294)', async () => {
-  const { default:mode } = await import('../../../examples/widget-v3/mode.ts')
+  const { default:mode } = await import('../../../examples/widget-v3/segmented-control.ts')
   const { v3ChoiceBudgets } = await import('@haku/contracts/v3')
   assert.deepEqual(validateManifest(mode),[])
   const node = mode.layouts.find(layout=>layout.footprint==='4x1').root

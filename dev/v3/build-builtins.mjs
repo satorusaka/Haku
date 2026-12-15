@@ -16,7 +16,7 @@ export const builtinSources = {
   'haku.climate': 'examples/widget-v3/climate.ts',
   'haku.blind': 'examples/widget-v3/blind.ts',
   'haku.media': 'examples/widget-v3/media.ts',
-  'haku.mode': 'examples/widget-v3/mode.ts',
+  'haku.segmented-control': 'examples/widget-v3/segmented-control.ts',
   'haku.up-next': 'examples/widget-v3/calendar.ts',
   'haku.up-next-month': 'examples/widget-v3/up-next-month.ts',
   'haku.month': 'examples/widget-v3/month.ts',
