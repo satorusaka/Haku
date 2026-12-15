@@ -1,0 +1,100 @@
+import { createContext, useCallback, useContext, useEffect, useReducer, useRef, type ReactNode } from 'react'
+import type { V3MotionLevel } from './model.ts'
+
+/**
+ * Catalogue motion for changed values, icons and text (doc 28, HAK-252). Motion only bridges a change: the first render
+ * and every render without a change are plain, so pinned previews and visual baselines stay deterministic. Timing comes
+ * from the host tokens in style.css; `data-motion` on the article swaps movement for opacity (reduced) or zeroes it (off).
+ */
+
+/** At most this many elements animate at once in one tile; past it changes snap (doc 28 budget). */
+export const motionBudget = 24
+
+export type MotionHost = { level: V3MotionLevel; active: { count: number } }
+const MotionContext = createContext<MotionHost>({ level: 'off', active: { count: 0 } })
+export const MotionProvider = MotionContext.Provider
+
+let changeIds = 0
+type Change<T> = { id: number; previous: T }
+
+/**
+ * Remember the last committed value and report a change while it plays. A change starts only at full or reduced motion,
+ * within the tile's budget, and ends when its animation does. A newer change replaces an unfinished one.
+ */
+function useChange<T>(value: T, same: (a: T, b: T) => boolean = Object.is): [Change<T> | undefined, () => void] {
+  const host = useContext(MotionContext)
+  const last = useRef(value)
+  const change = useRef<Change<T> | undefined>(undefined)
+  const [, rerender] = useReducer((n: number) => n + 1, 0)
+  if (!same(last.current, value)) {
+    const playing = change.current !== undefined
+    if (host.level !== 'off' && (playing || host.active.count < motionBudget)) {
+      if (!playing) host.active.count++
+      change.current = { id: ++changeIds, previous: last.current }
+    } else {
+      if (playing) host.active.count--
+      change.current = undefined
+    }
+    last.current = value
+  }
+  const id = change.current?.id
+  const finish = useCallback(() => {
+    if (change.current === undefined || change.current.id !== id) return
+    change.current = undefined
+    host.active.count = Math.max(0, host.active.count - 1)
+    rerender()
+  }, [host, id])
+  // A hidden or removed element never reports animationend: end the change anyway so the budget cannot leak.
+  useEffect(() => {
+    if (id === undefined) return
+    const timer = setTimeout(finish, 1000)
+    return () => clearTimeout(timer)
+  }, [id, finish])
+  return [change.current, finish]
+}
+
+/**
+ * A formatted value whose changed characters roll: in from below and out through the top when the number rises,
+ * the other way when it falls. Characters are compared from the right so units and decimals stay aligned. Values
+ * use tabular figures, so the width does not shift.
+ */
+export function RollingText({ text, numeric }: { text: string; numeric?: number }) {
+  const [change, finish] = useChange<{ text: string; numeric?: number }>({ text, numeric }, (a, b) => a.text === b.text)
+  if (!change) return <>{text}</>
+  const previous = change.previous
+  const rising = numeric !== undefined && previous.numeric !== undefined ? numeric >= previous.numeric : true
+  const width = Math.max(text.length, previous.text.length)
+  const next = text.padStart(width, '\u0000'), old = previous.text.padStart(width, '\u0000')
+  const parts: ReactNode[] = []
+  let run = ''
+  const flush = () => { if (run) { parts.push(run); run = '' } }
+  for (let i = 0; i < width; i++) {
+    const a = old[i]!, b = next[i]!
+    if (b === '\u0000') continue
+    if (a === b) { run += b; continue }
+    flush()
+    parts.push(<span key={`${change.id}-${i}`} className="hv3-roll" data-direction={rising ? 'up' : 'down'}>
+      <span className="hv3-roll-in" onAnimationEnd={finish}>{b}</span>
+      {/* The outgoing character is drawn by CSS from data-char, so text content and tests only ever read the new value. */}
+      {a !== '\u0000' && <span className="hv3-roll-out" data-char={a} aria-hidden/>}
+    </span>)
+  }
+  flush()
+  return <>{parts}</>
+}
+
+/** Text that fades in when it changes. The old text leaves at once, so a different length never overlaps. */
+export function FadingText({ text, children }: { text: string; children: (fade: { className?: string; onAnimationEnd?: () => void }) => ReactNode }) {
+  const [change, finish] = useChange(text)
+  return <>{children(change ? { className: 'hv3-fade-in', onAnimationEnd: finish } : {})}</>
+}
+
+/** An icon that swaps: the old one shrinks and fades while the new one grows in, in the same box. */
+export function SwappingIcon({ identity, children }: { identity: string; children: (icon: string) => ReactNode }) {
+  const [change, finish] = useChange(identity)
+  if (!change) return <>{children(identity)}</>
+  return <span className="hv3-swap" key={change.id}>
+    <span className="hv3-swap-in" onAnimationEnd={finish}>{children(identity)}</span>
+    <span className="hv3-swap-out" aria-hidden>{children(change.previous)}</span>
+  </span>
+}

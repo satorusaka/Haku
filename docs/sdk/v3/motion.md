@@ -35,4 +35,17 @@ Tokens on `.hv3` are the only source of timing:
 
 Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dashoffset` in SVG. Motion only ever bridges a change: the first render is static, so pinned previews and visual baselines stay deterministic.
 
-Status: the contract, tokens and policy are in place. The catalogue motions land in the next Milestone 5 steps (HAK-252 to HAK-254). Until then `auto` and `move` behave like `none`.
+## Values, icons and text (HAK-252)
+
+| Change | Full | Reduced | Off |
+| --- | --- | --- | --- |
+| A **number** changes | Only the characters that changed roll, compared from the right so decimals and units stay aligned. New digits come in from below when the value rises and from above when it falls, and the old digit leaves the other way. Each digit is clipped to its line, uses base timing with ease-out, and keeps tabular figures, so the width doesn't shift. | Changed characters crossfade | Instant |
+| An **icon** changes (name or filled state) | The new icon grows from 0.9 and fades in while the old one shrinks and fades out, in the same box | Crossfade | Instant |
+| **Text**, or a value that isn't a number, changes | The new text fades in, quick and ease-out. The old text leaves at once, so different lengths never overlap. | Same | Instant |
+
+* The outgoing digit is drawn from a `data-char` attribute by CSS. The element's text content is always just the new value, and assistive technology never reads the old one.
+* After an animation ends, the node renders as plain content again. A change in a hidden element ends itself after 1 s.
+* At most **24 elements** animate at once in one tile. Any change past that snaps.
+* `packages/renderer-react/visual/v3-motion.mjs`, run by `dev/v3/verify.mjs`, checks each level, that the width holds, the direction, settling back to plain content, and the budget.
+
+Status: scene glides (HAK-253) and chart motion (HAK-254) come next. Until then `move` and `reveal` behave like `none`.
