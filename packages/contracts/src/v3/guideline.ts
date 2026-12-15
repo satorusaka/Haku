@@ -19,9 +19,15 @@ const nearest = <T extends readonly [number, string]>(size: number, options: rea
  */
 export function guidelineHints(manifest: V3Manifest): V3Diagnostic[] {
   const hints: V3Diagnostic[] = []
+  const removable = Object.values(manifest.settings).some(setting => setting.kind === 'background')
   manifest.layouts.forEach((layout, index) => {
     const base = '/layouts/' + index
     const { footprint } = layout
+    // Doc 31 §3: a bare tile draws no surface, so a brand surface and the backdrop go with it.
+    if (removable) for (const key of ['backdrop', 'surface'] as const) if (layout[key]) {
+      hints.push(hint('GUIDE_BARE_HIDDEN', base + '/' + key, footprint, 'content that survives a bare tile', key,
+        `The ${key === 'surface' ? 'brand surface' : 'backdrop'} is hidden while the Owner has the background off. Read $surface.bare if the face needs it.`))
+    }
     const padding = layout.padding
     if (padding === 0) {
       hints.push(hint('GUIDE_EDGE', base + '/padding', footprint, 'a named inset with bleed or a backdrop', '0',
@@ -54,6 +60,20 @@ export function guidelineHints(manifest: V3Manifest): V3Diagnostic[] {
         if (changes && type?.family === 'serif' && type.numerals !== 'proportional')
           hints.push(hint('GUIDE_SERIF_FIGURES', path + '/typography/family', footprint, 'sans or mono for numbers that update', 'serif',
             'The serif has no tabular figures, so this number shifts as it changes. Use sans or mono, or set numerals to proportional if that is fine.'))
+        // Doc 31 §2b: a literal corner that nearly matches the tile's concentric corner should say concentric, so it
+        // keeps matching at every zoom, corner setting and shape. Checked where the distance to the tile edge is the
+        // inset (or zero when bled all round): the layout's root and its direct children.
+        if (layout.shape !== 'capsule' && new RegExp('^' + base + '/(root|backdrop)(/(children/\\d+|cells/\\d+/child))?$').test(path)) {
+          const inset = typeof padding === 'number' ? padding : namedInsets[padding ?? 'regular']
+          const bled = modifiers.some(m => m.op === 'bleed' && (m as { sides?: string }).sides === 'all') || path.endsWith('/backdrop')
+          const concentric = Math.max(4, 16 - (bled ? 0 : inset))
+          modifiers.forEach((m, at) => {
+            const radius = (m as { radius?: unknown }).radius
+            if (m.op === 'clip' && typeof radius === 'number' && Math.abs(radius - concentric) <= 2)
+              hints.push(hint('GUIDE_CONCENTRIC', path + '/modifiers/' + at + '/radius', footprint, 'concentric', String(radius),
+                `${radius} is close to the tile's concentric corner here (${concentric}). Use clip('concentric') so it follows the tile.`))
+          })
+        }
         // Trimmed text ends at the cap top and baseline. Lowercase ascenders, descenders and accents draw past the box,
         // into whatever sits next to it.
         const { trim, transform } = (node.typography ?? {}) as { trim?: string; transform?: string }

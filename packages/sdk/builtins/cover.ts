@@ -7,11 +7,11 @@ import { closing, field, movingWords, nameBlock, opening, restLines, stateLine }
 // is ("60% open") or where it is going ("Opening · 72%"). Works with or without a position.
 const up = [
   Button('cover', 'stop', { icon: { name: 'stop' }, label: 'Stop', presentation: 'pill', accent: true, when: and(opening, field('supports.stop')) }),
-  Button('cover', 'open', { icon: { name: 'chevron-up' }, presentation: 'pill', when: and(field('supports.open'), not(and(opening, field('supports.stop')))) }),
+  Button('cover', 'open', { icon: { name: 'keyboard_arrow_up' }, presentation: 'pill', when: and(field('supports.open'), not(and(opening, field('supports.stop')))) }),
 ]
 const down = [
   Button('cover', 'stop', { icon: { name: 'stop' }, label: 'Stop', presentation: 'pill', accent: true, when: and(closing, field('supports.stop')) }),
-  Button('cover', 'close', { icon: { name: 'chevron-down' }, presentation: 'pill', when: and(field('supports.close'), not(and(closing, field('supports.stop')))) }),
+  Button('cover', 'close', { icon: { name: 'keyboard_arrow_down' }, presentation: 'pill', when: and(field('supports.close'), not(and(closing, field('supports.stop')))) }),
 ]
 // The stop buttons carry a label for screen readers only: a round button shows its glyph alone.
 const round = (nodes: ReturnType<typeof Button>[], grow = false) => nodes.map(node => {
@@ -22,7 +22,7 @@ const round = (nodes: ReturnType<typeof Button>[], grow = false) => nodes.map(no
 const lines = stateLine([[movingWords('Opening'), opening], [movingWords('Closing'), closing], ...restLines])
 
 export default defineWidget({
-  key: 'haku.cover', release: '1.0.0', title: 'Cover',
+  key: 'haku.cover', release: '1.1.0', title: 'Cover',
   inputs: { cover: 'cover.position.v1' },
   settings: { label: text('Name', 'Cover'), icon: icon('Icon', 'blinds') },
   layouts: {

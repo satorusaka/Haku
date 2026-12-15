@@ -7,7 +7,7 @@ const settings = {
 }
 const heading = stack({axis:'horizontal',align:'center',justify:'between',gap:6},
   caption(setting(settings,'label')),
-  icon('thermometer',undefined,14),
+  icon('device_thermostat',undefined,14),
 )
 const reading = (scale:'s'|'l'|number,digits:V3Ref) => value(sensor.field('value'), {
   unit:sensor.field('unit'),unitStyle:'compact',digits,fallbackDigits:sensor.field('digits'),fallback:'—',

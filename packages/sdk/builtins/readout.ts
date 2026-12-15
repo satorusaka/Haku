@@ -9,15 +9,15 @@ const unit = bind('sensor.unit')
 const layouts = templates.Readout({ label: setting('label'), nameLines: 2, value, unit, icon: iconSetting })
 
 export default defineWidget({
-  key: 'haku.readout', release: '1.2.0', title: 'Readout',
+  key: 'haku.readout', release: '1.3.0', title: 'Readout',
   inputs: { sensor: 'sensor.number.v1' },
   settings: {
-    label: text('Name', 'Readout'), icon: icon('Icon', 'gauge'),
+    label: text('Name', 'Readout'), icon: icon('Icon', 'speed'),
     digits: choice('Decimals', ['Auto', '0', '1', '2'].map(label => ({ value: label.toLowerCase(), label })), 'auto'),
   },
   layouts: {
     '1x1': { padding: 2, root: VStack([Value(value, { unit, transition: 'numberRoll' })], { align: 'center', justify: 'center' }) },
     ...layouts,
   },
-  preview: { inputs: { sensor: { value: 22.8, unit: '°C', digits: 1, deviceClass: 'temperature' } }, settings: { label: 'Temperature', icon: 'thermometer' } },
+  preview: { inputs: { sensor: { value: 22.8, unit: '°C', digits: 1, deviceClass: 'temperature' } }, settings: { label: 'Temperature', icon: 'device_thermostat' } },
 })

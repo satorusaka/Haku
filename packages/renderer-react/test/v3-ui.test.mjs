@@ -125,13 +125,30 @@ test('v3 tile status: required stale or unavailable inputs set the widget status
   assert.equal(tileStatus(history, { h:{ ...resource('ready'), capability:'history.sample.v1', report } }, Date.parse('2026-12-15T07:40:00Z')).stale, false)
 })
 
+test('a tile is bare only when its declared background setting is off (HAK-272)', async () => {
+  const { showsBackground } = await import('../src/v3/model.ts')
+  const background = { kind:'background', label:'Background', default:true }
+  assert.equal(showsBackground({ settings:{} }, { background:false }), true)
+  assert.equal(showsBackground({ settings:{ background } }), true)
+  assert.equal(showsBackground({ settings:{ background } }, { background:false }), false)
+  assert.equal(showsBackground({ settings:{ background:{ ...background, default:false } } }), false)
+  assert.equal(showsBackground({ settings:{ background } }, { background:'no' }), true)
+})
+
 test('clock demand follows the fields a layout reads: minute fields tick every minute, date fields at midnight (HAK-287)', async () => {
   const { sceneClockDemand } = await import('../src/v3/model.ts')
   const tile = root => ({ formatVersion: 3, key: 'demo.clock', release: '1.0.0', title: 'Clock', inputs: {}, settings: {}, layouts: [{ footprint: '2x2', root }] })
   const text = name => ({ type: 'text', text: { ref: '$clock.' + name } })
-  assert.equal(sceneClockDemand(tile({ type: 'column', children: [text('day'), text('monthLong'), text('week')] }), '2x2'), 'midnight')
+  assert.equal(sceneClockDemand(tile({ type: 'column', children: [text('day'), text('monthLong'), text('weekNumber'), text('week.2.day'), text('dateWords')] }), '2x2'), 'midnight')
+  // HAK-302: the week as a list is a date field; the time in words and minute of the day change every minute.
+  assert.equal(sceneClockDemand(tile({ type: 'fitList', source: { ref: '$clock.week' }, limit: 7, row: { type: 'text', text: { ref: '$item.weekday' } } }), '2x2'), 'midnight')
+  assert.equal(sceneClockDemand(tile({ type: 'column', children: [text('words'), text('day')] }), '2x2'), 'minute')
+  assert.equal(sceneClockDemand(tile({ type: 'value', value: { ref: '$clock.minuteOfDay' } }), '2x2'), 'minute')
   assert.equal(sceneClockDemand(tile({ type: 'column', children: [text('day'), { type: 'value', value: { ref: '$clock.minutes' } }] }), '2x2'), 'minute')
   assert.equal(sceneClockDemand(tile({ ...text('dayPeriod'), when: [{ field: { ref: '$clock.h12' }, equals: true }] }), '2x2'), 'minute')
   assert.equal(sceneClockDemand(tile(text('year')), '2x2'), 'midnight')
+  // HAK-302: daylight and the countdown follow the clock; today's sunrise hour changes once a day.
+  assert.equal(sceneClockDemand(tile({ type: 'text', text: { ref: '$sun.untilNext' } }), '2x2'), 'minute')
+  assert.equal(sceneClockDemand(tile({ type: 'value', value: { ref: '$sun.riseHour' } }), '2x2'), 'midnight')
   assert.equal(sceneClockDemand(tile({ type: 'text', text: 'Hi' }), '2x2'), undefined)
 })

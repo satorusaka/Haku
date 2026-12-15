@@ -120,7 +120,7 @@ test('bindings must name declared inputs, fields and settings', () => {
 
 test('an icon can draw filled from a bound state, and the binding is checked', () => {
   const good = structuredClone(light)
-  good.layouts[0].root.children.push({ type: 'icon', icon: { name: 'bulb' }, fill: { bind: 'light.isOn' } })
+  good.layouts[0].root.children.push({ type: 'icon', icon: { name: 'lightbulb' }, fill: { bind: 'light.isOn' } })
   assert.ok(v2WidgetPackageSchema.safeParse(good).success)
   const bad = structuredClone(light)
   bad.layouts[0].root.children.push({ type: 'icon', icon: { name: 'lock' }, fill: { bind: 'light.locked' } })
@@ -214,7 +214,7 @@ test('bundled icons must be inert SVG and be declared before use', () => {
 // ADR-032: surface controls, axis, tap and footprint shapes.
 const surfaceSwitch = (extra = {}) => ({
   type: 'toggle', input: 'light', action: 'setPower', value: { bind: 'light.isOn' },
-  content: [{ type: 'icon', icon: { name: 'bulb' } }, { type: 'text', text: { bind: 'setting.label' }, role: 'label' }], ...extra,
+  content: [{ type: 'icon', icon: { name: 'lightbulb' } }, { type: 'text', text: { bind: 'setting.label' }, role: 'label' }], ...extra,
 })
 const withLayouts = layouts => ({ ...light, layouts })
 
@@ -313,7 +313,7 @@ test('an inline slider is a groove or a bar, and track still validates as the ol
 })
 
 test('an inline slider takes end glyphs and a vertical axis; a surface slider takes no glyphs (HAK-160)', () => {
-  const icons = { low: { name: 'volume-low' }, high: { name: 'volume-high' } }
+  const icons = { low: { name: 'volume_down' }, high: { name: 'volume_up' } }
   const media = root => ({ ...light, inputs: { media: { capability: 'media.playback.v1' } }, layouts: [{ footprint: '2x3', root }] })
   const volume = { type: 'slider', input: 'media', action: 'setVolume', value: { bind: 'media.volume' }, min: 0, max: 100, step: 1, presentation: 'groove' }
   const column = media({ type: 'stack', axis: 'horizontal', children: [
@@ -393,7 +393,7 @@ test('a button inside a tile may be a pill', () => {
 
 const climateInputs = { control: { capability: 'climate.control.v1' } }
 const withSettings = (settings, inputs = climateInputs) => ({ ...light, inputs: { ...light.inputs, ...inputs }, settings: { ...light.settings, ...settings } })
-const fixed = [{ value: 'heat', label: 'Heat', icon: 'fire' }, { value: 'cool', label: 'Cool' }]
+const fixed = [{ value: 'heat', label: 'Heat', icon: 'local_fire_department' }, { value: 'cool', label: 'Cool' }]
 const fixedList = { kind: 'list', label: 'Modes', of: { choices: fixed }, max: 4, default: ['heat'] }
 const fromList = { kind: 'list', label: 'Modes', of: { choices: { from: { input: 'control', field: 'modes' } } }, max: 4, default: null }
 
@@ -452,8 +452,8 @@ test('an icon reference to a setting needs a declared icon setting', () => {
   const widget = settings => withSettings(settings, {})
   const root = { type: 'icon', icon: { setting: 'glyph' } }
   const make = settings => ({ ...widget(settings), layouts: [{ footprint: '1x1', root }] })
-  assert.equal(v2WidgetPackageSchema.safeParse(make({ glyph: { kind: 'text', label: 'Glyph', default: 'fire' } })).success, false)
-  assert.ok(v2WidgetPackageSchema.safeParse(make({ glyph: { kind: 'icon', label: 'Glyph', default: 'fire' } })).success)
+  assert.equal(v2WidgetPackageSchema.safeParse(make({ glyph: { kind: 'text', label: 'Glyph', default: 'local_fire_department' } })).success, false)
+  assert.ok(v2WidgetPackageSchema.safeParse(make({ glyph: { kind: 'icon', label: 'Glyph', default: 'local_fire_department' } })).success)
 })
 
 test('includes is a boolean over a list, and its list must be a list', () => {
@@ -527,7 +527,7 @@ test('the item icon may look the item up in an optionIcons setting first', () =>
   assert.ok(ok.success, JSON.stringify(ok.error?.issues))
   // The setting must be declared, and hold icons per option.
   assert.equal(repeatPackage({ bind: 'setting.modes' }, { modes: fixedList }, icon).success, false)
-  const wrongKind = repeatPackage({ bind: 'setting.modes' }, { modes: fixedList, picks: { kind: 'icon', label: 'Icon', default: 'fan' } }, icon)
+  const wrongKind = repeatPackage({ bind: 'setting.modes' }, { modes: fixedList, picks: { kind: 'icon', label: 'Icon', default: 'mode_fan' } }, icon)
   assert.equal(wrongKind.success, false)
   // Still only inside a repeat over a list setting of fixed choices.
   assert.equal(repeatPackage({ bind: 'control.modes' }, { picks }, icon).success, false)
@@ -538,7 +538,7 @@ test('v2RepeatItemSetting finds the list setting a repeat walks', () => {
   assert.equal(v2RepeatItemSetting(defaultOf({ bind: 'setting.modes' }, { bind: 'control.modes' })), 'modes')
   assert.equal(v2RepeatItemSetting(defaultOf({ bind: 'control.modes' }, { bind: 'setting.modes' })), null)
   assert.equal(v2RepeatItemSetting({ bind: 'control.modes' }), null)
-  assert.deepEqual(v2ListItemChoice(fixedList, 'heat'), { label: 'Heat', icon: 'fire' })
+  assert.deepEqual(v2ListItemChoice(fixedList, 'heat'), { label: 'Heat', icon: 'local_fire_department' })
   assert.deepEqual(v2ListItemChoice(fixedList, 'cool'), { label: 'Cool' })
   assert.deepEqual(v2ListItemChoice(optionsList, 'auto'), { label: 'auto' })
   assert.equal(v2ListItemChoice({ kind: 'text', label: 'T', default: 'a' }, 'a'), null)
@@ -598,7 +598,7 @@ test('general layout options: grow, original case, a small icon, a square image,
       root: {
         type: 'stack', inset: 2.5, children: [
           { type: 'text', text: 'Now playing', role: 'caption', case: 'original', grow: true },
-          { type: 'icon', icon: { name: 'power' }, size: 'small' },
+          { type: 'icon', icon: { name: 'power_settings_new' }, size: 'small' },
           { type: 'image', source: { bind: 'light.level' }, aspect: 'square' },
         ],
       },
@@ -717,7 +717,7 @@ const displayChoice = { kind: 'choice', label: 'Show', default: 'both', choices:
 ] }
 
 test('segmented showSetting refers to a fixed, non-nullable display choice', () => {
-  const pkg = declaration => modeWidget(segmented({ showSetting: 'show', icons: { low: 'fan' } }), { settings: { show: declaration } })
+  const pkg = declaration => modeWidget(segmented({ showSetting: 'show', icons: { low: 'mode_fan' } }), { settings: { show: declaration } })
   assert.ok(parse(pkg(displayChoice)).success)
   for (const declaration of [
     { kind: 'text', label: 'Show', default: 'both' },
@@ -746,19 +746,19 @@ test('segmented may not sit in a repeat or in surface content', () => {
 test('segmented caps labels and icons at 16, and icons must be Haku icons', () => {
   const many = value => Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`m${i}`, value]))
   assert.equal(parse(modeWidget(segmented({ labels: many('M') }))).success, false)
-  assert.equal(parse(modeWidget(segmented({ icons: many('fan'), show: 'icon' }))).success, false)
+  assert.equal(parse(modeWidget(segmented({ icons: many('mode_fan'), show: 'icon' }))).success, false)
   assert.equal(parse(modeWidget(segmented({ icons: { Auto: 'not-an-icon' }, show: 'icon' }))).success, false)
-  assert.ok(parse(modeWidget(segmented({ labels: { Auto: 'Smart' }, icons: { Auto: 'fan' }, show: 'both' }))).success)
+  assert.ok(parse(modeWidget(segmented({ labels: { Auto: 'Smart' }, icons: { Auto: 'mode_fan' }, show: 'both' }))).success)
 })
 
 test('segmented show icon needs a source of icons', () => {
   const bare = parse(modeWidget(segmented({ show: 'icon' })))
   assert.equal(bare.success, false)
   assert.ok(messages(bare).includes('show icon needs icons, an iconSetting, or options from a list setting whose choices have icons.'), JSON.stringify(messages(bare)))
-  assert.ok(parse(modeWidget(segmented({ show: 'icon', icons: { Auto: 'fan' } }))).success)
+  assert.ok(parse(modeWidget(segmented({ show: 'icon', icons: { Auto: 'mode_fan' } }))).success)
   const climate = modeWidget(segmented({ input: 'climate', value: { bind: 'climate.mode' }, options: { bind: 'setting.modes' }, show: 'icon' }), {
     inputs: { climate: { capability: 'climate.control.v1' } },
-    settings: { modes: { kind: 'list', label: 'Modes', of: { choices: [{ value: 'cool', label: 'Cool', icon: 'snow' }, { value: 'heat', label: 'Heat', icon: 'fire' }] }, max: 2, default: ['cool', 'heat'] } },
+    settings: { modes: { kind: 'list', label: 'Modes', of: { choices: [{ value: 'cool', label: 'Cool', icon: 'ac_unit' }, { value: 'heat', label: 'Heat', icon: 'local_fire_department' }] }, max: 2, default: ['cool', 'heat'] } },
   })
   const result = parse(climate)
   assert.ok(result.success, JSON.stringify(result.error?.issues))
@@ -776,7 +776,7 @@ const withOptionIcons = (node, declaration = optionIcons) => modeWidget(node, { 
 test('an optionIcons setting maps options from an input to Haku icons', () => {
   const result = parse(withOptionIcons(segmented({ iconSetting: 'icons', show: 'both' })))
   assert.ok(result.success, JSON.stringify(result.error?.issues))
-  assert.ok(parse(withOptionIcons(segmented(), { ...optionIcons, default: { Quiet: 'moon' } })).success)
+  assert.ok(parse(withOptionIcons(segmented(), { ...optionIcons, default: { Quiet: 'bedtime' } })).success)
   assert.equal(parse(withOptionIcons(segmented(), { ...optionIcons, default: { Quiet: 'not-an-icon' } })).success, false)
   assert.equal(parse(withOptionIcons(segmented(), { ...optionIcons, of: { choices: { from: { input: 'control', field: 'mode' } } } })).success, false)
   assert.equal(parse(withOptionIcons(segmented(), { ...optionIcons, of: { choices: [{ value: 'a', label: 'A' }] } })).success, false)
@@ -784,12 +784,12 @@ test('an optionIcons setting maps options from an input to Haku icons', () => {
 
 test('optionIcons values are up to 16 options, each a Haku icon', () => {
   assert.equal(v2SettingValueIssue(optionIcons, {}), null)
-  assert.equal(v2SettingValueIssue(optionIcons, { Quiet: 'moon', 'Level 2': 'fan' }), null)
+  assert.equal(v2SettingValueIssue(optionIcons, { Quiet: 'bedtime', 'Level 2': 'mode_fan' }), null)
   assert.equal(typeof v2SettingValueIssue(optionIcons, { Quiet: 'not-an-icon' }), 'string')
-  assert.equal(typeof v2SettingValueIssue(optionIcons, ['moon']), 'string')
+  assert.equal(typeof v2SettingValueIssue(optionIcons, ['bedtime']), 'string')
   assert.equal(typeof v2SettingValueIssue(optionIcons, null), 'string')
-  assert.equal(typeof v2SettingValueIssue(optionIcons, { ['x'.repeat(65)]: 'moon' }), 'string')
-  assert.equal(typeof v2SettingValueIssue(optionIcons, Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`m${i}`, 'fan']))), 'string')
+  assert.equal(typeof v2SettingValueIssue(optionIcons, { ['x'.repeat(65)]: 'bedtime' }), 'string')
+  assert.equal(typeof v2SettingValueIssue(optionIcons, Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`m${i}`, 'mode_fan']))), 'string')
   assert.deepEqual(v2SettingDefaults({ icons: optionIcons }), { icons: {} })
 })
 
@@ -797,7 +797,7 @@ test('a segmented iconSetting names a declared optionIcons setting', () => {
   const missing = parse(modeWidget(segmented({ iconSetting: 'icons' })))
   assert.equal(missing.success, false)
   assert.ok(messages(missing).includes('Declare setting icons in settings with kind optionIcons.'), JSON.stringify(messages(missing)))
-  assert.equal(parse(withOptionIcons(segmented({ iconSetting: 'icons' }), { kind: 'icon', label: 'Icon', default: 'fan' })).success, false)
+  assert.equal(parse(withOptionIcons(segmented({ iconSetting: 'icons' }), { kind: 'icon', label: 'Icon', default: 'mode_fan' })).success, false)
 })
 
 test('show icon is satisfied by an iconSetting', () => {
@@ -928,7 +928,7 @@ test('a button picks its action from cases, each declared by the capability', ()
 test('an indeterminate ring, a chip icon, the attention tone and elapsed time validate their expressions', () => {
   const tile = (children, container) => coverWidget({ type: 'stack', children }, container)
   const ring = { type: 'ring', value: { bind: 'cover.position' }, indeterminate: { op: 'compare', cmp: 'eq', args: [{ bind: 'cover.position' }, null] } }
-  const chip = { type: 'icon', icon: { name: 'garage' }, chip: true }
+  const chip = { type: 'icon', icon: { name: 'garage_home' }, chip: true }
   const since = { type: 'text', role: 'label', text: { op: 'format', value: { bind: 'cover.since' }, style: 'elapsed' } }
   const open = { op: 'compare', cmp: 'eq', args: [{ bind: 'cover.state' }, 'open'] }
   assert.equal(v2WidgetPackageSchema.safeParse(tile([ring, chip, since], { attention: open })).success, true)
@@ -1002,8 +1002,8 @@ test('repeat takes justify', () => {
 })
 
 test('icon size medium', () => {
-  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith({ type: 'icon', icon: { name: 'sun' }, size: 'medium' })).success, true)
-  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith({ type: 'icon', icon: { name: 'sun' }, size: 'large' })).success, false)
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith({ type: 'icon', icon: { name: 'sunny' }, size: 'medium' })).success, true)
+  assert.equal(v2WidgetPackageSchema.safeParse(weatherWith({ type: 'icon', icon: { name: 'sunny' }, size: 'large' })).success, false)
 })
 
 test('text tabular', () => {

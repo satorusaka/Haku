@@ -11,7 +11,7 @@ globalThis.__module = {
   // Reading once here makes the connection test fail when the address is wrong.
   async catalog(ctx) {
     await temperature(ctx)
-    return [{ key: 'living-room', label: 'Living room temperature', capabilities: ['sensor.number.v1'], icon: 'thermometer' }]
+    return [{ key: 'living-room', label: 'Living room temperature', capabilities: ['sensor.number.v1'], icon: 'device_thermostat' }]
   },
   // A failed read throws, so the last value stays and goes stale.
   async refresh(ctx, keys) {

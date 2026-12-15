@@ -57,9 +57,9 @@ Nodes come from five families:
 - **Layout:** `stack`, `grid`, `overlay`, `well`, `spacer`
 - **Content:** `text`, `value`, `icon`, `image`, `time`, `date`
 
-An `icon` (on an icon node, a chip toggle or a button) is `{ "name": … }` from the Haku icon set, `{ "asset": … }`, or `{ "setting": … }`: the icon a string setting names, so the Owner can pick it in Studio. The setting must be declared with kind `icon` ([ADR-033](../decisions/ADR-033-generic-controls-and-basic-widgets.md), [ADR-035](../decisions/ADR-035-declared-settings.md)).
+An `icon` (on an icon node, a chip toggle or a button) is `{ "name": … }`, a Material Symbols Rounded name such as `lightbulb`, `{ "asset": … }`, or `{ "setting": … }`: the icon a string setting names, so the Owner can pick it in Studio. The setting must be declared with kind `icon` ([ADR-033](../decisions/ADR-033-generic-controls-and-basic-widgets.md), [ADR-035](../decisions/ADR-035-declared-settings.md)).
 
-The renderer draws Haku names as Material Symbols Rounded ([ADR-037](../decisions/ADR-037-split-icon-system.md)). Outline is the default. An icon node can set `fill` for a state the glyph shows, such as `{ "bind": "lock.isLocked" }`. Lit switch, slider and chip icons use Fill. A line-only Material glyph keeps its outline in both switch states. Media transport is always filled. Bundled icons draw as supplied.
+The renderer draws Material Symbols Rounded ([ADR-037](../decisions/ADR-037-split-icon-system.md)). Outline is the default. An icon node can set `fill` for a state the glyph shows, such as `{ "bind": "lock.isLocked" }`. Lit switch, slider and chip icons use Fill. A line-only Material glyph keeps its outline in both switch states. Media transport is always filled. Bundled icons draw as supplied.
 
 An icon can set a `label` expression for its accessible name. A read-only widget can bind `container.lit` to a reported state to use the same lit surface and filled glyphs as a switch. A stale lit state uses an outline until a fresh reading arrives. `container.litTint` takes a colour temperature in kelvin and draws the lit surface in that warmth; null keeps the key colour ([ADR-032 amendment](../decisions/ADR-032-surface-controls-and-widget-finish.md#amendment-7-december-2026-warmth)). `container.attention` turns the tile amber while it is true, for a state worth noticing such as a garage door left open; stale data never shows it. An icon with `spin` turns slowly while the expression is true, such as a fan that is on, and holds still in low power and under reduced motion ([ADR-033 amendment](../decisions/ADR-033-generic-controls-and-basic-widgets.md#amendment--fans)). An icon with `chip: true` sits in a 40 px round chip, lit with the tile and amber with the attention tone ([ADR-032 amendment](../decisions/ADR-032-surface-controls-and-widget-finish.md#amendment-6-december-2026-covers-and-the-attention-tone)).
 - **Data:** `repeat`, `gridRepeat`
@@ -136,10 +136,10 @@ Expressions are a literal, `{ "bind": "<input>.<field>" }`, or an operation: `co
 | `number(label, default, options)` | `number` | `min`, `max`, `step`, `nullable` | number |
 | `toggle(label, default)` | `toggle` | none | boolean |
 | `choice(label, choices, default, options)` | `choice` | `nullable` | one choice's value |
-| `icon(label, default)` | `icon` | none | a Haku icon name |
+| `icon(label, default)` | `icon` | none | a Material Symbols name |
 | `hourCycle(label, default)` | `hourCycle` | none | `h23` or `h12` |
 | `list(label, choices, options)` | `list` | `max` (1 to 16), `min`, `offeredBy`; `default` is required | an ordered list of distinct strings |
-| `optionIcons(label, fromInput(input, field))` | `optionIcons` | none; `default` is `{}` | a map of up to 16 options to Haku icon names |
+| `optionIcons(label, fromInput(input, field))` | `optionIcons` | none; `default` is `{}` | a map of up to 16 options to Material Symbols names |
 
 Choices are fixed, `[{ value, label, icon? }]` with 1 to 24 entries, or `fromInput(input, field)`, the strings a declared input's array-of-strings field reports. A choice from an input is its own label and has no icon. The server checks fixed values against the choices, and checks values from an input for shape only, because the device's list can change.
 
@@ -184,7 +184,7 @@ A segmented node can set `showSetting` to the name of a fixed, non-nullable `cho
 
 **Nested regions.** See Surface controls above and the amendment to [ADR-032](../decisions/ADR-032-surface-controls-and-widget-finish.md).
 
-**Icons.** The climate controls use the Haku names `chevron-up`, `chevron-down`, `climate-auto` and `heat-cool`. The shared renderer supplies their artwork.
+**Icons.** The climate controls use `keyboard_arrow_up`, `keyboard_arrow_down`, `thermostat_auto` and `swap_vert`. The shared renderer supplies their artwork.
 
 ### More drawer
 

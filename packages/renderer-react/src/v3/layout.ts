@@ -92,7 +92,7 @@ export function inspectLayout(root:HTMLElement) {
   let status:'ok'|'REQUIRED_OVERFLOW'|'FIT_BUDGET'|'RENDER_FAILED' = tileElements(root,'[data-render-failed]').length ? 'RENDER_FAILED' : root.dataset.fitBudget === 'true' ? 'FIT_BUDGET' : 'ok'
   const removed = tileElements(root,'[data-fit-removed]').map(el=>el.dataset.path ?? '')
   const selected = tileElements(root,'[data-choice]').find(visible)
-  const candidates = tileElements(root,'.hv3-text[data-priority=required],.hv3-stepper,.hv3-stepper button,.hv3-value,.hv3-cell,.hv3-grid,.hv3-modifier,.hv3-control,.hv3-row,.hv3-column,[data-overflow="true"]')
+  const candidates = tileElements(root,'.hv3-text[data-priority=required],.hv3-stepper,.hv3-stepper button,.hv3-value,.hv3-cell,.hv3-grid,.hv3-modifier,.hv3-control,.hv3-row,.hv3-column,.hv3-decoration[data-outside],[data-overflow="true"]')
   for (const child of candidates) {
     if (!visible(child)) continue
     const control = child.matches('.hv3-control,.hv3-stepper button')
@@ -101,7 +101,9 @@ export function inspectLayout(root:HTMLElement) {
     // Their true bounds are checked independently against the widget and neighbouring targets.
     // A bled descendant overflows its containers on purpose (doc 24); it is still checked against the tile itself.
     // Text trimmed to cap height (HAK-286) keeps its untrimmed line as scroll extent; its box is checked, not the line.
-    const containsHit = control || child.matches('[data-trim]') || !!child.querySelector('.hv3-stepper button,.hv3-control,.hv3-modifier[data-op="bleed"],[data-trim]')
+    // So does an overlay placed beside its node (HAK-288): it is checked as its own candidate.
+    const containsHit = control || child.matches('[data-trim]') ||
+      !!child.querySelector('.hv3-stepper button,.hv3-control,.hv3-modifier[data-op="bleed"],[data-trim],.hv3-decoration[data-outside]')
     const dx = Math.max(0,box.left-r.left,r.right-box.right,containsHit ? 0 : child.scrollWidth-child.clientWidth)
     const dy = Math.max(0,box.top-r.top,r.bottom-box.bottom,containsHit ? 0 : child.scrollHeight-child.clientHeight)
     if (dx > 1 || dy > 1 || (control && unreachable(child,box)) || child.dataset.overflow === 'true' || child.dataset.impossible === 'true') {

@@ -1,10 +1,10 @@
 // @haku/sdk: TypeScript builders for Haku widget packages (format version 2, ADR-031).
 // Builders only produce data; validation is the same v2 validator the server runs at import.
 import { v2StandardCapabilities, v2WidgetPackageSchemaFor } from '@haku/contracts'
-import type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, V2IconName, V2MultipleInput, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+import type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, IconName, V2MultipleInput, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 import type { DefinedCapability } from './capability.ts'
 
-export type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, V2FixedChoice, V2IconName, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
+export type { V2CapabilityDefinition, V2CapabilityRegistry, V2Choices, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, V2FixedChoice, IconName, V2SettingDeclaration, V2SettingValue, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
 export { defineCapability, isDefinedCapability } from './capability.ts'
 export type { ActionArgs, CapabilityInput, CapabilitySpec, DefinedCapability, ReportField } from './capability.ts'
 
@@ -21,7 +21,7 @@ export const number = (label: string, fallback: number | null, options: { min?: 
 export const toggle = (label: string, fallback: boolean): V2SettingDeclaration => ({ kind: 'toggle', label, default: fallback })
 export const choice = (label: string, choices: V2Choices, fallback: string | null, options: { nullable?: boolean } = {}): V2SettingDeclaration =>
   ({ kind: 'choice', label, choices, default: fallback, ...options })
-export const icon = (label: string, fallback: V2IconName): V2SettingDeclaration => ({ kind: 'icon', label, default: fallback })
+export const icon = (label: string, fallback: IconName): V2SettingDeclaration => ({ kind: 'icon', label, default: fallback })
 export const hourCycle = (label: string, fallback: 'auto' | 'h23' | 'h12'): V2SettingDeclaration => ({ kind: 'hourCycle', label, default: fallback })
 /**
  * Lets an Owner remove the tile's background (ADR-032 amendment, bare tiles): off draws the content on the page with no
@@ -115,7 +115,7 @@ export const Label = (text: Expr, options: Partial<Options<'text', 'text' | 'rol
 export const Title = (text: Expr, options: Partial<Options<'text', 'text' | 'role'>> = {}) => Text(text, { ...options, role: 'title' })
 export const Caption = (text: Expr, options: Partial<Options<'text', 'text' | 'role'>> = {}) => Text(text, { ...options, role: 'caption' })
 export const Value = (value: Expr, options: Options<'value', 'value'> = {}): V2WidgetNode => ({ type: 'value', ...options, value })
-export const Icon = (icon: V2IconName | { asset: string } | { setting: string } | { item: 'icon' }, options: Options<'icon', 'icon'> = {}): V2WidgetNode =>
+export const Icon = (icon: IconName | { asset: string } | { setting: string } | { item: 'icon' }, options: Options<'icon', 'icon'> = {}): V2WidgetNode =>
   ({ type: 'icon', ...options, icon: typeof icon === 'string' ? { name: icon } : icon })
 export const Image = (source: { asset: string } | Expr, options: Options<'image', 'source'> = {}): V2WidgetNode =>
   ({ type: 'image', ...options, source: source !== null && typeof source === 'object' && ('asset' in source || 'bind' in source) ? source as { asset: string } | { bind: string } : { bind: String(source) } })
@@ -178,7 +178,7 @@ export const Pair = (first: V2DrawerChoice, second: V2DrawerChoice, options: Whe
 export const DrawerStepper = (label: string, input: string, action: string, value: Expr, range: { min: number; max: number; step?: number },
   options: { unit?: string; limits?: { min?: Expr; max?: Expr; step?: Expr } } & When = {}): V2DrawerRow =>
   ({ kind: 'stepper', label, input, action, value, min: range.min, max: range.max, step: range.step ?? 1, ...options })
-export const DrawerToggle = (label: string, input: string, action: string, value: Expr, options: { icon?: V2IconName } & When = {}): V2DrawerRow =>
+export const DrawerToggle = (label: string, input: string, action: string, value: Expr, options: { icon?: IconName } & When = {}): V2DrawerRow =>
   ({ kind: 'toggle', label, input, action, value, ...options })
 /** A level on a groove: a light's brightness, or its warmth on a warm-to-cool track (`gradient: 'warmth'`). Sent on release. */
 export const DrawerLevel = (label: string, input: string, action: string, value: Expr, range: { min: number; max: number; step?: number },

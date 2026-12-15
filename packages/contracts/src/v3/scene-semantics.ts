@@ -6,6 +6,8 @@ import type { V3Ref } from './types.ts'
 import { checkFont } from './fonts.ts'
 import { clockField } from './clock.ts'
 import type { V3Scene, V3SceneClip, V3SceneComparison, V3SceneMark, V3SceneNumber, V3ScenePoint } from './scene-types.ts'
+/** The reserved group clip that follows the tile's inner shape (doc 31 §2b). */
+export const tileClip = 'tile'
 
 const budget = {
   expandedMarks: envelope.expandedMarks,
@@ -217,7 +219,10 @@ export function checkScene(
         if (shape.shadow && !charge('expandedClipUses',1,times,at+'/shadow')) return
         // So is a blur.
         if (shape.blur !== undefined && !charge('expandedClipUses',1,times,at+'/blur')) return
-        if (shape.clip) {
+        // `tile` is the host's clip to the tile's inner shape at the scene's inset (doc 31 §2b); it needs no definition.
+        if (shape.clip === tileClip) {
+          if (!charge('expandedClipUses',1,times,at+'/clip')) return
+        } else if (shape.clip) {
           if (!Object.hasOwn(clips,shape.clip))
             fail('DEFINITION_MISSING',at+'/clip','declared local clip',shape.clip,'Define the clip under scene clips.')
           if (!charge('expandedClipUses',1,times,at+'/clip')) return
@@ -237,6 +242,10 @@ export function checkScene(
     if (!charge('expandedMarks',1,times,at)) return
     checkShape(mark,at,times,indexed,false)
     if (exceeded) return
+    // The host fits the tile clip in the scene's own space, so it goes on a top-level group that isn't moved or repeated.
+    if (mark.type === 'group' && mark.clip === tileClip && (depth !== 1 || mark.rotate || mark.transforms || mark.sweep))
+      fail('INVALID_SHAPE',at+'/clip','tile clip on a top-level group without transforms','nested or transformed group',
+        'Put clip: "tile" on a top-level group and move or turn its children instead.')
     if (mark.type === 'group') mark.children.forEach((child,i) => visit(child,at+'/children/'+i,times,depth+1,indexed))
     if (mark.type === 'repeat') {
       const literal = typeof mark.count === 'number'
@@ -268,6 +277,7 @@ export function checkScene(
   }
   for (const [name,clip] of Object.entries(clips)) {
     const at = path+'/clips/'+name
+    if (name === tileClip) fail('RESERVED_CLIP',at,'a name other than tile',name,'tile is the host clip to the tile shape. Rename this clip.')
     if (!charge('definitions',1,copies,at)) return
     checkShape(clip,at,copies,false,true)
   }
