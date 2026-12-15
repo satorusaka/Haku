@@ -273,6 +273,24 @@ test('type picks a curated family, weight and width by name or number, and numer
     { sans: 'Google Sans Flex', rounded: 'Google Sans Flex', serif: 'Fraunces', mono: 'Google Sans Code' })
 })
 
+test('text and values trim to cap height (HAK-286)', async () => {
+  const { widget, text, value, stack } = await import('@haku/sdk/v3')
+  const { guidelineHints } = await import('@haku/contracts/v3')
+  const tile = (...nodes) => widget('demo.trim', '1.0.0', 'Trim', [], { '2x2': { root: stack({ axis: 'vertical' }, ...nodes) } })
+  const good = tile(value(42, { typography: { trim: 'cap', size: 168, family: 'rounded' } }), text('10', 'body', { trim: 'cap', size: 84 }),
+    text('tue', 'caption', { trim: 'cap', transform: 'uppercase' }))
+  assert.deepEqual(validateManifest(good), [])
+  assert.deepEqual(guidelineHints(good), [])
+  const codes = node => validateManifest(tile(node)).map(d => [d.code, d.path.split('/').slice(-1)[0]])
+  assert.deepEqual(codes(text('10', 'body', { trim: 'cap', leading: 'relaxed' })), [['TYPE_TRIM', 'leading']])
+  assert.equal(codes(text('10', 'body', { trim: 'ascender' }))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(text('10', 'body', { size: 201 }))[0]?.[0], 'INVALID_SHAPE')
+  // Lowercase and descenders draw past a trimmed box; bound text can't be known, so only literals get the hint.
+  const ink = tile(text('Tuesday', 'body', { trim: 'cap' }), text({ ref: '$settings.title' }, 'body', { trim: 'cap' }))
+  assert.deepEqual(guidelineHints({ ...ink, settings: { title: { kind: 'text', default: 'Home', label: 'Title' } } }).map(h => [h.code, h.path]),
+    [['GUIDE_TRIM_INK', '/layouts/0/root/children/0/typography/trim']])
+})
+
 test('motion is declared by kind: values, icons and text snap or auto; scene marks move', async () => {
   const { snap, glide, line, group, repeat, scene, value, icon, text } = await import('@haku/sdk/v3')
   const ok = root => assert.deepEqual(validateManifest(withRoot(readout,root)),[])
