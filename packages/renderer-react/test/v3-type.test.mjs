@@ -15,6 +15,8 @@ test('weight and width become font-weight and font-stretch; author numerals win 
   assert.equal(typeAttributes({ numerals: 'proportional' }, 'tabular')['data-numerals'], 'proportional')
   assert.equal(typeAttributes(undefined, 'proportional').style, undefined)
   assert.equal(typeAttributes({ weight: 'bold' })['data-weight'], 'bold')
+  assert.equal(typeAttributes({ trim: 'cap' })['data-trim'], 'cap')
+  assert.equal(typeAttributes({})['data-trim'], undefined)
 })
 
 test('scene text takes optical size from its drawn size, clamped to the family, and rounded adds roundness', () => {
@@ -41,4 +43,15 @@ test('the stylesheet loads only the three runtime families and keeps figures lin
     assert.doesNotMatch(sheet, /['"](Geist|Archivo)/)
     assert.doesNotMatch(sheet, /transition(-property)?\s*:[^;{}]*\b(font|all)\b/)
   }
+})
+
+test('cap trim uses text-box with a measured fallback, and digits roll in a window just past the cap box', () => {
+  const css = readFileSync(new URL('../src/v3/style.css', import.meta.url), 'utf8')
+  assert.match(css, /\[data-trim="cap"\]\s*\{\s*text-box: trim-both cap alphabetic;/)
+  assert.match(css, /@supports not \(text-box: trim-both cap alphabetic\)/)
+  // Ink past the cap box (round tops, overshoot) gets clip room that takes no layout space.
+  assert.match(css, /\[data-trim="cap"\] \{ padding-block: \.12em; margin-block: -\.12em; \}/)
+  // The roll window is padding with a matching negative margin, so layout stays trimmed while the clip reaches past it.
+  assert.match(css, /\[data-trim="cap"\] \.hv3-roll \{ padding-block: \.06em; margin-block: -\.06em; \}/)
+  assert.match(css, /\[data-trim="cap"\] \.hv3-roll-out \{ inset: \.06em auto auto 0; \}/)
 })

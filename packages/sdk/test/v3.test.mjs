@@ -24,7 +24,7 @@ test('the published SDK surface emits the same JSON as P1 without any author fun
     '2x1': row(label('Room'), value(sensor.field('value'), {unit:sensor.field('unit'),fallback:'—'})),
   })
   const authored = {
-    formatVersion:3, key:'demo.simple', release:'1.0.0', title:'Readout',
+    formatVersion:3, kind:'widget', key:'demo.simple', release:'1.0.0', title:'Readout',
     inputs:{sensor:{capability:'sensor.number.v1'}}, settings:{},
     layouts:[{footprint:'2x1',root:{type:'row',children:[
       {type:'text',text:'Room',role:'label'},
