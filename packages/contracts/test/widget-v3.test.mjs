@@ -9,6 +9,7 @@ import light from '../../../examples/widget-v3/light.ts'
 import calendar from '../../../examples/widget-v3/calendar.ts'
 import tasks from '../../../examples/widget-v3/tasks.ts'
 import dimmer from '../../../examples/widget-v3/dimmer.ts'
+import lastHeard from '../../../examples/widget-v3/last-heard.ts'
 
 function withRoot(base,root) {
   return {...base,layouts:[{footprint:'2x1',root}]}
@@ -304,4 +305,5 @@ test('$status is a read-only scope for the widget and each declared input (doc 2
     assert.equal(validateManifest(withRoot(readout,{type:'value',value:ref(path)}))[0].code,'FIELD_MISSING')
   }
   assert.equal(validateManifest(withRoot(readout,{type:'value',format:'number',value:ref('$status.asOf')}))[0].code,'FIELD_TYPE')
+  assert.deepEqual(validateManifest(lastHeard),[])
 })
