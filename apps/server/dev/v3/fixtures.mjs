@@ -126,6 +126,10 @@ export const fixtures = [
     policies: { setLevel: policies }, minIntervalMs: 150, report: { level: 64, isOn: true } },
   { id: 'warmth', label: 'Living room', capability: 'light.warmth.v1', availability: 'ready', actions: ['setWarmth'],
     policies: { setWarmth: policies }, minIntervalMs: 150, report: { isOn: true, kelvin: 3000, min: 2202, max: 6535 } },
+  // Stepper and Button (HAK-293): a settable number with its own range and step, and a scene to run.
+  { id: 'humidity', label: 'Target humidity', capability: 'control.number.v1', availability: 'ready', actions: ['setValue'],
+    minIntervalMs: 150, report: { value: 45, min: 0, max: 100, step: 5, unit: '%' } },
+  { id: 'scene', label: 'Movie night', capability: 'control.press.v1', availability: 'ready', actions: ['press'], report: {} },
   dimmer('light', 'Desk light', 'light.power.v1', { isOn: true, level: 64 }),
   dimmer('locked', 'Read only', 'light.power.v1', { isOn: true, level: 64 }, false),
   dimmer('dimmer', 'Panel brightness', 'demo.dimmer.v1', { isOn: true, level: 64 }),

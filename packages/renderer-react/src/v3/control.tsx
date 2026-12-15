@@ -237,7 +237,7 @@ function Stepper({node,domain,state,send,delivery,visuals,children}:{
       {visuals({...state,disabled},name)}
     </button>
   }
-  return <div role="group" aria-label={node.label} className="hv3-stepper" data-axis={node.axis} data-controls={node.controls} data-pending={!!state.pending}>
+  return <div role="group" aria-label={node.label} className="hv3-stepper" data-axis={node.axis} data-controls={node.controls} data-plain={node.plain || undefined} data-pending={!!state.pending}>
     {part(-1)}
     <output aria-live="polite">{held===undefined ? children : visuals({...state,value:held,draft:held})}</output>
     {part(1)}
