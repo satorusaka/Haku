@@ -42,9 +42,7 @@ export function snapEdges(sizes:number[],gap:number,dpr:number) {
 }
 
 const visible = (el:HTMLElement) => el.getClientRects().length > 0
-const inDisclosure = (el:Element) => !!el.closest('.hv3-dialog')
-const tileElements = (root:Element, selector:string) =>
-  Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(el=>!inDisclosure(el))
+const tileElements = (root:Element, selector:string) => Array.from(root.querySelectorAll<HTMLElement>(selector))
 
 /** Check against the tile bounds even for targets below the current viewport.
  * In the browser additionally verify the centre reaches the intended control. */
@@ -60,7 +58,7 @@ function unreachable(el:HTMLElement, box:DOMRect) {
   if (Math.min(box.right,r.right)-Math.max(box.left,r.left) < 43.99 ||
       Math.min(box.bottom,r.bottom)-Math.max(box.top,r.top) < 43.99) return true
   const hit = el.ownerDocument.elementFromPoint?.(x,y)
-  if (hit && !inDisclosure(hit) && hit.closest('.hv3') === el.closest('.hv3') && !el.contains(hit)) return true
+  if (hit && hit.closest('.hv3') === el.closest('.hv3') && !el.contains(hit)) return true
   const root = el.closest('.hv3')
   if (!root) return true
   return tileElements(root,'.hv3-control,.hv3-stepper button').some(other=>{

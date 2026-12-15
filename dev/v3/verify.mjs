@@ -29,7 +29,10 @@ run(node, ['--test',
   'packages/renderer-react/test/v3-ui.test.mjs',
   'packages/renderer-react/test/v3-concentric.test.mjs',
   'packages/renderer-react/test/capsule.test.mjs',
+  'packages/renderer-react/test/v3-drawer.test.mjs',
   'apps/server/test/v3-measurement.test.mjs',
+  'packages/contracts/test/widget-v3-production.test.mjs',
+  'apps/server/test/v3-builtins.test.mjs',
   'dev/v3/stack.test.mjs',
 ])
 run(node, ['dev/v3/consumer.mjs'])

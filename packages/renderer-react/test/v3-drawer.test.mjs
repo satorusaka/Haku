@@ -1,0 +1,55 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { drawerTitle, findPage, onlyChoice, optionLabel, visibleDrawer } from '../src/v3/drawer-model.ts'
+import { warmthColor, warmthGradient } from '../src/v3/warmth.ts'
+
+const ref = ref => ({ref})
+const action = name => ({input:'zone',name})
+const choice = (label,field,list,extra={}) => ({kind:'choice',label,value:ref('zone.'+field),action:action('set'+label),arg:field,options:ref('zone.'+list),...extra})
+const drawer = {sections:[
+  {rows:[{kind:'toggle',label:'Power',value:ref('zone.isOn'),action:action('setPower'),arg:'isOn'}]},
+  {label:'Mode',rows:[choice('Mode','mode','modes',{labels:{heat_cool:'Heat/Cool'},icons:{heat:'fire'}})]},
+  {label:'Swing',rows:[{kind:'pair',rows:[choice('Swing','swing','swingModes'),choice('Tilt','tilt','tiltModes')]}]},
+  {label:'Members',when:[{field:ref('zone.group'),equals:true}],rows:[{kind:'toggles',label:'Members',items:ref('zone.members'),
+    itemLabel:ref('$item.name'),value:ref('$item.isOn'),action:action('setMember'),arg:'isOn',args:{member:ref('$item.id')}}]},
+]}
+const report = {isOn:true,mode:'heat',modes:['heat','heat_cool','heat',7],swing:'on',swingModes:['on','off'],tiltModes:[],group:true,
+  members:[{id:'a',name:'Lamp',isOn:true},{id:'b',name:'',isOn:false},{id:'c',name:'Desk',isOn:false}]}
+const resource = (actions,availability='ready') => ({zone:{id:'z',label:'Living room',capability:'climate.control.v1',report,actions,availability,complete:true}})
+const all = ['setPower','setMode','setSwing','setTilt','setMember']
+
+test('the v3 drawer shows rows whose action the device takes, options it offers and sections whose when holds', () => {
+  const sections = visibleDrawer(drawer,{zone:report},resource(all))
+  assert.deepEqual(sections.map(section=>section.label),[undefined,'Mode','Swing','Members'])
+  const mode = sections[1].rows[0]
+  assert.deepEqual(mode.options,[{value:'heat',label:'Heat',icon:'fire'},{value:'heat_cool',label:'Heat/Cool'}])
+  // A pair with one half left draws that half as a full-width choice.
+  assert.equal(sections[2].rows[0].kind,'choice')
+  assert.equal(sections[2].rows[0].path,'drawer.2.0.0')
+  assert.deepEqual(sections[3].rows[0].items.map(item=>[item.label,item.isOn,item.args.member]),[['Lamp',true,'a'],['Desk',false,'c']])
+  assert.equal(findPage(sections,'drawer.2.0.0'),sections[2].rows[0])
+  assert.equal(findPage(sections,'drawer.9.9'),undefined)
+  // A ready device that doesn't take an action hides its row; a stale one keeps it, disabled.
+  assert.deepEqual(visibleDrawer(drawer,{zone:report},resource(['setMode'])).map(section=>section.label),['Mode'])
+  assert.equal(visibleDrawer(drawer,{zone:report},resource([],'stale')).length,4)
+  assert.equal(visibleDrawer(drawer,{zone:{...report,group:false}},resource(all)).length,3)
+})
+
+test('a drawer of one long choice opens on its list, and the title falls back to the device then the widget', () => {
+  const long = {sections:[{rows:[choice('Mode','mode','modes')]}]}
+  const many = {...report,modes:['a','b','c','d','e','f']}
+  assert.equal(onlyChoice(visibleDrawer(long,{zone:many},resource(all)))?.options.length,6)
+  assert.equal(onlyChoice(visibleDrawer(long,{zone:report},resource(all))),undefined)
+  const manifest = {title:'Climate',inputs:{zone:{capability:'climate.control.v1'}},drawer:long}
+  assert.deepEqual(drawerTitle(manifest,{zone:report},resource(all)),{title:'Living room',subtitle:'Climate'})
+  assert.deepEqual(drawerTitle(manifest,{},{}),{title:'Climate'})
+  assert.deepEqual(drawerTitle({...manifest,drawer:{...long,title:'Upstairs'}},{},{}),{title:'Upstairs',subtitle:'Climate'})
+  assert.equal(optionLabel('fan_only'),'Fan only')
+})
+
+test('the warmth groove runs warm to cool across its kelvin range', () => {
+  assert.equal(warmthColor(1000),warmthColor(2000))
+  assert.equal(warmthColor(2000),'oklch(0.74 0.16 58)')
+  assert.equal(warmthColor(6500),'oklch(0.8 0.08 248)')
+  assert.match(warmthGradient(2700,6500),/^linear-gradient\(to right, oklch\(0\.8 0\.14 70\) 0%, .* 100%\)$/)
+})

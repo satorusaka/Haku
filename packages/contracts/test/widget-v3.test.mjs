@@ -152,25 +152,79 @@ test('stepper domains and custom visuals stay inside the control boundary', asyn
 
 test('proof buttons validate command literals and ranges resolve authoritative limits', async () => {
   const { default:media } = await import('../../../examples/widget-v3/media.ts')
-  const { conditionMatches, rangeLimits } = await import('@haku/contracts/v3')
+  const { conditionMatches, rangeLimits, drawerRowControl } = await import('@haku/contracts/v3')
   assert.deepEqual(validateManifest(media),[])
   const nodes = Array.from(descendants(media.layouts.find(layout=>layout.footprint==='4x2').root))
   const disclosure = nodes.find(node=>node.type==='more')
-  assert.ok(disclosure)
-  const secondary = new Set(descendants(disclosure))
-  const seek = Array.from(secondary).find(node=>node.type==='range' && node.action.name==='seek')
-  assert.ok(seek)
+  assert.deepEqual(disclosure,{type:'more'})
+  const position = media.drawer.sections[0].rows.find(row=>row.kind==='level')
+  const seek = drawerRowControl(position)
+  assert.equal(seek.type,'range')
   assert.deepEqual(rangeLimits(seek,{player:{duration:248}}),{min:0,max:248,step:1})
   for (const duration of [null,0,-10,604801,'248']) assert.equal(rangeLimits(seek,{player:{duration}}),undefined)
   const play = nodes.find(node=>node.type==='button' && node.action.name==='play')
-  assert.ok(play && !secondary.has(play))
+  assert.ok(play)
   assert.equal(conditionMatches(play.when,{player:{state:'playing'}}),false)
   assert.equal(conditionMatches(play.when,{player:{state:'paused'}}),true)
   assert.ok(validateManifest(withRoot(media,{...play,args:{invalid:true}})).some(d=>d.code==='ACTION_ARGUMENT'))
   assert.ok(validateManifest(withRoot(media,{...play,when:[{field:ref('player.duration'),equals:'playing'}]})).some(d=>d.code==='FIELD_TYPE'))
-  const [nested] = validateManifest(withRoot(media,{...disclosure,children:[disclosure]}))
+  const twice = validateManifest(withRoot(media,{type:'row',children:[disclosure,disclosure]}))
+  assert.deepEqual(twice.map(d=>[d.code,d.path]),[['MORE_BUDGET','/layouts/0/root/children/1']])
+  const { drawer:_, ...plain } = media
+  assert.deepEqual(validateManifest(withRoot(plain,disclosure)).map(d=>d.code),['DRAWER_MISSING'])
+  const [nested] = validateManifest(withRoot(media,{...play,style:disclosure}))
   assert.equal(nested.code,'NESTED_CONTROL')
-  assert.equal(nested.path,'/layouts/0/root/children/0')
+  assert.equal(nested.path,'/layouts/0/root/style')
+})
+
+test('drawer rows check as the controls they draw, with their own budget (ADR-039)', async () => {
+  const { default:climate } = await import('../../../examples/widget-v3/climate.ts')
+  const { v3DrawerBudgets } = await import('@haku/contracts/v3')
+  assert.deepEqual(validateManifest(climate),[])
+  const withDrawer = drawer => validateManifest({...climate,drawer})
+  const [power,target] = climate.drawer.sections[0].rows
+  const mode = climate.drawer.sections[1].rows[0]
+  const swing = climate.drawer.sections[3].rows[0]
+  const one = (...rows) => ({sections:[{rows}]})
+  // A toggle needs a boolean, a choice a list of the strings its action takes, a stepper numbers from its own input.
+  assert.deepEqual(withDrawer(one({...power,value:ref('zone.mode')})).map(d=>[d.code,d.path]),[['FIELD_TYPE','/drawer/sections/0/rows/0/value']])
+  assert.deepEqual(withDrawer(one({...mode,options:ref('zone.mode')})).map(d=>[d.code,d.path]),[['LIST_REQUIRED','/drawer/sections/0/rows/0/options']])
+  assert.deepEqual(withDrawer(one({...mode,arg:'isOn'})).map(d=>d.code),['ACTION_ARGUMENT'])
+  assert.deepEqual(withDrawer(one({...target,domain:{...target.domain,max:ref('other.max')}})).map(d=>[d.code,d.path]),
+    [['ACTION_INPUT','/drawer/sections/0/rows/0'],['FIELD_MISSING','/drawer/sections/0/rows/0/domain/max']])
+  assert.deepEqual(withDrawer(one(swing,{...swing,rows:[swing.rows[0],{...swing.rows[1],value:ref('zone.swingx')}]})).map(d=>[d.code,d.path]),
+    [['FIELD_MISSING','/drawer/sections/0/rows/1/rows/1/value']])
+  assert.deepEqual(withDrawer({...one(power),title:ref('zone.isOn')}).map(d=>[d.code,d.path]),[['FIELD_TYPE','/drawer/title']])
+  assert.deepEqual(withDrawer(one({...power,when:[{field:ref('zone.mode'),equals:3}]})).map(d=>d.code),['FIELD_TYPE'])
+  // Budgets: eight rows, a pair counting two; four sections; 24-character labels.
+  assert.deepEqual(withDrawer(one(...Array(7).fill(power),swing)).map(d=>d.code),['INVALID_SHAPE'])
+  assert.deepEqual(withDrawer(one(...Array(8).fill(power))),[])
+  assert.deepEqual(withDrawer({sections:Array(5).fill({rows:[power]})}).map(d=>d.code),['INVALID_SHAPE'])
+  assert.deepEqual(withDrawer(one({...power,label:'x'.repeat(v3DrawerBudgets.maxLabel+1)})).map(d=>d.code),['INVALID_SHAPE'])
+})
+
+test('a toggles row switches one boolean and passes item arguments (ADR-039)', () => {
+  const registry = structuredClone(standardRegistry)
+  registry['demo.group.v1'] = {
+    report:{type:'object',properties:{members:{type:'array',maxItems:64,items:{type:'object',properties:{
+      id:{type:'string',maxLength:64},name:{type:'string',maxLength:64},isOn:{type:'boolean'},
+    },required:['id','name','isOn']}}},required:['members']},
+    actions:{setMember:{args:{type:'object',properties:{member:{type:'string',maxLength:64},isOn:{type:'boolean'}},required:['member','isOn']}}},
+  }
+  const toggles = {kind:'toggles',label:'Members',items:ref('group.members'),itemLabel:ref('$item.name'),value:ref('$item.isOn'),
+    action:{input:'group',name:'setMember'},arg:'isOn',args:{member:ref('$item.id')}}
+  const pkg = {...readout,inputs:{group:{capability:'demo.group.v1'}},settings:{},
+    layouts:[{footprint:'2x2',root:{type:'more'}}],drawer:{sections:[{rows:[toggles]}]}}
+  assert.deepEqual(validateManifest(pkg,registry),[])
+  const check = row => validateManifest({...pkg,drawer:{sections:[{rows:[{...toggles,...row}]}]}},registry).map(d=>[d.code,d.path])
+  assert.deepEqual(check({args:{}}),[['ACTION_ARGUMENT','/drawer/sections/0/rows/0/arg']])
+  assert.deepEqual(check({arg:'member'}),[['ACTION_ARGUMENT','/drawer/sections/0/rows/0/arg']])
+  assert.deepEqual(check({args:{member:7}}),[['ACTION_ARGUMENT','/drawer/sections/0/rows/0/args']])
+  assert.deepEqual(check({itemLabel:ref('$item.isOn')}),[['FIELD_TYPE','/drawer/sections/0/rows/0/itemLabel']])
+  assert.deepEqual(check({value:ref('$item.name')}),[['FIELD_TYPE','/drawer/sections/0/rows/0/value']])
+  assert.deepEqual(check({args:{member:ref('$item.gone')}}),[['FIELD_MISSING','/drawer/sections/0/rows/0/args/member']])
+  assert.deepEqual(check({items:ref('group.members.id')}),[['FIELD_MISSING','/drawer/sections/0/rows/0/items']])
+  assert.deepEqual(check({items:ref('$settings.members')}),[['ACTION_INPUT','/drawer/sections/0/rows/0/items'],['FIELD_MISSING','/drawer/sections/0/rows/0/items']])
 })
 
 test('grouped list date and tone expressions are scoped and typed', () => {

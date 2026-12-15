@@ -1,0 +1,37 @@
+// Bundled from trusted source into a measurement worker. No author code is evaluated.
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import { WidgetV3, inspectLayout } from '@haku/renderer-react/v3'
+import '@haku/renderer-react/v3.css'
+
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+
+/** Defines window.measureTargets: render one widget at each target, wait for fonts and layout, then inspect every tile. */
+export function installMeasurement(resolveAsset) {
+  window.measureTargets = async ({ props, targets }) => {
+    const root = createRoot(document.body.appendChild(document.createElement('main')))
+    const started = performance.now()
+    flushSync(() => root.render(targets.map(({ variant, env }, index) =>
+      <section key={index}>
+        <WidgetV3 resolveAsset={resolveAsset} {...props} variant={variant} env={env} onIntent={async () => { throw Error('Measurement is read-only') }} />
+      </section>)))
+    const renderMs = Math.round((performance.now() - started) * 10) / 10
+    await frame()
+    await document.fonts.ready
+    await frame()
+    await frame()
+    if (Array.from(document.fonts).some(font => font.status === 'error')) throw Error('Font unavailable')
+    const reports = Array.from(document.querySelectorAll('section > .hv3'), element => inspectLayout(element))
+    // Per target, the SVG elements each scene actually drew (a fill scene draws nothing until measured).
+    const scenes = Array.from(document.querySelectorAll('section > .hv3'), element =>
+      [...Array.from(element.querySelectorAll('svg[data-scene=true]'), svg => ({ path: svg.dataset.path ?? '', elements: svg.querySelectorAll('*').length })),
+        // Charts also report how many text labels they measured and placed (ticks, legend, annotations).
+        ...Array.from(element.querySelectorAll('.hv3-chart'), chart => ({ path: chart.dataset.path ?? '', chart: true,
+          elements: chart.querySelectorAll('svg *').length, labels: chart.querySelectorAll('text').length,
+          marks: chart.querySelectorAll('[data-mark]').length, state: chart.dataset.state ?? null }))])
+    root.unmount()
+    document.querySelector('main')?.remove()
+    return { reports, scenes, renderMs }
+  }
+}

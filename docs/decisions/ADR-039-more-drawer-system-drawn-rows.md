@@ -80,3 +80,13 @@ Climate's More button replaces the placeholder gear on 4×4 and 4×2. The 2×2 i
 - Off, the thumb sits at the start and the icon is an outline in the secondary colour. On, the thumb sits at the end, the icon fills in the key colour, and the track takes a tint of 42% key colour over the well.
 - The thumb slides in 240 ms and the tint fades in 200 ms. Reduced motion and Low power switch at once. The whole switch is the target; a tap toggles it.
 - On/off settings that aren't power, such as a media player's Shuffle or a fan's Oscillate, use the same switch (project owner, 7 December 2026).
+
+## v3 host-drawn drawer, 16 December 2026
+
+**Status** · Accepted by the project owner on 16 December 2026 (Milestone 8 plan, doc 31 §4 "Control drawer": port the v2 More drawer to v3, host-drawn). Work: [HAK-290](https://linear.app/haku-displays/issue/HAK-290).
+
+- A v3 package declares `drawer: { title?, sections: [{ label?, when?, rows }] }` with the same six row kinds and budgets as v2 (4 sections, 8 rows with a pair counting 2, labels of at most 24 characters). Rows bind v3 refs, name their action argument with `arg` and may request a `policy`, as v3 controls do. `when` is a v3 predicate list.
+- Each row is checked and drawn as the v3 control of the same name: a toggle row as a `toggle`, a stepper row as a numeric `stepper`, a level row as a `range` and a choice as a list `stepper` over its `options`. A toggles row's action takes its item arguments plus the one boolean it switches. The host offers drawer rows as the widget's controls in every layout, so a command from the drawer passes the same server check as one from the tile.
+- The v3 `more` node is the button and nothing else: `{ type: 'more' }`, no label or children. It is named "More settings for {title}" and hides when no row is visible. A layout has at most one, and a package with one must declare a drawer. Holding a tile still for 500 ms opens the drawer from any layout, cancelling the gesture of the control under the finger; a stepper's − and + never open it.
+- The drawer's title is its own `title`, else the name of the device bound to the widget's first input, else the package title; the package title shows under it when they differ.
+- v3 has no `optionIcons` setting yet, so a choice's icons come from its fixed `icons`. Owner-picked option icons wait for a v3 icon setting.
