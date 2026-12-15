@@ -1,5 +1,6 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/archivo/wdth.css";
 @import "./materials.css";
 @import "./layout.css";
 @import "./control-surfaces.css";
@@ -232,3 +233,8 @@
 @keyframes hv3-chart-sweep { from { transform: scaleX(0); } }
 /* Scene text (doc 28, HAK-255): the tile's curated font with tabular figures, so numerals never shift as they change. */
 .hv3 .hv3-scene-text { font-family: inherit; font-variant-numeric: tabular-nums; }
+.hv3 .hv3-scene-text[data-font="mono"] { font-family: 'Geist Mono Variable', ui-monospace, monospace; }
+/* The display face: Archivo at its widest, for large numerals on faces and gauges. */
+.hv3 .hv3-scene-text[data-font="display"] { font-family: 'Archivo Variable', 'Geist Variable', sans-serif; font-stretch: 125%; }
+.hv3 .hv3-scene-text[data-case="upper"] { text-transform: uppercase; }
+.hv3 { --hv3-scene-shadow: #000; }

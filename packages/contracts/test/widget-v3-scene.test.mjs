@@ -209,3 +209,20 @@ test('scene text takes literals, bound fields and number expressions, and is cha
   const cost = validateManifest(manifest({...watch,marks:[{type:'repeat',count:sceneDevelopmentEnvelope.expandedSegments,body:text()}]}))
   assert.equal(cost[0]?.code,'COST_LIMIT')
 })
+
+test('scene text picks a font and case, groups cast a soft shadow, and the clock binds a weekday and day', () => {
+  const text = (extra = {}) => ({type:'text',at:[50,20],text:'12',size:10,paint:'primary',...extra})
+  const hand = {type:'group',rotate:[ref('$clock.minuteAngle'),50,50],sweep:'minute',shadow:'soft',children:[{...line,from:[50,50]}]}
+  assert.deepEqual(validateManifest(manifest(oneMark(text({font:'display',weight:'bold'})))),[])
+  assert.deepEqual(validateManifest(manifest({...watch,marks:[hand,
+    text({text:ref('$clock.weekday'),case:'upper',anchor:'end'}),text({text:ref('$clock.day'),font:'mono',anchor:'start'})]})),[])
+  const code = (mark, at) => validateManifest(manifest(oneMark(mark))).find(d => d.path === rootPath+'/marks/0'+at)?.code
+  assert.equal(code(text({font:'serif'}), '/font'), 'INVALID_SHAPE')
+  assert.equal(code(text({case:'lower'}), '/case'), 'INVALID_SHAPE')
+  assert.equal(code({...hand,shadow:'hard'}, '/shadow'), 'INVALID_SHAPE')
+  assert.equal(code({...hand,rotate:[ref('$clock.day'),50,50],sweep:undefined}, '/rotate/0'), undefined)
+  // A shadow is charged like a clip use.
+  const shadows = {type:'repeat',count:sceneDevelopmentEnvelope.repeat,body:{type:'group',shadow:'soft',children:[line]}}
+  const many = {type:'repeat',count:sceneDevelopmentEnvelope.expandedClipUses / sceneDevelopmentEnvelope.repeat + 1,body:shadows}
+  assert.equal(validateManifest(manifest(oneMark(many)))[0]?.code,'COST_LIMIT')
+})

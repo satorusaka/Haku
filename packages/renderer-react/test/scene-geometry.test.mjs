@@ -104,3 +104,11 @@ test('scene glides ease in and out and take the short way round a clock', async 
   assert.equal(glideValue(glide, 1000 + glideDuration), 90)
   assert.equal(glideValue(glide, 5000), 90)
 })
+
+test('the scene clock names the weekday and day in the display zone and locale', () => {
+  // 23:30 UTC on Monday 14 December is already Tuesday 15 in Singapore.
+  const clock=deriveSceneClock(Date.parse('2026-12-14T23:30:00Z'),'Asia/Singapore','en-GB')
+  assert.equal(clock.weekday,'Tue')
+  assert.equal(clock.day,15)
+  assert.equal(deriveSceneClock(Date.parse('2026-12-14T23:30:00Z'),'UTC','de-DE').weekday,'Mo.')
+})

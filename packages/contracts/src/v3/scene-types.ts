@@ -45,6 +45,10 @@ type Animated = { transition?: V3SceneTransition }
 export type V3SceneText = {
   type: 'text'; at: V3ScenePoint; text: string | V3SceneNumber; size: V3SceneNumber; paint: string
   weight?: 'thin' | 'light' | 'regular' | 'medium' | 'bold'; anchor?: 'start' | 'middle' | 'end'; digits?: number
+  /** `display` is the host's wide display face, for large numerals; `mono` and `sans` match the tile's text families. */
+  font?: 'sans' | 'mono' | 'display'
+  /** Upper-case the drawn text in the display's locale, for labels such as a weekday. */
+  case?: 'upper'
 }
 export type V3SceneMark =
   | (V3SceneText & Animated)
@@ -54,7 +58,9 @@ export type V3SceneMark =
   | (Path & Partial<Stroke> & { fill?: string; join?: 'round' | 'bevel' } & Animated)
   | { type: 'group'; transition?: V3SceneTransition; children: V3SceneMark[]; transforms?: V3SceneTransform[]; rotate?: [V3SceneNumber,V3SceneNumber,V3SceneNumber]; clip?: string; opacity?: V3SceneNumber
       /** Turn a clock-bound rotation into a continuous host sweep. The rotate angle must be the matching `$clock.<unit>Angle`. */
-      sweep?: V3SceneSweep }
+      sweep?: V3SceneSweep
+      /** Cast the host's soft shadow under the group's content, offset down the screen however the group turns. */
+      shadow?: 'soft' }
   /** A literal count, or an expression (for example from `$scene.height`) bounded by a literal `max`. */
   | { type: 'repeat'; count: number | V3SceneNumber; max?: number; body: V3SceneMark }
 export type V3ScenePaintStop = [number, string, number?]
