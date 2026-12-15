@@ -188,3 +188,24 @@
    The renderer only emits them on a live clock without low power or reduced motion. */
 .hv3 .hv3-sweep { transform-box: view-box; animation-name: hv3-sweep; animation-timing-function: linear; animation-iteration-count: infinite; }
 @keyframes hv3-sweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+/* Catalogue motion (doc 28, HAK-252). Only changes animate; reduced motion keeps opacity and drops movement. */
+/* overflow: clip, not clip-path: a moving digit must not add scroll extent, which layout inspection reads as overflow. */
+.hv3 .hv3-roll { display: inline-block; position: relative; overflow: clip; --hv3-roll-from: 60%; }
+.hv3 .hv3-roll[data-direction="down"] { --hv3-roll-from: -60%; }
+.hv3 .hv3-roll-in { display: inline-block; animation: hv3-roll-in var(--hv3-dur-base) var(--hv3-ease-out) both; }
+.hv3 .hv3-roll-out { position: absolute; inset: 0 auto auto 0; animation: hv3-roll-out var(--hv3-dur-base) var(--hv3-ease-out) forwards; }
+.hv3 .hv3-roll-out::before { content: attr(data-char); }
+@keyframes hv3-roll-in { from { transform: translateY(var(--hv3-roll-from)); opacity: 0; } }
+@keyframes hv3-roll-out { to { transform: translateY(calc(-1 * var(--hv3-roll-from))); opacity: 0; } }
+.hv3 .hv3-fade-in { animation: hv3-fade-in var(--hv3-dur-quick) var(--hv3-ease-out) both; }
+@keyframes hv3-fade-in { from { opacity: 0; } }
+@keyframes hv3-fade-out { to { opacity: 0; } }
+.hv3 .hv3-swap { display: inline-grid; place-items: center; }
+.hv3 .hv3-swap > * { grid-area: 1 / 1; }
+.hv3 .hv3-swap > span { display: flex; }
+.hv3 .hv3-swap-in { animation: hv3-swap-in var(--hv3-dur-base) var(--hv3-ease-out) both; }
+.hv3 .hv3-swap-out { animation: hv3-swap-out var(--hv3-dur-base) var(--hv3-ease-out) forwards; pointer-events: none; }
+@keyframes hv3-swap-in { from { transform: scale(0.9); opacity: 0; } }
+@keyframes hv3-swap-out { to { transform: scale(0.9); opacity: 0; } }
+.hv3[data-motion="reduced"] :is(.hv3-roll-in, .hv3-swap-in) { animation-name: hv3-fade-in; animation-duration: var(--hv3-dur-quick); }
+.hv3[data-motion="reduced"] :is(.hv3-roll-out, .hv3-swap-out) { animation-name: hv3-fade-out; animation-duration: var(--hv3-dur-quick); }

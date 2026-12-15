@@ -1,12 +1,13 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
-import { Component, useRef, type CSSProperties, type ReactNode } from 'react'
+import { Component, Fragment, useRef, type CSSProperties, type ReactNode } from 'react'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
 import { standardRegistry } from '@haku/contracts/v3'
 import { namedIcons } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
+import { FadingText, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { Disclosure } from './disclosure.tsx'
 import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
@@ -75,14 +76,23 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     }
     case 'icon': {
       const size = node.size===undefined ? '1.2em' : node.size*context.env.zoom/100
-      const paths = namedIcons[node.name]
-      return <NamedIconSvg key={key} {...common} label={node.label} width={size} height={size}
-        paths={read(node.filled,scope)===true ? paths.fill ?? paths.regular : paths.regular} />
+      // A swapping icon keeps the node's attributes on its stable wrapper; a snapping one keeps them on the svg.
+      const draw = (identity:string, attributes:object = {}) => {
+        const [name,filled] = identity.split('|') as [keyof typeof namedIcons,string]
+        const paths = namedIcons[name]
+        return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={filled==='1' ? paths.fill ?? paths.regular : paths.regular} />
+      }
+      const identity = `${node.name}|${read(node.filled,scope)===true ? 1 : 0}`
+      return node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
+        : <SwappingIcon key={key} identity={identity} attributes={common}>{icon => draw(icon)}</SwappingIcon>
     }
     case 'text': {
       const value = read(node.text,scope)
-      return value == null ? null : <span key={key} className="hv3-text" data-role={node.role} data-lines={node.typography?.lines} {...common}
-        title={String(value)}>{String(value)}</span>
+      if (value == null) return null
+      const text = String(value)
+      const span = (fade:{className?:string;onAnimationEnd?:()=>void}) => <span className={fade.className ? 'hv3-text '+fade.className : 'hv3-text'}
+        onAnimationEnd={fade.onAnimationEnd} data-role={node.role} data-lines={node.typography?.lines} {...common} title={text}>{text}</span>
+      return node.transition==='none' ? <Fragment key={key}>{span({})}</Fragment> : <FadingText key={key} text={text}>{span}</FadingText>
     }
     case 'value': {
       const unit = node.unitStyle === 'compact' && read(node.unit,scope)
@@ -91,12 +101,17 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const formatted = formatValue(smallUnit ? {...node,unit:undefined} : node,scope,context.env)
       const contentLength = formatted.length+(smallUnit ? unit.length : 0)
       const compact = node.unitStyle==='compact'
-      return <span key={key} className="hv3-value" data-unit-style={node.unitStyle} data-scale={node.scale}
+      // Numbers roll their changed digits; words, dates and times that are not numbers fade in.
+      const rolls = node.transition!=='none' && typeof actual==='number'
+      const shown = rolls ? <RollingText text={formatted} numeric={actual}/> : formatted
+      const span = (fade:{className?:string;onAnimationEnd?:()=>void}) => <span className={fade.className ? 'hv3-value '+fade.className : 'hv3-value'}
+        onAnimationEnd={fade.onAnimationEnd} data-unit-style={node.unitStyle} data-scale={node.scale}
         data-value-length={compact ? contentLength>=8 ? 'longer' : contentLength>=6 ? 'long' : undefined : undefined}
         {...common}>
-        {compact ? <span className="hv3-number">{formatted}</span> : formatted}
+        {compact ? <span className="hv3-number">{shown}</span> : shown}
         {smallUnit && <small className="hv3-unit" {...typeAttributes(node.unitTypography)}>{unit}</small>}
       </span>
+      return node.transition==='none' || rolls ? <Fragment key={key}>{span({})}</Fragment> : <FadingText key={key} text={formatted}>{span}</FadingText>
     }
     case 'strip': {
       const color = itemTone(read(node.index,scope),context.env)
@@ -148,6 +163,8 @@ function Tree({root,scope,context}:{root:V3Node;scope:Scope;context:Context}) {
 /** The host has verified package digest, registry and validation before admission. */
 export function WidgetV3(props: V3WidgetProps) {
   const article = useRef<HTMLElement>(null)
+  // Elements animating in this tile right now, shared by its motion components for the budget.
+  const animating = useRef({count:0})
   useFitting(article)
   const { manifest, footprint, resources, variant, registry = standardRegistry } = props
   const layout = manifest.layouts.find(x => x.footprint === footprint)
@@ -186,10 +203,12 @@ export function WidgetV3(props: V3WidgetProps) {
     '--hv3-digits': Math.max(10, Math.min(24*env.zoom/100,env.width/5.1)) + 'px',
   } as CSSProperties
   const root = layout[variant ?? 'interactive'] ?? layout.root
+  const level = motionLevel(env)
   return <article ref={article} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
     data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={['toggle','range','button'].includes(root.type) && footprint.split('x').includes('1') ? 'capsule' : 'standard'}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
-    data-quiet={env.lowPower || env.reducedMotion} data-motion={motionLevel(env)} data-stale={stale} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
+    data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-stale={stale} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
+    <MotionProvider value={{level,active:animating.current}}>
     {layout.backdrop && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
         <Tree root={layout.backdrop} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep}} />
@@ -198,6 +217,7 @@ export function WidgetV3(props: V3WidgetProps) {
     <Boundary key={[manifest.key,manifest.release,footprint,variant].join(':')}>
       <Tree root={root} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep}} />
     </Boundary>
+    </MotionProvider>
     {stale && <span className="hv3-stale" role="status">Stale</span>}
   </article>
 }
