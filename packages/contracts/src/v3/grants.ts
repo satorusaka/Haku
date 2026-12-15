@@ -24,8 +24,10 @@ export function placedGrants(manifest: V3Manifest, footprints: Iterable<string>,
   const placed = new Set(footprints)
   const layouts: V3Layout[] = manifest.layouts.filter(layout => placed.has(layout.footprint))
   const grants: Record<string, Set<string>> = {}
+  // A host-drawn More drawer (HAK-290) sends commands too, from any footprint that is placed.
+  const drawer = layouts.length ? (manifest as { drawer?: unknown }).drawer : undefined
   for (const layout of layouts) {
-    for (const { input, name } of layoutActions([layout.backdrop, layout.root, layout.ambient, layout.interactive])) {
+    for (const { input, name } of layoutActions([layout.backdrop, layout.root, layout.ambient, layout.interactive, drawer])) {
       const capability = Object.hasOwn(manifest.inputs, input) ? manifest.inputs[input]!.capability : undefined
       const contract = capability && Object.hasOwn(registry, capability) ? registry[capability] : undefined
       if (contract && Object.hasOwn(contract.actions, name)) (grants[input] ??= new Set()).add(name)
