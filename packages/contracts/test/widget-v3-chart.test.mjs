@@ -144,3 +144,8 @@ test('chart work is charged at the requested items and fails over budget', () =>
     ...Array.from({ length: 8 }, () => plot.point('a', 'at', 'value', { paint: 'accent' })))
   assert.deepEqual(validateManifest(only(fine), registry), [], '72 requested samples × 8 marks fits')
 })
+
+test('a chart can ask for a one-time reveal', () => {
+  assert.deepEqual(validateManifest(only({ ...comparison, reveal: true }), registry), [])
+  assert.equal(validateManifest(only({ ...comparison, reveal: 'once' }), registry)[0]?.code, 'INVALID_SHAPE')
+})

@@ -113,6 +113,7 @@ It is a soft guideline: nothing here blocks validation or publishing.
 - [Scene cost and kiosk measurement](scene-measurement.md)
 - [Bounded history reports](history.md)
 - [Charts](charts.md)
+- [Motion](motion.md)
 - [Fitted lists and Up Next](fitted-lists.md)
 - [Calendar views: ranges, month grids and day columns](calendar.md)
 - [Climate and Media controls](controls-proof.md)

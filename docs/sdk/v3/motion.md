@@ -1,0 +1,54 @@
+# Motion
+
+Widgets say **what kind** of change happens, and the host decides **how** it moves. A widget never writes a duration or a curve, so every widget moves the same way, and the host can shorten or remove motion in one place. The plan and the full catalogue are in [28 · Milestone 5 plan](https://linear.app/haku-displays/document/28-milestone-5-expressive-widgets-and-motion-implementation-plan-7ae98310aaba).
+
+## What a widget declares
+
+| Where | Field | Values | Default |
+| --- | --- | --- | --- |
+| `value`, `icon`, `text` nodes | `transition` | `auto`: the host's motion for that role (a number rolls its changed digits, an icon swaps, text crossfades). `none`: snap. | `auto` |
+| Scene marks (line, arc, rect, circle, path, group) | `transition` | `move`: glide geometry, transform and opacity between reported values. `none`: snap. | `none` |
+| Charts | `reveal` | `true`: lines draw in once, when the page or cover first appears, never on data updates. | `false` |
+| Scene groups | `sweep` | Continuous clock hands; see [Sweeping hands](graphics.md#sweeping-hands). | none |
+
+In the SDK:
+
+* `snap(node)` sets `transition: 'none'` on a value, icon or text. Use it for content that changes every second, such as a running timer.
+* `glide(mark)` sets `transition: 'move'` on a scene mark, or on a repeat's body.
+* `value(...)` and `chart(...)` take `transition` and `reveal` as options.
+
+## Host policy
+
+The widget's article carries `data-motion`:
+
+| Level | When | Effect |
+| --- | --- | --- |
+| `full` | Default | The catalogue motion |
+| `reduced` | `reducedMotion` | Opacity only: no movement, scaling or sweeps. Second hands are hidden. |
+| `off` | `lowPower` | Every change is instant. All durations are 0 ms. |
+
+Tokens on `.hv3` are the only source of timing:
+
+* `--hv3-ease-out: cubic-bezier(0.23, 1, 0.32, 1)` for anything arriving;
+* `--hv3-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` for things moving on screen;
+* `--hv3-dur-quick` (150 ms), `--hv3-dur-base` (220 ms) and `--hv3-dur-move` (280 ms).
+
+Nothing uses ease-in. Only `transform` and `opacity` animate, plus `stroke-dashoffset` in SVG. Motion only ever bridges a change: the first render is static, so pinned previews and visual baselines stay deterministic.
+
+## Values, icons and text (HAK-252)
+
+| Change | Full | Reduced | Off |
+| --- | --- | --- | --- |
+| A **number** changes | Only the characters that changed roll, compared from the right so decimals and units stay aligned. New digits come in from below when the value rises and from above when it falls, and the old digit leaves the other way. Each digit is clipped to its line, uses base timing with ease-out, and keeps tabular figures, so the width doesn't shift. | Changed characters crossfade | Instant |
+| An **icon** changes (name or filled state) | The new icon grows from 0.9 and fades in while the old one shrinks and fades out, in the same box | Crossfade | Instant |
+| **Text**, or a value that isn't a number, changes | The new text fades in, quick and ease-out. The old text leaves at once, so different lengths never overlap. | Same | Instant |
+
+* The outgoing digit is drawn from a `data-char` attribute by CSS. The element's text content is always just the new value, and assistive technology never reads the old one.
+* After an animation ends, the node renders as plain content again. A change in a hidden element ends itself after 1 s.
+* A change that lands while the node is still animating, or within **1.5 s** of its previous change, snaps. Content that changes about once a second or faster never moves, and nothing restarts from the old glyph. `snap()` is still the explicit way to opt out.
+* A node removed mid-change gives its budget slot back.
+* A swapping icon sits in one wrapper that stays the same element before, during and after a swap and carries its `data-path` and `data-priority`. Fitting sees one element per icon, and an optional icon hidden to fit stays hidden after a swap.
+* At most **24 elements** animate at once in one tile. Any change past that snaps.
+* `packages/renderer-react/visual/v3-motion.mjs`, run by `dev/v3/verify.mjs`, checks each level, that the width holds, the direction, settling back to plain content, interrupted and frequent changes snapping, and the budget, including its release on unmount, and that an icon hidden by fitting stays hidden through a swap.
+
+Status: scene glides (HAK-253) and chart motion (HAK-254) come next. Until then `move` and `reveal` behave like `none`.

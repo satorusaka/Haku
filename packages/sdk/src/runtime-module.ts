@@ -121,12 +121,45 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
   now(): number
 }
 
-/** The handlers a module's entry exports. `invoke` needs `actions: true`; `message` hears its connections. */
+/** What `history` is asked for: one resource and a profile Haku already negotiated against `runtime.history` (HAK-211). */
+export type RuntimeHistoryRequest = {
+  key: string
+  kind: 'sample' | 'envelope' | 'delta' | 'state'
+  /** UTC instants, half-open. */
+  window: { start: string; end: string }
+  windowName: '6h' | '24h' | '7d' | 'localDay'
+  resolution: 'raw' | 'minute' | 'hour' | 'day'
+  maxItems: number
+  zone: string
+}
+type Span = { start: string; end: string }
+type Point = { at: string; value: number }
+/**
+ * A history report as a module returns it. Haku fills in the kind, window, zone, profile, generation time and revision,
+ * then checks it against the bounded history contract (Widget Framework doc 16).
+ */
+export type RuntimeHistory = {
+  unit: string
+  metric?: string
+  coverage?: Span[]
+  gaps?: (Span & { reason: 'outage' | 'truncated' | 'unknown' | 'reset' })[]
+  asOf?: string
+  freshUntil?: string
+  samples?: { at: string; value: number | null }[]
+  buckets?: (Span & ({ first: Point; last: Point; min: Point; max: Point; count: number; mean?: number } | { delta: number | null; partial: boolean; reset: boolean }))[]
+  intervals?: { start: string; end: string | null; state: 'open' | 'closed' | 'unknown'; carryIn: boolean }[]
+}
+
+/**
+ * The handlers a module's entry exports. `invoke` needs `actions: true`; `message` hears its connections; `history`
+ * needs a `runtime.history` offer and returns null for a resource without history.
+ */
 export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
   catalog(ctx: RuntimeContext<Settings>): RuntimeResource[] | Promise<RuntimeResource[]>
   refresh(ctx: RuntimeContext<Settings>, keys: string[]): RuntimeReport[] | Promise<RuntimeReport[]>
   invoke?(ctx: RuntimeContext<Settings>, request: { key: string; capability: string; action: string; args: Record<string, unknown> }): 'accepted' | 'declined' | Promise<'accepted' | 'declined'>
   message?(ctx: RuntimeContext<Settings>, events: RuntimeConnectionEvent[]): RuntimeReport[] | Promise<RuntimeReport[]>
+  history?(ctx: RuntimeContext<Settings>, request: RuntimeHistoryRequest): RuntimeHistory | null | Promise<RuntimeHistory | null>
 }
 
 /**

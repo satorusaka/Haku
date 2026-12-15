@@ -1,6 +1,6 @@
 // Declarative, serializable scene builders. These helpers only construct JSON;
 // geometry and clock updates are evaluated by the trusted host.
-import type { V3Ref, V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber, V3SceneOperation, V3ScenePaint, V3SceneTransform, V3ScenePoint, V3Node } from '@haku/contracts/v3'
+import type { V3Ref, V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber, V3SceneOperation, V3ScenePaint, V3SceneTransform, V3SceneSweep, V3ScenePoint, V3Node } from '@haku/contracts/v3'
 import { record } from './sources.ts'
 
 export type { V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber, V3ScenePaint, V3ScenePoint, V3SceneTransform }
@@ -70,6 +70,11 @@ export const group = (children:V3SceneMark[], options:Partial<Omit<Extract<V3Sce
   record({type:'group',children:[...children],...options}) as V3SceneMark
 export const rotate = (angle:V3SceneNumber,cx:V3SceneNumber,cy:V3SceneNumber,...children:V3SceneMark[]):V3SceneMark =>
   group(children,{rotate:[num(angle),cx,cy] as Extract<V3SceneMark,{type:'group'}>['rotate']})
+/** Let the host glide this mark between reported values (geometry, transform and opacity) instead of snapping. */
+export function glide(mark:V3SceneMark):V3SceneMark {
+  if (mark.type==='repeat') return record({...mark,body:glide(mark.body)}) as V3SceneMark
+  return record({...mark,transition:'move'}) as V3SceneMark
+}
 export const transform = (kind:'translate',x:V3SceneNumber,y:V3SceneNumber):V3SceneTransform => ['translate',x,y]
 export const rotation = (angle:V3SceneNumber,x:V3SceneNumber,y:V3SceneNumber):V3SceneTransform => ['rotate',num(angle),x,y] as V3SceneTransform
 export const scale = (factor:number):V3SceneTransform => ['scale',factor] as V3SceneTransform
@@ -82,5 +87,9 @@ export function repeat(count:number | {count:V3SceneNumber;max:number},body:(i:V
     ? record({type:'repeat',count,body:body(index)}) as V3SceneMark
     : record({type:'repeat',count:count.count,max:count.max,body:body(index)}) as V3SceneMark
 }
-export const hand = (angle:V3SceneNumber,endpointY:V3SceneNumber,stroke:V3SceneNumber,paint='primary'):V3SceneMark =>
-  rotate(angle,50,50,line(50,50,50,endpointY,stroke,paint))
+/**
+ * A clock hand pivoting on (50, 50). Pass `sweep` with the hand's own `clock.<unit>Angle` to let the host turn it
+ * continuously on a live clock (steps once a minute under low power or reduced motion; second hands hide).
+ */
+export const hand = (angle:V3SceneNumber,endpointY:V3SceneNumber,stroke:V3SceneNumber,paint='primary',options:{sweep?:V3SceneSweep}={}):V3SceneMark =>
+  group([line(50,50,50,endpointY,stroke,paint)],{rotate:[num(angle),50,50] as Extract<V3SceneMark,{type:'group'}>['rotate'],...(options.sweep?{sweep:options.sweep}:{})})

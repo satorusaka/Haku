@@ -132,7 +132,8 @@ export async function startRunner(options: {
     call(handler: RunnerHandler, args: unknown[]): Promise<CallResult> {
       if (exited) return Promise.resolve({ error: 'The runner stopped.', cpuMs: 0, wallMs: 0 })
       const id = `c${nextCall++}`
-      const cpuMs = handler === 'catalog' ? limits.catalogCpuMs : limits.callCpuMs
+      // A history report can carry hundreds of items to shape, so it gets the catalog's budget.
+      const cpuMs = handler === 'catalog' || handler === 'history' ? limits.catalogCpuMs : limits.callCpuMs
       const done = new Promise<CallResult>(resolve => pending.set(id, resolve))
       const signIn = broker.oauth()
       send({ type: 'call', id, handler, args, data: { settings, household, oauth: signIn ? { signedIn: signIn.signedIn } : null }, cpuMs })

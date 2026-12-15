@@ -9,8 +9,8 @@ import { clock, hand, line, mul, repeat, rotate, scene, stack, text, widget } fr
 
 const face = scene([100,100], [
   repeat(60, i => rotate(mul(i,6),50,50,line(50,5,50,9,1,'accent'))),
-  hand(clock.hourAngle,28,5,'primary'),
-  hand(clock.minuteAngle,14,2,'primary'),
+  hand(clock.hourAngle,28,5,'primary',{sweep:'hour'}),
+  hand(clock.minuteAngle,14,2,'primary',{sweep:'minute'}),
 ], {equivalent:clock.shortTime,cadence:'minute'})
 
 export default widget('demo.watch','1.0.0','Watch',[],{'4x4':{
@@ -22,6 +22,15 @@ export default widget('demo.watch','1.0.0','Watch',[],{'4x4':{
 `scene(size, marks, options)` emits one leaf. `repeat` requires a literal count and gives its callback the scoped `$index` reference. `rotate(angle,cx,cy,...marks)` emits a group whose children rotate around the supplied pivot. `hand(angle,endpointY,stroke,paint)` emits a line from the 50,50 center to 50,endpointY. Time angles use clockwise degrees from +X; the hand starts pointing up, so 10:09 resolves to 304.5° and 54°.
 
 The equivalent and visible caption both use host-localized `$clock.shortTime`, while hour and minute angles use the same host civil-time snapshot. Root text can read this one clock value in the Watch scope. Minute cadence asks the host scheduler for updates at minute boundaries; callbacks are not used to advance time. `fallback` supplies a readable equivalent when the host value is unavailable.
+
+### Sweeping hands
+
+A group with `sweep: 'hour' | 'minute' | 'second'` turns continuously instead of stepping. Its `rotate` angle must be the matching clock angle directly (`$clock.hourAngle`, `$clock.minuteAngle` or `$clock.secondAngle`), and it can't use a `transforms` list. Pass `{sweep}` to `hand`, or set it on `group`.
+
+* On a live host clock, the host draws the group unrotated inside one linear CSS rotation per period (12 h, 60 min, 60 s), phased by a negative `animation-delay` from the exact host time. It runs on the compositor, with no re-render or timer per second. Each minute render re-phases it, so it can't drift.
+* Under low power or reduced motion, hands don't sweep: they step with the minute clock, and second hands aren't drawn.
+* Pinned previews, such as Studio fixtures and visual baselines, draw every hand statically at the pinned time, the second hand included.
+* `$clock.secondAngle` is valid only as the angle of a `sweep: 'second'` group, because anything else would need a render every second. The second hand is opt-in for each widget.
 
 ## Scene size
 
@@ -85,4 +94,4 @@ The matched-pitch review renders both footprints at 75% and 100% next to v2. See
 
 The public builders currently cover line, arc, rectangle, circle, path, transformed group, repeat and the Watch clock helpers, plus numeric expressions and local gradient/clip definitions. Static declarations lower to the same mark records. Repeat and expression work are bounded in the contract and validated by the host.
 
-Text and image scene marks are outside this slice. The Watch's visible caption is a normal UI text node outside the scene. Second cadence and a suppressible seconds hand are deferred. Linear gradients and expanded invalid-scene diagnostics need further conformance coverage. D3 evaluation is private and no dependency choice is made. Production cost thresholds require calibrated kiosk measurements; see [Scene cost and kiosk measurement](scene-measurement.md) for what the lab records and the kiosk checklist.
+Text and image scene marks are outside this slice. The Watch's visible caption is a normal UI text node outside the scene. Linear gradients and expanded invalid-scene diagnostics need further conformance coverage. D3 evaluation is private and no dependency choice is made. Production cost thresholds require calibrated kiosk measurements; see [Scene cost and kiosk measurement](scene-measurement.md) for what the lab records and the kiosk checklist.

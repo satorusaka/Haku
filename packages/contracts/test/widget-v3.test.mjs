@@ -242,3 +242,24 @@ test('spacing and type guideline: named insets, bleed and backdrop validate; off
   assert.match(hints[1].hint, /close to name \(14\)/)
   assert.equal(validateManifest({ ...off, layouts: [{ ...off.layouts[0], padding: 'roomy' }] })[0]?.phase, 'structural')
 })
+
+test('motion is declared by kind: values, icons and text snap or auto; scene marks move', async () => {
+  const { snap, glide, line, group, repeat, scene, value, icon, text } = await import('@haku/sdk/v3')
+  const ok = root => assert.deepEqual(validateManifest(withRoot(readout,root)),[])
+  const fails = (root,code) => assert.equal(validateManifest(withRoot(readout,root))[0]?.code,code)
+  ok({type:'value',value:1,transition:'auto'})
+  ok(snap(value(1)))
+  ok(snap(icon('play','Play')))
+  assert.equal(snap(text('Now','label')).transition,'none')
+  assert.throws(() => snap({type:'rule',axis:'horizontal'}),TypeError)
+  fails({type:'value',value:1,transition:'roll'},'INVALID_SHAPE')
+  fails({type:'rule',axis:'horizontal',transition:'auto'},'UNKNOWN_FIELD')
+  const face = scene([100,100],[
+    glide(line(10,10,90,90,2,'primary')),
+    group([line(50,50,50,10,2,'primary')],{transition:'move',rotate:[30,50,50]}),
+    glide(repeat(3,i => line(i,0,i,10,1,'accent'))),
+  ],{equivalent:'Face'})
+  ok(face)
+  assert.equal(face.marks[2].body.transition,'move')
+  fails({...face,marks:[{...face.marks[0],transition:'auto'}]},'INVALID_SHAPE')
+})

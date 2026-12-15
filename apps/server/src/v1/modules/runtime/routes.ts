@@ -12,6 +12,9 @@ import type { ObservationCache } from '../integrations/observations.ts'
 import type { SmartRotate } from '../smart-rotate/engine.ts'
 import { checkManualNavigation } from '../smart-rotate/manual.ts'
 import { artworkVersion, createArtworkCache } from './artwork.ts'
+import { readHousehold } from '../displays/settings.ts'
+import { createHistoryCache, historyQuery } from './history.ts'
+import type { HistorySource } from './history.ts'
 import type { RuntimeChanges } from './changes.ts'
 import type { createRuntimeCommands } from './commands.ts'
 import { createRuntimeProjection } from './snapshot.ts'
@@ -28,9 +31,10 @@ export type ArtworkSource = (integrationId: string, generation: string, key: str
 
 export function registerRuntimeRoutes(
   app: FastifyInstance, pool: Pool, origin: string, changes: RuntimeChanges, observations?: ObservationCache,
-  commands?: ReturnType<typeof createRuntimeCommands>, artwork?: ArtworkSource, smartRotate?: SmartRotate,
+  commands?: ReturnType<typeof createRuntimeCommands>, artwork?: ArtworkSource, smartRotate?: SmartRotate, history?: HistorySource,
 ) {
   const artworkCache = createArtworkCache()
+  const historyCache = createHistoryCache()
   const projection = createRuntimeProjection(pool, observations, smartRotate)
   const socketCount = registerDisplayStream(app, pool, origin, projection, changes)
 
@@ -112,6 +116,54 @@ export function registerRuntimeRoutes(
       LIMIT 1
     `, [session.displayId, session.activeRevisionId, resourceId])
     return sendArtwork(reply, resourceId, v, bound)
+  })
+
+  type HistoryResource = { key: string; integrationId: string; generation: string | null }
+  /** A resource of an enabled connection that runs extension code: the only kind that reports history today (HAK-211). */
+  const runtimeResource = `
+    SELECT resource.external_key AS key, integration.id AS "integrationId", integration.connection_generation AS generation
+    FROM haku_v1.resources AS resource
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
+      AND integration.retired_at IS NULL AND integration.enabled AND integration.kind = 'external'
+      AND integration.endpoint LIKE 'haku-runtime:%'
+    WHERE resource.id = $1 AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL
+  `
+  /** A resource's bounded history in the household's zone, shared by every reader until the report's freshUntil. */
+  async function sendHistory(resourceId: string, query: unknown, source: HistoryResource | undefined) {
+    const request = validate(historyQuery, query)
+    if (!source?.generation || !history) throw notFound()
+    const { generation, integrationId, key } = source
+    const { timeZone } = await readHousehold(pool)
+    return historyCache.get(resourceId, request, () => history(integrationId, generation, key, request, timeZone))
+  }
+
+  // Studio's editor preview reads history with a session that can edit the Space, as it reads the Space's resources.
+  app.get('/api/v1/spaces/:spaceId/resource-history/:resourceId', async request => {
+    const actor = await requireSession(pool, request)
+    const { spaceId, resourceId } = validate(spaceArtworkParams, request.params)
+    const source = await inV1Transaction(pool, async db => {
+      await requireSpaceAccess(db, actor.id, spaceId)
+      return (await db.query<HistoryResource>(runtimeResource, [resourceId])).rows[0]
+    })
+    return sendHistory(resourceId, request.query, source)
+  })
+  app.get('/api/v1/owner/resource-history/:resourceId', async request => {
+    await requireOwner(pool, request)
+    const { resourceId } = validate(artworkParams, request.params)
+    const { rows: [source] } = await pool.query<HistoryResource>(runtimeResource, [resourceId])
+    return sendHistory(resourceId, request.query, source)
+  })
+  // A paired display may read the history of a resource its active revision binds.
+  app.get('/api/v1/runtime/resource-history/:resourceId', async request => {
+    const session = await readDisplaySession(pool, request.cookies[displayCookie])
+    const { resourceId } = validate(artworkParams, request.params)
+    if (!session.activeRevisionId) throw notFound()
+    const { rows: [source] } = await pool.query<HistoryResource>(`
+      ${runtimeResource}
+        AND EXISTS (SELECT 1 FROM haku_v1.display_revision_bindings AS binding
+          WHERE binding.display_id = $2 AND binding.revision_id = $3 AND binding.resource_id = resource.id)
+    `, [resourceId, session.displayId, session.activeRevisionId])
+    return sendHistory(resourceId, request.query, source)
   })
 
   if (commands) {

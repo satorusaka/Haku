@@ -2,7 +2,8 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } fro
 import { sceneSystemPaints, sceneWithinBudget, type V3Scene, type V3SceneClip, type V3SceneMark, type V3ScenePaint, type V3SceneTransform } from '@haku/contracts/v3'
 import { arcPath, dashArray, pathData, point, repeatCount, sceneNumber, sceneViewport, transformMatrix, type SceneResolver } from './scene-geometry.ts'
 export { sceneViewport } from './scene-geometry.ts'
-export { deriveSceneClock } from './scene-time.ts'
+export { deriveSceneClock, deriveSweepAngles, sweepPeriods, type SweepAngles } from './scene-time.ts'
+import { sweepPeriods, type SweepAngles } from './scene-time.ts'
 
 export type SceneRendererProps = {
   scene: V3Scene
@@ -16,6 +17,12 @@ export type SceneRendererProps = {
   unit?: number
   /** The scene's JSON pointer in its manifest, exposed as data-path for measurement. */
   path?: string
+  /**
+   * Clock sweeps. `angles` (exact host time) runs sweeping groups as compositor CSS rotations with no re-render per
+   * second; without it they draw statically from the clock scope. `quiet` (low power or reduced motion) never sweeps
+   * and hides second hands.
+   */
+  sweep?: { angles?: SweepAngles; quiet: boolean }
 }
 
 export const defaultPaints:Record<string,string>={primary:'var(--hv3-color, currentColor)',secondary:'var(--hv3-secondary, var(--hv3-color, currentColor))',accent:'var(--hv3-color, currentColor)',track:'var(--hv3-track, currentColor)',surface:'var(--hv3-surface, transparent)',accentWash:'var(--hv3-accent-wash, var(--hv3-color, currentColor))',level:'var(--hv3-color, currentColor)',levelStrong:'var(--hv3-level-strong, currentColor)',levelFaint:'var(--hv3-level-faint, transparent)'}
@@ -37,25 +44,35 @@ function clipMarkup(clip:V3SceneClip,resolve:SceneResolver):ReactNode {
   return d===undefined ? null : <path d={d} fillRule={clip.fillRule} clipRule={clip.fillRule}/>
 }
 
-function SceneMarkView({mark,resolve,paints,clipIds,path}: {mark:V3SceneMark;resolve:SceneResolver;paints:Record<string,string>;clipIds:Record<string,string>;path:string}):ReactNode {
+type SweepMode = SceneRendererProps['sweep']
+function SceneMarkView({mark,resolve,paints,clipIds,path,sweep}: {mark:V3SceneMark;resolve:SceneResolver;paints:Record<string,string>;clipIds:Record<string,string>;path:string;sweep?:SweepMode}):ReactNode {
   const paint=(name:string)=>resolvedPaint(name,paints)
   if (mark.type==='repeat') {
     const count=repeatCount(mark,resolve)
     if (count===undefined) return null
     const nodes:ReactNode[]=[]
-    for (let i=0;i<count;i++) nodes.push(<SceneMarkView key={i} mark={mark.body} resolve={ref=>ref==='$index'?i:resolve(ref)} paints={paints} clipIds={clipIds} path={`${path}.${i}`}/> )
+    for (let i=0;i<count;i++) nodes.push(<SceneMarkView key={i} mark={mark.body} resolve={ref=>ref==='$index'?i:resolve(ref)} paints={paints} clipIds={clipIds} path={`${path}.${i}`} sweep={sweep}/> )
     return nodes
   }
   if (mark.type==='group') {
-    const transforms:V3SceneTransform[]=mark.transforms ?? (mark.rotate ? [['rotate',...mark.rotate]] : [])
+    if (mark.sweep==='second'&&sweep?.quiet) return null
+    const angles=mark.sweep&&mark.rotate&&!sweep?.quiet ? sweep?.angles : undefined
+    // A live sweep draws the group unrotated inside a CSS rotation phased to the exact hand angle.
+    const transforms:V3SceneTransform[]=mark.transforms ?? (mark.rotate ? [['rotate',angles?0:mark.rotate[0],mark.rotate[1],mark.rotate[2]]] : [])
     const transform=transformMatrix(transforms,resolve)
     const opacity=mark.opacity===undefined?1:sceneNumber(mark.opacity,resolve)
     if (transform===undefined||opacity===undefined||opacity<0||opacity>1) return null
     const id=mark.clip ? clipIds[mark.clip] : undefined
     if (mark.clip&&!id) return null
-    return <g transform={transform} opacity={opacity} clipPath={id?`url(#${id})`:undefined}>
-      {mark.children.map((child,index)=><SceneMarkView key={index} mark={child} resolve={resolve} paints={paints} clipIds={clipIds} path={`${path}.${index}`}/>) }
+    const body=<g transform={transform} opacity={opacity} clipPath={id?`url(#${id})`:undefined}>
+      {mark.children.map((child,index)=><SceneMarkView key={index} mark={child} resolve={resolve} paints={paints} clipIds={clipIds} path={`${path}.${index}`} sweep={sweep}/>) }
     </g>
+    if (!angles||!mark.sweep||!mark.rotate) return body
+    const cx=sceneNumber(mark.rotate[1],resolve),cy=sceneNumber(mark.rotate[2],resolve)
+    if (cx===undefined||cy===undefined) return null
+    const period=sweepPeriods[mark.sweep]
+    return <g className="hv3-sweep" data-sweep={mark.sweep} style={{transformOrigin:`${cx}px ${cy}px`,animationDuration:`${period}s`,
+      animationDelay:`${(-angles[mark.sweep]/360*period).toFixed(3)}s`}}>{body}</g>
   }
   if (mark.type==='line') {
     const stroke=sceneNumber(mark.stroke,resolve)
@@ -108,7 +125,7 @@ export function useLayoutSize(enabled:boolean) {
 }
 
 /** Declarative SVG backend. Clock refs are values in scope, normally derived by the host from its pinned env.now. */
-export function SceneRenderer({scene,width,height,scope={},paints:providedPaints={},className,decorative=true,unit=1,path}:SceneRendererProps) {
+export function SceneRenderer({scene,width,height,scope={},paints:providedPaints={},className,decorative=true,unit=1,path,sweep}:SceneRendererProps) {
   const reactId=useId()
   const fill=scene.size==='fill'
   const [svgRef,measured]=useLayoutSize(fill)
@@ -149,7 +166,7 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   return <svg ref={svgRef} className={className} width="100%" height="100%" viewBox={`0 0 ${logicalWidth} ${logicalHeight}`} preserveAspectRatio={viewport.preserve} data-fit={fill?'fill':undefined} aria-hidden={decorative||undefined} role={decorative?undefined:'img'} aria-label={decorative?undefined:label} data-scene="true" data-path={path}>
     {defs}
     <g clipPath={`url(#${viewportId})`}>
-      {scene.marks.map((mark,index)=><SceneMarkView key={index} mark={mark} resolve={resolver} paints={paints} clipIds={clipIds} path={String(index)}/>) }
+      {scene.marks.map((mark,index)=><SceneMarkView key={index} mark={mark} resolve={resolver} paints={paints} clipIds={clipIds} path={String(index)} sweep={sweep}/>) }
     </g>
   </svg>
 }

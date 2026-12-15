@@ -180,6 +180,10 @@ test('an Owner signs in with Home Assistant to add a connection, signs in again,
   const third = authorize((await owner('POST', '/integrations/home-assistant/sign-in', { endpoint: fixture.origin, integrationId: id })).authorizeUrl)
   await callback({ state: third.asked.state, code: third.code })
   fixture.oauth.refreshTokens.clear()
-  fixture.disconnect()
-  await waitFor(async () => (await owner('GET', `/integrations/${id}`)).status === 'invalidCredentials')
+  // The callback reconnects with the new sign-in, and that connection may only open after a single disconnect, with an
+  // access token renewed just before the clear. Keep dropping sockets until a reconnect has to renew and is refused.
+  await waitFor(async () => {
+    fixture.disconnect()
+    return (await owner('GET', `/integrations/${id}`)).status === 'invalidCredentials'
+  })
 })

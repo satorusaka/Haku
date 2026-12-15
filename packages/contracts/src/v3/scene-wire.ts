@@ -37,14 +37,16 @@ const path = {type:z.literal('path'),commands:z.array(command).min(2).max(sceneD
   fillRule:z.enum(['nonzero','evenodd']).optional()}
 const clip: z.ZodType<V3SceneClip> = z.discriminatedUnion('type',[z.strictObject(rect),z.strictObject(circle),z.strictObject(path)])
 const stroke = {stroke:numberValue,paint:name,cap:z.enum(['round','butt','square']).optional(),dash:z.array(numberValue).min(1).max(8).optional()}
+const transition = z.enum(['move','none']).optional()
 const mark: z.ZodType<V3SceneMark> = z.lazy(() => z.discriminatedUnion('type', [
-  z.strictObject({...stroke,type:z.literal('line'),from:point,to:point}),
-  z.strictObject({...stroke,type:z.literal('arc'),center:point,radius:numberValue,start:numberValue,sweep:numberValue}),
-  z.strictObject({...rect,fill:name}),
-  z.strictObject({...circle,fill:name}),
-  z.strictObject({...path,fill:name.optional(),stroke:numberValue.optional(),paint:name.optional(),cap:stroke.cap,dash:stroke.dash,join:z.enum(['round','bevel']).optional()}),
-  z.strictObject({type:z.literal('group'),children:z.array(mark).min(1),transforms:z.array(transform).min(1).max(sceneDevelopmentEnvelope.transforms).optional(),
-    rotate:z.tuple([numberValue,numberValue,numberValue]).optional(),clip:name.optional(),opacity:numberValue.optional()}),
+  z.strictObject({...stroke,transition,type:z.literal('line'),from:point,to:point}),
+  z.strictObject({...stroke,transition,type:z.literal('arc'),center:point,radius:numberValue,start:numberValue,sweep:numberValue}),
+  z.strictObject({...rect,transition,fill:name}),
+  z.strictObject({...circle,transition,fill:name}),
+  z.strictObject({...path,transition,fill:name.optional(),stroke:numberValue.optional(),paint:name.optional(),cap:stroke.cap,dash:stroke.dash,join:z.enum(['round','bevel']).optional()}),
+  z.strictObject({type:z.literal('group'),transition,children:z.array(mark).min(1),transforms:z.array(transform).min(1).max(sceneDevelopmentEnvelope.transforms).optional(),
+    rotate:z.tuple([numberValue,numberValue,numberValue]).optional(),clip:name.optional(),opacity:numberValue.optional(),
+    sweep:z.enum(['hour','minute','second']).optional()}),
   z.strictObject({type:z.literal('repeat'),count:z.union([z.int().min(1),numberValue.refine(value => typeof value !== 'number')]),max:z.int().min(1).optional(),body:mark}),
 ]))
 const ratio = z.number().min(0).max(1)

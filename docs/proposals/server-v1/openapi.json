@@ -7359,6 +7359,375 @@
           }
         }
       }
+    },
+    "/api/v1/runtime/resource-history/{resourceId}": {
+      "get": {
+        "operationId": "getRuntimeResourceHistory",
+        "summary": "Read the bounded history of a resource the display's active revision binds",
+        "tags": [
+          "runtime"
+        ],
+        "security": [
+          {
+            "displaySession": []
+          }
+        ],
+        "x-authorization": "Pairing",
+        "parameters": [
+          {
+            "name": "resourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sample",
+                "envelope",
+                "delta",
+                "state"
+              ]
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": true,
+            "description": "6h, 24h and 7d end now; localDay is the household time zone's day.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "6h",
+                "24h",
+                "7d",
+                "localDay"
+              ]
+            }
+          },
+          {
+            "name": "resolution",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "raw",
+                "minute",
+                "hour",
+                "day"
+              ]
+            }
+          },
+          {
+            "name": "maxItems",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 400
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report, negotiated against the extension's declared history offer and checked. Served from cache until its freshUntil; when a refresh fails, the last good report is served, already past its freshUntil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "410": {
+            "$ref": "#/components/responses/Problem410"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "502": {
+            "$ref": "#/components/responses/Problem502"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "Bounded provider history from a connection that runs extension code (HAK-211). 422 HISTORY_KIND, HISTORY_WINDOW, HISTORY_RESOLUTION or HISTORY_CAP: the extension doesn't offer that profile. 404 HISTORY_NONE: the resource has no history. 502 HISTORY_INVALID: the extension's report was refused. 503 HISTORY_UNAVAILABLE: not connected."
+      }
+    },
+    "/api/v1/spaces/{spaceId}/resource-history/{resourceId}": {
+      "get": {
+        "operationId": "getSpaceResourceHistory",
+        "summary": "Read the bounded history of a resource for a Space's editor preview",
+        "tags": [
+          "spaces"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner or Editor in the target Space",
+        "parameters": [
+          {
+            "name": "spaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "resourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sample",
+                "envelope",
+                "delta",
+                "state"
+              ]
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": true,
+            "description": "6h, 24h and 7d end now; localDay is the household time zone's day.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "6h",
+                "24h",
+                "7d",
+                "localDay"
+              ]
+            }
+          },
+          {
+            "name": "resolution",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "raw",
+                "minute",
+                "hour",
+                "day"
+              ]
+            }
+          },
+          {
+            "name": "maxItems",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 400
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report, negotiated against the extension's declared history offer and checked. Served from cache until its freshUntil; when a refresh fails, the last good report is served, already past its freshUntil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "502": {
+            "$ref": "#/components/responses/Problem502"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "Bounded provider history from a connection that runs extension code (HAK-211). 422 HISTORY_KIND, HISTORY_WINDOW, HISTORY_RESOLUTION or HISTORY_CAP: the extension doesn't offer that profile. 404 HISTORY_NONE: the resource has no history. 502 HISTORY_INVALID: the extension's report was refused. 503 HISTORY_UNAVAILABLE: not connected."
+      }
+    },
+    "/api/v1/owner/resource-history/{resourceId}": {
+      "get": {
+        "operationId": "getOwnerResourceHistory",
+        "summary": "Read the bounded history of a resource as the Owner",
+        "tags": [
+          "owner"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "name": "resourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sample",
+                "envelope",
+                "delta",
+                "state"
+              ]
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": true,
+            "description": "6h, 24h and 7d end now; localDay is the household time zone's day.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "6h",
+                "24h",
+                "7d",
+                "localDay"
+              ]
+            }
+          },
+          {
+            "name": "resolution",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "raw",
+                "minute",
+                "hour",
+                "day"
+              ]
+            }
+          },
+          {
+            "name": "maxItems",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 400
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report, negotiated against the extension's declared history offer and checked. Served from cache until its freshUntil; when a refresh fails, the last good report is served, already past its freshUntil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "502": {
+            "$ref": "#/components/responses/Problem502"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "Bounded provider history from a connection that runs extension code (HAK-211). 422 HISTORY_KIND, HISTORY_WINDOW, HISTORY_RESOLUTION or HISTORY_CAP: the extension doesn't offer that profile. 404 HISTORY_NONE: the resource has no history. 502 HISTORY_INVALID: the extension's report was refused. 503 HISTORY_UNAVAILABLE: not connected."
+      }
     }
   },
   "components": {
@@ -14360,6 +14729,110 @@
             }
           }
         ]
+      },
+      "HistoryReport": {
+        "type": "object",
+        "description": "A bounded history report (HAK-211, Widget Framework doc 16; contract in packages/contracts/src/v3/history.ts). Common fields kind, metric, unit, window, zone, resolution, maxItems, coverage, gaps, asOf, generatedAt, freshUntil and revision, plus samples (sample), buckets (envelope, delta) or intervals (state). summary carries the latest, min, max and total that Haku derives from the checked report.",
+        "required": [
+          "kind",
+          "metric",
+          "unit",
+          "window",
+          "zone",
+          "resolution",
+          "maxItems",
+          "coverage",
+          "gaps",
+          "asOf",
+          "generatedAt",
+          "freshUntil",
+          "revision",
+          "summary"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "sample",
+              "envelope",
+              "delta",
+              "state"
+            ]
+          },
+          "metric": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "window": {
+            "type": "object"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "raw",
+              "minute",
+              "hour",
+              "day"
+            ]
+          },
+          "maxItems": {
+            "type": "integer"
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "freshUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "object"
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "buckets": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "additionalProperties": false
       }
     },
     "parameters": {
@@ -14643,6 +15116,16 @@
             "schema": {
               "type": "string",
               "const": "haku.display.v1"
+            }
+          }
+        }
+      },
+      "Problem502": {
+        "description": "An upstream service answered with something Haku refused.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
             }
           }
         }

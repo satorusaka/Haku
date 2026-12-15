@@ -311,6 +311,13 @@ test('extensions verify GitHub releases and retain published bindings through up
   assert.equal((await body('GET', '/spaces/' + spaceId + '/resources', undefined, 200, editor)).items.find(item => item.id === resource.id).values, undefined)
   await call('GET', '/spaces/' + otherId + '/resources', undefined, 404, editor)
   await call('GET', provider + '/resources', undefined, 403, editor)
+  // History (HAK-211): this module offers none, so a request says why; an editor of another Space can't ask.
+  const history = '/resource-history/' + resource.id + '?kind=sample&window=6h&resolution=raw&maxItems=40'
+  assert.equal((await body('GET', '/owner' + history, undefined, 422)).code, 'HISTORY_KIND')
+  assert.equal((await body('GET', '/spaces/' + spaceId + history, undefined, 422, editor)).code, 'HISTORY_KIND')
+  await call('GET', '/spaces/' + otherId + history, undefined, 404, editor)
+  await call('GET', '/owner' + history.replace('maxItems=40', 'maxItems=0'), undefined, 400)
+  await call('GET', '/owner' + history, undefined, 403, editor)
   const display = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Metrics screen' }, 201)
   const displayPath = '/displays/' + display.id
   const draft = await body('GET', displayPath + '/draft', undefined, 200, editor)
@@ -327,6 +334,8 @@ test('extensions verify GitHub releases and retain published bindings through up
     }, 201, ''))
   }
   let pairing = await pair()
+  assert.equal((await body('GET', '/runtime' + history, undefined, 422, pairing)).code, 'HISTORY_KIND', 'a display reads what it binds')
+  await call('GET', '/runtime/resource-history/' + randomUUID() + '?kind=sample&window=6h&resolution=raw&maxItems=40', undefined, 404, pairing)
   async function snapshot() {
     const { activeRevisionId } = await body('GET', displayPath)
     return v1RuntimeSnapshotSchema.parse(await body('GET', '/runtime/snapshot?revisionId=' + activeRevisionId, undefined, 200, pairing))
