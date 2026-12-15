@@ -144,6 +144,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     const keys = page && !layout.orientation ? ['page:landscape','page:portrait'] : [footprint + (layout.orientation ? ':' + layout.orientation : '')]
     if (keys.some(key => seen.has(key))) fail('DUPLICATE_FOOTPRINT',base+'/footprint','unique layout',footprint + (layout.orientation ? ' ' + layout.orientation : ''),'Remove the duplicate layout.')
     keys.forEach(key => seen.add(key))
+    if (layout.shape === 'capsule' && !footprint.split('x').includes('1'))
+      fail('CAPSULE_FOOTPRINT',base+'/shape','a one-row or one-column footprint',footprint,'Use a standard shape at this size, or declare the capsule only on 1-row or 1-column layouts.')
     // Every declared slot is placed exactly once in each page layout, and only there.
     const placed = new Map<string, number>()
 
