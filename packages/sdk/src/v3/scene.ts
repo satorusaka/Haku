@@ -2,6 +2,7 @@
 // geometry and clock updates are evaluated by the trusted host.
 import type { V3Font, V3Ref, V3SceneComparison, V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber, V3SceneOperation, V3ScenePaint, V3SceneTransform, V3SceneSweep, V3ScenePoint, V3Node } from '@haku/contracts/v3'
 import { record } from './sources.ts'
+import { v3ClockFields, type V3ClockFieldName } from '@haku/contracts/v3'
 
 export type { V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber, V3ScenePaint, V3ScenePoint, V3SceneTransform }
 export type SceneEquivalent = V3SceneEquivalent
@@ -17,16 +18,13 @@ export type Scene = Extract<V3Node, {type:'scene'}>
 export type Point = V3ScenePoint
 const ref = (name:string):V3Ref => record({ref:name})
 
-/** Host supplied, read-only civil time values. */
-export const clock = Object.freeze({
-  hourAngle: ref('$clock.hourAngle'), minuteAngle: ref('$clock.minuteAngle'),
-  secondAngle: ref('$clock.secondAngle'), shortTime: ref('$clock.shortTime'),
-  /** Short weekday name in the display's locale, such as Tue. */ weekday: ref('$clock.weekday'),
-  /** Day of the month, 1–31. */ day: ref('$clock.day'),
-  /** Hour of the day on a 24-hour clock, 0–23, whatever the display's 12- or 24-hour setting. */ hour: ref('$clock.hour'),
-  /** True from noon (12:00) to 23:59. Use it in select() to light a mark by AM or PM. */ pm: ref('$clock.pm'),
-  /** Short month name, such as Dec. Complications only for now; HAK-287 brings it to scenes and UI. */ monthShort: ref('$clock.monthShort'),
-})
+/**
+ * Host supplied, read-only civil time values (`$clock`, see `v3ClockFields` in `@haku/contracts/v3`): the time, its
+ * hours and minutes as shown, AM/PM, weekday, month, year, ISO week and day of the year, all in the household's time
+ * zone, locale and hour cycle. Hand angles are for scenes; every other field also binds in text, values and `when`.
+ */
+export const clock: Readonly<Record<V3ClockFieldName, V3Ref>> = Object.freeze(Object.fromEntries(
+  Object.keys(v3ClockFields).map(name => [name, ref('$clock.' + name)])) as Record<V3ClockFieldName, V3Ref>)
 /**
  * The scene's resolved coordinate size: the logical size of a fixed scene, or the CSS pixels a 'fill' scene receives.
  * Use it to place marks against the real edges, for example a line at `sub(sceneSize.height, 1)`.
