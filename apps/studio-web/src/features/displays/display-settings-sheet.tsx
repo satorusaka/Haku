@@ -146,11 +146,8 @@ function SettingsForm({ displayId, document, onDialog }: {
                 onChange={darkAt => change({ appearance: { ...settings.appearance, darkAt } })} />
             </SettingsSubRow>
           </>}
-        {owner && <SettingsSubRow className="min-h-0 pt-0 pb-2.5">
-          <Button variant="link" size="sm" className="h-auto p-0 text-xs font-normal text-haku-secondary" onClick={() => onDialog("household")}>
-            {location ? "Change household location…" : "Use sunrise and sunset instead…"}
-          </Button>
-        </SettingsSubRow>}
+        {owner && <SettingsLinkRow label={location ? "Change household location" : "Use sunrise and sunset instead"}
+          onClick={() => onDialog("household")} />}
       </>}
       <SettingsChoiceRow icon={Layers01Icon} label="Surface" value={settings.surface} options={surfaceLabels}
         onChange={surface => change({ surface })} />
