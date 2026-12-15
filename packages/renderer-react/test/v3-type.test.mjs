@@ -49,6 +49,8 @@ test('cap trim uses text-box with a measured fallback, and digits roll in a wind
   const css = readFileSync(new URL('../src/v3/style.css', import.meta.url), 'utf8')
   assert.match(css, /\[data-trim="cap"\]\s*\{\s*text-box: trim-both cap alphabetic;/)
   assert.match(css, /@supports not \(text-box: trim-both cap alphabetic\)/)
+  // Ink past the cap box (round tops, overshoot) gets clip room that takes no layout space.
+  assert.match(css, /\[data-trim="cap"\] \{ padding-block: \.12em; margin-block: -\.12em; \}/)
   // The roll window is padding with a matching negative margin, so layout stays trimmed while the clip reaches past it.
   assert.match(css, /\[data-trim="cap"\] \.hv3-roll \{ padding-block: \.06em; margin-block: -\.06em; \}/)
   assert.match(css, /\[data-trim="cap"\] \.hv3-roll-out \{ inset: \.06em auto auto 0; \}/)
