@@ -111,6 +111,11 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
   tabular, and literal text to proportional. Set `numerals` only where the default is wrong, such as a static column
   of figures. Fraunces has no tabular figures, so a serif number that updates shifts as it changes and gets the hint
   `GUIDE_SERIF_FIGURES`. Use the serif for words and titles, and sans or mono for numbers that change.
+- `trim: 'cap'` trims a text or value box to the top of the capitals and the baseline, so a big numeral fills its
+  space from digit top to baseline and the things beside it line up with the ink, like iOS StandBy. Trimmed text has no
+  leading (`TYPE_TRIM`). Lowercase letters, descenders and accents draw past the trimmed box, so a literal with them gets
+  `GUIDE_TRIM_INK`. Rolling digits in trimmed text still roll inside their full line height, so nothing is cut mid-roll.
+  Text and value sizes go up to 200.
 - Changing family, weight or width snaps. Fonts never animate between axis values.
 - The same `family`, `weight`, `width` and `numerals` apply to text nodes, values, value units and scene text.
 

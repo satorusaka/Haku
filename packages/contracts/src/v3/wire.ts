@@ -20,10 +20,11 @@ const typography = z.strictObject({
   weight: fontWeightSchema.optional(),
   width: fontWidthSchema.optional(),
   numerals: numeralsSchema.optional(),
-  size: z.number().min(8).max(96).optional(),
+  size: z.number().min(8).max(200).optional(),
   transform:z.literal('uppercase').optional(),
   tracking: z.enum(['normal','wide']).optional(),
   leading: z.enum(['normal','relaxed']).optional(),
+  trim: z.literal('cap').optional(),
 })
 const length = z.number().min(0).max(65535)
 const track = z.discriminatedUnion('kind', [
