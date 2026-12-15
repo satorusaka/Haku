@@ -1,5 +1,8 @@
 .hv3 :is(.hv3-text,.hv3-value)[data-sized="true"] { font-size: calc(var(--hv3-type-size) * var(--u)); }
-.hv3 .hv3-text[data-lines="2"] { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
+.hv3 .hv3-text:is([data-lines="2"],[data-lines="3"],[data-lines="4"]) { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
+/* HAK-302: phrases such as the time in words take up to four lines. */
+.hv3 .hv3-text[data-lines="3"] { -webkit-line-clamp:3; }
+.hv3 .hv3-text[data-lines="4"] { -webkit-line-clamp:4; }
 .hv3 :is(.hv3-text,.hv3-value)[data-leading="normal"] { line-height:1.25; }
 .hv3 [data-case="uppercase"] { text-transform: uppercase; }
 .hv3 .hv3-value[data-sized="true"] { line-height:1.25; }

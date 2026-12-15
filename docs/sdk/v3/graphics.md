@@ -121,6 +121,10 @@ values and `when` conditions, so a clock or date can be ordinary text. A typo is
 | `shortTime` | string | `15:42` (`3:42 pm` on a 12-hour household) | minute |
 | `hours` | string | `15`; two digits on a 24-hour clock (`09`), none on a 12-hour clock (`3`) | minute |
 | `minutes` | string | `42`, always two digits | minute |
+| `minute` | integer 0–59 | `42` | minute |
+| `minuteOfDay` | integer 0–1439 | `942`: minutes since midnight, for countdowns and placing now on a 24-hour dial | minute |
+| `words` | string | `Just after twenty to four`, to the nearest five minutes (English households; others get `shortTime`) | minute |
+| `wordsSentence` | string | `It’s just after twenty to four` | minute |
 | `hour` | integer 0–23 | `15`, whatever the hour cycle | minute |
 | `pm` | boolean | true from 12:00 to 23:59 | minute |
 | `dayPeriod` | string | `pm` (`PM` in en-US, `午後` in ja-JP); show it `when` `h12` is true | minute |
@@ -128,9 +132,12 @@ values and `when` conditions, so a clock or date can be ordinary text. A typo is
 | `weekday`, `weekdayLong` | string | `Tue`, `Tuesday` | midnight |
 | `weekdayIndex` | integer 0–6 | `1`: days since the household's first weekday (Monday here) | midnight |
 | `day` | integer 1–31 | `15` | midnight |
+| `daysInMonth` | integer 28–31 | `31` | midnight |
+| `dateWords` | string | `Tuesday, the fifteenth of December` (English); `12月15日火曜日` in ja-JP | midnight |
+| `week` | list of 7 days | this week in the household's week order; see [The week](#the-week) | midnight |
 | `month`, `monthShort`, `monthLong` | integer 1–12, string | `12`, `Dec`, `December` | midnight |
 | `year` | integer | `2026` | midnight |
-| `week`, `weeksInYear` | integer | ISO 8601: `51`, `53` | midnight |
+| `weekNumber`, `weeksInYear` | integer | ISO 8601: `51`, `53` | midnight |
 | `dayOfYear`, `daysInYear` | integer | `349`, `365` | midnight |
 
 * Text can show a string field or an integer as plain digits. Use a value to format a number in the display's locale.
@@ -138,6 +145,37 @@ values and `when` conditions, so a clock or date can be ordinary text. A typo is
 * The host schedules re-renders by what a layout reads: any `minute` field (or a scene with `cadence: 'minute'`) re-renders
   on each minute boundary; a layout that reads only `midnight` fields re-renders once a day, at local midnight.
 * Sunrise and sunset come from the Milestone 6 `$sun` scope, not from the clock.
+* `words`, `wordsSentence` and `dateWords` come from a host phrase table, never from author strings. Only English has one
+  today. Give phrases room with `typography: { lines: 3 }` (text wraps to at most four lines).
+
+### The week
+
+`clock.week` is this week's seven days, starting on the household's first weekday (Monday or Sunday, or Saturday where
+the household picks it). Each day has:
+
+| Field | Type | Example (Tuesday 15 December) |
+| --- | --- | --- |
+| `weekday`, `weekdayLong` | string | `Tue`, `Tuesday` |
+| `weekdayMin` | string | `Tu`: the first two letters of the short name (`火` in ja-JP), for narrow week columns |
+| `narrow` | string | `T`; several days can share one |
+| `day`, `month` | integer | `15`, `12`; the week can cross into the next or previous month or year |
+| `today`, `past` | boolean | today, and the days of this week before it |
+| `weekend` | boolean | the locale's weekend (Saturday and Sunday in most regions, Friday and Saturday in Israel) |
+
+Read the days by position with `clockWeekDay(i)` (`$clock.week.<0–6>.<field>` on the wire), for a strip of seven
+columns or a week column that spreads over a fixed height:
+
+```ts
+stack({ axis: 'horizontal', justify: 'between' }, ...([0, 1, 2, 3, 4, 5, 6] as const).map(i => {
+  const day = clockWeekDay(i)
+  return stack({ axis: 'vertical', align: 'center' }, caption(day.narrow),
+    when(text(day.day), { field: day.today, equals: false }),
+    when({ ...text(day.day), accent: true }, { field: day.today, equals: true }))
+}))
+```
+
+Or lay the week out as a list with `fitList(clock.week, { limit: 7, row: day => ... })`; a day's integers go in a `value`. A list drops the days that don't
+fit behind an honest "N more", so prefer positions where all seven must show.
 
 ### Day and night
 

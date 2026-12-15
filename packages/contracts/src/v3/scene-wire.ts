@@ -4,7 +4,7 @@ import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema, ro
 import type { V3SceneClip, V3SceneEquivalent, V3SceneMark, V3SceneNumber } from './scene-types.ts'
 
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).refine(key => !Object.hasOwn(Object.prototype, key))
-const reference = z.strictObject({ ref: z.string().max(512).regex(/^\$index$|^\$?[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/) })
+const reference = z.strictObject({ ref: z.string().max(512).regex(/^\$index$|^\$?[A-Za-z]\w*(?:\.(?:[A-Za-z]\w*|\d))+$/) })
 const literal = z.number().min(-sceneCoordinateLimit).max(sceneCoordinateLimit)
 function numberSchema(): z.ZodType<V3SceneNumber> {
   const binary = z.tuple([numberValue,numberValue])

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { arcPath, pathData, sceneNumber, transformMatrix } from '../src/v3/scene-geometry.ts'
-import { deriveSceneClock, deriveSweepAngles, sweepPeriods } from '../src/v3/scene-time.ts'
+import { deriveSceneClock, clockWords, deriveSweepAngles, sweepPeriods } from '../src/v3/scene-time.ts'
 import { scenePaletteColors } from '../src/v3/model.ts'
 
 const scope={ '$clock':{hourAngle:304.5,minuteAngle:54,shortTime:'10:09'}, '$index':0 }
@@ -129,10 +129,11 @@ test('the clock scope has every clock and date field in the household zone, loca
   // 07:42 UTC on Tuesday 15 December 2026 is 15:42 in Singapore.
   const at=Date.parse('2026-12-15T07:42:00Z')
   const gb=deriveSceneClock(at,'Asia/Singapore','en-GB','h23',1)
-  assert.deepEqual({...gb,hourAngle:undefined,minuteAngle:undefined,secondAngle:undefined},{
+  assert.deepEqual({...gb,hourAngle:undefined,minuteAngle:undefined,secondAngle:undefined,week:undefined},{
     hourAngle:undefined,minuteAngle:undefined,secondAngle:undefined,shortTime:'15:42',hour:15,pm:true,hours:'15',minutes:'42',
     dayPeriod:'pm',h12:false,weekday:'Tue',weekdayLong:'Tuesday',weekdayIndex:1,day:15,month:12,monthShort:'Dec',
-    monthLong:'December',year:2026,week:51,weeksInYear:53,dayOfYear:349,daysInYear:365,
+    monthLong:'December',year:2026,weekNumber:51,weeksInYear:53,dayOfYear:349,daysInYear:365,
+    minute:42,minuteOfDay:942,words:'Just after twenty to four',wordsSentence:'It’s just after twenty to four',dateWords:'Tuesday, the fifteenth of December',daysInMonth:31,week:undefined,
   })
   const us=deriveSceneClock(at,'Asia/Singapore','en-US','h12',0)
   assert.equal(us.hours,'3')
@@ -147,7 +148,35 @@ test('the clock scope has every clock and date field in the household zone, loca
   assert.deepEqual([jaDay.shortTime,jaDay.hours,jaDay.minutes],['16:42','16','42'])
   // ISO weeks: 1 January 2027 is a Friday, so it still belongs to week 53 of 2026; 31 December 2024 is week 1 of 2025.
   const newYear=deriveSceneClock(Date.parse('2027-01-01T04:00:00Z'),'UTC')
-  assert.deepEqual([newYear.week,newYear.weeksInYear,newYear.dayOfYear,newYear.year],[53,53,1,2027])
+  assert.deepEqual([newYear.weekNumber,newYear.weeksInYear,newYear.dayOfYear,newYear.year],[53,53,1,2027])
   const leap=deriveSceneClock(Date.parse('2024-12-31T12:00:00Z'),'UTC')
-  assert.deepEqual([leap.week,leap.weeksInYear,leap.dayOfYear,leap.daysInYear],[1,52,366,366])
+  assert.deepEqual([leap.weekNumber,leap.weeksInYear,leap.dayOfYear,leap.daysInYear],[1,52,366,366])
+})
+
+test('the clock week lists seven days in the household week order, across month and year ends (HAK-302)', () => {
+  const at=Date.parse('2026-12-15T07:42:00Z')
+  const gb=deriveSceneClock(at,'Asia/Singapore','en-GB','h23',1)
+  assert.deepEqual(gb.week[0],{weekday:'Mon',weekdayLong:'Monday',weekdayMin:'Mo',narrow:'M',day:14,month:12,today:false,past:true,weekend:false})
+  assert.deepEqual(gb.week.map(d=>d.day),[14,15,16,17,18,19,20])
+  assert.deepEqual(gb.week.map(d=>d.today),[false,true,false,false,false,false,false])
+  assert.deepEqual(gb.week.map(d=>d.weekend),[false,false,false,false,false,true,true])
+  // A Sunday-first household starts on Sunday 13; the week crosses into 2027 at the year end, with each day's own month.
+  assert.deepEqual(deriveSceneClock(at,'Asia/Singapore','en-US','h12',0).week.map(d=>d.weekdayMin+d.day),['Su13','Mo14','Tu15','We16','Th17','Fr18','Sa19'])
+  const newYear=deriveSceneClock(Date.parse('2026-12-31T04:00:00Z'),'Asia/Jerusalem','he-IL','h23',0)
+  assert.deepEqual(newYear.week.map(d=>[d.day,d.month]),[[27,12],[28,12],[29,12],[30,12],[31,12],[1,1],[2,1]])
+  assert.deepEqual(newYear.week.map(d=>d.weekend),[false,false,false,false,false,true,true]) // Friday and Saturday
+  assert.equal(newYear.week[4].today,true)
+  const ja=deriveSceneClock(at,'Asia/Tokyo','ja-JP','h23',0)
+  assert.deepEqual([ja.week[2].weekday,ja.week[2].weekdayMin,ja.week[2].weekdayLong],['火','火','火曜日'])
+  assert.equal(ja.dateWords,'12月15日火曜日')
+  assert.equal(ja.words,'16:42') // the phrase table is English; other locales show the time
+  assert.equal(deriveSceneClock(Date.parse('2028-02-10T00:00:00Z'),'UTC').daysInMonth,29)
+  assert.equal(deriveSceneClock(Date.parse('2026-12-15T15:59:00Z'),'Asia/Singapore').minuteOfDay,1439)
+})
+
+test('the time in words rounds to five minutes and says which side it is on (HAK-302)', () => {
+  for (const [hour,minute,words] of [[10,40,'Twenty to eleven'],[10,38,'Almost twenty to eleven'],[10,42,'Just after twenty to eleven'],
+    [10,15,'Quarter past ten'],[10,30,'Half past ten'],[10,25,'Twenty-five past ten'],[10,5,'Five past ten'],[10,55,'Five to eleven'],
+    [23,58,'Almost twelve o’clock'],[0,2,'Just after twelve o’clock'],[12,0,'Twelve o’clock'],[15,1,'Just after three o’clock']])
+    assert.equal(clockWords(hour,minute),words,`${hour}:${minute}`)
 })

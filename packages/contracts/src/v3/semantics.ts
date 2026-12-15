@@ -83,6 +83,8 @@ type Scope = { dialog?:boolean; decoration?: boolean; list?: boolean; alternativ
 const boolean: Schema = {type:'boolean'}
 const string: Schema = {type:'string',maxLength:4096}
 const instantField: Schema = {type:'string',maxLength:64}
+const clockSchema = (field: {type:string; minimum?:number; maximum?:number}) => (field.type === 'string' ? string
+  : { type:field.type, ...(field.minimum !== undefined ? { minimum:field.minimum, maximum:field.maximum } : {}) }) as Schema
 const scalar = ['boolean','string','number','integer']
 const numeric = ['number','integer']
 export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
@@ -154,7 +156,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             const clock = clockField(expr.ref)
             parts.length = 0
             if (clock && 'scene' in clock) available = false
-            else if (clock) field = { type: clock.type, ...(clock.minimum !== undefined ? { minimum: clock.minimum, maximum: clock.maximum } : {}) } as Schema
+            else if (clock?.type === 'array') field = { type:'array', maxItems:clock.length, items:{ type:'object',
+              properties:Object.fromEntries(Object.entries(clock.items).map(([key,item]) => [key,clockSchema(item)])) } } as Schema
+            else if (clock) field = clockSchema(clock)
             break
           }
           case '$list': available = !!scope.list; if (parts.shift() === 'today') field = string; break

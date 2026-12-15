@@ -129,7 +129,11 @@ test('clock demand follows the fields a layout reads: minute fields tick every m
   const { sceneClockDemand } = await import('../src/v3/model.ts')
   const tile = root => ({ formatVersion: 3, key: 'demo.clock', release: '1.0.0', title: 'Clock', inputs: {}, settings: {}, layouts: [{ footprint: '2x2', root }] })
   const text = name => ({ type: 'text', text: { ref: '$clock.' + name } })
-  assert.equal(sceneClockDemand(tile({ type: 'column', children: [text('day'), text('monthLong'), text('week')] }), '2x2'), 'midnight')
+  assert.equal(sceneClockDemand(tile({ type: 'column', children: [text('day'), text('monthLong'), text('weekNumber'), text('week.2.day'), text('dateWords')] }), '2x2'), 'midnight')
+  // HAK-302: the week as a list is a date field; the time in words and minute of the day change every minute.
+  assert.equal(sceneClockDemand(tile({ type: 'fitList', source: { ref: '$clock.week' }, limit: 7, row: { type: 'text', text: { ref: '$item.weekday' } } }), '2x2'), 'midnight')
+  assert.equal(sceneClockDemand(tile({ type: 'column', children: [text('words'), text('day')] }), '2x2'), 'minute')
+  assert.equal(sceneClockDemand(tile({ type: 'value', value: { ref: '$clock.minuteOfDay' } }), '2x2'), 'minute')
   assert.equal(sceneClockDemand(tile({ type: 'column', children: [text('day'), { type: 'value', value: { ref: '$clock.minutes' } }] }), '2x2'), 'minute')
   assert.equal(sceneClockDemand(tile({ ...text('dayPeriod'), when: [{ field: { ref: '$clock.h12' }, equals: true }] }), '2x2'), 'minute')
   assert.equal(sceneClockDemand(tile(text('year')), '2x2'), 'midnight')
