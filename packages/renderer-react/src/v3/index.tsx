@@ -3,6 +3,7 @@ import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage
 import { Grid, Modified, useFitting } from './layout-react.tsx'
 import { Component, Fragment, useCallback, useRef, type CSSProperties, type ReactNode } from 'react'
 import { useContinuousCapsule } from '../capsule.ts'
+import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
 import { standardRegistry } from '@haku/contracts/v3'
@@ -213,6 +214,9 @@ export function WidgetV3(props: V3WidgetProps) {
     const release = fitCapsule(element)
     return () => { article.current = null; release?.() }
   }, [fitCapsule])
+  // Doc 31 §2b: concentric corners and tile clips follow the tile's corner, scaled like every radius.
+  const squircle = typeof CSS !== 'undefined' && CSS.supports?.('corner-shape', 'squircle') === true
+  useConcentric(article, { unit: env.zoom / 100 * (env.cornerScale ?? 1) * (squircle ? 1.75 : 1), squircle, capsule: layout?.shape === 'capsule', bare })
   if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
   const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive')!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle) : undefined

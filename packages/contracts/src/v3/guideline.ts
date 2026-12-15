@@ -60,6 +60,20 @@ export function guidelineHints(manifest: V3Manifest): V3Diagnostic[] {
         if (changes && type?.family === 'serif' && type.numerals !== 'proportional')
           hints.push(hint('GUIDE_SERIF_FIGURES', path + '/typography/family', footprint, 'sans or mono for numbers that update', 'serif',
             'The serif has no tabular figures, so this number shifts as it changes. Use sans or mono, or set numerals to proportional if that is fine.'))
+        // Doc 31 §2b: a literal corner that nearly matches the tile's concentric corner should say concentric, so it
+        // keeps matching at every zoom, corner setting and shape. Checked where the distance to the tile edge is the
+        // inset (or zero when bled all round): the layout's root and its direct children.
+        if (layout.shape !== 'capsule' && new RegExp('^' + base + '/(root|backdrop)(/(children/\\d+|cells/\\d+/child))?$').test(path)) {
+          const inset = typeof padding === 'number' ? padding : namedInsets[padding ?? 'regular']
+          const bled = modifiers.some(m => m.op === 'bleed' && (m as { sides?: string }).sides === 'all') || path.endsWith('/backdrop')
+          const concentric = Math.max(4, 16 - (bled ? 0 : inset))
+          modifiers.forEach((m, at) => {
+            const radius = (m as { radius?: unknown }).radius
+            if (m.op === 'clip' && typeof radius === 'number' && Math.abs(radius - concentric) <= 2)
+              hints.push(hint('GUIDE_CONCENTRIC', path + '/modifiers/' + at + '/radius', footprint, 'concentric', String(radius),
+                `${radius} is close to the tile's concentric corner here (${concentric}). Use clip('concentric') so it follows the tile.`))
+          })
+        }
         // Scenes and charts draw their own text at their own scale: the ramp does not apply inside them.
         if (node.type === 'scene' || node.type === 'chart') { walk(node.modifiers, path + '/modifiers'); return }
       }
