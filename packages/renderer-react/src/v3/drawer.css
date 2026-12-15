@@ -158,6 +158,11 @@
 }
 [dir="rtl"] .hv3-drawer-thumb { left: auto; right: 3px; transform: translateX(calc(-100% * var(--hv3-thumb-index))); }
 .hv3-drawer-thumb[data-empty] { opacity: 0; }
+/* Dragged, the thumb follows the finger (HAK-143's drag): its offset from the first option replaces the index. */
+.hv3-drawer-track[style*="--hv3-thumb-x"] > .hv3-drawer-thumb { transform: translateX(var(--hv3-thumb-x)); }
+[dir="rtl"] .hv3-drawer-track[style*="--hv3-thumb-x"] > .hv3-drawer-thumb { transform: translateX(calc(-1 * var(--hv3-thumb-x))); }
+.hv3-drawer-thumb[data-dragging] { transition: none; }
+.hv3-drawer-track { touch-action: pan-y; }
 .hv3-drawer-segment {
   position: relative; z-index: 1; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-width: 0; min-height: 38px; padding: 6px 4px; border: 0; border-radius: calc(9px * var(--hv3-boost)); background: none;
