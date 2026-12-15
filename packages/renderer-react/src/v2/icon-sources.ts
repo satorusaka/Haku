@@ -97,6 +97,8 @@ export const iconSources = {
   'stop': 'stop',
   'sun': 'sunny',
   'sun-cloud': 'partly-cloudy-day',
+  'sunrise': 'wb-twilight-2',
+  'sunset': 'wb-twilight',
   'swing-3d': '3d-rotation',
   'swing-horizontal': 'swap-horizontal-circle',
   'swing-vertical': 'swap-vertical-circle',

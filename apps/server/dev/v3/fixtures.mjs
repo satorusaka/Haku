@@ -1,10 +1,14 @@
 // Synthetic reports only. There is deliberately no provider transport in this process.
 import { standardRegistry } from '@haku/contracts/v3'
+import { nextSun } from '../../src/v1/modules/displays/solar.ts'
 import { historyFixtures } from './history-fixtures.mjs'
 import { calendarFixtures, rangeFixture } from './calendar-fixtures.mjs'
 
 export const clock = '2026-12-12T02:09:30Z'
 export const zone = 'Asia/Singapore'
+// The lab household sits in central Singapore. `$sun` is the next sunrise and sunset after the fixture clock.
+export const household = { latitude: 1.2903, longitude: 103.852 }
+export const sun = nextSun(household.latitude, household.longitude, zone, new Date(clock))
 export const registry = {
   ...standardRegistry,
   'demo.capacity.v1': standardRegistry['climate.control.v1'],

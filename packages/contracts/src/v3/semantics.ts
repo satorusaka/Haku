@@ -17,7 +17,7 @@ function isStep(value: number, min: number, step: number) {
   const index = (value - min) / step
   return Number.isSafeInteger(Math.round(index)) && Math.abs(index - Math.round(index)) < 1e-8
 }
-function valid(s: V3Setting, value: unknown) {
+export function validSetting(s: V3Setting, value: unknown) {
   switch (s.kind) {
     case 'text': return typeof value === 'string'
     case 'toggle': return typeof value === 'boolean'
@@ -33,13 +33,13 @@ export function validateSettings(manifest: V3Manifest, overrides: unknown): V3Di
   const issues: V3Diagnostic[] = []
   for (const [key, value] of Object.entries(overrides)) {
     const declared = own(manifest.settings, key)
-    if (!declared || !valid(declared, value)) issues.push(issue('INVALID_SETTING','/settings/' + pointerPart(key),
+    if (!declared || !validSetting(declared, value)) issues.push(issue('INVALID_SETTING','/settings/' + pointerPart(key),
       declared?.kind ?? 'declared setting', typeof value, 'Use a declared setting and its allowed value range.'))
   }
   return issues
 }
 
-function settingType(setting: V3Setting): Schema {
+export function settingType(setting: V3Setting): Schema {
   if (setting.kind === 'number') return {
     type: Number.isInteger(setting.min) && Number.isInteger(setting.step) ? 'integer' : 'number',
     minimum: setting.min, maximum: setting.max,
@@ -110,7 +110,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       issues.push(issue('CALENDAR_CAP',path + '/maxItems','≤ ' + calendarCaps.events,String(input.range.maxItems),'Request fewer events.'))
   }
   for (const [name, setting] of Object.entries(manifest.settings)) {
-    if (!valid(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
+    if (!validSetting(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
   }
 
   manifest.layouts.forEach((layout,index) => {
@@ -146,6 +146,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             if (key === 'inputs') key = own(manifest.inputs,parts.shift()!) ? parts.shift() : undefined
             if (key === 'stale' || key === 'unavailable') field = boolean
             else if (key === 'asOf') field = instantField
+            break
+          }
+          // Doc 29: the next sunrise and sunset from the household location, no grant needed. Absent at the poles.
+          case '$sun': {
+            const key = parts.shift()
+            if (key === 'nextRising' || key === 'nextSetting') field = {...instantField, nullable:true}
             break
           }
           case '$list': available = !!scope.list; if (parts.shift() === 'today') field = string; break
