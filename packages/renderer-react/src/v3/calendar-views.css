@@ -32,6 +32,9 @@
 .hv3 .hv3-cal-more { align-self:center; text-align:center; font-size:max(6px, calc(7.5 * var(--u))); color:var(--hv3-secondary); }
 .hv3 .hv3-cal-week[data-unknown] { opacity:.5; }
 .hv3 .hv3-cal-date[data-unknown] > b { opacity:.5; }
+/* Month grids with event chips mark today like Week and 3 Days: a light panel down the day and the number in the key colour. */
+.hv3 .hv3-cal-grid[data-today-style="panel"] .hv3-cal-date[data-today] > b { background:none; color:var(--hv3-color); font-weight:600; }
+.hv3 .hv3-cal-grid .hv3-cal-day { border-radius:calc(4 * var(--u)); }
 /* Day columns: a header per day, all-day lanes, then timed items. Today's column sits on a light panel. */
 .hv3 .hv3-cal-days { column-gap:calc(4 * var(--u)); }
 .hv3 .hv3-cal-day { grid-row:1 / -1; border-radius:calc(6 * var(--u)); }

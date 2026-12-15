@@ -114,7 +114,7 @@ export function DateGrid({ node, scope, env, path, render }: Props<GridNode>) {
   const slots = Math.min(node.slots ?? 2, fit)
   const outside = node.outside ?? 'muted'
   const weekdays = grid.weeks[0]!.map(day => format(day, env.locale, { weekday: 'narrow' }))
-  return <div className="hv3-cal hv3-cal-grid" data-path={path} data-marks={node.marks ?? 'none'} data-month={month}
+  return <div className="hv3-cal hv3-cal-grid" data-path={path} data-today-style={node.chip ? 'panel' : 'square'} data-marks={node.marks ?? 'none'} data-month={month}
     data-coverage={coverage?.state ?? 'none'} data-slots={slots}>
     {node.header !== false && <div className="hv3-cal-title">{format(grid.month, env.locale, { month: 'long' })}</div>}
     <div className="hv3-cal-weekdays" aria-hidden="true">
@@ -123,7 +123,9 @@ export function DateGrid({ node, scope, env, path, render }: Props<GridNode>) {
     <div className="hv3-cal-weeks" ref={body}>
       {grid.weeks.map((week, w) => {
         const cells = rowCells(week, packed[w]!, slots)
+        const todayColumn = node.chip ? week.indexOf(today) : -1
         return <div key={week[0]} className="hv3-cal-week" style={{ gridTemplateRows: rows(slots, 12) }}>
+          {todayColumn >= 0 && <div className="hv3-cal-day" data-today style={{ gridColumn: todayColumn + 1 }}/>}
           {cells.map((cell, column) => {
             const date = cell.date
             const own = date.slice(0, 7) === month
