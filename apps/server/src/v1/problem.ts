@@ -5,6 +5,8 @@ export type ProblemDetails = {
   artifact?: { path: string, expectedSha256: string, receivedSha256: string }
   /** With INTEGRATION_TEST_FAILED or CONNECTOR_TEST_FAILED: why the connection couldn't be verified. */
   testResult?: 'unreachable' | 'invalidCredentials' | 'incompatible' | 'restrictedEndpoint'
+  /** With CLIENT_UPDATE_REQUIRED: the widget format this server runs. */
+  widgetFormat?: 2 | 3
 }
 
 export class V1Problem extends Error {

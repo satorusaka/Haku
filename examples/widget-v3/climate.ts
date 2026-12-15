@@ -1,4 +1,4 @@
-import { bleed, button, capsule, cell, disc, environment, fixed, flex, grid, icon, input, modify, more, padding, preferred, rule, setting, stack, stepper, text, toggle, value, when, widget } from '@haku/sdk/v3'
+import { bleed, button, capsule, cell, choiceRow, disc, drawer, environment, fixed, flex, grid, icon, input, modify, more, padding, pairRow, preferred, rule, section, setting, stack, stepper, stepperRow, text, toggle, toggleRow, value, when, widget } from '@haku/sdk/v3'
 import { adjustmentSettings as settings, numericAdjustment } from './adjustment.ts'
 
 const zone = input('zone','climate.control.v1')
@@ -71,10 +71,25 @@ const fan = when(stepper(fanMode,zone.action('setFanMode'),{
   ),
 }),{field:fanModes,present:true})
 
-const modeOptions = modes.map(([id,word,,glyph])=>when(button(mode,zone.action('setMode'),{
-  label:word,args:{mode:id},style:()=>stack({axis:'horizontal',align:'center',justify:'start',gap:8},icon(glyph,undefined,24),text(word)),
-}),{field:offeredModes,includes:id}))
-const disclosure = modify(more('More',...modeOptions),padding(4))
+// The More drawer (ADR-039) lists every setting the widget has: power and target, then mode, fan and swing.
+const settingsDrawer = drawer([
+  section(undefined,
+    toggleRow('Power',isOn,zone.action('setPower'),{arg:'isOn'}),
+    stepperRow('Target',zone.field('target'),zone.action('setTarget'),{
+      arg:'target',unit:'°',domain:{min:zone.field('min'),max:zone.field('max'),step:zone.field('step')},
+    }),
+  ),
+  section('Mode',choiceRow('Mode',mode,zone.action('setMode'),{
+    arg:'mode',options:offeredModes,
+    labels:Object.fromEntries(modes.map(([id,word])=>[id,word])),icons:Object.fromEntries(modes.map(([id,,,glyph])=>[id,glyph])),
+  })),
+  section('Fan',choiceRow('Fan',fanMode,zone.action('setFanMode'),{arg:'fanMode',options:fanModes})),
+  section('Swing',pairRow(
+    choiceRow('Up and down',zone.field('swing'),zone.action('setSwing'),{arg:'swing',options:zone.field('swingModes')}),
+    choiceRow('Left and right',zone.field('swingHorizontal'),zone.action('setSwingHorizontal'),{arg:'swingHorizontal',options:zone.field('swingHorizontalModes')}),
+  )),
+])
+const disclosure = modify(more(),padding(4))
 const compactZoom = {field:environment('zoom'),equals:75}
 const chips = modes.slice(0,4).flatMap(([id,word,,glyph])=>{
   const chip = (selected:boolean) => button(mode,zone.action('setMode'),{
@@ -118,4 +133,4 @@ export default widget('demo.climate','1.0.0','Climate',[zone],{
   ]),
   '2x1':capsule(compact),
   '2x2':left,
-},settings)
+},settings,undefined,settingsDrawer)
