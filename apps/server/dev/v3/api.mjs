@@ -3,9 +3,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import Fastify from 'fastify'
 import { z } from 'zod'
 import { v2ReportValidator, v2ValueValidator } from '@haku/contracts'
-import { conditionMatches, rangeLimits, readBinding, stepDomain, canonicalJson, guidelineHints, parseManifest, validateManifest, validateSettings } from '@haku/contracts/v3'
+import { conditionMatches, drawerControls, rangeLimits, readBinding, stepDomain, canonicalJson, guidelineHints, isWidget, parseManifest, validateManifest, validateSettings } from '@haku/contracts/v3'
 import { measure } from './measurement.mjs'
-import { clock, fixtures, registry, zone } from './fixtures.mjs'
+import { clock, fixtures, registry, sun, zone } from './fixtures.mjs'
 
 const digestOf = data => createHash('sha256').update(canonicalJson(data)).digest('hex')
 const profile = 'development'
@@ -14,6 +14,7 @@ const environment = z.strictObject({
   theme: z.enum(['dark','light']).default('dark'), tinted: z.boolean().default(false),
   keyColor: z.enum(['#28C697','#C8A2FF']).default('#28C697'),
   font: z.enum(['sans','mono']).default('sans'), hourCycle: z.enum(['h12','h23']).default('h23'),
+  firstWeekday: z.union([z.literal(0),z.literal(1),z.literal(6)]).default(1),
   lowPower: z.boolean().default(false), reducedMotion: z.boolean().default(false),
 })
 const placement = z.strictObject({
@@ -83,6 +84,8 @@ function resolve(instance, artifact, catalog, registryDigest) {
   if (instance.registryDigest !== registryDigest)
     throw new Problem(409, 'REGISTRY_CHANGED', 'Refresh the registry and republish.')
   validate(validateManifest(manifest, registry))
+  // Doc 29: a complication has no layouts. It reaches a page only through a Full Page widget's slot.
+  if (!isWidget(manifest)) throw new Problem(422, 'NOT_A_WIDGET', 'Place a widget. Complications are chosen for a Full Page widget’s slots.')
   validate(validateSettings(manifest, instance.settings))
   const layout = manifest.layouts.find(layout => layout.footprint === instance.footprint)
   if (!layout) throw new Problem(422, 'UNSUPPORTED_LAYOUT', 'Choose a declared footprint.')
@@ -90,7 +93,8 @@ function resolve(instance, artifact, catalog, registryDigest) {
     if (!Object.hasOwn(manifest.inputs, input)) throw new Problem(422, 'UNKNOWN_INPUT', 'Remove undeclared bindings.')
   }
   const bound = Object.create(null)
-  const controls = actionsOf(layout.interactive ?? layout.root)
+  // The drawer opens from every layout (by long-press if not by its button), so its rows count as the layout's controls.
+  const controls = [...actionsOf(layout.interactive ?? layout.root), ...drawerControls(manifest.drawer)]
   for (const [alias, input] of Object.entries(manifest.inputs)) {
     const id = instance.bindings[alias]
     if (id === undefined && input.optional) continue
@@ -123,7 +127,7 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
     try { done(null, JSON.parse(source)) }
     catch { done(new Problem(400, 'INVALID_JSON', 'Send valid JSON.')) }
   })
-  app.get('/api/v3/handshake', async () => ({ formatVersion: 3, profile, clock, zone, registryDigest }))
+  app.get('/api/v3/handshake', async () => ({ formatVersion: 3, profile, clock, zone, sun, registryDigest }))
   app.get('/api/v3/registry', async () => registry)
   app.get('/api/v3/resources', () => resources(pool, catalog))
   app.get('/api/v3/packages', async () => (await pool.query('SELECT manifest,digest FROM demo.packages ORDER BY key,release')).rows)
@@ -137,7 +141,7 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       const { rows: [saved] } = await db.query('SELECT digest,manifest FROM demo.packages WHERE key=$1 AND release=$2', [key, release])
       if (saved.digest !== digest) throw new Problem(409, 'IMMUTABLE_RELEASE', 'Choose a new release for changed package content.')
       // Guideline hints ride along with a successful import; they never block it.
-      return { ...saved, hints: guidelineHints(manifest) }
+      return { ...saved, hints: isWidget(manifest) ? guidelineHints(manifest) : [] }
     })
   })
 
@@ -194,7 +198,7 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       const layout = current.manifest.layouts.find(layout => layout.footprint === current.footprint)
       const scope = Object.fromEntries(Object.entries(current.resources).map(([key,resource])=>[key,resource.report]))
       scope.$settings = {...Object.fromEntries(Object.entries(current.manifest.settings).map(([key,setting])=>[key,setting.default])),...current.settings}
-      const allowed = actionsOf(layout.interactive ?? layout.root,scope).some(control => {
+      const allowed = [...actionsOf(layout.interactive ?? layout.root,scope), ...drawerControls(current.manifest.drawer,scope)].some(control => {
         if (control.action.input !== body.input || control.action.name !== body.action) return false
         if (control.type==='button') return canonicalJson(args) === canonicalJson(
           control.sendValue !== undefined ? {[control.arg]:control.sendValue} : control.args ?? {})

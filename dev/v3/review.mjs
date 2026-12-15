@@ -10,7 +10,7 @@ const landmarks = {
     ['Title', '[data-role=title].hd2-text', '[data-role=title].hv3-text', 'text'],
     ['Status', '[data-role=label].hd2-text', '[data-role=label].hv3-text', 'text'],
     ['Power icon', '.hd2-chip svg', '[aria-label=Power] svg'],
-    ['More icon', '[data-more] svg', '.hv3-disclosure svg', 'box', ['4x2','4x4','2x2']],
+    ['More icon', '[data-more] svg', '.hv3-more svg', 'box', ['4x2','4x4','2x2']],
     ['Current temperature', '.hd2-value[role=status], [title="33.5°"]', '.hv3-value:not(.hv3-stepper *)', 'text', ['4x2','4x4','2x2']],
     ['Target control', '[role=spinbutton][aria-valuenow]', '[role=group][aria-label=Target]', 'box', ['4x2','4x4']],
     ['Target value', '[role=spinbutton][aria-valuenow] .hd2-value', '[aria-label=Target] .hv3-value', 'text', ['4x2','4x4']],
@@ -28,7 +28,7 @@ const landmarks = {
     ['Next icon', '[aria-label$=" next"] svg', '[aria-label=Next] svg'],
     ['Progress track', '.hd2-range-track', '.hv3-progress, .hv3-track, [data-track=bar][role=slider]'],
     ['Progress fill', '.hd2-range-fill', '.hv3-progress > span, .hv3-fill'],
-    ['More icon', '[data-more] svg', '.hv3-disclosure svg'],
+    ['More icon', '[data-more] svg', '.hv3-more svg'],
   ],
   blind: [
     ['Title', '[data-role=title].hd2-text', '[data-role=title].hv3-text', 'text'],

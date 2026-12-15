@@ -20,7 +20,7 @@ const watch = {
   ],
 }
 const manifest = root => ({
-  formatVersion:3,key:'test.scene',release:'1.0.0',title:'Scene',inputs:{},settings:{},
+  formatVersion:3,kind:'widget',key:'test.scene',release:'1.0.0',title:'Scene',inputs:{},settings:{},
   layouts:[{footprint:'4x4',root}],
 })
 const rootPath = '/layouts/0/root'

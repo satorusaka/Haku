@@ -1,14 +1,15 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
-import { Component, Fragment, useRef, type CSSProperties, type ReactNode } from 'react'
+import { Component, Fragment, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
 import { standardRegistry } from '@haku/contracts/v3'
 import { namedIcons } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
-import { Disclosure } from './disclosure.tsx'
+import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
+import { drawerTitle, visibleDrawer } from './drawer-model.ts'
 import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
@@ -21,7 +22,9 @@ import { deriveSceneClock, deriveSweepAngles, type SweepAngles } from './scene-t
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps } from './model.ts'
 export { sceneClockDemand, motionLevel, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
 
-type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean} }
+type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
+  /** The More drawer, when the widget has one with rows to show now. */
+  drawer?: { title:string; open?:()=>void } }
 
 class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
   state = { failed:false }
@@ -41,10 +44,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       : node.type === 'text' ? 'proportional' : undefined),
   }
   switch (node.type) {
+    // With no rows to show the More button hides and takes no space (ADR-039).
     case 'more':
-      return <Disclosure key={key} label={node.label} active={!!context.env.active && context.variant!=='ambient'}>
-        {node.children.map((n,i)=>child(n,i,path+'/children/'+i))}
-      </Disclosure>
+      return context.drawer ? <MoreButton key={key} title={context.drawer.title} disabled={!context.drawer.open}
+        onOpen={() => context.drawer?.open?.()}/> : null
     case 'disc':
       return <span className="hv3-disc" key={key} {...common}>{child(node.content,0,path+'/content')}</span>
     case 'rule':
@@ -198,6 +201,11 @@ export function WidgetV3(props: V3WidgetProps) {
   const animating = useRef({count:0})
   // One frame request per tile drives all of its glides.
   const frames = useRef(new FrameClock())
+  // The More drawer: open, and whether the long-press that opened it is still down (its release mustn't close it).
+  const [drawerOpen,setDrawerOpen] = useState(false)
+  const [pressing,setPressing] = useState(false)
+  const canOpen = useRef(false)
+  const longPress = useLongPress(() => canOpen.current, () => setDrawerOpen(true), setPressing)
   useFitting(article)
   const { manifest, footprint, resources, variant, registry = standardRegistry } = props
   const layout = manifest.layouts.find(x => x.footprint === footprint)
@@ -213,6 +221,8 @@ export function WidgetV3(props: V3WidgetProps) {
   // `$env.dark` is derived from the theme, so conditions and scenes can bind it as a boolean.
   const scope: Scope = { $env: {...env, dark: env.theme === 'dark'}, $clock:clock, $settings: Object.fromEntries(Object.entries(manifest.settings)
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
+  // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
+  scope.$sun = { nextRising: env.sun?.nextRising ?? undefined, nextSetting: env.sun?.nextSetting ?? undefined }
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {
@@ -233,6 +243,11 @@ export function WidgetV3(props: V3WidgetProps) {
   scope.$status = status
   const faded = status.stale || status.unavailable
   const spoken = faded ? (status.unavailable ? 'Unavailable' : 'Stale') + (status.asOf ? ', updated ' + clockText(Date.parse(status.asOf), env) : '') : undefined
+  // The drawer reads the same scope as the tile. It opens only on an active, interactive display (never in Studio's canvas).
+  const sections = manifest.drawer ? visibleDrawer(manifest.drawer, scope, resources) : []
+  const titles = drawerTitle(manifest, scope, resources)
+  canOpen.current = sections.length > 0 && !!env.active && variant !== 'ambient'
+  const drawer = sections.length ? { title:titles.title, ...(canOpen.current ? { open:() => setDrawerOpen(true) } : {}) } : undefined
   const accent = manifest.palette?.accent
   const style = {
     '--hv3-corner-scale': env.cornerScale ?? 1,
@@ -244,22 +259,28 @@ export function WidgetV3(props: V3WidgetProps) {
   } as CSSProperties
   const root = layout[variant ?? 'interactive'] ?? layout.root
   const level = motionLevel(env)
-  return <article ref={article} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
+  return <><article ref={article} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
     data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={['toggle','range','button'].includes(root.type) && footprint.split('x').includes('1') ? 'capsule' : 'standard'}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
+    {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
     <MotionProvider value={{level,active:animating.current,clock:frames.current}}>
     {layout.backdrop && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
-        <Tree root={layout.backdrop} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep}} />
+        <Tree root={layout.backdrop} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep,drawer}} />
       </Boundary>
     </div>}
     <Boundary key={[manifest.key,manifest.release,footprint,variant].join(':')}>
-      <Tree root={root} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep}} />
+      <Tree root={root} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep,drawer}} />
     </Boundary>
     </MotionProvider>
     {spoken && <span className="hv3-tile-status" role="status">{spoken}</span>}
   </article>
+    {/* A sibling, not a child: events inside the portalled drawer must not reach the tile's long-press. */}
+    {manifest.drawer && <MoreDrawer title={titles.title} subtitle={titles.subtitle} sections={sections}
+      context={{scope,resources,env,onIntent:env.active && variant!=='ambient' ? props.onIntent : undefined}}
+      open={drawerOpen && canOpen.current} onOpenChange={setDrawerOpen} dismissible={!pressing}/>}
+  </>
 }
 export { inspectLayout } from './layout.ts'
 export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type SceneRendererProps, type SweepAngles } from './scene-renderer.tsx'
