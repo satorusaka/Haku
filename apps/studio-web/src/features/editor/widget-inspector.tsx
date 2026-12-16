@@ -308,7 +308,7 @@ function ResourceListPicker({ labelId, items, bound, max, placeholder, onChange 
           {value.map(item => <ComboboxChip key={item.id} aria-label={chipLabel(item)} removeProps={{ "aria-label": `Remove ${chipLabel(item)}` }}>
             <span className="max-w-48 truncate" title={chipLabel(item)}>{chipLabel(item)}</span>
           </ComboboxChip>)}
-          <ComboboxChipsInput aria-labelledby={labelId} placeholder={value.length ? (full ? "" : "Add another") : placeholder}
+          <ComboboxChipsInput aria-labelledby={labelId} placeholder={value.length ? (full ? "" : "Add") : placeholder}
             />
         </>}
       </ComboboxValue>

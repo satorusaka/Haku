@@ -23,7 +23,7 @@ afterAll(() => { vi.unstubAllGlobals() })
 
 it("doesn't ask for a calendar: an unbound calendar widget is ready, a required input still isn't", () => {
   for (const key of ["haku.up-next", "haku.up-next-month", "haku.month", "haku.two-months", "haku.week", "haku.three-days"]) {
-    expect(builtin(key).inputs).toSatisfy(inputs => Object.values(inputs).every(input => input.optional && input.multiple?.max === 8))
+    expect(Object.values(builtin(key).inputs).map(input => [input.optional, input.multiple])).toEqual([[true, { max: 8 }]])
     expect(needsSetup(newWidget(entry(key)), entry(key), [])).toBe(false)
   }
   const readout = entry("haku.readout")
