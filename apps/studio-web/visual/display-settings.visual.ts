@@ -16,7 +16,7 @@ const document: V1DisplaySettingsDocument = {
     appearance: { ...defaultDisplaySettings.appearance, mode: "automatic" },
     keyColor: "#54d8f4",
     background: { type: "shader", preset: "meshGradient", colors: null, speed: 1 },
-    smartRotate: true,
+    reactions: { "media.playing": "rotate" },
   },
   pinSet: false,
   viewport: { widthCssPx: 1133, heightCssPx: 488, reportedAt: "2026-11-24T14:22:00Z" },

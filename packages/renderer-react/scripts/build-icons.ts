@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { alwaysFilled, chromeIcons, suggestedIcons } from '../src/v2/icon-sources.ts'
 import { readIconCatalog } from '@haku/contracts/icon-catalog'
+import { weatherConditionIcons } from '@haku/contracts/v3'
 
 const bundledTarget = new URL('../src/v2/icons.generated.ts', import.meta.url)
 const namesTarget = new URL('../../contracts/src/icon-names.generated.ts', import.meta.url)
@@ -9,7 +10,8 @@ const { version, icons } = readIconCatalog()
 const names = Object.keys(icons).sort()
 
 const transport = new Set<string>(alwaysFilled)
-const bundled = [...new Set<string>([...suggestedIcons, ...chromeIcons])].sort()
+// The host draws weather conditions through its own map (HAK-296), so every glyph of that map is bundled too (HAK-313).
+const bundled = [...new Set<string>([...suggestedIcons, ...chromeIcons, ...Object.values(weatherConditionIcons)])].sort()
 const entries = bundled.map(name => {
   const icon = icons[name]
   if (!icon) throw new Error(`${name} is not a Material Symbols Rounded name`)

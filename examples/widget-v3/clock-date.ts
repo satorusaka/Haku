@@ -15,7 +15,7 @@ export const palette = {
   ink: { light: '#101214', dark: '#fafafc' },
   quiet: { light: '#44464e', dark: '#bac0c9' },
   groove: { light: '#d0d0cc', dark: '#38393d' },
-  onKey: { light: '#0d1514', dark: '#0d1514' },
+  onKey: { light: '#fafafc', dark: '#0d1514' },
 }
 
 /** Tertiary text in a scene: the secondary colour at the strength the layout's tertiary level uses. */

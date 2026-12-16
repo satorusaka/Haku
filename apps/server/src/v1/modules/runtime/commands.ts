@@ -5,7 +5,7 @@ import { V1Problem } from '../../problem.ts'
 import { confirmationFor, dispatchConfirmationFor } from '../displays/control-contract.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import type { CommandNotice } from './changes.ts'
-import { createCommandStore } from './command-store.ts'
+import { createCommandStore, type CoverSource } from './command-store.ts'
 import { readHouseholdUnits, sourceArgs } from './units.ts'
 
 type Integrations = Pick<ReturnType<typeof createIntegrationLifecycle>, 'observations' | 'subscribe' | 'invoke' | 'markStale'>
@@ -13,10 +13,10 @@ const pollIntervalMs = 250
 const pruneIntervalMs = 60000
 const maxRunning = 4
 
-export function createRuntimeCommands(pool: Pool, integrations: Integrations, reportFailure: () => void = () => {}) {
+export function createRuntimeCommands(pool: Pool, integrations: Integrations, reportFailure: () => void = () => {}, covers?: CoverSource) {
   const { observations } = integrations
   const store = createCommandStore(pool, ({ integrationId, generation, resourceId, capability }) =>
-    Boolean(observations.readFresh(integrationId, generation, resourceId, capability)))
+    Boolean(observations.readFresh(integrationId, generation, resourceId, capability)), covers)
   const life = new AbortController()
   const running = new Map<string, Promise<void>>()
   // A command waiting to see its effect, per device: a newer command for that device ends the wait (see awaitConfirmation).

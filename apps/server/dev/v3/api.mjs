@@ -96,6 +96,9 @@ function memberSwitched(report, { member, isOn }) {
 function actionsOf(node, scope) {
   if (scope && !conditionMatches(node.when,scope)) return []
   if (node.type === 'grid') return node.cells.flatMap(cell=>actionsOf(cell.child,scope))
+  // A scrubbing bar (HAK-312) seeks like a range from 0 to the track's length, while its own conditions hold.
+  if (node.type === 'progress') return node.seek && (!scope || conditionMatches(node.seek.when,scope))
+    ? [{ type:'range', action:node.seek.action, arg:node.seek.arg, value:node.value, min:0, max:604800, step:1, limits:{ max:node.total } }] : []
   if (['button','stepper','toggle','range','choice'].includes(node.type))
     return [node, ...(node.tap ? [node.tap] : []), ...(node.chip ? actionsOf(node.chip,scope) : [])]
   return node.children?.flatMap(child=>actionsOf(child,scope)) ?? []

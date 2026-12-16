@@ -1,7 +1,7 @@
 import type { V2WidgetPackage } from '@haku/contracts'
 import { firstWeekday, v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, Orientation, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
-import { isWidget, placedGrants, standardRegistry, validateSettings, type V3ComplicationManifest, type V3Manifest } from '@haku/contracts/v3'
+import { isWidget, placedGrants, v3EventKinds, standardRegistry, validateSettings, type V3ComplicationManifest, type V3Manifest } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { isV3Version } from '../widgets/catalog.ts'
@@ -13,6 +13,7 @@ import type { V3MeasureRequest, V3Profile } from '../widgets/v3-measurement.ts'
 import { declaredActions } from './control-contract.ts'
 import { readHousehold, readSettingsRow } from './settings.ts'
 import { convertReport, readHouseholdUnits } from '../runtime/units.ts'
+import { presentingInput } from '../runtime/covers.ts'
 
 type WidgetReference = { instance_id: string; definition_id: string; version_id: string; evidence?: Record<string, unknown> }
 type ResourceBinding = { instance_id: string; input_key: string; position: number; resource_id: string; capability: string; actions: string[] }
@@ -80,6 +81,8 @@ export async function prepareRevisionBindings(
   function issue(path: string, code: string, message: string) {
     if (issues.length < 100) issues.push({ path, code, message })
   }
+  // A cover's countdown names the page it returns to: measure it with the longest.
+  const returnName = configuration.pages.filter(page => !page.cover).map(page => page.name).sort((a, b) => b.length - a.length)[0] ?? 'Home'
   for (const [pageIndex, page] of configuration.pages.entries()) {
     const positions = new Map<string, Array<{ path: string; cols: number; rows: number; orientation: Orientation }>>()
     for (const [direction, layout] of Object.entries(page.layouts)) {
@@ -114,6 +117,13 @@ export async function prepareRevisionBindings(
       const manifest = version.package
       if (manifest.formatVersion === 3 && !isWidget(manifest)) {
         issue(path + '/definitionId', 'NOT_A_WIDGET', 'Place a widget. Complications are chosen for a Full Page widget’s slots.')
+        continue
+      }
+      // A cover page's widget presents the page's event kind; the event's resource fills that input on the display.
+      const cover = page.cover && page.fullPage?.instanceId === widget.id ? page.cover : undefined
+      const presenting = cover ? presentingInput(manifest, cover) : undefined
+      if (cover && !presenting) {
+        issue(path + '/definitionId', 'NOT_A_COVER', `Choose a cover widget that presents ${v3EventKinds[cover].title}.`)
         continue
       }
       widgets.push({ instance_id: widget.id, definition_id: widget.definitionId, version_id: version.id })
@@ -166,6 +176,15 @@ export async function prepareRevisionBindings(
           ? { availability: 'stale', receivedAt: sampleTime, value: worst as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] }
           : { availability: 'unavailable', receivedAt: sampleTime, value: null }])
         const bindingPath = path + '/bindings/' + key
+        if (key === presenting) {
+          if (ids.length) issue(bindingPath, 'PRESENTED_INPUT', 'The event fills this input. Leave it unbound.')
+          // Measured with the largest report, as the event's resource could send it, and the page's controls.
+          else if (worst) measured[key] = {
+            id: sampleId, label: 'X'.repeat(120), capability, actions: grants?.[key] ?? [], complete: true, availability: 'ready',
+            report: units ? convertReport(capability, worst, units) as Record<string, unknown> : worst,
+          }
+          continue
+        }
         if (Array.isArray(bound) && !multiple) {
           issue(bindingPath, 'TOO_MANY_RESOURCES', 'This input takes one resource.')
           continue
@@ -255,7 +274,7 @@ export async function prepareRevisionBindings(
       if (manifest.formatVersion === 3) {
         const settings = Object.fromEntries(Object.entries(widget.settings).filter(([, value]) => value !== null))
         measurements.push({
-          instanceId: widget.id, path, manifest, digest: version.digest, settings, resources: measured, complications: slotted,
+          instanceId: widget.id, path, manifest, digest: version.digest, settings, resources: measured, complications: slotted, ...(cover ? { cover: { kind: cover, returnTo: returnName } } : {}),
           placements: placed.flatMap(({ orientation, cols, rows }) => {
             const profile = configuration.profiles[orientation]
             return profile ? [{ orientation, footprint: footprintOf({ cols, rows }), screen: profile }] : []

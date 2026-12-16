@@ -11,6 +11,13 @@
 /* A bled child reaches the tile edge on its sides and spans the cross axis; the tile clips it to its shape. */
 .hv3 .hv3-modifier[data-op="bleed"] { display: flex; align-self: stretch; align-items: stretch; }
 .hv3 .hv3-modifier[data-op="bleed"] > * { flex: 1 1 auto; min-width: 0; }
+/* The band a bleed draws fills it: the background, padding or frame inside the bleed and the stack they hold stretch
+   to the bled box on both axes, so a band needs no frame sized to the tile. A frame keeps a size it gives. */
+.hv3 .hv3-modifier[data-op="bleed"] > *,
+.hv3 .hv3-modifier[data-op="bleed"] > .hv3-modifier > *,
+.hv3 .hv3-modifier[data-op="bleed"] > .hv3-modifier > .hv3-modifier > * { align-self: stretch; }
+.hv3 .hv3-modifier[data-op="bleed"] > .hv3-modifier > *,
+.hv3 .hv3-modifier[data-op="bleed"] > .hv3-modifier > .hv3-modifier > * { flex: 1 1 auto; min-width: 0; }
 /* At the root or in a grid cell, a bled child takes the whole area it bleeds from. */
 .hv3 .hv3-cell > .hv3-modifier[data-op="bleed"], .hv3 > .hv3-modifier[data-op="bleed"] { flex: 1 1 auto; min-height: 0; }
 /* A concentric clip (doc 31 §2b) rounds the box it is given, so a well stretched by its stack keeps its background,

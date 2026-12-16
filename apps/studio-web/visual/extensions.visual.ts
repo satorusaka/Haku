@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
 
 // Studio Extensions (Haku Flows K1–K34) against a mocked Server v1, so the screens are covered without GitHub.
@@ -6,12 +7,12 @@ const date = "2026-11-27T09:12:00.000Z"
 const owner = { id: uuid("01"), username: "Kai", role: "owner", active: true, oidcLinked: true, spaceIds: [], lastSeenAt: date }
 const repository = "example-public/haku-sample-temperature"
 const pin = { githubId: "9000", commit: "a".repeat(40), manifestDigest: "9f2c" + "0".repeat(56) + "41ab" }
+// A v3 readout (HAK-330 releases ship format 3), from the seeded built-in with the extension's key.
+const readout = (JSON.parse(readFileSync(new URL("../../server/src/v1/modules/widgets/v3-builtins.json", import.meta.url), "utf8")) as
+  { key: string; layouts: { footprint: string }[] }[]).find(item => item.key === "haku.readout")!
 const widget = {
-  formatVersion: 2, key: "example.temperature.readout", release: "1.0.0", title: "Temperature",
-  inputs: { reading: { capability: "sensor.number.v1" } }, settings: { label: { kind: "text", label: "Name", default: "Temperature" } },
-  layouts: ["2x2", "2x1"].map(footprint => ({ footprint, root: { type: "stack", children: [
-    { type: "text", text: { bind: "setting.label" }, role: "label" }, { type: "value", value: { bind: "reading.value" }, unit: { bind: "reading.unit" } },
-  ] } })),
+  ...readout, key: "example.temperature.readout", release: "1.0.0", title: "Temperature",
+  layouts: readout.layouts.filter(layout => layout.footprint === "2x2" || layout.footprint === "2x1"),
 }
 const manifest = (version: string) => ({
   formatVersion: 1, id: "example.temperature", title: "Sample temperature readout", repository, version, compatibility: { serverMajor: 1 },
@@ -115,7 +116,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
       const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: manifest("1.0.0") }
       return route.fulfill({ json: { extension: installed, release, rollback: null } })
     }
-    if (path === `/extensions/installed/${installed.id}/release`) return route.fulfill({ json: preview("1.1.0", { layouts: [...widget.layouts, { ...widget.layouts[0], footprint: "4x2" }] }) })
+    if (path === `/extensions/installed/${installed.id}/release`) return route.fulfill({ json: preview("1.1.0", { layouts: [...widget.layouts, ...readout.layouts.filter(layout => layout.footprint === "1x1")] }) })
     if (path === `/extensions/installed/${installed.id}/impact`) {
       return route.fulfill({ json: { connections: [{ id: integration.id, name: integration.name }], displayIds: [display.id] } })
     }
@@ -205,7 +206,7 @@ test("Installed shows updates and the update, rollback and removal previews", as
   await table.getByRole("button", { name: "Sample temperature readout actions" }).click()
   await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
   const update = page.getByRole("dialog", { name: "Update Sample temperature readout to 1.1.0?" })
-  await expect(update).toContainText("Temperature adds 4×2")
+  await expect(update).toContainText("Temperature adds 1×1")
   await expect(update).toContainText("Climate panel")
   await shot(page, info, "K30-update-preview.png")
   await update.getByRole("button", { name: "Cancel" }).click()

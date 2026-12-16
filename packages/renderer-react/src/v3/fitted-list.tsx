@@ -50,7 +50,7 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
       const items = Array.from(box.querySelectorAll<HTMLElement>(':scope > .hv3-entry'))
       for (const item of items) item.hidden = false
       foot.hidden = false
-      const reserved = foot.getBoundingClientRect().height
+      const reserved = node.remainder === false ? 0 : foot.getBoundingClientRect().height
       // The compact version also drops the empty-day note under the leading heading, so measure that heading per version.
       let height = 0
       const measureVariant = (compact:boolean) => {
@@ -69,7 +69,7 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
         remaining:String(selected.remaining ?? 'unknown'),
       })
       items.forEach((item,index)=>{item.hidden = index >= selected.count})
-      foot.hidden = selected.remaining === 0
+      foot.hidden = node.remainder === false || selected.remaining === 0
       setFit(old => old.count === selected.count && old.remaining === selected.remaining &&
         old.compact === selected.compact && old.overflow === selected.overflow ? old : selected)
     }
@@ -96,7 +96,7 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
           </div>}
           {render(node.row,row,path+'/row')}
         </div>)}
-        <div className="hv3-footer" ref={footer} hidden={remaining === 0}>
+        <div className="hv3-footer" ref={footer} hidden={node.remainder === false || remaining === 0}>
           {tones.length > 0 && <span className="hv3-more-tones" aria-hidden="true">
             {tones.map(tone=><i key={tone} style={{background:itemTone(tone,env)}}/>)}
           </span>}

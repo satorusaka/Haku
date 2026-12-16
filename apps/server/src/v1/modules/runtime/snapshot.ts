@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { hoistGroupMembers, v1ConfigurationSchema, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
-import type { V1IconDrawings, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
+import type { V1DisplayEvent, V1IconDrawings, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
@@ -8,10 +8,11 @@ import { lockDisplaySession } from '../displays/pairings.ts'
 import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { unavailableObservation } from '../integrations/observations.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
-import type { SmartRotate } from '../smart-rotate/engine.ts'
+import type { DisplayEvents } from '../display-events/engine.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
 import { displayReport, ownerArtworkRoute, type ArtworkRoute } from './artwork.ts'
 import { combineInputs } from './combine.ts'
+import { coverGrants, presentedResources, presentingInput } from './covers.ts'
 import { convertReport, readHouseholdUnits } from './units.ts'
 import { iconDrawings, snapshotIconLimit, usedIconNames } from './icons.ts'
 // Format 3 only. Typed as a v1 input state until format 2 is deleted (HAK-329); format 3 clients parse it with the v3 schema.
@@ -65,9 +66,24 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
   return byInput
 }
 
+/** A cover's presenting input bound to the event's resource for as long as the cover shows (HAK-326). */
+async function readPresentedBinding(db: PoolClient, instanceId: string, inputKey: string, resourceId: string, capability: string, actions: string[]) {
+  const { rows: [row] } = await db.query<Binding>(`
+    SELECT $2::uuid AS "instanceId", $3::text AS "inputKey", 0 AS position, resource.id AS "resourceId", resource.label,
+      integration.id AS "integrationId", resource.capabilities,
+      (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
+      integration.status = 'ready' AS connected, integration.connection_generation AS generation,
+      $4::text AS capability, $5::text[] AS actions, integration.write_policy_id IS NOT NULL AS "allowsControl",
+      (integration.kind = 'home-assistant' OR integration.endpoint LIKE 'haku-runtime://%') AS "servesArtwork"
+    FROM haku_v1.resources AS resource
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
+    WHERE resource.id = $1 AND resource.retired_at IS NULL
+  `, [resourceId, instanceId, inputKey, capability, actions])
+  return row
+}
 
 /** The published configuration, widget packages and live widget states of one display revision, with disabled resources reported as unavailable. */
-async function projectRevision(db: PoolClient, displayId: string, revisionId: string, observations?: ObservationCache, artworkRoute?: ArtworkRoute) {
+async function projectRevision(db: PoolClient, displayId: string, revisionId: string, observations?: ObservationCache, artworkRoute?: ArtworkRoute, events: readonly V1DisplayEvent[] = []) {
   const { rows: [revision] } = await db.query<{ document: unknown }>(
     'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [displayId, revisionId],
   )
@@ -82,6 +98,15 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
   `, [displayId, revisionId])
   const byDefinition = new Map(packageVersions.map(version => [version.definitionId, version.package]))
   const bindings = await readAuthorizedBindings(db, displayId, revisionId)
+  // Covers showing now fill their widget's presenting input with the event's resource.
+  for (const [instanceId, { kind, resourceId }] of presentedResources(configuration, events)) {
+    const manifest = byDefinition.get(configuration.pages.flatMap(page => page.widgets).find(widget => widget.id === instanceId)?.definitionId ?? '')
+    const input = manifest && presentingInput(manifest, kind)
+    if (!manifest || !input || bindings.has(instanceId + ':' + input) || !Object.hasOwn(manifest.inputs, input)) continue
+    const capability = manifest.inputs[input]!.capability
+    const found = await readPresentedBinding(db, instanceId, input, resourceId, capability, await coverGrants(db, manifest, input))
+    if (found) bindings.set(instanceId + ':' + input, [found])
+  }
   // Reports reach the display in the household's Units (ADR-040).
   const units = await readHouseholdUnits(db)
   const inUnits = (capability: string, state: V1RuntimeInputState) => state.value === null ? state
@@ -147,7 +172,7 @@ function viewIcons(view: Pick<V1RuntimeSnapshot, 'configuration' | 'definitions'
   return iconDrawings(names, snapshotIconLimit)
 }
 
-export function createRuntimeProjection(pool: Pool, observations?: ObservationCache, smartRotate?: SmartRotate) {
+export function createRuntimeProjection(pool: Pool, observations?: ObservationCache, displayEvents?: DisplayEvents) {
   const versionsByDisplay = new Map<string, { digest: string; version: number; icons: V1IconDrawings }>()
 
   async function read(token: string | undefined, expectedRevisionId?: string): Promise<Projection> {
@@ -158,13 +183,15 @@ export function createRuntimeProjection(pool: Pool, observations?: ObservationCa
         throw new V1Problem(409, 'REVISION_CHANGED', 'Conflict', undefined, { currentRevisionId: revisionId })
       }
       if (!revisionId) return { session, snapshot: null, integrationIds: [], configurationDigest: '' }
-      const { configuration, packageVersions, bindings, widgets, capabilities } = await projectRevision(db, displayId, revisionId, observations)
+      const events = displayEvents?.covers(displayId, revisionId) ?? []
+      const { configuration, packageVersions, bindings, widgets, capabilities } = await projectRevision(db, displayId, revisionId, observations, undefined, events)
       // Each group's members go once, not in every input bound to the group.
       const shared = hoistGroupMembers(configuration, packageVersions, widgets)
       const view = {
         revisionId, configuration, widgets: shared.widgets,
         ...(Object.keys(shared.members).length ? { members: shared.members } : {}),
-        navigation: smartRotate?.navigation(displayId, revisionId, configuration) ?? null,
+        navigation: displayEvents?.navigation(displayId, revisionId, configuration) ?? null,
+        ...(events.length ? { events } : {}),
         definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
         ...(capabilities.length ? { capabilities } : {}),
       }

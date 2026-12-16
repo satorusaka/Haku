@@ -7,7 +7,7 @@ import readout from '../../../examples/widget-v3/readout.ts'
 const codes = diagnostics => diagnostics.map(item => item.code)
 
 test('a v3 icon setting takes any Material Symbols name and an icon node can draw it by ref', () => {
-  assert.deepEqual(readout.settings.icon, { kind: 'icon', label: 'Icon', default: 'device_thermostat' })
+  assert.deepEqual(readout.settings.icon, { kind: 'icon', label: 'Icon', default: 'speed' })
   assert.deepEqual(validateManifest(readout), [])
   assert.deepEqual(validateSettings(readout, { icon: 'mode_fan' }), [])
   assert.deepEqual(codes(validateSettings(readout, { icon: 'not-an-icon' })), ['INVALID_SETTING'])

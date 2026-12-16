@@ -1,7 +1,7 @@
 import { v1PublicationIssues } from "@haku/contracts"
 import { expect, it } from "vitest"
-import { isFullPageWidget, placementSizes } from "./catalog"
-import { addFullPage, removePage } from "./model"
+import { isFullPageWidget, placementSizes, presentedInput } from "./catalog"
+import { addCoverPage, addFullPage, removePage } from "./model"
 import { findPlacement, insertWidget, removeWidgets, unplacedWidgets } from "./placement"
 import { editorSample, sampleCatalog } from "./sample"
 
@@ -30,4 +30,19 @@ it("keeps other widgets off a Full Page page and clears it with its widget", () 
   // Removing the page takes its widget with it rather than moving it to another page.
   const removed = removePage(withPage, "clock")
   expect(removed.configuration.pages.some(page => page.widgets.some(item => item.id === widget.id))).toBe(false)
+})
+
+it("adds a cover page outside the page order, one per event kind, with its player filled by the event", () => {
+  const nowPlaying = [...sampleCatalog.values()].find(entry => entry.key === "haku.now-playing")!
+  const cover = (id: string) => ({ id, definitionId: nowPlaying.id, bindings: {}, settings: {} })
+  const draft = editorSample()
+  const once = addCoverPage(draft.configuration, "cover-a", "media.playing", cover("00000000-0000-4000-8000-0000000004b0"))
+  const twice = addCoverPage(once, "cover-b", "media.playing", cover("00000000-0000-4000-8000-0000000004b1"))
+  expect(twice.pageOrder).toEqual(draft.configuration.pageOrder)
+  expect(twice.homePageId).toBe(draft.configuration.homePageId)
+  const covers = twice.pages.filter(page => page.cover)
+  expect(covers.map(page => page.id)).toEqual(["cover-b"])
+  expect(presentedInput(covers[0], covers[0]!.widgets[0]!, nowPlaying)).toBe("player")
+  expect(v1PublicationIssues(twice)).toEqual([])
+  expect(removePage({ configuration: twice, parking: [] }, "cover-b").configuration.pages.some(page => page.cover)).toBe(false)
 })

@@ -21,3 +21,20 @@ export function mappedIcon(map: V3IconMap, value: unknown): IconName | undefined
   if (map !== 'weather' || typeof value !== 'string') return undefined
   return Object.hasOwn(weatherConditionIcons, value) ? weatherConditionIcons[value as V3WeatherCondition] : undefined
 }
+
+/**
+ * The colour a weather tile takes for each condition (ADR-032; v2's Haku DS "Weather colours" board): nine colours for the
+ * fourteen conditions, similar ones shared, each dark enough for white text at 4.5:1. The host owns them, as the glyphs.
+ */
+export const weatherConditionColors: Readonly<Record<V3WeatherCondition, string>> = {
+  sunny: '#3f78b0', 'clear-night': '#3f4177', 'partly-cloudy': '#4b718b', cloudy: '#646a70', fog: '#646a70',
+  rainy: '#59647a', pouring: '#59647a', lightning: '#574477', 'lightning-rainy': '#574477',
+  snowy: '#577782', 'snowy-rainy': '#577782', hail: '#577782', windy: '#3f7773', exceptional: '#914f2f',
+}
+/** The slate a weather tile shows while it has no condition. */
+export const weatherSlate = '#59647a'
+/** The colour a mapped value paints the tile, or the map's slate when the value is missing or not in it. */
+export function mappedTint(map: V3IconMap, value: unknown): string {
+  if (map !== 'weather' || typeof value !== 'string' || !Object.hasOwn(weatherConditionColors, value)) return weatherSlate
+  return weatherConditionColors[value as V3WeatherCondition]
+}
