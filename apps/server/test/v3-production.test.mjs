@@ -79,6 +79,7 @@ async function server(t, widgets) {
     await replaceResourceCatalog(db, source.id, connection.generation, 1, [
       { key: 'sensor.kitchen', label: 'Kitchen', capabilities: ['sensor.number.v1'] },
       { key: 'light.desk', label: 'Desk lamp', capabilities: ['light.power.v1'] },
+      { key: 'switch.plug', label: 'Coffee machine', capabilities: ['control.power.v1'] },
     ])
     return activeCatalogIdentities(db, source.id)
   })
@@ -177,7 +178,7 @@ test('a format 3 server imports only v3 packages through the shared parser', { s
 test('a format 3 publication grants placed actions and measures every zoom on the real grid', { skip: !database }, async t => {
   const { pool, call, display, resources } = await server(t, { format: 3, measure })
   const widgets = await catalog(call)
-  const ids = { reading: randomUUID(), lamp: randomUUID() }
+  const ids = { reading: randomUUID(), lamp: randomUUID(), plug: randomUUID() }
   const revision = await publish(call, display, [
     { id: ids.reading, definitionId: widgets['haku.readout'].id, bindings: { sensor: resources['sensor.kitchen'] }, settings: { label: 'Kitchen' }, at: { col: 0, row: 0, cols: 2, rows: 2 } },
     { id: ids.lamp, definitionId: widgets['haku.light'].id, bindings: { device: resources['light.desk'] }, at: { col: 2, row: 0, cols: 2, rows: 1 } },
@@ -245,10 +246,12 @@ test('a format 3 display reads v3 packages, loading inputs, grants, $sun and cal
   const { call, display, resources, pair } = await server(t, { format: 3, measure })
   await call('PUT', '/household/location', { label: 'Singapore', latitude: 1.29, longitude: 103.85, timeZone: 'Asia/Singapore' })
   const widgets = await catalog(call)
-  const ids = { reading: randomUUID(), lamp: randomUUID() }
+  const ids = { reading: randomUUID(), lamp: randomUUID(), plug: randomUUID() }
   const revision = await publish(call, display, [
     { id: ids.reading, definitionId: widgets['haku.readout'].id, bindings: { sensor: resources['sensor.kitchen'] }, at: { col: 0, row: 0, cols: 2, rows: 2 } },
     { id: ids.lamp, definitionId: widgets['haku.light'].id, bindings: { device: resources['light.desk'] }, at: { col: 2, row: 0, cols: 2, rows: 2 } },
+    // A group capability (members hoisted once per resource) that hasn't reported yet.
+    { id: ids.plug, definitionId: widgets['haku.switch'].id, bindings: { control: resources['switch.plug'] }, at: { col: 4, row: 0, cols: 2, rows: 1 } },
   ])
   const device = await pair()
   const snapshot = v1RuntimeSnapshotV3Schema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
@@ -256,6 +259,7 @@ test('a format 3 display reads v3 packages, loading inputs, grants, $sun and cal
   // The connection is up but nothing has reported yet: the display draws skeletons, not unavailable tiles (doc 30).
   const reading = snapshot.widgets.find(widget => widget.instanceId === ids.reading)
   assert.deepEqual(reading.inputs.sensor, { availability: 'loading', value: null, receivedAt: null })
+  assert.equal(snapshot.widgets.find(widget => widget.instanceId === ids.plug).inputs.control.availability, 'loading')
   // No controls until a fresh report arrives.
   assert.deepEqual(snapshot.widgets.flatMap(widget => widget.availableActions), [])
 
