@@ -29,7 +29,11 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
     policy:{send:'continuous',feedback:'optimistic'},
     axis:footprint==='1x2' || footprint==='2x2' ? 'vertical' : 'horizontal',
     drag:'relative',
-    tapStyle:s => footprint==='1x2' ? glyph(s.value) : switchFace(s.value),
+    // Without a level (an on/off light) the face keeps the slider's arrangement, with On or Off in the level's place.
+    tapStyle:s => footprint==='1x2' ? glyph(s.value)
+      : footprint==='4x1' ? switchFace(s.value)
+      : stack({axis:'vertical',align:'start',justify:'between',fill:true},labels(16),
+        value(s.value,{words:{on:'On',off:'Off'},typography:{size:40,weight:'thin'}})),
     style:s => {
       if (footprint==='4x1') return stack({axis:'horizontal',align:'center',justify:'between',fill:true},
         stack({axis:'horizontal',align:'center',gap:12},glyph(power),labels(14)),level(s.value,24,'%'))
