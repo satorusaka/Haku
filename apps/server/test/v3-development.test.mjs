@@ -206,7 +206,7 @@ test('isolated package import, development publication, grants and recovery', { 
   assert.equal((await send('intents',{...set,args:{target:22.5}})).resource.report.target,22.5)
   const missing = await publish(climate,'4x2',{zone:'unset'})
   await send('intents',{...set,revisionId:missing.revisionId,args:{target:20}},422)
-  const playing = await publish(media,'4x2',{player:'media'})
+  const playing = await publish(media,'4x4',{player:'media'})
   const player = {revisionId:playing.revisionId,input:'player'}
   await send('intents',{...player,action:'play',args:{}},422)
   assert.equal((await send('intents',{...player,action:'pause',args:{}})).resource.report.state,'paused')
@@ -216,9 +216,9 @@ test('isolated package import, development publication, grants and recovery', { 
   // The drawer's Repeat row offers every mode the player lists, not just the next in the cycle.
   assert.equal((await send('intents',{...player,action:'setRepeat',args:{repeat:'one'}})).resource.report.repeat,'one')
   assert.equal((await send('intents',{...player,action:'setRepeat',args:{repeat:'all'}})).resource.report.repeat,'all')
-  const noSeek = await publish(media,'4x2',{player:'media-no-seek'})
+  const noSeek = await publish(media,'4x4',{player:'media-no-seek'})
   await send('intents',{...player,revisionId:noSeek.revisionId,action:'seek',args:{position:120}},403)
-  const delayed = await publish(media,'4x2',{player:'media-delayed'})
+  const delayed = await publish(media,'4x4',{player:'media-delayed'})
   await send('intents',{...player,revisionId:delayed.revisionId,action:'seek',args:{position:120}},422)
   const powerOnly = await publish(light, '2x2', { device: 'power' })
   const powerIntent = { revisionId: powerOnly.revisionId, input: 'device', action: 'setPower', args: { isOn: true } }

@@ -3,14 +3,15 @@ import { Input } from "@/components/ui/input"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { LockIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
-import { v1BoundResourceIds, type GridProfile, type V1Binding, type V2SettingDeclaration } from "@haku/contracts"
+import { v1BoundResourceIds, type GridProfile, type V1Binding } from "@haku/contracts"
+import { v3EventKinds } from "@haku/contracts/v3"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
-import { ListSetting } from "./settings/list-setting"
 import { InspectorSections } from "./inspector-sections"
 import { fieldDeclaration, fieldValue, settingDefaults, settingValue } from "./settings/v3-setting"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
-import { defaultFootprint, footprintsFor, type CatalogEntry } from "./catalog"
+import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, type CatalogEntry } from "./catalog"
+import { useContext } from "react"
 import { coverSuggestion } from "./cover-suggestion"
 import { fanSuggestion, lightSuggestion } from "./light-suggestion"
 import {
@@ -39,10 +40,6 @@ const capabilityLabel: Record<string, string> = {
   "control.power.v1": "switch", "control.level.v1": "dimmer or level", "control.number.v1": "number", "control.press.v1": "button or scene",
   "control.mode.v1": "mode list", "cover.position.v1": "cover", "fan.control.v1": "fan", "light.control.v1": "light", "light.power.v1": "light", "light.warmth.v1": "light with warmth", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
 }
-/** What a multi-resource input's list is called in the inspector. */
-const capabilityPlural: Record<string, string> = { "calendar.events.v1": "Calendars" }
-/** Capabilities that take commands, for the Control status. */
-const controllable = (capability: string) => capability === "light.power.v1" || capability === "light.control.v1" || capability === "light.warmth.v1" || capability === "fan.control.v1" || capability.startsWith("control.")
 
 export function WidgetInspector({ widget, page, placement, parked, parkedAt, resources, entry, selectedCount, onEdit, onMove }: {
   widget: DraftWidget
@@ -68,9 +65,10 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, res
     return coverSuggestion(entry?.key, bound) ?? lightSuggestion(entry?.key, bound) ?? fanSuggestion(entry?.key, bound)
   }
   const preferred = parked ?? defaultFootprint(footprints)
-  // v3 inputs bind one resource each; `multiple` stays for the resource list should a capability need several again.
-  const declaredInputs: Record<string, { capability: string; multiple?: { max: number } }> = entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }
+  // v3 inputs bind one resource each (doc 33). An optional input may stay empty.
+  const declaredInputs = entry?.manifest.inputs ?? {}
   const inputs = Object.entries(declaredInputs).map(([key, input]) => [key, input.capability] as const)
+  const controls = entry ? controlInputs(entry.manifest) : new Set<string>()
   const declared = entry?.manifest.settings ?? {}
   // A background setting (ADR-032 amendment, bare tiles) is a switch under Size, with the tile's shape, not in Settings.
   const settings = Object.entries(declared).filter(([key, declaration]) => key !== "label" && declaration.kind !== "background")
@@ -88,18 +86,22 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, res
   const context: SettingContext = { boundValues: reports.length ? Object.fromEntries(reports) : null, boundInputs,
     ...(untranslated?.requestedIcon ? { requestedIcon: { name: untranslated.requestedIcon, integration: untranslated.integrationName } } : {}) }
   // A bound control whose integration doesn't allow device control only shows state; the note under Resource says so.
-  const readOnlyControl = inputs.filter(([, capability]) => controllable(capability))
+  const readOnlyControl = inputs.filter(([key]) => controls.has(key))
     .map(([key]) => resources.find(item => item.id === widget.bindings[key])).some(item => item !== undefined && !item.allowDeviceControl)
   const width = placement?.cols ?? preferred.cols
   const height = placement?.rows ?? preferred.rows
-  const kind = entry?.manifest.title ?? "Light"
+  const kind = entry?.manifest.title ?? "Widget"
+  // A Full Page widget fills its page (doc 29): no size or position, and its slots take complications.
+  const fullPage = page.fullPage?.instanceId === widget.id
+  const presented = presentedInput(page, widget, entry)
   return <InspectorSections>
     <div>
-      <h2 className="min-w-0 wrap-anywhere text-xl font-normal">{widgetName(widget)}</h2>
-      <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {placement ? `${kind} ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
+      <h2 className="min-w-0 wrap-anywhere text-xl font-normal">{typeof widget.settings.label === "string" && widget.settings.label.trim() ? widget.settings.label : kind}</h2>
+      <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {fullPage ? `${kind} · ${page.cover ? "Cover" : "Full Page"}` : placement ? `${kind} ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
       {selectedCount > 1 && <p className="mt-1 text-xs text-haku-secondary">{selectedCount} widgets selected. Edits here apply to this one.</p>}
     </div>
-    {(placement || parkedAt) && <div className="grid gap-1.5">
+    {fullPage && entry?.manifest.slots && <SlotsSection widget={widget} slots={entry.manifest.slots} resources={resources} onEdit={onEdit} />}
+    {!fullPage && (placement || parkedAt) && <div className="grid gap-1.5">
       <div className="flex items-baseline justify-between">
         <span id="editor-footprint-label" className={fieldLabel}>Size</span>
         <span aria-hidden className="font-mono text-xs text-haku-secondary">{width}×{height}</span>
@@ -128,19 +130,18 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, res
     {inputs.length > 0 && <div className="grid grid-cols-1 gap-5">{inputs.map(([key, capability]) => {
       const items = resources.filter(item => item.capabilities.includes(capability) && item.availability !== "retired")
       const labelId = `editor-resource-${key}`
-      const multiple = declaredInputs[key]?.multiple
-      if (multiple) return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
-        <ResourceList name={key} label={capabilityPlural[capability] ?? (inputs.length > 1 ? `Resources · ${key}` : "Resources")}
-          items={items} bound={widget.bindings[key]} max={multiple.max}
-          onChange={ids => onEdit(bindResource(widget, entry, resources, key, ids, iconSettings))} />
-        {!items.length && <p className="text-xs text-haku-secondary" role="note">
-          No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
-        </p>}
+      const optional = declaredInputs[key]?.optional
+      // On a cover page the presenting input takes the event's resource each time the cover shows (HAK-326).
+      if (key === presented && page.cover) return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
+        <FieldLabel className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
+        <p className="text-sm">Filled by the event</p>
+        <p className="text-xs text-haku-secondary" role="note">Shows the {capabilityLabel[capability] ?? "resource"} that {v3EventKinds[page.cover].title.toLowerCase()} came from.</p>
       </Field>
       return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
-        <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
+        <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}
+          {optional && <span className="ms-1 font-normal text-haku-secondary">Optional</span>}</FieldLabel>
         <ResourcePicker labelId={labelId} items={items} bound={typeof widget.bindings[key] === "string" ? widget.bindings[key] : null}
-          placeholder={`Choose a ${capabilityLabel[capability] ?? "resource"}`}
+          placeholder={optional ? "None" : `Choose a ${capabilityLabel[capability] ?? "resource"}`}
           onChange={id => onEdit(bindResource(widget, entry, resources, key, id, iconSettings))} />
         {suggestion(key) && <p className="text-xs text-haku-secondary" role="note">{suggestion(key)}</p>}
         {!items.length && <p className="text-xs text-haku-secondary" role="note">
@@ -152,14 +153,15 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, res
         <StudioIcon icon={LockIcon} className="size-3.5 shrink-0" aria-hidden />Read-only. The integration doesn’t allow control.
       </p>}
     </div>}
-    <Field className="items-stretch gap-1"><FieldLabel className={fieldLabel}>Widget label</FieldLabel>
+    {/* Only a widget that declares a label has one: publish refuses a setting the widget doesn't declare. */}
+    {(!entry || Object.hasOwn(entry.manifest.settings, "label")) && <Field className="items-stretch gap-1"><FieldLabel className={fieldLabel}>Widget label</FieldLabel>
       <Input maxLength={120} defaultValue={widgetName(widget)} key={`${widget.id}-${widget.settings.label}`}
         onBlur={event => {
           const label = event.target.value.trim()
           if (label && label !== widget.settings.label) onEdit({ ...widget, settings: { ...widget.settings, label } })
           else if (!label) event.target.value = widgetName(widget)
         }} />
-    </Field>
+    </Field>}
     {settings.length > 0 && <section aria-labelledby="editor-settings-label" className="grid grid-cols-1 gap-3 wrap-anywhere">
       <h3 id="editor-settings-label" className={fieldLabel}>Settings</h3>
       {settings.map(([key, declaration]) => <SettingField key={key} name={key} declaration={fieldDeclaration(declaration)} context={context}
@@ -167,6 +169,56 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, res
         onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [key]: settingValue(declaration, next) } })} />)}
     </section>}
   </InspectorSections>
+}
+
+/** A slot's label: its key in words, such as "Top" or "Bottom left". */
+const slotLabel = (key: string) => key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[-_]/g, " ").replace(/^./, first => first.toUpperCase())
+
+/**
+ * The complication in each of a Full Page widget's slots (doc 29): any installed complication whose shape the slot
+ * accepts, or none, and a resource for each input the chosen one has. A required slot has no None.
+ */
+function SlotsSection({ widget, slots, resources, onEdit }: {
+  widget: DraftWidget; slots: NonNullable<CatalogEntry["manifest"]["slots"]>; resources: readonly BindableLight[]; onEdit: (widget: DraftWidget) => void
+}) {
+  const complications = useContext(ComplicationCatalogContext)
+  const chosen = widget.complications ?? {}
+  const choose = (slot: string, definitionId: string) => {
+    const { [slot]: _previous, ...rest } = chosen
+    const next = definitionId === "none" ? rest : { ...rest, [slot]: { id: crypto.randomUUID(), definitionId, settings: {}, bindings: {} } }
+    const { complications: _all, ...base } = widget
+    onEdit(Object.keys(next).length ? { ...base, complications: next } : base)
+  }
+  const bind = (slot: string, key: string, id: string | null) => {
+    const item = chosen[slot]
+    if (item) onEdit({ ...widget, complications: { ...chosen, [slot]: { ...item, bindings: { ...item.bindings, [key]: id } } } })
+  }
+  return <section aria-labelledby="editor-slots-label" className="grid grid-cols-1 gap-3 wrap-anywhere">
+    <h3 id="editor-slots-label" className={fieldLabel}>Complications</h3>
+    {Object.entries(slots).map(([slot, declared]) => {
+      const fits = [...complications.values()].filter(item => (declared.accepts as readonly string[]).includes(item.manifest.shape))
+        .sort((a, b) => a.title.localeCompare(b.title))
+      const current = chosen[slot]
+      const entry = current && complications.get(current.definitionId)
+      const choices = [...(declared.required ? [] : [{ value: "none", label: "None" }]), ...fits.map(item => ({ value: item.id, label: item.title }))]
+      return <div key={slot} className="grid gap-2">
+        {choices.length ? <SettingField name={`slot-${slot}`} context={{ boundValues: null }}
+          declaration={{ kind: "choice", label: slotLabel(slot), default: "none", choices }}
+          value={current?.definitionId ?? "none"} onChange={next => choose(slot, String(next))} />
+          : <p className="text-xs text-haku-secondary" role="note">{slotLabel(slot)}: no installed complication fits this slot.</p>}
+        {entry && Object.entries(entry.manifest.inputs).map(([key, input]) => {
+          const labelId = `editor-slot-${slot}-${key}`
+          const items = resources.filter(item => item.capabilities.includes(input.capability) && item.availability !== "retired")
+          const bound = current.bindings[key]
+          return <Field key={key} className="items-stretch gap-1">
+            <FieldLabel id={labelId} className={fieldLabel}>{`${slotLabel(slot)} · ${key}`}</FieldLabel>
+            <ResourcePicker labelId={labelId} items={items} bound={typeof bound === "string" ? bound : null}
+              placeholder={input.optional ? "None" : `Choose a ${capabilityLabel[input.capability] ?? "resource"}`} onChange={id => bind(slot, key, id)} />
+          </Field>
+        })}
+      </div>
+    })}
+  </section>
 }
 
 /** A footprint drawn as its cells, up to 4 × 4. */
@@ -188,7 +240,7 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
   binding: V1Binding, iconSettings: ReadonlySet<string>): DraftWidget {
   // Only a single resource lends the widget its name and icon; a list of calendars has no one name.
   const id = typeof binding === "string" ? binding : null
-  const single = Object.keys(entry?.manifest.inputs ?? { light: true }).length === 1
+  const single = Object.keys(entry?.manifest.inputs ?? {}).length === 1
   const defaults = settingDefaults(entry?.manifest.settings ?? {})
   const before = resources.find(item => item.id === widget.bindings[key])
   const after = resources.find(item => item.id === id)
@@ -207,23 +259,6 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
   const { label: _undeclared, ...kept } = widget.settings
   return { ...widget, bindings: { ...widget.bindings, [key]: binding },
     settings: { ...(hasLabel ? widget.settings : kept), ...(follows ? { label: after.label } : {}), ...icons } }
-}
-
-/**
- * The resources of a multi-resource input (a Calendar's calendars), as an ordered list setting: Shown holds the bound
- * ones in order (their order picks each one's colour), Hidden the rest. Emptied, the input is unbound.
- */
-function ResourceList({ name, label, items, bound, max, onChange }: {
-  name: string; label: string; items: readonly BindableLight[]; bound: V1Binding | undefined; max: number
-  onChange: (ids: string[] | null) => void
-}) {
-  // Names repeat across integrations (two "Family" calendars), so each says where it is from when there are several.
-  const several = new Set(items.map(item => item.integrationName)).size > 1
-  const choices = [...items].sort((a, b) => (a.integrationName ?? "").localeCompare(b.integrationName ?? "") || byCatalogOrder(a, b))
-    .map(item => ({ value: item.id, label: several && item.integrationName ? `${item.label} · ${item.integrationName}` : item.label }))
-  const declaration: Extract<V2SettingDeclaration, { kind: "list" }> = { kind: "list", label, of: { choices }, max, default: [] }
-  return <ListSetting name={`resources-${name}`} declaration={declaration} value={v1BoundResourceIds(bound)} context={{ boundValues: null }}
-    onChange={value => onChange(Array.isArray(value) && value.length ? value.filter((id): id is string => typeof id === "string") : null)} />
 }
 
 type ResourceGroup = { value: string; items: BindableLight[] }

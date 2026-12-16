@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DisplayBackground, DisplayGrid, DisplaySurface, displayFirstWeekday, HakuIcon, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
-import { packagesOf, registryOf } from '@haku/browser/v3-runtime'
+import { complicationPackagesOf, packagesOf, registryOf, widgetResources } from '@haku/browser/v3-runtime'
 import { displayV1 } from '@haku/browser/v1'
 import { generateGrid, pageProfile, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
@@ -12,6 +12,8 @@ import { createV1SettingsStore } from './v1-settings.ts'
 import { clearV1Display } from './v1Cache.ts'
 import { V3Tile, type TileHost } from './v3-tile.tsx'
 import { ScreenSaver, useScreenSaver } from './screen-saver.tsx'
+import { CoverLayer } from './cover-layer.tsx'
+import { EventCover, useEventCovers } from './event-covers.tsx'
 import { Pager, usePaging } from './pager.tsx'
 import { blends } from './background-fade.ts'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
@@ -179,6 +181,9 @@ function ReactDisplay() {
   })
   const [saverOn, wake] = useScreenSaver(Boolean(settings.screenSaver.enabled && runtime?.screenSaver && live && !calibrating), settings.screenSaver.idleMinutes)
   useEffect(() => { if (saverOn) setOnSettings(false) }, [saverOn])
+  // Events this display shows as covers (HAK-326). A cover ends the screen saver.
+  const { showing: coverEvent, dismiss: dismissCover } = useEventCovers(state.snapshot?.events ?? [], config)
+  useEffect(() => { if (coverEvent && saverOn) wake() }, [coverEvent?.id, saverOn])
   useEffect(() => { if (state.ruleActive) setOnSettings(false) }, [state.ruleActive, state.pageId])
   const mismatch = useMismatch(profile, bounds)
   const rotationShown = useRotationLabel(state.ruleActive, state.pageId, state.rotationSignal)
@@ -190,6 +195,7 @@ function ReactDisplay() {
   // Each placed widget's v3 package, checked against the registry once per published revision (HAK-323).
   const registry = useMemo(() => state.snapshot ? registryOf(state.snapshot) : undefined, [state.snapshot?.revisionId])
   const versions = useMemo(() => state.snapshot && registry ? packagesOf(state.snapshot, registry) : new Map(), [state.snapshot?.revisionId, registry])
+  const slotPackages = useMemo(() => state.snapshot ? complicationPackagesOf(state.snapshot) : new Map(), [state.snapshot?.revisionId])
   const now = useMinute()
   const host = useMemo((): TileHost => {
     const zone = runtime?.household?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -268,6 +274,11 @@ function ReactDisplay() {
             if (manifest && registry) {
               return <V3Tile widget={widget} manifest={manifest} registry={registry} profile={pageProfile(config!, shown, orientation) ?? profile!}
                 cols={cols} rows={rows} state={data} host={host} ambient={dimmed} live={state.ready}
+                slots={widget.complications && Object.fromEntries(Object.entries(widget.complications).flatMap(([slot, item]) => {
+                  const slotManifest = slotPackages.get(item.definitionId)
+                  return slotManifest ? [[slot, { manifest: slotManifest, settings: item.settings,
+                    resources: widgetResources(slotManifest as never, frames.get(item.id), item.bindings) }]] : []
+                }))}
                 onIntent={state.ready ? intent => controller.command({ instanceId: widget.id, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined} />
             }
             const title = widget.settings.label
@@ -318,8 +329,12 @@ function ReactDisplay() {
       </nav>
       {calibrating && <Calibration profile={profile} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
-      {saverOn && runtime?.screenSaver && <ScreenSaver saver={runtime.screenSaver}
-        settings={settings.screenSaver.widget?.settings ?? {}} formats={formats} onWake={wake} />}
+      {saverOn && runtime?.screenSaver && profile && <ScreenSaver saver={runtime.screenSaver}
+        settings={settings.screenSaver.widget?.settings ?? {}} profile={profile} host={host} onWake={wake} />}
+      {config && profile && <CoverLayer id={coverEvent?.id} motion={settings.lowPower ? 'off' : reducedMotion ? 'reduced' : 'full'}
+        cover={coverEvent ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}
+          profile={profile} host={host} returnTo={page?.name ?? 'Home'} onDismiss={() => dismissCover(coverEvent.id)}
+          onIntent={state.ready ? (instanceId, intent) => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined} /> : null} />}
     </main>
   </DisplaySurface>
 }

@@ -3,6 +3,7 @@ import type {
   V1ExtensionPreview, V1ExtensionReleaseList, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import type { V3Manifest } from "@haku/contracts/v3"
 import { studioApi } from "@/api/client"
 
 export type ExtensionPreview = V1ExtensionPreview
@@ -130,7 +131,7 @@ export function useRemove(id: string) {
 
 /** Widget keys and footprints that differ between two releases, for the update preview. */
 export function releaseChanges(current: { key: string; title: string; layouts: { footprint: string }[] }[], next: typeof current) {
-  const sizes = (widget: typeof current[number]) => widget.layouts.map(({ footprint }) => footprint === "full" ? "Full Page" : footprint.replace("x", "×"))
+  const sizes = (widget: typeof current[number]) => [...new Set(widget.layouts.map(({ footprint }) => sizeLabel(footprint)))]
   const changes: string[] = []
   for (const widget of next) {
     const before = current.find(item => item.key === widget.key)
@@ -144,6 +145,18 @@ export function releaseChanges(current: { key: string; title: string; layouts: {
   return changes
 }
 
+/** A footprint as people read it: 2×2, or Full Page for a v3 `page` layout. */
+export function sizeLabel(footprint: string) {
+  return footprint === "page" || footprint === "full" ? "Full Page" : footprint.replace("x", "×")
+}
+
+/** A release's widgets that Studio draws (format 3), and the titles of any older format 2 ones it only lists. */
+export function releaseWidgets(packages: readonly ({ formatVersion?: unknown; kind?: unknown; title?: unknown } & object)[]) {
+  const widgets = packages.filter((item): item is V3Manifest => item.formatVersion === 3 && item.kind === "widget")
+  const older = packages.filter(item => item.formatVersion !== 3).map(item => String(item.title))
+  return { widgets, older }
+}
+
 /** Widget packages of an installed extension, read from this server's widget catalog by key. */
 export function useInstalledWidgets(packageKey: string | undefined) {
   const list = useQuery({ queryKey: ["editor", "widgets"], queryFn: ({ signal }) => studioApi.widgets(signal), enabled: Boolean(packageKey) })
@@ -151,10 +164,10 @@ export function useInstalledWidgets(packageKey: string | undefined) {
   const versions = useQueries({
     queries: owned.map(widget => ({
       queryKey: ["editor", "widgets", widget.id, widget.activeVersionId],
-      queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.widgetVersion(widget.id, widget.activeVersionId, signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.widgetVersionV3(widget.id, widget.activeVersionId, signal),
       staleTime: Infinity,
     })),
   })
   if (!list.isSuccess || versions.some(version => !version.data)) return undefined
-  return versions.map(version => version.data!.package)
+  return releaseWidgets(versions.map(version => version.data!.package)).widgets
 }

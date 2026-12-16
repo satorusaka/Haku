@@ -56,6 +56,22 @@ export function v3PageSize(width: number, height: number, zoom = 100): V3PageSiz
 }
 
 /**
+ * The page a Full Page widget fills on a screen at each display zoom it has a grid for, in layout units (CSS px at
+ * 100%, `zoom` 100) with its size class (doc 32). A page renders at real size, so zoom only changes how much room the
+ * layout has and which class it picks.
+ */
+export function v3PageGeometry(screen: { widthCssPx: number; heightCssPx: number }): Array<V3TileGeometry & { pageSize: V3PageSize }> {
+  const pages: Array<V3TileGeometry & { pageSize: V3PageSize }> = []
+  for (const displayZoom of displayZooms) {
+    if (!generateGrid(screen, displayZoom)) continue
+    const width = Math.floor(screen.widthCssPx * 100 / displayZoom)
+    const height = Math.floor(screen.heightCssPx * 100 / displayZoom)
+    pages.push({ displayZoom, pitch: 80, width, height, zoom: 100, pageSize: v3PageSize(width, height) })
+  }
+  return pages
+}
+
+/**
  * The smallest shapes of each size class, landscape, in layout units (portrait swaps the sides). A page is measured at
  * these: with type at real size, a larger shape of the same proportions only gives the layout more room. Each class
  * has a 4:3 shape and a wide one: a landscape phone (844 × 390) for compact, 16:9 for regular and expanded. They cover

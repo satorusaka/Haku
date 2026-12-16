@@ -15,7 +15,7 @@ window.mountRows = async (json) => {
       const figure = line.appendChild(document.createElement('figure'))
       figure.style.margin = '0'
       figure.innerHTML = `<figcaption style="font:11px ui-monospace,monospace;color:#8a8f98;margin-bottom:4px">${tile.caption}</figcaption><section></section>`
-      flushSync(() => createRoot(figure.querySelector('section')).render(createElement(WidgetV3, { ...tile.props, onIntent: () => new Promise(() => {}) })))
+      flushSync(() => createRoot(figure.querySelector('section')).render(createElement(WidgetV3, { resolveAsset: source => typeof source === 'string' ? source : undefined, ...tile.props, onIntent: () => new Promise(() => {}) })))
     }
   }
   await document.fonts.ready

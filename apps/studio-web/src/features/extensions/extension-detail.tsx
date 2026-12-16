@@ -1,6 +1,6 @@
 import { RequestError } from "@haku/browser"
-import { gridRect, referenceProfile, v2SettingDefaults, type V1ExtensionManifest, type V2WidgetPackage } from "@haku/contracts"
-import { DisplaySurface, WidgetV2 } from "@haku/renderer-react"
+import type { V1ExtensionManifest } from "@haku/contracts"
+import type { V3Manifest } from "@haku/contracts/v3"
 import {
   Add01Icon,
   AlertCircleIcon,
@@ -20,12 +20,13 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
+import { WidgetThumbnail } from "@/features/editor/widget-picker"
 import { LiveShell } from "@/features/live-shell"
 import { columnLabel, tableBodyClasses, tableClasses, tableHeadClasses } from "@/features/integrations/integration-state"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import {
-  contentsLabel, extensionPath, shortDigest, useExtensionDetail, useInstall, useInstalledExtensions, useInstalledWidgets, useReleasePreview,
+  contentsLabel, extensionPath, releaseWidgets, shortDigest, sizeLabel, useExtensionDetail, useInstall, useInstalledExtensions, useInstalledWidgets, useReleasePreview,
   useReleases, type ExtensionPreview, type ReleaseSummary,
 } from "./data"
 import { ExtensionActions } from "./lifecycle"
@@ -38,7 +39,10 @@ type ReleaseView = {
   curated: boolean
   digest: string
   commit: string
-  widgets: V2WidgetPackage[] | undefined
+  /** Format 3 widgets, drawn from their own preview data like the Add widgets picker. */
+  widgets: V3Manifest[] | undefined
+  /** Titles of format 2 widgets in an older release: listed, not drawn. */
+  older: string[]
   widgetCount: number
   manifest: V1ExtensionManifest
 }
@@ -48,9 +52,10 @@ function runtimeSummary(runtime: NonNullable<V1ExtensionManifest["runtime"]>) {
 }
 
 function fromPreview(preview: ExtensionPreview): ReleaseView {
+  const { widgets, older } = releaseWidgets(preview.widgets.map(widget => widget.package))
   return {
     title: preview.manifest.title, version: preview.version, curated: preview.curated, digest: preview.manifestDigest,
-    commit: preview.commit, widgets: preview.widgets.map(widget => widget.package),
+    commit: preview.commit, widgets, older,
     widgetCount: preview.widgets.length,
     manifest: preview.manifest,
   }
@@ -116,7 +121,7 @@ export default function ExtensionDetail() {
 
   const installedView: ReleaseView | undefined = installed && detail.data ? {
     title: installed.manifest.title, version: installed.activeVersion, curated: installed.curated, digest: detail.data.release.manifestDigest,
-    commit: detail.data.release.commit, widgets: installedWidgets,
+    commit: detail.data.release.commit, widgets: installedWidgets, older: [],
     widgetCount: installed.manifest.widgets.length,
     manifest: installed.manifest,
   } : undefined
@@ -222,6 +227,7 @@ function Overview({ view, repository }: { view: ReleaseView; repository: string 
           {view.manifest.runtime && <DetailRow label="Integration" meta={runtimeSummary(view.manifest.runtime)}>{view.title}</DetailRow>}
           {view.widgets?.map(widget => <DetailRow key={widget.key} label="Widget"
             meta={footprintList(widget).join(", ")}>{widget.title}</DetailRow>)}
+          {view.older.map(title => <DetailRow key={title} label="Widget" meta="Older widget format · not shown here">{title}</DetailRow>)}
           {!view.widgets && view.widgetCount > 0 && <DetailRow label="Widgets">{view.widgetCount}</DetailRow>}
         </dl>
       </DetailSection>
@@ -262,33 +268,18 @@ function Overview({ view, repository }: { view: ReleaseView; repository: string 
 }
 
 /** A package's sizes, such as 2×2 or Full Page. */
-function footprintList(widget: V2WidgetPackage) {
-  return widget.layouts.map(({ footprint }) => footprint === "full" ? "Full Page" : footprint.replace("x", "×"))
+function footprintList(widget: V3Manifest) {
+  return [...new Set(widget.layouts.map(({ footprint }) => sizeLabel(footprint)))]
 }
 
-function WidgetPreviews({ widgets, labelled }: { widgets: V2WidgetPackage[]; labelled?: boolean }) {
+/** Each widget at its default size, drawn from its own preview data, the same as in Add widgets (HAK-332). */
+function WidgetPreviews({ widgets, labelled }: { widgets: V3Manifest[]; labelled?: boolean }) {
   return <ul aria-label="Widget previews" className="flex flex-wrap items-start gap-4">
     {widgets.map(widget => <li key={widget.key} className="grid justify-items-start gap-2">
-      <V2Thumbnail widget={widget} />
+      <WidgetThumbnail entry={{ id: widget.key, key: widget.key, title: widget.title, manifest: widget }} scale={0.6} />
       {labelled && <span className="text-sm">{widget.title}</span>}
     </li>)}
   </ul>
-}
-
-/**
- * Extension releases still carry v2 widget packages (extensions move to v3 separately), so their previews draw with the
- * v2 renderer, unbound, at the first grid size.
- */
-function V2Thumbnail({ widget, scale = 0.6 }: { widget: V2WidgetPackage; scale?: number }) {
-  const footprint = widget.layouts.map(layout => layout.footprint).find(item => item !== "full")
-  const [cols, rows] = (footprint ?? "2x2").split("x").map(Number) as [number, number]
-  const { width, height } = gridRect(referenceProfile, { col: 0, row: 0, cols, rows })
-  const instance = { id: `preview-${widget.key}`, definitionId: widget.key, settings: v2SettingDefaults(widget.settings), bindings: {} }
-  return <div style={{ width: width * scale, height: height * scale }}>
-    <div className="[&>[data-haku-display-theme]]:size-full" style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
-      <DisplaySurface><WidgetV2 widget={instance} manifest={widget} cols={cols} rows={rows} /></DisplaySurface>
-    </div>
-  </div>
 }
 
 function Contents({ view }: { view: ReleaseView }) {

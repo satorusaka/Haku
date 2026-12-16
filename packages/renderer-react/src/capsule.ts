@@ -22,9 +22,9 @@ const shadowInset = 0.025
 /**
  * The outline of a continuous capsule filling a `width` × `height` box, inset by `inset` on every side, as SVG path
  * data. A tall box draws the same curve turned on its side. Below an aspect ratio of 1 + λ the transitions shrink
- * together, so a square is an exact circle.
+ * together, so a square is an exact circle. `drop` moves the whole outline down by that many pixels.
  */
-export function capsulePath(width: number, height: number, inset = 0): string {
+export function capsulePath(width: number, height: number, inset = 0, drop = 0): string {
   const tall = height > width
   const long = (tall ? height : width) - 2 * inset
   const short = (tall ? width : height) - 2 * inset
@@ -41,7 +41,7 @@ export function capsulePath(width: number, height: number, inset = 0): string {
   const point = ([x, y]: Point, flipX: boolean, flipY: boolean): string => {
     const u = inset + (flipX ? long - x : x), v = inset + (flipY ? short - y : y)
     const [px, py] = tall ? [v, u] : [u, v]
-    return `${fixed(px)} ${fixed(py)}`
+    return `${fixed(px)} ${fixed(py + drop)}`
   }
   const arc = `A ${fixed(r)} ${fixed(r)} 0 0 ${tall ? 0 : 1}`
   // Clockwise for a wide box (the transposed tall box runs anticlockwise, which a fill doesn't mind).
@@ -66,8 +66,16 @@ export function capsuleRim(width: number, height: number, rimWidth: number): str
 }
 
 /**
+ * The top highlight: the sliver between the capsule and the same capsule `drop` lower, the continuous form of an
+ * `inset 0 1px` shadow. The sliver it also leaves below the tile is cut by the tile's own clip.
+ */
+export function capsuleHighlight(width: number, height: number, drop = 1): string {
+  return `path(evenodd, "${capsulePath(width, height)} ${capsulePath(width, height, 0, drop)}")`
+}
+
+/**
  * A ref for a capsule tile that keeps its continuous outline fitted to its size. It sets --{prefix}-capsule-clip and
- * --{prefix}-capsule-rim on the element (the stylesheet applies them under [data-continuous]); a square (a 1×1 circle)
+ * --{prefix}-capsule-rim (and --{prefix}-capsule-highlight) on the element (the stylesheet applies them under [data-continuous]); a square (a 1×1 circle)
  * and any element that isn't a capsule are left alone. v2 tiles use the prefix hd2, v3 tiles hv3.
  *
  * The clip would cut the tile's shadow and focus ring away, and a clip that spared everything outside the round pill
@@ -91,6 +99,7 @@ export function useContinuousCapsule(enabled: boolean, prefix: 'hd2' | 'hv3' = '
       const rim = parseFloat(getComputedStyle(element).getPropertyValue(`--${prefix}-rim-width`)) || 1.5
       element.style.setProperty(`--${prefix}-capsule-clip`, capsuleClip(width, height))
       element.style.setProperty(`--${prefix}-capsule-rim`, capsuleRim(width, height, rim))
+      element.style.setProperty(`--${prefix}-capsule-highlight`, capsuleHighlight(width, height))
       const shadow = element.previousElementSibling
       if (shadow instanceof HTMLElement && shadow.classList.contains(`${prefix}-capsule-shadow`)) {
         const inset = fixed(shadowInset * Math.min(width, height) / 2)

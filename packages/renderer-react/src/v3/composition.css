@@ -1,11 +1,16 @@
 .hv3 :is(.hv3-text,.hv3-value)[data-sized="true"] { font-size: calc(var(--hv3-type-size) * var(--u)); }
-.hv3 .hv3-text:is([data-lines="2"],[data-lines="3"],[data-lines="4"]) { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
+.hv3 .hv3-text:is([data-lines="2"],[data-lines="3"],[data-lines="4"],[data-lines="5"],[data-lines="6"],[data-lines="7"],[data-lines="8"]) { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
 /* HAK-302: phrases such as the time in words take up to four lines. */
 .hv3 .hv3-text[data-lines="3"] { -webkit-line-clamp:3; }
 .hv3 .hv3-text[data-lines="4"] { -webkit-line-clamp:4; }
+.hv3 .hv3-text[data-lines="5"] { -webkit-line-clamp:5; }
+.hv3 .hv3-text[data-lines="6"] { -webkit-line-clamp:6; }
+.hv3 .hv3-text[data-lines="7"] { -webkit-line-clamp:7; }
+.hv3 .hv3-text[data-lines="8"] { -webkit-line-clamp:8; }
 .hv3 :is(.hv3-text,.hv3-value)[data-leading="normal"] { line-height:1.25; }
 .hv3 [data-case="uppercase"] { text-transform: uppercase; }
 .hv3 .hv3-value[data-sized="true"] { line-height:1.25; }
+.hv3 :is(.hv3-text,.hv3-value)[data-sized][data-leading="tight"] { line-height:1.1; }
 .hv3 .hv3-value[data-unit-style="compact"] { display:flex; align-items:baseline; gap:calc(3 * var(--u)); }
 .hv3 > .hv3-value[data-unit-style="compact"] { justify-content:center; }
 .hv3 .hv3-value[data-value-length="long"] { zoom:.8; }
@@ -15,6 +20,8 @@
 
 .hv3 [data-arranged] { line-height: 1.1; }
 .hv3 [data-arranged] > :is(.hv3-column,.hv3-row) { flex: none; }
+/* Beside a glyph, a column of text gives way rather than run past the tile, so a name can wrap to its lines (v2). */
+.hv3 .hv3-row[data-arranged] > .hv3-column:not([data-fill="true"]) { flex: 0 1 auto; min-width: 0; }
 .hv3 [data-align="start"] { align-items: flex-start; }
 .hv3 [data-align="end"] { align-items: flex-end; }
 .hv3 [data-align="center"] { align-items: center; }
@@ -38,6 +45,10 @@
 }
 .hv3[data-shape="capsule"] > .hv3-control > [data-arranged] {
   margin: calc(16 * var(--u));
+}
+/* A layout's own `{vertical, start, end}` inset reaches the style too. */
+.hv3[data-inset="split"] > .hv3-control > [data-arranged] {
+  margin-block: var(--hv3-inset-block); margin-inline: var(--hv3-inset) var(--hv3-inset-end);
 }
 .hv3[data-shape="capsule"] > .hv3-control > [data-arranged]:has(> .hv3-disc) {
   margin-block:0;
@@ -83,3 +94,10 @@
 /* In a stretching stack, a padded group spans the cross axis like an unmodified one would. */
 .hv3 [data-arranged][data-align="stretch"] > .hv3-modifier { align-self: stretch; }
 .hv3 [data-arranged][data-align="stretch"] > .hv3-modifier > :is(.hv3-row, .hv3-column) { flex: 1 1 auto; }
+/* Whole-tile buttons chosen by state (HAK-310, Garage door 2×2): a root column whose only shown child is a plain button
+   hands it the tile, as a root control: the full gesture surface, its style at the standard inset. */
+.hv3 > .hv3-column > .hv3-control[data-plain="true"]:only-child {
+  position: absolute; inset: 0; min-width: 0; min-height: 0; border-radius: inherit; corner-shape: inherit; background: transparent;
+}
+.hv3 > .hv3-column > .hv3-control[data-plain="true"]:only-child::before { content: none; }
+.hv3 > .hv3-column > .hv3-control[data-plain="true"]:only-child > [data-arranged] { margin: calc(14 * var(--u)); pointer-events: none; align-self: stretch; }

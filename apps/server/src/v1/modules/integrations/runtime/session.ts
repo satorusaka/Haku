@@ -39,8 +39,8 @@ export type RuntimeOptions = {
   /** Where connections keep their module's store. Without it, or for a connection test, the store lives in memory. */
   runtimeStore?: RuntimeStore
   /**
-   * Where a connection's `ctx.events` go (HAK-264). The production server has no display reactions until the v3
-   * cutover, so without one the gate still checks each raise and then drops it.
+   * Where a connection's `ctx.events` go (HAK-264): the display events engine (HAK-326). Without one, as in a
+   * connection test, the gate still checks each raise and then drops it.
    */
   runtimeEvents?: (integrationId: string) => EventSink
   /** Tests only. */

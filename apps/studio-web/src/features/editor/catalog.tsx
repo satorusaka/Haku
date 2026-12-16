@@ -1,8 +1,8 @@
 import "@haku/renderer-react/v3.css"
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
-import { calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, spacePaths, type RuntimeResource } from "@haku/browser/v3-runtime"
+import { calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, slotTexts, spacePaths, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
-import { civilDateOf, isWidget, previewData, standardRegistry, v3GridScale, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
+import { civilDateOf, isWidget, layoutActions, previewData, standardRegistry, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
 import { displayFirstWeekday, useDisplayStyle } from "@haku/renderer-react"
 import { WidgetV3, type V3Environment } from "@haku/renderer-react/v3"
 import { useHousehold, useHouseholdFormats } from "@/api/queries"
@@ -24,13 +24,26 @@ export function isLight(entry?: CatalogEntry) {
   return entry?.key === lightKey
 }
 
+/** An installed complication (doc 29): it fills a Full Page widget's slot and never goes on the grid. */
+export type ComplicationEntry = { id: string; key: string; title: string; manifest: V3ComplicationManifest }
+export type ComplicationCatalog = ReadonlyMap<string, ComplicationEntry>
+
+/** Installed complications by definition id. */
+export function complicationsOf(entries: (Omit<CatalogEntry, "manifest"> & { manifest: V3Package })[]): ComplicationCatalog {
+  return new Map(entries.flatMap(entry => entry.manifest.kind === "complication"
+    ? [[entry.id, { id: entry.id, key: entry.key, title: entry.title, manifest: entry.manifest }] as const] : []))
+}
+
+/** The complications Studio offers for Full Page slots. Empty until the catalog loads. */
+export const ComplicationCatalogContext = createContext<ComplicationCatalog>(new Map())
+
 /** Widgets only: complications fill Full Page slots and never go on the grid. */
 export function catalogOf(entries: (Omit<CatalogEntry, "manifest"> & { manifest: V3Package })[]): WidgetCatalog {
   return new Map(entries.flatMap(entry => isWidget(entry.manifest) ? [[entry.id, { ...entry, manifest: entry.manifest }] as const] : []))
 }
 
 const gridFootprint = /^(\d+)x(\d+)$/
-/** The grid footprints a widget's layouts offer, in package order. Full Page layouts come with HAK-326. */
+/** The grid footprints a widget's layouts offer, in package order. A Full Page layout isn't one (see isFullPageWidget). */
 export function footprintsFor(entry?: CatalogEntry): Footprint[] {
   if (!entry) return [lightFootprint]
   const sizes = new Map<string, Footprint>()
@@ -71,8 +84,10 @@ export function unplacedSpots(configuration: V1Configuration, parking: ParkedPos
  * capability. Resources Studio doesn't know about are left to the publish review. Studio shows this in its own chrome,
  * never on the tile (HAK-248).
  */
-export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[]) {
+export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[], presented?: string) {
   return Object.entries(entry?.manifest.inputs ?? {}).some(([key, { capability }]) => {
+    // A cover's presenting input is filled by its event on the display (HAK-326).
+    if (key === presented) return false
     const bound = v1BoundResourceIds(widget.bindings[key])
     if (!bound.length) return true
     return bound.some(id => {
@@ -82,8 +97,29 @@ export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined,
   })
 }
 
-/** Sizes to try when placing, the default first. */
+/** Inputs a widget sends commands to from any of its layouts or its More drawer: the inputs that control a device. */
+export function controlInputs(manifest: V3Manifest) {
+  const actions = layoutActions([manifest.layouts.map(layout => [layout.backdrop, layout.root, layout.ambient, layout.interactive]), manifest.drawer])
+  return new Set(actions.map(action => action.input).filter(input => Object.hasOwn(manifest.inputs, input)))
+}
+
+/** The input a cover page's widget fills from its event's resource (HAK-326), when the widget is that page's cover. */
+export function presentedInput(page: { cover?: string; fullPage?: { instanceId: string } } | undefined, widget: { id: string }, entry?: CatalogEntry) {
+  if (!page?.cover || page.fullPage?.instanceId !== widget.id) return undefined
+  return entry?.manifest.presents?.find(item => item.event === page.cover)?.input
+}
+
+/** A widget that only fills a page (doc 29): adding it adds a Full Page page. */
+export function isFullPageWidget(entry?: CatalogEntry) {
+  return Boolean(entry?.manifest.layouts.length && entry.manifest.layouts.every(layout => layout.footprint === "page"))
+}
+
+/** The footprint a Full Page widget is drawn at: 0×0, the whole screen. */
+export const fullPageFootprint: Footprint = { cols: 0, rows: 0 }
+
+/** Sizes to try when placing, the default first. A Full Page widget has only its page. */
 export function placementSizes(entry?: CatalogEntry): Footprint[] {
+  if (isFullPageWidget(entry)) return [fullPageFootprint]
   const all = footprintsFor(entry)
   const first = defaultFootprint(all)
   return [first, ...all.filter(size => size !== first)]
@@ -166,10 +202,19 @@ function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, time
 
 /** The look a tile gets from the grid it sits on: real cell size, pitch and zoom (as the display draws it). */
 export function tileEnvironment(profile: GridProfile, cols: number, rows: number) {
+  const orientation = profile.widthCssPx >= profile.heightCssPx ? "landscape" as const : "portrait" as const
+  // 0×0 is a Full Page widget (doc 29): the whole screen at real size, with the page layout for its size class (doc 32).
+  if (!cols) {
+    const zoom = profile.zoom ?? 100
+    return { width: profile.widthCssPx, height: profile.heightCssPx, pitch: gridPitch(profile), zoom, orientation,
+      pageSize: v3PageSize(profile.widthCssPx, profile.heightCssPx, zoom) }
+  }
   const { width, height } = gridRect(profile, { col: 0, row: 0, cols, rows })
-  return { width, height, pitch: gridPitch(profile), zoom: v3GridScale(profile),
-    orientation: profile.widthCssPx >= profile.heightCssPx ? "landscape" as const : "portrait" as const }
+  return { width, height, pitch: gridPitch(profile), zoom: v3GridScale(profile), orientation }
 }
+
+/** The footprint a placement draws: `page` for a Full Page widget (0×0), else its cells. */
+export const footprintKey = (cols: number, rows: number) => cols ? `${cols}x${rows}` : "page"
 
 /**
  * Draws a widget instance the way the display will (doc 33 §C), with the household's formats and the surrounding
@@ -182,16 +227,30 @@ export function WidgetPreview({ widget, entry, rows, cols = 2, resources = [], p
   const timeZone = useHousehold().data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const firstWeekday = displayFirstWeekday(formats)
   const requested = useRequested(entry, widget, timeZone, firstWeekday)
-  const footprint = `${cols}x${rows}`
+  const footprint = footprintKey(cols, rows)
   const drawn = useMemo(() => entry ? studioResources(widget, entry, resources, footprint, standardRegistry, requested) : {},
     [widget, entry, resources, footprint, requested])
+  // A Full Page widget's slots, filled from the complications chosen for them and their resources' current reports.
+  const complications = useContext(ComplicationCatalogContext)
+  const slots = useMemo(() => Object.fromEntries(Object.entries(widget.complications ?? {}).flatMap(([slot, item]): [string, SlotFill][] => {
+    const found = complications.get(item.definitionId)
+    if (!found) return []
+    const bound = Object.fromEntries(Object.entries(found.manifest.inputs).map(([key, input]) => {
+      const resource = resources.find(candidate => candidate.id === item.bindings[key])
+      const report = resource?.values && Object.hasOwn(resource.values, input.capability) ? resource.values[input.capability] as Record<string, unknown> : null
+      return [key, { report, availability: report ? "ready" as const : "unavailable" as const }]
+    }))
+    return [[slot, { manifest: found.manifest, settings: item.settings, resources: bound }]]
+  })), [widget.complications, complications, resources])
   if (!entry) return <div className="editor-unsupported">{widgetName(widget)}</div>
-  return <HouseholdTile manifest={entry.manifest} settings={widget.settings} cols={cols} rows={rows} profile={profile} resources={drawn} />
+  return <HouseholdTile manifest={entry.manifest} settings={widget.settings} cols={cols} rows={rows} profile={profile} resources={drawn} slots={slots} />
 }
 
 /** A v3 widget drawn inert with the household's formats and time zone and the surrounding display style. */
-export function HouseholdTile({ manifest, settings, cols, rows, profile, resources }: {
+export function HouseholdTile({ manifest, settings, cols, rows, profile, resources, slots }: {
   manifest: V3Manifest; settings: DraftWidget["settings"]; cols: number; rows: number; profile: GridProfile; resources: Record<string, RuntimeResource>
+  /** A Full Page widget's filled slots (doc 29). */
+  slots?: Record<string, SlotFill>
 }) {
   const formats = useHouseholdFormats()
   const household = useHousehold().data
@@ -206,7 +265,10 @@ export function HouseholdTile({ manifest, settings, cols, rows, profile, resourc
     surface: style.surface, cornerScale: style.cornerScale, keyColor: style.keyColor, lowPower: style.lowPower,
     active: false, now: Date.now(),
   }
-  return <WidgetV3 manifest={manifest} footprint={`${cols}x${rows}`} resources={resources} settings={settings} env={env} />
+  const complications = slots && Object.keys(slots).length
+    ? slotTexts(slots, { now: env.now!, locale, timeZone, hourCycle: env.hourCycle! }) : undefined
+  return <WidgetV3 manifest={manifest} footprint={footprintKey(cols, rows)} resources={resources} settings={settings} env={env}
+    {...(complications ? { complications } : {})} />
 }
 
 /** Whether the widget draws a clock or a date and nothing else: no inputs (the Time & date family). */

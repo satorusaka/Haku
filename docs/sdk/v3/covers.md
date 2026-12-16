@@ -56,7 +56,7 @@ and only the Owner can choose Off (`reactionChangeIssue`). A critical cover outr
 underneath, and has no handle bar: it stays until the integration resolves it. Smart rotate's media and calendar
 signals enter the same precedence as rotates (`smartRotateSignal`).
 
-In production Studio the display's **Events** row and the integration's **Events** tab show disabled until the cutover.
+In production (HAK-326) covers are published with the pages as cover pages, each display's reactions live in its settings, and the server's display events engine sends covers in the runtime snapshot. See [production](production.md#full-page-and-the-screen-saver-hak-326).
 
 ## In the lab
 

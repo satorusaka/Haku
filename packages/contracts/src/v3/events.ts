@@ -25,11 +25,17 @@ export type V3EventKindSpec = {
 }
 export const v3EventKinds = {
   'media.playing': { title: 'Media playing', capability: 'media.playback.v1', lingerMs: 30_000, urgency: 'normal', suggests: 'cover' },
+  // Smart rotate's calendar signal (ADR-026) as an event: the first 10 minutes of a timed calendar event.
+  'calendar.starting': { title: 'Event starting', capability: 'calendar.events.v1', lingerMs: 0, urgency: 'normal', suggests: 'rotate' },
   // The first safety kind: proves critical precedence with the plain built-in cover. Alarm and doorbell follow (HAK-268).
   'safety.smoke': { title: 'Smoke detected', capability: 'sensor.state.v1', lingerMs: 0, urgency: 'critical', suggests: 'cover' },
 } as const satisfies Record<string, V3EventKindSpec>
 export type V3EventKind = keyof typeof v3EventKinds
 export const isEventKind = (kind: string): kind is V3EventKind => Object.hasOwn(v3EventKinds, kind)
+export const v3EventKindNames = Object.keys(v3EventKinds) as V3EventKind[]
+/** A display's reaction per kind (display settings). A kind left out uses the integration's, else the kind's suggestion. */
+export const v3DisplayReactionsSchema = z.partialRecord(z.enum(v3EventKindNames as [V3EventKind, ...V3EventKind[]]), z.enum(v3Reactions))
+export type V3DisplayReactions = z.infer<typeof v3DisplayReactionsSchema>
 export const isCriticalKind = (kind: string) => isEventKind(kind) && v3EventKinds[kind].urgency === 'critical'
 
 /** The read-only `$event` scope a cover reads: the kind's title, when it started, and the resource's name. */
