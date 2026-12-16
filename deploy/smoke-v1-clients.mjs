@@ -121,7 +121,8 @@ try {
   const instanceId = randomUUID()
   const home = draft.configuration.pages[0]
   home.widgets.push({ id: instanceId, definitionId: light.id, bindings: { device: resource.id }, settings: { label: 'Porch' } })
-  // 2×1 is the Light's capsule switch; larger footprints are brightness sliders.
+  // 2×1 is the Light's capsule switch; larger footprints are brightness sliders. A short name: longer ones overflow
+  // the 2×1 Light on 800×480 and refuse publication (HAK-340; the previous commit message called it HAK-333).
   home.layouts.landscape.placements.push({ instanceId, col: 0, row: 0, cols: 2, rows: 1 })
   draft.configuration.pages.push(second)
   draft.configuration.pageOrder.push(second.id)
