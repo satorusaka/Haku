@@ -27,10 +27,25 @@ export function ScrollingList({ node, rows, path, leading, empty, entry }: Props
   const [own] = useState(() => new MarqueeGroup())
   const group = shared ?? own
   const [token] = useState(() => ({}))
-  const shown = rows.slice(0, node.limit)
-  const pinned = node.pin ? shown.filter(({ row }) => conditionMatches(node.pin!, row)).length : 0
   // The trip in px (the unpinned rows and the gap) and the tile unit, or no trip while every row fits.
   const [trip, setTrip] = useState<{ travel: number; unit: number }>()
+  // New rows (a re-sort, a service added or gone) wait for the pause at the top while the list moves, so text never
+  // swaps under a moving row and the loop's seam stays where it was measured. Countdowns stay right meanwhile: they
+  // count from instants on the host clock.
+  const fresh = rows.slice(0, node.limit)
+  const signature = JSON.stringify(fresh.map(({ row }) => row.$item ?? null))
+  const [held, setHeld] = useState({ rows: fresh, signature })
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => {
+    clearTimeout(waiting.current)
+    if (held.signature === signature) return
+    const next = { rows: fresh, signature }
+    const wait = trip ? group.untilPause() : 0
+    if (wait > 0) waiting.current = setTimeout(() => setHeld(next), wait); else setHeld(next)
+    return () => clearTimeout(waiting.current)
+  }, [signature, held.signature, trip, group])
+  const shown = held.signature === signature ? fresh : held.rows
+  const pinned = node.pin ? shown.filter(({ row }) => conditionMatches(node.pin!, row)).length : 0
   const pending = useRef<ReturnType<typeof setTimeout>>(undefined)
   useLayoutEffect(() => {
     const clip = viewport.current, copy = first.current
