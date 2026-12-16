@@ -122,6 +122,12 @@ export type V3Node = V3Common & (
   | { type:'image'; source:V3Ref; fallback:V3Node; label?:string }
   | ({ type: 'stepper'; /** v2's surface stepper: the tile's halves are the targets, plain glyphs, a hairline between. */ plain?: boolean; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref } | { choices: V3Ref }; decrement?: V3Node; increment?: V3Node } & Control)
   | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued' } & Control)
+  /**
+   * One option from a list of strings (HAK-294): flush segments, the current one lit, as v2's segmented control. The host
+   * draws it; a tap sends the option as `arg`. It shows the first `limit` options in list order; the rest wait for the
+   * drawer. `show` is fixed or a choice setting of 'label' | 'icon' | 'both'.
+   */
+  | ({ type: 'choice' } & V3ChoiceOptions & Omit<Control,'style'> & { limit: number; arrangement?: 'row'|'stack'|'balanced'; show?: 'label'|'icon'|'both'|V3Ref })
   | ({ type: 'range'; track?:'bar'|'none';
       /** `warmth` paints the whole tile warm to cool across the range (kelvin), with a white edge at the value (v2's Warmth). */
       gradient?: 'warmth'; limits?:{min?:V3Ref;max?:V3Ref;step?:V3Ref}; min: number; max: number; step: number; axis?: 'horizontal'|'vertical'; drag?: 'absolute'|'relative'; tapStyle?: V3Node;
@@ -206,11 +212,16 @@ export type V3ComplicationManifest = {
 }
 export type V3Package = V3Manifest | V3ComplicationManifest
 
+/**
+ * Where a choice gets its options and their names. A label is the device's (`reported.labels`, a map keyed by option),
+ * else `labels`, else the option itself, capitalised; an icon the device's (`reported.icons`), else `icons`.
+ */
+export type V3ChoiceOptions = {
+  options: V3Ref; labels?: Record<string, string>; icons?: Record<string, IconName>; reported?: { labels?: V3Ref; icons?: V3Ref }
+}
 type DrawerControl = { label: string; value: V3Ref; action: V3Action; arg: string; policy?: V3Policy; when?: V3Predicate[] }
 /** One option from a list of strings, drawn as a track (up to 5 options) or a select row with a list page. */
-export type V3DrawerChoice = DrawerControl & {
-  kind: 'choice'; options: V3Ref; labels?: Record<string, string>; icons?: Record<string, IconName>
-}
+export type V3DrawerChoice = DrawerControl & V3ChoiceOptions & { kind: 'choice' }
 /** A row of the drawer. Each row follows the rules of the control of the same name. */
 export type V3DrawerRow = V3DrawerChoice
   /** Two choices side by side, such as swing up/down and left/right. */

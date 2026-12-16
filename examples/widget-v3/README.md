@@ -30,6 +30,7 @@ Run `node dev/v3/build-examples.mjs` to compile the examples and write `dist/reg
 - [Switch](switch.ts), [Icon switch](icon-switch.ts) and [Light](lamp.ts) ([switches.ts](switches.ts) holds the shared parts) are v2's switches and lamp: try **Coffee machine** (one plug), **Downstairs** (a group half on; hold it for its lights) and **Reading lamp** (lit at 3,000 K).
 - [Slider](slider.ts) and [Warmth](warmth.ts) are v2's level and colour-temperature tiles (HAK-292): **Ceiling fan** at 64% and **Living room** at 3,000 K in the lab. The whole tile is the track; Warmth's range is painted warm to cool.
 - [Stepper](stepper.ts) and [Button](button.ts) are v2's number and press tiles (HAK-293): **Target humidity** steps by 5 within 0–100%, and **Movie night** runs a scene.
+- [Segmented Control](segmented-control.ts) is v2's Segmented Control on the `choice` control: the first five of **Fan speed**'s seven speeds at 4×1, named and drawn as the device says. Hold the tile for the drawer with all seven.
 - [Media](media.ts) demonstrates a 4×2 composition with cover art or a fallback, three transport controls and a read-only elapsed progress bar. Open the More drawer for position, shuffle and repeat. At 75%, the cover gives up space to preserve the transport hit areas. Compare **Media playing**, **Media artwork**, **Media delayed timing** and **Media without seek**.
 
 ## Calendar examples

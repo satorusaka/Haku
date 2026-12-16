@@ -5,13 +5,13 @@
 // policies, pending and rejection behave alike in both places.
 import { Dialog } from '@base-ui/react/dialog'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { drawerRowControl, drawerTogglesShown, drawerTrackLimit, type V3Action, type V3Policy, type V3Scalar } from '@haku/contracts/v3'
+import { drawerRowControl, drawerTogglesShown, drawerTrackLimit } from '@haku/contracts/v3'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { namedIcons } from '../v2/icons.ts'
 import { Control } from './control.tsx'
 import { findPage, onlyChoice, type DrawerOption, type ToggleItem, type VisibleChoice, type VisibleRow, type VisibleSection, type VisibleToggles } from './drawer-model.ts'
 import { read, type Scope, type V3Environment, type V3Intent, type V3Resource } from './model.ts'
-import { IntentStream, resolvePolicy } from './stream.ts'
+import { useCommand } from './command.ts'
 import { useThumbDrag } from './thumb-drag.ts'
 import { warmthGradient } from './warmth.ts'
 
@@ -45,40 +45,6 @@ function scrollFade(element: HTMLElement | null) {
   return { top: element.scrollTop > 0, bottom: element.scrollTop < end - 1 }
 }
 
-/**
- * Commands for a row the shared Control can't draw (a choice, one switch of a toggles row): one stream per row, the
- * policy the device allows, the asked-for value held until the device reports it, and a rejection mark.
- */
-function useCommand(context: DrawerContext, action: V3Action, requested: V3Policy | undefined, reported: unknown) {
-  const resource = context.resources[action.input]
-  const policy = resolvePolicy(requested, resource?.policies?.[action.name])
-  const ready = !!(resource?.availability === 'ready' && context.onIntent && policy && resource.actions.includes(action.name))
-  const [target, setTarget] = useState<V3Scalar>()
-  const [error, setError] = useState(false)
-  const sink = useRef(context.onIntent)
-  const stream = useRef<IntentStream | undefined>(undefined)
-  useLayoutEffect(() => { sink.current = context.onIntent }, [context.onIntent])
-  useLayoutEffect(() => {
-    const queue = new IntentStream(request => sink.current!(request), () => { setTarget(undefined); setError(true) },
-      Math.max(0, resource?.minIntervalMs ?? 500))
-    stream.current = queue
-    return () => queue.dispose()
-  }, [resource?.minIntervalMs])
-  useLayoutEffect(() => { if (target !== undefined && reported === target) setTarget(undefined) }, [reported, target])
-  return {
-    ready,
-    pending: target !== undefined,
-    error,
-    // Optimistic feedback shows the asked-for value at once; confirmed waits for the device.
-    shown: policy?.feedback === 'optimistic' && target !== undefined ? target : reported,
-    send(args: Record<string, V3Scalar>, value: V3Scalar) {
-      if (!ready) return
-      setError(false)
-      setTarget(value)
-      stream.current?.queue({ input: action.input, action: action.name, args })
-    },
-  }
-}
 
 const Rejected = ({ shown }: { shown: boolean }) => shown ? <span className="hv3-drawer-status" role="status">Rejected</span> : null
 

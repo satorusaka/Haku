@@ -23,6 +23,7 @@ export const builtinSources = {
   'haku.warmth': 'examples/widget-v3/warmth.ts',
   'haku.stepper': 'examples/widget-v3/stepper.ts',
   'haku.button': 'examples/widget-v3/button.ts',
+  'haku.segmented-control': 'examples/widget-v3/segmented-control.ts',
   'haku.up-next': 'examples/widget-v3/calendar.ts',
   'haku.up-next-month': 'examples/widget-v3/up-next-month.ts',
   'haku.month': 'examples/widget-v3/month.ts',

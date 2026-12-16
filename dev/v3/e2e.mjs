@@ -232,6 +232,34 @@ try {
   sentBefore = intents.length
   await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),widget(display).getByRole('button',{name:'Button'}).click()])
   assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['press',{}]])
+  // Segmented Control (HAK-294): the first five speeds as segments, named and drawn as the device says; a tap sends that speed and
+  // lights it. Every speed is in the drawer, which a long press opens straight on its list.
+  await check('segmented-control','control','Fan speed','4 × 1',/Low/)
+  const speeds = widget(display).getByRole('radiogroup',{name:'Segmented Control',exact:true})
+  assert.deepEqual(await speeds.getByRole('radio').evaluateAll(radios=>radios.map(r=>r.getAttribute('aria-label') ?? r.textContent)),
+    ['Off','Low','Medium','High','Boost'])
+  assert.equal(await speeds.getByRole('radio',{checked:true}).getAttribute('aria-label') ?? await speeds.getByRole('radio',{checked:true}).textContent(),'Low')
+  const sent = intents.length
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),speeds.getByRole('radio',{name:'High'}).click()])
+  assert.deepEqual(intents.slice(sent).map(intent=>[intent.action,intent.args]),[['setMode',{mode:'high'}]])
+  await speeds.getByRole('radio',{name:'High',checked:true}).waitFor()
+  await speeds.getByRole('radio',{name:'High'}).press('ArrowRight')
+  assert.ok(await speeds.getByRole('radio',{name:'Boost'}).evaluate(element=>element===document.activeElement))
+  await display.screenshot({path:evidence+'segmented-control-display.png'})
+  const segmentsTile = await widget(display).locator('.hv3').first().boundingBox()
+  const beforeHold = intents.length
+  await display.mouse.move(segmentsTile.x+segmentsTile.width/2,segmentsTile.y+segmentsTile.height/2)
+  await display.mouse.down()
+  const segmentsDrawer = display.getByRole('dialog')
+  await segmentsDrawer.waitFor()
+  await display.mouse.up()
+  assert.equal(intents.length,beforeHold)
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),segmentsDrawer.getByRole('radio',{name:'Sleep'}).click()])
+  assert.deepEqual(intents.at(-1).args,{mode:'sleep'})
+  await display.keyboard.press('Escape')
+  await segmentsDrawer.waitFor({state:'hidden'})
+  // Sleep is past the tile's five, so no segment is lit.
+  assert.equal(await speeds.getByRole('radio',{checked:true}).count(),0)
   await check('large','zone','Living room','4 × 4',/auto/i,{...read('climate'),key:'examples.large'})
   await display.getByRole('button',{name:'Increase Fan mode'}).click()
   await widget(display).getByText(/^low$/i).waitFor()

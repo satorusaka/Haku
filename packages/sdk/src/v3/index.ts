@@ -11,6 +11,7 @@ type Standard = {
   'climate.control.v1': { fields: 'isOn'|'unit'|'current'|'target'|'min'|'max'|'step'|'mode'|'modes'|'action'|'fanMode'|'fanModes'|'swing'|'swingModes'|'swingHorizontal'|'swingHorizontalModes'; actions: 'setTarget'|'setMode'|'setPower'|'setFanMode'|'setSwing'|'setSwingHorizontal' }
   'sensor.number.v1': { fields: 'value' | 'digits' | 'unit' | 'deviceClass'; actions: never }
   'light.power.v1': { fields: 'isOn' | 'level'; actions: 'setPower' | 'setLevel' }
+  'control.mode.v1': { fields: 'mode' | 'modes' | 'icons' | 'labels'; actions: 'setMode' }
   'calendar.events.v1': { fields: 'events' | 'calendars'; actions: never }
   'calendar.range.v1': { fields: 'events' | 'calendars' | 'range' | 'coverage' | 'truncated' | 'zone'; actions: never }
 }
@@ -163,6 +164,15 @@ export function toggle(value: V3Ref, action: V3Action, { style, ...options }: Co
   return record({ type: 'toggle', value, action, ...options, ...(style ? { style: style(scope) } : {}) })
 }
 
+/**
+ * One option from a list of strings (HAK-294): flush segments with the current one lit, the first `limit` options in
+ * list order. Labels and icons come from `reported` (the device's names, maps keyed by option), then `labels`/`icons`.
+ * `show` is 'label' (default), 'icon', 'both', or a choice setting holding one of them.
+ */
+export function choice(value: V3Ref, action: V3Action, options: Omit<NodeOf<'choice'>, 'type' | 'value' | 'action'>): V3Node {
+  return record({ type: 'choice', value, action, ...options })
+}
+
 type Fields = Readonly<Record<string, V3Ref>>
 type Select = (item: Fields) => V3Ref
 export function fitList(source: V3Ref, options: {
@@ -210,7 +220,7 @@ export const section = (label: string | undefined, ...rows: V3DrawerRow[]): V3Dr
   record({ ...(label !== undefined ? { label } : {}), rows })
 /** One option from a list of strings: a track of up to five options, else a select row with a list page. */
 export const choiceRow = (label: string, value: V3Ref, action: V3Action, options: RowOptions & {
-  arg: string; options: V3Ref; labels?: V3DrawerChoice['labels']; icons?: V3DrawerChoice['icons']
+  arg: string; options: V3Ref; labels?: V3DrawerChoice['labels']; icons?: V3DrawerChoice['icons']; reported?: V3DrawerChoice['reported']
 }): V3DrawerChoice => record({ kind: 'choice' as const, label, value, action, ...options })
 /** Two choices side by side; with one hidden, the other takes the full width. */
 export const pairRow = (first: V3DrawerChoice, second: V3DrawerChoice, when?: V3Predicate[]): V3DrawerRow =>
