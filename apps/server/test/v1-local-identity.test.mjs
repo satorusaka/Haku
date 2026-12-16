@@ -928,14 +928,20 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           })
           // A display keeps to the device's command interval (HAK-349: half of Home Assistant's 250 ms is refused), so
           // each new command waits out that spacing here; a retry of the same command goes at once.
-          let lastCommand = { id: undefined, at: 0 }
+          // The wait counts from the last answer, which comes after the server stored that command.
+          let lastCommand = { id: undefined, done: Promise.resolve(0) }
           const send = async (payload, session = cookie, requestOrigin = origin) => {
-            if (payload?.commandId !== lastCommand.id) {
-              const wait = lastCommand.at + 130 - Date.now()
-              lastCommand = { id: payload?.commandId, at: Date.now() + Math.max(0, wait) }
-              if (wait > 0) await sleep(wait)
+            if (payload?.commandId === lastCommand.id) return request('POST', '/runtime/commands', { server, payload, session, requestOrigin })
+            const prior = lastCommand.done
+            let answered
+            lastCommand = { id: payload?.commandId, done: new Promise(resolve => { answered = resolve }) }
+            const wait = await prior + 130 - Date.now()
+            if (wait > 0) await sleep(wait)
+            try {
+              return await request('POST', '/runtime/commands', { server, payload, session, requestOrigin })
+            } finally {
+              answered(Date.now())
             }
-            return request('POST', '/runtime/commands', { server, payload, session, requestOrigin })
           }
           const sendNow = (payload, session = cookie, requestOrigin = origin) =>
             request('POST', '/runtime/commands', { server, payload, session, requestOrigin })
