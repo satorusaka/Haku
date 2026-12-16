@@ -319,9 +319,11 @@ try {
   await click('Keep current size')
   await until('the Home page through the v1 stream', async () => await pageTitle() === 'Home')
   assert.equal(await evaluate('location.hash'), '')
-  const power = selector => evaluate('document.querySelector("[role=switch]")?.' + selector)
-  // A light that can't be controlled keeps its switch, disabled, with its state still shown (HAK-320).
-  const readOnly = () => evaluate('document.querySelector("article.hv3 [role=switch]")?.disabled === true')
+  // A v3 control that can't act is aria-disabled, not disabled, so a tap can still explain why (HAK-320).
+  const power = selector => evaluate('document.querySelector("article.hv3 [role=switch]")?.' + selector)
+  const blocked = () => evaluate('document.querySelector("article.hv3 [role=switch]")?.getAttribute("aria-disabled") === "true"')
+  // A light that can't be controlled keeps its switch, dimmed, with its state still shown (HAK-320).
+  const readOnly = blocked
   const lightValue = () => evaluate('[...document.querySelectorAll("article.hv3 [role=switch] *")].filter(node => !node.children.length).map(node => node.textContent.trim()).find(text => text === "On" || text === "Off")')
   await until('the read-only light readout with writes off', readOnly)
   await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id })
@@ -331,7 +333,7 @@ try {
   await until('device control enabled in Studio', () => bodyContains('Turn off device control'))
   assert.deepEqual((await copyWidget()).availableActions, [{ inputKey: 'device', action: 'setLevel' }, { inputKey: 'device', action: 'setPower' }])
   await cdp('Page.navigate', { url: origin + '/display/' + display.id })
-  await until('power control on the existing publication', async () => await power('disabled') === false)
+  await until('power control on the existing publication', async () => !(await blocked()))
   assert.equal((await (await api(path)).json()).activeRevisionId, revision.id)
   await power('click()')
   const call = await until('the simulated light invocation', () => provider.serviceCalls[0])
@@ -339,7 +341,7 @@ try {
   const on = { ...provider.states[0], state: 'on', last_updated: '2026-01-01T01:02:03.000002+00:00' }
   provider.stateChange(provider.entityId, on, provider.states[0])
   provider.states = [on, secondLight]
-  await until('confirmed provider state', async () => await bodyContains('On') && await power('disabled') === false)
+  await until('confirmed provider state', async () => await bodyContains('On') && !(await blocked()))
   // The display's edge chevrons are labelled for assistive tech (ADR-029).
   await click('Next page')
   await until('browser navigation', async () => await pageTitle() === 'Second fixture page')
@@ -358,7 +360,7 @@ try {
   await network(true)
   await cdp('Page.reload')
   await until('offline reopen from the installed shell', async () => await pageTitle() === 'Home' && await bodyContains('Offline'))
-  assert.equal(await power('disabled'), true)
+  assert.equal(await blocked(), true)
   // The saved state reopens stale, and the host fades the tile (doc 27).
   assert.equal(await evaluate('document.querySelector("article.hv3")?.dataset.faded'), 'true')
   await network(false)
