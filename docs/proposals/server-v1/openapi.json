@@ -7534,10 +7534,10 @@
         "description": "Bounded provider history from a connection that runs extension code (HAK-211). 422 HISTORY_KIND, HISTORY_WINDOW, HISTORY_RESOLUTION or HISTORY_CAP: the extension doesn't offer that profile. 404 HISTORY_NONE: the resource has no history. 502 HISTORY_INVALID: the extension's report was refused. 503 HISTORY_UNAVAILABLE: not connected."
       }
     },
-    "/api/v1/runtime/calendar-range/{resourceId}": {
+    "/api/v1/runtime/calendar-range/{resourceIds}": {
       "get": {
         "operationId": "getRuntimeCalendarRange",
-        "summary": "Read the events of a calendar resource the display's active revision binds for a range of days",
+        "summary": "Read the events of calendar resources the display's active revision binds for a range of days",
         "tags": [
           "runtime"
         ],
@@ -7549,12 +7549,13 @@
         "x-authorization": "Pairing",
         "parameters": [
           {
-            "name": "resourceId",
+            "name": "resourceIds",
             "in": "path",
             "required": true,
+            "description": "The input's calendars in binding order: 1 to 8 resource IDs joined by commas, each once. Several are read one by one and merged into one report: one calendar per resource, named by its label, with each event's calendarIndex its place (HAK-353).",
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "pattern": "^[0-9a-fA-F-]{36}(,[0-9a-fA-F-]{36}){0,7}$"
             }
           },
           {
@@ -7762,7 +7763,7 @@
         "description": "Bounded provider history from a connection that runs extension code (HAK-211). 422 HISTORY_KIND, HISTORY_WINDOW, HISTORY_RESOLUTION or HISTORY_CAP: the extension doesn't offer that profile. 404 HISTORY_NONE: the resource has no history. 502 HISTORY_INVALID: the extension's report was refused. 503 HISTORY_UNAVAILABLE: not connected."
       }
     },
-    "/api/v1/spaces/{spaceId}/calendar-range/{resourceId}": {
+    "/api/v1/spaces/{spaceId}/calendar-range/{resourceIds}": {
       "get": {
         "operationId": "getSpaceCalendarRange",
         "summary": "Read the events of a calendar resource for a range of days for a Space's editor preview",
@@ -7786,12 +7787,13 @@
             }
           },
           {
-            "name": "resourceId",
+            "name": "resourceIds",
             "in": "path",
             "required": true,
+            "description": "The input's calendars in binding order: 1 to 8 resource IDs joined by commas, each once. Several are read one by one and merged into one report: one calendar per resource, named by its label, with each event's calendarIndex its place (HAK-353).",
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "pattern": "^[0-9a-fA-F-]{36}(,[0-9a-fA-F-]{36}){0,7}$"
             }
           },
           {
@@ -7987,7 +7989,7 @@
         "description": "Bounded provider history from a connection that runs extension code (HAK-211). 422 HISTORY_KIND, HISTORY_WINDOW, HISTORY_RESOLUTION or HISTORY_CAP: the extension doesn't offer that profile. 404 HISTORY_NONE: the resource has no history. 502 HISTORY_INVALID: the extension's report was refused. 503 HISTORY_UNAVAILABLE: not connected."
       }
     },
-    "/api/v1/owner/calendar-range/{resourceId}": {
+    "/api/v1/owner/calendar-range/{resourceIds}": {
       "get": {
         "operationId": "getOwnerCalendarRange",
         "summary": "Read the events of a calendar resource for a range of days as the Owner",
@@ -8002,12 +8004,13 @@
         "x-authorization": "Owner",
         "parameters": [
           {
-            "name": "resourceId",
+            "name": "resourceIds",
             "in": "path",
             "required": true,
+            "description": "The input's calendars in binding order: 1 to 8 resource IDs joined by commas, each once. Several are read one by one and merged into one report: one calendar per resource, named by its label, with each event's calendarIndex its place (HAK-353).",
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "pattern": "^[0-9a-fA-F-]{36}(,[0-9a-fA-F-]{36}){0,7}$"
             }
           },
           {
