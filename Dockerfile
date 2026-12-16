@@ -1,6 +1,6 @@
 FROM node:24-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS node-base
 # Pin the Alpine fixes for BusyBox and OpenSSL until the upstream image includes them.
-RUN apk add --no-cache busybox=1.37.0-r32 busybox-binsh=1.37.0-r32 ssl_client=1.37.0-r32 \
+RUN apk add --no-cache busybox=1.37.0-r34 busybox-binsh=1.37.0-r34 ssl_client=1.37.0-r34 \
       libcrypto3=3.5.10-r0 libssl3=3.5.10-r0 \
     && rm -f /var/log/apk.log
 
