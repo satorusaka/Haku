@@ -21,7 +21,7 @@ const beside = (gap: number, ...children: V3Node[]) =>
 export default widget('haku.big-date', '1.0.0', 'Big date', [], {
   '1x1': centred(header(13), numeral(44)),
   '2x1': beside(12, numeral(58), pair(clock.weekday, clock.monthShort, 24)),
-  '2x2': centred(header(24), numeral(104)),
+  '2x2': stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 12, fill: true }, header(24), numeral(104)),
   '4x2': beside(18, numeral(120), pair(clock.weekdayLong, clock.monthLong, 24,
     stack({ axis: 'horizontal', gap: 4 }, level(caption('Week'), 'tertiary'), level(caption(clock.weekNumber), 'tertiary'),
       level(caption('·'), 'tertiary'), level(caption(clock.year), 'tertiary')))),
