@@ -28,6 +28,8 @@ export type BindableLight = {
   order?: number
   /** The icon the integration suggests, from the Haku icon set. Icon settings start with it. */
   icon?: string | null
+  /** The provider's own icon when Haku has no Material Symbol for it, such as `mdi:ray-vertex` (HAK-305). */
+  requestedIcon?: string | null
   /** The current report of each capability, when Studio asked for them (the live editor's preview). */
   values?: Record<string, unknown>
 }
@@ -84,8 +86,11 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
   })
   const boundInputs = inputs.map(([key]) => key)
     .filter(key => v1BoundResourceIds(widget.bindings[key]).some(id => resources.some(item => item.id === id)))
+  // An icon the integration asked for that Haku can't draw, so icon settings can say which one to replace.
+  const untranslated = inputs.map(([key]) => resources.find(item => item.id === widget.bindings[key])).find(item => item?.requestedIcon)
   const context: SettingContext = { boundValues: reports.length ? Object.fromEntries(reports) : null, boundInputs,
-    builtInIcons: entry ? builtInIcons(entry.manifest) : undefined }
+    builtInIcons: entry ? builtInIcons(entry.manifest) : undefined,
+    ...(untranslated?.requestedIcon ? { requestedIcon: { name: untranslated.requestedIcon, integration: untranslated.integrationName } } : {}) }
   // A bound control whose integration doesn't allow device control only shows state; the note under Resource says so.
   const readOnlyControl = inputs.filter(([, capability]) => controllable(capability))
     .map(([key]) => resources.find(item => item.id === widget.bindings[key])).some(item => item !== undefined && !item.allowDeviceControl)

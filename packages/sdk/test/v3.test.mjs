@@ -78,7 +78,7 @@ test('sun names every host sun field (HAK-302)', async () => {
   const { sun } = await import('../src/v3/index.ts')
   assert.deepEqual(sun.riseHour, { ref: '$sun.riseHour' })
   assert.deepEqual(sun.nextSetting, { ref: '$sun.nextSetting' })
-  assert.deepEqual(Object.keys(sun), ['nextRising', 'nextSetting', 'rising', 'setting', 'riseHour', 'setHour', 'daylight', 'minutesToNext', 'untilNext'])
+  assert.deepEqual(Object.keys(sun), ['nextRising', 'nextSetting', 'rising', 'setting', 'riseHour', 'setHour', 'riseTime', 'setTime', 'daylight', 'minutesToNext', 'untilNext'])
 })
 
 test('capsule() declares the layout shape and keeps the other layout fields (HAK-270)', async () => {

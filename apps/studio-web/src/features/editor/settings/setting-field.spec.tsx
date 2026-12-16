@@ -75,6 +75,18 @@ describe("SettingField", () => {
     expect(screen.getByRole("combobox", { name: "Icon" })).toBeInTheDocument()
   })
 
+  it("an icon setting names the integration's icon that has no Material Symbol (HAK-305)", () => {
+    render(<SettingField name="icon" declaration={{ kind: "icon", label: "Icon", default: "lightbulb" }} value="lightbulb" onChange={() => {}}
+      context={{ boundValues: null, requestedIcon: { name: "mdi:ray-vertex", integration: "Home Assistant" } }} />)
+    expect(screen.getByText("mdi:ray-vertex")).toBeInTheDocument()
+    expect(screen.getByText(/Home Assistant shows/)).toBeInTheDocument()
+  })
+
+  it("an icon setting says nothing about the integration's icon when it translated", () => {
+    draw({ kind: "icon", label: "Icon", default: "lightbulb" }, "lightbulb")
+    expect(document.querySelector("[data-requested-icon]")).toBeNull()
+  })
+
   it("the icon picker suggests Haku's icons first and searches every Material Symbol (HAK-299)", async () => {
     await loadIconCatalog()
     const onChange = draw({ kind: "icon", label: "Icon", default: "lightbulb" }, "lightbulb")

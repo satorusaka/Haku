@@ -1,4 +1,4 @@
-import type { V3Expr, V3Node, V3Predicate } from './types.ts'
+import type { V3Expr, V3Node, V3FieldPredicate, V3Predicate } from './types.ts'
 
 export function readBinding(expr: V3Expr | undefined, scope: Record<string, unknown>): unknown {
   if (typeof expr !== 'object') return expr
@@ -10,13 +10,22 @@ export function readBinding(expr: V3Expr | undefined, scope: Record<string, unkn
   return value
 }
 
+function fieldMatches(condition: V3FieldPredicate, scope: Record<string, unknown>): boolean {
+  const actual = readBinding(condition.field, scope)
+  if ('present' in condition) return (actual !== null && actual !== undefined) === condition.present
+  if ('includes' in condition) return Array.isArray(actual) && actual.includes(condition.includes)
+  if ('above' in condition || 'below' in condition) {
+    const bound = 'above' in condition ? condition.above : condition.below
+    const limit = typeof bound === 'number' ? bound : readBinding(bound, scope)
+    const holds = typeof actual === 'number' && typeof limit === 'number' && ('above' in condition ? actual > limit : actual < limit)
+    return condition.not ? !holds : holds
+  }
+  return condition.not ? actual !== condition.equals : actual === condition.equals
+}
+
 export function conditionMatches(conditions: V3Predicate[] | undefined, scope: Record<string, unknown>) {
-  return conditions?.every(condition => {
-    const actual = readBinding(condition.field, scope)
-    if ('present' in condition) return (actual !== null && actual !== undefined) === condition.present
-    if ('includes' in condition) return Array.isArray(actual) && actual.includes(condition.includes)
-    return condition.not ? actual !== condition.equals : actual === condition.equals
-  }) ?? true
+  return conditions?.every(condition => 'any' in condition
+    ? condition.any.some(item => fieldMatches(item, scope)) : fieldMatches(condition, scope)) ?? true
 }
 
 export function rangeLimits(node: Extract<V3Node,{type:'range'}>, scope: Record<string, unknown>) {

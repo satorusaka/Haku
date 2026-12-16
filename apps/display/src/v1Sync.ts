@@ -5,6 +5,12 @@ type SyncFrame = Extract<V1DisplayStreamFrame, { type: 'sync' }>
 type StateFrame = Extract<V1DisplayStreamFrame, { type: 'state' }>
 type Pending = { revisionId: string; version: number; abort: AbortController; state?: StateFrame }
 
+/** A state frame's drawings join the ones already loaded (HAK-300), so the cached snapshot keeps them all. */
+function withIcons(base: { icons?: V1RuntimeSnapshot['icons'] } | undefined, frame: StateFrame) {
+  const icons = { ...base?.icons, ...frame.icons }
+  return Object.keys(icons).length ? { icons } : {}
+}
+
 export function v1Sync(options: {
   load: (revisionId: string, signal: AbortSignal) => Promise<V1RuntimeSnapshot>
   /** `fresh` is false when only a state frame's widgets changed: the rest, Smart rotate navigation included, is as last loaded. */
@@ -35,10 +41,11 @@ export function v1Sync(options: {
       if (frame.type === 'state') {
         if (pending) {
           if (pending.revisionId === frame.revisionId && (!pending.state || pending.state.projectionVersion < frame.projectionVersion)) {
-            pending.state = frame
+            // A frame that wins over an earlier one keeps that one's drawings too.
+            pending.state = { ...frame, ...withIcons(pending.state, frame) }
           }
         } else if (current?.revisionId === frame.revisionId && current.projectionVersion < frame.projectionVersion) {
-          apply({ ...current, projectionVersion: frame.projectionVersion, widgets: frame.widgets, members: frame.members }, false)
+          apply({ ...current, projectionVersion: frame.projectionVersion, widgets: frame.widgets, members: frame.members, ...withIcons(current, frame) }, false)
         }
         return
       }
@@ -66,7 +73,7 @@ export function v1Sync(options: {
         }
         const state = loading.state
         const complete = state && state.projectionVersion > snapshot.projectionVersion
-          ? { ...snapshot, projectionVersion: state.projectionVersion, widgets: state.widgets, members: state.members }
+          ? { ...snapshot, projectionVersion: state.projectionVersion, widgets: state.widgets, members: state.members, ...withIcons(snapshot, state) }
           : snapshot
         if (complete.projectionVersion < loading.version) {
           options.failed()
