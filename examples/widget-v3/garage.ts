@@ -39,7 +39,7 @@ export default widget('demo.garage', '1.0.0', 'Garage door', [cover], {
   ), open),
   '4x1': attention(stack({ axis: 'horizontal', align: 'center', gap: 12, fill: true },
     chip(glyph),
-    stack({ axis: 'vertical', align: 'start', fill: true }, nameBlock(name, lines, 14)),
+    stack({ axis: 'vertical', align: 'start', justify: 'center', fill: true }, nameBlock(name, lines, 14)),
     coverButton('open', 'pill', 'Open', [is('closed'), supports('open')], 'Open'),
     coverButton('close', 'pill', 'Close', [is('open'), supports('close')], 'Close'),
     coverButton('stop', 'pill', 'Stop', [moving, supports('stop')], 'Stop'),
