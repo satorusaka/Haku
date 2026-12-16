@@ -45,6 +45,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     ...typeAttributes(font, node.type === 'value' || (node.type === 'text' && typeof node.text === 'object') ? 'tabular'
       : node.type === 'text' ? 'proportional' : undefined),
   }
+  // A painted text or value takes the key colour at full strength or a palette colour (HAK-273).
+  const paint = (node.type === 'text' || node.type === 'value') ? node.paint : undefined
+  if (paint !== undefined) Object.assign(common, {'data-paint':paint,
+    style:{...common.style, color:paint === 'accent' ? 'var(--hv3-color)' : context.scenePaints[paint]}})
   switch (node.type) {
     // With no rows to show the More button hides and takes no space (ADR-039).
     case 'more':
@@ -243,7 +247,7 @@ export function WidgetV3(props: V3WidgetProps) {
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
   // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
   // HAK-302: today's sunrise and sunset as hours, daylight and the wait for the next one are derived from host time.
-  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale)
+  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle)
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {
