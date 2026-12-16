@@ -116,6 +116,15 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
   }
   /** One request and answer over raw TCP or UDP to a local device. */
   exchange(url: string, data: string | Uint8Array | ArrayBuffer, options?: { until?: string; maxBytes?: number; timeoutMs?: number; binary?: boolean }): Promise<{ data: string | Uint8Array; complete: boolean }>
+  /**
+   * Events the displays can react to (Extension Runtime doc 11): only host kinds declared in `runtime.events`, about one
+   * of the module's catalog keys. Raising again with the same dedupe value while live refreshes it. At most 10 raises a
+   * minute and 4 live events; the payload is at most 2 KiB of JSON.
+   */
+  events: {
+    raise(kind: string, options: { key: string; dedupe?: string; payload?: unknown }): Promise<string>
+    resolve(id: string): Promise<void>
+  }
   log(level: 'debug' | 'info' | 'warn' | 'error', message: string): void
   /** The time, to the second. */
   now(): number

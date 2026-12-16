@@ -11,6 +11,8 @@ import type { BrokerOptions } from './broker.ts'
 import { defaultRunnerLimits } from './protocol.ts'
 import type { RunnerHandler, RunnerLimits, RunnerReply, RunnerRequest } from './protocol.ts'
 import type { RuntimeDeclaration } from './registry.ts'
+import { createEventGate } from './events.ts'
+import type { EventSink } from './events.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // The runner may read only its own code and the engine's packages.
@@ -42,6 +44,8 @@ export async function startRunner(options: {
   onLog?: (level: string, message: string) => void
   /** Receives what happens on the module's WebSocket and MQTT connections. */
   onConnectionEvent?: (event: ConnectionEvent) => void
+  /** Where events the module raises with `ctx.events` go (HAK-264). Without one, raises are checked and dropped. */
+  events?: EventSink
   /** The connection's OAuth sign-in, when the module declares one (HAK-212). */
   oauth?: BrokerOptions['oauth']
   /** Tests only. */
@@ -57,6 +61,7 @@ export async function startRunner(options: {
   })
   const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event))
   const store = options.store ?? new Map()
+  const events = createEventGate({ declared: options.runtime.events, sink: options.events })
   const settings = Object.fromEntries(options.runtime.settings.filter(setting => !setting.secret).map(setting => {
     const value = options.values[setting.key]
     return [setting.key, value === undefined ? null : parseAdapterSettingValue(setting, value)]
@@ -90,6 +95,7 @@ export async function startRunner(options: {
       if (message.type === 'fetch') send({ type: 'reply', id: message.id, payload: await broker.fetch(message.payload) })
       else if (message.type === 'connection') send({ type: 'reply', id: message.id, payload: await connections.handle(message.payload) })
       else if (message.type === 'store') send({ type: 'reply', id: message.id, payload: await storeOperation(store, message.payload, options.runtime.storageBytes, options.persist) })
+      else if (message.type === 'event') send({ type: 'reply', id: message.id, payload: await events.handle(message.payload) })
       else if (message.type === 'log') options.onLog?.(message.level, message.message)
       else if (message.type === 'result') {
         pending.get(message.id)?.(message)
@@ -125,6 +131,7 @@ export async function startRunner(options: {
   return {
     broker,
     connections,
+    events,
     pid: child.pid,
     get exited() { return exited },
     /** Resolves when the runner process ends for any reason. */

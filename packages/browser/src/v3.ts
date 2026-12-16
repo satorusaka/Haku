@@ -1,5 +1,5 @@
 // Transport for the loopback development hosts. Never fall through to the live API.
-import { canonicalJson, validateManifest, type V3Manifest, type V3Package, type V3Registry, type V3Policy } from '@haku/contracts/v3'
+import { canonicalJson, resolveComplication, v3PageZoom, v3ReferencePage, validateManifest, type ResolvedComplication, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry, type V3Policy } from '@haku/contracts/v3'
 
 export { documentClock, documentMinuteClock } from './v3/minute-clock.ts'
 
@@ -21,29 +21,51 @@ export type TargetEnvironment = {
   locale: string; theme: 'light' | 'dark'; tinted: boolean; keyColor: string; font: 'sans' | 'mono'
   hourCycle: 'h12' | 'h23'; firstWeekday: 0 | 1 | 6; lowPower: boolean; reducedMotion: boolean
 }
+/** A complication chosen for a page layout's slot (doc 29), with its own bindings and settings. */
+export type SlotChoice = { key: string; release: string; bindings: Record<string, string>; settings: Record<string, unknown> }
 export type Placement = {
   environment?: TargetEnvironment
   footprint: string
   settings: Record<string, unknown>
   bindings: Record<string, string>
+  complications?: Record<string, SlotChoice>
+  /** HAK-262: publish as the page (the default) or as the display's screen saver, a Full Page layout. */
+  target?: 'page' | 'screenSaver' | 'cover'
+  /** With target 'cover': the event kind it opens for (HAK-263). */
+  event?: string
 }
+/** A simulated event occurrence (HAK-263). Raising the same kind and resource again extends it. */
+export type LabEvent = { id: string; kind: string; title: string; at: string; resourceId: string; source: string; dedupe: string
+  resolvedAt: string | null; lingerMs: number; urgency: 'normal' | 'critical'; space: string
+  /** Only when listed for one display: what it does, and for a rotate the page that shows the resource (HAK-264). */
+  reaction?: 'cover' | 'rotate'; page?: string }
+export type LabReaction = 'cover' | 'rotate' | 'off'
+/** Who reacts to what (HAK-264): the integration's choice per kind caps each display's. */
+export type LabReactions = {
+  spaces: Record<string, string>
+  displays: { id: string; title: string; space: string }[]
+  kinds: { kind: string; title: string; urgency: 'normal' | 'critical'; suggests: LabReaction; integration: LabReaction; displays: Record<string, LabReaction> }[]
+}
+/** A published slot: the complication and the resources bound with its own grants. Only the host reads these. */
+export type PublishedSlot = SlotChoice & { digest: string; manifest: V3ComplicationManifest; resources: Record<string, Resource> }
 export type Revision = { manifest: V3Manifest; digest: string } & Placement & {
   revisionId: string
   profile: 'development'
   registryDigest: string
   evidence: { inputDigest: string; rendererDigest: string; browser: string; targets: unknown[] }
   resources: Record<string, Resource>
+  complications?: Record<string, PublishedSlot>
 }
 /** `sun` is the lab household's next and today's sunrise and sunset at the fixture clock, for the host `$sun` scope. */
 type Handshake = { formatVersion: number; profile: string; registryDigest: string; clock: string; zone: string
   sun?: { nextRising: string | null; nextSetting: string | null; rising?: string | null; setting?: string | null } }
 type Problem = { code?: string; message?: string; issues?: { path: string; hint?: string; message?: string }[] }
 
-async function request<T>(path: string, body?: string): Promise<T> {
+async function request<T>(path: string, body?: string, options: { method?: string; headers?: Record<string, string> } = {}): Promise<T> {
   const response = await fetch('/api/v3/' + path, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: options.method ?? (body === undefined ? 'GET' : 'POST'),
     credentials: 'omit', redirect: 'error', cache: 'no-store',
-    headers: { 'x-haku-format': '3', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    headers: { 'x-haku-format': '3', ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...options.headers },
     body,
   })
   if (!response.ok) {
@@ -94,19 +116,55 @@ async function createSession(hello: Handshake, registry: V3Registry) {
     publish: async (manifest: V3Manifest, placement: Placement) =>
       request<Revision>('revisions', JSON.stringify({ key: manifest.key, release: manifest.release, digest: await digest(manifest), registryDigest: hello.registryDigest, ...placement })).then(checkRevision),
     active: () => request<Revision>('revisions/active').then(checkRevision),
+    /** The published screen saver, or null when there is none (HAK-262). */
+    screenSaver: () => request<Revision>('revisions/screen-saver').then(checkRevision)
+      .catch(error => { if (/NO_SCREEN_SAVER/.test(String(error))) return null; throw error }),
+    /** The published cover for each event kind, as a revision whose presenting input is filled per event. */
+    covers: async () => Promise.all((await request<(Revision & { event: string })[]>('revisions/covers'))
+      .map(async item => ({ ...await checkRevision(item), event: item.event }))),
+    /** Every live event, or with a display only those it reacts to, each with its reaction. */
+    events: (display?: string) => request<LabEvent[]>(display ? 'events?display=' + encodeURIComponent(display) : 'events'),
+    reactions: () => request<LabReactions>('reactions'),
+    /** The lab has no sign-in, so the caller says whether it acts as the Owner or an Editor. */
+    setReaction: (kind: string, scope: string, reaction: LabReaction, role: 'owner' | 'editor' = 'owner') =>
+      request<{ ok: true }>('reactions', JSON.stringify({ kind, scope, reaction }), { method: 'PUT', headers: { 'x-haku-role': role } }),
+    raise: (kind: string, resourceId: string, phase: 'raise' | 'resolve' = 'raise') =>
+      request<LabEvent>('events', JSON.stringify({ kind, resourceId, phase })),
     send: (revisionId: string, intent: { input: string; action: string; args: Record<string, unknown> }) =>
       request<{ resource: Resource }>('intents', JSON.stringify({ revisionId, ...intent })),
   }
 }
 export type Connection = Awaited<ReturnType<typeof connect>>
 
-export function fixtureEnvironment(connection: Connection, footprint: string, search: URLSearchParams) {
+/** The lab's reference display for page layouts: its safe area in CSS pixels, landscape (doc 29). */
+export const referenceDisplay = v3ReferencePage
+
+/** A `?size=860x480` preview size, given landscape; portrait swaps the sides. */
+function previewSize(search: URLSearchParams) {
+  const match = /^(\d{3,4})x(\d{3,4})$/.exec(search.get('size') ?? '')
+  return match ? { width: Number(match[1]), height: Number(match[2]) } : undefined
+}
+
+/**
+ * The lab's target environment. A page fills the display: a Display passes its own window as `display`; Studio
+ * previews the reference size or `?size=`. The page lays out at that size, and its zoom scales type and spacing so the
+ * reference page would fit (doc 29, v3PageZoom).
+ */
+export function fixtureEnvironment(connection: Connection, footprint: string, search: URLSearchParams, display?: { width: number; height: number }) {
   const [columns = 1, rows = 1] = footprint.split('x').map(Number)
-  const zoom = search.get('zoom') === '75' ? 75 : 100
-  const pitch = 80 * zoom / 100
+  const household = search.get('zoom') === '75' ? 75 : 100
+  const pitch = 80 * household / 100
+  let orientation = search.get('orientation') === 'portrait' ? 'portrait' as const : 'landscape' as const
+  let width = columns * pitch - 8, height = rows * pitch - 8, zoom: number = household
+  if (footprint === 'page') {
+    if (display) orientation = display.width >= display.height ? 'landscape' : 'portrait'
+    const landscape = display ?? previewSize(search) ?? referenceDisplay
+    ;[width, height] = display ? [display.width, display.height]
+      : orientation === 'landscape' ? [landscape.width, landscape.height] : [landscape.height, landscape.width]
+    zoom = v3PageZoom(width, height, household)
+  }
   return {
-    width: columns * pitch - 8, height: rows * pitch - 8, zoom, pitch,
-    orientation: search.get('orientation') === 'portrait' ? 'portrait' as const : 'landscape' as const,
+    width, height, zoom, pitch, orientation,
     locale: search.get('locale') === 'ja-JP' ? 'ja-JP' : 'en-GB',
     timeZone: connection.hello.zone, now: Date.parse(connection.hello.clock),
     theme: search.get('theme') === 'light' ? 'light' as const : 'dark' as const,
@@ -118,6 +176,25 @@ export function fixtureEnvironment(connection: Connection, footprint: string, se
     reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     ...(connection.hello.sun ? { sun: connection.hello.sun } : {}),
   }
+}
+
+/**
+ * Doc 29: resolve each published slot with its complication's own resources, settings and the host `$sun` and clock.
+ * The face receives only this text, never the complication's inputs.
+ */
+export function slotContent(revision: Pick<Revision, 'complications'>, env: { now: number; locale: string; timeZone: string; hourCycle: 'h12' | 'h23';
+  sun?: { nextRising: string | null; nextSetting: string | null } }): Record<string, ResolvedComplication> {
+  return Object.fromEntries(Object.entries(revision.complications ?? {}).map(([slot, item]) => {
+    const settings = { ...Object.fromEntries(Object.entries(item.manifest.settings).map(([key, s]) => [key, s.default])), ...item.settings }
+    const read = (ref: string) => {
+      const [alias = '', ...path] = ref.split('.')
+      let value: unknown = alias === '$sun' ? env.sun ?? undefined : alias === '$settings' ? settings
+        : item.resources[alias]?.availability === 'unavailable' ? undefined : item.resources[alias]?.report ?? undefined
+      for (const key of path) value = value && typeof value === 'object' ? (value as Record<string, unknown>)[key] ?? undefined : undefined
+      return value
+    }
+    return [slot, resolveComplication(item.manifest, read, new Date(env.now), env)]
+  }))
 }
 
 // Only synthetic lab data is stored, scoped to the development Display tab.

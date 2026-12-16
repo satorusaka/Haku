@@ -1,9 +1,11 @@
 import {
-  type V3SceneMark, choiceSetting, circle, clock, compare, select, glide, group, line, scene, sceneText, bleed, modify, setting, stack, toggleSetting, when, widget,
+  type V3SceneMark, choiceSetting, circle, clock, compare, icon, select, glide, group, line, row, scene, sceneText, bleed, modify, setting, slot,
+  level, slotDeclaration, stack, text, toggleSetting, when, widget,
 } from '@haku/sdk/v3'
 
 // A Full Page-ready analog face (doc 28 step 6). Three styles share one hand and pivot construction. Geometry is
-// computed here and shipped as literals, so the host resolves no expressions per tick. Complication slots come in M6.
+// computed here and shipped as literals, so the host resolves no expressions per tick. As a Full Page face (doc 29) it
+// has two complication slots: a text slot above the dial and an inline slot below it.
 
 const settings = {
   style: choiceSetting('Style', 'sport', [
@@ -119,13 +121,24 @@ const faces = (width: number) => (['sport', 'classic', 'minimal'] as Style[]).fl
   { field: setting(settings, 'style'), equals: style }, { field: setting(settings, 'colour'), equals: colour })))
 const face = (width: number) => stack({ axis: 'vertical', fill: true }, ...faces(width))
 
-export default widget('demo.watch-face', '1.0.0', 'Watch face', [], {
+// Slots draw the complication in the face's own type: the date in mono capitals, the inline one as icon and text.
+const mono = { family: 'mono', size: 24, transform: 'uppercase', tracking: 'wide' } as const
+const top = slot('top', c => stack({ axis: 'horizontal', gap: 12 }, text(c.text, 'caption', mono), level(text(c.label, 'caption', mono), 'tertiary')))
+const bottom = slot('bottom', c => row(icon(c.icon, undefined, 32), text(c.text, 'body', { size: 32 })))
+const page = (width: number) => stack({ axis: 'vertical', align: 'center', justify: 'between', fill: true, gap: 16 },
+  top, face(width), bottom)
+
+export default widget('demo.watch-face', '1.1.0', 'Watch face', [], {
   // The dial bleeds to the tile edge; its own margins keep ticks clear of the corners.
   '4x4': { root: modify(face(100), bleed('all')) },
-  // The whole reference grid (10 × 6), standing in for a Full Page layout until that family ships.
-  '10x6': { root: modify(face(170), bleed('all')) },
+  // Full Page: the dial fills the display between its two slots. Portrait keeps the round dial square.
+  'page/landscape': { padding: 'loose', root: page(170) },
+  'page/portrait': { padding: 'loose', root: page(100) },
 }, settings, {
   // Hands stay white on dark and ink on light, whatever the accent; the pivot's eye shows the dial through.
   hand: { light: '#1b1c1f', dark: '#ffffff' },
   dial: { light: '#f1f1ee', dark: '#1d1e21' },
+}, undefined, {
+  top: slotDeclaration(['text'], { lines: 1 }),
+  bottom: slotDeclaration(['inline', 'text'], { lines: 1 }),
 })
