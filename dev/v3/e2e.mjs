@@ -219,7 +219,8 @@ try {
   assert.match(await warmthTrack.evaluate(el=>el.style.getPropertyValue('--hv3-range-gradient')),/^linear-gradient\(to right, oklch/)
   sentBefore = intents.length
   await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),warmthTrack.press('ArrowRight')])
-  assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['setWarmth',{kelvin:3050}]])
+  // Steps count from the light's own minimum (2202 K), as in v2: 3000 K + 50 snaps to 3052 K.
+  assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['setWarmth',{kelvin:3052}]])
   await display.screenshot({path:evidence+'warmth-display.png'})
   // Stepper and Button (HAK-293): v2's surface stepper steps in the number's own step; a button presses once.
   await check('stepper','control','Target humidity','2 × 2',/45/)
