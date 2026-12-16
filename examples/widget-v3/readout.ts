@@ -10,12 +10,13 @@ const settings = {
   icon: iconSetting('Icon', 'speed'),
   digits: choiceSetting('Decimals', -1, [{ value: -1, label: 'Auto' }, { value: 0, label: '0' }, { value: 1, label: '1' }, { value: 2, label: '2' }]),
 }
-const reading = (size: number) => value(sensor.field('value'), {
+const reading = (size: number, trim = false) => value(sensor.field('value'), {
   unit: sensor.field('unit'), unitStyle: 'compact', digits: setting(settings, 'digits'), fallbackDigits: sensor.field('digits'), fallback: '—',
-  typography: { size, weight: 'thin' },
+  typography: { size, weight: 'thin', ...(trim ? { trim: 'cap' as const } : {}) },
 })
 
 export default widget('demo.readout', '1.0.0', 'Readout', [sensor], {
-  '1x1': { padding: 'tight', root: reading(24) },
-  ...readoutLayouts(setting(settings, 'label'), setting(settings, 'icon'), size => reading(size === 'large' ? 40 : 24)),
+  // 1×1 reads at 20 so a reading such as −18.3 °C still fits at 75% zoom with Google Sans Flex's wider figures.
+  '1x1': { padding: 'tight', root: reading(20) },
+  ...readoutLayouts(setting(settings, 'label'), setting(settings, 'icon'), size => size === 'large' ? reading(40) : reading(24, true), undefined, true),
 }, settings)
