@@ -19,18 +19,25 @@ window.catalog = ({manifests,theme}) => {
     {manifests.map(manifest=><section key={manifest.key} data-catalog={manifest.key}>
       <div style={{fontSize:14,marginBottom:10}}>{manifest.title} <span style={{opacity:.5,fontSize:12}}>{manifest.key}</span></div>
       <div style={{display:'flex',gap:14,alignItems:'flex-end',flexWrap:'wrap',maxWidth:1320}}>
-      {manifest.layouts.map(({footprint})=>{
-        const [cols,rows] = footprint.split('x').map(Number)
-        const width = cols*80-8, height = rows*80-8
+      {manifest.layouts.map(({footprint,orientation})=>{
+        const {width,height,scale} = boardSize(footprint,orientation)
         const generated = previewData(manifest,footprint,standardRegistry).generated
-        return <figure key={footprint} style={{margin:0}} data-generated={generated.join(',') || undefined}>
-          <div style={{width,height}}><WidgetPreview manifest={manifest} footprint={footprint}
-            env={{width,height,zoom:100,pitch:80,theme:light?'light':'dark',keyColor:'#28C697',locale:'en-GB'}}/></div>
-          <figcaption style={{opacity:.55,fontSize:11,marginTop:5}}>{footprint.replace('x',' × ')}{generated.length?' · generated '+generated.join(', '):''}</figcaption>
+        return <figure key={footprint+(orientation??'')} style={{margin:0}} data-generated={generated.join(',') || undefined}>
+          <div style={{width:width*scale,height:height*scale}}><div style={{width,height,transform:`scale(${scale})`,transformOrigin:'0 0'}}>
+            <WidgetPreview manifest={manifest} footprint={footprint}
+              env={{width,height,zoom:100,pitch:80,theme:light?'light':'dark',keyColor:'#28C697',locale:'en-GB',...(orientation?{orientation}:{})}}/></div></div>
+          <figcaption style={{opacity:.55,fontSize:11,marginTop:5}}>{orientation ? 'page · '+orientation : footprint.replace('x',' × ')}{generated.length?' · generated '+generated.join(', '):''}</figcaption>
         </figure>
       })}
       </div>
     </section>)}
     </div>
   </main>)
+}
+
+/** A tile's size on the 80 px grid, or a Full Page at the 1180 × 820 reference display, drawn at 40% (doc 29). */
+export function boardSize(footprint, orientation) {
+  if (footprint === 'page') return orientation === 'portrait' ? {width:820,height:1180,scale:.4} : {width:1180,height:820,scale:.4}
+  const [cols,rows] = footprint.split('x').map(Number)
+  return {width:cols*80-8,height:rows*80-8,scale:1}
 }

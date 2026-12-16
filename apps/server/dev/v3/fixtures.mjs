@@ -3,6 +3,7 @@ import { standardRegistry } from '@haku/contracts/v3'
 import { nextSun } from '../../src/v1/modules/displays/solar.ts'
 import { historyFixtures } from './history-fixtures.mjs'
 import { calendarFixtures, rangeFixture } from './calendar-fixtures.mjs'
+import * as samples from '../../../../examples/widget-v3/samples.ts'
 
 export const clock = '2026-12-12T02:09:30Z'
 export const zone = 'Asia/Singapore'
@@ -65,6 +66,17 @@ const events = ['Design review', 'Lunch', '街の図書館でワークショッ�
 const days = events.map((item, i) => ({
   ...item, start: item.start.replace('-12T', '-' + (12 + i) + 'T'), end: item.end.replace('-12T', '-' + (12 + i) + 'T'),
 }))
+// weather.forecast.v1 at the fixture clock (10:09 local), shared with the widgets' previews.
+function forecast(id, label, overrides = {}) {
+  return { id, label, capability: 'weather.forecast.v1', availability: 'ready', actions: [], report: { ...samples.forecast(), ...overrides } }
+}
+// HAK-264: the lab home's Spaces and displays. A display reacts to events about resources in its own Space; resources
+// not listed here are in the Living room.
+export const spaces = { living: 'Living room', kitchen: 'Kitchen', hall: 'Hall' }
+export const resourceSpaces = { 'media-art': 'kitchen', 'smoke-hall': 'hall' }
+export const labDisplays = [{ id: 'living', title: 'Living room display', space: 'living' }, { id: 'kitchen', title: 'Kitchen display', space: 'kitchen' }]
+export const spaceOf = id => resourceSpaces[id] ?? 'living'
+
 export const fixtures = [
   // Cover reports stay authoritative while commands are pending. The moving
   // fixture acknowledges a position command by changing state only.
@@ -113,6 +125,9 @@ export const fixtures = [
   media('media-art','Media artwork',{artwork:'demo.cover'}),
   media('media-delayed','Media delayed timing',{position:null,duration:null,positionAt:null}),
   media('media-no-seek','Media without seek',{},false),
+  // HAK-264: the first safety kind's resource. A smoke alarm reaches every display, whatever its Space.
+  { id: 'smoke-hall', label: 'Hall smoke alarm', capability: 'sensor.state.v1', availability: 'ready', actions: [],
+    report: { state: 'clear', label: 'Clear', active: false, deviceClass: 'smoke' } },
   dimmer('power', 'Power only', 'light.power.v1', { isOn: false }),
   // Switches (HAK-291): a single plug, and a group with two of its four lights on, which reads half lit.
   { id: 'plug', label: 'Coffee machine', capability: 'control.power.v1', availability: 'ready', report: { isOn: false }, actions: ['setPower'] },
@@ -150,6 +165,8 @@ export const fixtures = [
   agenda('tasks', 'Tasks', days.map((item, i) => ({
     ...item, title: ['Submit invoices', 'Send proposal', 'Review translations', 'Collect supplies'][i],
   })), true, 'demo.tasks.v1'),
+  forecast('weather', 'Weather at home'),
+  forecast('weather-sparse', 'Weather, no forecast', { location: null, humidity: null, rainAt: null, hourly: [], daily: [] }),
   ...historyFixtures(clock),
   ...calendarFixtures(),
 ].map(resource => ({ policies: {}, complete: true, ...resource }))

@@ -66,3 +66,15 @@ test('measurement evidence charges each chart at its negotiated items plus the h
   // and 48 axis marks at 4x2. Door: 12 intervals, 50 lane and cutoff marks, 48 unknown spans and 16 time labels.
   assert.deepEqual(marks, { trend4x2: [100, 216], trend2x2: [52, 216], compare4x2: [102, 144], energy4x2: [122, 0], door4x1: [126, 0], contributions4x2: [371, 0] })
 })
+
+test('a page layout is measured at the reference, 16:9 and 4:3 in both orientations, and slot choices pin the evidence', () => {
+  const page = { ...revision, footprint: 'page', bindings: {}, complications: { top: { key: 'demo.date', release: '1.0.0' } } }
+  const targets = targetsFor(page)
+  assert.deepEqual([...new Set(targets.map(({ env }) => env.orientation + ' ' + env.width + 'x' + env.height + ' ' + env.zoom))].sort(), [
+    'landscape 1024x768 86.78', 'landscape 1180x820 100', 'landscape 1180x820 75', 'landscape 1280x720 87.8',
+    'portrait 720x1280 87.8', 'portrait 768x1024 86.78', 'portrait 820x1180 100', 'portrait 820x1180 75',
+  ])
+  const reports = targets.map(({ env: { width, height } }) => ({ status: 'ok', available: { width, height }, required: { width, height }, path: '/layouts/1/root' }))
+  const digest = inputs => evaluateEvidence(inputs, targets, reports, 'renderer', 'Chrome test').evidence.inputDigest
+  assert.notEqual(digest(page), digest({ ...page, complications: { top: { key: 'demo.sunset', release: '1.0.0' } } }))
+})

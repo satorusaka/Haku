@@ -1,14 +1,15 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
-import { Component, Fragment, useCallback, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { Component, Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { useContinuousCapsule } from '../capsule.ts'
 import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
-import { standardRegistry } from '@haku/contracts/v3'
-import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
 import { isIconName } from '@haku/contracts'
+import { mappedIcon, standardRegistry } from '@haku/contracts/v3'
+import { Columns } from './columns.tsx'
+import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { warmthColor } from './warmth.ts'
@@ -19,14 +20,14 @@ import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
-import { environment, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
+import { countdownText, environment, layoutFor, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { chosenBy, drawsOwnLoading, readsInputs, redacts, useLoadingPhase, type Redaction } from './skeleton.ts'
 import { previewData } from '@haku/contracts/v3'
 import { clockText } from './chart-text.ts'
 import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
-export type { V3Environment, V3Resource, V3Intent, V3WidgetProps } from './model.ts'
+export type { V3Environment, V3Resource, V3Intent, V3WidgetProps, V3CoverContext } from './model.ts'
 export { sceneClockDemand, motionLevel, showsBackground, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
 
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
@@ -47,12 +48,12 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
   if (chosen !== context.redaction) context = {...context, redaction:chosen}
   const child = (n:V3Node,i:number,p:string) => render(n,scope,context,i,p)
   if (node.modifiers?.length) return <Modified key={key} node={node} render={child} path={path} tone={index => itemTone(read(index,scope),context.env)}/>
-  const font = node.type === 'text' || node.type === 'value' ? node.typography : undefined
+  const font = node.type === 'text' || node.type === 'value' || node.type === 'countdown' ? node.typography : undefined
   const common = {
     'data-path':path, 'data-priority':node.priority, 'data-accent':node.accent,
     // Numbers that change in place use tabular figures; literal text keeps proportional ones.
     ...typeAttributes(font, node.type === 'value' || (node.type === 'text' && typeof node.text === 'object') ? 'tabular'
-      : node.type === 'text' ? 'proportional' : undefined),
+      : node.type === 'text' ? 'proportional' : node.type === 'countdown' ? 'tabular' : undefined),
   }
   // A painted text or value takes the key colour at full strength or a palette colour (HAK-273).
   const paint = (node.type === 'text' || node.type === 'value') ? node.paint : undefined
@@ -65,6 +66,33 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         onOpen={() => context.drawer?.open?.()}/> : null
     case 'disc':
       return <span className="hv3-disc" key={key} {...common} data-lit={node.lit === undefined ? undefined : read(node.lit,scope) === true}>{child(node.content,0,path+'/content')}</span>
+    case 'countdown':
+      return context.cover?.endsAt === undefined ? null
+        : <Countdown key={key} endsAt={context.cover.endsAt} returnTo={context.cover.returnTo ?? 'Home'} common={common}/>
+    case 'coverAction':
+      if (!context.cover) return null
+      return <button key={key} type="button" className="hv3-cover-action" aria-label={node.label} {...common}
+        onClick={() => context.cover?.onDismiss?.()}>
+        {node.style ? render(node.style,scope,context,0,path+'/style') : <span className="hv3-text">{node.label}</span>}
+      </button>
+    case 'slot': {
+      // Doc 29: an unfilled slot is absent, so the layout collapses it. An unavailable complication shows its short
+      // form with the doc 27 fade, so a filled slot is never blank. The face only ever sees the resolved text.
+      // A cover shows no slots: it keeps the face's own content only.
+      if (context.cover) return null
+      const resolved = context.complications?.[node.slot]
+      if (!resolved) return context.slotTargets
+        ? <span key={key} className="hv3-slot" data-slot={node.slot} data-empty="true" role="button" aria-label={'Empty slot ' + node.slot} {...common}/>
+        : null
+      const complication = { shape: resolved.shape, icon: resolved.icon, label: resolved.label,
+        text: resolved.unavailable ? resolved.short : resolved.text, unavailable: resolved.unavailable }
+      const inner = node.style ? render(node.style,{...scope,$complication:complication},context,0,path+'/style')
+        : <>{resolved.icon && iconData(resolved.icon) && <NamedIconSvg width="1.2em" height="1.2em"
+            paths={iconData(resolved.icon)!.regular}/>}<span className="hv3-text">{complication.text}</span></>
+      return <span key={key} className="hv3-slot" data-slot={node.slot} data-shape={resolved.shape} data-faded={resolved.unavailable || undefined}
+        role="group" aria-label={resolved.unavailable ? resolved.short + ', unavailable' : resolved.spoken} {...common}>
+        <span aria-hidden="true" className="hv3-slot-content">{inner}</span></span>
+    }
     case 'rule':
       return <span aria-hidden key={key} {...common} className="hv3-rule" data-axis={node.axis}/>
     case 'progress': {
@@ -105,8 +133,11 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         const paths = iconData(name)
         return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={!paths ? [] : filled==='1' ? paths.fill : paths.regular} />
       }
-      // A name from a setting or report (HAK-305); one that isn't a Material Symbols name draws an empty box.
-      const named = typeof node.name === 'string' ? node.name : read(node.name,scope)
+      // A name from a setting or report (HAK-305), or a weather condition through the host's map. A name that isn't a
+      // Material Symbols name draws an empty box; a slot style whose complication has no icon draws nothing.
+      const named = typeof node.name === 'string' ? node.name
+        : 'map' in node.name ? mappedIcon(node.name.map,read({ref:node.name.ref},scope)) : read(node.name,scope)
+      if (named == null) return null
       const identity = `${isIconName(named) ? named : ''}|${read(node.filled,scope)===true ? 1 : 0}`
       // An icon chosen by the device (not a decorative or setting icon) is a block in a skeleton (doc 30).
       if (redacts(context.redaction,node,typeof node.name === 'string' ? undefined : node.name)) Object.assign(common,{className:'hv3-redact-block'})
@@ -165,6 +196,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     case 'dayColumns':
       return <DayColumns key={key} {...{node,scope,path}} env={context.env}
         render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
+    case 'columns':
+      return <Columns key={key} {...{node,scope,path}} env={context.env}
+        render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
     case 'fitList': {
       const alias = node.source.ref.split('.')[0]!
       const resource = context.resources[alias]
@@ -220,8 +254,18 @@ function controlled(input: string, context: Context): Context {
     ? {...context, redaction:{...redaction, inputs:new Set([...redaction.inputs,'$control'])}} : context
 }
 
+/** "Back to Home in 0:42", ticking each second until the cover closes (doc 29). */
+function Countdown({endsAt,returnTo,common}:{endsAt:number; returnTo:string; common:Record<string,unknown>}) {
+  const [now,setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  },[endsAt])
+  return <span className="hv3-text hv3-countdown" role="timer" {...common}>Back to {returnTo} in {countdownText(endsAt - now)}</span>
+}
+
 function Tree({root,scope,context}:{root:V3Node;scope:Scope;context:Context}) {
-  const index = context.manifest.layouts.findIndex(layout => layout.footprint === context.footprint)
+  const index = context.manifest.layouts.indexOf(layoutFor(context.manifest,context.footprint,context.env.orientation)!)
   const variant = context.variant ?? 'interactive'
   const branch = context.manifest.layouts[index]?.[variant] ? variant : 'root'
   return render(root,scope,context,0,'/layouts/'+index+'/'+branch)
@@ -255,7 +299,10 @@ export function WidgetV3(props: V3WidgetProps) {
   // Redraw when a drawing for one of its icons arrives after the bundle (Studio's catalog, or the server).
   useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   const { manifest, footprint, variant, registry = standardRegistry } = props
-  const layout = manifest.layouts.find(x => x.footprint === footprint)
+  // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
+  const bare = !showsBackground(manifest, props.settings)
+  const supplied = environment(footprint,props.env)
+  const layout = layoutFor(manifest,footprint,supplied.orientation)
   // Doc 30: a bound input with no report yet is loading. After 300 ms the host draws the layout from the widget's
   // preview with input data redacted, keeps it at least 300 ms, then fades the data in; after 10 s the input counts as
   // unavailable. A widget that reads `$status.loading` draws its own loading look instead.
@@ -263,7 +310,7 @@ export function WidgetV3(props: V3WidgetProps) {
   const lastWaiting = useRef<string[]>([])
   if (waiting.length) lastWaiting.current = waiting
   const loading = useLoadingPhase(waiting.length > 0)
-  const own = drawsOwnLoading(manifest, footprint)
+  const own = drawsOwnLoading(layout)
   const skeleton = !own && (loading.phase === 'skeleton' || loading.phase === 'waiting')
   let resources = props.resources
   let sample: ReturnType<typeof previewData> | undefined
@@ -276,9 +323,6 @@ export function WidgetV3(props: V3WidgetProps) {
       return resource ? [[alias, { ...resource, report: reports[alias] ?? null, availability: 'loading' as const, actions: [] }]] : []
     })) }
   }
-  // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
-  const bare = !showsBackground(manifest, props.settings)
-  const supplied = environment(footprint,props.env)
   const toned = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? Object.freeze({...supplied,theme:supplied.backdrop}) : supplied
   // A skeleton is inert, draws every state colour neutral and stands at the preview's moment, so its sample lines up.
   // Clock and sun text would read that moment, so they are bars too.
@@ -297,9 +341,9 @@ export function WidgetV3(props: V3WidgetProps) {
   const squircle = typeof CSS !== 'undefined' && CSS.supports?.('corner-shape', 'squircle') === true
   useConcentric(article, { unit: env.zoom / 100 * (env.cornerScale ?? 1) * (squircle ? 1.75 : 1), squircle, capsule: layout?.shape === 'capsule', bare })
   if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
-  const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive')!==undefined
+  const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive',env.orientation)!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle,env.firstWeekday) : undefined
-  const hasClockCaption=sceneClockCaption(manifest,footprint,variant ?? 'interactive')
+  const hasClockCaption=sceneClockCaption(manifest,footprint,variant ?? 'interactive',env.orientation)
   // Sweeps run only on a live host clock: pinned previews and baselines stay deterministic and draw hands statically.
   const quiet=!!(env.lowPower||env.reducedMotion)
   const sweep={quiet,angles:needsSceneClock&&env.sceneNow!==undefined&&!quiet ? deriveSweepAngles(Date.now(),env.timeZone) : undefined}
@@ -310,6 +354,7 @@ export function WidgetV3(props: V3WidgetProps) {
   // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
   // HAK-302: today's sunrise and sunset as hours, daylight and the wait for the next one are derived from host time.
   scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle)
+  if (props.cover) scope.$event = props.cover.event
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {

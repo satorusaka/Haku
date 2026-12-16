@@ -1,7 +1,7 @@
 import { assetSource } from '@haku/browser/v3'
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { connect, fixtureEnvironment, documentClock, type Artifact, type Connection, type Resource } from "@haku/browser/v3"
-import { guidelineHints, isWidget, previewHints, resolveComplication, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
+import { connect, fixtureEnvironment, documentClock, slotContent, type Artifact, type Connection, type LabReactions as LabReactionsState, type PublishedSlot, type Resource } from "@haku/browser/v3"
+import { guidelineHints, isWidget, previewHints, resolveComplication, v3EventKinds, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
 import { WidgetPreview, WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
 import { IconPicker } from "./settings/icon-picker"
@@ -11,6 +11,9 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/c
 import { DevelopmentPreview } from "@/features/overview/development-preview"
 import { FitInspector } from "./fit-inspector"
 import { CatalogPreview, catalogFootprint } from "./v3-catalog-preview"
+import { ComplicationsSection, SlotMenu } from "./full-page/complications"
+import { EventsSection } from "./full-page/events"
+import { slotsOf } from "./full-page/slots"
 import mark from "@/shell/haku-mark.svg"
 
 type Option = { value: string; label: string }
@@ -72,6 +75,8 @@ export default function WidgetLab() {
     {problem && <p role="alert" className="break-words border-b p-4 text-destructive">{problem}</p>}
     {lab && dashboard ? <DevelopmentPreview session={lab.session} /> : lab && artifact ? <div className="grid min-h-[75dvh] md:grid-cols-[13rem_1fr]">
       <nav className="space-y-1 border-r p-3" aria-label="Widget packages">
+        <EventTester lab={lab} />
+        <LabReactions lab={lab} />
         <h2 className="mb-4 px-3 pt-2 text-xs text-muted-foreground">Packages</h2>
         {lab.catalog.map(p => <Button key={p.digest} variant={artifact.digest === p.digest ? "secondary" : "ghost"}
           className="w-full justify-start gap-3 text-left sm:h-16 h-16" aria-pressed={artifact.digest === p.digest}
@@ -92,6 +97,56 @@ export default function WidgetLab() {
       {lab && <p className="text-muted-foreground">Choose a compiled v3 JSON package to preview it with simulated data.</p>}
     </div>}
   </main>
+}
+
+/**
+ * Send test (doc 29, HAK-263): raise or resolve a simulated event so the lab Display opens and closes its cover. The real
+ * Studio gets this on the integration's Events tab (HAK-264).
+ */
+function EventTester({ lab }: { lab: Lab }) {
+  const kinds = Object.entries(v3EventKinds)
+  const [kind, setKind] = useState(kinds[0]![0])
+  const fitting = lab.resources.filter(r => r.capability === v3EventKinds[kind as keyof typeof v3EventKinds].capability)
+  const [resource, setResource] = useState<string>()
+  const [status, setStatus] = useState("")
+  const chosen = resource ?? fitting[0]?.id
+  async function send(phase: "raise" | "resolve") {
+    if (!chosen) return
+    try {
+      const event = await lab.session.raise(kind, chosen, phase)
+      setStatus(phase === "raise" ? `Raised · ${event.source}` : `Resolved · closes in ${event.lingerMs / 1000} s`)
+    } catch (e) { setStatus(String(e)) }
+  }
+  return <section aria-label="Send test event" className="mb-4 grid gap-2 border-b px-1 pb-4">
+    <h2 className="px-2 pt-2 text-xs text-muted-foreground">Test events</h2>
+    <Choice name="Event kind" value={kind} change={value => { setKind(value); setResource(undefined) }}
+      options={kinds.map(([value, spec]) => ({ value, label: spec.title }))} />
+    <Choice name="Event resource" value={chosen} change={setResource} options={fitting.map(r => ({ value: r.id, label: r.label }))} />
+    <div className="grid grid-cols-2 gap-2">
+      <Button variant="outline" size="sm" disabled={!chosen} onClick={() => void send("raise")}>Send test</Button>
+      <Button variant="ghost" size="sm" disabled={!chosen} onClick={() => void send("resolve")}>Stop</Button>
+    </div>
+    {status && <p role="status" className="px-2 text-xs text-muted-foreground">{status}</p>}
+  </section>
+}
+
+// HAK-264: who reacts to what, as the integration's Events tab and each display's Events list will show it. The lab has
+// no sign-in, so it says whom it acts as.
+function LabReactions({ lab }: { lab: Lab }) {
+  const [state, setState] = useState<LabReactionsState>()
+  const [role, setRole] = useState<"owner" | "editor">("owner")
+  const [status, setStatus] = useState("")
+  const load = () => lab.session.reactions().then(setState, e => setStatus(String(e)))
+  useEffect(() => { void load() }, [lab.session])
+  if (!state) return null
+  return <div className="mb-4 grid gap-3 border-b px-2 pb-4 text-sm">
+    <Choice name="Acting as" value={role} change={value => setRole(value as "owner" | "editor")}
+      options={[{ value: "owner", label: "Acting as Owner" }, { value: "editor", label: "Acting as Editor" }]} />
+    <EventsSection kinds={state.kinds} displays={state.displays} role={role} onChange={async (kind, scope, reaction) => {
+      try { await lab.session.setReaction(kind, scope, reaction, role); setStatus(""); await load() } catch (e) { setStatus(String(e)) }
+    }} />
+    {status && <p role="status" className="text-xs text-destructive">{status}</p>}
+  </div>
 }
 
 // Doc 29: a complication has no layouts, so the lab shows what a face would receive for it: the resolved content at the
@@ -151,6 +206,7 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
   const [options, setOptions] = useState(() => new URLSearchParams(location.search))
   const [bindings, setBindings] = useState<Record<string, string>>({})
   const [settings, setSettings] = useState<Record<string, unknown>>({})
+  const [slots, setSlots] = useState<Record<string, string>>({})
   const [simulated, setSimulated] = useState<Record<string, Resource>>({})
   const [trace, setTrace] = useState("")
   const [error, setError] = useState("")
@@ -166,14 +222,43 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
   const env = { ...fixture, sceneNow }
   const host = useRef<HTMLDivElement>(null)
   const { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } = env
-  const placement = { footprint, bindings, settings, environment: { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } }
+  // Doc 29: the lab fills a page layout's slots with imported complications, from the inspector's Complications rows or
+  // by tapping a slot on the face (HAK-261). Their inputs bind to the first matching resource.
+  const page = footprint === "page"
+  const slotChoices = page ? Object.fromEntries(Object.entries(slots).flatMap(([name, choice]) => {
+    const item = lab.catalog.find(p => p.digest === choice)?.manifest
+    if (!item || item.kind !== "complication") return []
+    const bound = Object.fromEntries(Object.entries(item.inputs).flatMap(([alias, input]) => {
+      const resource = lab.resources.find(r => r.capability === input.capability)
+      return resource ? [[alias, resource.id]] : []
+    }))
+    return [[name, { key: item.key, release: item.release, bindings: bound, settings: {} }]]
+  })) : {}
+  const previewSlots: Record<string, PublishedSlot> = Object.fromEntries(Object.entries(slotChoices).map(([name, choice]) => {
+    const artifact = lab.catalog.find(p => p.manifest.key === choice.key && p.manifest.release === choice.release)!
+    const bound = Object.fromEntries(Object.entries(choice.bindings).map(([alias, id]) => [alias, lab.resources.find(r => r.id === id)!]))
+    return [name, { ...choice, digest: artifact.digest, manifest: artifact.manifest as PublishedSlot["manifest"], resources: bound }]
+  }))
+  const complications = slotContent({ complications: previewSlots }, env)
+  const placement = { footprint, bindings, settings, complications: slotChoices, environment: { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } }
   const stamp = JSON.stringify(placement)
 
-  async function publish() {
+  // HAK-262: a Full Page placement can be published as the display's screen saver instead of its page. The real
+  // Studio puts this on the Screen saver entry at the end of the page strip.
+  const [saverStamp, setSaverStamp] = useState("")
+  // HAK-263: a widget that presents an event kind can be published as that kind's cover.
+  const [coverStamp, setCoverStamp] = useState("")
+  async function publish(target: "page" | "screenSaver" | "cover" = "page", event?: string) {
     setBusy(true)
     setError("")
     try {
-      const revision = await session.publish(manifest, placement)
+      const revision = await session.publish(manifest, { ...placement, target, ...(event ? { event } : {}) })
+      if (target !== "page") {
+        if (revision.digest !== digest) throw Error("Published artifact changed. Reload the catalog.")
+        if (target === "cover") setCoverStamp(stamp + event)
+        else setSaverStamp(stamp)
+        return
+      }
       if (revision.digest !== digest) throw Error("Published artifact changed. Reload the catalog.")
       setSimulated(revision.resources)
       setTrace("")
@@ -186,8 +271,10 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
     <section className="flex min-w-0 flex-col gap-5 p-6">
       <div className="flex flex-wrap items-center gap-2 [&>button]:w-auto [&>button]:min-w-24">
         <h2 className="mr-auto text-lg font-medium">{manifest.title}</h2>
-        {Object.entries({ zoom: ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], week: ["mon","sun","sat"], orientation: ["landscape","portrait"], font: ["sans","mono"] }).map(([name, items]) =>
-          <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%" : value }))}
+        {Object.entries({ zoom: ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], week: ["mon","sun","sat"], orientation: ["landscape","portrait"], font: ["sans","mono"],
+          // Full Page previews at the reference or another display shape; the page scales its type to fit (doc 29).
+          ...footprint === "page" ? { size: ["1180x820","1280x720","1024x768","860x480"] } : {} }).map(([name, items]) =>
+          <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%" : name === "size" ? value.replace("x", " × ") : value }))}
             value={options.get(name) ?? items[0]} change={value => {
               const next = new URLSearchParams(options)
               next.set(name, value)
@@ -196,9 +283,9 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
             }} />)}
       </div>
       <div className="grid min-h-80 flex-1 place-items-center overflow-auto rounded-xl border bg-muted/25"
-        style={{ backgroundImage: "radial-gradient(var(--border) 1px, transparent 1px)", backgroundSize: "16px 16px" }}>
-        {ready ? <div ref={host} data-artifact={digest} style={{ width: env.width, height: env.height }}>
-          <WidgetV3 resolveAsset={assetSource} key={stamp} {...{ manifest, settings, footprint, env, resources }} registry={session.registry}
+        style={{ backgroundImage: "radial-gradient(var(--border) 1px, transparent 1px)", backgroundSize: "16px 16px", placeItems: "safe center" }}>
+        {ready ? <div ref={host} data-artifact={digest} className={page ? "studio-full-page" : undefined} style={{ width: env.width, height: env.height }}>
+          <WidgetV3 resolveAsset={assetSource} key={stamp} {...{ manifest, settings, footprint, env, resources, complications }} registry={session.registry} slotTargets={page}
             onIntent={async intent => {
               const current = resources[intent.input]
               if (!current || !current.actions.includes(intent.action)) throw Error("Unavailable action")
@@ -217,6 +304,8 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
       <div className="flex justify-between gap-2 font-mono text-xs text-muted-foreground">
         <span>{env.width} × {env.height} px</span><span title={digest}>SHA-256 · {digest.slice(0, 12)}</span>
       </div>
+      {ready && page && <SlotMenu host={host} slots={slotsOf(manifest)} catalog={lab.catalog} value={slots}
+        onChange={(name, value) => setSlots({ ...slots, [name]: value })} />}
       {ready && <FitInspector host={host} stamp={stamp + options.toString()} />}
       <output className="break-all text-xs text-muted-foreground">{trace ? "Simulated intent · " + trace : "Preview actions stay in Studio."}</output>
     </section>
@@ -224,8 +313,10 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
       <h2 className="font-medium">Placement</h2>
       <div className="flex flex-col gap-2">Footprint
         <Choice name="Footprint" value={footprint} change={value => { setFootprint(value); setSimulated({}); setTrace("") }}
-          options={manifest.layouts.map(l => ({ value: l.footprint, label: l.footprint.replace("x"," × ") }))} />
+          options={[...new Set(manifest.layouts.map(l => l.footprint))].map(f => ({ value: f, label: f === "page" ? "Full Page" : f.replace("x"," × ") }))} />
       </div>
+      {page && <ComplicationsSection slots={slotsOf(manifest)} catalog={lab.catalog} value={slots}
+        onChange={(name, value) => setSlots({ ...slots, [name]: value })} />}
       {Object.entries(manifest.inputs).map(([key, input]) =>
         <div key={key} className="flex flex-col gap-2">
           <span className="break-all font-mono text-xs">{input.capability}</span>
@@ -260,7 +351,11 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
           {hints.map((h, i) => <p key={i} data-code={h.code}><span className="font-mono">{h.path.replace(/^\/layouts\/\d+/, "")}</span> · {h.hint}</p>)}
         </section>
       })()}
-      <Button variant="jade" className="w-full" disabled={!ready} loading={busy} onClick={publish}>Publish to development</Button>
+      <Button variant="jade" className="w-full" disabled={!ready} loading={busy} onClick={() => publish()}>Publish to development</Button>
+      {page && <Button variant="outline" className="w-full" disabled={!ready || busy} onClick={() => publish("screenSaver")}>
+        {saverStamp === stamp ? "Screen saver set" : "Set as screen saver"}</Button>}
+      {page && manifest.presents?.map(({ event }) => <Button key={event} variant="outline" className="w-full" disabled={!ready || busy}
+        onClick={() => publish("cover", event)}>{coverStamp === stamp + event ? `Cover for ${event} set` : `Set as cover for ${event}`}</Button>)}
       {error && <p role="alert" className="break-words text-destructive">{error}</p>}
       {published === stamp && <a className="block text-center underline" href={"http://127.0.0.1:46332/?" + options}
         target="_blank" rel="noopener noreferrer">Open Display</a>}
