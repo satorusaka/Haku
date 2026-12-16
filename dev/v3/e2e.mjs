@@ -25,6 +25,10 @@ const app = createServer(database.pool,catalog,async revision=>{
 let stop, browser, studio, display
 try {
   await app.listen({ host:'127.0.0.1', port:46330 })
+  // The media checks press Play, and the lab extension then raises media.playing (HAK-264). Its cover would sit over the
+  // Display for every later check, so this run turns the reaction off; the cover layer has its own tests.
+  const reactionOff = await app.inject({ method:'PUT', url:'/api/v3/reactions', headers:{ 'x-haku-format':'3' }, payload:{ kind:'media.playing', scope:'integration', reaction:'off' } })
+  assert.equal(reactionOff.statusCode,200,reactionOff.body)
   stop = await startClients()
   browser = await chromium.launch({channel: 'chrome'})
   const context = await browser.newContext({viewport:{width:1440,height:900}, serviceWorkers:'block', hasTouch:true,
