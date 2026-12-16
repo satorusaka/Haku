@@ -56,6 +56,18 @@ const songHeading: V3Node = stack({ axis: 'vertical', align: 'stretch', justify:
   line(name, 13, [{ any: [idle, { field: field('artist'), present: false }] }]),
 )
 
+/** 3×3 and 3×6's heading: the title bold over the artist, start-aligned; "Nothing playing" while there is no title. */
+const titleBlock: V3Node[] = [
+  { ...stack({ axis: 'vertical', align: 'stretch', justify: 'start', gap: 2, fill: true },
+    marquee(text(title, 'title', { size: 16, weight: 'semibold', leading: 'normal', lines: 1 })),
+    line(field('artist'), 13, [isnt('state', 'idle'), { field: field('artist'), present: true }]),
+  ), when: [{ field: title, present: true }] },
+  { ...marquee(text('Nothing playing', 'title', { size: 16, weight: 'semibold', leading: 'normal', lines: 1 })), when: [{ field: title, present: false }] },
+]
+const titleRow = () => stack({ axis: 'horizontal', align: 'start', gap: 8 }, ...titleBlock, more({ outset: true }))
+// The narrow sizes keep only the transport, spread wide; shuffle, repeat and power wait in the drawer.
+const wideTransport = () => stack({ axis: 'horizontal', align: 'center', justify: 'center', gap: 40 }, ...skip('previous'), ...playPause, ...skip('next'))
+
 const glyph = (name: Parameters<typeof icon>[0], when?: V3Predicate[], emphasis?: 'accent' | 'subdued') =>
   (action: MediaAction, label: string, args?: Record<string, string | boolean>): V3Node => ({
     ...button(undefined, player.action(action), { label, plain: true, outset: true, ...(emphasis ? { emphasis } : {}), ...(args ? { args } : {}), style: () => icon(name, undefined, 24, true) }),
@@ -138,6 +150,20 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
       transport,
       position(),
     ))))),
+  // Built as 4×4: the artwork under an edge scrim, the heading on top, the transport over the bar at the bottom.
+  '3x3': artwork({ padding: 16, root: stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
+    titleRow(),
+    stack({ axis: 'vertical', align: 'stretch', gap: 22 }, wideTransport(), position(true)),
+  ) }, { image: field('artwork'), when: [isnt('state', 'idle')], fill: 'image' }),
+  // The square cover, the heading and bar under it, then the transport centred in the spare height over the volume.
+  '3x6': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 20, fill: true },
+    modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 1), clip('concentric')),
+    stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
+      stack({ axis: 'vertical', align: 'stretch', gap: 18 }, titleRow(), position(true)),
+      wideTransport(),
+      volume,
+    ),
+  ), { padding: 16 }),
   '4x4': artwork({ padding: 16, root: stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
     stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner),
     stack({ axis: 'vertical', align: 'stretch', gap: 30 }, controls(), position(true)),
