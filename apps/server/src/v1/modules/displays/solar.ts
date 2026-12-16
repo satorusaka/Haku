@@ -111,3 +111,26 @@ export function nextSun(latitude: number, longitude: number, timeZone: string, n
   }
   return { nextRising, nextSetting, rising, setting }
 }
+
+/**
+ * The household's sun table for displays (HAK-322): each local day from today, with that day's sunrise and sunset, or
+ * null where the sun doesn't rise or set that day. Displays derive `$sun` from it at their own clock (`sunAt`).
+ */
+export function sunTable(latitude: number, longitude: number, timeZone: string, now: Date, days = 7) {
+  const today = zonedDate(now, timeZone)
+  const label = (date: { year: number; month: number; day: number }) =>
+    `${date.year}-${String(date.month).padStart(2, '0')}-${String(date.day).padStart(2, '0')}`
+  return Array.from({ length: days }, (_, index) => {
+    const local = new Date(Date.UTC(today.year, today.month - 1, today.day + index))
+    const date = label({ year: local.getUTCFullYear(), month: local.getUTCMonth() + 1, day: local.getUTCDate() })
+    // The solar day is computed around UTC noon, so a local day's sunrise or sunset can come from the UTC day either side.
+    const found = { rising: null as string | null, setting: null as string | null }
+    for (const offset of [-1, 0, 1]) {
+      const utc = new Date(local.getTime() + offset * dayMs)
+      const sun = sunTimes(utc.getUTCFullYear(), utc.getUTCMonth() + 1, utc.getUTCDate(), latitude, longitude)
+      if (!found.rising && sun.sunrise && label(zonedDate(sun.sunrise, timeZone)) === date) found.rising = sun.sunrise.toISOString()
+      if (!found.setting && sun.sunset && label(zonedDate(sun.sunset, timeZone)) === date) found.setting = sun.sunset.toISOString()
+    }
+    return { date, ...found }
+  })
+}

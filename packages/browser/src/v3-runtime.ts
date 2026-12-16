@@ -1,0 +1,195 @@
+// The production widget format 3 client (HAK-322, doc 33 §A): what Studio and the Display share to talk to a format 3
+// server. The lab transport (`./v3.ts`) stays for the development host and never reaches the live API.
+import { v1RuntimeSnapshotV3Schema } from '@haku/contracts'
+import type { V1Configuration, V1RuntimeInputStateV3, V1RuntimeSnapshotV3, V1RuntimeWidgetStateV3 } from '@haku/contracts'
+import {
+  calendarRequestRange, civilDateOf, historyCapabilityKind, isWidget, resolveComplication, standardRegistry, validateManifest,
+} from '@haku/contracts/v3'
+import type { CalendarRangeReport, CivilRange, HistoryReport, ResolvedComplication, V3ComplicationManifest, V3Manifest, V3Policy, V3Registry } from '@haku/contracts/v3'
+import { api, apiV1, declareWidgetFormat, RequestError } from './index.ts'
+
+export type Handshake = { widgetFormat: number; registryDigest: string; serverVersion: string }
+
+/** The server runs another widget format: this client can't show its widgets. Reload or update to a matching client. */
+export class WidgetFormatMismatch extends Error {
+  readonly serverFormat: number
+  constructor(serverFormat: number) {
+    super(`This Haku server runs widget format ${serverFormat}. Update Haku to use it.`)
+    this.serverFormat = serverFormat
+  }
+}
+
+/**
+ * Check the server before loading anything else: it must run widget format 3. From then on every request declares
+ * format 3, so a server that changes format later answers CLIENT_UPDATE_REQUIRED instead of sending other data.
+ */
+export async function connectV3(): Promise<Handshake> {
+  declareWidgetFormat(3)
+  const hello = await api<Handshake>('/handshake')
+  if (hello.widgetFormat !== 3) throw new WidgetFormatMismatch(hello.widgetFormat)
+  return hello
+}
+
+/** True for the error a server of another format answers with. */
+export const isFormatMismatch = (error: unknown) =>
+  error instanceof WidgetFormatMismatch || (error instanceof RequestError && error.problem.code === 'CLIENT_UPDATE_REQUIRED')
+
+/** A resource as the v3 renderer takes it (`V3Resource`). */
+export type RuntimeResource = {
+  id: string
+  label: string
+  capability: string
+  report: Record<string, unknown> | null
+  availability: 'ready' | 'stale' | 'unavailable' | 'loading'
+  asOf?: string
+  actions: string[]
+  complete: boolean
+  policies?: Record<string, V3Policy[]>
+  minIntervalMs?: number
+}
+
+const safe: V3Policy = { send: 'release', feedback: 'confirmed' }
+const all: V3Policy[] = (['continuous', 'release'] as const).flatMap(send =>
+  (['confirmed', 'optimistic'] as const).map(feedback => ({ send, feedback })))
+/**
+ * Actions that take one value along a range (a slider or dial): the host may stream them while dragging and show the
+ * asked-for value until the device reports it. Every other action sends once on release and waits for the device.
+ */
+const rangeActions = new Set(['setLevel', 'setPosition', 'setTarget', 'setWarmth', 'setVolume', 'setValue', 'seek', 'setTilt'])
+/** The policies the host allows for each granted action of a binding. */
+export function policiesFor(actions: readonly string[]): Record<string, V3Policy[]> {
+  return Object.fromEntries(actions.map(action => [action, rangeActions.has(action) ? all : [safe]]))
+}
+
+/** The registry a revision's packages validate against: the v3 standard capabilities and the extension ones it uses. */
+export function registryOf(snapshot: Pick<V1RuntimeSnapshotV3, 'capabilities'>): V3Registry {
+  const extensions = Object.fromEntries((snapshot.capabilities ?? []).map(({ name, ...contract }) => [name, contract]))
+  return { ...extensions, ...standardRegistry } as V3Registry
+}
+
+/** Each placed widget's package, checked. A package that fails validation is left out, and its tile shows unavailable. */
+export function packagesOf(snapshot: V1RuntimeSnapshotV3, registry = registryOf(snapshot)) {
+  const packages = new Map<string, V3Manifest>()
+  for (const version of snapshot.definitions) {
+    const manifest = version.package
+    if (!isWidget(manifest)) continue
+    if (validateManifest(manifest, registry).some(item => item.severity === 'error')) continue
+    packages.set(version.definitionId, manifest)
+  }
+  return packages
+}
+
+/** Each complication's v3 package by definition id (doc 29), for the slots of the revision's Full Page widgets. */
+export function complicationPackagesOf(snapshot: V1RuntimeSnapshotV3) {
+  const packages = new Map<string, V3ComplicationManifest>()
+  for (const version of snapshot.definitions) {
+    const manifest = version.package
+    if (manifest.formatVersion === 3 && manifest.kind === 'complication') packages.set(version.definitionId, manifest)
+  }
+  return packages
+}
+
+/** Read the active revision's snapshot from a format 3 server. */
+export function readSnapshot(revisionId: string, signal?: AbortSignal) {
+  return apiV1('/runtime/snapshot?revisionId=' + encodeURIComponent(revisionId), v1RuntimeSnapshotV3Schema, { signal })
+}
+
+/** True for an input that a host reads with its own request: history and calendar ranges (doc 16, doc 25). */
+export const readsOnRequest = (manifest: V3Manifest, inputKey: string) =>
+  Boolean(manifest.inputs[inputKey]?.history || manifest.inputs[inputKey]?.range)
+
+/**
+ * One placed widget's resources for the renderer, from its live input states. History and calendar range inputs come
+ * from `requested` (their own reads); until a read answers they are loading.
+ */
+export function widgetResources(manifest: V3Manifest, state: V1RuntimeWidgetStateV3 | undefined, bindings: Record<string, unknown>,
+  requested: Record<string, RuntimeResource | undefined> = {}): Record<string, RuntimeResource> {
+  const granted = new Map<string, string[]>()
+  for (const { inputKey, action } of state?.availableActions ?? []) granted.set(inputKey, [...granted.get(inputKey) ?? [], action])
+  return Object.fromEntries(Object.entries(manifest.inputs).map(([inputKey, input]) => {
+    const bound = typeof bindings[inputKey] === 'string' ? bindings[inputKey] as string : null
+    if (readsOnRequest(manifest, inputKey) && bound) {
+      return [inputKey, requested[inputKey] ?? { id: bound, label: '', capability: input.capability, report: null, availability: 'loading', actions: [], complete: false }]
+    }
+    const live: V1RuntimeInputStateV3 = state?.inputs[inputKey] ?? { availability: 'unavailable', value: null, receivedAt: null }
+    const actions = granted.get(inputKey) ?? []
+    return [inputKey, {
+      id: bound ?? inputKey, label: '', capability: input.capability,
+      report: live.value, availability: live.availability, ...(live.receivedAt ? { asOf: live.receivedAt } : {}),
+      actions, complete: live.availability === 'ready', policies: policiesFor(actions), minIntervalMs: 250,
+    } satisfies RuntimeResource]
+  }))
+}
+
+/** The instance's bindings and settings from the revision's configuration. */
+export function placedWidget(configuration: V1Configuration, instanceId: string) {
+  for (const page of configuration.pages) {
+    const widget = page.widgets.find(item => item.id === instanceId)
+    if (widget) return { page, widget }
+  }
+}
+
+type Paths = { history: string; calendar: string }
+/** Where each host reads history and ranges: a paired display, or Studio with a session that can edit the Space. */
+export const displayPaths: Paths = { history: '/runtime/resource-history/', calendar: '/runtime/calendar-range/' }
+export const spacePaths = (spaceId: string): Paths =>
+  ({ history: `/spaces/${encodeURIComponent(spaceId)}/resource-history/`, calendar: `/spaces/${encodeURIComponent(spaceId)}/calendar-range/` })
+
+/** A history input's bounded history (doc 16), as a renderer resource. Stale once past its own freshUntil. */
+export async function readHistory(paths: Paths, manifest: V3Manifest, inputKey: string, resourceId: string, signal?: AbortSignal): Promise<RuntimeResource> {
+  const input = manifest.inputs[inputKey]!
+  const kind = historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]
+  const base = { id: resourceId, label: '', capability: input.capability, actions: [] }
+  if (!kind || !input.history) return { ...base, report: null, availability: 'unavailable', complete: false }
+  const query = new URLSearchParams({ kind, window: input.history.window, resolution: input.history.resolution, maxItems: String(input.history.maxItems) })
+  try {
+    const report = await api<HistoryReport>(paths.history + encodeURIComponent(resourceId) + '?' + query, { signal })
+    const fresh = Date.now() < Date.parse(report.freshUntil)
+    return { ...base, report, availability: fresh ? 'ready' : 'stale', asOf: report.asOf, complete: report.gaps.length === 0 }
+  } catch (error) {
+    if (signal?.aborted) throw error
+    return { ...base, report: null, availability: 'unavailable', complete: false }
+  }
+}
+
+/** The civil dates a calendar range input of a placed widget needs today, in the household zone. */
+export function calendarRangeFor(manifest: V3Manifest, inputKey: string, settings: Record<string, unknown>, now: number, timeZone: string, firstWeekday: number): CivilRange | undefined {
+  return calendarRequestRange(manifest, inputKey, settings, civilDateOf(now, timeZone), firstWeekday)
+}
+
+/** A calendar range input's events for exactly the dates the widget shows (doc 25), as a renderer resource. */
+export async function readCalendarRange(paths: Paths, manifest: V3Manifest, inputKey: string, resourceId: string, range: CivilRange, signal?: AbortSignal): Promise<RuntimeResource> {
+  const input = manifest.inputs[inputKey]!
+  const base = { id: resourceId, label: '', capability: input.capability, actions: [] }
+  if (!input.range) return { ...base, report: null, availability: 'unavailable', complete: false }
+  const query = new URLSearchParams({ start: range.start, end: range.end, maxItems: String(input.range.maxItems) })
+  try {
+    const report = await api<CalendarRangeReport>(paths.calendar + encodeURIComponent(resourceId) + '?' + query, { signal })
+    return { ...base, report, availability: 'ready', asOf: report.asOf, complete: !report.truncated }
+  } catch (error) {
+    if (signal?.aborted) throw error
+    return { ...base, report: null, availability: 'unavailable', complete: false }
+  }
+}
+
+/** One filled slot of a Full Page widget: the complication, its settings and its own resources (doc 29). */
+export type SlotFill = { manifest: V3ComplicationManifest; settings: Record<string, unknown>; resources: Record<string, Pick<RuntimeResource, 'report' | 'availability'>> }
+
+/**
+ * Doc 29: each filled slot resolved to the text the face shows, from the complication's own resources and settings,
+ * the host's `$sun` and the clock. The face never sees the complication's inputs.
+ */
+export function slotTexts(slots: Record<string, SlotFill>, env: { now: number; locale: string; timeZone: string; hourCycle: 'h12' | 'h23';
+  sun?: { nextRising: string | null; nextSetting: string | null } }): Record<string, ResolvedComplication> {
+  return Object.fromEntries(Object.entries(slots).map(([slot, item]) => {
+    const settings = { ...Object.fromEntries(Object.entries(item.manifest.settings).map(([key, s]) => [key, s.default])), ...item.settings }
+    const read = (ref: string) => {
+      const [alias = '', ...path] = ref.split('.')
+      let value: unknown = alias === '$sun' ? env.sun ?? undefined : alias === '$settings' ? settings
+        : item.resources[alias]?.availability === 'unavailable' ? undefined : item.resources[alias]?.report ?? undefined
+      for (const key of path) value = value && typeof value === 'object' ? (value as Record<string, unknown>)[key] ?? undefined : undefined
+      return value
+    }
+    return [slot, resolveComplication(item.manifest, read, new Date(env.now), env)]
+  }))
+}

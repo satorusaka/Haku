@@ -1,15 +1,19 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayBackground, DisplayGrid, DisplaySurface, HakuIcon, householdFormats, referenceCellPitch, renditionWidth, WidgetV2, type WidgetIntent } from '@haku/renderer-react'
+import { DisplayBackground, DisplayGrid, DisplaySurface, displayFirstWeekday, HakuIcon, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
+import { complicationPackagesOf, packagesOf, registryOf, widgetResources } from '@haku/browser/v3-runtime'
 import { displayV1 } from '@haku/browser/v1'
 import { generateGrid, pageProfile, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
+import '@haku/renderer-react/v3.css'
 import { displayStyle, isNight, nextChange, pageBackground, screenBrightness } from './appearance.ts'
 import { createV1DisplayController } from './v1-controller.ts'
 import { createV1SettingsStore } from './v1-settings.ts'
 import { clearV1Display } from './v1Cache.ts'
-import { snapshotCapabilities } from './v1View.ts'
+import { V3Tile, type TileHost } from './v3-tile.tsx'
 import { ScreenSaver, useScreenSaver } from './screen-saver.tsx'
+import { CoverLayer } from './cover-layer.tsx'
+import { EventCover, useEventCovers } from './event-covers.tsx'
 import { Pager, usePaging } from './pager.tsx'
 import { blends } from './background-fade.ts'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
@@ -177,6 +181,9 @@ function ReactDisplay() {
   })
   const [saverOn, wake] = useScreenSaver(Boolean(settings.screenSaver.enabled && runtime?.screenSaver && live && !calibrating), settings.screenSaver.idleMinutes)
   useEffect(() => { if (saverOn) setOnSettings(false) }, [saverOn])
+  // Events this display shows as covers (HAK-326). A cover ends the screen saver.
+  const { showing: coverEvent, dismiss: dismissCover } = useEventCovers(state.snapshot?.events ?? [], config)
+  useEffect(() => { if (coverEvent && saverOn) wake() }, [coverEvent?.id, saverOn])
   useEffect(() => { if (state.ruleActive) setOnSettings(false) }, [state.ruleActive, state.pageId])
   const mismatch = useMismatch(profile, bounds)
   const rotationShown = useRotationLabel(state.ruleActive, state.pageId, state.rotationSignal)
@@ -185,8 +192,20 @@ function ReactDisplay() {
     : (page && !state.ready) || banners ? state.status
     : mismatch && profile && !onSettings ? `Screen size changed ${bounds.width} × ${bounds.height} vs ${profile.widthCssPx} × ${profile.heightCssPx}` : ''
   const frames = new Map(state.snapshot?.widgets.map(widget => [widget.instanceId, widget]))
-  const versions = new Map(state.snapshot?.definitions.map(version => [version.definitionId, version.package] as const))
-  const capabilities = snapshotCapabilities(state.snapshot)
+  // Each placed widget's v3 package, checked against the registry once per published revision (HAK-323).
+  const registry = useMemo(() => state.snapshot ? registryOf(state.snapshot) : undefined, [state.snapshot?.revisionId])
+  const versions = useMemo(() => state.snapshot && registry ? packagesOf(state.snapshot, registry) : new Map(), [state.snapshot?.revisionId, registry])
+  const slotPackages = useMemo(() => state.snapshot ? complicationPackagesOf(state.snapshot) : new Map(), [state.snapshot?.revisionId])
+  const now = useMinute()
+  const host = useMemo((): TileHost => {
+    const zone = runtime?.household?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+    const locale = formats.locale ?? navigator.language
+    const cycle = formats.hourCycle ?? new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions().hourCycle
+    return {
+      locale, timeZone: zone, hourCycle: cycle === 'h11' || cycle === 'h12' ? 'h12' : 'h23', firstWeekday: displayFirstWeekday(formats),
+      units: runtime?.household?.formats.units ?? 'auto', sun: runtime?.household?.sun, now, reducedMotion,
+    }
+  }, [formats, runtime?.household, now, reducedMotion])
   // Page overrides apply to the page on screen; light and dark stay per display (ADR-027). Behind the screen saver
   // shaders hold still.
   // Night dimming lowers brightness and shows widgets' Ambient variants (ADR-030), and lit tiles take their night tint
@@ -252,10 +271,15 @@ function ReactDisplay() {
             } : live
             const manifest = versions.get(widget.definitionId)
             // Commands go through the server, which checks each action and its arguments against the capability.
-            const onIntent = state.ready ? (intent: WidgetIntent) => { void controller.command(intent) } : undefined
-            if (manifest) {
-              return <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={data} capabilities={capabilities} formats={formats} variant={dimmed ? 'ambient' : undefined}
-                feedback={state.feedback.get(widget.id)} onIntent={onIntent} />
+            if (manifest && registry) {
+              return <V3Tile widget={widget} manifest={manifest} registry={registry} profile={pageProfile(config!, shown, orientation) ?? profile!}
+                cols={cols} rows={rows} state={data} host={host} ambient={dimmed} live={state.ready}
+                slots={widget.complications && Object.fromEntries(Object.entries(widget.complications).flatMap(([slot, item]) => {
+                  const slotManifest = slotPackages.get(item.definitionId)
+                  return slotManifest ? [[slot, { manifest: slotManifest, settings: item.settings,
+                    resources: widgetResources(slotManifest as never, frames.get(item.id), item.bindings) }]] : []
+                }))}
+                onIntent={state.ready ? intent => controller.command({ instanceId: widget.id, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined} />
             }
             const title = widget.settings.label
             return <article className="react-display-placeholder">{typeof title === 'string' && title ? title : 'Widget'}<small>Preview unavailable</small></article>
@@ -305,8 +329,12 @@ function ReactDisplay() {
       </nav>
       {calibrating && <Calibration profile={profile} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
-      {saverOn && runtime?.screenSaver && <ScreenSaver saver={runtime.screenSaver}
-        settings={settings.screenSaver.widget?.settings ?? {}} formats={formats} onWake={wake} />}
+      {saverOn && runtime?.screenSaver && profile && <ScreenSaver saver={runtime.screenSaver}
+        settings={settings.screenSaver.widget?.settings ?? {}} profile={profile} host={host} onWake={wake} />}
+      {config && profile && <CoverLayer id={coverEvent?.id} motion={settings.lowPower ? 'off' : reducedMotion ? 'reduced' : 'full'}
+        cover={coverEvent ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}
+          profile={profile} host={host} returnTo={page?.name ?? 'Home'} onDismiss={() => dismissCover(coverEvent.id)}
+          onIntent={state.ready ? (instanceId, intent) => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined} /> : null} />}
     </main>
   </DisplaySurface>
 }
@@ -431,6 +459,24 @@ function useIdleReturn({ seconds, active, onReturn }: { seconds: number; active:
     }
   }, [active, seconds])
   return remaining
+}
+
+/** The time to the minute, for the tiles' ordinary formatting; checked again whenever the page wakes. */
+function useMinute() {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    let timer = 0
+    const tick = () => {
+      setNow(Date.now())
+      window.clearTimeout(timer)
+      timer = window.setTimeout(tick, 60_000 - Date.now() % 60_000 + 50)
+    }
+    tick()
+    const wake = () => { if (document.visibilityState === 'visible') tick() }
+    document.addEventListener('visibilitychange', wake)
+    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', wake) }
+  }, [])
+  return now
 }
 
 function useMediaQuery(query: string) {

@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import { v2WidgetPackageSchema } from './v2-widgets.ts'
+import { v1StoredV3PackageSchema } from './v1-runtime.ts'
 import { gridProfileSchema } from './display.ts'
 import { v1BackgroundSchema } from './v1-publication.ts'
+import { v3DisplayReactionsSchema } from './v3/events.ts'
 
 // Display settings stored on the server for each display (ADR-030), with the appearance settings of ADR-027.
 // Each field has a default, so settings saved by an older server gain new fields without a migration.
@@ -58,8 +60,11 @@ export const v1DisplaySettingsSchema = z.preprocess(withoutRetired, z.strictObje
   /** Seconds without a touch before returning Home, or 0 for never. */
   idleReturnSeconds: z.union([z.literal(0), z.int().min(15).max(3600)]).default(60),
   lowPower: z.boolean().default(false),
-  /** Smart rotate (ADR-026): show the page with the Media or Calendar widget while something plays or an event starts. */
-  smartRotate: z.boolean().default(true),
+  /**
+   * What this display does for each event kind (doc 29, HAK-326): show its cover, rotate to the page that shows the
+   * resource, or nothing. Replaces the Smart rotate switch; a kind left out starts at the kind's suggestion.
+   */
+  reactions: v3DisplayReactionsSchema.default({}),
 }))
 export type V1DisplaySettings = z.infer<typeof v1DisplaySettingsSchema>
 export const defaultDisplaySettings: V1DisplaySettings = v1DisplaySettingsSchema.parse({})
@@ -124,7 +129,7 @@ export const v1RuntimeSettingsSchema = z.strictObject({
   pin: v1PinVerifierSchema.nullable(),
   schedule: v1AppearanceScheduleSchema,
   /** The screen saver widget's active package, so the display can show it offline; null without one. */
-  screenSaver: z.strictObject({ definitionId: id, package: v2WidgetPackageSchema }).nullable(),
+  screenSaver: z.strictObject({ definitionId: id, package: z.union([v1StoredV3PackageSchema, v2WidgetPackageSchema]) }).nullable(),
   /** Absent from settings a display cached before ADR-040; it then keeps its own zone and formats. */
   household: z.lazy(() => v1RuntimeHouseholdSchema).optional(),
 })
@@ -182,6 +187,13 @@ export type V1Household = z.infer<typeof v1HouseholdSchema>
 export const v1RuntimeHouseholdSchema = z.strictObject({
   timeZone: z.string().min(1).max(64),
   formats: v1HouseholdFormatsSchema,
+  /**
+   * Today's and the next six local days' sunrise and sunset at the household location, for the v3 `$sun` scope
+   * (HAK-322). A time is null where the sun doesn't rise or set that day. Absent without a location.
+   */
+  sun: z.array(z.strictObject({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), rising: z.iso.datetime().nullable(), setting: z.iso.datetime().nullable(),
+  })).max(8).optional(),
 })
 export type V1RuntimeHousehold = z.infer<typeof v1RuntimeHouseholdSchema>
 

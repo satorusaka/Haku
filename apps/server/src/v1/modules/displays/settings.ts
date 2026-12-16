@@ -1,13 +1,14 @@
 import {
-  defaultDisplaySettings, v1DisplaySettingsSchema, v1HouseholdFormatsSchema, v2SettingValueIssue, v2WidgetPackageSchema,
+  defaultDisplaySettings, v1DisplaySettingsSchema, v1HouseholdFormatsSchema, v1StoredV3PackageSchema, v2SettingValueIssue, v2WidgetPackageSchema,
   type V1DisplaySettings, type V1DisplaySettingsDocument, type V1Household, type V1HouseholdFormats, type V1HouseholdLocation, type V1RuntimeSettings,
 } from '@haku/contracts'
+import { isWidget, reactionChangeIssue, validateSettings, type V3Role } from '@haku/contracts/v3'
 import { pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { missingImages } from '../backgrounds/images.ts'
-import { appearanceSchedule } from './solar.ts'
+import { appearanceSchedule, sunTable } from './solar.ts'
 import { readDisplay } from './store.ts'
 
 // Display settings on the server (ADR-030) and the household location for sunrise and sunset (ADR-027).
@@ -86,53 +87,70 @@ export async function readDisplaySettings(db: PoolClient, accountId: string, dis
   return documentFor(db, displayId, await readSettingsRow(db, displayId))
 }
 
-/** A screen saver shows a Full Page widget with no resource inputs (ADR-030), from the active catalog. */
+/** The screen saver widget's active package: a v3 package on a format 3 server, else v2. */
+async function activePackage(db: PoolClient, definitionId: string) {
+  const { rows: [active] } = await db.query<{ artifact: unknown }>(`
+    SELECT version.artifact FROM haku_v1.widget_definitions AS definition
+    JOIN haku_v1.widget_versions AS version ON version.definition_id = definition.id AND version.id = definition.active_version_id
+    WHERE definition.id = $1
+  `, [definitionId])
+  if (!active) return null
+  const v3 = v1StoredV3PackageSchema.safeParse(active.artifact)
+  if (v3.success) return isWidget(v3.data) ? { format: 3 as const, manifest: v3.data } : null
+  const v2 = v2WidgetPackageSchema.safeParse(active.artifact)
+  return v2.success ? { format: 2 as const, manifest: v2.data } : null
+}
+
+/**
+ * A screen saver shows a Full Page widget with no resource inputs (ADR-030, ADR-031), from the active catalog: a v3
+ * widget with a `page` layout (doc 29), or a v2 one with a `full` layout.
+ */
 async function checkScreenSaver(db: PoolClient, settings: V1DisplaySettings) {
   const widget = settings.screenSaver.widget
   if (!widget) {
     if (settings.screenSaver.enabled) throw invalid('/settings/screenSaver/widget', 'SCREEN_SAVER_WIDGET', 'Choose a Full Page widget for the screen saver.')
     return
   }
-  const { rows: [active] } = await db.query<{ artifact: unknown }>(`
-    SELECT version.artifact FROM haku_v1.widget_definitions AS definition
-    JOIN haku_v1.widget_versions AS version ON version.definition_id = definition.id AND version.id = definition.active_version_id
-    WHERE definition.id = $1
-  `, [widget.definitionId])
-  const manifest = active && v2WidgetPackageSchema.safeParse(active.artifact)
-  const usable = manifest && manifest.success && manifest.data.layouts.some(layout => layout.footprint === 'full')
-    && Object.keys(manifest.data.inputs ?? {}).length === 0
-  if (!usable) throw invalid('/settings/screenSaver/widget/definitionId', 'SCREEN_SAVER_WIDGET', 'Choose an installed Full Page widget that needs no resources.')
+  const found = await activePackage(db, widget.definitionId)
+  const page = found?.format === 3 ? 'page' : 'full'
+  const usable = found && found.manifest.layouts.some(layout => layout.footprint === page) && Object.keys(found.manifest.inputs ?? {}).length === 0
+  if (!found || !usable) throw invalid('/settings/screenSaver/widget/definitionId', 'SCREEN_SAVER_WIDGET', 'Choose an installed Full Page widget that needs no resources.')
   // Saved settings fit what the widget declares, as a published widget's do (ADR-035).
-  const issues = Object.entries(widget.settings).flatMap(([key, value]) => {
-    const declaration = Object.hasOwn(manifest.data.settings, key) ? manifest.data.settings[key] : undefined
-    return !declaration || v2SettingValueIssue(declaration, value) !== null
-      ? [{ path: '/settings/screenSaver/widget/settings/' + key, code: 'INVALID_WIDGET_SETTING', message: 'Use a declared setting with a compatible value.' }]
-      : []
-  })
+  const issues = found.format === 3
+    ? validateSettings(found.manifest, widget.settings).map(diagnostic => ({
+      path: '/settings/screenSaver/widget/settings' + diagnostic.path.replace(/^\/settings/, ''), code: 'INVALID_WIDGET_SETTING',
+      message: 'Use a declared setting with a compatible value.' }))
+    : Object.entries(widget.settings).flatMap(([key, value]) => {
+      const declaration = Object.hasOwn(found.manifest.settings, key) ? found.manifest.settings[key] : undefined
+      return !declaration || v2SettingValueIssue(declaration, value) !== null
+        ? [{ path: '/settings/screenSaver/widget/settings/' + key, code: 'INVALID_WIDGET_SETTING', message: 'Use a declared setting with a compatible value.' }]
+        : []
+    })
   if (issues.length) throw new V1Problem(422, 'INVALID_SETTINGS', 'Unprocessable Content', undefined, { issues })
 }
 
 /** The screen saver widget's active package, or null when there's none or it's no longer usable. */
 async function screenSaverPackage(db: PoolClient, settings: V1DisplaySettings) {
   const widget = settings.screenSaver.widget
-  if (!widget) return null
-  const { rows: [active] } = await db.query<{ artifact: unknown }>(`
-    SELECT version.artifact FROM haku_v1.widget_definitions AS definition
-    JOIN haku_v1.widget_versions AS version ON version.definition_id = definition.id AND version.id = definition.active_version_id
-    WHERE definition.id = $1
-  `, [widget.definitionId])
-  const manifest = active && v2WidgetPackageSchema.safeParse(active.artifact)
-  return manifest && manifest.success ? { definitionId: widget.definitionId, package: manifest.data } : null
+  const found = widget && await activePackage(db, widget.definitionId)
+  return widget && found ? { definitionId: widget.definitionId, package: found.manifest } : null
 }
 
 function invalid(path: string, code: string, message: string) {
   return new V1Problem(422, 'INVALID_SETTINGS', 'Unprocessable Content', undefined, { issues: [{ path, code, message }] })
 }
 
-async function writeSettings(db: PoolClient, displayId: string, expectedVersion: number, settings: V1DisplaySettings) {
+async function writeSettings(db: PoolClient, displayId: string, expectedVersion: number, settings: V1DisplaySettings, role: V3Role) {
   const current = await readSettingsRow(db, displayId, true)
   if (expectedVersion === maximumSettingsVersion) throw new V1Problem(409, 'SETTINGS_LIMIT', 'Conflict')
   if (expectedVersion !== current.version) throw new V1Problem(409, 'SETTINGS_CHANGED', 'Conflict')
+  // Event reactions (HAK-326): only the Owner turns an alarm off, and an alarm is never a rotate. A paired display acts
+  // as an Editor. Only reactions that change are checked, so other settings still save beside an Owner's choice.
+  for (const [kind, reaction] of Object.entries(settings.reactions)) {
+    if (!reaction || current.settings.reactions[kind as keyof typeof current.settings.reactions] === reaction) continue
+    const issue = reactionChangeIssue(kind, reaction, role)
+    if (issue) throw issue.code === 'OWNER_ONLY' ? new V1Problem(403, 'OWNER_REQUIRED', 'Forbidden') : invalid(`/settings/reactions/${kind}`, issue.code, issue.message)
+  }
   await checkScreenSaver(db, settings)
   const background = settings.background
   if (background?.type === 'image' && (await missingImages(db, [background.imageId])).length) {
@@ -149,7 +167,9 @@ async function writeSettings(db: PoolClient, displayId: string, expectedVersion:
 
 export async function saveDisplaySettings(db: PoolClient, accountId: string, displayId: string, expectedVersion: number, settings: V1DisplaySettings) {
   await readDisplay(db, accountId, displayId)
-  return documentFor(db, displayId, await writeSettings(db, displayId, expectedVersion, settings))
+  const { rows: [installation] } = await db.query<{ owner: boolean }>(
+    'SELECT owner_user_id = $1 AS owner FROM haku_v1.installation WHERE singleton', [accountId])
+  return documentFor(db, displayId, await writeSettings(db, displayId, expectedVersion, settings, installation?.owner ? 'owner' : 'editor'))
 }
 
 /** Set or clear the settings PIN. Only the Owner calls this (ADR-029). */
@@ -181,12 +201,15 @@ export async function readRuntimeSettings(db: PoolClient, displayId: string): Pr
     version: row.version, householdVersion: household.version, settings: row.settings, pin: row.pin,
     schedule: scheduleFor(household, row.settings, new Date()),
     screenSaver: await screenSaverPackage(db, row.settings),
-    household: { timeZone: household.timeZone, formats: household.formats },
+    household: {
+      timeZone: household.timeZone, formats: household.formats,
+      ...(household.location ? { sun: sunTable(household.location.latitude, household.location.longitude, household.location.timeZone, new Date()) } : {}),
+    },
   }
 }
 
 export async function saveRuntimeSettings(db: PoolClient, displayId: string, expectedVersion: number, settings: V1DisplaySettings) {
-  await writeSettings(db, displayId, expectedVersion, settings)
+  await writeSettings(db, displayId, expectedVersion, settings, 'editor')
   return readRuntimeSettings(db, displayId)
 }
 
