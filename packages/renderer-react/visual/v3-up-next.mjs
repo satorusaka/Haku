@@ -14,7 +14,7 @@ const result = await build({
   build:{write:false,lib:{entry:'packages/renderer-react/visual/v3-layout-entry.mjs',name:'CalendarProof',formats:['iife']}},
 })
 const files = [result].flat().flatMap(item=>item.output)
-const browser = await chromium.launch({channel:'chrome'})
+const browser = await chromium.launch(process.env.CHROMIUM ? {executablePath:process.env.CHROMIUM} : {channel:'chrome'})
 try {
   const page = await browser.newPage({serviceWorkers:'block'})
   await page.route('**/*',route=>route.abort())
