@@ -318,8 +318,8 @@ function ReactDisplay() {
       </nav>
       {calibrating && <Calibration profile={profile} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
-      {saverOn && runtime?.screenSaver && <ScreenSaver saver={runtime.screenSaver}
-        settings={settings.screenSaver.widget?.settings ?? {}} formats={formats} onWake={wake} />}
+      {saverOn && runtime?.screenSaver && profile && <ScreenSaver saver={runtime.screenSaver}
+        settings={settings.screenSaver.widget?.settings ?? {}} profile={profile} host={host} onWake={wake} />}
     </main>
   </DisplaySurface>
 }

@@ -65,6 +65,11 @@ export function v1BoundResourceIds(binding: V1Binding | undefined): string[] {
   return typeof binding === 'string' ? [binding] : binding
 }
 
+const bindings = z.record(mapKey, z.union([id, v1BindingListSchema]).nullable()).refine(value => Object.keys(value).length <= 32)
+const settings = z.record(mapKey, setting).refine(value => Object.keys(value).length <= 32)
+/** The complication chosen for one slot of a Full Page widget (doc 29), with its own settings and bindings. */
+const complication = z.strictObject({ definitionId: id, settings, bindings })
+
 const widget = z.strictObject({
   id,
   definitionId: id,
@@ -72,8 +77,10 @@ const widget = z.strictObject({
    * The resource each input shows. An input that takes several resources (a package input with `multiple`) holds them as
    * an ordered list, at most 8 and each once; the order picks each one's place in the combined report.
    */
-  bindings: z.record(mapKey, z.union([id, v1BindingListSchema]).nullable()).refine(value => Object.keys(value).length <= 32),
-  settings: z.record(mapKey, setting).refine(value => Object.keys(value).length <= 32),
+  bindings,
+  settings,
+  /** A Full Page widget's complications, by slot (doc 29). Only a Full Page page's widget has them. */
+  complications: z.record(mapKey, complication).refine(value => Object.keys(value).length <= 8).optional(),
 })
 const page = z.strictObject({
   id: v1PageIdSchema,
@@ -86,6 +93,11 @@ const page = z.strictObject({
   zoom: displayZoomSchema.optional(),
   widgets: z.array(widget).max(100),
   layouts: z.partialRecord(orientation, layout),
+  /**
+   * A Full Page page (doc 29, doc 32): its one widget fills the screen in every orientation with the widget's page layout
+   * for the display's size class, so its grid layouts hold no placements.
+   */
+  fullPage: z.strictObject({ instanceId: id }).optional(),
 })
 
 export const v1ConfigurationSchema = z.strictObject({
@@ -156,6 +168,17 @@ export function v1PublicationIssues(config: V1Configuration, requireEnabledLayou
       instanceIds.add(widget.id)
     }
 
+    if (page.fullPage) {
+      if (page.widgets.length !== 1 || page.widgets[0]!.id !== page.fullPage.instanceId) {
+        add(`${pagePath}/fullPage`, 'INVALID_FULL_PAGE', 'A Full Page page holds its one widget and nothing else.')
+      }
+    }
+    for (const [widgetIndex, widget] of page.widgets.entries()) {
+      if (widget.complications && Object.keys(widget.complications).length && page.fullPage?.instanceId !== widget.id) {
+        add(`${pagePath}/widgets/${widgetIndex}/complications`, 'SLOT_PAGE_ONLY', 'Choose complications for a Full Page widget only.')
+      }
+    }
+
     if (page.zoom !== undefined && !pageZoomAvailable(config, page.zoom)) {
       add(`${pagePath}/zoom`, 'PAGE_ZOOM_UNAVAILABLE', 'Choose a zoom this screen has a grid for.')
     }
@@ -171,6 +194,10 @@ export function v1PublicationIssues(config: V1Configuration, requireEnabledLayou
       }
       if (!profile) {
         add(path, 'MISSING_PROFILE', 'Provide a grid profile for this layout.')
+        continue
+      }
+      if (page.fullPage) {
+        if (layout.placements.length) add(`${path}/placements`, 'INVALID_PLACEMENT', 'A Full Page page has no grid placements.')
         continue
       }
       const placed = new Set<string>()

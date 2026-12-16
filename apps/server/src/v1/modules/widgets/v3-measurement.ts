@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import type { FieldIssue, Orientation } from '@haku/contracts'
-import { canonicalJson, chartsIn, historyCapabilityKind, measureChartCost, measureSceneCost, scenesIn, v3TileGeometry } from '@haku/contracts/v3'
+import { canonicalJson, chartsIn, historyCapabilityKind, measureChartCost, measureSceneCost, scenesIn, v3PageGeometry, v3TileGeometry } from '@haku/contracts/v3'
 import type { V3Manifest, V3Registry, V3TileGeometry } from '@haku/contracts/v3'
 
 // Trusted measurement for widget format 3 in the production server (ADR-042 V5, HAK-295). A server-side Chromium
@@ -50,6 +50,17 @@ export type V3Measure = (requests: V3MeasureRequest[], profile: V3Profile, regis
 export function v3Targets(request: Pick<V3MeasureRequest, 'placements'>, profile: V3Profile): V3Target[] {
   const targets: V3Target[] = []
   for (const { orientation, footprint, screen } of request.placements) {
+    if (footprint === 'page') {
+      // Doc 32: a Full Page widget fills the screen at real size, so it is measured at each zoom's page in layout units.
+      for (const { pageSize, ...geometry } of v3PageGeometry(screen)) {
+        for (const variant of v3Variants) {
+          targets.push({ orientation, footprint, variant, geometry, env: {
+            ...profile, orientation, pageSize, pitch: geometry.pitch, width: geometry.width, height: geometry.height, zoom: geometry.zoom,
+          } })
+        }
+      }
+      continue
+    }
     const [cols, rows] = footprint.split('x').map(Number) as [number, number]
     for (const geometry of v3TileGeometry(screen, cols, rows)) {
       for (const variant of v3Variants) {

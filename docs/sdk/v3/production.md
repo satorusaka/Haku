@@ -74,7 +74,13 @@ The production Display (`apps/display`) runs format 3 only (HAK-323; Jimmy, 17 D
 
 Paging, backgrounds, settings, Smart rotate and calibration are unchanged. Each grid cell draws a `WidgetV3` (`v3-tile.tsx`) at the cell's real size: pitch from the grid (`gridPitch`), zoom from `v3GridScale`, the household's zone, language, clock, week start and units, the display's appearance, key colour, surface and Low power, and `$sun` from the week's sun table (`sunAt`). Night dimming draws the ambient variant. History and calendar range inputs are read from the display routes and refreshed (history at its `freshUntil`, ranges every five minutes and after midnight); a failed refresh keeps the last report as stale.
 
-Commands go out one at a time per control, as the renderer's intent streams decide; the Display only posts each one and resolves when the device confirms it (`command.result` or a status read after 8 s). Any other outcome rejects, so the widget drops what it showed. Full Page layouts, the screen saver and covers in production come with HAK-326.
+Commands go out one at a time per control, as the renderer's intent streams decide; the Display only posts each one and resolves when the device confirms it (`command.result` or a status read after 8 s). Any other outcome rejects, so the widget drops what it showed.
+
+## Full Page and the screen saver (HAK-326)
+
+- **Full Page pages.** A page with `fullPage: { instanceId }` holds one widget that fills the screen in every orientation, with the widget's `page` layout for the display's size class (doc 32). Its grid layouts stay but hold no placements; a second widget or a placement is refused (`INVALID_FULL_PAGE`, `INVALID_PLACEMENT`). The widget must have a `page` layout. It is measured as a page, in layout units at each display zoom the screen has a grid for (`v3PageGeometry`), so each target names its size class; its grants are what the `page` layouts send. A Full Page widget may carry `complications` by slot (doc 29); only it may (`SLOT_PAGE_ONLY`). Binding and measuring complications is the next step.
+- **Screen saver.** Display settings keep `screenSaver.widget` (ADR-030). A format 3 server takes a v3 widget with a `page` layout and no inputs, checks its settings with `validateSettings`, and `GET /api/v1/runtime/settings` carries its v3 package. The Display draws it as a page (`V3Tile` at 0×0) in the ambient variant.
+- **Still to come:** covers per event kind, reactions (cover, rotate, off) in place of the Smart rotate switch, and events on the display stream; the Display drawing Full Page pages; Studio's Full Page page, slot and cover editors.
 
 ## Deployment
 

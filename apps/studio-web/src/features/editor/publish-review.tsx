@@ -89,7 +89,7 @@ export function publicationChanges(next: V1Configuration, live?: V1Configuration
   return result
 }
 
-const measured = /^(landscape|portrait) (\d+x\d+) at (\d+)% (\w+): needs (\d+)×(\d+) px, has (\d+)×(\d+)\./
+const measured = /^(landscape|portrait) (\d+x\d+|page) at (\d+)% (\w+): needs (\d+)×(\d+) px, has (\d+)×(\d+)\./
 
 /**
  * The server's measurement refusals (one per orientation, size, zoom and variant) folded into one line per widget,
@@ -127,12 +127,12 @@ export function measurementIssues(config: V1Configuration, issues: readonly Fiel
     const page = config.pages.find(entry => entry.id === target?.pageId)
     const widget = page?.widgets.find(entry => entry.id === target?.widgetId)
     const zooms = [...group.zooms].sort((a, b) => a - b).map(zoom => `${zoom}%`)
-    const size = group.footprint.replace("x", "×")
+    const size = group.footprint === "page" ? "Full Page" : group.footprint.replace("x", "×")
     const where = page ? ` on ${page.name}` : ""
     return {
       ...item, target: target && { ...target, orientation: group.orientation },
-      message: `${widget ? widgetName(widget) : "A widget"}${where} doesn’t fit at ${size} in ${group.orientation} (${zooms.join(", ")} zoom): `
-        + `it needs ${group.needs[0]}×${group.needs[1]} px and has ${group.has[0]}×${group.has[1]}. Choose a larger size.`,
+      message: `${widget ? widgetName(widget) : "A widget"}${where} doesn’t fit ${group.footprint === "page" ? "as a" : "at"} ${size} in ${group.orientation} (${zooms.join(", ")} zoom): `
+        + `it needs ${group.needs[0]}×${group.needs[1]} px and has ${group.has[0]}×${group.has[1]}. ${group.footprint === "page" ? "Show less in its page layout." : "Choose a larger size."}`,
     }
   })
 }

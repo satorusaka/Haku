@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { v2WidgetPackageSchema } from './v2-widgets.ts'
+import { v1StoredV3PackageSchema } from './v1-runtime.ts'
 import { gridProfileSchema } from './display.ts'
 import { v1BackgroundSchema } from './v1-publication.ts'
 
@@ -124,7 +125,7 @@ export const v1RuntimeSettingsSchema = z.strictObject({
   pin: v1PinVerifierSchema.nullable(),
   schedule: v1AppearanceScheduleSchema,
   /** The screen saver widget's active package, so the display can show it offline; null without one. */
-  screenSaver: z.strictObject({ definitionId: id, package: v2WidgetPackageSchema }).nullable(),
+  screenSaver: z.strictObject({ definitionId: id, package: z.union([v1StoredV3PackageSchema, v2WidgetPackageSchema]) }).nullable(),
   /** Absent from settings a display cached before ADR-040; it then keeps its own zone and formats. */
   household: z.lazy(() => v1RuntimeHouseholdSchema).optional(),
 })

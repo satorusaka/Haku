@@ -81,3 +81,18 @@ test('a binding is one resource, or an ordered list of up to 8 resources, each o
   assert.deepEqual(v1BoundResourceIds(ids.slice(0, 2)), ids.slice(0, 2))
   assert.deepEqual(v1BoundResourceIds(null), [])
 })
+
+test('a Full Page page holds its one widget with no placements, and only it takes complications (HAK-326)', () => {
+  const check = (page, extra = []) => v1PublicationIssues(v1ConfigurationSchema.parse({
+    formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape: referenceProfile }, homePageId: 'home', pageOrder: ['home', ...extra.map(item => item.id)],
+    pages: [{ id: 'home', name: 'Home', background: null, layouts: { landscape: { type: 'grid', placements: [] } }, ...page }, ...extra],
+  })).map(({ path, code }) => [path, code])
+  const complications = { top: { definitionId, settings: {}, bindings: {} } }
+  assert.deepEqual(check({ widgets: [{ ...widgets[0], complications }], fullPage: { instanceId: widgets[0].id } }), [])
+  assert.deepEqual(check({ widgets, fullPage: { instanceId: widgets[0].id } }), [['/configuration/pages/0/fullPage', 'INVALID_FULL_PAGE']])
+  assert.deepEqual(check({ widgets: [widgets[0]], fullPage: { instanceId: widgets[0].id },
+    layouts: { landscape: { type: 'grid', placements: [{ instanceId: widgets[0].id, col: 0, row: 0, cols: 2, rows: 2 }] } } }),
+  [['/configuration/pages/0/layouts/landscape/placements', 'INVALID_PLACEMENT']])
+  assert.deepEqual(check({ widgets: [{ ...widgets[0], complications }], layouts: { landscape: { type: 'grid', placements: [{ instanceId: widgets[0].id, col: 0, row: 0, cols: 2, rows: 2 }] } } }),
+    [['/configuration/pages/0/widgets/0/complications', 'SLOT_PAGE_ONLY']])
+})

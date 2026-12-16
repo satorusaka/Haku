@@ -275,3 +275,45 @@ test('a format 3 display reads v3 packages, loading inputs, grants, $sun and cal
   assert.equal((await device('/runtime/calendar-range/' + resources['sensor.kitchen'] + '?start=2026-12-31&end=2026-12-01&maxItems=80', 400)).code, 'INVALID_INPUT')
   await device('/runtime/calendar-range/' + resources['sensor.kitchen'] + '?start=2026-01-01&end=2026-12-31&maxItems=80', 400)
 })
+
+test('a format 3 display publishes a Full Page page and saves a v3 screen saver (HAK-326)', { skip: !database }, async t => {
+  const { pool, call, display, pair } = await server(t, { format: 3, measure })
+  const widgets = await catalog(call)
+  const clock = widgets['haku.typography-clock']
+  const id = randomUUID()
+  const path = '/displays/' + display.id
+  const draft = await call('GET', path + '/draft')
+  const page = draft.configuration.pages[0]
+  page.widgets = [{ id, definitionId: clock.id, bindings: {}, settings: {} }]
+  page.fullPage = { instanceId: id }
+  await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: draft.configuration })
+  const current = await call('GET', path)
+  const revision = await call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, 201)
+  const { rows: [pinned] } = await pool.query('SELECT evidence FROM haku_v1.display_revision_widgets WHERE revision_id = $1', [revision.id])
+  // Measured as a page at each zoom the 800 × 480 screen has a grid for, in layout units, with its size class.
+  assert.ok(pinned.evidence.targets.length > 0 && pinned.evidence.targets.every(target => target.footprint === 'page' && target.zoom === 100))
+  assert.ok(pinned.evidence.reports.every(report => report.status === 'ok'))
+  assert.deepEqual(pinned.evidence.targets.find(target => target.displayZoom === 100 && target.variant === 'ambient'),
+    { orientation: 'landscape', footprint: 'page', variant: 'ambient', displayZoom: 100, pitch: 80, width: 800, height: 480, zoom: 100 })
+
+  // A grid placement on a Full Page page, or a second widget, is refused.
+  const again = await call('GET', path + '/draft')
+  again.configuration.pages[0].layouts.landscape.placements = [{ instanceId: id, col: 0, row: 0, cols: 2, rows: 2 }]
+  await call('PUT', path + '/draft', { expectedVersion: again.version, configuration: again.configuration })
+  const live = await call('GET', path)
+  const refused = await call('POST', path + '/publications', { expectedVersion: again.version + 1, expectedRevisionId: live.activeRevisionId }, 422)
+  assert.ok(refused.issues.some(issue => issue.code === 'INVALID_PLACEMENT'))
+
+  // The screen saver takes a v3 Full Page widget without inputs, and the display reads its v3 package.
+  const settings = await call('GET', path + '/settings')
+  const weather = widgets['haku.weather-station']
+  const saver = (definitionId, enabled = true) => ({ ...settings.settings, screenSaver: { ...settings.settings.screenSaver, enabled, widget: { definitionId, settings: {} } } })
+  assert.equal((await call('PUT', path + '/settings', { expectedVersion: settings.version, settings: saver(weather.id) }, 422)).issues[0].code, 'SCREEN_SAVER_WIDGET')
+  assert.equal((await call('PUT', path + '/settings', { expectedVersion: settings.version, settings: saver(widgets['haku.light'].id) }, 422)).issues[0].code, 'SCREEN_SAVER_WIDGET')
+  await call('PUT', path + '/settings', { expectedVersion: settings.version, settings: saver(clock.id) })
+  const device = await pair()
+  const runtime = v1RuntimeSettingsSchema.parse(await device('/runtime/settings'))
+  assert.equal(runtime.screenSaver.definitionId, clock.id)
+  assert.equal(runtime.screenSaver.package.formatVersion, 3)
+  assert.equal(runtime.screenSaver.package.key, 'haku.typography-clock')
+})

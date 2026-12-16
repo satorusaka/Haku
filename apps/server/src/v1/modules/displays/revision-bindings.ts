@@ -89,6 +89,15 @@ export async function prepareRevisionBindings(
         positions.set(placement.instanceId, found)
       }
     }
+    // A Full Page page's widget fills the screen in each orientation the display has (doc 29), with its page layout.
+    if (page.fullPage) {
+      for (const direction of ['landscape', 'portrait'] as const) {
+        if (!configuration.profiles[direction]) continue
+        const found = positions.get(page.fullPage.instanceId) ?? []
+        found.push({ path: `/configuration/pages/${pageIndex}/fullPage`, cols: 0, rows: 0, orientation: direction })
+        positions.set(page.fullPage.instanceId, found)
+      }
+    }
     for (const [index, widget] of page.widgets.entries()) {
       const path = `/configuration/pages/${pageIndex}/widgets/${index}`
       const version = definitions.get(widget.definitionId)
@@ -106,9 +115,10 @@ export async function prepareRevisionBindings(
       const inputs: Array<[string, V1RuntimeInputState]> = []
       const availableActions: V1RuntimeWidgetState['availableActions'] = []
       const placed = positions.get(widget.id) ?? []
+      const footprintOf = (placement: { cols: number; rows: number }) => placement.cols ? `${placement.cols}x${placement.rows}` : 'page'
       for (const placement of placed) {
-        if (!manifest.layouts.some(layout => layout.footprint === `${placement.cols}x${placement.rows}`)) {
-          issue(placement.path, 'UNSUPPORTED_FOOTPRINT', 'Choose a footprint supported by this widget.')
+        if (!manifest.layouts.some(layout => layout.footprint === footprintOf(placement))) {
+          issue(placement.path, 'UNSUPPORTED_FOOTPRINT', placement.cols ? 'Choose a footprint supported by this widget.' : 'Choose a Full Page widget for this page.')
         }
       }
       if (manifest.formatVersion === 3) {
@@ -128,7 +138,7 @@ export async function prepareRevisionBindings(
       }
       // v3 grants are the actions the placed footprints send (ADR-042, V5); a footprint that isn't placed grants nothing.
       const grants = manifest.formatVersion === 3
-        ? placedGrants(manifest, placed.map(placement => `${placement.cols}x${placement.rows}`), capabilities) : undefined
+        ? placedGrants(manifest, placed.map(footprintOf), capabilities) : undefined
       const measured: V3MeasureRequest['resources'] = {}
       for (const [key, input] of Object.entries(manifest.inputs)) {
         const { capability } = input
@@ -192,7 +202,7 @@ export async function prepareRevisionBindings(
           instanceId: widget.id, path, manifest, digest: version.digest, settings, resources: measured,
           placements: placed.flatMap(({ orientation, cols, rows }) => {
             const profile = configuration.profiles[orientation]
-            return profile ? [{ orientation, footprint: `${cols}x${rows}`, screen: profile }] : []
+            return profile ? [{ orientation, footprint: footprintOf({ cols, rows }), screen: profile }] : []
           }),
         })
       }

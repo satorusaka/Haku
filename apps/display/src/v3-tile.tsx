@@ -5,7 +5,7 @@ import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { documentClock } from '@haku/browser/v3'
 import { calendarRangeFor, displayPaths, readCalendarRange, readHistory, readsOnRequest, widgetResources, type RuntimeResource } from '@haku/browser/v3-runtime'
 import { gridPitch, gridRect, type GridProfile, type V1RuntimeWidgetStateV3 } from '@haku/contracts'
-import { civilDateOf, sunAt, v3GridScale, type V3Manifest, type V3Registry, type V3SunDay } from '@haku/contracts/v3'
+import { civilDateOf, sunAt, v3GridScale, v3PageSize, type V3Manifest, type V3Registry, type V3SunDay } from '@haku/contracts/v3'
 import { useDisplayStyle, type DisplayWidget } from '@haku/renderer-react'
 import { WidgetV3, sceneClockDemand, type V3Environment, type V3Intent } from '@haku/renderer-react/v3'
 
@@ -88,18 +88,22 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
   onIntent?: (intent: V3Intent) => Promise<void>
 }) {
   const style = useDisplayStyle()
-  const footprint = `${cols}x${rows}`
+  // 0×0 is a Full Page widget (doc 29): it fills the screen at real size and picks its page layout by size class (doc 32).
+  const page = cols === 0
+  const footprint = page ? 'page' : `${cols}x${rows}`
   const requested = useRequested(manifest, widget, host, live)
   const resources = useMemo(() => widgetResources(manifest, state, widget.bindings, requested), [manifest, state, widget.bindings, requested])
   const variant = ambient ? 'ambient' as const : 'interactive' as const
   const orientation = profile.widthCssPx >= profile.heightCssPx ? 'landscape' as const : 'portrait' as const
   // A widget that draws the time wakes each minute; one that only shows the date, at the household's midnight (HAK-287).
-  const clock = documentClock(document, sceneClockDemand(manifest, footprint, variant, orientation), host.timeZone)
+  const displayZoom = profile.zoom ?? 100
+  const pageSize = page ? v3PageSize(profile.widthCssPx, profile.heightCssPx, displayZoom) : undefined
+  const clock = documentClock(document, sceneClockDemand(manifest, footprint, variant, orientation, pageSize), host.timeZone)
   const sceneNow = useSyncExternalStore(clock.subscribe, clock.getSnapshot)
-  const { width, height } = gridRect(profile, { col: 0, row: 0, cols, rows })
+  const { width, height } = page ? { width: profile.widthCssPx, height: profile.heightCssPx } : gridRect(profile, { col: 0, row: 0, cols, rows })
   const sun = host.sun?.length ? sunAt(host.sun, host.now, host.timeZone) : undefined
   const env: Partial<V3Environment> = {
-    pitch: gridPitch(profile), width, height, zoom: v3GridScale(profile), orientation,
+    pitch: gridPitch(profile), width, height, zoom: page ? displayZoom : v3GridScale(profile), orientation, ...(pageSize ? { pageSize } : {}),
     locale: host.locale, timeZone: host.timeZone, hourCycle: host.hourCycle, firstWeekday: host.firstWeekday, units: host.units,
     now: host.now, ...(sceneNow ? { sceneNow } : {}),
     theme: style.appearance, backdrop: style.backdrop ?? style.appearance, tinted: style.rendering === 'tinted',
