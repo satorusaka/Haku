@@ -1,0 +1,141 @@
+// Home Assistant names icons with Material Design Icons (`mdi:fan`); Haku draws Material Symbols (ADR-037). There is
+// no official map between the two (HAK-301). The generated table matches MDI names and aliases to Material names
+// exactly; the hand-picked list below covers Home Assistant's common icons that don't match by name, and the few
+// that match a Material name with a different drawing.
+import { mdiIconTable } from './mdi-icons.generated.ts'
+import type { IconName } from './icons.ts'
+
+/** Picked by hand: wins over the generated table. */
+export const mdiCuratedIcons: Readonly<Record<string, IconName>> = {
+  // Same name, different drawing: Material's `power` is a plug, its `camera` an aperture.
+  'power': 'power_settings_new',
+  'power-standby': 'power_settings_new',
+  'power-socket': 'outlet',
+  'power-socket-au': 'outlet',
+  'power-socket-de': 'outlet',
+  'power-socket-eu': 'outlet',
+  'power-socket-fr': 'outlet',
+  'power-socket-it': 'outlet',
+  'power-socket-uk': 'outlet',
+  'power-socket-us': 'outlet',
+  'camera': 'photo_camera',
+  'gauge': 'speed',
+  'volume-high': 'volume_up',
+  'volume-medium': 'volume_down',
+  'volume-low': 'volume_mute',
+  'volume-off': 'volume_off',
+  'gesture-tap-button': 'touch_app',
+  // Climate and air.
+  'fan': 'mode_fan',
+  'fan-auto': 'mode_fan',
+  'fan-off': 'mode_fan_off',
+  'fan-speed-1': 'mode_fan',
+  'fan-speed-2': 'mode_fan',
+  'fan-speed-3': 'mode_fan',
+  'leaf': 'eco',
+  'water-percent': 'humidity_percentage',
+  'humidifier': 'humidity_high',
+  'dehumidifier': 'humidity_low',
+  'radiator': 'heat',
+  'heat-wave': 'heat',
+  'sun-thermometer': 'device_thermostat',
+  'home-thermometer': 'device_thermostat',
+  'home-thermometer-outline': 'device_thermostat',
+  'thermometer-lines': 'device_thermostat',
+  'molecule-co2': 'co2',
+  'water-heater': 'water_heater',
+  // Lights and switches.
+  'ceiling-light': 'light',
+  'ceiling-light-outline': 'light',
+  'chandelier': 'light',
+  'track-light': 'light',
+  'outdoor-lamp': 'light',
+  'lamp': 'table_lamp',
+  'desk-lamp': 'table_lamp',
+  'wall-sconce': 'wall_lamp',
+  'lightbulb-group': 'light_group',
+  'lightbulb-group-outline': 'light_group',
+  'string-lights': 'light_group',
+  'led-strip': 'wb_iridescent',
+  'led-strip-variant': 'wb_iridescent',
+  'spotlight-beam': 'highlight',
+  'light-switch': 'switch',
+  'toggle-switch': 'toggle_on',
+  'toggle-switch-outline': 'toggle_on',
+  'toggle-switch-variant': 'toggle_on',
+  'toggle-switch-off': 'toggle_off',
+  'toggle-switch-off-outline': 'toggle_off',
+  'toggle-switch-variant-off': 'toggle_off',
+  // Covers, doors and security. MDI's `blinds` is closed; Material's `blinds` is open.
+  'blinds': 'blinds_closed',
+  'blinds-open': 'blinds',
+  'roller-shade': 'roller_shades',
+  'roller-shade-closed': 'roller_shades_closed',
+  'window-shutter': 'roller_shades_closed',
+  'window-shutter-open': 'roller_shades',
+  'door': 'door_front',
+  'door-closed': 'door_front',
+  'garage-open': 'garage_door',
+  'motion-sensor': 'motion_sensor_active',
+  'motion-sensor-off': 'motion_sensor_idle',
+  'shield-home': 'security',
+  'shield-home-outline': 'security',
+  'alarm-light': 'e911_emergency',
+  'alarm-light-outline': 'e911_emergency',
+  'cctv': 'videocam',
+  // Weather and sun.
+  'weather-sunny': 'sunny',
+  'weather-night': 'bedtime',
+  'weather-cloudy': 'cloud',
+  'weather-partly-cloudy': 'partly_cloudy_day',
+  'weather-night-partly-cloudy': 'partly_cloudy_night',
+  'weather-rainy': 'rainy',
+  'weather-pouring': 'rainy_heavy',
+  'weather-snowy': 'weather_snowy',
+  'weather-lightning': 'thunderstorm',
+  'weather-lightning-rainy': 'thunderstorm',
+  'weather-fog': 'foggy',
+  'weather-windy': 'air',
+  'weather-hail': 'weather_hail',
+  'weather-sunset': 'wb_twilight',
+  'weather-sunset-down': 'wb_twilight',
+  'weather-sunset-up': 'wb_twilight_2',
+  'sun': 'sunny',
+  // Around the house.
+  'sofa': 'weekend',
+  'sofa-outline': 'weekend',
+  'clock': 'schedule',
+  'clock-outline': 'schedule',
+  'robot-vacuum': 'vacuum',
+  'robot-vacuum-variant': 'vacuum',
+  'car-electric': 'electric_car',
+  'printer': 'print',
+  'router-wireless': 'router',
+  'desktop-classic': 'computer',
+  'music': 'music_note',
+  'pot-steam': 'cooking',
+  'toaster-oven': 'oven',
+  'tumble-dryer': 'local_laundry_service',
+  'power-sleep': 'bedtime',
+  'home-assistant': 'home',
+  'home-account': 'home',
+  'script-text': 'description',
+  'script-text-outline': 'description',
+  'tree': 'park',
+  'dog': 'pets',
+  'cat': 'pets',
+  'scale-bathroom': 'monitor_weight',
+  'tune-vertical': 'tune',
+  'lightning-bolt': 'bolt',
+}
+
+/**
+ * The Material Symbols name for a Home Assistant icon such as `mdi:fan`, or undefined when there is none. A bare MDI
+ * name (`fan`) works too; any other prefix doesn't.
+ */
+export function materialForMdi(icon: unknown): IconName | undefined {
+  if (typeof icon !== 'string' || icon.length > 128) return undefined
+  const name = icon.startsWith('mdi:') ? icon.slice(4) : icon.includes(':') ? undefined : icon
+  if (!name) return undefined
+  return Object.hasOwn(mdiCuratedIcons, name) ? mdiCuratedIcons[name] : Object.hasOwn(mdiIconTable, name) ? mdiIconTable[name] as IconName : undefined
+}

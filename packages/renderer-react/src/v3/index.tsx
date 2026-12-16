@@ -1,11 +1,14 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
-import { Component, Fragment, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { Component, Fragment, useCallback, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useContinuousCapsule } from '../capsule.ts'
+import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
 import { standardRegistry } from '@haku/contracts/v3'
 import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
+import { isIconName } from '@haku/contracts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
@@ -44,6 +47,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     ...typeAttributes(font, node.type === 'value' || (node.type === 'text' && typeof node.text === 'object') ? 'tabular'
       : node.type === 'text' ? 'proportional' : undefined),
   }
+  // A painted text or value takes the key colour at full strength or a palette colour (HAK-273).
+  const paint = (node.type === 'text' || node.type === 'value') ? node.paint : undefined
+  if (paint !== undefined) Object.assign(common, {'data-paint':paint,
+    style:{...common.style, color:paint === 'accent' ? 'var(--hv3-color)' : context.scenePaints[paint]}})
   switch (node.type) {
     // With no rows to show the More button hides and takes no space (ADR-039).
     case 'more':
@@ -91,7 +98,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         const paths = iconData(name)
         return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={!paths ? [] : filled==='1' ? paths.fill : paths.regular} />
       }
-      const identity = `${node.name}|${read(node.filled,scope)===true ? 1 : 0}`
+      // A name from a setting or report (HAK-305); one that isn't a Material Symbols name draws an empty box.
+      const named = typeof node.name === 'string' ? node.name : read(node.name,scope)
+      const identity = `${isIconName(named) ? named : ''}|${read(node.filled,scope)===true ? 1 : 0}`
       return node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
         : <SwappingIcon key={key} identity={identity} attributes={common}>{icon => draw(icon)}</SwappingIcon>
     }
@@ -220,6 +229,18 @@ export function WidgetV3(props: V3WidgetProps) {
   const bare = !showsBackground(manifest, props.settings)
   const supplied = environment(footprint,props.env)
   const env = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? Object.freeze({...supplied,theme:supplied.backdrop}) : supplied
+  // Doc 31 §2: a declared capsule takes the continuous outline (ADR-032), clipped to a path fitted to its size. A bare
+  // tile draws no surface, so it needs no clip; a 1x1 stays a CSS circle (the hook leaves squares alone).
+  const continuous = layout?.shape === 'capsule' && !bare
+  const fitCapsule = useContinuousCapsule(continuous, 'hv3')
+  const attach = useCallback((element: HTMLElement | null) => {
+    article.current = element
+    const release = fitCapsule(element)
+    return () => { article.current = null; release?.() }
+  }, [fitCapsule])
+  // Doc 31 §2b: concentric corners and tile clips follow the tile's corner, scaled like every radius.
+  const squircle = typeof CSS !== 'undefined' && CSS.supports?.('corner-shape', 'squircle') === true
+  useConcentric(article, { unit: env.zoom / 100 * (env.cornerScale ?? 1) * (squircle ? 1.75 : 1), squircle, capsule: layout?.shape === 'capsule', bare })
   if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
   const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive')!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle,env.firstWeekday) : undefined
@@ -233,7 +254,7 @@ export function WidgetV3(props: V3WidgetProps) {
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
   // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
   // HAK-302: today's sunrise and sunset as hours, daylight and the wait for the next one are derived from host time.
-  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale)
+  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle)
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {
@@ -271,7 +292,11 @@ export function WidgetV3(props: V3WidgetProps) {
   } as CSSProperties
   const root = layout[variant ?? 'interactive'] ?? layout.root
   const level = motionLevel(env)
-  return <><article ref={article} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
+  return <>
+  {/* The clip would cut the tile's shadow and focus ring, so this pill under the tile draws them (ADR-032). */}
+  {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
+    data-quiet={env.lowPower || env.reducedMotion} style={{'--hv3-color':style['--hv3-color' as never]} as CSSProperties} />}
+  <article ref={attach} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
     data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
