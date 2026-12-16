@@ -28,8 +28,9 @@ test('an icon maps only a weather condition field', () => {
   assert.deepEqual(codes(widget({ type: 'icon', name: { ref: 'weather.temperature', map: 'weather' } })),
     ['FIELD_TYPE /layouts/0/root/name'])
   assert.ok(codes(widget({ type: 'icon', name: { ref: 'weather.condition', map: 'moods' } })).length)
-  // A plain ref still only reaches a slot's own icon.
-  assert.ok(codes(widget({ type: 'icon', name: { ref: 'weather.condition' } })).length)
+  // A plain ref names the icon directly (HAK-305): a condition such as "partly-cloudy" isn't a Material Symbols name
+  // and draws an empty box, which is why weather icons go through the map.
+  assert.deepEqual(codes(widget({ type: 'icon', name: { ref: 'weather.condition' } })), [])
 })
 
 test('columns repeat an item over a list, once and never nested', () => {
