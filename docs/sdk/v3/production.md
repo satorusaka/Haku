@@ -68,6 +68,14 @@ The first set is the v3 widgets that exist today: Readout, Light, Climate, Blind
 - **Home Assistant** answers calendar ranges from `calendar.get_events` for the exact dates asked, with a stable ID per occurrence (HAK-327). Every numeric sensor offers sample and envelope history, a meter (`state_class` total or total_increasing) also delta history, and binary sensors and covers state history, with no opt-in (HAK-328). Samples, envelopes and states come from the recorder's state rows (`history/history_during_period`); deltas from its long-term statistics (`recorder/statistics_during_period`), which handle meter resets.
 - **`$sun`.** `GET /api/v1/runtime/settings` carries `household.sun`: today's and the next six local days' sunrise and sunset at the household location, null where the sun doesn't rise or set. A display derives `$sun` at its own clock with `sunAt`, so it stays right offline for a week.
 
+## Display
+
+The production Display (`apps/display`) runs format 3 only (HAK-323; Jimmy, 17 December 2026: no two-format path). It calls `connectV3()` before its session check, so a format 2 server shows "Update this display" instead of an empty page, and its runtime stream declares `?widgetFormat=3`. Snapshots and state frames use the V3 schemas, and the offline copy in IndexedDB keeps only format 3 snapshots (an input still loading when saved restores as unavailable).
+
+Paging, backgrounds, settings, Smart rotate and calibration are unchanged. Each grid cell draws a `WidgetV3` (`v3-tile.tsx`) at the cell's real size: pitch from the grid (`gridPitch`), zoom from `v3GridScale`, the household's zone, language, clock, week start and units, the display's appearance, key colour, surface and Low power, and `$sun` from the week's sun table (`sunAt`). Night dimming draws the ambient variant. History and calendar range inputs are read from the display routes and refreshed (history at its `freshUntil`, ranges every five minutes and after midnight); a failed refresh keeps the last report as stale.
+
+Commands go out one at a time per control, as the renderer's intent streams decide; the Display only posts each one and resolves when the device confirms it (`command.result` or a status read after 8 s). Any other outcome rejects, so the widget drops what it showed. Full Page layouts, the screen saver and covers in production come with HAK-326.
+
 ## Deployment
 
 The server image installs Alpine's Chromium, which the server finds at `/usr/bin/chromium-browser`. A format 3 server launches it once at startup and refuses to start if it can't. `HAKU_V3_BROWSER` names another Chromium; with neither, Playwright's own browser is used.

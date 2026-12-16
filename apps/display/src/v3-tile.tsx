@@ -1,0 +1,112 @@
+// One placed widget on the production Display, drawn by the v3 renderer (HAK-323, doc 33 §B). The page grid, paging,
+// backgrounds and settings stay the Display's own; each grid cell hosts a WidgetV3 with the household's formats, the
+// display's appearance, `$sun` from the week's sun table, and history and calendar ranges read on request.
+import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { documentClock } from '@haku/browser/v3'
+import { calendarRangeFor, displayPaths, readCalendarRange, readHistory, readsOnRequest, widgetResources, type RuntimeResource } from '@haku/browser/v3-runtime'
+import { gridPitch, gridRect, type GridProfile, type V1RuntimeWidgetStateV3 } from '@haku/contracts'
+import { civilDateOf, sunAt, v3GridScale, type V3Manifest, type V3Registry, type V3SunDay } from '@haku/contracts/v3'
+import { useDisplayStyle, type DisplayWidget } from '@haku/renderer-react'
+import { WidgetV3, sceneClockDemand, type V3Environment, type V3Intent } from '@haku/renderer-react/v3'
+
+/** What every tile on the display shares: the household's formats and sun table, the clock, and the display settings. */
+export type TileHost = {
+  locale: string
+  timeZone: string
+  hourCycle: 'h12' | 'h23'
+  firstWeekday: number
+  units: 'auto' | 'metric' | 'imperial'
+  sun: readonly V3SunDay[] | undefined
+  /** The display's minute clock, for ordinary formatting ("Updated 5 min ago", today's date). */
+  now: number
+  reducedMotion: boolean
+}
+
+/** History refreshes at its report's freshUntil (at least every 30 s apart); calendar ranges every five minutes. */
+const calendarRefreshMs = 5 * 60_000
+const historyFallbackMs = 60_000
+
+/**
+ * The history and calendar range inputs of one placed widget, read from the display routes. A failed refresh keeps
+ * the last report, faded as stale. A calendar range follows the household's date, so it reads again after midnight.
+ */
+function useRequested(manifest: V3Manifest, widget: DisplayWidget, host: Pick<TileHost, 'timeZone' | 'firstWeekday' | 'now'>, live: boolean) {
+  const [requested, setRequested] = useState<Record<string, RuntimeResource>>({})
+  const keys = Object.keys(manifest.inputs).filter(key => readsOnRequest(manifest, key) && typeof widget.bindings[key] === 'string')
+  const day = civilDateOf(host.now, host.timeZone)
+  const signature = JSON.stringify([keys.map(key => [key, widget.bindings[key]]), widget.settings, host.timeZone, host.firstWeekday, day, live])
+  useEffect(() => {
+    if (!keys.length || !live) return
+    const abort = new AbortController()
+    let timer: number | undefined
+    async function read() {
+      const now = Date.now()
+      let next = calendarRefreshMs
+      const entries = await Promise.all(keys.map(async (key): Promise<[string, RuntimeResource]> => {
+        const resourceId = widget.bindings[key] as string
+        if (manifest.inputs[key]!.history) {
+          const resource = await readHistory(displayPaths, manifest, key, resourceId, abort.signal)
+          const freshUntil = typeof resource.report?.freshUntil === 'string' ? Date.parse(resource.report.freshUntil) : NaN
+          next = Math.min(next, Number.isFinite(freshUntil) ? Math.max(30_000, freshUntil - now) : historyFallbackMs)
+          return [key, resource]
+        }
+        const range = calendarRangeFor(manifest, key, widget.settings, now, host.timeZone, host.firstWeekday)
+        if (!range) return [key, { id: resourceId, label: '', capability: manifest.inputs[key]!.capability, report: null, availability: 'unavailable', actions: [], complete: false }]
+        return [key, await readCalendarRange(displayPaths, manifest, key, resourceId, range, abort.signal)]
+      }))
+      if (abort.signal.aborted) return
+      setRequested(previous => Object.fromEntries(entries.map(([key, resource]) => {
+        const last = previous[key]
+        return [key, resource.availability === 'unavailable' && last?.report && last.id === resource.id ? { ...last, availability: 'stale' as const } : resource]
+      })))
+      timer = window.setTimeout(() => void read().catch(() => undefined), next)
+    }
+    void read().catch(() => undefined)
+    return () => { abort.abort(); window.clearTimeout(timer) }
+    // The signature covers the bindings, settings, zone, week start and date the reads depend on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, manifest])
+  return requested
+}
+
+/**
+ * A v3 widget in its grid cell. `state` is the widget's live input states (already faded and without actions while
+ * the display reconnects); `onIntent` is left out when commands can't go out.
+ */
+export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile, cols, rows, state, host, ambient, live, onIntent }: {
+  widget: DisplayWidget
+  manifest: V3Manifest
+  registry: V3Registry
+  profile: GridProfile
+  cols: number
+  rows: number
+  state: V1RuntimeWidgetStateV3 | undefined
+  host: TileHost
+  ambient: boolean
+  /** Connected: history and calendar ranges are read only then. */
+  live: boolean
+  onIntent?: (intent: V3Intent) => Promise<void>
+}) {
+  const style = useDisplayStyle()
+  const footprint = `${cols}x${rows}`
+  const requested = useRequested(manifest, widget, host, live)
+  const resources = useMemo(() => widgetResources(manifest, state, widget.bindings, requested), [manifest, state, widget.bindings, requested])
+  const variant = ambient ? 'ambient' as const : 'interactive' as const
+  const orientation = profile.widthCssPx >= profile.heightCssPx ? 'landscape' as const : 'portrait' as const
+  // A widget that draws the time wakes each minute; one that only shows the date, at the household's midnight (HAK-287).
+  const clock = documentClock(document, sceneClockDemand(manifest, footprint, variant, orientation), host.timeZone)
+  const sceneNow = useSyncExternalStore(clock.subscribe, clock.getSnapshot)
+  const { width, height } = gridRect(profile, { col: 0, row: 0, cols, rows })
+  const sun = host.sun?.length ? sunAt(host.sun, host.now, host.timeZone) : undefined
+  const env: Partial<V3Environment> = {
+    pitch: gridPitch(profile), width, height, zoom: v3GridScale(profile), orientation,
+    locale: host.locale, timeZone: host.timeZone, hourCycle: host.hourCycle, firstWeekday: host.firstWeekday, units: host.units,
+    now: host.now, ...(sceneNow ? { sceneNow } : {}),
+    theme: style.appearance, backdrop: style.backdrop ?? style.appearance, tinted: style.rendering === 'tinted',
+    surface: style.surface, cornerScale: style.cornerScale, keyColor: style.keyColor,
+    font: 'sans', lowPower: style.lowPower, reducedMotion: host.reducedMotion, direction: 'ltr', active: true,
+    ...(sun ? { sun } : {}),
+  }
+  return <WidgetV3 manifest={manifest} footprint={footprint} resources={resources} registry={registry} settings={widget.settings}
+    env={env} variant={variant} onIntent={onIntent} />
+})
