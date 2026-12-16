@@ -7,6 +7,9 @@ import { moment } from './samples.ts'
 import type { V3Node, V3Ref } from '@haku/sdk/v3'
 import { membersSection } from './switches.ts'
 
+// v2's compact named control: shallow block insets leave room for two name lines and the state.
+const named = { padding: { vertical: 6, start: 16, end: 12 } }
+
 const control = input('control', 'control.level.v1')
 const fields = control as unknown as { field: (name: string) => V3Ref; action: (name: string) => { input: string; name: string } }
 const settings = { label: textSetting('Name', 'Slider'), icon: iconSetting('Icon', 'lightbulb') }
@@ -37,7 +40,7 @@ const slider = (face: Face) => range(fields.field('level'), fields.action('setLe
 
 const base = widget('demo.slider', '1.0.0', 'Slider', [control], {
   '1x2': capsule(slider('1x2')),
-  '2x1': capsule(slider('2x1')),
+  '2x1': capsule(slider('2x1'), named),
   '2x2': slider('2x2'),
   '4x1': capsule(slider('4x1')),
   '4x2': slider('4x2'),

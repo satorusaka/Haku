@@ -69,9 +69,11 @@ try {
     for (const [got, want] of [[tile.pill.left, inset], [tile.pill.top, inset], [tile.pill.width, tile.width - 2 * inset], [tile.pill.height, tile.height - 2 * inset]]) {
       assert.ok(Math.abs(got - want) < 0.6, `${tile.name}: pill ${got} ≈ ${want}`)
     }
-    // The tile's inset highlight stays on the tile; every outer shadow moves to the pill.
-    const outer = tile.tileShadow.split(/,(?![^()]*\))/).map(part => part.trim()).filter(part => !/\binset\b/.test(part)).join(', ')
-    assert.equal(tile.pill.shadow, outer, tile.name + ': the pill carries the tile shadow')
+    // Every outer shadow moves to the pill. The tile draws no box shadow (an inset one would follow the round pill, not
+    // the outline); its top highlight is a sliver of the same path.
+    assert.equal(tile.tileShadow, 'none', tile.name + ': the clipped tile draws no box shadow')
+    assert.notEqual(tile.pill.shadow, 'none', tile.name + ': the pill carries the tile shadow')
+    assert.match(tile.highlight, /^path\(evenodd, "M /, tile.name + ' highlight is a sliver of the same outline')
   }
   const bare = tiles.find(t => t.name === 'bare · 2x1')
   assert.deepEqual([bare.shape, bare.bare, bare.continuous, bare.clip, bare.pill], ['capsule', true, false, 'none', null], 'a bare capsule is not clipped')

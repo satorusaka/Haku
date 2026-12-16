@@ -13,7 +13,9 @@ test('the v1 offline cache cannot restore control or navigation authority', asyn
     revisionId, projectionVersion: 2, definitions: [],
     configuration: { formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape: referenceProfile },
       pages: [], pageOrder: [], homePageId: null },
-    widgets: [{ instanceId: randomUUID(), inputs: { light: { availability: 'ready', value: { isOn: true }, receivedAt: timestamp } },
+    widgets: [{ instanceId: randomUUID(), inputs: { light: { availability: 'ready', value: { isOn: true }, receivedAt: timestamp },
+      // Still waiting for its first report: offline it never gets one, so it shows unavailable, not a skeleton.
+      sensor: { availability: 'loading', value: null, receivedAt: null } },
       availableActions: [{ inputKey: 'light', action: 'setPower' }] }],
     navigation: { revisionId, navigationId: randomUUID(), pageId: 'target', returnPageId: 'home', expiresAt: timestamp },
   }
@@ -26,15 +28,13 @@ test('the v1 offline cache cannot restore control or navigation authority', asyn
   assert.equal(saved.snapshot.navigation, null)
   assert.deepEqual(saved.snapshot.widgets[0].availableActions, [])
   assert.equal(saved.snapshot.widgets[0].inputs.light.availability, 'stale')
+  assert.equal(saved.snapshot.widgets[0].inputs.sensor.availability, 'unavailable')
   assert.equal(snapshot.widgets[0].inputs.light.availability, 'ready')
   assert.equal(await loadV1Display(randomUUID()), undefined)
 
-  const { availableActions, ...widget } = snapshot.widgets[0]
-  const legacy = { ...snapshot, widgets: [{ ...widget, grantedActions: availableActions }] }
-  await createCacheAccess('haku-display-v1')('readwrite', store => store.put({ ...identity, snapshot: legacy }, 'active'))
-  const upgraded = await loadV1Display(identity.displayId)
-  assert.deepEqual(upgraded.snapshot.widgets[0].availableActions, [])
-  assert.equal(upgraded.snapshot.widgets[0].inputs.light.availability, 'stale')
+  // A format 2 snapshot saved by an older display is ignored, not upgraded (v3 only, Jimmy 17 Dec 2026).
+  await createCacheAccess('haku-display-v1')('readwrite', store => store.put({ ...identity, snapshot: { ...snapshot, definitions: [{ bad: true }] } }, 'active'))
+  assert.equal(await loadV1Display(identity.displayId), undefined)
 
   await clearV1Display(identity.pairingId)
   await saveV1Display(identity, snapshot)

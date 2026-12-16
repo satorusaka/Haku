@@ -13,6 +13,8 @@ import { acquireV1Database } from '../apps/server/src/v1/database.ts'
 import { digestToken, opaqueToken } from '../apps/server/src/v1/modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from '../apps/server/src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../apps/server/src/v1/modules/runtime/commands.ts'
+import { seedV3Builtins } from '../apps/server/src/v1/modules/widgets/v3-builtins.ts'
+import { createV3Measure, startV3Worker } from '../apps/server/src/v1/modules/widgets/v3-measurement.ts'
 import { migrateV1Schema, readV1Migrations } from '../apps/server/src/v1/schema.ts'
 import { fakeHomeAssistant } from '../apps/server/test-support/fake-ha-v1.mjs'
 
@@ -54,6 +56,8 @@ try {
   database.password = rolePassword
   pool = new pg.Pool({ connectionString: database.href })
   pool.on('error', () => {})
+  // Display and Studio speak widget format 3 only (HAK-323, HAK-324), so this server is a fresh v3 install.
+  await seedV3Builtins(pool)
   const lanAddress = Object.values(networkInterfaces()).flat().find(address =>
     address?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(address.address))?.address
   assert.ok(lanAddress, 'A private IPv4 interface is required for the simulated provider.')
@@ -78,6 +82,7 @@ try {
   const origin = 'https://127.0.0.1:' + server.address().port
   const code = opaqueToken()
   app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands,
+    widgets: { format: 3, measure: createV3Measure(() => startV3Worker(process.env.HAKU_CHROMIUM)) },
     setup: { digest: digestToken(code), expiresAt: Date.now() + 600000 } })
   await app.listen({ host: '127.0.0.1', port: 0 })
   await commands.start()
@@ -86,7 +91,7 @@ try {
   let ownerCookie
   async function api(path, method = 'GET', body, status = 200) {
     const response = await fetch(origin + '/api/v1' + path, {
-      method, headers: { origin, ...(ownerCookie ? { cookie: ownerCookie } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+      method, headers: { origin, 'x-haku-widget-format': '3', ...(ownerCookie ? { cookie: ownerCookie } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     })
     assert.equal(response.status, status, await response.clone().text())
@@ -115,8 +120,9 @@ try {
   const second = { ...structuredClone(draft.configuration.pages[0]), id: randomUUID(), name: 'Second fixture page' }
   const instanceId = randomUUID()
   const home = draft.configuration.pages[0]
-  home.widgets.push({ id: instanceId, definitionId: light.id, bindings: { light: resource.id }, settings: { label: 'Fixture light' } })
-  // 2×1 is the Light's capsule switch (ADR-032); larger footprints are brightness sliders.
+  home.widgets.push({ id: instanceId, definitionId: light.id, bindings: { device: resource.id }, settings: { label: 'Porch' } })
+  // 2×1 is the Light's capsule switch; larger footprints are brightness sliders. A short name: longer ones overflow
+  // the 2×1 Light on 800×480 and refuse publication (HAK-340; the previous commit message called it HAK-333).
   home.layouts.landscape.placements.push({ instanceId, col: 0, row: 0, cols: 2, rows: 1 })
   draft.configuration.pages.push(second)
   draft.configuration.pageOrder.push(second.id)
@@ -248,7 +254,7 @@ try {
   const editorCookie = redeemed.headers.get('set-cookie').split(';')[0]
   async function editorApi(path, method = 'GET', body, status = 200) {
     const response = await fetch(origin + '/api/v1' + path, {
-      method, headers: { origin, cookie: editorCookie, ...(body ? { 'content-type': 'application/json' } : {}) },
+      method, headers: { origin, 'x-haku-widget-format': '3', cookie: editorCookie, ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     })
     assert.equal(response.status, status, await response.clone().text())
@@ -266,7 +272,7 @@ try {
   const copiedPage = { ...structuredClone(home), id: randomUUID(), name: 'Home (copy)' }
   const copiedWidget = copiedPage.widgets.find(widget => widget.id === instanceId)
   copiedWidget.id = randomUUID()
-  copiedWidget.bindings.light = rebind.id
+  copiedWidget.bindings.device = rebind.id
   copiedPage.widgets = [copiedWidget]
   copiedPage.layouts = { landscape: { type: 'grid', placements: [{ instanceId: copiedWidget.id, col: 0, row: 0, cols: 2, rows: 2 }] } }
   // A display added in Studio has no screen size until it's calibrated; choose the 7-inch size, as the editor would.
@@ -281,7 +287,7 @@ try {
   const editorPublication = await (await api('/displays/' + copy.id)).json()
   assert.ok(editorPublication.activeRevisionId)
   const editorRevision = await (await api('/displays/' + copy.id + '/publications/' + editorPublication.activeRevisionId)).json()
-  assert.equal(editorRevision.configuration.pages.find(page => page.id === copiedPage.id).widgets[0].bindings.light, rebind.id)
+  assert.equal(editorRevision.configuration.pages.find(page => page.id === copiedPage.id).widgets[0].bindings.device, rebind.id)
 
   await signOut()
   await signIn('Fixture Owner', 'ephemeral-browser-fixture-password')
@@ -298,12 +304,12 @@ try {
   const copyPair = await api('/pairings/redeem', 'POST', { displayId: copy.id, code: copyCode }, 201)
   const copyCookie = copyPair.headers.get('set-cookie').split(';')[0]
   async function copyWidget() {
-    const response = await fetch(origin + '/api/v1/runtime/snapshot?revisionId=' + editorRevision.id, { headers: { cookie: copyCookie } })
+    const response = await fetch(origin + '/api/v1/runtime/snapshot?revisionId=' + editorRevision.id, { headers: { cookie: copyCookie, 'x-haku-widget-format': '3' } })
     assert.equal(response.status, 200, await response.clone().text())
     return (await response.json()).widgets.find(widget => widget.instanceId === copiedPage.widgets[0].id)
   }
   assert.deepEqual((await copyWidget()).availableActions, [])
-  assert.deepEqual((await copyWidget()).inputs.light.value, { isOn: false })
+  assert.deepEqual((await copyWidget()).inputs.device.value, { isOn: false })
 
   await cdp('Page.navigate', { url: pairingUrl })
   await until('the pairing confirmation', () => bodyContains('Confirm pairing'))
@@ -314,16 +320,16 @@ try {
   await until('the Home page through the v1 stream', async () => await pageTitle() === 'Home')
   assert.equal(await evaluate('location.hash'), '')
   const power = selector => evaluate('document.querySelector("[role=switch]")?.' + selector)
-  // A read-only light is a readout: no switch, with its state still shown on the surface (ADR-032).
-  const readOnly = () => evaluate('!document.querySelector("[role=switch]") && document.querySelector("article.hd2")?.dataset.state === "readonly"')
-  const lightValue = () => evaluate('[...document.querySelectorAll("article.hd2 .hd2-text")].map(node => node.textContent.trim()).find(text => text === "On" || text === "Off")')
+  // A light that can't be controlled keeps its switch, disabled, with its state still shown (HAK-320).
+  const readOnly = () => evaluate('document.querySelector("article.hv3 [role=switch]")?.disabled === true')
+  const lightValue = () => evaluate('[...document.querySelectorAll("article.hv3 [role=switch] *")].filter(node => !node.children.length).map(node => node.textContent.trim()).find(text => text === "On" || text === "Off")')
   await until('the read-only light readout with writes off', readOnly)
   await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id })
   await click('Review device controls')
   await until('the enable confirmation', () => bodyContains('Allow device control for'))
   await click('Allow device control')
   await until('device control enabled in Studio', () => bodyContains('Turn off device control'))
-  assert.deepEqual((await copyWidget()).availableActions, [{ inputKey: 'light', action: 'setLevel' }, { inputKey: 'light', action: 'setPower' }])
+  assert.deepEqual((await copyWidget()).availableActions, [{ inputKey: 'device', action: 'setLevel' }, { inputKey: 'device', action: 'setPower' }])
   await cdp('Page.navigate', { url: origin + '/display/' + display.id })
   await until('power control on the existing publication', async () => await power('disabled') === false)
   assert.equal((await (await api(path)).json()).activeRevisionId, revision.id)
@@ -352,12 +358,12 @@ try {
   await network(true)
   await cdp('Page.reload')
   await until('offline reopen from the installed shell', async () => await pageTitle() === 'Home' && await bodyContains('Offline'))
-  assert.equal(await power('disabled'), undefined)
-  // The saved state reopens as Stale, a status, so it takes the On/Off line's place on the tile (display-runtime.md, states).
-  assert.equal(await evaluate('[...document.querySelectorAll("article.hd2 .hd2-text")].some(node => node.textContent.trim() === "Stale")'), true)
+  assert.equal(await power('disabled'), true)
+  // The saved state reopens stale, and the host fades the tile (doc 27).
+  assert.equal(await evaluate('document.querySelector("article.hv3")?.dataset.faded'), 'true')
   await network(false)
   await until('reconnect to the current publication', async () => await pageTitle() === 'Home' && !await bodyContains('Offline'))
-  console.log('Chromium reopened the publication offline without a power control, then reconnected.')
+  console.log('Chromium reopened the publication offline with its power control disabled, then reconnected.')
 
   const { items: [live] } = await (await api(path + '/pairings')).json()
   await api(path + '/pairings/' + live.id, 'DELETE', undefined, 204)

@@ -13,8 +13,8 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const known = key => /^haku-display-[a-f0-9]{16}$/.test(key)
-      || (prefix === 'haku-display-v1-' && /^haku-display-v1-[a-f0-9]{16}$/.test(key))
+    // The v3 Display (HAK-323) also clears the shells the v2 and v1 displays left behind.
+    const known = key => /^haku-display-(?:v1-|v3-)?[a-f0-9]{16}$/.test(key)
     await Promise.all((await caches.keys()).filter(key => key !== version && known(key)).map(key => caches.delete(key)))
     await self.clients.claim()
   })())

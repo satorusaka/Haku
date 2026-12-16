@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import type { EditorPage, Point } from "./model"
 import type { BindableLight } from "./widget-inspector"
-import { previewState, WidgetPreview, type WidgetCatalog } from "./catalog"
+import { WidgetPreview, type WidgetCatalog } from "./catalog"
 
 export function PhonePreview({ pages, selectedId, onSelect, orientation, profile, catalog, resources, editorLink }: {
   pages: EditorPage[]; selectedId?: string; onSelect: (id: string) => void; orientation: Orientation; profile?: GridProfile
@@ -71,9 +71,10 @@ export function PhonePreview({ pages, selectedId, onSelect, orientation, profile
             <div style={{ "--editor-width": profile.widthCssPx, "--editor-height": profile.heightCssPx } as CSSProperties}>
               <DisplaySurface><DisplayGrid page={item} profile={pageProfile({ profiles: { [orientation]: profile } }, item, orientation) ?? profile} layout={item.layouts[orientation]}
                 renderWidget={(widget, rows) => {
+                  const grid = pageProfile({ profiles: { [orientation]: profile } }, item, orientation) ?? profile
                   const entry = catalog.get(widget.definitionId)
                   const cols = item.layouts[orientation]?.placements.find(placement => placement.instanceId === widget.id)?.cols
-                  return <WidgetPreview widget={widget} entry={entry} rows={rows} cols={cols} state={previewState(widget, entry, resources)} />
+                  return <WidgetPreview widget={widget} entry={entry} rows={rows} cols={cols} resources={resources} profile={grid} />
                 }} /></DisplaySurface>
             </div>
           </div>

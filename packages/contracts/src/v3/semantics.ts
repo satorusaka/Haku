@@ -85,7 +85,7 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
   return issues
 }
 
-type Scope = { dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean }
+type Scope = { dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema }
 const boolean: Schema = {type:'boolean'}
 const string: Schema = {type:'string',maxLength:4096}
 const instantField: Schema = {type:'string',maxLength:64}
@@ -223,7 +223,13 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             else if (key === 'unavailable') field = boolean
             break
           }
-          case '$list': available = !!scope.list; if (parts.shift() === 'today') field = string; break
+          case '$list': {
+            available = !!scope.list
+            const key = parts.shift()
+            if (key === 'today') field = string
+            else if ((key === 'low' || key === 'high') && scope.scale) field = scope.scale
+            break
+          }
           case '$group': available = !!scope.group; if (parts.shift() === 'key') field = scope.group; break
           case '$control': {
             available = !!scope.control
@@ -323,12 +329,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         if (m.op === 'tone') resolve(m.index,path+'/modifiers/'+i+'/index',scope,['integer'])
         if (m.op === 'overlay') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true},copies,depth+1)
       })
-      const conditions = (list: V3Predicate[] | undefined, key: string) => { for (const [index, item] of (list ?? []).entries()) {
-        if ('any' in item) { conditionsAt(item.any,key+'/'+index+'/any'); continue }
-        check(item,key+'/'+index)
+      const conditions = (list: V3Predicate[] | undefined, key: string, within = scope) => { for (const [index, item] of (list ?? []).entries()) {
+        if ('any' in item) { conditionsAt(item.any,key+'/'+index+'/any',within); continue }
+        check(item,key+'/'+index,within)
       } }
-      const conditionsAt = (list: V3FieldPredicate[], key: string) => list.forEach((item,index) => check(item,key+'/'+index))
-      const check = (condition: V3FieldPredicate, key: string) => {
+      const conditionsAt = (list: V3FieldPredicate[], key: string, within = scope) => list.forEach((item,index) => check(item,key+'/'+index,within))
+      const check = (condition: V3FieldPredicate, key: string, scope: Scope) => {
         const at = path+'/'+key+'/field'
         if ('includes' in condition) {
           const list = resolve(condition.field,at,scope,['array'])
@@ -339,13 +345,16 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           resolve(condition.field,at,scope,numeric)
           const bound = 'above' in condition ? condition.above : condition.below
           if (typeof bound === 'object') resolve(bound,path+'/'+key+('above' in condition ? '/above' : '/below'),scope,numeric)
+        } else if ('among' in condition) {
+          resolve(condition.field,at,scope,['string',...numeric])
+          resolve(condition.among,path+'/'+key+'/among',scope,['string'])
         } else if ('equals' in condition) {
           const type = typeof condition.equals
           resolve(condition.field,at,scope,type === 'number' ? numeric : [type])
         } else resolve(condition.field,at,scope,[...scalar,'array','object','map'])
       }
       conditions(n.when,'when')
-      if ((n.type === 'text' || n.type === 'value') && n.paint !== undefined && n.paint !== 'accent' && !palette.includes(n.paint))
+      if ((n.type === 'text' || n.type === 'value' || n.type === 'icon') && n.paint !== undefined && n.paint !== 'accent' && !palette.includes(n.paint))
         fail('DEFINITION_MISSING',path+'/paint','accent or a palette colour',n.paint,'Use accent or add the colour to the palette.')
       if (n.type === 'range') conditions(n.travel,'travel')
       switch (n.type) {
@@ -376,6 +385,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           break
         case 'disc':
           if (n.lit !== undefined) read(n.lit,'lit',['boolean'])
+          if (n.ring !== undefined) read(n.ring,'ring',numeric)
           visit(n.content,path+'/content',{...scope,decoration:true},copies,depth+1)
           break
         case 'slot': {
@@ -392,6 +402,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           if (n.type === 'countdown' && n.typography) checkFont(n.typography,path+'/typography',fail)
           if (n.type === 'coverAction' && n.style) visit(n.style,path+'/style',{...scope,decoration:true},copies,depth+1)
           break
+        case 'span':
+          for (const key of ['from','to','min','max'] as const) read(n[key],key,numeric)
+          break
         case 'progress':
           read(n.value,'value',numeric)
           read(n.total,'total',numeric)
@@ -399,6 +412,13 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           if (n.running) {
             const type = typeof n.running.equals
             read(n.running.field,'running/field',type === 'number' ? numeric : [type])
+          }
+          // A scrubbing bar is a control (HAK-312): it sends the position, in seconds, as its one numeric argument.
+          if (n.seek) {
+            if (scope.control || scope.item || scope.group || scope.list || scope.decoration)
+              fail('NESTED_CONTROL',path+'/seek','noninteractive content','progress','Keep a scrubbing bar outside styles and repeated content.')
+            else action({action:n.seek.action,value:n.value,arg:n.seek.arg},path+'/seek',{type:'range',value:n.value,action:n.seek.action,arg:n.seek.arg,label:'Position',min:0,max:1,step:1})
+            conditions(n.seek.when,'seek/when')
           }
           break
         case 'grid': {
@@ -461,7 +481,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         case 'text':
           if (n.typography) checkFont(n.typography,path+'/typography',fail)
           // Text may show a clock number (day, year, week) as plain digits; use a value to format other numbers.
-          read(n.text,'text',typeof n.text === 'object' && n.text.ref.startsWith('$clock.') ? ['string','integer'] : ['string'])
+          if (typeof n.text === 'object' && 'join' in n.text) n.text.parts.forEach((part,i) => read(part,'text/parts/'+i,['string']))
+          else read(n.text,'text',typeof n.text === 'object' && n.text.ref.startsWith('$clock.') ? ['string','integer'] : ['string'])
           break
         case 'icon':
           if (typeof n.name === 'object' && 'map' in n.name) {
@@ -471,11 +492,13 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             if (field?.type === 'string' && (!values || values.some(value => !weatherConditions.includes(value as never))))
               fail('ICON_MAP',path+'/name','weather condition field',values ? values.join('|') : 'free text','Map a condition field of a weather forecast.')
           } else if (typeof n.name === 'object') read(n.name,'name',['string'])
+          if (n.spin !== undefined) read(n.spin,'spin',['boolean'])
           if (n.filled !== undefined) read(n.filled,'filled',['boolean'])
           break
         case 'strip': read(n.index,'index',['integer']); break
         case 'value': {
-          const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime'
+          const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime' || n.format === 'elapsed'
+            || n.format === 'hour' || n.format === 'hourOfDay' || n.format === 'weekday' || n.format === 'minutes'
           if (n.typography) checkFont(n.typography,path+'/typography',fail)
           if (n.unitTypography) checkFont(n.unitTypography,path+'/unitTypography',fail)
           read(n.value,'value',time ? ['string'] : n.format === 'number' || n.digits !== undefined ? numeric : scalar)
@@ -589,6 +612,25 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           visit(n.item,path+'/item',{...scope,list:true,item:source.items},copies * Math.min(source.maxItems,n.limit),depth+1)
           break
         }
+        case 'repeat': {
+          if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone list',n.type,'Move the list outside repeated or styled content.')
+          const source = read(n.source,'source',['array'])
+          if (source?.type !== 'array') break
+          const items = source.items as Schema & { properties?: Record<string, Schema> }
+          // A scale reads two numeric fields of the items; ahead needs each item's time.
+          let scale: Schema | undefined
+          if (n.scale) for (const key of [n.scale.low, n.scale.high]) {
+            const field = items.properties && Object.hasOwn(items.properties, key) ? items.properties[key] : undefined
+            if (!field || !['number','integer'].includes(String(field.type))) fail('SCALE_FIELD',path+'/scale','numeric item field',key,'Name two numeric fields of the list items.')
+            else scale = {...field, nullable:true} as Schema
+          }
+          if (n.ahead && !(items.properties && Object.hasOwn(items.properties,'time')))
+            fail('AHEAD_TIME',path+'/ahead','items with a time','no time field','Only lists whose items carry a time can keep the days ahead.')
+          visit(n.item,path+'/item',{...scope,list:true,item:source.items,scale},copies * Math.min(source.maxItems,n.limit),depth+1)
+          if (n.leading) visit(n.leading,path+'/leading',scope,copies,depth+1)
+          if (n.empty) visit(n.empty,path+'/empty',scope,copies,depth+1)
+          break
+        }
         case 'fitList': {
           if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone list',n.type,'Move the list outside repeated or styled content.')
           const source = read(n.source,'source',['array'])
@@ -601,6 +643,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           if (n.leading) visit(n.leading,path+'/leading',{...scope,list:true},copies,depth+1)
           if (n.emptyDay) visit(n.emptyDay,path+'/emptyDay',{...scope,list:true},copies,depth+1)
           if (n.where) resolve(n.where,path+'/where',inner,['boolean'])
+          conditions(n.pin,'pin',inner)
+          conditions(n.filter,'filter',inner)
           if (n.end) resolve(n.end,path+'/end',inner,['string'])
           const key = n.groupBy && resolve(n.groupBy,path+'/groupBy',inner,['string'])
           if (!!n.groupBy !== !!n.heading) fail('GROUP_HEADING',path,'groupBy and heading','missing pair','Supply both or neither.')
@@ -635,6 +679,20 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       if (mixed) visit({ type:'rule', axis:'horizontal', when:mixed },base+'/lit/mixed',{decoration:true})
       if (tint) visit({ type:'strip', index:tint },base+'/lit/tint',{decoration:true})
       for (const item of issues.slice(from)) item.path = item.path.replace(base+'/lit/mixed/when/',base+'/lit/mixed/').replace(base+'/lit/tint/index',base+'/lit/tint')
+    }
+    // The attention tone (HAK-310): its conditions are checked as a node's, at the layout's attention path.
+    if (layout.attention) {
+      const from = issues.length
+      visit({ type:'rule', axis:'horizontal', when:layout.attention },base+'/attention',{decoration:true})
+      for (const item of issues.slice(from)) item.path = item.path.replace(base+'/attention/when/',base+'/attention/')
+    }
+    // The artwork surface (HAK-312): an image ref and its conditions, checked as an image node's at the layout's artwork path.
+    // The condition tint (HAK-313): a string the host maps to a colour, checked as a mapped icon's name.
+    if (layout.tint) visit({ type:'icon', name:{ ...layout.tint.value, map:layout.tint.map } },base+'/tint',{decoration:true})
+    if (layout.artwork) {
+      const from = issues.length
+      visit({ type:'image', source:layout.artwork.image, fallback:{ type:'rule', axis:'horizontal' }, ...(layout.artwork.when ? { when:layout.artwork.when } : {}) },base+'/artwork',{decoration:true})
+      for (const item of issues.slice(from)) item.path = item.path.replace(base+'/artwork/source',base+'/artwork/image')
     }
     // The backdrop sits under every variant and takes no input: it is checked once, as decoration, with its own budget.
     if (layout.backdrop) {

@@ -161,7 +161,7 @@ try {
       const tile = document.querySelector('.hv3').getBoundingClientRect()
       const box = e => { const r = e.getBoundingClientRect(); return [r.left-tile.left,r.top-tile.top,tile.right-r.right,r.width] }
       const slider = document.querySelector('[role=slider]'), stop = document.querySelector('.hv3-chip button')
-      return {report:window.report(),slider:box(slider),stop:box(stop),enabled:!stop.disabled,
+      return {report:window.report(),slider:box(slider),stop:box(stop),enabled:!stop.hasAttribute('data-blocked'),
         topmost:document.elementFromPoint(stop.getBoundingClientRect().x+4,stop.getBoundingClientRect().y+4)?.closest('button')===stop}
     },{manifest:blind,resources:{cover},footprint:'2x2',env:{width:side,height:side,zoom,active:true}})
     assert.equal(placed.report.status,'ok',JSON.stringify(placed.report))

@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { RequestError } from "@haku/browser"
 import {
-  ColorPickerIcon, ComputerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Layers01Icon, Leaf01Icon, LockPasswordIcon, Moon02Icon, Notification01Icon,
-  PaintBoardIcon, ScreenRotationIcon, SparklesIcon, SquareRoundCornerIcon, Sun03Icon,
+  Alert02Icon, ColorPickerIcon, ComputerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Layers01Icon, Leaf01Icon, LockPasswordIcon, Moon02Icon, Notification01Icon,
+  PaintBoardIcon, ScreenRotationIcon, SquareRoundCornerIcon, Sun03Icon,
 } from "@hugeicons/core-free-icons"
-import type { V1DisplaySettings } from "@haku/contracts"
+import { suggestedReaction, type V1DisplaySettings } from "@haku/contracts"
+import { v3EventKindNames as eventKindNames, v3EventKinds } from "@haku/contracts/v3"
+import { reactionHint, reactionOptions, type Reaction } from "@/features/editor/full-page/reactions"
 import { studioApi, type DisplaySettingsDocument } from "@/api/client"
 import { fieldIssues, problemMessage } from "@/api/errors"
 import { keys, studioHourCycle, useDisplaySettings, useHousehold, useHouseholdFormats } from "@/api/queries"
@@ -195,14 +197,17 @@ function SettingsForm({ displayId, document, onDialog }: {
     <SettingsSection title="Behaviour">
       <SettingsSelectRow icon={Home01Icon} label="Return to Home" value={settings.idleReturnSeconds}
         items={idleChoices(settings.idleReturnSeconds)} onChange={idleReturnSeconds => change({ idleReturnSeconds })} />
-      <SettingsRow icon={SparklesIcon} label="Smart rotate" note="Jumps to Media or Calendar while they’re active">
-        <Switch aria-label="Smart rotate" checked={settings.smartRotate} onCheckedChange={smartRotate => change({ smartRotate })} />
-      </SettingsRow>
-      {/* HAK-264: per-display Cover, Rotate or Off for each event kind. Covers need SDK v3 widgets, so production shows
-          the row disabled until the cutover; the v3 lab has the working list (full-page/events.tsx). */}
-      <SettingsRow icon={Notification01Icon} label="Events" note="Show a cover or rotate when music starts or an alarm goes off">
-        <span className="text-xs text-haku-tertiary" aria-disabled="true">With SDK v3</span>
-      </SettingsRow>
+      {/* HAK-326: per-display Cover, Rotate or Off for each event kind (Extension Runtime doc 11). Unset kinds follow the
+          kind's suggestion; only the Owner can turn an alarm off. */}
+      {eventKindNames.map(kind => {
+        const item = v3EventKinds[kind]
+        const role = owner ? "owner" : "editor"
+        const options = Object.fromEntries(reactionOptions(item.urgency, role).filter(option => !option.disabled)
+          .map(option => [option.value, option.label])) as Record<Reaction, string>
+        return <SettingsChoiceRow key={kind} icon={item.urgency === "critical" ? Alert02Icon : Notification01Icon} label={item.title}
+          note={reactionHint(item.urgency, role, false)} value={settings.reactions[kind] ?? suggestedReaction({ kind })} options={options}
+          onChange={reaction => change({ reactions: { ...settings.reactions, [kind]: reaction } })} />
+      })}
       <SettingsRow icon={Leaf01Icon} label="Low power" note="For older tablets">
         <Switch aria-label="Low power" checked={settings.lowPower} onCheckedChange={lowPower => change({ lowPower })} />
       </SettingsRow>
