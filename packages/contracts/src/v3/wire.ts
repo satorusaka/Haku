@@ -92,7 +92,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
   z.strictObject({ ...common, type: z.literal('icon'), name: z.union([iconNameSchema, ref, z.strictObject({ ref: z.literal('$complication.icon') }), z.strictObject({ ref: ref.shape.ref, map: z.literal('weather') })]), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
-  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2),z.literal(3),z.literal(4)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition, paint: name.optional() }),
+  z.strictObject({ ...common, typography: typography.extend({lines:z.number().int().min(1).max(8).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition, paint: name.optional() }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({
     ...common, transition, paint: name.optional(), typography:typography.optional(), type: z.literal('value'), level: z.enum(['primary','secondary','tertiary']).optional(), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
@@ -163,7 +163,7 @@ const drawer = z.strictObject({
 const color = z.string().regex(/^#[a-fA-F0-9]{6}$/)
 const token = z.strictObject({ light: color, dark: color, tinted: z.literal('key').optional() })
 const setting = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('text'), label: title, default: z.string() }),
+  z.strictObject({ kind: z.literal('text'), label: title, default: z.string(), multiline: z.boolean().optional() }),
   z.strictObject({ kind: z.literal('toggle'), label: title, default: z.boolean() }),
   z.strictObject({ kind: z.literal('background'), label: title, default: z.boolean() }),
   z.strictObject({ kind: z.literal('number'), label: title, default: z.number(), ...range }),

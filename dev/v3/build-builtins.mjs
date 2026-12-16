@@ -12,6 +12,8 @@ export const builtinsFile = root + 'apps/server/src/v1/modules/widgets/v3-builti
 /** Built-in key and the SDK source that builds it. Sources default-export the widget, as the SDK CLI expects. */
 export const builtinSources = {
   'haku.readout': 'examples/widget-v3/readout.ts',
+  'haku.status': 'examples/widget-v3/status.ts',
+  'haku.text': 'examples/widget-v3/text.ts',
   'haku.light': 'examples/widget-v3/light.ts',
   'haku.climate': 'examples/widget-v3/climate.ts',
   'haku.blind': 'examples/widget-v3/blind.ts',
