@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { v2CapabilityDefinitionSchema } from '@haku/contracts'
 import {
-  canonicalJson, developmentEnvelope, guidelineHints, isWidget, parseManifest, standardRegistry, validateManifest,
+  canonicalJson, developmentEnvelope, guidelineHints, isWidget, parseManifest, previewHints, standardRegistry, validateManifest,
   type V3Registry,
 } from '@haku/contracts/v3'
 import { captureSources, sourceMap } from './sources.ts'
@@ -52,7 +52,8 @@ async function run([command = '', entry = '', ...options]: string[]) {
     return
   }
   // Guideline hints never fail a check or build; they go to stderr so the JSON result on stdout is unchanged.
-  const hints = isWidget(manifest) ? guidelineHints(manifest) : []
+  // A missing preview is a hint too (doc 30): the host generates one, so it never blocks a build.
+  const hints = isWidget(manifest) ? [...guidelineHints(manifest), ...previewHints(manifest)] : []
   if (hints.length) console.error(JSON.stringify({hints}))
   const json = canonicalJson(manifest)
   const sha256 = createHash('sha256').update(json).digest('hex')

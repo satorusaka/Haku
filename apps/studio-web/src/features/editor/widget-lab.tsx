@@ -1,7 +1,7 @@
 import { assetSource } from '@haku/browser/v3'
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentClock, slotContent, type Artifact, type Connection, type LabReactions as LabReactionsState, type PublishedSlot, type Resource } from "@haku/browser/v3"
-import { guidelineHints, isWidget, resolveComplication, v3EventKinds, v3PagePresets, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
+import { guidelineHints, isWidget, previewHints, resolveComplication, v3EventKinds, v3PagePresets, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
 import { WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
 import { IconPicker } from "./settings/icon-picker"
@@ -335,9 +335,11 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
         </div>)}
       {(() => {
         // Spacing and type guideline (doc 24): advice only, never a reason to block publishing.
-        const hints = guidelineHints(manifest).filter(h => h.footprint === footprint)
+        // A missing preview (doc 30) is advice too: the catalog draws a generated sample instead.
+        const hints = [...guidelineHints(manifest).filter(h => h.footprint === footprint),
+          ...previewHints(manifest).filter(h => h.actual.split(/, | /).includes(footprint))]
         return hints.length > 0 && <section aria-label="Guideline hints" className="space-y-1.5 text-xs text-muted-foreground">
-          <h3 className="font-medium text-foreground">Guideline hints</h3>
+          <h3 className="font-medium text-foreground">Hints</h3>
           {hints.map((h, i) => <p key={i} data-code={h.code}><span className="font-mono">{h.path.replace(/^\/layouts\/\d+/, "")}</span> · {h.hint}</p>)}
         </section>
       })()}

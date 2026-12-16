@@ -198,6 +198,23 @@ export type V3Manifest = {
   palette?: Record<string, { light: string; dark: string; tinted?: 'key' }>
   /** The More drawer, shared by every layout (ADR-039). The widget says what each row is; the host draws it. */
   drawer?: V3Drawer
+  /** Made-up sample data the catalog, gallery and CLI draw the widget with, and the host redacts into a skeleton (doc 30). */
+  preview?: V3Preview
+}
+/** One sample: a report for each input, as its capability reports it, and setting values to show instead of defaults. */
+export type V3PreviewSample = {
+  reports?: Record<string, Record<string, unknown>>
+  settings?: Record<string, V3Scalar>
+}
+/**
+ * A widget's preview (doc 30). It pins its own moment, a local date and time in `zone` (default 2026-12-12T10:09:30 in
+ * UTC), so clocks, calendars and "in 10 min" text draw the same every time. `footprints` gives one size its own sample;
+ * its reports and settings replace the shared ones they name. Previews are static, made-up content, never household data.
+ */
+export type V3Preview = V3PreviewSample & {
+  at?: string
+  zone?: string
+  footprints?: Record<string, V3PreviewSample>
 }
 export type V3CoverPresentation = { event: string; input: string }
 /**

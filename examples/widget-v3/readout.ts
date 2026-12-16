@@ -1,4 +1,5 @@
-import { type V3Ref, caption, icon, iconSetting, input, numberSetting, setting, stack, text, textSetting, value, widget } from '@haku/sdk/v3'
+import { type V3Ref, caption, icon, iconSetting, input, numberSetting, setting, stack, text, textSetting, value, widget, preview } from '@haku/sdk/v3'
+import { moment } from './samples.ts'
 
 const sensor = input('sensor', 'sensor.number.v1')
 const settings = {
@@ -16,9 +17,12 @@ const reading = (scale:'s'|'l'|number,digits:V3Ref) => value(sensor.field('value
 })
 const selectedDigits = setting(settings,'digits')
 
-export default widget('demo.readout', '1.0.0', 'Readout', [sensor], {
+const base = widget('demo.readout', '1.0.0', 'Readout', [sensor], {
   // A 1×1 reading needs the room: the tight inset, and 20 px so a reading such as −18.3 °C still fits at 75%.
   '1x1': {padding:'tight',root:reading(20,selectedDigits)},
   '2x1': stack({axis:'vertical',justify:'center',align:'stretch',gap:4},heading,reading('s',selectedDigits)),
   '2x2': stack({axis:'vertical',justify:'between',align:'stretch',fill:true},heading,reading('l',selectedDigits)),
 }, settings)
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, settings: { label: 'Living room' }, reports: { sensor: { value: 22.8, digits: 1, unit: '°C' } } })

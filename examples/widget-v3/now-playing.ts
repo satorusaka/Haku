@@ -1,6 +1,8 @@
 import {
   button, clip, countdown, event, frame, icon, image, input, level, modify, presents, progress, stack, text, when, widget,
+  preview,
 } from '@haku/sdk/v3'
+import { nowPlaying, moment } from './samples.ts'
 
 // Now playing (Milestone 6, doc 29): one Full Page package that is a page widget and the cover for media.playing.
 // As a cover the host fills `player` with the event's resource and adds "Back to Home in 0:42" once playback stops;
@@ -49,7 +51,7 @@ const portrait = (art: number, title: number, artist: number, control: number) =
   ) })
 
 // Doc 32: the artwork and type step with the size class; type never shrinks below what reads across a room.
-export default widget('demo.now-playing', '1.0.0', 'Now playing', [player], {
+const base = widget('demo.now-playing', '1.0.0', 'Now playing', [player], {
   'page/compact/landscape': landscape(260, 32, 18, 48, 32),
   'page/compact/portrait': portrait(300, 28, 18, 48),
   'page/regular/landscape': landscape(420, 44, 22, 64, 48),
@@ -57,3 +59,5 @@ export default widget('demo.now-playing', '1.0.0', 'Now playing', [player], {
   'page/expanded/landscape': landscape(760, 64, 28, 80, 72),
   'page/expanded/portrait': portrait(760, 56, 26, 80),
 }, {}, { accent: { light: '#3f4b58', dark: '#3f4b58', tinted: 'key' } }, undefined, undefined, [presents('media.playing', player)])
+
+export default preview(base, { ...moment, reports: { player: nowPlaying } })

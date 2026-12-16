@@ -180,6 +180,12 @@ const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchem
     maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional(),
   range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
     maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() }))
+// Preview samples (doc 30): reports are checked against their capability semantically, so authors get the report codes.
+const previewSample = { reports: z.record(name, z.record(z.string(), z.unknown())).optional(), settings: z.record(name, scalar).optional() }
+const preview = z.strictObject({
+  ...previewSample, at: z.string().max(19).optional(), zone: z.string().max(64).optional(),
+  footprints: z.record(z.string().max(5), z.strictObject(previewSample)).optional(),
+})
 export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   formatVersion: z.literal(3), kind: z.literal('widget'), key: packageKey, release,
   title, inputs, settings: z.record(name, setting), palette: z.record(name, token).optional(), drawer: drawer.optional(),
@@ -188,6 +194,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
     lines: z.union([z.literal(1), z.literal(2)]).optional(), required: z.boolean().optional(),
   })).optional(),
   presents: z.array(z.strictObject({ event: z.string().min(1).max(64), input: name })).min(1).max(8).optional(),
+  preview: preview.optional(),
   layouts: z.array(z.strictObject({
     footprint: z.string().regex(/^(?:(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)|page)$/),
     orientation: z.enum(['landscape','portrait']).optional(),

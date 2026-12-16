@@ -1,4 +1,5 @@
-import { caption, icon, input, stack, status, value, when, widget } from '@haku/sdk/v3'
+import { caption, icon, input, stack, status, value, when, widget, preview } from '@haku/sdk/v3'
+import { moment } from './samples.ts'
 
 // Doc 27: the host already fades the tile when the sensor is stale or unavailable. This widget also says when it last
 // heard from the sensor, in its own caption style, by reading the optional read-only `$status` scope.
@@ -11,6 +12,9 @@ const lastHeard = when(
   { field: status('stale'), equals: true }, { field: status('asOf'), present: true },
 )
 
-export default widget('examples.last-heard', '1.0.0', 'Last heard', [sensor], {
+const base = widget('examples.last-heard', '1.0.0', 'Last heard', [sensor], {
   '2x2': stack({ axis: 'vertical', justify: 'between', align: 'stretch', fill: true }, heading, reading, lastHeard),
 })
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, reports: { sensor: { value: 22.8, digits: 1, unit: '°C' } } })

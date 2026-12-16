@@ -18,6 +18,10 @@ Use a separate development checkout with the workspace dependencies available. T
 4. Choose **Publish to development**, then **Open Display**. Reload Display. Check the same text and dimensions. The lab has one active placement. A new server starts empty. Stop both commands with Ctrl-C.
 5. To exercise diagnostics, change the first value reference in a JSON copy to `sensor.wrong`. Run the check command on that copy or import it in Studio. Follow FIELD_MISSING at `/layouts/0/root/value` and restore `sensor.value`. For an intentional package change increment the release or use a new namespaced key. The same identity cannot be overwritten.
 
+## Previews
+
+Each example ends with `preview(widget, sample)`: made-up reports for its inputs and friendly setting values, shown at 10:09:30 on 12 December 2026 in Singapore ([samples.ts](samples.ts) holds the shared history and calendar data). Catalog, gallery and CLI previews draw the widget from it (HAK-279), and the display redacts it into the loading skeleton (HAK-282). A widget without one still builds; the CLI prints a `PREVIEW_MISSING` hint and the host draws a sample generated from the report schema. See P8 in the [v3 SDK README](../../docs/sdk/v3/README.md). The development lab serves the same history and calendar data as simulated devices.
+
 ## Milestone 1 examples
 
 Run `node dev/v3/build-examples.mjs` to compile the examples and write `dist/registry.json`. Include `--registry examples/widget-v3/dist/registry.json` when checking Panel, Deadlines or Storage, which use synthetic extension capabilities. Import the compiled widget package in Studio. Any source change requires rebuilding and importing a new package release.

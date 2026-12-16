@@ -1,4 +1,5 @@
-import { background, calendarInput, clip, dayColumns, level, modify, padding, stack, text, tone, value, widget } from '@haku/sdk/v3'
+import { background, calendarInput, clip, dayColumns, level, modify, padding, stack, text, tone, value, widget, preview } from '@haku/sdk/v3'
+import { moment, calendarRange } from './samples.ts'
 import type { V3Ref } from '@haku/sdk/v3'
 import { eventChip } from './calendar-chip.ts'
 
@@ -11,7 +12,10 @@ function card(item:Fields) {
   padding(4), background('accentWash'), clip(4), tone(item.calendarIndex))
 }
 const calendar = calendarInput('calendar', { span: 'days3', maxItems: 40 })
-export default widget('demo.three-days', '1.0.0', '3 Days', [calendar], {
+const base = widget('demo.three-days', '1.0.0', '3 Days', [calendar], {
   '4x2': dayColumns(calendar.events, 3, { item: card, chip: eventChip, slots: 1,
     empty: level(text('No more events', 'label', { weight: 'regular', size: 10 }), 'tertiary') }),
 })
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, reports: { calendar: calendarRange() } })

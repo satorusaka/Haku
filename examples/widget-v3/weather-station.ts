@@ -1,7 +1,9 @@
 import {
   chart, columns, fit, fixed, flex, grid, cell, icon, input, itemsTime, level, plot, row, slot, slotDeclaration, stack, text, value,
   weatherCondition, when, widget,
+  preview,
 } from '@haku/sdk/v3'
+import { forecast, moment } from './samples.ts'
 
 // Weather station (Milestone 6, doc 29): a Full Page widget that also serves as the screen saver. One weather input,
 // read only through fields weather.forecast.v1 reports. The hourly strip is twelve equal columns; the temperature
@@ -73,7 +75,7 @@ const compact = (axis: 'horizontal' | 'vertical') => stack({ axis: 'vertical', a
     stack({ axis, justify: 'between', align: axis === 'horizontal' ? 'end' : 'stretch', gap: 24 }, now(88), strip(6))),
   bottom)
 
-export default widget('demo.weather-station', '1.0.0', 'Weather station', [weather], {
+const base = widget('demo.weather-station', '1.0.0', 'Weather station', [weather], {
   'page/compact/landscape': { padding: 'loose', root: compact('horizontal') },
   'page/compact/portrait': { padding: 'loose', root: compact('vertical') },
   'page/landscape': { padding: 'loose', root: page(120, header, stack({ axis: 'horizontal', justify: 'between', align: 'start' }, now(96), details)) },
@@ -83,3 +85,5 @@ export default widget('demo.weather-station', '1.0.0', 'Weather station', [weath
   top: slotDeclaration(['text'], { lines: 1 }),
   bottom: slotDeclaration(['inline', 'text'], { lines: 1 }),
 })
+
+export default preview(base, { ...moment, reports: { weather: forecast() } })
