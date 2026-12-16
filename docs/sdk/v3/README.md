@@ -209,4 +209,18 @@ The reference Readout, Light, Climate and Media packages are ordinary JSON artif
 
 Range `axis` controls the visual fill and the pointer coordinate. With `drag: 'relative'`, the value at pointer down plus the fraction of the target traversed determines the snapped value. Vertical movement upwards increases the value. Horizontal movement follows the writing direction. The whole control remains reachable for tap, drag and keyboard. `tapStyle` authors the switch face for a bound resource which only reports power. Its style receives boolean control state and cannot contain another action. `chip` places one button top-trailing over the range, outside its drag surface, and `travel` clears an outstanding target when the device stops; see [Corner chips](graphics.md#corner-chips).
 
-`progress(value, total, {at, running})` draws a read-only bar for numeric bindings. For elapsed time in seconds, pass a timestamp string binding as `at` and an equality condition as `running`. The renderer adds elapsed seconds between that timestamp and the host's render time while the condition holds, and caps progress at the total. Without valid timing data, the track remains empty; without a valid timestamp, the bar shows the reported value.
+`progress(value, total, {at, running})` draws a read-only bar for numeric bindings. For elapsed time in seconds, pass a timestamp string binding as `at` and an equality condition as `running`. The renderer adds elapsed seconds between that timestamp and the host's render time while the condition holds, and caps progress at the total. Without valid timing data, the track remains empty; without a valid timestamp, the bar shows the reported value. With `times: true` it shows elapsed and remaining time under the bar, and it ticks every second while running. With `seek: {action, arg, when?}` the bar becomes a slider that scrubs by drag, arrow, Page and Home/End keys; its action is checked like a range's, and it only scrubs while the timing is known and the action is granted (HAK-312).
+
+Media additions (HAK-312, as v2's Media widget):
+
+- `joined(separator, ...parts)` reads two to four string bindings as one text, skipping absent parts (for example "title — artist").
+- `marquee(text)` slides a single-line text that overflows instead of ellipsizing it; it stays still under reduced motion.
+- `image(source, fallback, label, 'square')` keeps a square artwork as wide as its column.
+- `range(..., {track: 'groove', ends: {low, high}})` draws a thin groove with icons at its ends, as v2's volume.
+- `outset: true` on a plain `button`, a `toggle` or `more({outset: true})` keeps its drawn glyph's own 24-unit box while its 44 px target reaches past it.
+- `padding({horizontal, vertical})` insets across and down differently; `padding(n)` still insets every side.
+- In a row, a square image is as tall as the row, reaching 2 units past it (v2's cover art).
+- Play, pause and skip glyphs draw from v2's tighter transport crops.
+- `artwork(layout, {image, when?, fill?})` tints the tile from the artwork's colour (`fill: 'tint'`, the default) or draws the artwork full bleed under a scrim (`fill: 'image'`).
+
+A layout's `padding` may also be `{vertical, start, end}`: v2's compact named control (2×1 Switch, Icon switch, Light, Fan, Slider, Button, Warmth and Climate) uses `{vertical: 6, start: 16, end: 12}`, so the name wraps to two lines above its state. Beside a glyph, a column of text now gives way instead of running past the tile, so its text wraps to its `lines`.

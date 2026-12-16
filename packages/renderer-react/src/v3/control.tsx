@@ -92,7 +92,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   }
   if (node.type==='button') return <button type="button" className="hv3-control" aria-label={node.label}
     data-input={node.action.input} data-action={node.action.name} data-blocked={!ready || undefined}
-    data-plain={node.plain} data-emphasis={node.emphasis} data-shape={node.shape} aria-disabled={!ready || undefined} aria-busy={commandPending} data-pending={commandPending}
+    data-plain={node.plain} data-emphasis={node.emphasis} data-shape={node.shape} data-outset={node.outset} aria-disabled={!ready || undefined} aria-busy={commandPending} data-pending={commandPending}
     onClick={() => {
       if (!ready || !onIntent || !stream.current || sending.current) return
       const args = node.sendValue !== undefined ? {[node.arg!]:node.sendValue} : node.args ?? {}
@@ -106,7 +106,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     return <button className="hv3-control" type="button" role="switch" aria-label={node.label}
       data-input={node.action.input} data-action={action?.action.name} data-blocked={!ready || undefined}
       data-plain={node.type==='toggle' ? node.plain : undefined}
-      data-emphasis={node.type==='toggle' ? node.emphasis : undefined}
+      data-emphasis={node.type==='toggle' ? node.emphasis : undefined} data-outset={node.type==='toggle' ? node.outset : undefined}
       aria-checked={!redacted && !!shown} aria-disabled={!ready || undefined} data-pending={target !== undefined} onClick={() => action && send(!shown,action)}>{content}</button>
   }
   const { tap } = node

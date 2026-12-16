@@ -6,6 +6,9 @@
 import { capsule, disc, drawer, icon, iconSetting, input, lit, section, setting, stack, text, textSetting, toggle, togglesRow, value, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 
+// v2's compact named control: shallow block insets leave room for two name lines and the state.
+const named = { padding: { vertical: 6, start: 16, end: 12 } }
+
 type IconName = Parameters<typeof iconSetting>[1]
 type Fields = { field: (name: string) => V3Ref }
 
@@ -55,14 +58,14 @@ export function switchWidget(key: string, title: string, glyph: IconName, chip: 
   // As v2, a lit glyph takes its filled form where it has one.
   const glyph24 = (): V3Node => chip ? disc(icon(pick, undefined, 20, isOn), isOn) : icon(pick, undefined, 24, isOn)
   const face = (content: V3Node) => toggle(isOn, fields.action('setPower'), { label: title, arg: 'isOn', plain: true, style: () => content })
-  const tile = (root: V3Node, round: boolean) => {
-    const layout = round ? capsule(root) : { root }
+  const tile = (root: V3Node, round: boolean, wide = false) => {
+    const layout = round ? capsule(root, wide ? named : {}) : { root }
     return chip ? layout : lit(layout, { when: [{ field: isOn, equals: true }], mixed: group.mixed })
   }
   return widget(key, '1.0.0', title, [control], {
     '1x1': tile(face(glyph24()), true),
     '2x1': tile(face(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true },
-      glyph24(), nameBlock(name, isOn, group, 14))), true),
+      glyph24(), nameBlock(name, isOn, group, 14))), true, true),
     '2x2': tile(face(stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true },
       glyph24(), nameBlock(name, isOn, group, 16))), false),
   }, settings, undefined, drawer([membersSection(fields)]))

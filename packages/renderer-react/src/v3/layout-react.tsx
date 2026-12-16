@@ -62,7 +62,7 @@ export function Grid({node,render,path,zoom}:{node:GridNode; render:Render; path
 
 function appearance(m:V3Modifier,tone:(index:V3Expr)=>string):CSSProperties {
   switch(m.op) {
-    case 'padding': return {padding:units(m.all)}
+    case 'padding': return {padding:m.all !== undefined ? units(m.all) : `${units(m.vertical ?? 0)} ${units(m.horizontal ?? 0)}`}
     // A concentric corner is resolved after layout from the measured boxes (concentric.ts), in the tile's corner shape.
     case 'clip': return m.radius === 'concentric' ? {overflow:'hidden',cornerShape:'var(--hv3-corner-shape)'} as CSSProperties
       : {borderRadius:units(m.radius),overflow:'hidden'}

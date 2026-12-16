@@ -39,7 +39,8 @@ export type V3Setting =
 export type V3Track = { kind: 'fixed'; size: number } | { kind:'intrinsic' } | { kind:'flex'; weight:number }
 export type V3Cell = { row:number; column:number; rowSpan:number; columnSpan:number; child:V3Node }
 export type V3Modifier =
-  | { op:'padding'; all:number }
+  /** Either `all`, or `horizontal` and `vertical` for different insets across and down (HAK-312). */
+  | { op:'padding'; all?:number; horizontal?:number; vertical?:number }
   | { op:'frame'; width?:number; height?:number }
   /**
    * Round and clip the node. `concentric` (doc 31 §2b) takes the corner of its container (the tile, or the nearest
@@ -109,19 +110,28 @@ export type V3Node = V3Common & (
   | V3Chart
   | ({ type: 'row' | 'column'; children: V3Node[]; align?:'baseline' } & V3Stack)
   /** The More button: opens the widget's host-drawn drawer (ADR-039). The host draws the glyph and names it. */
-  | { type:'more' }
+  | { type:'more'; /** As a button's: the glyph's own 24-unit box, its 44 px target reaching past it (HAK-312). */ outset?: boolean }
   /**
    * A round chip behind its content. `lit` true draws it lit, as v2's icon switch chip (HAK-291). `ring` draws v2's
    * progress ring just outside the chip (HAK-310): a 0–100 number fills it, null turns a quarter arc (no position).
    */
   | { type:'disc'; content:V3Node; lit?:V3Expr; ring?:V3Ref }
   | { type:'rule'; axis:'horizontal'|'vertical' }
-  | { type:'progress'; value:V3Ref; total:V3Ref; at?:V3Ref; running?:Extract<V3Predicate,{equals:V3Scalar}> }
+  /**
+   * A track position. `times` draws v2's elapsed and −remaining times under the bar (HAK-312); `seek` lets a finger scrub
+   * it, sending the position as `arg` on release, while `seek.when` holds.
+   */
+  | { type:'progress'; value:V3Ref; total:V3Ref; at?:V3Ref; running?:Extract<V3Predicate,{equals:V3Scalar}>; times?:boolean
+      seek?:{ action:V3Action; arg:string; when?:V3Predicate[] } }
   | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
   | { type:'alternatives'; children:V3Node[] }
   /** `name` is an icon name, `$complication.icon` inside a slot style, or a weather condition drawn through the host's map. */
   | { type: 'icon'; name: IconName | V3Ref | (V3Ref & { map: 'weather' }); label?: string; size?: number; filled?: V3Expr; /** While true the glyph turns once every 2.4 s, as v2's fan (HAK-311); still under reduced motion and Low power. */ spin?: V3Expr; transition?: V3Transition }
-  | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines (8 at most, for a note's body), then end with an ellipsis. */ lines?: number }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
+  | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines (8 at most, for a note's body), then end with an ellipsis. */ lines?: number }
+    /** A value, or parts joined by a separator, skipping missing and empty ones ("Night Drive — Analog Coast", HAK-312). */
+    text: V3Expr | V3TextJoin
+    /** `marquee` keeps one line and slides a line too long for its box to its end and back, as v2's media titles. */
+    overflow?: 'marquee'; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
   | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; /** `elapsed` reads an instant as the time since it, as v2: "12 min", "3 hr", "2 days". */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number' | 'elapsed'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued'
@@ -129,17 +139,24 @@ export type V3Node = V3Common & (
      * A host-drawn filled button, as v2's (HAK-310): `round` a 44-unit circle, `pill` a 30-unit capsule around its icon and
      * label, `wide` a 30-unit capsule that shares the row's free width. `emphasis: 'accent'` lights it (Stop while a cover moves).
      */
-    shape?: 'round' | 'pill' | 'wide' } & Omit<Control,'value'|'arg'>)
-  | { type:'image'; source:V3Ref; fallback:V3Node; label?:string }
+    shape?: 'round' | 'pill' | 'wide'
+    /** Lays out at its content's size, a glyph, while its 44-unit target reaches past it, as v2's glyph buttons (HAK-312). */
+    outset?: boolean } & Omit<Control,'value'|'arg'>)
+  /** `aspect: 'square'` keeps the image square inside its box (Media's 4×6 cover, HAK-312). */
+  | { type:'image'; source:V3Ref; fallback:V3Node; label?:string; aspect?:'square' }
   | ({ type: 'stepper'; /** v2's surface stepper: the tile's halves are the targets, plain glyphs, a hairline between. */ plain?: boolean; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref } | { choices: V3Ref }; decrement?: V3Node; increment?: V3Node } & Control)
-  | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued' } & Control)
+  | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued'; /** As a button's. */ outset?: boolean } & Control)
   /**
    * One option from a list of strings (HAK-294): flush segments, the current one lit, as v2's segmented control. The host
    * draws it; a tap sends the option as `arg`. It shows the first `limit` options in list order; the rest wait for the
    * drawer. `show` is fixed or a choice setting of 'label' | 'icon' | 'both'.
    */
   | ({ type: 'choice' } & V3ChoiceOptions & Omit<Control,'style'> & { limit: number; arrangement?: 'row'|'stack'|'balanced'; show?: 'label'|'icon'|'both'|V3Ref })
-  | ({ type: 'range'; track?:'bar'|'none';
+  /**
+   * `track: 'groove'` draws v2's groove, as the drawer's level (HAK-312); `ends` puts a glyph at each end of it, outside
+   * the drag area (Media's volume).
+   */
+  | ({ type: 'range'; track?:'bar'|'none'|'groove'; ends?:{ low:IconName; high:IconName };
       /** `warmth` paints the whole tile warm to cool across the range (kelvin), with a white edge at the value (v2's Warmth). */
       gradient?: 'warmth'; limits?:{min?:V3Ref;max?:V3Ref;step?:V3Ref}; min: number; max: number; step: number; axis?: 'horizontal'|'vertical'; drag?: 'absolute'|'relative'; tapStyle?: V3Node;
       /** A button the host places in the control's top-trailing corner, outside the drag surface. */
@@ -172,6 +189,8 @@ export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resol
 export type V3CalendarRangeRequest = { span: 'upcoming' | 'days3' | 'week' | 'month' | 'twoMonths'; maxItems: number }
 /** A tile's outline. `capsule` is declared by the widget, per layout, on a one-row or one-column footprint (1x1 is a circle). */
 export type V3Shape = 'standard'|'capsule'
+/** Parts of a text joined by `join`; missing and empty parts drop out with their separator. */
+export type V3TextJoin = { join: string; parts: V3Expr[] }
 export type V3Lit = { when: V3Predicate[]; mixed?: V3Predicate[]; tint?: V3Ref }
 /**
  * A tile footprint such as `4x2`, or `page`: the whole display inside its safe area (doc 29). A package can have both.
@@ -179,7 +198,7 @@ export type V3Lit = { when: V3Predicate[]; mixed?: V3Predicate[]; tint?: V3Ref }
  * the display's size class (doc 32): one without a size serves every class it isn't declared for, and a class without
  * its own layout takes the next smaller declared one.
  */
-export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; size?: 'compact' | 'regular' | 'expanded'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node;
+export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; size?: 'compact' | 'regular' | 'expanded'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; /** An inset in units, a named one, or v2's compact named control's: shallow block insets and a shorter end (HAK-274). */ padding?:number | V3Inset | { vertical:number; start:number; end:number }; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node;
   /**
    * v2's lit tile (HAK-291): while `when` holds the host lights the surface in the key colour, or in the warmth of `tint`
    * (kelvin), with dark lit ink; while `mixed` holds instead (a group partly on) it draws v2's half-lit wash and outline.
@@ -190,6 +209,12 @@ export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrai
    * amber with a dark glyph, for a state worth noticing such as a garage door left open. Text keeps the theme's ink.
    */
   attention?: V3Predicate[]
+  /**
+   * v2's artwork surface (HAK-312): while `when` holds the host paints the tile from the image, white ink on it. `tint`
+   * (default) takes the image's average colour, darkened and clamped as v2's, and a slate until it is known; `image`
+   * draws the image over the whole tile under v2's edge scrim, and the plain surface while there is none.
+   */
+  artwork?: { image: V3Ref; when?: V3Predicate[]; fill?: 'tint' | 'image' }
   root: V3Node; ambient?: V3Node; interactive?: V3Node }
 /** A complication slot: the shapes it takes, how many lines its text may use, and whether publishing needs it filled. */
 export type V3SlotDeclaration = { accepts: ('inline' | 'text')[]; lines?: 1 | 2; required?: boolean }
