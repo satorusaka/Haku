@@ -15,15 +15,15 @@ const topBand = (width: number, height: number, label: V3Node) => modify(
 
 export default widget('haku.date-page', '1.0.0', 'Date page', [], {
   '1x1': stack({ axis: 'vertical', align: 'stretch', fill: true },
-    topBand(80, 24, onBand(clock.monthShort, 10)),
+    topBand(72, 24, onBand(clock.monthShort, 10)),
     stack({ axis: 'vertical', align: 'center', justify: 'center', fill: true }, day(36))),
-  '2x1': stack({ axis: 'horizontal', align: 'stretch', gap: 16, fill: true },
+  '2x1': stack({ axis: 'horizontal', align: 'stretch', justify: 'start', gap: 14, fill: true },
     modify(stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 2, fill: true },
       onBand(clock.monthShort, 11), onBand(clock.weekday, 10, 500)),
-    frame({ width: 56, height: 80 }), background('accent'), bleed('vertical'), bleed('leading')),
-    stack({ axis: 'vertical', justify: 'center' }, day(46))),
+    frame({ width: 56, height: 72 }), background('accent'), bleed('vertical'), bleed('leading')),
+    stack({ axis: 'vertical', justify: 'center', fill: true }, day(46))),
   '2x2': stack({ axis: 'vertical', align: 'stretch', fill: true },
-    topBand(160, 38, onBand(clock.monthLong, 11)),
+    topBand(152, 38, onBand(clock.monthLong, 11)),
     stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 6, fill: true },
       day(80, 96), text(clock.weekdayLong, 'label', { size: 14, weight: 500 }))),
 }, { background: backgroundSetting() }, palette)
