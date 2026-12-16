@@ -8,6 +8,9 @@ if ! command -v "$HAKU_CHROMIUM" >/dev/null; then
   exit 1
 fi
 "$HAKU_CHROMIUM" --version
+# Widget measurement launches it through Playwright, which needs a path, not a command name.
+HAKU_CHROMIUM=$(command -v "$HAKU_CHROMIUM")
+export HAKU_CHROMIUM
 
 npm run build
 workspace=$(mktemp -d)
