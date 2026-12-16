@@ -119,8 +119,8 @@ test('Home Assistant covers report cover.position.v1 first, keep their generic c
 
   const catalog = updates.find(update => update.type === 'catalog.complete').resources
   const listed = Object.fromEntries(catalog.map(resource => [resource.label, [resource.capabilities, resource.icon]]))
-  assert.deepEqual(listed['Study shade'], [['cover.position.v1', 'control.level.v1'], 'blinds'])
-  assert.deepEqual(listed.Garage, [['cover.position.v1', 'control.power.v1'], 'garage_home'])
+  assert.deepEqual(listed['Study shade'], [['cover.position.v1', 'control.level.v1', 'history.state.v1'], 'blinds'])
+  assert.deepEqual(listed.Garage, [['cover.position.v1', 'control.power.v1', 'history.state.v1'], 'garage_home'])
   assert.equal(listed.Fixed, undefined, 'a cover with no features is not offered')
   const baseline = updates.filter(update => update.type === 'observations' && update.baseline).flatMap(update => update.observations)
   const study = baseline.find(item => item.key === blindId && item.capability === 'cover.position.v1')
