@@ -116,8 +116,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       // A name from a setting or report (HAK-305); one that isn't a Material Symbols name draws an empty box.
       const named = typeof node.name === 'string' ? node.name : read(node.name,scope)
       const identity = `${isIconName(named) ? named : ''}|${read(node.filled,scope)===true ? 1 : 0}`
-      return node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
+      const glyph = node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
         : <SwappingIcon key={key} identity={identity} attributes={common}>{icon => draw(icon)}</SwappingIcon>
+      // A turning glyph (a fan that is on, HAK-311) turns inside a wrapper, so the glyph keeps its own size and colour.
+      return node.spin !== undefined && read(node.spin,scope) === true ? <span key={key} className="hv3-spin">{glyph}</span> : glyph
     }
     case 'text': {
       const value = read(node.text,scope)

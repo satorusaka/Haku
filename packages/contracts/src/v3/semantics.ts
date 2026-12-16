@@ -409,6 +409,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           break
         case 'icon':
           if (typeof n.name === 'object') read(n.name,'name',['string'])
+          if (n.spin !== undefined) read(n.spin,'spin',['boolean'])
           if (n.filled !== undefined) read(n.filled,'filled',['boolean'])
           break
         case 'strip': read(n.index,'index',['integer']); break
