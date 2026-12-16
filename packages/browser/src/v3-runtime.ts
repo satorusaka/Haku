@@ -1,9 +1,9 @@
 // The production widget format 3 client (HAK-322, doc 33 §A): what Studio and the Display share to talk to a format 3
 // server. The lab transport (`./v3.ts`) stays for the development host and never reaches the live API.
-import { v1RuntimeSnapshotV3Schema } from '@haku/contracts'
+import { v1BoundResourceIds, v1RuntimeSnapshotV3Schema } from '@haku/contracts'
 import type { V1Configuration, V1RuntimeInputStateV3, V1RuntimeSnapshotV3, V1RuntimeWidgetStateV3 } from '@haku/contracts'
 import {
-  calendarRequestRange, civilDateOf, historyCapabilityKind, isWidget, resolveComplication, standardRegistry, validateManifest,
+  calendarRequestRange, civilDateOf, emptyCalendarRange, historyCapabilityKind, isWidget, resolveComplication, standardRegistry, validateManifest,
 } from '@haku/contracts/v3'
 import type { CalendarRangeReport, CivilRange, HistoryReport, ResolvedComplication, V3ComplicationManifest, V3Manifest, V3Policy, V3Registry } from '@haku/contracts/v3'
 import { api, apiV1, declareWidgetFormat, RequestError } from './index.ts'
@@ -98,23 +98,47 @@ export function readSnapshot(revisionId: string, signal?: AbortSignal) {
 export const readsOnRequest = (manifest: V3Manifest, inputKey: string) =>
   Boolean(manifest.inputs[inputKey]?.history || manifest.inputs[inputKey]?.range)
 
+/** The resources bound to an input, in order: none, one, or the list of an input with `multiple` (HAK-353). */
+export const boundIds = (binding: unknown): string[] =>
+  typeof binding === 'string' || Array.isArray(binding) ? v1BoundResourceIds(binding as string | string[]) : []
+
+/** Where a placed widget is, for the reads that depend on the household's date: its settings and the household's clock. */
+export type CalendarContext = { settings: Record<string, unknown>; now: number; timeZone: string; firstWeekday: number }
+
+/**
+ * An unbound optional calendar range input (HAK-353): every day it shows known and empty, so the widget draws its dates
+ * and today, or its empty state, never a skeleton or an unavailable look. Undefined for any other unbound input.
+ */
+export function unboundCalendar(manifest: V3Manifest, inputKey: string, context: CalendarContext): RuntimeResource | undefined {
+  const input = manifest.inputs[inputKey]
+  if (!input?.optional || !input.range) return
+  const range = calendarRangeFor(manifest, inputKey, context.settings, context.now, context.timeZone, context.firstWeekday)
+  if (!range) return
+  const report = emptyCalendarRange(range, context.timeZone, input.range.maxItems, new Date(context.now).toISOString())
+  return { id: 'unbound.' + inputKey, label: '', capability: input.capability, report, availability: 'ready', asOf: report.asOf, actions: [], complete: true }
+}
+
 /**
  * One placed widget's resources for the renderer, from its live input states. History and calendar range inputs come
- * from `requested` (their own reads); until a read answers they are loading.
+ * from `requested` (their own reads); until a read answers they are loading. With `calendar`, an unbound optional
+ * calendar range input is known and empty (`unboundCalendar`).
  */
 export function widgetResources(manifest: V3Manifest, state: V1RuntimeWidgetStateV3 | undefined, bindings: Record<string, unknown>,
-  requested: Record<string, RuntimeResource | undefined> = {}): Record<string, RuntimeResource> {
+  requested: Record<string, RuntimeResource | undefined> = {}, calendar?: CalendarContext): Record<string, RuntimeResource> {
   const granted = new Map<string, string[]>()
   for (const { inputKey, action } of state?.availableActions ?? []) granted.set(inputKey, [...granted.get(inputKey) ?? [], action])
   return Object.fromEntries(Object.entries(manifest.inputs).map(([inputKey, input]) => {
-    const bound = typeof bindings[inputKey] === 'string' ? bindings[inputKey] as string : null
+    const ids = boundIds(bindings[inputKey])
+    const bound = ids[0] ?? null
     if (readsOnRequest(manifest, inputKey) && bound) {
-      return [inputKey, requested[inputKey] ?? { id: bound, label: '', capability: input.capability, report: null, availability: 'loading', actions: [], complete: false }]
+      return [inputKey, requested[inputKey] ?? { id: ids.join(','), label: '', capability: input.capability, report: null, availability: 'loading', actions: [], complete: false }]
     }
+    const empty = !bound && calendar ? unboundCalendar(manifest, inputKey, calendar) : undefined
+    if (empty) return [inputKey, empty]
     const live: V1RuntimeInputStateV3 = state?.inputs[inputKey] ?? { availability: 'unavailable', value: null, receivedAt: null }
     const actions = granted.get(inputKey) ?? []
     return [inputKey, {
-      id: bound ?? inputKey, label: '', capability: input.capability,
+      id: ids.join(',') || inputKey, label: '', capability: input.capability,
       report: live.value, availability: live.availability, ...(live.receivedAt ? { asOf: live.receivedAt } : {}),
       actions, complete: live.availability === 'ready', policies: policiesFor(actions), minIntervalMs: 250,
     } satisfies RuntimeResource]
@@ -157,14 +181,18 @@ export function calendarRangeFor(manifest: V3Manifest, inputKey: string, setting
   return calendarRequestRange(manifest, inputKey, settings, civilDateOf(now, timeZone), firstWeekday)
 }
 
-/** A calendar range input's events for exactly the dates the widget shows (doc 25), as a renderer resource. */
-export async function readCalendarRange(paths: Paths, manifest: V3Manifest, inputKey: string, resourceId: string, range: CivilRange, signal?: AbortSignal): Promise<RuntimeResource> {
+/**
+ * A calendar range input's events for exactly the dates the widget shows (doc 25), as a renderer resource. An input
+ * bound to several calendars (`multiple`, HAK-353) reads them in one request, in binding order; the server merges them.
+ */
+export async function readCalendarRange(paths: Paths, manifest: V3Manifest, inputKey: string, resourceIds: string | readonly string[], range: CivilRange, signal?: AbortSignal): Promise<RuntimeResource> {
   const input = manifest.inputs[inputKey]!
-  const base = { id: resourceId, label: '', capability: input.capability, actions: [] }
-  if (!input.range) return { ...base, report: null, availability: 'unavailable', complete: false }
+  const ids = typeof resourceIds === 'string' ? [resourceIds] : resourceIds
+  const base = { id: ids.join(','), label: '', capability: input.capability, actions: [] }
+  if (!input.range || !ids.length) return { ...base, report: null, availability: 'unavailable', complete: false }
   const query = new URLSearchParams({ start: range.start, end: range.end, maxItems: String(input.range.maxItems) })
   try {
-    const report = await api<CalendarRangeReport>(paths.calendar + encodeURIComponent(resourceId) + '?' + query, { signal })
+    const report = await api<CalendarRangeReport>(paths.calendar + ids.map(encodeURIComponent).join(',') + '?' + query, { signal })
     return { ...base, report, availability: 'ready', asOf: report.asOf, complete: !report.truncated }
   } catch (error) {
     if (signal?.aborted) throw error
