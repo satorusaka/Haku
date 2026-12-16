@@ -7,8 +7,8 @@ import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
 import { standardRegistry } from '@haku/contracts/v3'
-import { isIconName } from '@haku/contracts'
 import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
+import { isIconName } from '@haku/contracts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { warmthColor } from './warmth.ts'
@@ -47,6 +47,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     ...typeAttributes(font, node.type === 'value' || (node.type === 'text' && typeof node.text === 'object') ? 'tabular'
       : node.type === 'text' ? 'proportional' : undefined),
   }
+  // A painted text or value takes the key colour at full strength or a palette colour (HAK-273).
+  const paint = (node.type === 'text' || node.type === 'value') ? node.paint : undefined
+  if (paint !== undefined) Object.assign(common, {'data-paint':paint,
+    style:{...common.style, color:paint === 'accent' ? 'var(--hv3-color)' : context.scenePaints[paint]}})
   switch (node.type) {
     // With no rows to show the More button hides and takes no space (ADR-039).
     case 'more':
@@ -94,10 +98,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         const paths = iconData(name)
         return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={!paths ? [] : filled==='1' ? paths.fill : paths.regular} />
       }
-      // An icon setting names its icon by $settings.<key>; anything that isn't a Material Symbols name draws nothing.
-      const name = typeof node.name === 'object' ? read(node.name,scope) : node.name
-      if (!isIconName(name)) return null
-      const identity = `${name}|${read(node.filled,scope)===true ? 1 : 0}`
+      // A name from a setting or report (HAK-305); one that isn't a Material Symbols name draws an empty box.
+      const named = typeof node.name === 'string' ? node.name : read(node.name,scope)
+      const identity = `${isIconName(named) ? named : ''}|${read(node.filled,scope)===true ? 1 : 0}`
       return node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
         : <SwappingIcon key={key} identity={identity} attributes={common}>{icon => draw(icon)}</SwappingIcon>
     }
@@ -248,7 +251,7 @@ export function WidgetV3(props: V3WidgetProps) {
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
   // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
   // HAK-302: today's sunrise and sunset as hours, daylight and the wait for the next one are derived from host time.
-  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale)
+  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle)
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { adapterV1BatchSize, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceSchema, v2WeatherConditions } from '@haku/contracts'
+import { adapterV1BatchSize, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceSchema, materialForMdi, v2WeatherConditions } from '@haku/contracts'
 import type { AdapterV1FromAdapter, AdapterV1Invocation, AdapterV1Resource } from '@haku/contracts'
 import { z, ZodError } from 'zod'
 import { HaRejected, HaSocket } from '../../../platform/home-assistant-socket.ts'
@@ -12,7 +12,7 @@ import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-ses
 import { coverActs, coverPosition as cover, coverReport, coverService } from './home-assistant-covers.ts'
 import { fanControl, fanControlReport, fanControlService } from './home-assistant-fans.ts'
 import { lightControl, lightControlReport, lightControlService, lightWarms, lightWarmth, lightWarmthReport } from './home-assistant-lights.ts'
-import { deviceParts, partReport, partService, type ClimateTarget, type DevicePart } from './home-assistant-parts.ts'
+import { deviceParts, modeIcons, partReport, partService, type ClimateTarget, type DevicePart, type ModeIcons } from './home-assistant-parts.ts'
 import { isSensor, isSensorCapability, sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from './home-assistant-sensors.ts'
 
 const light = 'light.power.v1'
@@ -62,7 +62,7 @@ const state = z.object({
   // When the state last changed, as opposed to an attribute: a cover's "Open · 12 min".
   last_changed: z.iso.datetime({ offset: true }).optional().catch(undefined),
   attributes: z.object({
-    friendly_name: z.unknown().optional(), brightness: z.unknown().optional(), supported_features: z.unknown().optional(),
+    friendly_name: z.unknown().optional(), icon: z.unknown().optional(), brightness: z.unknown().optional(), supported_features: z.unknown().optional(),
     media_title: z.unknown().optional(), media_artist: z.unknown().optional(), media_album_name: z.unknown().optional(),
     source: z.unknown().optional(), app_name: z.unknown().optional(), entity_picture: z.unknown().optional(),
     media_duration: z.unknown().optional(), media_position: z.unknown().optional(), media_position_updated_at: z.unknown().optional(),
@@ -508,13 +508,23 @@ function entityLabel(item: HomeAssistantState) {
   return label.success ? label.data : item.entity_id.slice(0, 120)
 }
 
-/** The resource as the catalog lists it: its name, capabilities and the icon its domain and device class suggest. */
+/**
+ * The resource as the catalog lists it: its name, capabilities and icon. The icon Home Assistant shows for the entity
+ * (its `icon` attribute, set by the Owner or the integration) wins when it translates to Material Symbols (HAK-301);
+ * otherwise Haku suggests one from the domain and device class and keeps the requested one for Studio to name.
+ */
 function describe(key: string, item: HomeAssistantState, capabilities: string[]): AdapterV1Resource {
   const capability = capabilities[0]
+  const requested = item.attributes.icon
+  const translated = materialForMdi(requested)
   const icon = adapterV1ResourceSchema.shape.icon.safeParse(
-    isSensorCapability(capability) ? sensorIcon(item, capability) : controlIcon(item),
+    translated ?? (isSensorCapability(capability) ? sensorIcon(item, capability) : controlIcon(item)),
   )
-  return { key, label: entityLabel(item), capabilities, ...(icon.success && icon.data ? { icon: icon.data } : {}) }
+  const untranslated = translated ? undefined : adapterV1ResourceSchema.shape.requestedIcon.safeParse(requested)
+  return {
+    key, label: entityLabel(item), capabilities, ...(icon.success && icon.data ? { icon: icon.data } : {}),
+    ...(untranslated?.success && untranslated.data ? { requestedIcon: untranslated.data } : {}),
+  }
 }
 
 /** A part's resource: the device's name and the part's, cut so the whole fits a label. */
@@ -535,12 +545,12 @@ function climateTarget(value: HomeAssistantState, unit?: string): ClimateTarget 
 }
 
 /** Each part's observation. A part is unavailable with its device, or when the device's state doesn't give its report. */
-function partObservations(device: AdapterV1Resource, parts: readonly DevicePart[], value: HomeAssistantState, unit?: string): Observation[] {
+function partObservations(device: AdapterV1Resource, parts: readonly DevicePart[], value: HomeAssistantState, unit?: string, icons?: ModeIcons): Observation[] {
   const reportedAt = reportedTime(value.last_updated)
   const target = climateTarget(value, unit)
   return parts.map(part => {
     const key = device.key + '#' + part.name
-    const report = available(value) ? partReport(part.name, value, target) : null
+    const report = available(value) ? partReport(part.name, value, target, icons) : null
     return report ? { key, capability: part.capability, reportedAt, availability: 'ready', value: report as Observation['value'] & object }
       : { key, capability: part.capability, reportedAt, availability: 'unavailable', value: null }
   })
@@ -615,6 +625,8 @@ export async function connectHomeAssistant(
   const fetching = new Set<string>()
   let timeZone = 'UTC'
   let temperatureUnit = '°C'
+  /** Home Assistant's own icons for mode options, read once per connection (HAK-301). */
+  let haModeIcons: ModeIcons = {}
   let locationName: string | null = null
   let calendarTimer: NodeJS.Timeout | undefined
   let status: AdapterSessionOutcome | undefined
@@ -704,6 +716,7 @@ export async function connectHomeAssistant(
           if (sensor && !capabilities.length) { close('offline'); return }
           const described = describe(resource.descriptor.key, next, capabilities.length ? capabilities : resource.descriptor.capabilities)
           const renamed = described.label !== resource.descriptor.label || described.icon !== resource.descriptor.icon
+            || described.requestedIcon !== resource.descriptor.requestedIcon
           if (renamed || described.capabilities.join() !== resource.descriptor.capabilities.join()) {
             resource.descriptor = described
             updates.set(described.key, described)
@@ -748,7 +761,7 @@ export async function connectHomeAssistant(
           rememberMode(entity, next)
           indexGroup(entity, next)
           if (resource.capability === sensorNumber) resource.nextNumericAt = performance.now() + numericReportIntervalMs
-          reports.push(...entityObservations(entity, resource, next), ...partObservations(resource.descriptor, resource.parts, next, temperatureUnit))
+          reports.push(...entityObservations(entity, resource, next), ...partObservations(resource.descriptor, resource.parts, next, temperatureUnit, haModeIcons))
         }
         for (const [group, at] of regroup) {
           const resource = known.get(group)
@@ -1047,10 +1060,13 @@ export async function connectHomeAssistant(
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
-      const [stateResult, registryResult] = await Promise.all([
+      const [stateResult, registryResult, iconResult] = await Promise.all([
         channel.request({ type: 'get_states' }),
         channel.request({ type: 'config/entity_registry/list' }),
+        // Home Assistant's icons for mode options (HAK-301). Optional: an older server without it keeps Haku's own.
+        channel.request({ type: 'frontend/get_icons', category: 'entity_component' }, 1500).catch(() => undefined),
       ])
+      haModeIcons = modeIcons(iconResult)
       const zone = z.object({ time_zone: z.string().max(64) }).safeParse(configResult)
       try { if (zone.success) timeZone = new Intl.DateTimeFormat('en-US', { timeZone: zone.data.time_zone }).resolvedOptions().timeZone }
       catch { timeZone = 'UTC' }
@@ -1095,7 +1111,7 @@ export async function connectHomeAssistant(
         if (isSensorCapability(capability)) continue
         // A group reports once every member is known, below.
         if (groupMembers(item)) groups.push(item.entity_id)
-        else if (!fetched.has(capability)) reports.push(...observations(key, item, capabilities, temperatureUnit), ...partObservations(descriptor, parts, item, temperatureUnit))
+        else if (!fetched.has(capability)) reports.push(...observations(key, item, capabilities, temperatureUnit), ...partObservations(descriptor, parts, item, temperatureUnit, haModeIcons))
         else if (resource.available) calendars.push(item.entity_id)
         else reports.push(unavailableFetched(resource))
       }
@@ -1103,7 +1119,7 @@ export async function connectHomeAssistant(
       for (const entity of groups) {
         const resource = known.get(entity)!
         indexGroup(entity, resource.state)
-        reports.push(...entityObservations(entity, resource, resource.state), ...partObservations(resource.descriptor, resource.parts, resource.state, temperatureUnit))
+        reports.push(...entityObservations(entity, resource, resource.state), ...partObservations(resource.descriptor, resource.parts, resource.state, temperatureUnit, haModeIcons))
       }
       if (sensors.length) {
         const numericEntities = [...known].filter(([, resource]) => resource.capability === sensorNumber).map(([entity]) => entity)

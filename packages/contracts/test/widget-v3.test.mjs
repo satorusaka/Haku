@@ -376,6 +376,25 @@ test('an overlay can sit beside its node, past the trailing edge (HAK-288)', asy
   assert.equal(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), 'leadingTop', 4))))[0]?.code, 'INVALID_SHAPE')
 })
 
+test('text and values paint in the key colour or a palette colour (HAK-273)', async () => {
+  const { widget, text, value, stack, paint } = await import('@haku/sdk/v3')
+  const tile = (...nodes) => widget('demo.paint', '1.0.0', 'Paint', [], { '2x2': { root: stack({ axis: 'vertical' }, ...nodes) } }, {},
+    { sage: { light: '#3f7a62', dark: '#619882' } })
+  assert.deepEqual(validateManifest(tile(paint(text('Dec'), 'sage'), paint(value(42), 'accent'))), [])
+  assert.deepEqual(validateManifest(tile(paint(text('Dec'), 'moss'))).map(d => [d.code, d.path]), [['DEFINITION_MISSING', '/layouts/0/root/children/0/paint']])
+  assert.throws(() => paint(stack({ axis: 'vertical' }, text('a')), 'sage'), TypeError)
+})
+
+test('the Clock and Date built-ins validate on every layout (HAK-273)', async () => {
+  const { guidelineHints } = await import('@haku/contracts/v3')
+  for (const name of ['stacked', 'words', 'day-dial', 'big-date', 'date-page', 'this-week', 'serif-date', 'year']) {
+    const { default: widget } = await import(`../../../examples/widget-v3/${name}.ts`)
+    assert.deepEqual(validateManifest(widget), [], name)
+    assert.equal(guidelineHints(widget).filter(h => h.severity === 'error').length, 0, name)
+    assert.equal(Object.values(widget.settings).filter(s => s.kind === 'background').length, 1, name)
+  }
+})
+
 test('text and values trim to cap height (HAK-286)', async () => {
   const { widget, text, value, stack } = await import('@haku/sdk/v3')
   const { guidelineHints } = await import('@haku/contracts/v3')

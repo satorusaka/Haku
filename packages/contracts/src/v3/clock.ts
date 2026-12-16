@@ -67,9 +67,16 @@ export const v3ClockFields = {
   weekdayIndex: { type: 'integer', cadence: 'midnight', minimum: 0, maximum: 6 },
   /** Day of the month, 1–31. */
   day: { type: 'integer', cadence: 'midnight', minimum: 1, maximum: 31 },
+  /** Two-digit day of the month, 01–31, a digit string that rolls like `minutes`. */
+  dayPadded: { type: 'string', cadence: 'midnight' },
   /** The date in words, such as "Tuesday, the fifteenth of December" (English households; other locales write the
    * locale's long weekday, day and month, such as 12月15日火曜日). */
   dateWords: { type: 'string', cadence: 'midnight' },
+  /** The first part of `dateWords` for a two-line setting, such as "Tuesday, the fifteenth" (other locales: the whole
+   * date). */
+  dateWordsDay: { type: 'string', cadence: 'midnight' },
+  /** The rest of `dateWords`, such as "of December" (empty in other locales). */
+  dateWordsMonth: { type: 'string', cadence: 'midnight' },
   /** Days in this month, 28–31. */
   daysInMonth: { type: 'integer', cadence: 'midnight', minimum: 28, maximum: 31 },
   /** This week's seven days in the household's week order (it starts on the household's first weekday). Lay it out

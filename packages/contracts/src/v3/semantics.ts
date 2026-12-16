@@ -270,6 +270,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         } else resolve(condition.field,at,scope,[...scalar,'array','object','map'])
       }
       conditions(n.when,'when')
+      if ((n.type === 'text' || n.type === 'value') && n.paint !== undefined && n.paint !== 'accent' && !palette.includes(n.paint))
+        fail('DEFINITION_MISSING',path+'/paint','accent or a palette colour',n.paint,'Use accent or add the colour to the palette.')
       if (n.type === 'range') conditions(n.travel,'travel')
       switch (n.type) {
         case 'scene':
@@ -373,13 +375,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           read(n.text,'text',typeof n.text === 'object' && n.text.ref.startsWith('$clock.') ? ['string','integer'] : ['string'])
           break
         case 'icon':
+          if (typeof n.name === 'object') read(n.name,'name',['string'])
           if (n.filled !== undefined) read(n.filled,'filled',['boolean'])
-          // A named icon from the Owner: only an icon setting holds a Haku icon name.
-          if (typeof n.name === 'object') {
-            const key = n.name.ref.startsWith('$settings.') ? n.name.ref.slice(10) : undefined
-            if (key === undefined || own(manifest.settings,key)?.kind !== 'icon')
-              fail('FIELD_TYPE',path+'/name','an icon setting',n.name.ref,'Name a Haku icon, or an icon setting as $settings.<key>.')
-          }
           break
         case 'strip': read(n.index,'index',['integer']); break
         case 'value': {

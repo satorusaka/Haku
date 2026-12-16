@@ -11089,6 +11089,9 @@
               },
               "additionalProperties": false
             }
+          },
+          "icons": {
+            "$ref": "#/components/schemas/IconDrawings"
           }
         },
         "required": [
@@ -14915,6 +14918,45 @@
           }
         },
         "additionalProperties": false
+      },
+      "IconDrawings": {
+        "type": "object",
+        "description": "Material Symbols Rounded drawings the display has no copy of, keyed by Material name (ADR-037, HAK-300). Each glyph is SVG path data on a 24-unit viewBox, outline and filled.",
+        "maxProperties": 400,
+        "propertyNames": {
+          "pattern": "^[a-z0-9]+(?:_[a-z0-9]+)*$",
+          "maxLength": 64
+        },
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "regular",
+            "fill"
+          ],
+          "properties": {
+            "regular": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16384
+              }
+            },
+            "fill": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16384
+              }
+            }
+          }
+        }
       }
     },
     "parameters": {
