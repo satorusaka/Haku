@@ -1,6 +1,6 @@
 import { v2GroupMembersSchema, v2StandardCapabilities } from './v2-capabilities.ts'
 import type { V1Configuration } from './v1-publication.ts'
-import type { V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from './v1-runtime.ts'
+import type { V1RuntimeSnapshot } from './v1-runtime.ts'
 
 /**
  * A group's members are the same on every report of that group, and several widgets often show one group. Snapshots
@@ -14,7 +14,7 @@ export const v1GroupMemberCapabilities: ReadonlySet<string> = new Set(Object.ent
   .filter(([, contract]) => contract.report.type === 'object' && contract.report.properties.members === v2GroupMembersSchema)
   .map(([name]) => name))
 
-type Widgets = readonly V1RuntimeWidgetState[]
+type AnyInputState = { availability: string; value: Record<string, unknown> | null; receivedAt: string | null }
 type Definitions = readonly { definitionId: string; package: { inputs: Record<string, { capability: string }> } }[]
 export type V1GroupMembers = Record<string, NonNullable<V1RuntimeSnapshot['members']>[string]>
 
@@ -38,51 +38,57 @@ function capabilitiesOf(configuration: V1Configuration, definitions: Definitions
  * Moves group members out of the widget inputs into one entry per resource. A resource whose inputs report different
  * members keeps the later ones inline, so nothing is lost.
  */
-export function hoistGroupMembers(configuration: V1Configuration, definitions: Definitions, widgets: Widgets) {
+export function hoistGroupMembers<W extends { instanceId: string; inputs: Record<string, AnyInputState> }>(configuration: V1Configuration, definitions: Definitions, widgets: readonly W[]) {
   const instances = bindingsOf(configuration)
   const capabilities = capabilitiesOf(configuration, definitions)
   const members: V1GroupMembers = {}
   const text = new Map<string, string>()
   const hoisted = widgets.map(widget => {
     const bindings = instances.get(widget.instanceId)?.bindings ?? {}
-    const inputs = Object.fromEntries(Object.entries(widget.inputs).map(([key, state]): [string, V1RuntimeInputState] => {
+    const inputs = Object.fromEntries(Object.entries(widget.inputs).map(([key, state]): [string, AnyInputState] => {
       const bound = bindings[key]
       // A multi-resource input combines its reports; groups only come one per input.
       const resourceId = typeof bound === 'string' ? bound : null
       const capability = capabilities.get(widget.instanceId)?.[key]
-      if (state.availability === 'unavailable' || !resourceId || !capability || !v1GroupMemberCapabilities.has(capability)) return [key, state]
+      // No value yet: unavailable, or (format 3) still loading.
+      if (!state.value || !resourceId || !capability || !v1GroupMemberCapabilities.has(capability)) return [key, state]
       const value = state.value.members
       if (value === undefined || value === null) return [key, state]
       const serialized = JSON.stringify(value)
       const known = text.get(resourceId)
       if (known === undefined) {
         text.set(resourceId, serialized)
-        members[resourceId] = value
+        members[resourceId] = value as V1GroupMembers[string]
       } else if (known !== serialized) {
         return [key, state]
       }
       const { members: _, ...rest } = state.value
       return [key, { ...state, value: rest }]
     }))
-    return { ...widget, inputs }
+    return { ...widget, inputs } as W
   })
   return { widgets: hoisted, members }
 }
 
 /** Puts each group's members back into the inputs bound to it, and drops the shared entries. */
-export function withGroupMembers<T extends Pick<V1RuntimeSnapshot, 'configuration' | 'definitions' | 'widgets' | 'members'>>(snapshot: T): T {
+/** Format 2 and format 3 snapshots alike: a format 3 input may also be loading, with no value yet. */
+type MembersSnapshot = Pick<V1RuntimeSnapshot, 'configuration' | 'members'> & {
+  definitions: Definitions
+  widgets: readonly { instanceId: string; inputs: Record<string, AnyInputState> }[]
+}
+export function withGroupMembers<T extends MembersSnapshot>(snapshot: T): T {
   const { members, ...rest } = snapshot
   if (!members) return Object.hasOwn(snapshot, 'members') ? rest as T : snapshot
   const instances = bindingsOf(snapshot.configuration)
   const capabilities = capabilitiesOf(snapshot.configuration, snapshot.definitions)
   const widgets = snapshot.widgets.map(widget => {
     const bindings = instances.get(widget.instanceId)?.bindings ?? {}
-    const inputs = Object.fromEntries(Object.entries(widget.inputs).map(([key, state]): [string, V1RuntimeInputState] => {
+    const inputs = Object.fromEntries(Object.entries(widget.inputs).map(([key, state]): [string, AnyInputState] => {
       const bound = bindings[key]
       // A multi-resource input combines its reports; groups only come one per input.
       const resourceId = typeof bound === 'string' ? bound : null
       const capability = capabilities.get(widget.instanceId)?.[key]
-      if (state.availability === 'unavailable' || !resourceId || !capability || !v1GroupMemberCapabilities.has(capability)) return [key, state]
+      if (!state.value || !resourceId || !capability || !v1GroupMemberCapabilities.has(capability)) return [key, state]
       if (!Object.hasOwn(members, resourceId) || Object.hasOwn(state.value, 'members')) return [key, state]
       return [key, { ...state, value: { ...state.value, members: members[resourceId]! } }]
     }))
