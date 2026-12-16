@@ -139,6 +139,11 @@
 }
 .hv3-stepper button:focus-visible { outline:2px solid currentColor; outline-offset:-3px; }
 .hv3-stepper button[aria-disabled=true] { opacity:.65; border:1px dashed currentColor; }
+/* The dashed, dimmed look means "this control can't act right now". A tile that takes no input at all (a catalog
+   preview, an ambient face, an editor canvas) draws its controls as a live tile would. */
+.hv3[data-inert] .hv3-control:is(:disabled,[aria-disabled="true"]), .hv3[data-inert] .hv3-stepper button[aria-disabled=true] {
+  opacity: 1; border-color: transparent; cursor: inherit;
+}
 .hv3-stepper output { display:flex; align-items:center; justify-content:center; min-width:0; }
 .hv3-stepper[data-pending=true] output { text-decoration:underline dotted; }
 /* Center the trusted hit surface without changing measured track sizes. */

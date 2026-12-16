@@ -354,7 +354,8 @@ export function WidgetV3(props: V3WidgetProps) {
     data-paint={layout.surface} data-lit={lit} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
-    data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
+    data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded}
+    data-inert={env.active && variant !== 'ambient' && props.onIntent ? undefined : true} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
     <MotionProvider value={{level,active:animating.current,clock:frames.current}}>
     {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
@@ -375,3 +376,4 @@ export function WidgetV3(props: V3WidgetProps) {
 }
 export { inspectLayout } from './layout.ts'
 export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type SceneRendererProps, type SweepAngles } from './scene-renderer.tsx'
+export { WidgetPreview, previewResources, type WidgetPreviewProps } from './preview.tsx'
