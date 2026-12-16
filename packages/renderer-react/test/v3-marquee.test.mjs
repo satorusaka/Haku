@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { marqueeCycle, marqueeKeyframes, marqueeOverflows, marqueePause, marqueeTravelTime } from '../src/v3/marquee-math.ts'
+import { listPause, listSpeed, marqueeCycle, marqueeKeyframes, marqueeOverflows, marqueePause, marqueeTravelTime } from '../src/v3/marquee-math.ts'
 
 test('a trip takes its text and gap at 30 units a second', () => {
   assert.equal(marqueeTravelTime(300, 1), 10)
@@ -8,8 +8,9 @@ test('a trip takes its text and gap at 30 units a second', () => {
 })
 
 test('the tile cycle is the pause and the longest trip, and nothing while every line is still', () => {
-  assert.equal(marqueeCycle([]), 0)
-  assert.equal(marqueeCycle([4, 9, 6]), marqueePause + 9)
+  assert.deepEqual(marqueeCycle([]), { cycle: 0, pause: 0 })
+  const line = time => ({ time, pause: marqueePause })
+  assert.deepEqual(marqueeCycle([line(4), line(9), line(6)]), { cycle: marqueePause + 9, pause: marqueePause })
 })
 
 test('a line pauses at its start, scrolls its trip and ends where it began, in step with the cycle', () => {
@@ -31,7 +32,7 @@ test('a shorter line finishes its trip and waits at its start for the longest', 
 })
 
 test('right-to-left lines scroll the other way', () => {
-  assert.equal(marqueeKeyframes(80, 3, 5, 12, true).motion.at(-1).transform, 'translateX(80px)')
+  assert.equal(marqueeKeyframes(80, 3, 5, 12, { rtl: true }).motion.at(-1).transform, 'translateX(80px)')
 })
 
 test('a line overflows only by more than half a pixel, so a box sized to its own text stays still', () => {
@@ -39,4 +40,29 @@ test('a line overflows only by more than half a pixel, so a box sized to its own
   assert.equal(marqueeOverflows(90, 90), false)
   assert.equal(marqueeOverflows(91, 90), true)
   assert.equal(marqueeOverflows(272, 139), true)
+})
+
+test("a scrolling list runs at 15 units a second and its longer pause holds the tile's marquee lines with it", () => {
+  assert.equal(marqueeTravelTime(300, 1, listSpeed), 20)
+  assert.deepEqual(marqueeCycle([{ time: 5, pause: marqueePause }, { time: 20, pause: listPause }]), { cycle: listPause + 20, pause: listPause })
+  // A marquee line in that cycle waits out the list's pause before it moves.
+  assert.equal(marqueeKeyframes(150, 5, 23, 12, { pause: listPause }).motion[1].offset, listPause / 23)
+})
+
+test('a list scrolls up, its rows ending where they began', () => {
+  const { motion } = marqueeKeyframes(400, 20, 23, 12, { axis: 'y', pause: listPause })
+  assert.deepEqual(motion.map(frame => frame.transform), ['translateY(0px)', 'translateY(0px)', 'translateY(-400px)'])
+})
+
+test('the leading fade shrinks with the distance left, so it never covers the returning start', () => {
+  // 400 px in 20 s: 20 px a second. A 12 px fade starts to go 12 px (0.6 s) before the start is back.
+  const cycle = 23, { motion, lead } = marqueeKeyframes(400, 20, cycle, 12, { axis: 'y', pause: 3 })
+  const end = motion.at(-1).offset
+  const out = lead.at(-2)
+  assert.equal(out['--hv3-marquee-lead'], '12px')
+  assert.ok(Math.abs((end - out.offset) * cycle - 0.6) < 1e-9)
+  // Halfway through that stretch the rows have 6 px to go and the fade is 6 px wide.
+  const position = t => 400 * (t - 3) / 20, fadeAt = t => 12 * ((end * cycle) - t) / ((end - out.offset) * cycle)
+  const t = end * cycle - 0.3
+  assert.ok(Math.abs((400 - position(t)) - fadeAt(t)) < 1e-9)
 })

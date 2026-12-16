@@ -592,3 +592,16 @@ test('a value among the words of a text setting: matching and checks (HAK-346)',
     [['FIELD_TYPE', '/layouts/0/root/children/0/filter/0/field']])
   assert.deepEqual(validateManifest(tile(item => [among(item.no, item.no)]), registry).map(d => d.path), [])
 })
+
+test('a list that scrolls: fitList overflow scroll is accepted, and nothing else (HAK-347)', async () => {
+  const { widget, text, stack, fitList } = await import('@haku/sdk/v3')
+  const tile = (overflow) => widget('demo.scroll', '1.0.0', 'Scroll', [{ alias:'arrivals', capability:'demo.list.v1' }], { '2x2': { root: stack({ axis:'vertical' },
+    fitList({ ref:'arrivals.items' }, { limit:8, row: item => text(item.no), overflow }),
+  ) } }, {})
+  const registry = { ...standardRegistry, 'demo.list.v1': { report:{ type:'object', required:['items'], properties:{ items:{ type:'array', maxItems:8, items:{ type:'object', required:['no'], properties:{ no:{ type:'string', maxLength:5 } } } } } }, actions:{} } }
+  const scrolling = tile('scroll')
+  assert.equal(scrolling.layouts[0].root.children[0].overflow, 'scroll')
+  assert.deepEqual(validateManifest(scrolling, registry), [])
+  const bad = structuredClone(scrolling); bad.layouts[0].root.children[0].overflow = 'wrap'
+  assert.ok(validateManifest(bad, registry).length > 0)
+})

@@ -2,6 +2,9 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { V3Node } from '@haku/contracts/v3'
 import { entries, fitPrefix, localDay, read, type Scope, type V3Environment } from './model.ts'
 import { itemTone } from './tones.ts'
+import { usePrefersReducedMotion } from './media.tsx'
+import { useMotionHost } from './motion.tsx'
+import { ScrollingList } from './scrolling-list.tsx'
 
 type ListNode = Extract<V3Node,{type:'fitList'}>
 type Props = {
@@ -18,6 +21,10 @@ type Props = {
 export function FittedList({node,scope,env,path,complete,until,render}:Props) {
   const root = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLDivElement>(null)
+  // HAK-347: a list that scrolls loops its rows at full motion; otherwise it fits them as usual.
+  const { level } = useMotionHost()
+  const reduced = usePrefersReducedMotion()
+  const scrolls = node.overflow === 'scroll' && level === 'full' && !reduced
   const footer = useRef<HTMLDivElement>(null)
   const today = localDay(env.now,env)
   const listScope = {...scope,$list:{today}}
@@ -80,6 +87,17 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
     return () => {observer?.disconnect(); document.fonts?.removeEventListener('loadingdone',measure)}
   },[rows.length,complete,limit,render])
   if (!available) return <span role="status">Unavailable</span>
+  if (scrolls) return <ScrollingList node={node} rows={rows} path={path}
+    leading={node.leading && <div className="hv3-list-leading">
+      {render(node.leading,listScope,path+'/leading')}
+      {!!node.emptyDay && complete && !empty && !rows.some(row=>row.key === today) &&
+        <div className="hv3-list-empty-day">{render(node.emptyDay,listScope,path+'/emptyDay')}</div>}
+    </div>}
+    empty={empty ? <div className="hv3-list-empty">{node.empty && render(node.empty,listScope,path+'/empty')}</div> : undefined}
+    entry={({row,key,heading})=><>
+      {heading && node.heading && (!node.leading || key !== today) && <div className="hv3-heading">{render(node.heading,row,path+'/heading')}</div>}
+      {render(node.row,row,path+'/row')}
+    </>}/>
   return <div className="hv3-list" ref={root} data-path={path} data-visible={empty ? 0 : count} data-total={rows.length}
     data-coverage={complete ? 'complete' : 'partial'} data-overflow={empty ? false : overflow} data-compact={compact}
     data-list-leading={!!node.leading}>

@@ -25,3 +25,16 @@
 /* Equal columns over a list (HAK-296): the grid takes the row's width and the count follows it. */
 .hv3-columns { display:grid; width:100%; min-width:0; align-items:start; }
 .hv3-columns-cell { display:flex; flex-direction:column; align-items:center; min-width:0; }
+/* A list that scrolls (HAK-347): pinned rows stay, the rest loop in a clip that takes the space left. The bottom edge
+   fades while rows overflow; the top only while they move (--hv3-marquee-lead, animated as the marquee's). */
+.hv3 .hv3-list[data-scroll] { flex:1 1 auto; overflow:hidden; }
+.hv3-list[data-scroll] > .hv3-entry { flex:none; }
+.hv3-list-scroll { flex:1 1 0; min-height:0; overflow:hidden; }
+.hv3-list[data-scroll="moving"] .hv3-list-scroll {
+  -webkit-mask-image:linear-gradient(to bottom, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-list-fade)), transparent);
+  mask-image:linear-gradient(to bottom, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-list-fade)), transparent); }
+.hv3-list[data-scroll="moving"] .hv3-list-track { will-change:transform; }
+.hv3-list[data-scroll="moving"] .hv3-list-copy { padding-block-end:var(--hv3-list-gap); }
+/* A hairline under the pinned rows while the rest move, so the still rows read as held. */
+.hv3-list > .hv3-entry[data-pinned-end] { padding-block-end:calc(3 * var(--u)); margin-block-end:calc(3 * var(--u));
+  border-block-end:1px solid color-mix(in srgb, currentColor 14%, transparent); }
