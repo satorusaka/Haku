@@ -20,7 +20,7 @@ function Tile({ built, footprint, index, style }: { built: Built; footprint: str
   const manifest = built.package
   const inputs = Object.entries(manifest.inputs)
   const widget: DisplayWidget = {
-    id: ids(index + 1), definitionId: ids(index + 500), settings: built.preview?.settings ?? {},
+    id: ids(index + 1), definitionId: ids(index + 500), settings: { ...(built.preview?.settings ?? {}), ...(new URLSearchParams(location.search).get('label') ? { label: new URLSearchParams(location.search).get('label') } : {}) },
     bindings: Object.fromEntries(inputs.map(([key], n) => [key, ids(index * 10 + n + 900)])),
   }
   const state: V1RuntimeWidgetState = {
