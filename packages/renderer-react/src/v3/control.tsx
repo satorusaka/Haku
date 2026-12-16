@@ -176,7 +176,8 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
       }
     }}
     onPointerCancel={cancel} onLostPointerCapture={cancel}>
-    <span className="hv3-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || value<max)}
+    {/* A relative fill at its top has no edge to show, but a warmth gradient's edge marks the value, at the cool end too (v2). */}
+    <span className="hv3-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || !!node.gradient || value<max)}
       style={{[vertical ? 'height' : 'width']: (typeof value==='number' ? (clamp(value)-min)/(max-min)*100 : 0)+'%'}} />
     {content}
   </div>

@@ -1,7 +1,9 @@
 // Warmth (HAK-292): v2's haku.warmth (ADR-033 amendment, lights) on v3, for light.warmth.v1: a light's colour
 // temperature on the tile itself. The tile is a horizontal slider on the warm-to-cool scale across the light's own
-// range, with a white edge at the light's warmth; a drag sets it where the finger is. It reads "3,000 K", "Colour" while
-// the light shows a colour, or "Off".
+// range, with a white edge at the light's warmth. As v2's surface slider, a drag moves the warmth by the distance the
+// finger travels (the tile's length is the whole range), from the light's warmth or, with none (off, or a colour), from
+// the warm end; the edge then stays where it was dropped. It reads "3,000 K", "Colour" while the light shows a colour,
+// or "Off".
 import { capsule, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget, preview } from '@haku/sdk/v3'
 import { moment } from './samples.ts'
 import type { V3Node, V3Ref } from '@haku/sdk/v3'
@@ -26,7 +28,7 @@ const face = (lines: 1 | 2, shown: V3Ref): V3Node => stack({ axis: 'horizontal',
     { ...secondary('Off'), when: [{ field: isOn, equals: false }] },
   )))
 const warmth = (lines: 1 | 2) => capsule(range(kelvin, fields.action('setWarmth'), {
-  label: 'Warmth', arg: 'kelvin', min: 1000, max: 12000, step: 50, axis: 'horizontal', gradient: 'warmth',
+  label: 'Warmth', arg: 'kelvin', min: 1000, max: 12000, step: 50, axis: 'horizontal', gradient: 'warmth', drag: 'relative',
   limits: { min: fields.field('min'), max: fields.field('max') },
   policy: { send: 'continuous', feedback: 'optimistic' },
   style: s => face(lines, s.value),

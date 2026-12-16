@@ -291,7 +291,8 @@
   border-radius: inherit; corner-shape: inherit;
   --hv3-primary: #ffffff; --hv3-secondary: #ffffffcc; --hv3-ink: #ffffff; color: #ffffff;
 }
-.hv3 .hv3-control[data-gradient="warmth"] > .hv3-fill { background: none; }
+/* No fill, whatever the drag mode or direction paints (composition.css): the gradient is the track. */
+:is(.hv3, .hv3[dir]) .hv3-control[data-gradient="warmth"][data-axis][data-drag-mode] > .hv3-fill { background: none; }
 .hv3 .hv3-control[data-gradient="warmth"] > .hv3-fill[data-positive="true"]::after {
   content: ""; width: 3px; background: #ffffff; mask-image: none; box-shadow: 0 0 0 1px #00000040, 0 0 8px #ffffff99;
 }
