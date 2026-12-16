@@ -321,29 +321,36 @@
 .hv3 .hv3-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hv3-fill::before {
   inset-block: 0; inset-inline-end: var(--hv3-tick-inset); width: var(--hv3-tick-size);
 }
-/* The hairline at the level, and the tall tick on the ruler. */
-.hv3 .hv3-control[role="slider"][data-axis="horizontal"]:not([data-track]) > .hv3-fill[data-positive="true"] {
-  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--hv3-tick) 38%, transparent);
+/* The hairline at the level and the tall tick on the ruler, drawn as two layers of one 3 px strip centred on the fill's
+   edge, so both land on the same pixel column however the edge rounds. */
+.hv3 .hv3-control[role="slider"]:not([data-track]) {
+  --hv3-hairline: color-mix(in srgb, var(--hv3-tick) 38%, transparent);
+  --hv3-tick-tall: calc(var(--hv3-tick-size) + 8 * var(--u));
+  --hv3-tick-tall-at: calc(var(--hv3-tick-inset) - 1.5 * var(--u));
 }
-.hv3[dir="rtl"] .hv3-control[role="slider"][data-axis="horizontal"]:not([data-track]) > .hv3-fill[data-positive="true"] {
-  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--hv3-tick) 38%, transparent);
-}
-.hv3 .hv3-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hv3-fill[data-positive="true"] {
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hv3-tick) 38%, transparent);
-}
+.hv3 .hv3-control[role="slider"]:not([data-track]) > .hv3-fill[data-positive="true"] { box-shadow: none; }
 .hv3 .hv3-control[role="slider"]:not([data-track]) > .hv3-fill[data-positive="true"]::after {
-  content: ""; position: absolute; border-radius: 2px; background: var(--hv3-tick); mask-image: none; box-shadow: none;
+  content: ""; position: absolute; border-radius: 0; mask-image: none; box-shadow: none; filter: none;
+  background-color: transparent; background-repeat: no-repeat;
 }
 .hv3 .hv3-control[role="slider"][data-axis="horizontal"]:not([data-track]) > .hv3-fill[data-positive="true"]::after {
-  inset: auto -1.5px calc(var(--hv3-tick-inset) - 1.5 * var(--u)) auto; width: 3px; height: calc(var(--hv3-tick-size) + 8 * var(--u));
+  inset: 0 auto; inset-inline-end: -1.5px; width: 3px; height: auto;
+  background-image: linear-gradient(var(--hv3-tick), var(--hv3-tick)), linear-gradient(var(--hv3-hairline), var(--hv3-hairline));
+  background-size: 3px var(--hv3-tick-tall), 1px 100%;
+  background-position: center bottom var(--hv3-tick-tall-at), center;
 }
-.hv3[dir="rtl"] .hv3-control[role="slider"][data-axis="horizontal"]:not([data-track]) > .hv3-fill[data-positive="true"]::after { inset-inline: -1.5px auto; }
 .hv3 .hv3-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hv3-fill[data-positive="true"]::after {
-  inset: -1.5px auto auto auto; inset-inline-end: calc(var(--hv3-tick-inset) - 1.5 * var(--u)); height: 3px; width: calc(var(--hv3-tick-size) + 8 * var(--u));
+  inset: -1.5px 0 auto; height: 3px; width: auto;
+  background-image: linear-gradient(var(--hv3-tick), var(--hv3-tick)), linear-gradient(var(--hv3-hairline), var(--hv3-hairline));
+  background-size: var(--hv3-tick-tall) 3px, 100% 1px;
+  background-position: right var(--hv3-tick-tall-at) center, center;
 }
-/* Warmth's tile is the scale itself: no wash, a white hairline and ticks lifted by a soft shadow. */
-.hv3 .hv3-control[data-gradient="warmth"] > .hv3-fill[data-positive="true"]::after { box-shadow: 0 0 6px #ffffffb3; }
-.hv3 .hv3-control[data-gradient="warmth"] > .hv3-fill[data-positive="true"] { box-shadow: inset -1px 0 0 #ffffff8c; }
+.hv3[dir="rtl"] .hv3-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hv3-fill[data-positive="true"]::after {
+  background-position: left var(--hv3-tick-tall-at) center, center;
+}
+/* Warmth's tile is the scale itself: no wash, a white hairline and tick lifted by a soft glow. */
+.hv3 .hv3-control[data-gradient="warmth"]:not([data-track]) { --hv3-hairline: #ffffff8c; }
+.hv3 .hv3-control[data-gradient="warmth"] > .hv3-fill[data-positive="true"]::after { filter: drop-shadow(0 0 3px #ffffff99); }
 .hv3 .hv3-drawer .hv3-ruler, .hv3-drawer .hv3-ruler { display: none; }
 
 /* v2's attention tone (HAK-310), declared by a layout's `attention`: an amber wash over the finish with an amber rim;
