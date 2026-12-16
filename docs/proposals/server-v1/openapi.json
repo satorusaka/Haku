@@ -12504,7 +12504,15 @@
                   "type": "string"
                 },
                 "package": {
-                  "$ref": "#/components/schemas/WidgetPackage"
+                  "description": "Format 3 on current releases; an older release may still carry format 2 (HAK-332).",
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/WidgetPackageV3"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WidgetPackage"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -15410,6 +15418,34 @@
                 "maxLength": 16384
               }
             }
+          }
+        }
+      },
+      "WidgetPackageV3": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Widget package format version 3 (SDK v3). The normative parser is parseManifest in packages/contracts/src/v3; an extension release ships widgets, never complications (HAK-330).",
+        "required": [
+          "formatVersion",
+          "kind",
+          "key",
+          "release"
+        ],
+        "properties": {
+          "formatVersion": {
+            "const": 3
+          },
+          "kind": {
+            "const": "widget"
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "release": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
           }
         }
       }
