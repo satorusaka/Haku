@@ -3,10 +3,9 @@
 // tile without a resource. `readout` adds a Temperature readout, whose Icon setting uses the full icon picker (HAK-299);
 // `untranslated` has its sensor's integration show an icon with no Material Symbol (HAK-305).
 import { useSearchParams } from "react-router"
-import builtins from "@haku/sdk/builtins"
 import { EditorWorkspace } from "@/features/editor/workspace"
 import { catalogOf } from "@/features/editor/catalog"
-import { editorSample, sampleCatalog, sampleResources } from "@/features/editor/sample"
+import { builtin, editorSample, sampleCatalog, sampleResources } from "@/features/editor/sample"
 
 const modeId = "00000000-0000-4000-8000-000000000402"
 const readoutId = "00000000-0000-4000-8000-000000000403"
@@ -20,7 +19,7 @@ export default function EditorOptionIconsFixture() {
   const initial = editorSample()
   const home = initial.configuration.pages[0]!
   const mode = { id: "00000000-0000-4000-8000-000000000422", definitionId: modeId,
-    settings: { label: "Bedroom fan", options: null, icons: { Quiet: "bedtime" } },
+    settings: { label: "Bedroom fan", show: "both" },
     bindings: params.has("unbound") ? {} as Record<string, string> : { control: unit.id } }
   home.widgets.push(mode)
   for (const orientation of ["landscape", "portrait"] as const) home.layouts[orientation]?.placements.push({ instanceId: mode.id, col: 4, row: 2, cols: 4, rows: 1 })
@@ -30,8 +29,8 @@ export default function EditorOptionIconsFixture() {
     home.widgets.push(readout)
     for (const orientation of ["landscape", "portrait"] as const) home.layouts[orientation]?.placements.push({ instanceId: readout.id, col: 0, row: 3, cols: 2, rows: 1 })
   }
-  const pkg = builtins.mode.package
-  const reading = builtins.readout.package
+  const pkg = builtin("haku.segmented-control")
+  const reading = builtin("haku.readout")
   const catalog = new Map([...sampleCatalog, ...catalogOf([{ id: modeId, key: pkg.key, title: pkg.title, manifest: pkg },
     { id: readoutId, key: reading.key, title: reading.title, manifest: reading }])])
   const resources = params.has("untranslated")

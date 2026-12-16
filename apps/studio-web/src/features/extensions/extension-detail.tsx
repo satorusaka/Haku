@@ -1,5 +1,6 @@
 import { RequestError } from "@haku/browser"
-import type { V1ExtensionManifest, V2WidgetPackage } from "@haku/contracts"
+import { gridRect, referenceProfile, v2SettingDefaults, type V1ExtensionManifest, type V2WidgetPackage } from "@haku/contracts"
+import { DisplaySurface, WidgetV2 } from "@haku/renderer-react"
 import {
   Add01Icon,
   AlertCircleIcon,
@@ -19,7 +20,6 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
-import { WidgetThumbnail } from "@/features/editor/widget-picker"
 import { LiveShell } from "@/features/live-shell"
 import { columnLabel, tableBodyClasses, tableClasses, tableHeadClasses } from "@/features/integrations/integration-state"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -269,10 +269,26 @@ function footprintList(widget: V2WidgetPackage) {
 function WidgetPreviews({ widgets, labelled }: { widgets: V2WidgetPackage[]; labelled?: boolean }) {
   return <ul aria-label="Widget previews" className="flex flex-wrap items-start gap-4">
     {widgets.map(widget => <li key={widget.key} className="grid justify-items-start gap-2">
-      <WidgetThumbnail entry={{ id: widget.key, key: widget.key, title: widget.title, manifest: widget }} scale={0.6} />
+      <V2Thumbnail widget={widget} />
       {labelled && <span className="text-sm">{widget.title}</span>}
     </li>)}
   </ul>
+}
+
+/**
+ * Extension releases still carry v2 widget packages (extensions move to v3 separately), so their previews draw with the
+ * v2 renderer, unbound, at the first grid size.
+ */
+function V2Thumbnail({ widget, scale = 0.6 }: { widget: V2WidgetPackage; scale?: number }) {
+  const footprint = widget.layouts.map(layout => layout.footprint).find(item => item !== "full")
+  const [cols, rows] = (footprint ?? "2x2").split("x").map(Number) as [number, number]
+  const { width, height } = gridRect(referenceProfile, { col: 0, row: 0, cols, rows })
+  const instance = { id: `preview-${widget.key}`, definitionId: widget.key, settings: v2SettingDefaults(widget.settings), bindings: {} }
+  return <div style={{ width: width * scale, height: height * scale }}>
+    <div className="[&>[data-haku-display-theme]]:size-full" style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
+      <DisplaySurface><WidgetV2 widget={instance} manifest={widget} cols={cols} rows={rows} /></DisplaySurface>
+    </div>
+  </div>
 }
 
 function Contents({ view }: { view: ReleaseView }) {

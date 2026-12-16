@@ -1,36 +1,36 @@
-import { referenceProfile, type V1Configuration, type V2WidgetPackage } from "@haku/contracts"
-import builtins from "@haku/sdk/builtins"
+import { referenceProfile, type V1Configuration } from "@haku/contracts"
+import type { V3Manifest } from "@haku/contracts/v3"
+import builtinPackages from "../../../../server/src/v1/modules/widgets/v3-builtins.json"
 import { addPage, type EditorDraft } from "./model"
 import { catalogOf, type CatalogEntry } from "./catalog"
 
 export const sampleLightId = "00000000-0000-4000-8000-000000000010"
 export const sampleResources = [
-  { id: "00000000-0000-4000-8000-000000000011", label: "Desk lamp", icon: "table_lamp", availability: "ready", allowDeviceControl: true, capabilities: ["light.power.v1", "control.power.v1", "control.level.v1"] },
-  { id: "00000000-0000-4000-8000-000000000012", label: "Pendant", icon: "lightbulb", availability: "ready", allowDeviceControl: false, capabilities: ["light.power.v1", "control.power.v1"] },
+  { id: "00000000-0000-4000-8000-000000000011", label: "Desk lamp", icon: "table_lamp", availability: "ready", allowDeviceControl: true, capabilities: ["light.power.v1", "control.power.v1", "control.level.v1"], values: { "light.power.v1": { isOn: true, level: 70 }, "control.power.v1": { isOn: true }, "control.level.v1": { level: 70 } } },
+  { id: "00000000-0000-4000-8000-000000000012", label: "Pendant", icon: "lightbulb", availability: "ready", allowDeviceControl: false, capabilities: ["light.power.v1", "control.power.v1"], values: { "light.power.v1": { isOn: false }, "control.power.v1": { isOn: false } } },
   { id: "00000000-0000-4000-8000-000000000013", label: "Living room temperature", icon: "device_thermostat", availability: "ready", allowDeviceControl: false, capabilities: ["sensor.number.v1"], values: { "sensor.number.v1": { value: 22.8, unit: "°C", digits: 1 } } },
   { id: "00000000-0000-4000-8000-000000000017", label: "Front door", icon: "door_front", availability: "ready", allowDeviceControl: false, capabilities: ["sensor.state.v1"], values: { "sensor.state.v1": { state: "on", label: "Open", active: true, deviceClass: "door" } } },
   { id: "00000000-0000-4000-8000-000000000018", label: "Garage door", icon: "garage_home", availability: "ready", allowDeviceControl: true, capabilities: ["cover.position.v1", "control.power.v1"], values: { "cover.position.v1": { state: "closed", position: null, since: null, deviceClass: "garage", supports: { open: true, close: true, stop: true, position: false } } } },
 ] as const
 
-const { light, clock, text } = builtins
-/** A read-only sensor widget, standing in for any non-Light package in the fixture and visual tests. */
-const temperaturePackage: V2WidgetPackage = {
-  formatVersion: 2, key: "fixture.temperature", release: "1", title: "Temperature",
-  inputs: { reading: { capability: "sensor.number.v1" } }, settings: { label: { kind: "text", label: "Name", default: "Temperature" } },
-  layouts: (["2x2", "2x1"] as const).map(footprint => ({ footprint, root: { type: "stack", children: [
-    { type: "text", text: { bind: "setting.label" }, role: "label" },
-    { type: "value", value: { op: "format", value: { bind: "reading.value" }, style: "number" }, unit: { bind: "reading.unit" } },
-  ] } })),
+/** The v3 built-ins the server seeds (`dev/v3/build-builtins.mjs`), keyed by package key. */
+export const builtins = new Map((builtinPackages as unknown as V3Manifest[]).map(item => [item.key, item]))
+export function builtin(key: string): V3Manifest {
+  const found = builtins.get(key)
+  if (!found) throw new Error(`No v3 built-in ${key}`)
+  return found
+}
+
+/** A read-only sensor widget, standing in for any extension package in the fixture and visual tests. */
+const temperaturePackage: V3Manifest = {
+  ...builtin("haku.readout"), key: "fixture.temperature", release: "1", title: "Temperature",
+  inputs: { sensor: { capability: "sensor.number.v1" } },
 }
 export const sampleTemperatureId = "00000000-0000-4000-8000-000000000014"
 const entries: CatalogEntry[] = [
-  { id: sampleLightId, key: "haku.light", title: "Light", manifest: light.package },
-  { id: "00000000-0000-4000-8000-000000000015", key: "haku.clock", title: "Clock", manifest: clock.package },
-  { id: "00000000-0000-4000-8000-000000000016", key: "haku.text", title: "Text", manifest: text.package },
-  // The basic controls (ADR-033); with them installed the picker no longer offers Light.
-  ...(["switch", "icon-switch", "slider", "stepper", "button", "mode", "readout", "status", "blind", "cover", "garage", "lamp", "warmth", "fan"] as const).map((name, index) => ({
-    id: `00000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`, key: builtins[name].package.key,
-    title: builtins[name].package.title, manifest: builtins[name].package,
+  { id: sampleLightId, key: "haku.light", title: "Light", manifest: builtin("haku.light") },
+  ...[...builtins.values()].filter(item => item.key !== "haku.light").map((item, index) => ({
+    id: `00000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`, key: item.key, title: item.title, manifest: item,
   })),
   { id: sampleTemperatureId, key: "fixture.temperature", title: "Temperature", manifest: temperaturePackage, extension: { title: "Sample temperature readout", version: "1.1.0" } },
 ]
@@ -50,7 +50,7 @@ export function editorSample(): EditorDraft {
       const lights = sampleResources.filter(item => item.capabilities.some(capability => capability === "light.power.v1"))
       const resource = lights[i % lights.length]!
       const id = `00000000-0000-4000-8000-0000000000${20 + index * 10 + i}`
-      page.widgets.push({ id, definitionId: sampleLightId, settings: { label: resource.label }, bindings: { light: resource.id } })
+      page.widgets.push({ id, definitionId: sampleLightId, settings: { label: resource.label }, bindings: { device: resource.id } })
       for (const orientation of ["landscape", "portrait"] as const) {
         page.layouts[orientation]?.placements.push({ instanceId: id, col: i * 2, row: 0, cols: 2, rows: 2 })
       }

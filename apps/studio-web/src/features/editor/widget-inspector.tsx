@@ -3,15 +3,11 @@ import { Input } from "@/components/ui/input"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { LockIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
-import {
-  gridRect, segmentedRows, targetFloor, targetRowsFit, v1BoundResourceIds, v2SettingDefaults, type GridProfile, type V1Binding, type V2MultipleInput,
-  type V2SettingDeclaration, type V2WidgetNode, type V2WidgetPackage,
-} from "@haku/contracts"
-import { segmentedOptionCounts } from "@haku/renderer-react"
+import { v1BoundResourceIds, type GridProfile, type V1Binding, type V2SettingDeclaration } from "@haku/contracts"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { ListSetting } from "./settings/list-setting"
 import { InspectorSections } from "./inspector-sections"
-import { builtInIcons } from "./settings/option-icons"
+import { fieldDeclaration, fieldValue, settingDefaults, settingValue } from "./settings/v3-setting"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { defaultFootprint, footprintsFor, type CatalogEntry } from "./catalog"
@@ -48,7 +44,7 @@ const capabilityPlural: Record<string, string> = { "calendar.events.v1": "Calend
 /** Capabilities that take commands, for the Control status. */
 const controllable = (capability: string) => capability === "light.power.v1" || capability === "light.control.v1" || capability === "light.warmth.v1" || capability === "fan.control.v1" || capability.startsWith("control.")
 
-export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove }: {
+export function WidgetInspector({ widget, page, placement, parked, parkedAt, resources, entry, selectedCount, onEdit, onMove }: {
   widget: DraftWidget
   page: EditorPage
   placement?: GridPlacement
@@ -72,7 +68,8 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
     return coverSuggestion(entry?.key, bound) ?? lightSuggestion(entry?.key, bound) ?? fanSuggestion(entry?.key, bound)
   }
   const preferred = parked ?? defaultFootprint(footprints)
-  const declaredInputs: Record<string, { capability: string; multiple?: V2MultipleInput }> = entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }
+  // v3 inputs bind one resource each; `multiple` stays for the resource list should a capability need several again.
+  const declaredInputs: Record<string, { capability: string; multiple?: { max: number } }> = entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }
   const inputs = Object.entries(declaredInputs).map(([key, input]) => [key, input.capability] as const)
   const declared = entry?.manifest.settings ?? {}
   // A background setting (ADR-032 amendment, bare tiles) is a switch under Size, with the tile's shape, not in Settings.
@@ -89,7 +86,6 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
   // An icon the integration asked for that Haku can't draw, so icon settings can say which one to replace.
   const untranslated = inputs.map(([key]) => resources.find(item => item.id === widget.bindings[key])).find(item => item?.requestedIcon)
   const context: SettingContext = { boundValues: reports.length ? Object.fromEntries(reports) : null, boundInputs,
-    builtInIcons: entry ? builtInIcons(entry.manifest) : undefined,
     ...(untranslated?.requestedIcon ? { requestedIcon: { name: untranslated.requestedIcon, integration: untranslated.integrationName } } : {}) }
   // A bound control whose integration doesn't allow device control only shows state; the note under Resource says so.
   const readOnlyControl = inputs.filter(([, capability]) => controllable(capability))
@@ -97,7 +93,6 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
   const width = placement?.cols ?? preferred.cols
   const height = placement?.rows ?? preferred.rows
   const kind = entry?.manifest.title ?? "Light"
-  const root = entry?.manifest.layouts.find(layout => layout.footprint === `${width}x${height}`)?.root
   return <InspectorSections>
     <div>
       <h2 className="min-w-0 wrap-anywhere text-xl font-normal">{widgetName(widget)}</h2>
@@ -126,12 +121,10 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
           </SegmentedControlItem>
         })}
       </SegmentedControl>
-      {entry && root?.type === "segmented" && <SegmentedSizeNote node={root} manifest={entry.manifest} profile={profile}
-        cols={width} rows={height} widget={widget} reports={context.boundValues} />}
     </div>}
-    {background && <SettingField name={background[0]} declaration={background[1]} context={context}
-      value={widget.settings[background[0]] ?? background[1].default}
-      onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [background[0]]: next } })} />}
+    {background && <SettingField name={background[0]} declaration={fieldDeclaration(background[1])} context={context}
+      value={fieldValue(background[1], widget.settings[background[0]])}
+      onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [background[0]]: settingValue(background[1], next) } })} />}
     {inputs.length > 0 && <div className="grid grid-cols-1 gap-5">{inputs.map(([key, capability]) => {
       const items = resources.filter(item => item.capabilities.includes(capability) && item.availability !== "retired")
       const labelId = `editor-resource-${key}`
@@ -169,9 +162,9 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
     </Field>
     {settings.length > 0 && <section aria-labelledby="editor-settings-label" className="grid grid-cols-1 gap-3 wrap-anywhere">
       <h3 id="editor-settings-label" className={fieldLabel}>Settings</h3>
-      {settings.map(([key, declaration]) => <SettingField key={key} name={key} declaration={declaration} context={context}
-        value={widget.settings[key] ?? declaration.default}
-        onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [key]: next } })} />)}
+      {settings.map(([key, declaration]) => <SettingField key={key} name={key} declaration={fieldDeclaration(declaration)} context={context}
+        value={fieldValue(declaration, widget.settings[key])}
+        onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [key]: settingValue(declaration, next) } })} />)}
     </section>}
   </InspectorSections>
 }
@@ -182,28 +175,6 @@ function FootprintShape({ cols, rows, active }: { cols: number; rows: number; ac
     {Array.from({ length: cols * rows }, (_, index) => <span key={index}
       className={active ? "size-1.5 rounded-[1.5px] bg-haku-primary" : "size-1.5 rounded-[1.5px] bg-haku-secondary/50"} />)}
   </span>
-}
-
-function SegmentedSizeNote({ node, manifest, profile, cols, rows, widget, reports }: {
-  node: Extract<V2WidgetNode, { type: "segmented" }>; manifest: V2WidgetPackage; profile?: GridProfile
-  cols: number; rows: number; widget: DraftWidget; reports: SettingContext["boundValues"]
-}) {
-  const { eligible, visible } = segmentedOptionCounts(node, manifest, {
-    inputs: Object.fromEntries(Object.entries(reports ?? {}).map(([key, value]) => [key, { availability: "ready", value }])),
-    settings: { ...v2SettingDefaults(manifest.settings), ...widget.settings },
-    now: new Date(),
-  })
-  const tile = profile && gridRect(profile, { col: 0, row: 0, cols, rows })
-  const targetCount = reports !== null && Object.hasOwn(reports, node.input) ? visible : (visible || node.limit)
-  const fits = !tile || targetRowsFit(tile.width, tile.height, segmentedRows(targetCount, node.arrangement))
-  return <>
-    <p className="text-xs text-haku-secondary" role="status">{eligible > visible
-      ? `Shows ${visible} of ${eligible} available options at this size.`
-      : `Shows up to ${node.limit} ${node.limit === 1 ? "option" : "options"} at this size.`}</p>
-    {!fits && <p className="text-xs text-haku-secondary" role="note">
-      These options need {targetFloor} px per touch target. Increase page zoom or show fewer options.
-    </p>}
-  </>
 }
 
 /**
@@ -218,7 +189,7 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
   // Only a single resource lends the widget its name and icon; a list of calendars has no one name.
   const id = typeof binding === "string" ? binding : null
   const single = Object.keys(entry?.manifest.inputs ?? { light: true }).length === 1
-  const defaults = v2SettingDefaults(entry?.manifest.settings ?? {})
+  const defaults = settingDefaults(entry?.manifest.settings ?? {})
   const before = resources.find(item => item.id === widget.bindings[key])
   const after = resources.find(item => item.id === id)
   const label = widget.settings.label
@@ -232,15 +203,10 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
     const next = after?.icon && isIconName(after.icon) ? after.icon : defaults[setting]
     return single && untouched && next !== current ? [[setting, next]] : []
   }))
-  const changed = JSON.stringify(widget.bindings[key] ?? null) !== JSON.stringify(binding)
-  const fromThisInput = Object.fromEntries(Object.entries(entry?.manifest.settings ?? {}).flatMap(([name, declaration]) =>
-    changed && (declaration.kind === "list" || declaration.kind === "optionIcons") && !Array.isArray(declaration.of.choices)
-      && declaration.of.choices.from.input === key && Object.hasOwn(widget.settings, name)
-      ? [[name, declaration.default]] : []))
   // An undeclared label an earlier Studio added is dropped, so binding again fixes the widget.
   const { label: _undeclared, ...kept } = widget.settings
   return { ...widget, bindings: { ...widget.bindings, [key]: binding },
-    settings: { ...(hasLabel ? widget.settings : kept), ...(follows ? { label: after.label } : {}), ...icons, ...fromThisInput } }
+    settings: { ...(hasLabel ? widget.settings : kept), ...(follows ? { label: after.label } : {}), ...icons } }
 }
 
 /**

@@ -1,5 +1,6 @@
-import { pageProfile, type V1OwnerOverview, type V1RuntimeSnapshot } from "@haku/contracts"
-import { DisplayGrid, DisplaySurface, registerIcons, WidgetV2 } from "@haku/renderer-react"
+import { pageProfile, type V1OwnerOverview, type V1RuntimeSnapshotV3 } from "@haku/contracts"
+import { packagesOf, widgetResources } from "@haku/browser/v3-runtime"
+import { DisplayGrid, DisplaySurface, registerIcons } from "@haku/renderer-react"
 import "@haku/renderer-react/style.css"
 import {
   Add01Icon,
@@ -10,16 +11,16 @@ import {
   Tv02Icon as DisplayIcon,
 } from "@hugeicons/core-free-icons"
 import { useQueries, useQuery } from "@tanstack/react-query"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { studioApi, type Display, type Integration } from "@/api/client"
-import { useHouseholdFormats } from "@/api/queries"
 import { problemMessage } from "@/api/errors"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { HouseholdTile } from "@/features/editor/catalog"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Spinner } from "@/components/ui/spinner"
 import { ConnectionStatus } from "@/features/integrations/integration-state"
@@ -342,16 +343,16 @@ function WallTile({ display, space }: { display: Display; space?: string }) {
 }
 
 /** Renders a display's Home page at its profile size, scaled into the tile. */
-function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshot }) {
+function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshotV3 }) {
   const { configuration } = snapshot
   const orientation = configuration.defaultOrientation
   const profile = configuration.profiles[orientation]
   const page = configuration.pages.find(item => item.id === configuration.homePageId) ?? configuration.pages[0]
   const layout = page?.layouts[orientation]
   const states = new Map(snapshot.widgets.map(widget => [widget.instanceId, widget]))
-  const packages = new Map(snapshot.definitions.map(definition => [definition.definitionId, definition.package]))
+  // Histories and calendar ranges are read on request; the wall leaves those inputs loading.
+  const packages = useMemo(() => packagesOf(snapshot), [snapshot])
   const [width, setWidth] = useState(0)
-  const formats = useHouseholdFormats()
   // The snapshot carries the drawings its icons need, as the display gets them.
   useEffect(() => { if (snapshot.icons) registerIcons(snapshot.icons) }, [snapshot.icons])
   if (!profile || !page || !layout) return <div className="grid aspect-[5/3] place-items-center text-xs text-haku-secondary">No page for this orientation</div>
@@ -363,7 +364,9 @@ function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshot }) {
       <DisplaySurface>
         <DisplayGrid page={page} layout={layout} profile={pageProfile(configuration, page, orientation) ?? profile} renderWidget={(widget, rows, cols) => {
           const manifest = packages.get(widget.definitionId)
-          return manifest ? <WidgetV2 widget={widget} manifest={manifest} cols={cols} rows={rows} state={states.get(widget.id)} formats={formats} /> : null
+          const grid = pageProfile(configuration, page, orientation) ?? profile
+          return manifest ? <HouseholdTile manifest={manifest} settings={widget.settings} cols={cols} rows={rows} profile={grid}
+            resources={widgetResources(manifest, states.get(widget.id), widget.bindings)} /> : null
         }} />
       </DisplaySurface>
     </div>}
