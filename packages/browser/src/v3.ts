@@ -1,5 +1,5 @@
 // Transport for the loopback development hosts. Never fall through to the live API.
-import { canonicalJson, resolveComplication, v3PageZoom, v3ReferencePage, validateManifest, type ResolvedComplication, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry, type V3Policy } from '@haku/contracts/v3'
+import { canonicalJson, resolveComplication, v3DefaultPage, v3PageSize, validateManifest, type ResolvedComplication, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry, type V3Policy } from '@haku/contracts/v3'
 import { offlineResources, reportCache, withCachedReports } from './v3/report-cache.ts'
 
 export { documentClock, documentMinuteClock } from './v3/minute-clock.ts'
@@ -142,7 +142,7 @@ async function createSession(hello: Handshake, registry: V3Registry) {
 export type Connection = Awaited<ReturnType<typeof connect>>
 
 /** The lab's reference display for page layouts: its safe area in CSS pixels, landscape (doc 29). */
-export const referenceDisplay = v3ReferencePage
+export const defaultDisplay = v3DefaultPage
 
 /** A `?size=860x480` preview size, given landscape; portrait swaps the sides. */
 function previewSize(search: URLSearchParams) {
@@ -152,24 +152,25 @@ function previewSize(search: URLSearchParams) {
 
 /**
  * The lab's target environment. A page fills the display: a Display passes its own window as `display`; Studio
- * previews the reference size or `?size=`. The page lays out at that size, and its zoom scales type and spacing so the
- * reference page would fit (doc 29, v3PageZoom).
+ * previews the iPad size or `?size=`. The page renders at real size times the display zoom (`?zoom=`), and its size
+ * class picks the layout (doc 32).
  */
 export function fixtureEnvironment(connection: Connection, footprint: string, search: URLSearchParams, display?: { width: number; height: number }) {
   const [columns = 1, rows = 1] = footprint.split('x').map(Number)
-  const household = search.get('zoom') === '75' ? 75 : 100
+  const asked = Number(search.get('zoom'))
+  const household = [75, 100, 125, 150, 200].includes(asked) ? asked : 100
   const pitch = 80 * household / 100
   let orientation = search.get('orientation') === 'portrait' ? 'portrait' as const : 'landscape' as const
   let width = columns * pitch - 8, height = rows * pitch - 8, zoom: number = household
   if (footprint === 'page') {
     if (display) orientation = display.width >= display.height ? 'landscape' : 'portrait'
-    const landscape = display ?? previewSize(search) ?? referenceDisplay
+    const landscape = display ?? previewSize(search) ?? defaultDisplay
     ;[width, height] = display ? [display.width, display.height]
       : orientation === 'landscape' ? [landscape.width, landscape.height] : [landscape.height, landscape.width]
-    zoom = v3PageZoom(width, height, household)
   }
   return {
     width, height, zoom, pitch, orientation,
+    ...(footprint === 'page' ? { pageSize: v3PageSize(width, height, zoom) } : {}),
     locale: search.get('locale') === 'ja-JP' ? 'ja-JP' : 'en-GB',
     timeZone: connection.hello.zone, now: Date.parse(connection.hello.clock),
     theme: search.get('theme') === 'light' ? 'light' as const : 'dark' as const,

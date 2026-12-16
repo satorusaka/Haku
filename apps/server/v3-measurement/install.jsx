@@ -30,8 +30,20 @@ export function installMeasurement(resolveAsset) {
         ...Array.from(element.querySelectorAll('.hv3-chart'), chart => ({ path: chart.dataset.path ?? '', chart: true,
           elements: chart.querySelectorAll('svg *').length, labels: chart.querySelectorAll('text').length,
           marks: chart.querySelectorAll('[data-mark]').length, state: chart.dataset.state ?? null }))])
+    // Doc 32: the smallest scene text each target draws, in CSS px. Scenes scale with their box, so their text can shrink.
+    const sceneText = Array.from(document.querySelectorAll('section > .hv3'), element => {
+      let smallest = null
+      for (const svg of element.querySelectorAll('svg[data-scene=true]')) {
+        const scale = svg.getScreenCTM()?.a ?? 1
+        for (const text of svg.querySelectorAll('text')) {
+          const px = Math.round(parseFloat(text.getAttribute('font-size') ?? '0') * scale * 10) / 10
+          if (px > 0 && (!smallest || px < smallest.px)) smallest = { path: svg.dataset.path ?? '', px }
+        }
+      }
+      return smallest
+    })
     root.unmount()
     document.querySelector('main')?.remove()
-    return { reports, scenes, renderMs }
+    return { reports, scenes, sceneText, renderMs }
   }
 }

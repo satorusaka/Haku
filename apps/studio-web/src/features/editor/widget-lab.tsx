@@ -1,7 +1,7 @@
 import { assetSource } from '@haku/browser/v3'
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentClock, slotContent, type Artifact, type Connection, type LabReactions as LabReactionsState, type PublishedSlot, type Resource } from "@haku/browser/v3"
-import { guidelineHints, isWidget, previewHints, resolveComplication, v3EventKinds, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
+import { guidelineHints, isWidget, previewHints, resolveComplication, v3EventKinds, v3PagePresets, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
 import { WidgetPreview, WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
 import { IconPicker } from "./settings/icon-picker"
@@ -271,10 +271,13 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
     <section className="flex min-w-0 flex-col gap-5 p-6">
       <div className="flex flex-wrap items-center gap-2 [&>button]:w-auto [&>button]:min-w-24">
         <h2 className="mr-auto text-lg font-medium">{manifest.title}</h2>
-        {Object.entries({ zoom: ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], week: ["mon","sun","sat"], orientation: ["landscape","portrait"], font: ["sans","mono"],
-          // Full Page previews at the reference or another display shape; the page scales its type to fit (doc 29).
-          ...footprint === "page" ? { size: ["1180x820","1280x720","1024x768","860x480"] } : {} }).map(([name, items]) =>
-          <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%" : name === "size" ? value.replace("x", " × ") : value }))}
+        {page && <span className="rounded-md border px-2 py-1 text-xs text-muted-foreground" aria-label="Size class" data-page-size={env.pageSize}>
+          {env.pageSize ? env.pageSize[0]!.toUpperCase() + env.pageSize.slice(1) : ""} · {env.width} × {env.height}</span>}
+        {Object.entries({ zoom: page ? ["100","75","125","150","200"] : ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], week: ["mon","sun","sat"], orientation: ["landscape","portrait"], font: ["sans","mono"],
+          // Doc 32: a Full Page previews at a named display shape, at real size; zoom moves it between size classes.
+          ...page ? { size: v3PagePresets.map(preset => preset.width + "x" + preset.height) } : {} }).map(([name, items]) =>
+          <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%"
+            : name === "size" ? (v3PagePresets.find(preset => preset.width + "x" + preset.height === value)?.label ?? value) + " · " + value.replace("x", " × ") : value }))}
             value={options.get(name) ?? items[0]} change={value => {
               const next = new URLSearchParams(options)
               next.set(name, value)

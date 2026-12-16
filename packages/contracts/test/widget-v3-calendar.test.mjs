@@ -38,11 +38,11 @@ test('event days follow doc 14 boundaries', () => {
 })
 
 test('month grids cover adjacent days and rollover', () => {
-  // December 2026, Sunday first, as on the Round 3 board: Nov 29 to Jan 9.
+  // December 2026, Sunday first: five weeks, Nov 29 to Jan 2; `six` adds Jan 3–9.
   const dec = monthGrid('2026-12-12', 0)
-  assert.deepEqual(dec.range, { start: '2026-11-29', end: '2027-01-10' })
-  assert.equal(dec.weeks.length, 6)
-  assert.equal(monthGrid('2026-12-12', 0, 'fit').weeks.length, 5)
+  assert.deepEqual(dec.range, { start: '2026-11-29', end: '2027-01-03' })
+  assert.equal(dec.weeks.length, 5)
+  assert.equal(monthGrid('2026-12-12', 0, 'six').weeks.length, 6)
   // Monday first starts on Nov 30.
   assert.equal(monthGrid('2026-12-01', 1).weeks[0][0], '2026-11-30')
   // August 2026 starts on a Saturday: Sunday first needs all six rows.
