@@ -18,6 +18,7 @@ import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { themedKey } from '../oklch.ts'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { warmthColor } from './warmth.ts'
+import { commandFailure, type V3CommandFailure } from './failure.ts'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
 import { drawerTitle, visibleDrawer } from './drawer-model.ts'
 import { Choice } from './choice.tsx'
@@ -26,7 +27,7 @@ import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
 import { Marquee, MarqueeGroup, MarqueeProvider, Progress, artworkSurface, artworkUrl, useArtworkColor } from './media.tsx'
-import { countdownText, environment, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
+import { countdownText, environment, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3Intent, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { chosenBy, isLine, drawsOwnLoading, readsInputs, redacts, useLoadingPhase, type Redaction } from './skeleton.ts'
 import { previewData } from '@haku/contracts/v3'
@@ -35,6 +36,7 @@ import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from
 
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps, V3CoverContext } from './model.ts'
 export { sceneClockDemand, motionLevel, showsBackground, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
+export { commandFailure, type V3CommandFailure, type V3StatusTone } from './failure.ts'
 
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
   /** The More drawer, when the widget has one with rows to show now. */
@@ -172,8 +174,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const text = String(value)
       // In a skeleton, text from an input becomes a rounded bar the width of the preview's text (doc 30).
       const bar = redacts(context.redaction,node,node.text)
+      // A failed command's words lead with a dot in their tone, as v2's state line, so they never rest on colour alone.
+      const tone = typeof node.text === 'object' && 'ref' in node.text && node.text.ref === '$status.message' ? read({ref:'$status.tone'},scope) : undefined
       const span = (fade:{className?:string;onAnimationEnd?:()=>void}) => <span className={fade.className ? 'hv3-text '+fade.className : 'hv3-text'}
-        onAnimationEnd={fade.onAnimationEnd} data-role={node.role} data-level={node.level} data-lines={node.typography?.lines} data-marquee={(!bar && node.overflow === 'marquee') || undefined} {...common} title={bar ? undefined : text}>
+        onAnimationEnd={fade.onAnimationEnd} data-role={node.role} data-level={node.level} data-status-tone={typeof tone === 'string' ? tone : undefined} data-lines={node.typography?.lines} data-marquee={(!bar && node.overflow === 'marquee') || undefined} {...common} title={bar ? undefined : text}>
         {bar ? <span className="hv3-bar">{text}</span> : node.overflow === 'marquee' ? <Marquee text={text}/> : text}</span>
       return node.transition==='none' ? <Fragment key={key}>{span({})}</Fragment> : <FadingText key={key} text={text}>{span}</FadingText>
     }
@@ -352,6 +356,33 @@ function BlockedNotice({ id, text, top, left, above, theme }: Notice & { theme: 
     style={{ top, left }}>{text}</div>, document.body)
 }
 
+/**
+ * The tile's commands, from its controls and its drawer: the last one that failed, in the host's words, until the tile
+ * sends another (v2's state line). The rejection still reaches the control, which drops what it showed.
+ */
+function useFailureFeedback(onIntent: V3WidgetProps['onIntent']) {
+  const [failure, setFailure] = useState<V3CommandFailure>()
+  const sink = useRef(onIntent)
+  useLayoutEffect(() => { sink.current = onIntent }, [onIntent])
+  const send = useCallback(async (intent: V3Intent) => {
+    setFailure(undefined)
+    try { await sink.current!(intent) }
+    catch (error) { setFailure(commandFailure(error)); throw error }
+  }, [])
+  return { failure, send: onIntent ? send : undefined }
+}
+
+/** Whether a layout shows `$status.message` itself. */
+const showsFailure = (root: V3Node) => JSON.stringify(root).includes('"$status.message"')
+
+/** v2's status mark: a triangle for a warning, a crossed circle for a failure, in the corner, the words in its name. */
+function FailureMark({ message, tone }: V3CommandFailure) {
+  const glyph = tone === 'warning' ? iconData('warning') : tone === 'danger' ? iconData('error') : undefined
+  return <span className="hv3-failure-mark" data-tone={tone} title={message} aria-hidden>
+    {glyph && <NamedIconSvg width="calc(12 * var(--u))" height="calc(12 * var(--u))" paths={glyph.regular} />}
+  </span>
+}
+
 /** The host has verified package digest, registry and validation before admission. */
 export function WidgetV3(props: V3WidgetProps) {
   const article = useRef<HTMLElement>(null)
@@ -366,6 +397,7 @@ export function WidgetV3(props: V3WidgetProps) {
   const longPress = useLongPress(() => canOpen.current, () => setDrawerOpen(true), setPressing)
   useFitting(article)
   const [notice, explain] = useBlockedNotice()
+  const onIntent = useFailureFeedback(props.onIntent)
   // Redraw when a drawing for one of its icons arrives after the bundle (Studio's catalog, or the server).
   useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   const { manifest, footprint, variant, registry = standardRegistry } = props
@@ -447,10 +479,11 @@ export function WidgetV3(props: V3WidgetProps) {
   // Doc 27: the widget owns how its content and states look. The host's only mark is one shared fade when a required
   // input is stale or unavailable, and screen readers hear why. `$status` lets a widget say more if it wants to.
   const status = tileStatus(manifest, resources, env.now)
-  scope.$status = status
+  scope.$status = onIntent.failure ? {...status, ...onIntent.failure} : status
   scope.$surface = { bare }
   const faded = status.stale || status.unavailable
-  const spoken = skeleton ? 'Loading' : faded ? (status.unavailable ? 'Unavailable' : 'Stale') + (status.asOf ? ', updated ' + clockText(Date.parse(status.asOf), env) : '') : undefined
+  const spoken = [skeleton ? 'Loading' : faded ? (status.unavailable ? 'Unavailable' : 'Stale') + (status.asOf ? ', updated ' + clockText(Date.parse(status.asOf), env) : '') : undefined,
+    onIntent.failure?.message].filter(Boolean).join(', ') || undefined
   // The drawer reads the same scope as the tile. It opens only on an active, interactive display (never in Studio's canvas).
   const sections = manifest.drawer ? visibleDrawer(manifest.drawer, scope, resources) : []
   const titles = drawerTitle(manifest, scope, resources)
@@ -509,19 +542,21 @@ export function WidgetV3(props: V3WidgetProps) {
     {art?.image && !bare && <div className="hv3-artwork" aria-hidden="true"><img src={art.image} alt=""/></div>}
     {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
-        <Tree root={layout.backdrop} scope={scope} context={{...props,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction}} />
+        <Tree root={layout.backdrop} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction}} />
       </Boundary>
     </div>}
     <Boundary key={[manifest.key,manifest.release,footprint,variant].join(':')}>
-      <Tree root={root} scope={scope} context={{...props,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction}} />
+      <Tree root={root} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction}} />
     </Boundary>
+    {/* A layout with no state line for it marks the failure in the corner instead, as v2's status mark. */}
+    {onIntent.failure && !showsFailure(root) && <FailureMark {...onIntent.failure} />}
     </MarqueeProvider></MotionProvider>
     {spoken && <span className="hv3-tile-status" role="status">{spoken}</span>}
   </article>
     {notice && <BlockedNotice {...notice} theme={env.theme} />}
     {/* A sibling, not a child: events inside the portalled drawer must not reach the tile's long-press. */}
     {manifest.drawer && <MoreDrawer title={titles.title} subtitle={titles.subtitle} sections={sections}
-      context={{scope,resources,env,onIntent:env.active && variant!=='ambient' ? props.onIntent : undefined}}
+      context={{scope,resources,env,onIntent:env.active && variant!=='ambient' ? onIntent.send : undefined}}
       open={drawerOpen && canOpen.current} onOpenChange={setDrawerOpen} dismissible={!pressing}/>}
   </>
 }

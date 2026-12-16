@@ -1,6 +1,7 @@
 import { bleed, button, capsule, cell, choiceRow, disc, drawer, environment, fixed, flex, grid, icon, input, modify, more, padding, pairRow, preferred, rule, section, setting, stack, stepper, stepperRow, text, toggle, toggleRow, value, when, widget, preview } from '@haku/sdk/v3'
 import { moment } from './samples.ts'
 import { adjustmentSettings as settings, numericAdjustment } from './adjustment.ts'
+import { withFailure } from './switches.ts'
 
 const zone = input('zone','climate.control.v1')
 const name = setting(settings,'label')
@@ -31,7 +32,8 @@ const temperature = (typography:NonNullable<Parameters<typeof value>[1]>['typogr
     when(value(current,{unit:'°F',unitStyle:'compact',digits:1,typography}),reading,{field:unit,equals:'°F'}),
   ]
 }
-const status = (long:boolean) => stack({axis:'horizontal',gap:3,align:'center',justify:'start'},
+// A failed command takes the state line's place while there is one, as v2's.
+const status = (long:boolean) => stack({axis:'horizontal',gap:3,align:'center',justify:'start'},...withFailure(
   when(caption('Off'),{field:isOn,equals:false}),
   ...modes.map(([id,short,full])=>when(caption(long ? full : short),powered,{field:mode,equals:id})),
   when(caption('On'),powered,...unknownMode),
@@ -39,7 +41,7 @@ const status = (long:boolean) => stack({axis:'horizontal',gap:3,align:'center',j
     when(caption('· now'),reading),
     ...temperature(labelType),
   ] : []),
-)
+))
 
 const power = toggle(isOn,zone.action('setPower'),{
   label:'Power',arg:'isOn',emphasis:'accent',style:()=>icon('power_settings_new',undefined,20),
@@ -91,7 +93,7 @@ const settingsDrawer = drawer([
     choiceRow('Up and down',zone.field('swing'),zone.action('setSwing'),{arg:'swing',options:zone.field('swingModes')}),
     choiceRow('Left and right',zone.field('swingHorizontal'),zone.action('setSwingHorizontal'),{arg:'swingHorizontal',options:zone.field('swingHorizontalModes')}),
   )),
-])
+],name)
 const disclosure = modify(more(),padding(4))
 const compactZoom = {field:environment('zoom'),equals:75}
 const chips = modes.slice(0,4).flatMap(([id,word,,glyph])=>{

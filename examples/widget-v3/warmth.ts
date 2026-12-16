@@ -5,7 +5,7 @@
 import { capsule, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget, preview } from '@haku/sdk/v3'
 import { moment } from './samples.ts'
 import type { V3Node, V3Ref } from '@haku/sdk/v3'
-import { secondary } from './switches.ts'
+import { secondary, withFailure } from './switches.ts'
 
 // v2's compact named control: shallow block insets leave room for two name lines and the state.
 const named = { padding: { vertical: 6, start: 16, end: 12 } }
@@ -16,19 +16,20 @@ const kelvin = fields.field('kelvin')
 const isOn = fields.field('isOn')
 const settings = { label: textSetting('Name', 'Warmth'), icon: iconSetting('Icon', 'sunny') }
 
-const face = (lines: 1 | 2): V3Node => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true },
+/** The name over "3,000 K" (the warmth asked for while dragged, as v2), "Colour" or "Off"; a failed command in their place. */
+const face = (lines: 1 | 2, shown: V3Ref): V3Node => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true },
   icon(setting(settings, 'icon'), undefined, 24, true),
   stack({ axis: 'vertical', align: 'start', gap: 2 },
     text(setting(settings, 'label'), 'title', { size: 14, weight: 'medium', lines }),
-    { ...value(kelvin, { unit: ' K', digits: 0, level: 'secondary', typography: { size: 13, weight: 'regular' } }), when: [{ field: isOn, equals: true }, { field: kelvin, present: true }] },
-    { ...secondary('Colour'), when: [{ field: isOn, equals: true }, { field: kelvin, present: false }] },
+    ...withFailure({ ...value(shown, { unit: ' K', digits: 0, level: 'secondary', typography: { size: 13, weight: 'regular' } }), when: [{ field: isOn, equals: true }, { field: shown, present: true }] },
+    { ...secondary('Colour'), when: [{ field: isOn, equals: true }, { field: shown, present: false }] },
     { ...secondary('Off'), when: [{ field: isOn, equals: false }] },
-  ))
+  )))
 const warmth = (lines: 1 | 2) => capsule(range(kelvin, fields.action('setWarmth'), {
   label: 'Warmth', arg: 'kelvin', min: 1000, max: 12000, step: 50, axis: 'horizontal', gradient: 'warmth',
   limits: { min: fields.field('min'), max: fields.field('max') },
   policy: { send: 'continuous', feedback: 'optimistic' },
-  style: () => face(lines),
+  style: s => face(lines, s.value),
 }))
 
 const base = widget('demo.warmth', '1.0.0', 'Warmth', [light], { '4x1': warmth(1), '2x1': { ...warmth(2), ...named } }, settings)

@@ -6,7 +6,7 @@
 import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, optional, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget, preview } from '@haku/sdk/v3'
 import { moment } from './samples.ts'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
-import { groupState, membersSection, secondary } from './switches.ts'
+import { groupState, membersSection, secondary, withFailure } from './switches.ts'
 
 // v2's compact named control: shallow block insets leave room for two name lines and the state.
 const named = { padding: { vertical: 6, start: 16, end: 12 } }
@@ -23,20 +23,25 @@ const glyph = icon(setting(settings, 'icon'), undefined, 24, isOn)
 const group = groupState(fields)
 const on: V3Predicate = { field: isOn, equals: true }
 
+const stateType = { size: 13, weight: 'regular', tracking: 'tight' } as const
+const stateWord = (copy: string): V3Node => ({ ...text(copy, 'label', stateType), level: 'secondary' }) as V3Node
+
 /** "64% · 3,000 K" while on, "Colour" for a light showing a colour, the group's count while partly on, "Off" while off. */
-const stateLine = (shown: V3Ref): V3Node => stack({ axis: 'vertical', align: 'start', gap: 0 },
+const stateLine = (shown: V3Ref): V3Node => stack({ axis: 'vertical', align: 'start', gap: 0 }, ...withFailure(
   { ...group.count, when: [on, ...group.mixed] },
   { ...stack({ axis: 'horizontal', align: 'baseline', gap: 0 },
-    value(shown, { unit: '%', typography: { size: 13, weight: 'regular' } }),
-    // Where the tile is too narrow for both (2×1 at small zooms), the warmth gives way and the level stays.
+    value(shown, { unit: '%', typography: stateType }),
+    // v2's "64% · 3,000 K". Google Sans Flex sets wider than v2's Geist, so the line is tracked a little tighter, with
+    // narrow spaces around the dot, to keep it whole on a 2×1 pill. Where the tile is still too narrow for both (100%,
+    // or a small zoom), the warmth gives way and the level stays.
     optional(stack({ axis: 'horizontal', align: 'baseline', gap: 0 },
-      { ...secondary('\u00a0·\u00a0'), when: [{ any: [{ field: kelvin, present: true }, { field: field('supports.warmth'), equals: true }] }] },
-      { ...value(kelvin, { unit: ' K', digits: 0, typography: { size: 13, weight: 'regular' } }), when: [{ field: kelvin, present: true }] },
-      { ...secondary('Colour'), when: [{ field: kelvin, present: false }, { field: field('supports.warmth'), equals: true }] },
+      { ...stateWord('\u202f·\u202f'), when: [{ any: [{ field: kelvin, present: true }, { field: field('supports.warmth'), equals: true }] }] },
+      { ...value(kelvin, { unit: ' K', digits: 0, typography: stateType }), when: [{ field: kelvin, present: true }] },
+      { ...stateWord('Colour'), when: [{ field: kelvin, present: false }, { field: field('supports.warmth'), equals: true }] },
     )),
   ), when: [on, ...group.whole] },
   { ...secondary('Off'), when: [{ field: isOn, equals: false }] },
-)
+))
 const nameBlock = (shown: V3Ref, size: number, lines: 1 | 2 = 2) =>
   stack({ axis: 'vertical', align: 'start', gap: 2 }, text(name, 'title', { size, weight: 'medium', lines }), stateLine(shown))
 
@@ -68,7 +73,7 @@ const base = widget('demo.lamp', '1.0.0', 'Light', [light], {
   { ...section('Effect', choiceRow('Effect', field('effect'), fields.action('setEffect'), { arg: 'effect', options: field('effects') })),
     when: [{ field: field('supports.effect'), equals: true }] },
   membersSection(fields, 'Lights'),
-]))
+], name))
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
 export default preview(base, { ...moment, settings: { label: 'Reading lamp' }, reports: { light: { isOn: true, level: 64, warmth: { kelvin: 3000, min: 2202, max: 6535 }, effect: 'None', effects: ['None', 'Candle', 'Party'], supports: { level: true, warmth: true, effect: true } } } })

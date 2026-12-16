@@ -25,7 +25,7 @@ export function Control(props: Props) {
   const actual = read(action?.value, scope)
   const ready = !!(resource?.availability === 'ready' && onIntent && action &&
     (node.type==='stepper' ? policy && (stepDomain(node,resource.report)?.index(actual) ?? -1)>=0 :
-      node.type === 'button' ? true : range ? limits && policy && typeof actual === 'number' : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
+      node.type === 'button' ? true : range ? limits && policy && (typeof actual === 'number' || actual === null) : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
   // Invalidate both the command stream and all local state when binding or authority changes.
   return <Surface {...props} key={JSON.stringify([resource?.id,resource?.actions,resource?.minIntervalMs,node.action,policy,range,ready,limits,node.type==='stepper' ? Object.values(node.domain).map(v=>read(v,scope)) : null])}
     actual={actual} ready={ready} range={range} />
@@ -79,13 +79,12 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     setTarget(value)
     stream.current?.queue({input:control.action.input,action:control.action.name,args:{[control.arg]:value}})
   }
-  const shown = draft ?? (policy?.feedback === 'optimistic' && typeof target === typeof actual ? target : actual)
+  // A range with no value yet (a light's warmth while it shows a colour) shows the value asked for too, as v2's.
+  const shown = draft ?? (policy?.feedback === 'optimistic' && (typeof target === typeof actual || (actual === null && range && typeof target === 'number')) ? target : actual)
   const value = shown ?? null
   const state = {actual:actual ?? null, target:target ?? null, value, draft:draft ?? null, disabled:!ready, pending:target !== undefined || commandPending, error:error ?? null}
-  const content = <>
-    {children(state)}
-    {error && <span role="status">Rejected</span>}
-  </>
+  // A rejection shows on the tile, in the host's words (its state line, else a corner mark), not inside the control.
+  const content = children(state)
   if (node.type==='stepper') {
     return <Stepper node={node} domain={stepDomain(node,resource?.report ?? null)}
       state={state} send={send} delivery={policy?.send} visuals={children}>{content}</Stepper>
