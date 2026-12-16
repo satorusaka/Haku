@@ -1,7 +1,9 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
-import { Component, Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { blockedReason } from './blocked.ts'
 import { useContinuousCapsule } from '../capsule.ts'
 import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
@@ -287,6 +289,40 @@ function Fallback({env,title,footprint,children}:{env:V3Environment;title:string
   </article>
 }
 
+type Notice = { id: number; text: string; top: number; left: number; above: boolean }
+
+/** The latest "why can't I" notice for this tile: one at a time, gone after 2.4 s. */
+function useBlockedNotice(): [Notice | undefined, (text: string, tile: HTMLElement) => void] {
+  const [notice, setNotice] = useState<Notice>()
+  const count = useRef(0)
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(undefined), 2400)
+    return () => clearTimeout(timer)
+  }, [notice])
+  const explain = useCallback((text: string, tile: HTMLElement) => {
+    const box = tile.getBoundingClientRect()
+    const above = box.bottom + 48 > (globalThis.innerHeight ?? Infinity)
+    setNotice({ id: ++count.current, text, left: box.left + box.width / 2, top: above ? box.top - 8 : box.bottom + 8, above })
+  }, [])
+  return [notice, explain]
+}
+
+/** Portalled so a small tile's clip can't cut it; spoken politely, never focused. */
+function BlockedNotice({ id, text, top, left, above, theme }: Notice & { theme: string }) {
+  const element = useRef<HTMLDivElement>(null)
+  // Centred under the tile, but kept 8 px inside the screen when the tile sits at an edge.
+  useLayoutEffect(() => {
+    const notice = element.current
+    if (!notice) return
+    const half = notice.offsetWidth / 2, edge = globalThis.innerWidth ?? Infinity
+    notice.style.left = Math.max(half + 8, Math.min(edge - half - 8, left)) + 'px'
+  }, [id, left, text])
+  if (typeof document === 'undefined') return null
+  return createPortal(<div ref={element} key={id} className="hv3-notice" role="status" data-theme={theme} data-above={above || undefined}
+    style={{ top, left }}>{text}</div>, document.body)
+}
+
 /** The host has verified package digest, registry and validation before admission. */
 export function WidgetV3(props: V3WidgetProps) {
   const article = useRef<HTMLElement>(null)
@@ -300,6 +336,7 @@ export function WidgetV3(props: V3WidgetProps) {
   const canOpen = useRef(false)
   const longPress = useLongPress(() => canOpen.current, () => setDrawerOpen(true), setPressing)
   useFitting(article)
+  const [notice, explain] = useBlockedNotice()
   // Redraw when a drawing for one of its icons arrives after the bundle (Studio's catalog, or the server).
   useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   const { manifest, footprint, variant, registry = standardRegistry } = props
@@ -396,6 +433,8 @@ export function WidgetV3(props: V3WidgetProps) {
   } as CSSProperties
   const root = layout[variant ?? 'interactive'] ?? layout.root
   const level = motionLevel(env)
+  // A tile that takes no input (a catalog preview, an ambient face, an editor canvas, a skeleton) draws its controls live.
+  const inert = !(env.active && variant !== 'ambient' && props.onIntent)
   // v2's lit tile (HAK-291): the widget says when; the host paints it, in the light's warmth when it gives a tint.
   // A partly-on group is half lit even though it reports on.
   const lit = !layout.lit || faded || skeleton ? undefined : layout.lit.mixed && conditionMatches(layout.lit.mixed,scope) ? 'mixed' : conditionMatches(layout.lit.when,scope) ? 'on' : undefined
@@ -410,7 +449,15 @@ export function WidgetV3(props: V3WidgetProps) {
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded}
-    data-inert={env.active && variant !== 'ambient' && props.onIntent ? undefined : true}
+    data-inert={inert || undefined} data-shake={notice && level === 'full' ? notice.id % 2 : undefined}
+    onClick={inert ? undefined : (event: ReactMouseEvent<HTMLElement>) => {
+      // A dimmed control says why it can't act when tapped (Jimmy's option B). It never fires the action.
+      const blocked = (event.target as Element).closest?.('[data-blocked]')
+      if (!blocked || !article.current?.contains(blocked)) return
+      const input = blocked.getAttribute('data-input') ?? ''
+      const text = blockedReason(resources[input], blocked.getAttribute('data-action') ?? undefined)
+      if (text) explain(text, article.current)
+    }}
     data-skeleton={skeleton ? loading.phase : undefined} data-reveal={loading.phase === 'ready' && loading.reveal && !own ? true : undefined} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
     <MotionProvider value={{level,active:animating.current,clock:frames.current}}>
     {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
@@ -424,6 +471,7 @@ export function WidgetV3(props: V3WidgetProps) {
     </MotionProvider>
     {spoken && <span className="hv3-tile-status" role="status">{spoken}</span>}
   </article>
+    {notice && <BlockedNotice {...notice} theme={env.theme} />}
     {/* A sibling, not a child: events inside the portalled drawer must not reach the tile's long-press. */}
     {manifest.drawer && <MoreDrawer title={titles.title} subtitle={titles.subtitle} sections={sections}
       context={{scope,resources,env,onIntent:env.active && variant!=='ambient' ? props.onIntent : undefined}}
