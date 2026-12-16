@@ -3,7 +3,7 @@ import type {
   V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Ref, V3Scalar, V3Setting,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Ref, V3Setting }
+export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Ref, V3Setting }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
