@@ -110,6 +110,8 @@ It is a soft guideline: nothing here blocks validation or publishing.
   quieter than secondary, for notes such as "No more events", and is derived from secondary in every paint.
 - `paint(node, name)` colours a text or value instead of its level: `'accent'` is the key colour at full strength (the
   `accent` flag mixes it towards the ink for small labels), any other name is a palette colour, such as a sage month.
+- In light themes the host darkens a bright key colour to OKLCH lightness 0.48 with the same hue (as v2 does for accent
+  text), so key-coloured text and marks stay readable on light tiles. `$env.keyColor` is that themed colour.
 - Type roles fill in what an author leaves out: text is `body` (sans 13) unless given a role; `caption` is mono 11
   uppercase in the secondary colour (10 in dense list rows); `name` (also `title`) is sans 14 Medium on one-row or
   one-column tiles and 16 Medium elsewhere; `label` is sans 13 secondary. A value's `scale` of `s`, `m` or `l` is sans

@@ -11,6 +11,7 @@ import { mappedIcon, standardRegistry } from '@haku/contracts/v3'
 import { Columns } from './columns.tsx'
 import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
+import { themedKey } from '../oklch.ts'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { warmthColor } from './warmth.ts'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
@@ -269,7 +270,7 @@ function Countdown({endsAt,returnTo,common}:{endsAt:number; returnTo:string; com
 }
 
 function Tree({root,scope,context}:{root:V3Node;scope:Scope;context:Context}) {
-  const index = context.manifest.layouts.indexOf(layoutFor(context.manifest,context.footprint,context.env.orientation)!)
+  const index = context.manifest.layouts.indexOf(layoutFor(context.manifest,context.footprint,context.env.orientation,context.env.pageSize)!)
   const variant = context.variant ?? 'interactive'
   const branch = context.manifest.layouts[index]?.[variant] ? variant : 'root'
   return render(root,scope,context,0,'/layouts/'+index+'/'+branch)
@@ -306,7 +307,7 @@ export function WidgetV3(props: V3WidgetProps) {
   // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
   const bare = !showsBackground(manifest, props.settings)
   const supplied = environment(footprint,props.env)
-  const layout = layoutFor(manifest,footprint,supplied.orientation)
+  const layout = layoutFor(manifest,footprint,supplied.orientation,supplied.pageSize)
   // Doc 30: a bound input with no report yet is loading. After 300 ms the host draws the layout from the widget's
   // preview with input data redacted, keeps it at least 300 ms, then fades the data in; after 10 s the input counts as
   // unavailable. A widget that reads `$status.loading` draws its own loading look instead.
@@ -327,7 +328,9 @@ export function WidgetV3(props: V3WidgetProps) {
       return resource ? [[alias, { ...resource, report: reports[alias] ?? null, availability: 'loading' as const, actions: [] }]] : []
     })) }
   }
-  const toned = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? Object.freeze({...supplied,theme:supplied.backdrop}) : supplied
+  const placed = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? {...supplied,theme:supplied.backdrop} : supplied
+  // The key colour follows the theme the tile is drawn in: light themes darken a bright key so it stays readable.
+  const toned = Object.freeze({...placed,keyColor:themedKey(placed.keyColor,placed.theme)})
   // A skeleton is inert, draws every state colour neutral and stands at the preview's moment, so its sample lines up.
   // Clock and sun text would read that moment, so they are bars too.
   const env = sample ? Object.freeze({...toned,skeleton:true,active:false,now:sample.now,timeZone:sample.timeZone,sceneNow:undefined}) : toned
@@ -345,9 +348,9 @@ export function WidgetV3(props: V3WidgetProps) {
   const squircle = typeof CSS !== 'undefined' && CSS.supports?.('corner-shape', 'squircle') === true
   useConcentric(article, { unit: env.zoom / 100 * (env.cornerScale ?? 1) * (squircle ? 1.75 : 1), squircle, capsule: layout?.shape === 'capsule', bare })
   if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
-  const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive',env.orientation)!==undefined
+  const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive',env.orientation,env.pageSize)!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle,env.firstWeekday) : undefined
-  const hasClockCaption=sceneClockCaption(manifest,footprint,variant ?? 'interactive',env.orientation)
+  const hasClockCaption=sceneClockCaption(manifest,footprint,variant ?? 'interactive',env.orientation,env.pageSize)
   // Sweeps run only on a live host clock: pinned previews and baselines stay deterministic and draw hands statically.
   const quiet=!!(env.lowPower||env.reducedMotion)
   const sweep={quiet,angles:needsSceneClock&&env.sceneNow!==undefined&&!quiet ? deriveSweepAngles(Date.now(),env.timeZone) : undefined}
