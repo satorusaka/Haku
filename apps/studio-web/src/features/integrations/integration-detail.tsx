@@ -120,6 +120,8 @@ function IntegrationContent({ integration, heading, error }: {
         <TabsList variant="underline" aria-label="Integration details">
           <TabsTab value="overview">Overview</TabsTab>
           <TabsTab value="resources">Resources</TabsTab>
+          {/* HAK-264: the kinds this integration raises, with Send test. Disabled until the v3 cutover. */}
+          <TabsTab value="events" disabled title="With SDK v3">Events</TabsTab>
         </TabsList>
       </div>
       <TabsPanel value="overview">

@@ -43,6 +43,11 @@ export const builtinSources = {
   'haku.this-week': 'examples/widget-v3/this-week.ts',
   'haku.serif-date': 'examples/widget-v3/serif-date.ts',
   'haku.year': 'examples/widget-v3/year.ts',
+  // Milestone 6 Full Page references (doc 29). They seed now so the catalog is complete; placing a Full Page widget
+  // in production comes with the Full Page part of the cutover.
+  'haku.weather-station': 'examples/widget-v3/weather-station.ts',
+  'haku.typography-clock': 'examples/widget-v3/typography-clock.ts',
+  'haku.now-playing': 'examples/widget-v3/now-playing.ts',
 }
 
 export async function buildBuiltins() {
