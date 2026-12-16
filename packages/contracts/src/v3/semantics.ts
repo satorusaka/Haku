@@ -1,4 +1,5 @@
 import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabilities.ts'
+import { isIconName } from '../icons.ts'
 import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
@@ -25,6 +26,7 @@ export function validSetting(s: V3Setting, value: unknown) {
     case 'toggle': case 'background': return typeof value === 'boolean'
     case 'number': return typeof value === 'number' && s.min <= value && value <= s.max && isStep(value, s.min, s.step)
     case 'choice': return s.options.some(option => option.value === value)
+    case 'icon': return isIconName(value)
   }
 }
 
@@ -52,6 +54,7 @@ export function settingType(setting: V3Setting): Schema {
       ? { type: values.every(Number.isInteger) ? 'integer' : 'number', minimum: Math.min(...values as number[]), maximum: Math.max(...values as number[]) }
       : { type: 'string', maxLength: 64, enum: values as string[] }
   }
+  if (setting.kind === 'icon') return { type: 'string', maxLength: 64 }
   return setting.kind === 'text' ? { type: 'string', maxLength: 4096 } : { type: 'boolean' }
 }
 
@@ -362,6 +365,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           read(n.text,'text',typeof n.text === 'object' && n.text.ref.startsWith('$clock.') ? ['string','integer'] : ['string'])
           break
         case 'icon':
+          if (typeof n.name === 'object') read(n.name,'name',['string'])
           if (n.filled !== undefined) read(n.filled,'filled',['boolean'])
           break
         case 'strip': read(n.index,'index',['integer']); break
