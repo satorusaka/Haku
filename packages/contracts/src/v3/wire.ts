@@ -39,7 +39,8 @@ const track = z.discriminatedUnion('kind', [
 const tracks = z.array(track).min(1).max(40)
 const coordinate = z.int().positive().max(40)
 const modifiers = z.array(z.discriminatedUnion('op',[
-  z.strictObject({op:z.literal('padding'),all:length}),
+  z.strictObject({op:z.literal('padding'),all:length.optional(),horizontal:length.optional(),vertical:length.optional()})
+    .refine(x => x.all !== undefined ? x.horizontal === undefined && x.vertical === undefined : x.horizontal !== undefined && x.vertical !== undefined),
   z.strictObject({op:z.literal('frame'),width:length.optional(),height:length.optional()}).refine(x => x.width !== undefined || x.height !== undefined),
   z.strictObject({op:z.literal('clip'),radius:z.union([length,z.literal('concentric')])}),
   z.strictObject({op:z.literal('background'),paint:z.enum(['primary','surface','accent','accentWash'])}),
@@ -60,7 +61,7 @@ const fieldCondition = z.union([
 const conditions = z.array(z.union([fieldCondition, z.strictObject({any:z.array(fieldCondition).min(2).max(8)})])).max(8)
 const common = { when:conditions.optional(), modifiers:modifiers.optional(), priority: z.enum(['required', 'preferred', 'optional']).optional(), accent: z.boolean().optional(), redact: z.literal(false).optional() }
 const range = { min: z.number(), max: z.number(), step: z.number().positive() }
-const buttonFace = {plain:z.boolean().optional(), emphasis:z.enum(['accent','muted','subdued']).optional()}
+const buttonFace = {plain:z.boolean().optional(), emphasis:z.enum(['accent','muted','subdued']).optional(), shape:z.enum(['round','pill','wide']).optional(), outset:z.boolean().optional()}
 /** A choice's limits (HAK-294): options shown at once, and named options. Labels fit a segment or a drawer track. */
 export const v3ChoiceBudgets = { maxOptions: 16, maxOptionLabel: 16 } as const
 const choiceOptions = {
@@ -85,25 +86,26 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     arrange:z.strictObject({align:z.enum(['start','center','end','stretch','baseline']).optional(),
       justify:z.enum(['start','center','end','between']).optional(),gap:length.optional(),fill:z.boolean().optional()}).optional() }),
   z.strictObject({ ...common, type:z.literal('alternatives'), children:z.array(node).min(2).max(developmentEnvelope.depth) }),
-  z.strictObject({ ...common, type:z.literal('more') }),
-  z.strictObject({ ...common, type:z.literal('disc'), content:node, lit:expr.optional() }),
+  z.strictObject({ ...common, type:z.literal('more'), outset:z.boolean().optional() }),
+  z.strictObject({ ...common, type:z.literal('disc'), content:node, lit:expr.optional(), ring:ref.optional() }),
   z.strictObject({ ...common, type:z.literal('rule'), axis:z.enum(['horizontal','vertical']) }),
-  z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional() }),
+  z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional(), times:z.boolean().optional(),
+    seek:z.strictObject({ action, arg:name, when:conditions.optional() }).optional() }),
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
-  z.strictObject({ ...common, type: z.literal('icon'), name: z.union([iconNameSchema, ref, z.strictObject({ ref: z.literal('$complication.icon') }), z.strictObject({ ref: ref.shape.ref, map: z.literal('weather') })]), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition, level: z.enum(['primary','secondary','tertiary']).optional(), paint: name.optional() }),
-  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2),z.literal(3),z.literal(4)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition, paint: name.optional() }),
+  z.strictObject({ ...common, type: z.literal('icon'), name: z.union([iconNameSchema, ref, z.strictObject({ ref: z.literal('$complication.icon') }), z.strictObject({ ref: ref.shape.ref, map: z.literal('weather') })]), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), spin:expr.optional(), transition, level: z.enum(['primary','secondary','tertiary']).optional(), paint: name.optional() }),
+  z.strictObject({ ...common, typography: typography.extend({lines:z.number().int().min(1).max(8).optional()}).optional(), type: z.literal('text'), text: z.union([expr, z.strictObject({ join:z.string().max(8), parts:z.array(expr).min(2).max(4) })]), overflow:z.literal('marquee').optional(), role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition, paint: name.optional() }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({
     ...common, transition, paint: name.optional(), typography:typography.optional(), type: z.literal('value'), level: z.enum(['primary','secondary','tertiary']).optional(), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
     unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(),
     words:z.strictObject({on:z.string().optional(),off:z.string().optional(),zero:z.string().optional()}).optional(),
-    format: z.enum(['number','day','time','relativeDay','relativeTime','minutes']).optional(), allDay: expr.optional(), unit: expr.optional(),
+    format: z.enum(['number','day','time','relativeDay','relativeTime','elapsed','minutes']).optional(), allDay: expr.optional(), unit: expr.optional(),
   }),
   z.strictObject({ ...control, type: z.literal('button'), value:ref.optional(), arg:name.optional(), sendValue:z.boolean().optional(),
     args:z.record(name,scalar).optional(), ...buttonFace,
   }).refine(n => n.sendValue === undefined ? n.arg === undefined : n.args === undefined && !!n.arg && !!n.value),
-  z.strictObject({ ...common, type:z.literal('image'), source:ref, label:title.optional(), fallback:node }),
+  z.strictObject({ ...common, type:z.literal('image'), source:ref, label:title.optional(), fallback:node, aspect:z.literal('square').optional() }),
   z.strictObject({ ...control, type: z.literal('stepper'), plain:z.boolean().optional(), controls:z.enum(['leading','trailing']).optional(), axis:z.enum(['horizontal','vertical']).optional(), decrement:node.optional(), increment:node.optional(),
     domain:z.union([z.strictObject({choices:ref}),z.strictObject({
       min:z.union([z.number(),ref]),max:z.union([z.number(),ref]),step:z.union([z.number().positive(),ref]),
@@ -112,7 +114,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, value: ref, action, arg: name, label: title, policy: control.policy, ...choiceOptions, type: z.literal('choice'),
     limit: z.int().min(1).max(v3ChoiceBudgets.maxOptions), arrangement: z.enum(['row','stack','balanced']).optional(),
     show: z.union([z.enum(['label','icon','both']), ref]).optional() }),
-  z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none']).optional(), gradient:z.literal('warmth').optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
+  z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none','groove']).optional(), ends:z.strictObject({low:iconNameSchema,high:iconNameSchema}).optional(), gradient:z.literal('warmth').optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
   z.strictObject({
     ...common, type: z.literal('dateGrid'), source: ref, month: z.union([z.int().min(-12).max(12), ref]).optional(),
     rows: z.enum(['fit','six']).optional(), header: z.boolean().optional(), outside: z.enum(['muted','hidden']).optional(),
@@ -163,7 +165,7 @@ const drawer = z.strictObject({
 const color = z.string().regex(/^#[a-fA-F0-9]{6}$/)
 const token = z.strictObject({ light: color, dark: color, tinted: z.literal('key').optional() })
 const setting = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('text'), label: title, default: z.string() }),
+  z.strictObject({ kind: z.literal('text'), label: title, default: z.string(), multiline: z.boolean().optional() }),
   z.strictObject({ kind: z.literal('toggle'), label: title, default: z.boolean() }),
   z.strictObject({ kind: z.literal('background'), label: title, default: z.boolean() }),
   z.strictObject({ kind: z.literal('number'), label: title, default: z.number(), ...range }),
@@ -199,8 +201,10 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
     footprint: z.string().regex(/^(?:(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)|page)$/),
     orientation: z.enum(['landscape','portrait']).optional(),
     size: z.enum(['compact','regular','expanded']).optional(),
-    shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),
+    shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose']), z.strictObject({vertical:length,start:length,end:length})]).optional(),
     lit: z.strictObject({ when: conditions.min(1), mixed: conditions.optional(), tint: ref.optional() }).optional(),
+    attention: conditions.min(1).optional(),
+    artwork: z.strictObject({ image:ref, when:conditions.min(1).optional(), fill:z.enum(['tint','image']).optional() }).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
   })).min(1),
 })

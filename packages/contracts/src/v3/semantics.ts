@@ -376,6 +376,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           break
         case 'disc':
           if (n.lit !== undefined) read(n.lit,'lit',['boolean'])
+          if (n.ring !== undefined) read(n.ring,'ring',numeric)
           visit(n.content,path+'/content',{...scope,decoration:true},copies,depth+1)
           break
         case 'slot': {
@@ -399,6 +400,13 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           if (n.running) {
             const type = typeof n.running.equals
             read(n.running.field,'running/field',type === 'number' ? numeric : [type])
+          }
+          // A scrubbing bar is a control (HAK-312): it sends the position, in seconds, as its one numeric argument.
+          if (n.seek) {
+            if (scope.control || scope.item || scope.group || scope.list || scope.decoration)
+              fail('NESTED_CONTROL',path+'/seek','noninteractive content','progress','Keep a scrubbing bar outside styles and repeated content.')
+            else action({action:n.seek.action,value:n.value,arg:n.seek.arg},path+'/seek',{type:'range',value:n.value,action:n.seek.action,arg:n.seek.arg,label:'Position',min:0,max:1,step:1})
+            conditions(n.seek.when,'seek/when')
           }
           break
         case 'grid': {
@@ -461,7 +469,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         case 'text':
           if (n.typography) checkFont(n.typography,path+'/typography',fail)
           // Text may show a clock number (day, year, week) as plain digits; use a value to format other numbers.
-          read(n.text,'text',typeof n.text === 'object' && n.text.ref.startsWith('$clock.') ? ['string','integer'] : ['string'])
+          if (typeof n.text === 'object' && 'join' in n.text) n.text.parts.forEach((part,i) => read(part,'text/parts/'+i,['string']))
+          else read(n.text,'text',typeof n.text === 'object' && n.text.ref.startsWith('$clock.') ? ['string','integer'] : ['string'])
           break
         case 'icon':
           if (typeof n.name === 'object' && 'map' in n.name) {
@@ -471,11 +480,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             if (field?.type === 'string' && (!values || values.some(value => !weatherConditions.includes(value as never))))
               fail('ICON_MAP',path+'/name','weather condition field',values ? values.join('|') : 'free text','Map a condition field of a weather forecast.')
           } else if (typeof n.name === 'object') read(n.name,'name',['string'])
+          if (n.spin !== undefined) read(n.spin,'spin',['boolean'])
           if (n.filled !== undefined) read(n.filled,'filled',['boolean'])
           break
         case 'strip': read(n.index,'index',['integer']); break
         case 'value': {
-          const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime' || n.format === 'minutes'
+          const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime' || n.format === 'elapsed' || n.format === 'minutes'
           if (n.typography) checkFont(n.typography,path+'/typography',fail)
           if (n.unitTypography) checkFont(n.unitTypography,path+'/unitTypography',fail)
           read(n.value,'value',time ? ['string'] : n.format === 'number' || n.digits !== undefined ? numeric : scalar)
@@ -635,6 +645,18 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       if (mixed) visit({ type:'rule', axis:'horizontal', when:mixed },base+'/lit/mixed',{decoration:true})
       if (tint) visit({ type:'strip', index:tint },base+'/lit/tint',{decoration:true})
       for (const item of issues.slice(from)) item.path = item.path.replace(base+'/lit/mixed/when/',base+'/lit/mixed/').replace(base+'/lit/tint/index',base+'/lit/tint')
+    }
+    // The attention tone (HAK-310): its conditions are checked as a node's, at the layout's attention path.
+    if (layout.attention) {
+      const from = issues.length
+      visit({ type:'rule', axis:'horizontal', when:layout.attention },base+'/attention',{decoration:true})
+      for (const item of issues.slice(from)) item.path = item.path.replace(base+'/attention/when/',base+'/attention/')
+    }
+    // The artwork surface (HAK-312): an image ref and its conditions, checked as an image node's at the layout's artwork path.
+    if (layout.artwork) {
+      const from = issues.length
+      visit({ type:'image', source:layout.artwork.image, fallback:{ type:'rule', axis:'horizontal' }, ...(layout.artwork.when ? { when:layout.artwork.when } : {}) },base+'/artwork',{decoration:true})
+      for (const item of issues.slice(from)) item.path = item.path.replace(base+'/artwork/source',base+'/artwork/image')
     }
     // The backdrop sits under every variant and takes no input: it is checked once, as decoration, with its own budget.
     if (layout.backdrop) {

@@ -152,16 +152,15 @@ test('stepper domains and custom visuals stay inside the control boundary', asyn
 
 test('proof buttons validate command literals and ranges resolve authoritative limits', async () => {
   const { default:media } = await import('../../../examples/widget-v3/media.ts')
-  const { conditionMatches, rangeLimits, drawerRowControl } = await import('@haku/contracts/v3')
+  const { conditionMatches } = await import('@haku/contracts/v3')
   assert.deepEqual(validateManifest(media),[])
   const nodes = Array.from(descendants(media.layouts.find(layout=>layout.footprint==='4x2').root))
   const disclosure = nodes.find(node=>node.type==='more')
-  assert.deepEqual(disclosure,{type:'more'})
-  const position = media.drawer.sections[0].rows.find(row=>row.kind==='level')
-  const seek = drawerRowControl(position)
-  assert.equal(seek.type,'range')
-  assert.deepEqual(rangeLimits(seek,{player:{duration:248}}),{min:0,max:248,step:1})
-  for (const duration of [null,0,-10,604801,'248']) assert.equal(rangeLimits(seek,{player:{duration}}),undefined)
+  assert.deepEqual(disclosure,{type:'more',outset:true})
+  // The larger sizes scrub where the player seeks (HAK-312): the bar sends the position, in seconds, as its one argument.
+  const bar = Array.from(descendants(media.layouts.find(layout=>layout.footprint==='4x4').root)).find(node=>node.type==='progress' && node.seek)
+  assert.deepEqual(bar.seek.action,{input:'player',name:'seek'})
+  assert.equal(validateManifest(withRoot(media,{...bar,seek:{...bar.seek,arg:'volume'}}))[0].code,'ACTION_ARGUMENT')
   const play = nodes.find(node=>node.type==='button' && node.action.name==='play')
   assert.ok(play)
   assert.equal(conditionMatches(play.when,{player:{state:'playing'}}),false)

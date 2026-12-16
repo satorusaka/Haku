@@ -11,6 +11,7 @@
 @import "./calendar-views.css";
 @import "./composition.css";
 @import "./drawer.css";
+@import "./media.css";
 
 .hv3, .hv3 * { box-sizing: border-box; margin: 0; padding: 0; letter-spacing: normal; text-transform: none; }
 .hv3 [hidden] { display: none; }
@@ -28,7 +29,9 @@
   --hv3-inset: calc((var(--hv3-inset-base) + var(--hv3-inset-capsule, 0)) * var(--u));
   display: flex; flex-direction: column; align-items: stretch; justify-content: center;
   position: relative; overflow: hidden; isolation: isolate;
-  padding: var(--hv3-inset); text-align: start;
+  /* A layout's `{vertical, start, end}` inset (v2's compact named control) sets the block and end insets apart. */
+  padding-block: var(--hv3-inset-block, var(--hv3-inset)); padding-inline: var(--hv3-inset) var(--hv3-inset-end, var(--hv3-inset));
+  text-align: start;
   /* Body is the default role (doc 24): Google Sans Flex 13. Roles below are :where() rules, so an author's own size, weight or family wins. */
   font: 400 max(11px, calc(13 * var(--u)))/1.2 var(--hv3-font);
   /* Motion tokens (doc 28). Widgets declare what changes; only the host chooses curves and durations.
@@ -181,7 +184,7 @@
 .hv3 .hv3-rule { display:block; flex:none; background:color-mix(in srgb,currentColor 13%,transparent) }
 .hv3-rule[data-axis="horizontal"] { height:1px; width:100% }
 .hv3-rule[data-axis="vertical"] { width:1px; height:calc(40 * var(--u)); align-self:center }
-.hv3 .hv3-disc, .hv3 .hv3-control[data-emphasis]:not([data-plain="true"]) {
+.hv3 .hv3-disc, .hv3 .hv3-control[data-emphasis]:not([data-plain="true"],[data-shape]) {
   --disc-size:calc(40 * var(--u));
   display:grid;
   place-items:center;
@@ -194,14 +197,14 @@
   color:var(--hv3-primary);
   background:color-mix(in srgb,currentColor 9%,transparent);
 }
-.hv3 .hv3-control:is([data-emphasis="muted"],[data-emphasis="subdued"]):not([data-plain="true"]) {
+.hv3 .hv3-control:is([data-emphasis="muted"],[data-emphasis="subdued"]):not([data-plain="true"],[data-shape]) {
   min-width:calc(44px - 4 * var(--u));
   min-height:44px;
   color:color-mix(in srgb,var(--hv3-primary) 48%,transparent);
   background:transparent;
 }
 .hv3 .hv3-control[data-plain="true"][data-emphasis="muted"] { color:var(--hv3-secondary) }
-.hv3 .hv3-control[data-emphasis="muted"]:not([data-plain="true"]) {
+.hv3 .hv3-control[data-emphasis="muted"]:not([data-plain="true"],[data-shape]) {
   color:color-mix(in srgb,var(--hv3-primary) 66%,transparent);
   background:radial-gradient(circle closest-side,#0002 99%,transparent) center / var(--disc-size) var(--disc-size) no-repeat;
 }
