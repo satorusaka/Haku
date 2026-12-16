@@ -33,10 +33,11 @@ export {
   v1CommandRequestSchema, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema,
   v1DisplaySettingsSubprotocol, v1IconDrawingsSchema, v1DisplaySubprotocol, v1ManualNavigationSchema, v1RuntimeSnapshotSchema, v1SmartRotateSignals,
   v1SnapshotMaxBytes, v1WidgetVersionSchema,
+  v1DisplayStreamV3Schema, v1RuntimeSnapshotV3Schema, v1StoredV3PackageSchema, v1WidgetVersionV3Schema,
 } from './v1-runtime.ts'
 export type {
   V1Command, V1IconDrawings, V1CommandRequest, V1DisplayStreamFrame, V1ManualNavigation, V1Navigation, V1RuntimeInputState, V1RuntimeSnapshot,
-  V1RuntimeWidgetState,
+  V1RuntimeWidgetState, V1DisplayStreamFrameV3, V1RuntimeInputStateV3, V1RuntimeSnapshotV3, V1RuntimeWidgetStateV3, V1WidgetVersionV3,
 } from './v1-runtime.ts'
 export {
   v1AccountPageSchema, v1AccountSchema, v1AuthStateSchema, v1HouseholdAccountSchema, v1HttpProblemSchema, v1InvitationSchema, v1OidcRedirectSchema,

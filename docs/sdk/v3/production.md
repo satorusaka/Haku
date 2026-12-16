@@ -1,6 +1,6 @@
 # Widget format 3 in the production server
 
-**Status** · Built for [HAK-295](https://linear.app/haku-displays/issue/HAK-295), the server part of [HAK-275](https://linear.app/haku-displays/issue/HAK-275) in the Milestone 8 production cutover (Linear doc 31, §5). Studio, Display and the Home Assistant adapter still speak format 2 until their own HAK-275 work lands. v2 is removed in HAK-276.
+**Status** · Built for [HAK-295](https://linear.app/haku-displays/issue/HAK-295), the server part of [HAK-275](https://linear.app/haku-displays/issue/HAK-275) in the Milestone 8 production cutover (Linear doc 31, §5), and [HAK-322](https://linear.app/haku-displays/issue/HAK-322), the runtime client Studio and the Display share (Linear doc 33, §A). Studio, Display and the Home Assistant adapter move to format 3 in HAK-323 to HAK-328, replacing v2 in place (no two-format clients). Format 2 is deleted in HAK-329.
 
 ## One format per server
 
@@ -56,6 +56,16 @@ Not yet covered: a later change to display settings or household formats doesn't
 `dev/v3/build-builtins.mjs` builds the v3 built-ins from their SDK sources into `apps/server/src/v1/modules/widgets/v3-builtins.json`. Each release carries a digest of its content (`1.0.0-<12 hex>`), so a changed widget is a new version, never a rewrite. A format 3 server seeds them when it starts and makes the current one active; revisions keep the version they pinned until they are published again. Add a built-in to `builtinSources`, run the script and commit the JSON. `apps/server/test/v3-builtins.test.mjs` fails when the JSON is out of date.
 
 The first set is the v3 widgets that exist today: Readout, Light, Climate, Blind, Media, and the Calendar family (Up Next, Up Next + Month, Month, Two Months, Week, 3 Days). Clock, Date, the controls family and the rest join as their HAK-273 and HAK-274 work lands.
+
+## Runtime client
+
+`@haku/browser/v3-runtime` is what Studio and the Display use to talk to a format 3 server. The lab transport (`@haku/browser/v3`) stays for the development host.
+
+- **Handshake.** `connectV3()` reads `GET /api/v1/handshake` and refuses a server of another format (`WidgetFormatMismatch`). From then on every request carries `X-Haku-Widget-Format: 3`.
+- **Snapshot.** `GET /api/v1/runtime/snapshot` parses with `v1RuntimeSnapshotV3Schema`: v3 packages, and an input may be `loading` (bound to a usable resource of a connected integration that hasn't reported yet), so the display draws a skeleton (doc 30). `availableActions` are the binding's grants while the report is fresh and control is allowed. `widgetResources` turns an input state into the renderer's resource, with the policies the host allows: actions along a range (`setLevel`, `setPosition`, `setTarget`, `setWarmth`, `setVolume`, `setValue`, `seek`, `setTilt`) may stream and show the asked-for value; everything else sends once and waits for the device.
+- **Registry.** The v3 standard capabilities plus the extension capabilities the snapshot carries (`registryOf`). Packages are validated with it before they render.
+- **History and calendar ranges** are read on request, not pushed in the snapshot. A history input reads `GET …/resource-history/:resourceId` with its declared window, resolution and cap. A calendar range input reads `GET …/calendar-range/:resourceId?start&end&maxItems` for exactly the civil dates the placed widget shows (`calendarRequestRange`: the input's span from today, widened to every month a `dateGrid` on it can show with the widget's settings). Both have a display route (`/runtime/…`, bound resources only), a Studio route (`/spaces/:spaceId/…`) and an Owner route (`/owner/…`). The server checks each range report (`checkCalendarRange`), refuses one for other dates, and shares it for five minutes; a failed refresh keeps the last good report. A connection answers ranges through its session's `calendarRange` (Home Assistant in HAK-327).
+- **`$sun`.** `GET /api/v1/runtime/settings` carries `household.sun`: today's and the next six local days' sunrise and sunset at the household location, null where the sun doesn't rise or set. A display derives `$sun` at its own clock with `sunAt`, so it stays right offline for a week.
 
 ## Deployment
 

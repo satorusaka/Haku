@@ -182,6 +182,13 @@ export type V1Household = z.infer<typeof v1HouseholdSchema>
 export const v1RuntimeHouseholdSchema = z.strictObject({
   timeZone: z.string().min(1).max(64),
   formats: v1HouseholdFormatsSchema,
+  /**
+   * Today's and the next six local days' sunrise and sunset at the household location, for the v3 `$sun` scope
+   * (HAK-322). A time is null where the sun doesn't rise or set that day. Absent without a location.
+   */
+  sun: z.array(z.strictObject({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), rising: z.iso.datetime().nullable(), setting: z.iso.datetime().nullable(),
+  })).max(8).optional(),
 })
 export type V1RuntimeHousehold = z.infer<typeof v1RuntimeHouseholdSchema>
 

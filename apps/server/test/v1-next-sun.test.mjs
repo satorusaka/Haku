@@ -23,3 +23,21 @@ test('next sunrise and sunset come after now, rolling to tomorrow once passed', 
 test('polar night has no next sunrise or sunset', () => {
   assert.deepEqual(nextSun(78.22, 15.65, 'Arctic/Longyearbyen', new Date('2026-12-21T12:00:00Z')), { nextRising: null, nextSetting: null, rising: null, setting: null })
 })
+
+// HAK-322: displays get a week of local sunrises and sunsets and derive $sun at their own clock.
+test('the sun table gives each local day its own sunrise and sunset', async () => {
+  const { sunTable } = await import('../src/v1/modules/displays/solar.ts')
+  const { sunAt } = await import('@haku/contracts/v3')
+  const now = new Date('2026-12-12T02:09:30Z')
+  const table = sunTable(1.2903, 103.852, 'Asia/Singapore', now)
+  assert.equal(table.length, 7)
+  assert.equal(table[0].date, '2026-12-12')
+  assert.equal(table[6].date, '2026-12-18')
+  // Singapore's sunrise is about 7 am local, 11 pm UTC the evening before.
+  assert.match(table[0].rising, /^2026-12-11T22:5/)
+  assert.match(table[0].setting, /^2026-12-12T11:0/)
+  assert.deepEqual(sunAt(table, now.getTime(), 'Asia/Singapore'), nextSun(1.2903, 103.852, 'Asia/Singapore', now))
+  // Polar night: no sunrise or sunset at all.
+  const north = sunTable(78.22, 15.65, 'Arctic/Longyearbyen', now)
+  assert.ok(north.every(day => day.rising === null && day.setting === null))
+})

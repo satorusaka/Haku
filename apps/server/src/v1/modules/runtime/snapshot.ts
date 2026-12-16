@@ -14,6 +14,8 @@ import { displayReport, ownerArtworkRoute, type ArtworkRoute } from './artwork.t
 import { combineInputs } from './combine.ts'
 import { convertReport, readHouseholdUnits } from './units.ts'
 import { iconDrawings, snapshotIconLimit, usedIconNames } from './icons.ts'
+// Format 3 only. Typed as a v1 input state until format 2 is deleted (HAK-329); format 3 clients parse it with the v3 schema.
+const loadingObservation = { availability: 'loading', value: null, receivedAt: null } as unknown as V1RuntimeInputState
 type Projection = {
   session: Awaited<ReturnType<typeof lockDisplaySession>>
   snapshot: V1RuntimeSnapshot | null
@@ -89,6 +91,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
     for (const instance of page.widgets) {
       const manifest = byDefinition.get(instance.definitionId)
       if (!manifest) throw new Error('Published widget is missing its definition.')
+      const v3 = (manifest as { formatVersion?: number }).formatVersion === 3
       const inputs: Array<[string, V1RuntimeInputState]> = []
       const availableActions: V1RuntimeWidgetState['availableActions'] = []
       for (const [inputKey, { capability, multiple }] of Object.entries(manifest.inputs)) {
@@ -116,7 +119,10 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
         const state = read?.value
           ? inUnits(capability, { ...read, value: displayReport(capability, read.value, binding!.resourceId, binding!.servesArtwork, artworkRoute) } as V1RuntimeInputState)
           : read
-        inputs.push([inputKey, state ?? unavailableObservation])
+        // Format 3 (doc 30): bound to a usable resource of a connected integration but no report yet is loading, so the
+        // display draws a skeleton rather than an unavailable tile.
+        const loading = v3 && usable && binding.enabled && binding.connected && !state?.receivedAt && state?.availability !== 'ready'
+        inputs.push([inputKey, loading ? loadingObservation : state ?? unavailableObservation])
         // Controls work only on a fresh report from a resource whose integration allows device control (ADR-025).
         if (state?.availability === 'ready' && binding?.allowsControl && binding.capability === capability) {
           for (const action of binding.actions) availableActions.push({ inputKey, action })

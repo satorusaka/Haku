@@ -1,0 +1,61 @@
+// The production v3 runtime client (HAK-322): the format handshake, and the renderer resources built from a
+// format 3 snapshot's input states, grants, and history and calendar range reads.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { afterEach, test } from 'node:test'
+import { connectV3, isFormatMismatch, policiesFor, readCalendarRange, registryOf, spacePaths, widgetResources, WidgetFormatMismatch } from '../src/v3-runtime.ts'
+
+const builtins = JSON.parse(readFileSync(new URL('../../../apps/server/src/v1/modules/widgets/v3-builtins.json', import.meta.url), 'utf8'))
+const builtin = key => builtins.find(item => item.key === key)
+const realFetch = globalThis.fetch
+afterEach(() => { globalThis.fetch = realFetch })
+const respond = (body, status = 200) => async (url, init) => {
+  respond.last = { url, init }
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+}
+
+test('the client refuses a server of another widget format, then declares format 3 on every request', async () => {
+  globalThis.fetch = respond({ widgetFormat: 2, registryDigest: 'x', serverVersion: 'dev' })
+  await assert.rejects(connectV3(), error => error instanceof WidgetFormatMismatch && isFormatMismatch(error))
+  globalThis.fetch = respond({ widgetFormat: 3, registryDigest: 'x', serverVersion: 'dev' })
+  assert.equal((await connectV3()).widgetFormat, 3)
+  assert.equal(respond.last.init.headers['X-Haku-Widget-Format'], '3')
+})
+
+test('live inputs become renderer resources with their grants; loading stays loading', () => {
+  const light = builtin('haku.light')
+  const state = {
+    instanceId: 'a', availableActions: [{ inputKey: 'device', action: 'setPower' }, { inputKey: 'device', action: 'setLevel' }],
+    inputs: { device: { availability: 'ready', value: { isOn: true, level: 40 }, receivedAt: '2026-12-17T01:00:00.000Z' } },
+  }
+  const { device } = widgetResources(light, state, { device: 'r1' })
+  assert.deepEqual(device.actions, ['setPower', 'setLevel'])
+  assert.equal(device.availability, 'ready')
+  assert.deepEqual(device.report, { isOn: true, level: 40 })
+  // A level can stream while dragging; power switches once and waits for the device.
+  assert.equal(device.policies.setLevel.length, 4)
+  assert.deepEqual(device.policies.setPower, [{ send: 'release', feedback: 'confirmed' }])
+  const waiting = widgetResources(light, { ...state, availableActions: [], inputs: { device: { availability: 'loading', value: null, receivedAt: null } } }, { device: 'r1' })
+  assert.equal(waiting.device.availability, 'loading')
+  assert.deepEqual(waiting.device.actions, [])
+  assert.deepEqual(policiesFor([]), {})
+})
+
+test('calendar inputs are read on request and loading until then', async () => {
+  const month = builtin('haku.month')
+  assert.equal(widgetResources(month, undefined, { calendar: 'c1' }).calendar.availability, 'loading')
+  const report = { zone: 'Asia/Singapore', range: { start: '2026-11-30', end: '2027-01-11' }, coverage: [], truncated: true, maxItems: 80, asOf: '2026-12-17T01:00:00Z', calendars: [], events: [] }
+  globalThis.fetch = respond(report)
+  const read = await readCalendarRange(spacePaths('s1'), month, 'calendar', 'c1', report.range)
+  assert.equal(respond.last.url, '/api/v1/spaces/s1/calendar-range/c1?start=2026-11-30&end=2027-01-11&maxItems=80')
+  assert.equal(read.availability, 'ready')
+  assert.equal(read.complete, false, 'a truncated range is incomplete')
+  assert.equal(widgetResources(month, undefined, { calendar: 'c1' }, { calendar: read }).calendar, read)
+  globalThis.fetch = respond({ code: 'NOT_FOUND' }, 404)
+  assert.equal((await readCalendarRange(spacePaths('s1'), month, 'calendar', 'c1', report.range)).availability, 'unavailable')
+})
+
+test('the registry adds the extension capabilities a snapshot carries, never overriding a standard one', () => {
+  const registry = registryOf({ capabilities: [{ name: 'test.bus.v1', report: { type: 'object', properties: {} }, actions: {} }] })
+  assert.ok(registry['test.bus.v1'] && registry['calendar.range.v1'] && registry['history.sample.v1'])
+})

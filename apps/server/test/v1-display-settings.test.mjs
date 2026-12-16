@@ -236,7 +236,11 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
 
   // Household formats (ADR-040) are the Owner's, start on Automatic and reach displays with their settings.
   assert.deepEqual(household.formats, { locale: null, hourCycle: 'auto', units: 'auto', weekStart: 'auto' })
-  assert.deepEqual(located.household, { timeZone: 'Asia/Singapore', formats: household.formats })
+  const { sun, ...zoneAndFormats } = located.household
+  assert.deepEqual(zoneAndFormats, { timeZone: 'Asia/Singapore', formats: household.formats })
+  // HAK-322: with a location, a week of local sunrises and sunsets for the v3 $sun scope, starting today.
+  assert.equal(sun.length, 7)
+  assert.equal(sun[0].rising, located.schedule.days[0].lightAt)
   await call('PUT', '/household/formats', { locale: 'en-SG', hourCycle: 'h12', units: 'imperial' }, 403, editor)
   assert.equal((await body('PUT', '/household/formats', { locale: 'not a tag!', hourCycle: 'h12', units: 'metric' }, 400)).code, 'INVALID_INPUT')
   assert.equal((await body('PUT', '/household/formats', { locale: 'en-SG', hourCycle: 'h24', units: 'metric' }, 400)).code, 'INVALID_INPUT')

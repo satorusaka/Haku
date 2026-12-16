@@ -27,7 +27,8 @@ import {
 import { isRuntimeEndpoint } from './runtime/registry.ts'
 import { connectRuntimeModule } from './runtime/session.ts'
 import type { RuntimeHistoryOutcome, RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
-import type { HistoryRequest } from '@haku/contracts/v3'
+import type { CivilRange, HistoryRequest } from '@haku/contracts/v3'
+import type { CalendarRangeOutcome } from '../runtime/calendar-range.ts'
 import { createRuntimeStore } from './runtime/store.ts'
 import { createBroker } from './runtime/broker.ts'
 import { testDeviceAddress } from './runtime/address-test.ts'
@@ -50,6 +51,8 @@ type Session = Awaited<ReturnType<typeof connectExternalAdapter>> & {
   status?: () => Promise<RuntimeStatus>
   /** Bounded provider history from an extension runtime module (HAK-211). */
   history?: (key: string, request: HistoryRequest, zone: string) => Promise<RuntimeHistoryOutcome>
+  /** Calendar events for exact civil dates, as calendar.range.v1 (HAK-322; Home Assistant in HAK-327). */
+  calendarRange?: (key: string, range: CivilRange, maxItems: number, zone: string) => Promise<CalendarRangeOutcome>
 }
 type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome'] | 'unavailable'
 type Connected = {
@@ -429,6 +432,12 @@ export function createIntegrationLifecycle(
       const connection = connected.get(id)
       if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
       return connection.session.history?.(key, request, zone)
+    },
+    /** A calendar resource's events for exact civil dates (HAK-322). Undefined when the connection can't answer. */
+    async calendarRange(id: string, generation: string, key: string, range: CivilRange, maxItems: number, zone: string) {
+      const connection = connected.get(id)
+      if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
+      return connection.session.calendarRange?.(key, range, maxItems, zone)
     },
     /**
      * The location a runtime connection's module asks for and whether the Owner lowered it to approximate (HAK-207).

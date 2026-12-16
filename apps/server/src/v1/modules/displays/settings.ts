@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { missingImages } from '../backgrounds/images.ts'
-import { appearanceSchedule } from './solar.ts'
+import { appearanceSchedule, sunTable } from './solar.ts'
 import { readDisplay } from './store.ts'
 
 // Display settings on the server (ADR-030) and the household location for sunrise and sunset (ADR-027).
@@ -181,7 +181,10 @@ export async function readRuntimeSettings(db: PoolClient, displayId: string): Pr
     version: row.version, householdVersion: household.version, settings: row.settings, pin: row.pin,
     schedule: scheduleFor(household, row.settings, new Date()),
     screenSaver: await screenSaverPackage(db, row.settings),
-    household: { timeZone: household.timeZone, formats: household.formats },
+    household: {
+      timeZone: household.timeZone, formats: household.formats,
+      ...(household.location ? { sun: sunTable(household.location.latitude, household.location.longitude, household.location.timeZone, new Date()) } : {}),
+    },
   }
 }
 

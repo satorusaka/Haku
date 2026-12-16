@@ -3,11 +3,13 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import pg from 'pg'
-import { displayZooms } from '@haku/contracts'
+import { displayZooms, v1RuntimeSettingsSchema, v1RuntimeSnapshotV3Schema } from '@haku/contracts'
+import { sunAt } from '@haku/contracts/v3'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { activeCatalogIdentities, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
+import { recordIntegrationStatus } from '../src/v1/modules/integrations/lifecycle-store.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { setResourceEnabled } from '../src/v1/modules/spaces/resources.ts'
 import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
@@ -81,8 +83,23 @@ async function server(t, widgets) {
     return activeCatalogIdentities(db, source.id)
   })
   for (const identity of identities) await inV1Transaction(pool, db => setResourceEnabled(db, source.id, identity.id, true))
+  await recordIntegrationStatus(pool, source.id, connection.generation, 'ready')
   const resources = Object.fromEntries(identities.map(item => [item.key, item.id]))
-  return { app, pool, call, display, resources }
+  /** Pairs the display and returns a call that acts as it. */
+  async function pair() {
+    const link = await call('POST', '/displays/' + display.id + '/pairing-links', undefined, 201)
+    const code = new URLSearchParams(new URL(link.pairingUrl).hash.slice(1)).get('pair')
+    const paired = await app.inject({ method: 'POST', url: '/api/v1/pairings/redeem', headers: { origin, 'content-type': 'application/json' },
+      payload: JSON.stringify({ displayId: display.id, code }) })
+    assert.equal(paired.statusCode, 201, paired.body)
+    const device = paired.headers['set-cookie'].split(';')[0]
+    return async (path, status = 200) => {
+      const response = await app.inject({ method: 'GET', url: '/api/v1' + path, headers: { origin, cookie: device, 'x-haku-widget-format': String(widgets.format) } })
+      assert.equal(response.statusCode, status, path + ' ' + response.body)
+      return response.json()
+    }
+  }
+  return { app, pool, call, display, resources, pair }
 }
 
 /** Imports a package and makes it the widget's active version. */
@@ -222,4 +239,35 @@ test('a format 2 server keeps v2 clients working and refuses v3 ones', { skip: !
   assert.equal((await call('GET', '/widgets', undefined, 409, '3')).code, 'CLIENT_UPDATE_REQUIRED')
   const v3 = readout('test.reading', { type: 'value', value: { ref: 'sensor.value' } })
   assert.equal((await call('POST', '/widgets/imports', v3, 422)).code, 'INVALID_WIDGET_PACKAGE')
+})
+
+test('a format 3 display reads v3 packages, loading inputs, grants, $sun and calendar ranges (HAK-322)', { skip: !database }, async t => {
+  const { call, display, resources, pair } = await server(t, { format: 3, measure })
+  await call('PUT', '/household/location', { label: 'Singapore', latitude: 1.29, longitude: 103.85, timeZone: 'Asia/Singapore' })
+  const widgets = await catalog(call)
+  const ids = { reading: randomUUID(), lamp: randomUUID() }
+  const revision = await publish(call, display, [
+    { id: ids.reading, definitionId: widgets['haku.readout'].id, bindings: { sensor: resources['sensor.kitchen'] }, at: { col: 0, row: 0, cols: 2, rows: 2 } },
+    { id: ids.lamp, definitionId: widgets['haku.light'].id, bindings: { device: resources['light.desk'] }, at: { col: 2, row: 0, cols: 2, rows: 2 } },
+  ])
+  const device = await pair()
+  const snapshot = v1RuntimeSnapshotV3Schema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
+  assert.ok(snapshot.definitions.every(version => version.package.formatVersion === 3))
+  // The connection is up but nothing has reported yet: the display draws skeletons, not unavailable tiles (doc 30).
+  const reading = snapshot.widgets.find(widget => widget.instanceId === ids.reading)
+  assert.deepEqual(reading.inputs.sensor, { availability: 'loading', value: null, receivedAt: null })
+  // No controls until a fresh report arrives.
+  assert.deepEqual(snapshot.widgets.flatMap(widget => widget.availableActions), [])
+
+  // $sun: a week of local sunrises and sunsets with the settings, so a display derives the scope offline.
+  const settings = v1RuntimeSettingsSchema.parse(await device('/runtime/settings'))
+  assert.equal(settings.household.sun.length, 7)
+  const sun = sunAt(settings.household.sun, Date.parse(settings.household.sun[0].date + 'T04:00:00Z'), 'Asia/Singapore')
+  assert.match(sun.rising, /T2[23]:\d{2}:\d{2}\.\d{3}Z$/, 'Singapore sunrise is about 7 am local, 11 pm UTC the day before')
+  assert.ok(Date.parse(sun.nextSetting) > Date.parse(sun.rising))
+
+  // Calendar ranges: the request is checked, and a resource that offers no range (or isn't bound) is not found.
+  await device('/runtime/calendar-range/' + resources['sensor.kitchen'] + '?start=2026-12-01&end=2026-12-31&maxItems=80', 404)
+  assert.equal((await device('/runtime/calendar-range/' + resources['sensor.kitchen'] + '?start=2026-12-31&end=2026-12-01&maxItems=80', 400)).code, 'INVALID_INPUT')
+  await device('/runtime/calendar-range/' + resources['sensor.kitchen'] + '?start=2026-01-01&end=2026-12-31&maxItems=80', 400)
 })

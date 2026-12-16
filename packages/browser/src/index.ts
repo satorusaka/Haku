@@ -25,12 +25,21 @@ export class RequestError extends Error {
   }
 }
 
+/**
+ * The widget format this client renders (ADR-042, HAK-322). Once set, every request declares it, and a server of
+ * another format answers 409 CLIENT_UPDATE_REQUIRED before any widget data. Format 2 clients never set it.
+ */
+let widgetFormat: 3 | undefined
+export const declareWidgetFormat = (format: 3) => { widgetFormat = format }
+export const declaredWidgetFormat = () => widgetFormat
+
 async function request(path: string, options: RequestOptions) {
   const { method = 'GET', body, signal, file } = options
+  const format: Record<string, string> = widgetFormat ? { 'X-Haku-Widget-Format': String(widgetFormat) } : {}
   const response = await fetch('/api/v1' + path, {
     method, signal, cache: 'no-store', credentials: 'same-origin',
-    ...(file ? { headers: { 'Content-Type': file.type }, body: file }
-      : body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    ...(file ? { headers: { ...format, 'Content-Type': file.type }, body: file }
+      : body === undefined ? { headers: format } : { headers: { ...format, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   })
   if (!response.ok) {
     const failed: unknown = await response.json().catch(() => undefined)
