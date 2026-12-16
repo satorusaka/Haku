@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { v1ShaderPresets, type GridProfile, type V1Background, type V1DisplaySettings, type V1RuntimeSettings } from '@haku/contracts'
+import { v3EventKindNames, v3EventKinds, type V3Reaction } from '@haku/contracts/v3'
 import { clockTime, householdFormats, keyRamp, shaderFallback } from '@haku/renderer-react'
 import {
   ColorPickerIcon, ComputerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Image02Icon, InformationCircleIcon, Layers01Icon, Leaf01Icon,
@@ -173,9 +174,12 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, rev
           <Pick label="Return to Home" value={settings.idleReturnSeconds} options={idle}
             onChange={value => save({ idleReturnSeconds: value as V1DisplaySettings['idleReturnSeconds'] })} />
         </Row>
-        <Row icon={SparklesIcon} label="Smart rotate" note="Jumps to Media or Calendar while they’re active">
-          <Switch aria-label="Smart rotate" checked={settings.smartRotate} onCheckedChange={smartRotate => save({ smartRotate })} />
-        </Row>
+        {/* Event reactions (doc 29, HAK-326). Alarms are set in Studio, where only the Owner can turn them off. */}
+        {normalKinds.map(kind => <Row key={kind} icon={SparklesIcon} label={v3EventKinds[kind].title} wraps>
+          <Choice label={v3EventKinds[kind].title} value={settings.reactions[kind] ?? v3EventKinds[kind].suggests}
+            onChange={reaction => save({ reactions: { ...settings.reactions, [kind]: reaction } })}
+            options={[['cover', 'Cover'], ['rotate', 'Rotate'], ['off', 'Off']] as [V3Reaction, string][]} />
+        </Row>)}
         <Row icon={Leaf01Icon} label="Low power" note="For older tablets">
           <Switch aria-label="Low power" checked={settings.lowPower} onCheckedChange={lowPower => save({ lowPower })} />
         </Row>
@@ -227,6 +231,8 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, rev
 }
 
 /** The section nearest the top of the scrolling page, for the section list. */
+const normalKinds = v3EventKindNames.filter(kind => v3EventKinds[kind].urgency === 'normal')
+
 function useCurrentSection() {
   const [current, setCurrent] = useState<SectionId>('appearance')
   useEffect(() => {

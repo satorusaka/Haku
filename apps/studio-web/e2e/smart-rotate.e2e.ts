@@ -1,9 +1,9 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
 import type { V1Configuration } from "@haku/contracts"
 
-// Smart rotate (ADR-026) end to end: the media and calendar fixture (examples/media-calendar) starts playback and
-// an event, a paired display rotates to the Music and Agenda pages and labels why (R11), and the Studio switch turns
-// it off.
+// Display events set to Rotate (HAK-326, replacing ADR-026 Smart rotate) end to end: the media and calendar fixture
+// (examples/media-calendar) starts playback and an event, a paired display rotates to the Music and Agenda pages and
+// labels why (R11), and the Studio Reactions row turns media off.
 
 const origin = process.env.HAKU_E2E_ORIGIN ?? ""
 const session = process.env.HAKU_E2E_OWNER_SESSION
@@ -24,7 +24,7 @@ async function fixture(page: Page, path: string) {
   expect(response.status()).toBe(204)
 }
 
-test("Smart rotate shows the Music and Agenda pages while the fixture plays and an event starts", async ({ page, browser }, info) => {
+test("Rotate reactions show the Music and Agenda pages while the fixture plays and an event starts", async ({ page, browser }, info) => {
   await page.context().addCookies([{ name: "haku_session", value: session!, url: origin, secure: true, httpOnly: true }])
   const api = (path: string) => `${origin}/api/v1${path}`
 
@@ -73,13 +73,15 @@ test("Smart rotate shows the Music and Agenda pages while the fixture plays and 
   })
   expect(published.status(), await published.text()).toBe(201)
 
-  // Studio shows the switch, on by default.
+  // Studio's Reactions rows: media playing shows a cover by default; this display rotates instead.
   await page.goto(`displays/${id}`)
   await page.getByRole("button", { name: "Display settings" }).click()
   const sheet = page.getByRole("dialog", { name: "Display settings" })
-  const toggle = sheet.getByRole("switch", { name: "Smart rotate" })
-  await expect(toggle).toBeChecked()
-  await toggle.scrollIntoViewIfNeeded()
+  const mediaRow = sheet.getByRole("radiogroup", { name: "Media playing" })
+  await expect(mediaRow.getByRole("radio", { name: "Cover" })).toBeChecked()
+  await mediaRow.getByRole("radio", { name: "Rotate" }).click()
+  await expect.poll(async () => (await (await page.request.get(display("/settings"))).json()).settings.reactions["media.playing"]).toBe("rotate")
+  await mediaRow.scrollIntoViewIfNeeded()
   await capture(page, info, "smart-rotate-studio-switch")
 
   const issued = await page.request.post(display("/pairing-links"), { headers })
@@ -116,11 +118,10 @@ test("Smart rotate shows the Music and Agenda pages while the fixture plays and 
     await screen.waitForTimeout(5000)
     await expect(screen.getByRole("region", { name: "Home", exact: true })).toBeVisible()
 
-    // With the switch off, new playback leaves the display alone.
+    // With media set to Off, new playback leaves the display alone.
     await fixture(screen, "calendar/clear")
-    await toggle.click()
-    await expect(toggle).not.toBeChecked()
-    await expect.poll(async () => (await (await page.request.get(display("/settings"))).json()).settings.smartRotate).toBe(false)
+    await mediaRow.getByRole("radio", { name: "Off" }).click()
+    await expect.poll(async () => (await (await page.request.get(display("/settings"))).json()).settings.reactions["media.playing"]).toBe("off")
     await fixture(screen, "media/stop")
     await fixture(screen, "media/play")
     await screen.waitForTimeout(5000)

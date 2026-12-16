@@ -1,8 +1,9 @@
 import { referenceProfile, type V1Configuration } from "@haku/contracts"
-import type { V3Manifest } from "@haku/contracts/v3"
+import type { V3ComplicationManifest, V3Manifest } from "@haku/contracts/v3"
 import builtinPackages from "../../../../server/src/v1/modules/widgets/v3-builtins.json"
+import sampleComplicationPackages from "./sample-complications.json"
 import { addPage, type EditorDraft } from "./model"
-import { catalogOf, type CatalogEntry } from "./catalog"
+import { catalogOf, type CatalogEntry, type ComplicationCatalog } from "./catalog"
 
 export const sampleLightId = "00000000-0000-4000-8000-000000000010"
 export const sampleResources = [
@@ -58,3 +59,8 @@ export function editorSample(): EditorDraft {
   })
   return { configuration, parking: [] }
 }
+
+/** Two example complications (examples/widget-v3 date and sunset), for Full Page slots in fixtures and tests. */
+export const sampleComplications: ComplicationCatalog = new Map((sampleComplicationPackages as unknown as V3ComplicationManifest[])
+  .map((manifest, index) => [`00000000-0000-4000-8000-0000000002${String(index).padStart(2, "0")}`,
+    { id: `00000000-0000-4000-8000-0000000002${String(index).padStart(2, "0")}`, key: manifest.key, title: manifest.title, manifest }]))

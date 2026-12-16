@@ -7,7 +7,7 @@ export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout,
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
-  'media.playback.v1': { fields:'state'|'title'|'artist'|'artwork'|'position'|'duration'|'positionAt'|'shuffle'|'repeat'|'repeatModes'|'supports.seek'; actions:'play'|'pause'|'previous'|'next'|'setShuffle'|'setRepeat'|'seek' }
+  'media.playback.v1': { fields:'state'|'isOn'|'title'|'artist'|'album'|'source'|'sources'|'app'|'shuffle'|'repeat'|'repeatModes'|'artwork'|'duration'|'position'|'positionAt'|'volume'|`supports.${'play'|'pause'|'next'|'previous'|'setVolume'|'setPower'|'seek'|'shuffle'|'repeat'|'source'}`; actions:'play'|'pause'|'previous'|'next'|'setVolume'|'setPower'|'seek'|'setShuffle'|'setRepeat'|'setSource' }
   'climate.control.v1': { fields: 'isOn'|'unit'|'current'|'target'|'min'|'max'|'step'|'mode'|'modes'|'action'|'fanMode'|'fanModes'|'swing'|'swingModes'|'swingHorizontal'|'swingHorizontalModes'; actions: 'setTarget'|'setMode'|'setPower'|'setFanMode'|'setSwing'|'setSwingHorizontal' }
   'sensor.number.v1': { fields: 'value' | 'digits' | 'unit' | 'deviceClass'; actions: never }
   'light.power.v1': { fields: 'isOn' | 'level'; actions: 'setPower' | 'setLevel' }
@@ -39,7 +39,8 @@ export const environment = (key:'zoom'|'dark'):V3Ref => reference(`$env.${key}`)
 export const status = (key:'stale'|'unavailable'|'loading'|'asOf', input?:string):V3Ref =>
   reference(input === undefined ? `$status.${key}` : `$status.inputs.${input}.${key}`)
 
-export const textSetting = (label: string, initial: string) => record({ kind: 'text' as const, label, default: initial })
+/** Text the Owner types. `multiline` gives a text box that takes line breaks, for a note's body. */
+export const textSetting = (label: string, initial: string, options: { multiline?: true } = {}) => record({ kind: 'text' as const, label, default: initial, ...options })
 export const numberSetting = (label: string, initial: number, min: number, max: number, step = 1) =>
   record({ kind: 'number' as const, label, default: initial, min, max, step })
 export const toggleSetting = (label: string, initial: boolean) => record({ kind: 'toggle' as const, label, default: initial })
@@ -69,6 +70,15 @@ export const capsule = (root: V3Node, options: Omit<Variant, 'root' | 'shape'> =
  */
 export const lit = (layout: V3Node | Variant, options: NonNullable<V3Layout['lit']>): Variant =>
   record({ ...('root' in layout ? layout : { root: layout }), lit: options })
+/** v2's attention tone for one layout (HAK-310): `attention(root, [{ field, equals: 'open' }])` washes the tile amber while it holds. */
+export const attention = (layout: V3Node | Variant, when: V3Predicate[]): Variant =>
+  record({ ...('root' in layout ? layout : { root: layout }), attention: when })
+/**
+ * v2's artwork surface for one layout (HAK-312): `artwork(root, { image, when })` paints the tile from the image's colour
+ * (a slate until it is known); `fill: 'image'` draws the image itself under an edge scrim.
+ */
+export const artwork = (layout: V3Node | Variant, options: NonNullable<V3Layout['artwork']>): Variant =>
+  record({ ...('root' in layout ? layout : { root: layout }), artwork: options })
 type PageSize = 'compact' | 'regular' | 'expanded'
 type Orientation = 'landscape' | 'portrait'
 /**
@@ -118,11 +128,14 @@ export const preview = (manifest: V3Manifest, sample: V3Preview): V3Manifest => 
 
 type NodeOf<T extends V3Node['type']> = Extract<V3Node, { type: T }>
 /** The More button: the host draws its glyph and opens the widget's drawer with it. Holding the tile opens it too. */
-export const more = ():V3Node => record({type:'more'})
+export const more = (options:{outset?:boolean} = {}):V3Node => record({type:'more',...options})
 export const rule = (axis:'horizontal'|'vertical'='horizontal'):V3Node => record({type:'rule',axis})
 /** A round chip behind its content. With `lit`, v2's icon switch chip: faint while false, lit in the key while true. */
-export const disc = (content:V3Node, lit?:V3Expr):V3Node => record({type:'disc',content,...(lit === undefined ? {} : {lit})})
-export const progress = (value:V3Ref,total:V3Ref,options:Pick<NodeOf<'progress'>,'at'|'running'> = {}):V3Node =>
+/** A round chip. `lit` lights it; `ring` (a 0–100 ref, or null for a turning arc) draws v2's progress ring around it. */
+export const disc = (content:V3Node, lit?:V3Expr, ring?:V3Ref):V3Node =>
+  record({type:'disc',content,...(lit === undefined ? {} : {lit}),...(ring === undefined ? {} : {ring})})
+/** A track position; `times` shows elapsed and −remaining, `seek` scrubs it (HAK-312). */
+export const progress = (value:V3Ref,total:V3Ref,options:Pick<NodeOf<'progress'>,'at'|'running'|'times'|'seek'> = {}):V3Node =>
   record({type:'progress',value,total,...options})
 export const row = (...children: V3Node[]): V3Node => record({ type: 'row', children })
 export const column = (...children: V3Node[]): V3Node => record({ type: 'column', children })
@@ -130,12 +143,12 @@ export const icon = (name: NodeOf<'icon'>['name'], label?: string, size?: number
   record({ type: 'icon', name, ...(label ? { label } : {}), ...(size !== undefined ? { size } : {}), ...(filled !== undefined ? { filled } : {}) })
 /** The host's glyph for a weather.forecast.v1 condition field, for `icon(weatherCondition(...))` (HAK-296). */
 export const weatherCondition = (condition: V3Ref): NodeOf<'icon'>['name'] => ({ ref: condition.ref, map: 'weather' })
-export const text = (text: V3Expr, role: NodeOf<'text'>['role'] = 'body', typography?: NodeOf<'text'>['typography']): V3Node =>
+export const text = (text: NodeOf<'text'>['text'], role: NodeOf<'text'>['role'] = 'body', typography?: NodeOf<'text'>['typography']): V3Node =>
   record({ type: 'text', text, role, ...(typography ? { typography } : {}) })
 export const label = (expr: V3Expr) => text(expr, 'label')
 /** Sets a text's emphasis level. Tertiary sits below secondary, for quiet notes such as "No more events". */
 export const level = (node: V3Node, level: NonNullable<NodeOf<'text'>['level']>): V3Node => {
-  if (node.type !== 'text') throw new TypeError('level() applies to text nodes')
+  if (node.type !== 'text' && node.type !== 'icon') throw new TypeError('level() applies to text and icon nodes')
   return record({ ...node, level })
 }
 /**
@@ -143,7 +156,7 @@ export const level = (node: V3Node, level: NonNullable<NodeOf<'text'>['level']>)
  * name a palette colour of the package, such as a sage month name.
  */
 export const paint = (node: V3Node, name: 'accent' | (string & {})): V3Node => {
-  if (node.type !== 'text' && node.type !== 'value') throw new TypeError('paint() applies to text and value nodes')
+  if (node.type !== 'text' && node.type !== 'value' && node.type !== 'icon') throw new TypeError('paint() applies to text, value and icon nodes')
   return record({ ...node, paint: name })
 }
 /** Mono 11 uppercase, secondary: a tile heading such as "INDOOR · 24 H". */
@@ -184,8 +197,12 @@ export const slot = (name: string, style?: (complication: ComplicationScope) => 
   record({ type: 'slot', slot: name, ...(style ? { style: style(complicationScope) } : {}) })
 export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3Node =>
   record({...node,when:[...(node.when ?? []),...conditions]})
-export const image = (source:V3Ref,fallback:V3Node,label?:string):V3Node =>
-  record({type:'image',source,fallback,...(label ? {label} : {})})
+export const image = (source:V3Ref,fallback:V3Node,label?:string,aspect?:'square'):V3Node =>
+  record({type:'image',source,fallback,...(label ? {label} : {}),...(aspect ? {aspect} : {})})
+/** Parts of one text joined by a separator; missing and empty parts drop out (HAK-312). */
+export const joined = (separator: string, ...parts: V3Expr[]) => ({ join: separator, parts })
+/** One line that slides while it is too long for its box, as v2's media titles (HAK-312). */
+export const marquee = (node: V3Node): V3Node => record({ ...node, overflow: 'marquee' } as V3Node)
 export const optional = (node: V3Node): V3Node => record({ ...node, priority: 'optional' })
 /** Keep a node as drawn in the host's loading skeleton (doc 30), such as a brand mark that reads an input. */
 export const unredacted = (node: V3Node): V3Node => record({ ...node, redact: false })
@@ -232,11 +249,17 @@ export function fitList(source: V3Ref, options: {
   limit: number
   row: (item: Fields) => V3Node
   where?: Select
+  /** Rows matching these conditions come first, each part in its order, such as favourite services (HAK-346). */
+  pin?: (item: Fields) => V3Predicate[]
+  /** Only rows matching these conditions, such as only favourite services (HAK-346). */
+  filter?: (item: Fields) => V3Predicate[]
   end?: Select
   groupBy?: Select
   sortBy?: Select
   remainderBy?: Select
   remainderNoun?: NodeOf<'fitList'>['remainderNoun']
+  /** `false` leaves out the "N more" line, for a face too small to spare it. */
+  remainder?: false
   leading?: (today:V3Ref) => V3Node
   emptyDay?: V3Node
   heading?: (key: V3Ref) => V3Node
@@ -247,8 +270,11 @@ export function fitList(source: V3Ref, options: {
     type: 'fitList', source, limit: options.limit, row: options.row(item),
     ...(options.end ? { end: options.end(item) } : {}),
     ...(options.where ? { where: options.where(item) } : {}),
+    ...(options.pin ? { pin: options.pin(item) } : {}),
+    ...(options.filter ? { filter: options.filter(item) } : {}),
     ...(options.sortBy ? { sortBy: options.sortBy(item) } : {}),
     ...(options.remainderNoun ? { remainderNoun:options.remainderNoun } : {}),
+    ...(options.remainder === false ? { remainder:false as const } : {}),
     ...(options.remainderBy ? { remainderBy: options.remainderBy(item) } : {}),
     ...(options.leading ? { leading: options.leading(reference('$list.today')) } : {}),
     ...(options.emptyDay ? { emptyDay:options.emptyDay } : {}),
@@ -263,6 +289,22 @@ export function columns(source: V3Ref, options: { limit: number; minWidth: numbe
   return record({ type: 'columns', source, limit: options.limit, minWidth: options.minWidth,
     ...(options.gap !== undefined ? { gap: options.gap } : {}), item: options.item(item) })
 }
+/**
+ * The first `limit` items of a list, as v2's Repeat (HAK-313): down a column, or across a row with `justify: 'between'`
+ * spreading them edge to edge. `ahead` keeps only the days after today; `scale` names the items' low and high fields, and
+ * `list.low` and `list.high` are the lowest low and highest high of the items shown, for a `span` bar.
+ */
+export function repeatList(source: V3Ref, options: { limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'between'
+  fill?: boolean; ahead?: boolean; scale?: { low: string; high: string }; leading?: V3Node; empty?: V3Node; item: (item: Fields, list: { low: V3Ref; high: V3Ref; today: V3Ref }) => V3Node }): V3Node {
+  const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
+  const { item: draw, ...rest } = options
+  return record({ type: 'repeat', source, ...rest, item: draw(item, { low: reference('$list.low'), high: reference('$list.high'), today: reference('$list.today') }) })
+}
+/** A bar from `from` to `to` on a track from `min` to `max`, as v2's forecast bars (HAK-313). */
+export const span = (from: V3Ref, to: V3Ref, min: V3Ref, max: V3Ref): V3Node => record({ type: 'span', from, to, min, max })
+/** v2's condition tint for one layout (HAK-313): the tile takes the host's colour for the weather condition, a slate without one. */
+export const weatherTint = (layout: V3Node | Variant, condition: V3Ref): Variant =>
+  record({ ...('root' in layout ? layout : { root: layout }), tint: { map: 'weather' as const, value: condition } })
 export * from './layout.ts'
 export * from './scene.ts'
 export * from './chart.ts'
@@ -306,3 +348,9 @@ export function togglesRow(label: string, items: V3Ref, action: V3Action, option
   const { itemLabel, value, args, ...rest } = options
   return record({ kind: 'toggles' as const, label, items, action, ...rest, itemLabel: itemLabel(item), value: value(item), ...(args ? { args: args(item) } : {}) })
 }
+
+/**
+ * A condition that holds while `field` is one of the words in `words`, usually a text setting the Owner types, such as
+ * favourite services "858, 85": words split on commas, semicolons and spaces, compared without case (HAK-346).
+ */
+export const among = (field: V3Ref, words: V3Ref, options: { not?: true } = {}): V3Predicate => ({ field, among: words, ...(options.not ? { not: true } : {}) })

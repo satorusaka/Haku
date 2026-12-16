@@ -9344,6 +9344,37 @@
                 "id": {
                   "type": "string",
                   "format": "uuid"
+                },
+                "complications": {
+                  "type": "object",
+                  "maxProperties": 8,
+                  "description": "A Full Page widget's complications by slot (doc 29).",
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "definitionId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "settings": {
+                        "type": "object"
+                      },
+                      "bindings": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "definitionId",
+                      "settings",
+                      "bindings"
+                    ]
+                  }
                 }
               },
               "required": [
@@ -9397,6 +9428,29 @@
               150,
               200
             ]
+          },
+          "fullPage": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A Full Page page: its one widget fills the screen with its page layout (HAK-326).",
+            "properties": {
+              "instanceId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "instanceId"
+            ]
+          },
+          "cover": {
+            "type": "string",
+            "enum": [
+              "media.playing",
+              "calendar.starting",
+              "safety.smoke"
+            ],
+            "description": "A cover page (HAK-326): shown above the pages for this event kind, never in the page order. Needs fullPage."
           }
         },
         "required": [
@@ -11367,6 +11421,77 @@
               }
             ]
           },
+          "events": {
+            "type": "array",
+            "maxItems": 8,
+            "description": "Events showing as covers now, newest first (HAK-326). Absent when there are none.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "title",
+                "at",
+                "source",
+                "resourceId",
+                "urgency",
+                "pageId"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "media.playing",
+                    "calendar.starting",
+                    "safety.smoke"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "source": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "resourceId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "urgency": {
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "critical"
+                  ]
+                },
+                "pageId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The cover page to show, or null for the plain cover."
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
           "capabilities": {
             "type": "array",
             "maxItems": 32,
@@ -12379,7 +12504,15 @@
                   "type": "string"
                 },
                 "package": {
-                  "$ref": "#/components/schemas/WidgetPackage"
+                  "description": "Format 3 on current releases; an older release may still carry format 2 (HAK-332).",
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/WidgetPackageV3"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WidgetPackage"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -12907,10 +13040,37 @@
             "default": false,
             "type": "boolean"
           },
-          "smartRotate": {
-            "description": "Smart rotate (ADR-026): show the page with the Media or Calendar widget while something plays or an event starts.",
-            "default": true,
-            "type": "boolean"
+          "reactions": {
+            "type": "object",
+            "default": {},
+            "description": "What the display does for each event kind (HAK-326): cover, rotate or off. A kind left out starts at its suggestion. Only the Owner turns safety kinds off, and they never rotate.",
+            "properties": {
+              "media.playing": {
+                "type": "string",
+                "enum": [
+                  "cover",
+                  "rotate",
+                  "off"
+                ]
+              },
+              "calendar.starting": {
+                "type": "string",
+                "enum": [
+                  "cover",
+                  "rotate",
+                  "off"
+                ]
+              },
+              "safety.smoke": {
+                "type": "string",
+                "enum": [
+                  "cover",
+                  "rotate",
+                  "off"
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -12926,7 +13086,7 @@
           "orientation",
           "idleReturnSeconds",
           "lowPower",
-          "smartRotate"
+          "reactions"
         ],
         "additionalProperties": false
       },
@@ -15258,6 +15418,34 @@
                 "maxLength": 16384
               }
             }
+          }
+        }
+      },
+      "WidgetPackageV3": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Widget package format version 3 (SDK v3). The normative parser is parseManifest in packages/contracts/src/v3; an extension release ships widgets, never complications (HAK-330).",
+        "required": [
+          "formatVersion",
+          "kind",
+          "key",
+          "release"
+        ],
+        "properties": {
+          "formatVersion": {
+            "const": 3
+          },
+          "kind": {
+            "const": "widget"
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "release": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
           }
         }
       }

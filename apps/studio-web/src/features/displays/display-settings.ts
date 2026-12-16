@@ -29,7 +29,7 @@ export function appearanceSummary(settings: V1DisplaySettings) {
 export function screenSaverWidgets(catalog: WidgetCatalog | undefined): CatalogEntry[] {
   if (!catalog) return []
   return [...catalog.values()]
-    .filter(entry => entry.manifest.layouts.some(layout => layout.footprint === "full") && Object.keys(entry.manifest.inputs ?? {}).length === 0)
+    .filter(entry => entry.manifest.layouts.some(layout => layout.footprint === "page") && Object.keys(entry.manifest.inputs ?? {}).length === 0)
     .sort((a, b) => a.title.localeCompare(b.title))
 }
 

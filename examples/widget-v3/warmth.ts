@@ -7,6 +7,9 @@ import { moment } from './samples.ts'
 import type { V3Node, V3Ref } from '@haku/sdk/v3'
 import { secondary } from './switches.ts'
 
+// v2's compact named control: shallow block insets leave room for two name lines and the state.
+const named = { padding: { vertical: 6, start: 16, end: 12 } }
+
 const light = input('light', 'light.warmth.v1')
 const fields = light as unknown as { field: (name: string) => V3Ref; action: (name: string) => { input: string; name: string } }
 const kelvin = fields.field('kelvin')
@@ -28,7 +31,7 @@ const warmth = (lines: 1 | 2) => capsule(range(kelvin, fields.action('setWarmth'
   style: () => face(lines),
 }))
 
-const base = widget('demo.warmth', '1.0.0', 'Warmth', [light], { '4x1': warmth(1), '2x1': warmth(2) }, settings)
+const base = widget('demo.warmth', '1.0.0', 'Warmth', [light], { '4x1': warmth(1), '2x1': { ...warmth(2), ...named } }, settings)
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
 export default preview(base, { ...moment, settings: { label: 'Living room' }, reports: { light: { isOn: true, kelvin: 3000, min: 2202, max: 6535 } } })

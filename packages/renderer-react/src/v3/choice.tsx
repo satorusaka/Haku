@@ -50,6 +50,7 @@ export function Choice({ node, scope, context, path, redacted }: { node: Node; s
       onKeyDown={event => keyDown(event, index, row, start)} onFocus={() => setFocused(option.value)} />
   let start = 0
   return <div className="hv3-segments" role="radiogroup" aria-label={node.label} data-path={path} data-rows={rows.length}
+    data-input={node.action.input} data-action={node.action.name} data-blocked={!command.ready || undefined}
     data-pending={command.pending || undefined}>
     {rows.map((count, row) => {
       const first = start

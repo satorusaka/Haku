@@ -81,3 +81,34 @@ test('a binding is one resource, or an ordered list of up to 8 resources, each o
   assert.deepEqual(v1BoundResourceIds(ids.slice(0, 2)), ids.slice(0, 2))
   assert.deepEqual(v1BoundResourceIds(null), [])
 })
+
+test('a Full Page page holds its one widget with no placements, and only it takes complications (HAK-326)', () => {
+  const check = (page, extra = []) => v1PublicationIssues(v1ConfigurationSchema.parse({
+    formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape: referenceProfile }, homePageId: 'home', pageOrder: ['home', ...extra.map(item => item.id)],
+    pages: [{ id: 'home', name: 'Home', background: null, layouts: { landscape: { type: 'grid', placements: [] } }, ...page }, ...extra],
+  })).map(({ path, code }) => [path, code])
+  const complications = { top: { id: randomUUID(), definitionId, settings: {}, bindings: {} } }
+  assert.deepEqual(check({ widgets: [{ ...widgets[0], complications }], fullPage: { instanceId: widgets[0].id } }), [])
+  assert.deepEqual(check({ widgets, fullPage: { instanceId: widgets[0].id } }), [['/configuration/pages/0/fullPage', 'INVALID_FULL_PAGE']])
+  assert.deepEqual(check({ widgets: [widgets[0]], fullPage: { instanceId: widgets[0].id },
+    layouts: { landscape: { type: 'grid', placements: [{ instanceId: widgets[0].id, col: 0, row: 0, cols: 2, rows: 2 }] } } }),
+  [['/configuration/pages/0/layouts/landscape/placements', 'INVALID_PLACEMENT']])
+  assert.deepEqual(check({ widgets: [{ ...widgets[0], complications }], layouts: { landscape: { type: 'grid', placements: [{ instanceId: widgets[0].id, col: 0, row: 0, cols: 2, rows: 2 }] } } }),
+    [['/configuration/pages/0/widgets/0/complications', 'SLOT_PAGE_ONLY']])
+})
+
+test('cover pages are Full Page pages outside the page order, one per event kind (HAK-326)', () => {
+  const cover = (id, kind, full = true) => ({ id, name: id, background: null, widgets: full ? [{ ...widgets[0], id: randomUUID() }] : [], layouts: {
+    landscape: { type: 'grid', placements: [] } }, cover: kind })
+  const withFull = page => page.widgets.length ? { ...page, fullPage: { instanceId: page.widgets[0].id } } : page
+  const check = (pages, pageOrder = ['home']) => v1PublicationIssues(v1ConfigurationSchema.parse({
+    formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape: referenceProfile }, homePageId: 'home', pageOrder,
+    pages: [{ id: 'home', name: 'Home', background: null, widgets: [], layouts: { landscape: { type: 'grid', placements: [] } } }, ...pages.map(withFull)],
+  })).map(({ path, code }) => [path, code])
+  assert.deepEqual(check([cover('playing', 'media.playing')]), [])
+  assert.deepEqual(check([cover('playing', 'media.playing')], ['home', 'playing']), [['/configuration/pageOrder', 'INVALID_PAGE_ORDER']])
+  assert.deepEqual(check([cover('playing', 'media.playing'), cover('again', 'media.playing')]), [['/configuration/pages/2/cover', 'DUPLICATE_COVER']])
+  assert.deepEqual(check([cover('playing', 'media.playing', false)]), [['/configuration/pages/1/cover', 'COVER_FULL_PAGE']])
+  assert.equal(v1ConfigurationSchema.safeParse({ formatVersion: 1, defaultOrientation: 'landscape', profiles: {}, homePageId: null, pageOrder: [],
+    pages: [cover('x', 'doorbell.ring')] }).success, false, 'only host event kinds')
+})

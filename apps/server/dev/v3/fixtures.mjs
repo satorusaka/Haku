@@ -87,6 +87,10 @@ export const fixtures = [
     ['blind-missing', 'Blind position unavailable', {state:'open',position:null,since:null,deviceClass:'blind',supports:{open:true,close:true,stop:true,position:true}}, ['setPosition','open','close','stop'], {}],
     ['blind-zero', 'Blind closed', {state:'closed',position:0,since:null,deviceClass:'blind',supports:{open:true,close:true,stop:true,position:true}}, ['setPosition','open','close','stop'], {}],
     ['blind-full', 'Blind fully open', {state:'open',position:100,since:null,deviceClass:'blind',supports:{open:true,close:true,stop:true,position:true}}, ['setPosition','open','close','stop'], {}],
+    // Cover and Garage door (HAK-310): a door with no position, opened and left open, and one on its way up.
+    ['garage', 'Garage', {state:'closed',position:null,since:null,deviceClass:'garage',supports:{open:true,close:true,stop:true,position:false}}, ['open','close','stop'], {open:{state:'opening'},close:{state:'closing'},stop:{state:'open',since:'2026-12-12T10:05:00+08:00'}}],
+    ['garage-open', 'Garage left open', {state:'open',position:null,since:'2026-12-12T09:57:30+08:00',deviceClass:'garage',supports:{open:true,close:true,stop:true,position:false}}, ['open','close','stop'], {close:{state:'closing'}}],
+    ['gate-opening', 'Driveway gate', {state:'opening',position:40,since:null,deviceClass:'gate',supports:{open:true,close:true,stop:true,position:true}}, ['open','close','stop','setPosition'], {stop:{state:'open'}}],
     ['blind-no-stop', 'Blind stop grant absent', {state:'opening',position:30,since:null,deviceClass:'blind',supports:{open:true,close:true,stop:true,position:true}}, ['setPosition','open','close'], {}],
   ].map(([id,label,report,actions,simulatedEffects])=>({
     id,label,capability:'cover.position.v1',availability:'ready',report,actions,
@@ -103,6 +107,11 @@ export const fixtures = [
   { ...sensor('stale', 'Stale temperature', { value: 20.5, unit: '°C' }, 'stale'), asOf: new Date(Date.now() - 18 * 60_000).toISOString() },
   sensor('missing', 'Disconnected sensor', null, 'unavailable'),
   sensor('no-unit', 'Count', { value: 12 }),
+  // Status (HAK-309): a door that is active (lit), one that is not, and a state with no on or off, which reads as words.
+  ...[['front-door', 'Front door', { state: 'on', label: 'Open', active: true, deviceClass: 'door' }],
+    ['back-door', 'Back door', { state: 'off', label: 'Closed', active: false, deviceClass: 'door' }],
+    ['water-heater', 'Water heater', { state: 'eco', label: 'Eco', active: null }]]
+    .map(([id, label, report]) => ({ id, label, capability: 'sensor.state.v1', availability: 'ready', report, actions: [] })),
   ...[
     ['climate','Living room','°C',22,16,30,0.5],
     ['climate-reference','Climate reference','°C',24,16,30,0.5],
@@ -141,6 +150,14 @@ export const fixtures = [
     actions: ['setPower', 'setLevel', 'setWarmth', 'setEffect'], policies: { setLevel: policies }, minIntervalMs: 150,
     report: { isOn: true, level: 64, warmth: { kelvin: 3000, min: 2202, max: 6535 }, effect: 'None', effects: ['None', 'Candle', 'Party'],
       supports: { level: true, warmth: true, effect: true } } },
+  // Fans (HAK-311): a three-speed fan on its Sleep preset that oscillates and turns both ways, and one that is off.
+  { id: 'bedroom-fan', label: 'Bedroom fan', capability: 'fan.control.v1', availability: 'ready',
+    actions: ['setPower', 'setSpeed', 'setPreset', 'setOscillating', 'setDirection'], policies: { setSpeed: policies }, minIntervalMs: 150,
+    report: { isOn: true, speed: 67, speedStep: 33.33, preset: 'Sleep', presets: ['Sleep', 'Natural'], oscillating: true, direction: 'forward',
+      directions: ['forward', 'reverse'], supports: { speed: true, preset: true, oscillate: true, direction: true } } },
+  { id: 'study-fan', label: 'Study fan', capability: 'fan.control.v1', availability: 'ready', actions: ['setPower', 'setSpeed'],
+    policies: { setSpeed: policies }, minIntervalMs: 150,
+    report: { isOn: false, speed: 0, speedStep: 25, supports: { speed: true, preset: false, oscillate: false, direction: false } } },
   // Slider and Warmth (HAK-292): a fan whose 0-100 speed also switches it, and a light's warmth on its own range.
   { id: 'fan-level', label: 'Ceiling fan', capability: 'control.level.v1', availability: 'ready', actions: ['setLevel', 'setPower'],
     policies: { setLevel: policies }, minIntervalMs: 150, report: { level: 64, isOn: true } },

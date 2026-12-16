@@ -10,12 +10,14 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { defaultFootprint, footprintsFor, isTimeWidget, lightKey, placementSizes, tileEnvironment, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { isEventKind, v3EventKinds, type V3EventKind } from "@haku/contracts/v3"
+import { defaultFootprint, footprintKey, footprintsFor, fullPageFootprint, isFullPageWidget, isTimeWidget, lightKey, placementSizes, tileEnvironment, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import type { Footprint } from "./placement"
 
-/** One widget at one size, as the picker offers it. */
-export type WidgetChoice = { entry: CatalogEntry; size: Footprint }
-const choiceId = (entry: CatalogEntry, size: Footprint) => `${entry.id}:${size.cols}x${size.rows}`
+/** One widget at one size, as the picker offers it; `cover` adds it as the display's cover for that event (HAK-326). */
+export type WidgetChoice = { entry: CatalogEntry; size: Footprint; cover?: V3EventKind }
+const choiceId = (entry: CatalogEntry, size: Footprint, cover?: string) => `${entry.id}:${size.cols}x${size.rows}${cover ? ":" + cover : ""}`
+const choiceLabel = (size: Footprint, cover?: V3EventKind) => cover ? `Cover · ${v3EventKinds[cover].title}` : size.cols ? `${size.cols}×${size.rows}` : "Full Page · adds a page"
 
 type Category = { id: string; label: string; icon: IconSvgElement }
 const categories: Category[] = [
@@ -52,12 +54,14 @@ function categoryOf(entry: CatalogEntry) {
  * reference grid and scaled into a card. Never a Setup or empty tile (HAK-248).
  */
 export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: CatalogEntry; scale?: number; footprint?: Footprint }) {
-  const size = footprint ?? defaultFootprint(footprintsFor(entry))
+  const size = footprint ?? (isFullPageWidget(entry) ? { cols: 0, rows: 0 } : defaultFootprint(footprintsFor(entry)))
   const env = tileEnvironment(referenceProfile, size.cols, size.rows)
+  // A Full Page widget is drawn as the whole reference screen, smaller.
+  const drawn = size.cols ? scale : scale * 0.4
   // Not clipped: the scaled widget overflows its layout box only by its drop shadow, which must keep its rounded shape.
-  return <div style={{ width: env.width * scale, height: env.height * scale, textAlign: "start" }}>
-    <div inert className="[&>[data-haku-display-theme]]:size-full" style={{ width: env.width, height: env.height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
-      <DisplaySurface><PackagePreview manifest={entry.manifest} footprint={`${size.cols}x${size.rows}`} env={{ ...env, theme: "dark" }} /></DisplaySurface>
+  return <div style={{ width: env.width * drawn, height: env.height * drawn, textAlign: "start" }}>
+    <div inert className="[&>[data-haku-display-theme]]:size-full" style={{ width: env.width, height: env.height, transform: `scale(${drawn})`, transformOrigin: "top left" }}>
+      <DisplaySurface><PackagePreview manifest={entry.manifest} footprint={footprintKey(size.cols, size.rows)} env={{ ...env, theme: "dark" }} /></DisplaySurface>
     </div>
   </div>
 }
@@ -97,7 +101,12 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
     ...extensionCategories.map(item => ({ id: item.id, label: item.section, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
     ...categories.map(item => ({ ...item, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
   ].filter(section => section.entries.length)
-  const choices = (entry: CatalogEntry) => placementSizes(entry).map(size => ({ entry, size, id: choiceId(entry, size) }))
+  // A widget that presents events can also be added as the cover for each (doc 29).
+  const choices = (entry: CatalogEntry): (WidgetChoice & { id: string })[] => [
+    ...placementSizes(entry).map(size => ({ entry, size, id: choiceId(entry, size) })),
+    ...(entry.manifest.presents ?? []).flatMap(({ event }) => isEventKind(event)
+      ? [{ entry, size: fullPageFootprint, cover: event, id: choiceId(entry, fullPageFootprint, event) }] : []),
+  ]
   const selection = entries.flatMap(choices).filter(choice => chosen.includes(choice.id))
 
   function close(next: boolean) {
@@ -143,7 +152,7 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
                 {section.entries.map(entry => <div key={entry.id} role="group" aria-label={entry.title} className="grid gap-2">
                   <h4 className="text-sm">{entry.title}</h4>
                   <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
-                    {choices(entry).map(({ size, id }) => {
+                    {choices(entry).map(({ size, id, cover }) => {
                       const picked = chosen.includes(id)
                       return <div key={id} className="grid justify-items-start gap-2">
                         {/* The checkbox is the control; the drawing is a pointer target only, and holds the widget's own buttons. */}
@@ -153,8 +162,8 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
                           <WidgetThumbnail entry={entry} footprint={size} />
                         </div>
                         <label className="flex items-center gap-2 font-mono text-xs text-haku-secondary">
-                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${size.cols}×${size.rows}`} />
-                          {size.cols}×{size.rows}
+                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${cover ? `cover for ${v3EventKinds[cover].title}` : size.cols ? `${size.cols}×${size.rows}` : "Full Page"}`} />
+                          {choiceLabel(size, cover)}
                         </label>
                       </div>
                     })}
@@ -165,7 +174,9 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
             <p role="status" className="text-sm text-haku-secondary">{selection.length
-              ? `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
+              ? selection.every(choice => choice.cover) ? `${selection.length} selected · Each shows above the pages while its event lasts.`
+              : selection.every(choice => !choice.size.cols) ? `${selection.length} selected · Each Full Page widget gets a page of its own.`
+                : `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
               : "Choose one or more widgets."}</p>
             <div className="flex gap-2">
               <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>

@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging, namedEntity, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
-import type { SmartRotate } from '../smart-rotate/engine.ts'
+import type { DisplayEvents } from '../display-events/engine.ts'
 import { registerExtensionRoutes } from '../extensions/routes.ts'
 import type { ExtensionOptions } from '../extensions/routes.ts'
 import { registerDisplayRoutes } from '../displays/routes.ts'
@@ -68,7 +68,7 @@ export type LocalIdentityOptions = {
   oidcFetch?: OidcOptions['providerFetch']
   integrations?: ReturnType<typeof createIntegrationLifecycle>
   commands?: ReturnType<typeof createRuntimeCommands>
-  smartRotate?: SmartRotate
+  displayEvents?: DisplayEvents
   extensions?: ExtensionOptions
   /** The widget format this server runs and, for format 3, how it measures placed widgets (HAK-295). */
   widgets?: { format: 2 } | { format: 3; measure: V3Measure }
@@ -94,9 +94,9 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   const unsubscribe = options.integrations?.subscribe(id => changes.emit('integration', id))
   const unsubscribeCommands = options.commands?.subscribe(changes.commandResult)
   // Smart rotate (ADR-026) reads published pages and settings again when they change, and moves displays through the stream.
-  const unsubscribeRotations = options.smartRotate?.subscribe(id => changes.emit('display', id))
+  const unsubscribeRotations = options.displayEvents?.subscribe(id => changes.emit('display', id))
   const unsubscribeTargets = changes.subscribe(change => {
-    if (change.type === 'display' || change.type === 'space') options.smartRotate?.invalidate()
+    if (change.type === 'display' || change.type === 'space') options.displayEvents?.invalidate()
     // Adapters whose extensions ask for the household location reconnect with the new one.
     if (change.type === 'household') options.integrations?.householdChanged().catch(() => undefined)
   })
@@ -369,11 +369,11 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerOwnerAudit(app, pool, cursorKey)
   const integrations = options.integrations
   const socketCount = registerRuntimeRoutes(app, pool, origin, changes, integrations?.observations, options.commands,
-    integrations ? (...args) => integrations.artwork(...args) : undefined, options.smartRotate,
+    integrations ? (...args) => integrations.artwork(...args) : undefined, options.displayEvents,
     integrations ? (...args) => integrations.history(...args) : undefined,
     integrations ? (...args) => integrations.calendarRange(...args) : undefined)
   registerOwnerDiagnostics(app, pool, options.serverVersion ?? 'dev', socketCount, options.integrations?.rejectedReports,
-    () => options.smartRotate?.rotating ?? 0)
+    () => options.displayEvents?.rotating ?? 0)
   registerOwnerOverview(app, pool, options.integrations?.observations)
   startOverviewSampler(app, pool, options.integrations?.observations, options.overviewSampleMs)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations, changes, origin)

@@ -26,7 +26,7 @@ import { createEditorStore } from "./store"
 import { copyPageInto, type EditorDraft, type EditorPage } from "./model"
 import { publicationChanges, PublishReview, reviewIssues, sameConfiguration, type ReviewTarget } from "./publish-review"
 import { EditorWorkspace } from "./workspace"
-import { StudioSpaceContext, type WidgetCatalog } from "./catalog"
+import { ComplicationCatalogContext, StudioSpaceContext, type WidgetCatalog } from "./catalog"
 import { useWidgetCatalog } from "./use-widget-catalog"
 import { appearanceSummary, editorStyle } from "@/features/displays/display-settings"
 import { needsScreen, recalibration } from "./screen"
@@ -44,7 +44,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
     queryFn: ({ signal }) => studioApi.draft(displayId, signal),
     enabled: display.isSuccess,
   })
-  const { catalog, error: catalogError, retry: retryCatalog } = useWidgetCatalog(display.isSuccess)
+  const { catalog, complications, error: catalogError, retry: retryCatalog } = useWidgetCatalog(display.isSuccess)
   const spaceId = display.data?.spaceId
   // The preview follows the devices' current state, so it refreshes while the editor is open.
   const resources = useQuery({
@@ -77,12 +77,12 @@ function EditorLoader({ displayId }: { displayId: string }) {
     </main>
   }
 
-  return <StudioSpaceContext.Provider value={spaceId}><LiveDraft name={display.data.name} displayId={displayId} initial={draft.data} resources={resources.data}
+  return <StudioSpaceContext.Provider value={spaceId}><ComplicationCatalogContext.Provider value={complications}><LiveDraft name={display.data.name} displayId={displayId} initial={draft.data} resources={resources.data}
     catalog={catalog}
     published={current.data?.source === "published" && display.data.activeRevisionId
       ? { id: display.data.activeRevisionId, ...current.data } : undefined}
     ready={ready.data}
-    copyTargets={(siblings.data ?? []).filter(item => item.id !== displayId).map(item => ({ id: item.id, name: item.name }))} /></StudioSpaceContext.Provider>
+    copyTargets={(siblings.data ?? []).filter(item => item.id !== displayId).map(item => ({ id: item.id, name: item.name }))} /></ComplicationCatalogContext.Provider></StudioSpaceContext.Provider>
 }
 
 function fromServer(draft: Draft): EditorDraft {
