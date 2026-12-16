@@ -350,7 +350,7 @@
    tile moves in step. No motion under low power, none under reduced motion. The first 300 ms show the surface only. */
 .hv3 { --hv3-skeleton: rgb(255 255 255 / .11); --hv3-skeleton-sheen: rgb(255 255 255 / .2); }
 .hv3[data-theme="light"] { --hv3-skeleton: rgb(0 0 0 / .08); --hv3-skeleton-sheen: rgb(0 0 0 / .03); }
-.hv3[data-skeleton] .hv3-bar::before, .hv3[data-skeleton] .hv3-redact-block {
+.hv3[data-skeleton] .hv3-bar::before, .hv3[data-skeleton] .hv3-line-bar::before, .hv3[data-skeleton] .hv3-redact-block {
   background: linear-gradient(100deg, var(--hv3-skeleton) 42%, var(--hv3-skeleton-sheen) 50%, var(--hv3-skeleton) 58%) fixed;
   background-size: 200vw 100vh;
   animation: hv3-shimmer 1.6s linear infinite;
@@ -359,10 +359,13 @@
 .hv3[data-skeleton] .hv3-bar { position: relative; color: transparent !important; }
 .hv3[data-skeleton] .hv3-bar * { color: transparent !important; }
 /* The bar sits on the text's middle at about its x-height and a bit: 0.62 em tall, corners a sixth of that. */
-.hv3[data-skeleton] .hv3-bar::before {
+.hv3[data-skeleton] :is(.hv3-bar, .hv3-line-bar)::before {
   content: ""; position: absolute; inset-inline: 0; top: 50%; height: .62em; transform: translateY(-50%);
   border-radius: clamp(2px, .1em, 5px);
 }
+/* A line is one bar under all its words: the row hugs its words and draws the bar; the words draw none of their own. */
+.hv3[data-skeleton] .hv3-line-bar { position: relative; width: fit-content; max-width: 100%; }
+.hv3[data-skeleton] .hv3-line-bar .hv3-bar::before { content: none; }
 .hv3[data-skeleton] .hv3-redact-block { border-radius: calc(6 * var(--hv3-unit)); }
 .hv3[data-skeleton] .hv3-redact-block > * { visibility: hidden; }
 .hv3[data-skeleton] svg.hv3-redact-block { border-radius: 22%; }
@@ -374,7 +377,7 @@
 .hv3[data-skeleton] .hv3-control[data-gradient] { background: var(--hv3-skeleton); color: inherit; --hv3-primary: inherit; --hv3-secondary: inherit; --hv3-ink: inherit; }
 .hv3[data-skeleton] .hv3-stepper button[aria-disabled=true] { opacity: 1; border-color: transparent; }
 .hv3[data-skeleton]:is([data-motion="off"], [data-motion="reduced"]) :is(.hv3-bar, .hv3-redact-block),
-.hv3[data-skeleton]:is([data-motion="off"], [data-motion="reduced"]) .hv3-bar::before { animation: none; }
+.hv3[data-skeleton]:is([data-motion="off"], [data-motion="reduced"]) :is(.hv3-bar, .hv3-line-bar)::before { animation: none; }
 .hv3[data-skeleton="waiting"] > :not(.hv3-tile-status) { visibility: hidden; }
 @keyframes hv3-shimmer { from { background-position: 100vw 0; } to { background-position: -100vw 0; } }
 /* Data replaces a skeleton with a fade, never a jump. */

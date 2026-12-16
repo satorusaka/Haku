@@ -98,3 +98,13 @@ export function chosenBy(redaction: Redaction | undefined, when: V3Predicate[] |
   const root = (ref: string) => ref.split('.')[0]!
   return fields.some(item => redaction.inputs.has(root(item.field.ref))) ? { ...redaction, chosen: true } : redaction
 }
+
+/**
+ * A row of only words (text and values) where any of them reads redacted data is a line: in a skeleton it becomes
+ * one bar, its literal separators included, rather than bars broken by "· now".
+ */
+export function isLine(children: V3Node[], redaction: Redaction | undefined): boolean {
+  if (!redaction || !children.length || !children.every(child => child.type === 'text' || child.type === 'value')) return false
+  return children.some(child => child.redact !== false && (chosenBy(redaction, child.when)?.chosen
+    || redacts(redaction, child, child.type === 'text' ? child.text : child.value)))
+}
