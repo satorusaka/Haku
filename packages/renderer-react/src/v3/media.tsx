@@ -46,7 +46,7 @@ type ProgressContext = { now: number; quiet: boolean; resources: Record<string, 
  * with `seek` a 44-unit band over the bar scrubs it and sends the position on release, which holds until the player
  * reports it. Nothing loaded draws an empty bar and --:--.
  */
-export function Progress({ node, scope, context, common }: { node: Extract<V3Node, { type: 'progress' }>; scope: Scope; context: ProgressContext; common: Record<string, unknown> }) {
+export function Progress({ node, scope, context, common, redacted }: { node: Extract<V3Node, { type: 'progress' }>; scope: Scope; context: ProgressContext; common: Record<string, unknown>; redacted?: boolean }) {
   const value = read(node.value, scope), total = read(node.total, scope)
   const timing = typeof value === 'number' && typeof total === 'number' && total > 0 && value >= 0 ? { value, total } : undefined
   const running = !!timing && (node.running === undefined || conditionMatches([node.running], scope))
@@ -96,7 +96,7 @@ export function Progress({ node, scope, context, common }: { node: Extract<V3Nod
     send(to ?? (current ?? 0) + step!)
   }
   const label = node.times || seekable ? 'Playback position' : 'Progress'
-  const bar = <div className="hv3-progress" {...common} data-seekable={seekable || undefined} data-active={dragging !== undefined || undefined}
+  const bar = <div className={redacted ? 'hv3-progress hv3-redact-block' : 'hv3-progress'} {...common} data-seekable={seekable || undefined} data-active={dragging !== undefined || undefined}
     role={seekable ? 'slider' : 'progressbar'} tabIndex={seekable ? 0 : undefined} aria-label={label} onKeyDown={seekable ? onKeyDown : undefined}
     aria-valuemin={seekable ? 0 : undefined} aria-valuemax={seekable ? Math.round(timing!.total) : undefined}
     aria-valuenow={fraction === undefined ? undefined : seekable ? Math.round(current!) : Math.round(100 * fraction)}

@@ -2,7 +2,8 @@
 // position. The whole tile is the track with an edge-lit level; a drag follows the finger from where it lands, and a
 // tap switches power where the device switches. The level reads "Off" at 0. Bound to a group (ADR-033 amendment,
 // groups) the level is the group's, and a long press opens a drawer with each member as a switch.
-import { capsule, drawer, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget } from '@haku/sdk/v3'
+import { capsule, drawer, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget, preview } from '@haku/sdk/v3'
+import { moment } from './samples.ts'
 import type { V3Node, V3Ref } from '@haku/sdk/v3'
 import { membersSection } from './switches.ts'
 
@@ -37,10 +38,13 @@ const slider = (face: Face) => range(fields.field('level'), fields.action('setLe
   style: s => faces[face](s.value), tapStyle: s => faces[face](s.value),
 })
 
-export default widget('demo.slider', '1.0.0', 'Slider', [control], {
+const base = widget('demo.slider', '1.0.0', 'Slider', [control], {
   '1x2': capsule(slider('1x2')),
   '2x1': capsule(slider('2x1'), named),
   '2x2': slider('2x2'),
   '4x1': capsule(slider('4x1')),
   '4x2': slider('4x2'),
 }, settings, undefined, drawer([membersSection(fields)]))
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, settings: { label: 'Ceiling fan', icon: 'mode_fan' }, reports: { control: { level: 64, isOn: true } } })

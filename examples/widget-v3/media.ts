@@ -1,8 +1,9 @@
 import {
   alternatives, artwork, button, choiceRow, optional, clip, drawer, frame, icon, image, input, joined, levelRow, marquee, modify, more, padding,
-  progress, range, section, setting, stack, text, textSetting, toggle, toggleRow, toggleSetting, widget,
+  progress, range, section, setting, stack, text, textSetting, toggle, toggleRow, toggleSetting, widget, preview,
 } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
+import { moment, nowPlaying } from './samples.ts'
 
 // Media (ADR-033, HAK-312): v2's player at all six sizes. The tile takes its colour from the album artwork (a slate
 // until there is one, the plain surface with nothing playing); 4×4 draws the artwork itself under an edge scrim.
@@ -114,7 +115,7 @@ const settingsDrawer = drawer([
     labels: { off: 'Off', all: 'All', one: 'One' }, icons: { off: 'repeat', all: 'repeat', one: 'repeat_one' } })), when: [supports('repeat')] },
 ])
 
-export default widget('haku.media', '1.0.0', 'Media', [player], {
+const base = widget('haku.media', '1.0.0', 'Media', [player], {
   // Play or pause sits halfway between the artwork and the tile's edge, level with the artwork's top.
   '2x2': tinted(stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 6, fill: true },
     stack({ axis: 'horizontal', align: 'start', gap: 10 }, cover(68, 24),
@@ -153,3 +154,6 @@ export default widget('haku.media', '1.0.0', 'Media', [player], {
     ), padding({ horizontal: 4, vertical: 0 })),
   ), { padding: 20 }),
 }, settings, undefined, settingsDrawer)
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, reports: { player: nowPlaying } })

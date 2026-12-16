@@ -4,6 +4,7 @@ import { byteLimit, bytes, complicationSchema, developmentEnvelope, duplicateKey
 import { checkComplication } from './complication.ts'
 import { checkBindings } from './semantics.ts'
 import { checkDrawer } from './drawer.ts'
+import { checkPreview } from './preview.ts'
 import { historyCapabilities } from './history.ts'
 import { calendarRangeCapability, calendarRangeContract } from './calendar-range.ts'
 
@@ -35,6 +36,7 @@ export { v3ChoiceBudgets, v3DrawerBudgets } from './wire.ts'
 export { drawerControls, drawerRowControl, drawerTogglesShown, drawerTrackLimit } from './drawer.ts'
 export { canonicalJson } from './wire.ts'
 export { validateSettings, validateListFields } from './semantics.ts'
+export { checkPreview, checkSampleReport, generatedReport, previewData, previewDefaults, previewHints, previewInstant, type V3PreviewData } from './preview.ts'
 export {
   complicationClockFields, complicationLimits, resolveComplication, sunFields, worstCaseComplication,
   type ComplicationFormat, type ResolvedComplication,
@@ -60,7 +62,7 @@ export function validateManifest(raw: unknown, registry: V3Registry = standardRe
   }
   const result = kind === 'widget' ? manifestSchema.safeParse(raw) : complicationSchema.safeParse(raw)
   const issues = result.success
-    ? (isWidget(result.data) ? [...checkBindings(result.data,registry),...checkDrawer(result.data,registry,checkBindings)] : checkComplication(result.data,registry))
+    ? (isWidget(result.data) ? [...checkBindings(result.data,registry),...checkDrawer(result.data,registry,checkBindings),...checkPreview(result.data,registry)] : checkComplication(result.data,registry))
     : result.error.issues.map(problem => {
     const path = problem.path.map(key => '/' + pointerPart(key)).join('')
     const index = problem.path[0] === 'layouts' ? problem.path[1] : undefined
@@ -90,5 +92,5 @@ export function parseManifest(json: string, registry: V3Registry = standardRegis
 }
 export { stepDomain } from './stepper.ts'
 export { layoutActions, placedGrants } from './grants.ts'
-export { v3GridScale, v3PageShapes, v3PageZoom, v3ReferencePage, v3TileGeometry, type V3TileGeometry } from './targets.ts'
+export { v3DefaultPage, v3GridScale, v3LayoutFor, v3PagePresets, v3PageShapes, v3PageSize, v3PageSizeFloors, v3PageSizes, v3TileGeometry, type V3PageSize, type V3TileGeometry } from './targets.ts'
 export { conditionMatches, rangeLimits, readBinding } from './bindings.ts'

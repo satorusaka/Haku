@@ -1,4 +1,5 @@
-import { iconSetting, setting, stack, textSetting, widget } from '@haku/sdk/v3'
+import { iconSetting, setting, stack, textSetting, widget, preview } from '@haku/sdk/v3'
+import { moment } from './samples.ts'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
 import { chip, cover, coverButton, is, movingLine, nameBlock, restLines, supports } from './covers.ts'
 
@@ -17,7 +18,7 @@ const buttons = (shape: 'round' | 'wide'): V3Node[] => [
   coverButton('close', shape, 'Close', [supports('close'), notStopping('closing')]),
 ]
 
-export default widget('demo.cover', '1.0.0', 'Cover', [cover], {
+const base = widget('demo.cover', '1.0.0', 'Cover', [cover], {
   '2x2': stack({ axis: 'vertical', align: 'stretch', justify: 'between', fill: true },
     stack({ axis: 'horizontal', align: 'start' }, chip(glyph)),
     stack({ axis: 'vertical', align: 'stretch', gap: 4 }, nameBlock(name, lines, 16),
@@ -29,3 +30,6 @@ export default widget('demo.cover', '1.0.0', 'Cover', [cover], {
     stack({ axis: 'horizontal', align: 'center', gap: 8 }, ...buttons('round')),
   ),
 }, settings)
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, settings: { label: 'Patio awning' }, reports: { cover: { state: 'closed', position: 0, since: null, deviceClass: 'awning', supports: { open: true, close: true, stop: true, position: true } } } })

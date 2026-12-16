@@ -111,12 +111,15 @@ test('v3 tile status: required stale or unavailable inputs set the widget status
   const resource = (availability, extra = {}) => ({ id:'r', label:'R', capability:'sensor.number.v1', report:{ value:1 }, actions:[], availability, complete:true, ...extra })
   const manifest = { inputs:{ a:{ capability:'sensor.number.v1' }, b:{ capability:'sensor.number.v1', optional:true } } }
   assert.deepEqual(tileStatus(manifest, { a:resource('ready'), b:resource('unavailable') }, now),
-    { stale:false, unavailable:false, inputs:{ a:{ stale:false, unavailable:false }, b:{ stale:false, unavailable:true } } })
+    { stale:false, unavailable:false, loading:false, inputs:{ a:{ stale:false, unavailable:false, loading:false }, b:{ stale:false, unavailable:true, loading:false } } })
   const stale = tileStatus(manifest, { a:resource('stale', { asOf:'2026-12-15T07:42:00Z' }), b:resource('ready', { asOf:'2026-12-15T07:00:00Z' }) }, now)
   assert.deepEqual([stale.stale, stale.unavailable, stale.asOf], [true, false, '2026-12-15T07:42:00Z'])
   assert.equal(tileStatus(manifest, { a:resource('unavailable') }, now).unavailable, true)
+  // Doc 30: a bound input waiting for its first report is loading, never stale or unavailable.
+  const waiting = tileStatus(manifest, { a:resource('loading', { report:null }), b:resource('loading', { report:null }) }, now)
+  assert.deepEqual([waiting.loading, waiting.stale, waiting.unavailable, waiting.inputs.b.loading], [true, false, false, true])
   // Unbound inputs are Studio's setup concern, not a tile state.
-  assert.deepEqual(tileStatus(manifest, {}, now), { stale:false, unavailable:false, inputs:{ a:{ stale:false, unavailable:false }, b:{ stale:false, unavailable:false } } })
+  assert.deepEqual(tileStatus(manifest, {}, now), { stale:false, unavailable:false, loading:false, inputs:{ a:{ stale:false, unavailable:false, loading:false }, b:{ stale:false, unavailable:false, loading:false } } })
   // A history report past freshUntil is stale even when the binding says ready, and its own asOf is used.
   const history = { inputs:{ h:{ capability:'history.sample.v1' } } }
   const report = { asOf:'2026-12-15T07:30:00Z', freshUntil:'2026-12-15T07:45:00Z' }

@@ -84,7 +84,7 @@
   touch-action: none; cursor: pointer; user-select: none; isolation: isolate;
 }
 .hv3-control:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; border-radius: inherit; }
-.hv3-control:is(:disabled,[aria-disabled="true"]) { cursor: default; opacity: .72; }
+.hv3-control[aria-disabled="true"] { cursor: default; }
 .hv3-fill { position: absolute; inset: 0 auto 0 0; z-index: -1; }
 /* Doc 27: the one host state treatment. A stale or unavailable required input fades the tile's content and rim to 45%
    (v2's dim), with no caption, dot or colour change; the surface stays so the tile keeps its place. The status is
@@ -133,7 +133,6 @@
     --hv3-cap-over: .121; --hv3-cap-under: .160; }
   .hv3 [data-trim="cap"][data-family="serif"] { --hv3-cap-over: .158; --hv3-cap-under: .139; }
 }
-.hv3-control[aria-disabled="true"], .hv3-control:disabled { border: 1px dashed currentColor; }
 
 .hv3 .hv3-stepper { display:grid; grid-template-columns: minmax(44px,1fr) auto minmax(44px,1fr); align-items:center; gap:4px; width:100%; }
 .hv3-stepper button, .hv3 :where(.hv3-column,.hv3-row,.hv3-grid,.hv3-chip) .hv3-control {
@@ -141,7 +140,28 @@
   background:color-mix(in srgb,var(--hv3-color) 14%,transparent); border-radius:14px; touch-action:none; user-select:none;
 }
 .hv3-stepper button:focus-visible { outline:2px solid currentColor; outline-offset:-3px; }
-.hv3-stepper button[aria-disabled=true] { opacity:.65; border:1px dashed currentColor; }
+/* A control that can't act on a live tile is dimmed, and a tap says why (Jimmy's option B; the notice is in index.tsx).
+   A faded tile is dimmed already, so its controls aren't dimmed twice. A tile that takes no input at all (a catalog
+   preview, an ambient face, an editor canvas, a skeleton) draws its controls as a live tile would. A stepper end at its
+   limit dims the same way, as platform steppers do. */
+.hv3:not([data-inert]):not([data-faded="true"]) :is(.hv3-control[data-blocked], .hv3-stepper[data-blocked] button,
+  .hv3-stepper button[aria-disabled=true], .hv3-segments[data-blocked] .hv3-segment) { opacity: .45; }
+.hv3[data-inert] :is(.hv3-control, .hv3-segment)[aria-disabled="true"] { cursor: inherit; }
+.hv3:not([data-inert]) [data-blocked] :is(button, .hv3-segment), .hv3:not([data-inert]) .hv3-control[data-blocked] { cursor: help; }
+.hv3-notice {
+  position: fixed; z-index: 2147483000; transform: translate(-50%, 0); pointer-events: none; max-width: min(80vw, 360px);
+  padding: 7px 12px; border-radius: 999px; background: #2a2c31; color: #e9eaee; box-shadow: 0 4px 14px #0008;
+  font: 500 13px/1.25 "Google Sans Flex Variable", system-ui, sans-serif; text-align: center;
+  animation: hv3-notice 2.4s var(--hv3-ease-standard, ease) both;
+}
+.hv3-notice[data-theme="light"] { background: #1d1e22; }
+.hv3-notice[data-above] { transform: translate(-50%, -100%); }
+@keyframes hv3-notice { 0% { opacity: 0 } 8%, 85% { opacity: 1 } 100% { opacity: 0 } }
+.hv3[data-shake] { animation: hv3-shake 260ms ease-out; }
+.hv3[data-shake="0"] { animation-name: hv3-shake-again; }
+@keyframes hv3-shake { 20% { translate: -3px 0 } 45% { translate: 3px 0 } 70% { translate: -2px 0 } 100% { translate: 0 0 } }
+@keyframes hv3-shake-again { 20% { translate: -3px 0 } 45% { translate: 3px 0 } 70% { translate: -2px 0 } 100% { translate: 0 0 } }
+@media (prefers-reduced-motion: reduce) { .hv3-notice { animation-name: none; } }
 .hv3-stepper output { display:flex; align-items:center; justify-content:center; min-width:0; }
 .hv3-stepper[data-pending=true] output { text-decoration:underline dotted; }
 /* Center the trusted hit surface without changing measured track sizes. */
@@ -327,7 +347,7 @@
 .hv3-segment[data-lit] + .hv3-segment { box-shadow: none; }
 .hv3-segment:active:not([data-lit]):not([aria-disabled]) { background: color-mix(in srgb, currentColor 8%, transparent); }
 .hv3-segment:active:not([aria-disabled]) > * { transform: translateY(1px); }
-.hv3-segment[aria-disabled] { cursor: default; opacity: .72; }
+.hv3-segment[aria-disabled] { cursor: default; }
 .hv3-segments[data-pending] .hv3-segment[data-lit] { opacity: .85; }
 .hv3-segment svg { flex: none; width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
 .hv3-segment[data-show="both"] svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
@@ -340,3 +360,41 @@
 }
 .hv3 .hv3-segment:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 .hv3-segments-status { position: absolute; inset-block-start: 2px; inset-inline-end: 6px; font-size: 11px; color: var(--hv3-secondary); pointer-events: none; }
+/* Doc 30: loading skeletons, in the WidgetKit placeholder style. While a bound input waits for its first report the tile
+   draws its own layout from the widget's preview. Input text and values become flat bars, a little shorter than the
+   text and as wide as the sample, with small corners; images, device icons, charts and fixed-size scenes become
+   blocks; a scene that fills the tile (a blind's level, say) and a control's fill are state, so they go. State colour
+   turns neutral. One shimmer sweeps the whole screen: the gradient is fixed to the viewport, so every bar on every
+   tile moves in step. No motion under low power, none under reduced motion. The first 300 ms show the surface only. */
+.hv3 { --hv3-skeleton: rgb(255 255 255 / .11); --hv3-skeleton-sheen: rgb(255 255 255 / .2); }
+.hv3[data-theme="light"] { --hv3-skeleton: rgb(0 0 0 / .08); --hv3-skeleton-sheen: rgb(0 0 0 / .03); }
+.hv3[data-skeleton] .hv3-bar::before, .hv3[data-skeleton] .hv3-line-bar::before, .hv3[data-skeleton] .hv3-redact-block {
+  background: linear-gradient(100deg, var(--hv3-skeleton) 42%, var(--hv3-skeleton-sheen) 50%, var(--hv3-skeleton) 58%) fixed;
+  background-size: 200vw 100vh;
+  animation: hv3-shimmer 1.6s linear infinite;
+}
+.hv3[data-skeleton] .hv3-redact-block { color: transparent !important; }
+.hv3[data-skeleton] .hv3-bar { position: relative; color: transparent !important; }
+.hv3[data-skeleton] .hv3-bar * { color: transparent !important; }
+/* The bar sits on the text's middle at about its x-height and a bit: 0.62 em tall, corners a sixth of that. */
+.hv3[data-skeleton] :is(.hv3-bar, .hv3-line-bar)::before {
+  content: ""; position: absolute; inset-inline: 0; top: 50%; height: .62em; transform: translateY(-50%);
+  border-radius: clamp(2px, .1em, 5px);
+}
+/* A line is one bar under all its words: the row hugs its words and draws the bar; the words draw none of their own. */
+.hv3[data-skeleton] .hv3-line-bar { position: relative; width: fit-content; max-width: 100%; }
+.hv3[data-skeleton] .hv3-line-bar .hv3-bar::before { content: none; }
+.hv3[data-skeleton] .hv3-redact-block { border-radius: calc(6 * var(--hv3-unit)); }
+.hv3[data-skeleton] .hv3-redact-block > * { visibility: hidden; }
+.hv3[data-skeleton] svg.hv3-redact-block { border-radius: 22%; }
+.hv3[data-skeleton] svg.hv3-redact-block path { opacity: 0; }
+.hv3[data-skeleton] .hv3-redact-hide { visibility: hidden; }
+/* A control's level and any colour it paints come from the input too: no fill, no warmth gradient, no lit colour. */
+.hv3[data-skeleton] .hv3-fill { visibility: hidden; }
+.hv3[data-skeleton] .hv3-control[data-gradient] { background: var(--hv3-skeleton); color: inherit; --hv3-primary: inherit; --hv3-secondary: inherit; --hv3-ink: inherit; }
+.hv3[data-skeleton]:is([data-motion="off"], [data-motion="reduced"]) :is(.hv3-bar, .hv3-redact-block),
+.hv3[data-skeleton]:is([data-motion="off"], [data-motion="reduced"]) :is(.hv3-bar, .hv3-line-bar)::before { animation: none; }
+.hv3[data-skeleton="waiting"] > :not(.hv3-tile-status) { visibility: hidden; }
+@keyframes hv3-shimmer { from { background-position: 100vw 0; } to { background-position: -100vw 0; } }
+/* Data replaces a skeleton with a fade, never a jump. */
+.hv3[data-reveal] > :not(.hv3-tile-status) { animation: hv3-fade-in var(--hv3-dur-base) var(--hv3-ease-out) both; }

@@ -24,6 +24,7 @@ run(node, ['--test',
   'packages/contracts/test/widget-v3-covers.test.mjs',
   'packages/contracts/test/widget-v3-fans.test.mjs',
   'packages/contracts/test/widget-v3-media.test.mjs',
+  'packages/contracts/test/widget-v3-preview.test.mjs',
   'packages/renderer-react/test/chart-geometry.test.mjs',
   'packages/renderer-react/test/chart-text.test.mjs',
   'packages/renderer-react/test/glide-math.test.mjs',
@@ -35,6 +36,9 @@ run(node, ['--test',
   'packages/renderer-react/test/capsule.test.mjs',
   'packages/renderer-react/test/v3-drawer.test.mjs',
   'packages/renderer-react/test/v3-choice.test.mjs',
+  'packages/renderer-react/test/v3-preview.test.mjs',
+  'packages/renderer-react/test/v3-skeleton.test.mjs',
+  'packages/browser/test/v3-report-cache.test.mjs',
   'apps/server/test/v3-measurement.test.mjs',
   'packages/contracts/test/widget-v3-production.test.mjs',
   'apps/server/test/v3-builtins.test.mjs',
@@ -55,4 +59,6 @@ run(node, ['packages/renderer-react/visual/v3-up-next.mjs'])
 run(node, ['packages/renderer-react/visual/v3-calendar.mjs'])
 run(node, ['dev/v3/e2e.mjs'])
 run(node, ['dev/v3/review.mjs'])
+run(node, ['dev/v3/catalog.mjs'])
+run(node, ['dev/v3/skeletons.mjs'])
 run(node, ['dev/v3/gallery.mjs'])

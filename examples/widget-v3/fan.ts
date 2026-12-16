@@ -3,7 +3,8 @@
 // while the fan is on, and holds still in Low power and under reduced motion. The state line reads "50% · Sleep" (the
 // speed and the preset). The More drawer holds power and speed, the preset, oscillation and direction (and a fan
 // group's fans); a long press opens it.
-import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget } from '@haku/sdk/v3'
+import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget, preview } from '@haku/sdk/v3'
+import { moment } from './samples.ts'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 import { groupState, membersSection, secondary } from './switches.ts'
 
@@ -51,7 +52,7 @@ const speedSlider = (axis: 'horizontal' | 'vertical', content: (shown: V3Ref) =>
 // A group partly on is half lit on the switch tiles; the speed tiles light whenever the group is on, as v2.
 const litTile = (layout: Parameters<typeof lit>[0], mixed = true) => lit(layout, { when: [on], ...(mixed ? { mixed: group.mixed } : {}) })
 
-export default widget('demo.fan', '1.0.0', 'Fan', [fan], {
+const base = widget('demo.fan', '1.0.0', 'Fan', [fan], {
   '1x1': litTile(capsule(power(switchGlyph))),
   '2x1': litTile(capsule(power(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, switchGlyph, nameBlock(speed, 14))), named)),
   '2x2': litTile(speedSlider('vertical', shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, glyph, nameBlock(shown, 16))), false),
@@ -71,3 +72,6 @@ export default widget('demo.fan', '1.0.0', 'Fan', [fan], {
   })), when: [{ field: field('supports.direction'), equals: true }] },
   membersSection(fields, 'Fans'),
 ]))
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, settings: { label: 'Ceiling fan' }, reports: { fan: { isOn: true, speed: 50, speedStep: 25, preset: 'Sleep', presets: ['Normal', 'Sleep', 'Breeze'], oscillating: false, direction: 'forward', directions: ['forward', 'reverse'], supports: { speed: true, preset: true, oscillate: true, direction: true } } } })

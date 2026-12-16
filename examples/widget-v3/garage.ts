@@ -1,4 +1,5 @@
-import { attention, button, disc, icon, iconSetting, setting, stack, textSetting, value, widget } from '@haku/sdk/v3'
+import { attention, button, disc, icon, iconSetting, setting, stack, textSetting, value, widget, preview } from '@haku/sdk/v3'
+import { moment } from './samples.ts'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
 import { chip, cover, coverButton, is, movingLine, moving, nameBlock, position, supports } from './covers.ts'
 import { secondary } from './switches.ts'
@@ -30,7 +31,7 @@ const tap = (action: 'open' | 'close' | 'stop', label: string, when: V3Predicate
   ({ ...button(undefined, cover.action(action), { label, plain: true, style: () => face(16) }), when })
 const open: V3Predicate[] = [is('open')]
 
-export default widget('demo.garage', '1.0.0', 'Garage door', [cover], {
+const base = widget('demo.garage', '1.0.0', 'Garage door', [cover], {
   '2x2': attention(stack({ axis: 'vertical', align: 'stretch', fill: true },
     tap('open', 'Open', [is('closed')]),
     tap('close', 'Close', [is('open')]),
@@ -45,3 +46,6 @@ export default widget('demo.garage', '1.0.0', 'Garage door', [cover], {
     coverButton('stop', 'pill', 'Stop', [moving, supports('stop')], 'Stop'),
   ), open),
 }, settings)
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, settings: { label: 'Garage' }, reports: { cover: { state: 'closed', position: 0, since: null, deviceClass: 'garage', supports: { open: true, close: true, stop: true, position: false } } } })

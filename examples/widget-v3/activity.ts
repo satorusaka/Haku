@@ -1,6 +1,7 @@
 import {
-  type V3Ref, arc, glide, group, input, mapClamp, numberSetting, scene, setting, stack, text, value, widget,
+  type V3Ref, arc, glide, group, input, mapClamp, numberSetting, scene, setting, stack, text, value, widget, preview
 } from '@haku/sdk/v3'
+import { moment } from './samples.ts'
 
 // Three daily goals as concentric rings: a second geometry consumer after the Watch, using arcs with round caps.
 const steps = input('steps', 'sensor.number.v1')
@@ -31,7 +32,7 @@ const reading = (label: string, reported: V3Ref) => stack({ axis: 'vertical', al
   value(reported, { digits: 0, fallback: '—', typography: { size: 20, weight: 'light' } }),
 )
 
-export default widget('demo.activity', '1.0.0', 'Daily goals', [steps, active, water], {
+const base = widget('demo.activity', '1.0.0', 'Daily goals', [steps, active, water], {
   '2x2': rings,
   '4x2': {
     root: stack({ axis: 'horizontal', align: 'center', justify: 'between', gap: 16, fill: true },
@@ -41,3 +42,6 @@ export default widget('demo.activity', '1.0.0', 'Daily goals', [steps, active, w
     ),
   },
 }, settings)
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, reports: { steps: { value: 6240, digits: 0, unit: 'steps' }, active: { value: 41, digits: 0, unit: 'min' }, water: { value: 3, digits: 0, unit: 'glasses' } } })

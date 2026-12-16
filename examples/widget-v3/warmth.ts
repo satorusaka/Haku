@@ -2,7 +2,8 @@
 // temperature on the tile itself. The tile is a horizontal slider on the warm-to-cool scale across the light's own
 // range, with a white edge at the light's warmth; a drag sets it where the finger is. It reads "3,000 K", "Colour" while
 // the light shows a colour, or "Off".
-import { capsule, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget } from '@haku/sdk/v3'
+import { capsule, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget, preview } from '@haku/sdk/v3'
+import { moment } from './samples.ts'
 import type { V3Node, V3Ref } from '@haku/sdk/v3'
 import { secondary } from './switches.ts'
 
@@ -30,4 +31,7 @@ const warmth = (lines: 1 | 2) => capsule(range(kelvin, fields.action('setWarmth'
   style: () => face(lines),
 }))
 
-export default widget('demo.warmth', '1.0.0', 'Warmth', [light], { '4x1': warmth(1), '2x1': { ...warmth(2), ...named } }, settings)
+const base = widget('demo.warmth', '1.0.0', 'Warmth', [light], { '4x1': warmth(1), '2x1': { ...warmth(2), ...named } }, settings)
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, settings: { label: 'Living room' }, reports: { light: { isOn: true, kelvin: 3000, min: 2202, max: 6535 } } })
