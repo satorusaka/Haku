@@ -66,9 +66,17 @@ Validation measures each text form with the widest value every part can take: a 
 
 The host resolves a complication with its own grants and hands the face only the result, from `resolveComplication()`: `shape`, `icon`, `text`, `label`, `spoken`, `short` and `unavailable`. A face never sees a complication's inputs.
 
-A page lays out at the display's real size. Its type and spacing scale by `v3PageZoom(width, height, zoom)`: the household zoom times the smaller side ratio to the 1180 × 820 reference (portrait swaps the sides). On the Pi's 860 × 480 panel that is 58.5%, so a 16 px caption draws at about 9 px. Scenes fill their box at any size. The lab measures a page at the reference (75% and 100%), 16:9 (1280 × 720) and 4:3 (1024 × 768), in both orientations; Studio previews any of these and the Pi's shape with `?size=`, and the lab Display uses its window.
-
 Three reference faces take complications in a `top` slot (text, one line) and a `bottom` slot (inline or text, one line): the [watch face](../../../examples/widget-v3/watch-face.ts), the [Weather station](../../../examples/widget-v3/weather-station.ts) and the [Typography clock](../../../examples/widget-v3/typography-clock.ts). The Typography clock draws its numerals as scene text, so they scale with the display past the text size cap: hours in a palette `ink` that stays white on dark and near-black on light, minutes in the key colour, Google Sans Flex at weight 860 and width 40.
+
+## Fitting pages to any display
+
+A page renders at real size: its type and spacing are scaled only by the display zoom the Owner sets (75–200%), never by the screen's size. A 16 px caption is 16 px on the Pi, the iPad and a TV. What changes with the screen is which layout shows (doc 32).
+
+The host sorts a page into a size class by the short side of its safe area, in CSS px divided by the display zoom: `compact` under 600 (the Pi's 860 × 480, a phone on its side), `regular` from 600 (the iPad's 1180 × 820, 1280 × 720, 4:3) and `expanded` from 960 (1920 × 1080 at 100%). `v3PageSize(width, height, zoom)` gives the class.
+
+Page layout keys can name a class, an orientation, or both: `page`, `page/landscape`, `page/compact`, `page/compact/portrait`. A display takes the layout for its class, then one without a size, then the next smaller class, preferring its own orientation at each step (`v3LayoutFor`). Every page needs a compact layout, or one without a size, in each orientation (`PAGE_COMPACT_REQUIRED`), so it fits any display. Let a smaller class show less rather than shrink: drop a details column, show fewer hours. Scenes, charts and fill stacks grow into whatever room is left, which is how a clock's numerals get big on a TV.
+
+The lab measures each layout a page shows at the smallest shapes of its class, 4:3 and wide, in both orientations: compact at 640 × 480 and 844 × 390, regular at 800 × 600 and 1067 × 600, expanded at 1280 × 960 and 1707 × 960. A class that shows the same layout as the one below is skipped. Scene text, which scales with its scene, must draw at 12 px or more there (`SCENE_TEXT_SMALL`). Studio previews a page at named display shapes (`v3PagePresets`) and zooms with `?size=` and `?zoom=`, and shows the class; the lab Display uses its window.
 
 ## Diagnostics
 
@@ -83,3 +91,6 @@ Three reference faces take complications in a `top` slot (text, one line) and a 
 | `COMPLICATION_INPUT` | An input asks for history or a calendar range. |
 | `SCOPE_INVALID`, `FIELD_MISSING`, `FIELD_TYPE` | A binding reads another scope, a missing field, or a field of the wrong type. |
 | `ACTION_ARGUMENT` | `tap` names an undeclared command or wrong arguments. |
+| `PAGE_COMPACT_REQUIRED` | An orientation has no compact page layout and none without a size. |
+| `SIZE_PAGE_ONLY` | A tile layout names a size class. |
+| `SCENE_TEXT_SMALL` | Measured: a page's scene draws text under 12 px at the smallest shape of a class. |

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { v3PageZoom, validateManifest } from '@haku/contracts/v3'
+import { v3LayoutFor, v3PageSize, validateManifest } from '@haku/contracts/v3'
 import watchFace from '../../../examples/widget-v3/watch-face.ts'
 import typographyClock from '../../../examples/widget-v3/typography-clock.ts'
 
@@ -70,12 +70,46 @@ test('a slot style reads $complication, and nothing else does', () => {
     ['SCOPE_INVALID /layouts/0/root/children/1/name'])
 })
 
-test('a page scales its type to the display so the reference page would fit', () => {
-  assert.equal(v3PageZoom(1180, 820), 100)
-  assert.equal(v3PageZoom(820, 1180), 100)
-  assert.equal(v3PageZoom(1180, 820, 75), 75)
-  // The Pi's 860 × 480 panel is height-bound; a portrait 4:3 tablet is width-bound.
-  assert.equal(v3PageZoom(860, 480), 58.54)
-  assert.equal(v3PageZoom(768, 1024), 86.78)
-  assert.equal(v3PageZoom(2360, 1640), 200)
+test('a page takes its size class from its short side at the display zoom', () => {
+  // The Pi panel is compact, the iPad regular and a 1080p screen expanded, whichever way round.
+  assert.equal(v3PageSize(860, 480), 'compact')
+  assert.equal(v3PageSize(844, 390), 'compact')
+  assert.equal(v3PageSize(1180, 820), 'regular')
+  assert.equal(v3PageSize(820, 1180), 'regular')
+  assert.equal(v3PageSize(1280, 720), 'regular')
+  assert.equal(v3PageSize(1920, 1080), 'expanded')
+  // Display zoom moves a display down a class: type stays real size, so a zoomed display has less room.
+  assert.equal(v3PageSize(1920, 1080, 150), 'regular')
+  assert.equal(v3PageSize(1920, 1080, 200), 'compact')
+  assert.equal(v3PageSize(860, 480, 75), 'regular')
+  assert.equal(v3PageSize(800, 599), 'compact')
+  assert.equal(v3PageSize(800, 600), 'regular')
+})
+
+test('a page picks the layout for its class, then one without a size, then the next smaller class', () => {
+  const page = (size, orientation) => ({ footprint: 'page', ...(size ? { size } : {}), ...(orientation ? { orientation } : {}) })
+  const pick = (layouts, orientation, size) => {
+    const found = v3LayoutFor(layouts, 'page', orientation, size)
+    return found && [found.size ?? 'any', found.orientation ?? 'both'].join(' ')
+  }
+  const compactAndAny = [page('compact'), page()]
+  assert.equal(pick(compactAndAny, 'landscape', 'compact'), 'compact both')
+  assert.equal(pick(compactAndAny, 'landscape', 'regular'), 'any both')
+  const classes = [page('compact', 'landscape'), page('compact', 'portrait'), page('regular')]
+  assert.equal(pick(classes, 'portrait', 'compact'), 'compact portrait')
+  assert.equal(pick(classes, 'portrait', 'regular'), 'regular both')
+  assert.equal(pick(classes, 'landscape', 'expanded'), 'regular both')
+  // An orientation's own layout wins over one for both at the same class.
+  assert.equal(pick([page('regular'), page('regular', 'portrait'), page('compact')], 'portrait', 'regular'), 'regular portrait')
+  assert.equal(v3LayoutFor([{ footprint: '4x2' }, page()], '4x2')?.footprint, '4x2')
+})
+
+test('every page has a compact layout in each orientation, and only pages choose a size', () => {
+  const sized = (...layouts) => face(undefined, undefined, layouts.map(layout => ({ footprint: 'page', ...layout, root: placed })))
+  assert.deepEqual(codes(sized({ size: 'compact' }, { size: 'regular' }, { size: 'expanded', orientation: 'landscape' })), [])
+  assert.deepEqual(codes(sized({ size: 'regular' })), ['PAGE_COMPACT_REQUIRED /layouts', 'PAGE_COMPACT_REQUIRED /layouts'])
+  assert.deepEqual(codes(sized({ size: 'compact', orientation: 'landscape' }, { size: 'regular' })), ['PAGE_COMPACT_REQUIRED /layouts'])
+  assert.deepEqual(codes(sized({ size: 'compact' }, { size: 'compact', orientation: 'portrait' })), ['DUPLICATE_FOOTPRINT /layouts/1/footprint'])
+  const { slots: _unused, ...bare } = face(placed)
+  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: '4x2', size: 'compact', root: text }] }), ['SIZE_PAGE_ONLY /layouts/0/size'])
 })

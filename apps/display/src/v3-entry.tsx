@@ -156,11 +156,12 @@ function DevelopmentDisplay() {
   }, [current])
   const live = search.get('clock') === 'live' && current !== undefined && failed !== current.revision
   // A widget that reads only date fields wakes at the household's midnight, not every minute (HAK-287).
-  const zone = current ? { ...fixtureEnvironment(current.session, current.revision.footprint, search), ...current.revision.environment }.timeZone : 'UTC'
-  const clock = documentClock(document, live ? sceneClockDemand(current.revision.manifest, current.revision.footprint) : undefined, zone)
-  const sceneNow = useSyncExternalStore(clock.subscribe,clock.getSnapshot)
-  // A page fills this window at its real size; type and spacing scale to it (doc 29).
+  // A page fills this window at real size, and the window's size class picks its layout (doc 32).
   const viewport = useSyncExternalStore(subscribeViewport, viewportSnapshot)
+  const shown = current ? { ...fixtureEnvironment(current.session, current.revision.footprint, search, viewportSize(viewport)), ...current.revision.environment } : undefined
+  const demand = current && shown ? sceneClockDemand(current.revision.manifest, current.revision.footprint, 'interactive', shown.orientation, shown.pageSize) : undefined
+  const clock = documentClock(document, live ? demand : undefined, shown?.timeZone ?? 'UTC')
+  const sceneNow = useSyncExternalStore(clock.subscribe,clock.getSnapshot)
   // A command's answer replaces its input's resource; stable, so the memoized page skips cover and poll updates.
   const updateResource = useCallback((session: Connection, revisionId: string, input: string, resource: Resource) =>
     setCurrent(previous => previous?.session === session && previous.revision.revisionId === revisionId ? {
@@ -168,7 +169,7 @@ function DevelopmentDisplay() {
     } : previous), [])
 
   // A live clock has no time until it is subscribed; drawing before that would show the fixture time, then jump.
-  const clockPending = live && sceneClockDemand(current.revision.manifest, current.revision.footprint) !== undefined && !sceneNow
+  const clockPending = live && demand !== undefined && !sceneNow
   if (!current || clockPending) return <p role="status">{error || 'Loading the development revision…'}</p>
   const { session, revision } = current
   const { manifest, footprint } = revision
@@ -217,7 +218,7 @@ const ScreenSaver = memo(function ScreenSaver({ session, revision }: { session: 
   const { revisionId, manifest, resources, settings, footprint } = revision
   const base = { ...fixtureEnvironment(session, footprint, search, useViewport()), ...revision.environment }
   // The screen saver keeps its own clock: the page's may be off (a weather page) or wake only at midnight.
-  const clock = documentClock(document, search.get('clock') === 'live' ? sceneClockDemand(manifest, footprint) : undefined, base.timeZone)
+  const clock = documentClock(document, search.get('clock') === 'live' ? sceneClockDemand(manifest, footprint, 'ambient', base.orientation, base.pageSize) : undefined, base.timeZone)
   const sceneNow = useSyncExternalStore(clock.subscribe, clock.getSnapshot)
   const env = { ...base, sceneNow }
   return <div data-screen-saver={revisionId} style={{ width: env.width, height: env.height }}>
