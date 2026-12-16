@@ -6,6 +6,9 @@ import { capsule, icon, iconSetting, input, range, setting, stack, text, textSet
 import type { V3Node, V3Ref } from '@haku/sdk/v3'
 import { secondary } from './switches.ts'
 
+// v2's compact named control: shallow block insets leave room for two name lines and the state.
+const named = { padding: { vertical: 6, start: 16, end: 12 } }
+
 const light = input('light', 'light.warmth.v1')
 const fields = light as unknown as { field: (name: string) => V3Ref; action: (name: string) => { input: string; name: string } }
 const kelvin = fields.field('kelvin')
@@ -27,4 +30,4 @@ const warmth = (lines: 1 | 2) => capsule(range(kelvin, fields.action('setWarmth'
   style: () => face(lines),
 }))
 
-export default widget('demo.warmth', '1.0.0', 'Warmth', [light], { '4x1': warmth(1), '2x1': warmth(2) }, settings)
+export default widget('demo.warmth', '1.0.0', 'Warmth', [light], { '4x1': warmth(1), '2x1': { ...warmth(2), ...named } }, settings)

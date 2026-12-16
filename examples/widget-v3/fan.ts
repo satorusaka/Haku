@@ -7,6 +7,9 @@ import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, ra
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 import { groupState, membersSection, secondary } from './switches.ts'
 
+// v2's compact named control: shallow block insets leave room for two name lines and the state.
+const named = { padding: { vertical: 6, start: 16, end: 12 } }
+
 const fan = input('fan', 'fan.control.v1')
 const fields = fan as unknown as { field: (name: string) => V3Ref; action: (name: string) => { input: string; name: string } }
 const field = fields.field
@@ -50,7 +53,7 @@ const litTile = (layout: Parameters<typeof lit>[0], mixed = true) => lit(layout,
 
 export default widget('demo.fan', '1.0.0', 'Fan', [fan], {
   '1x1': litTile(capsule(power(switchGlyph))),
-  '2x1': litTile(capsule(power(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, switchGlyph, nameBlock(speed, 14))))),
+  '2x1': litTile(capsule(power(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, switchGlyph, nameBlock(speed, 14))), named)),
   '2x2': litTile(speedSlider('vertical', shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, glyph, nameBlock(shown, 16))), false),
   '4x1': litTile(capsule(speedSlider('horizontal', shown => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, nameBlock(shown, 14, 1)))), false),
 }, settings, undefined, drawer([

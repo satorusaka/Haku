@@ -3,9 +3,12 @@
 // on, the tile is lit in the light's own warmth: amber at 2700 K through neutral to a cool tint at 6500 K. The state line
 // reads "64% · 3,000 K", or "Colour" while the light shows a colour. The drawer holds power, brightness, warmth and
 // effects (and a group's lights); a long press opens it.
-import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget } from '@haku/sdk/v3'
+import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, optional, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 import { groupState, membersSection, secondary } from './switches.ts'
+
+// v2's compact named control: shallow block insets leave room for two name lines and the state.
+const named = { padding: { vertical: 6, start: 16, end: 12 } }
 
 const light = input('light', 'light.control.v1')
 const fields = light as unknown as { field: (name: string) => V3Ref; action: (name: string) => { input: string; name: string } }
@@ -24,9 +27,12 @@ const stateLine = (shown: V3Ref): V3Node => stack({ axis: 'vertical', align: 'st
   { ...group.count, when: [on, ...group.mixed] },
   { ...stack({ axis: 'horizontal', align: 'baseline', gap: 0 },
     value(shown, { unit: '%', typography: { size: 13, weight: 'regular' } }),
-    { ...secondary('\u00a0·\u00a0'), when: [{ any: [{ field: kelvin, present: true }, { field: field('supports.warmth'), equals: true }] }] },
-    { ...value(kelvin, { unit: ' K', digits: 0, typography: { size: 13, weight: 'regular' } }), when: [{ field: kelvin, present: true }] },
-    { ...secondary('Colour'), when: [{ field: kelvin, present: false }, { field: field('supports.warmth'), equals: true }] },
+    // Where the tile is too narrow for both (2×1 at small zooms), the warmth gives way and the level stays.
+    optional(stack({ axis: 'horizontal', align: 'baseline', gap: 0 },
+      { ...secondary('\u00a0·\u00a0'), when: [{ any: [{ field: kelvin, present: true }, { field: field('supports.warmth'), equals: true }] }] },
+      { ...value(kelvin, { unit: ' K', digits: 0, typography: { size: 13, weight: 'regular' } }), when: [{ field: kelvin, present: true }] },
+      { ...secondary('Colour'), when: [{ field: kelvin, present: false }, { field: field('supports.warmth'), equals: true }] },
+    )),
   ), when: [on, ...group.whole] },
   { ...secondary('Off'), when: [{ field: isOn, equals: false }] },
 )
@@ -45,7 +51,7 @@ const litTile = (layout: Parameters<typeof lit>[0]) => lit(layout, { when: [on],
 
 export default widget('demo.lamp', '1.0.0', 'Light', [light], {
   '1x1': litTile(capsule(power(glyph))),
-  '2x1': litTile(capsule(power(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, nameBlock(level, 14))))),
+  '2x1': litTile(capsule(power(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, nameBlock(level, 14))), named)),
   '2x2': litTile(dimmer('vertical', shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, glyph, nameBlock(shown, 16)))),
   '4x1': litTile(capsule(dimmer('horizontal', shown => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, nameBlock(shown, 14, 1))))),
   '4x2': litTile(dimmer('horizontal', shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, glyph, nameBlock(shown, 16)))),

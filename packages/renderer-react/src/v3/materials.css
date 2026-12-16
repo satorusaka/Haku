@@ -360,6 +360,8 @@
 .hv3 .hv3-control[data-shape][data-emphasis="accent"] svg[fill="currentColor"] { color: var(--hv3-lit-icon); }
 
 /* A turning glyph (HAK-311): one turn every 2.4 s while a fan is on, still in Low power and under reduced motion. */
-.hv3 .hv3-spin { display: inline-flex; flex: none; animation: hv3-ring-spin 2.4s linear infinite; }
-.hv3[data-quiet="true"] .hv3-spin { animation: none; }
-@media (prefers-reduced-motion: reduce) { .hv3 .hv3-spin { animation: none; } }
+/* The glyph turns inside its still box, so the tile's layout (and its fit check) never sees the turned corners. */
+.hv3 .hv3-spin { display: inline-flex; flex: none; overflow: clip; }
+.hv3 .hv3-spin svg { animation: hv3-ring-spin 2.4s linear infinite; }
+.hv3[data-quiet="true"] .hv3-spin svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { .hv3 .hv3-spin svg { animation: none; } }

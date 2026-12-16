@@ -307,7 +307,10 @@ export function WidgetV3(props: V3WidgetProps) {
   const style = {
     '--hv3-corner-scale': env.cornerScale ?? 1,
     // A number is an explicit inset; a name (or nothing, meaning regular) comes from the stylesheet with the capsule allowance.
-    '--hv3-inset':typeof layout.padding==='number' ? 'calc('+layout.padding+' * var(--hv3-unit))' : undefined,
+    '--hv3-inset':typeof layout.padding==='number' ? 'calc('+layout.padding+' * var(--hv3-unit))'
+      : typeof layout.padding==='object' ? 'calc('+layout.padding.start+' * var(--hv3-unit))' : undefined,
+    ...(typeof layout.padding==='object' ? { '--hv3-inset-block':'calc('+layout.padding.vertical+' * var(--hv3-unit))',
+      '--hv3-inset-end':'calc('+layout.padding.end+' * var(--hv3-unit))' } : {}),
     width: env.width, height: env.height, '--hv3-unit': env.zoom / 100 + 'px',
     '--hv3-color': env.tinted && accent?.tinted === 'key' ? env.keyColor : accent?.[env.theme] ?? env.keyColor,
     '--hv3-digits': Math.max(10, Math.min(24*env.zoom/100,env.width/5.1)) + 'px',
@@ -333,7 +336,7 @@ export function WidgetV3(props: V3WidgetProps) {
     data-paint={bare ? layout.surface : paint} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
-    data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
+    data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='object' ? 'split' : layout.padding!==undefined ? undefined : 'regular'}>
     <MotionProvider value={{level,active:animating.current,clock:frames.current}}>
     {art?.image && !bare && <div className="hv3-artwork" aria-hidden="true"><img src={art.image} alt=""/></div>}
     {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>

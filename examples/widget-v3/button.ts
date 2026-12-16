@@ -6,6 +6,9 @@ import { button, capsule, icon, iconSetting, input, setting, stack, text, textSe
 import type { V3Node } from '@haku/sdk/v3'
 import { secondary } from './switches.ts'
 
+// v2's compact named control: shallow block insets leave room for two name lines and the state.
+const named = { padding: { vertical: 6, start: 16, end: 12 } }
+
 const control = input('control', 'control.press.v1')
 const press = (control as unknown as { action: (name: string) => { input: string; name: string } }).action('press')
 const settings = { label: textSetting('Name', 'Button'), caption: textSetting('Caption', ''), icon: iconSetting('Icon', 'play_arrow') }
@@ -15,7 +18,7 @@ const face = (content: V3Node) => button(undefined, press, { label: 'Button', pl
 
 export default widget('demo.button', '1.0.0', 'Button', [control], {
   '1x1': capsule(face(glyph)),
-  '2x1': capsule(face(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, name(14)))),
+  '2x1': capsule(face(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, name(14))), named),
   '2x2': face(stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 14, fill: true },
     icon(setting(settings, 'icon'), undefined, 48),
     stack({ axis: 'vertical', align: 'center', gap: 2 },

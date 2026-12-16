@@ -216,3 +216,5 @@ Media additions (HAK-312, as v2's Media widget):
 - In a row, a square image is as tall as the row, reaching 2 units past it (v2's cover art).
 - Play, pause and skip glyphs draw from v2's tighter transport crops.
 - `artwork(layout, {image, when?, fill?})` tints the tile from the artwork's colour (`fill: 'tint'`, the default) or draws the artwork full bleed under a scrim (`fill: 'image'`).
+
+A layout's `padding` may also be `{vertical, start, end}`: v2's compact named control (2×1 Switch, Icon switch, Light, Fan, Slider, Button, Warmth and Climate) uses `{vertical: 6, start: 16, end: 12}`, so the name wraps to two lines above its state. Beside a glyph, a column of text now gives way instead of running past the tile, so its text wraps to its `lines`.

@@ -19,6 +19,8 @@
 
 .hv3 [data-arranged] { line-height: 1.1; }
 .hv3 [data-arranged] > :is(.hv3-column,.hv3-row) { flex: none; }
+/* Beside a glyph, a column of text gives way rather than run past the tile, so a name can wrap to its lines (v2). */
+.hv3 .hv3-row[data-arranged] > .hv3-column:not([data-fill="true"]) { flex: 0 1 auto; min-width: 0; }
 .hv3 [data-align="start"] { align-items: flex-start; }
 .hv3 [data-align="end"] { align-items: flex-end; }
 .hv3 [data-align="center"] { align-items: center; }
@@ -42,6 +44,10 @@
 }
 .hv3[data-shape="capsule"] > .hv3-control > [data-arranged] {
   margin: calc(16 * var(--u));
+}
+/* A layout's own `{vertical, start, end}` inset reaches the style too. */
+.hv3[data-inset="split"] > .hv3-control > [data-arranged] {
+  margin-block: var(--hv3-inset-block); margin-inline: var(--hv3-inset) var(--hv3-inset-end);
 }
 .hv3[data-shape="capsule"] > .hv3-control > [data-arranged]:has(> .hv3-disc) {
   margin-block:0;
