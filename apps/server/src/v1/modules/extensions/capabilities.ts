@@ -1,4 +1,3 @@
-import { standardRegistry } from '@haku/contracts/v3'
 import { createHash } from 'node:crypto'
 import { v2StandardCapabilities, v2WidgetPackageSchemaFor, fieldIssues } from '@haku/contracts'
 import type { FieldIssue, V2CapabilityDefinition, V2CapabilityRegistry, V2WidgetPackage } from '@haku/contracts'
