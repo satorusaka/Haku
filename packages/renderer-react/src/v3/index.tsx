@@ -25,7 +25,7 @@ import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
-import { Marquee, Progress, artworkSurface, artworkUrl, useArtworkColor } from './media.tsx'
+import { Marquee, MarqueeGroup, MarqueeProvider, Progress, artworkSurface, artworkUrl, useArtworkColor } from './media.tsx'
 import { countdownText, environment, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { chosenBy, isLine, drawsOwnLoading, readsInputs, redacts, useLoadingPhase, type Redaction } from './skeleton.ts'
@@ -413,6 +413,8 @@ export function WidgetV3(props: V3WidgetProps) {
   const squircle = typeof CSS !== 'undefined' && CSS.supports?.('corner-shape', 'squircle') === true
   useConcentric(article, { unit: env.zoom / 100 * (env.cornerScale ?? 1) * (squircle ? 1.75 : 1), squircle, capsule: layout?.shape === 'capsule', bare })
   const sampled = useArtworkColor(artworkUrl(layout, resources, props.resolveAsset))
+  // HAK-342: the tile's marquee lines pause and start together.
+  const [marquees] = useState(() => new MarqueeGroup())
   if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
   const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive',env.orientation,env.pageSize)!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle,env.firstWeekday) : undefined
@@ -503,7 +505,7 @@ export function WidgetV3(props: V3WidgetProps) {
       if (text) explain(text, article.current)
     }}
     data-skeleton={skeleton ? loading.phase : undefined} data-reveal={loading.phase === 'ready' && loading.reveal && !own ? true : undefined} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='object' ? 'split' : layout.padding!==undefined ? undefined : 'regular'}>
-    <MotionProvider value={{level,active:animating.current,clock:frames.current}}>
+    <MotionProvider value={{level,active:animating.current,clock:frames.current}}><MarqueeProvider value={marquees}>
     {art?.image && !bare && <div className="hv3-artwork" aria-hidden="true"><img src={art.image} alt=""/></div>}
     {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
@@ -513,7 +515,7 @@ export function WidgetV3(props: V3WidgetProps) {
     <Boundary key={[manifest.key,manifest.release,footprint,variant].join(':')}>
       <Tree root={root} scope={scope} context={{...props,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction}} />
     </Boundary>
-    </MotionProvider>
+    </MarqueeProvider></MotionProvider>
     {spoken && <span className="hv3-tile-status" role="status">{spoken}</span>}
   </article>
     {notice && <BlockedNotice {...notice} theme={env.theme} />}
