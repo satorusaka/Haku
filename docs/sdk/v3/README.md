@@ -215,7 +215,7 @@ Range `axis` controls the visual fill and the pointer coordinate. With `drag: 'r
 Media additions (HAK-312, as v2's Media widget):
 
 - `joined(separator, ...parts)` reads two to four string bindings as one text, skipping absent parts (for example "title — artist").
-- `marquee(text)` slides a single-line text that overflows instead of ellipsizing it; it stays still under reduced motion.
+- `marquee(text)` loops a single-line text that overflows instead of ellipsizing it, as iOS does: it pauses 2 s with its start showing, scrolls at 30 units a second past its end with a 40-unit gap until the start is back, then pauses again. The trailing edge fades while it moves and the leading edge only while it is under way. Every marquee line on one tile pauses and starts together. It stays still, with an ellipsis, under reduced motion and Low power.
 - `image(source, fallback, label, 'square')` keeps a square artwork as wide as its column.
 - `range(..., {track: 'groove', ends: {low, high}})` draws a thin groove with icons at its ends, as v2's volume.
 - `outset: true` on a plain `button`, a `toggle` or `more({outset: true})` keeps its drawn glyph's own 24-unit box while its 44 px target reaches past it.

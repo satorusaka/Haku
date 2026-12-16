@@ -130,7 +130,7 @@ export type V3Node = V3Common & (
   | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines (8 at most, for a note's body), then end with an ellipsis. */ lines?: number }
     /** A value, or parts joined by a separator, skipping missing and empty ones ("Night Drive — Analog Coast", HAK-312). */
     text: V3Expr | V3TextJoin
-    /** `marquee` keeps one line and slides a line too long for its box to its end and back, as v2's media titles. */
+    /** `marquee` keeps one line and loops a line too long for its box, as iOS does: pause at the start, scroll past the end and round to the start again; a tile's marquee lines move together. */
     overflow?: 'marquee'; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
   | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; /** `elapsed` reads an instant as the time since it, as v2: "12 min", "3 hr", "2 days". `minutes`: whole minutes from now until an instant, rounded down and never below 0, counting down with the host's clock; `words.zero` names 0, such as Arr. */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number' | 'elapsed' | 'minutes'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }
