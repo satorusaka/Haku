@@ -335,18 +335,22 @@
 }
 .hv3 .hv3-control[role="slider"][data-axis="horizontal"]:not([data-track]) > .hv3-fill[data-positive="true"]::after {
   inset: 0 auto; inset-inline-end: -1.5px; width: 3px; height: auto;
-  background-image: linear-gradient(var(--hv3-tick), var(--hv3-tick)), linear-gradient(var(--hv3-hairline), var(--hv3-hairline));
-  background-size: 3px var(--hv3-tick-tall), 1px 100%;
-  background-position: center bottom var(--hv3-tick-tall-at), center;
+  /* The tall tick is a body with a round cap at each end (a pill), over the hairline. */
+  background-image: radial-gradient(circle closest-side, var(--hv3-tick) 99%, transparent), radial-gradient(circle closest-side, var(--hv3-tick) 99%, transparent), linear-gradient(var(--hv3-tick), var(--hv3-tick)), linear-gradient(var(--hv3-hairline), var(--hv3-hairline));
+  background-size: 3px 3px, 3px 3px, 3px calc(var(--hv3-tick-tall) - 3px), 1px 100%;
+  background-position: center bottom var(--hv3-tick-tall-at), center bottom calc(var(--hv3-tick-tall-at) + var(--hv3-tick-tall) - 3px),
+    center bottom calc(var(--hv3-tick-tall-at) + 1.5px), center;
 }
 .hv3 .hv3-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hv3-fill[data-positive="true"]::after {
   inset: -1.5px 0 auto; height: 3px; width: auto;
-  background-image: linear-gradient(var(--hv3-tick), var(--hv3-tick)), linear-gradient(var(--hv3-hairline), var(--hv3-hairline));
-  background-size: var(--hv3-tick-tall) 3px, 100% 1px;
-  background-position: right var(--hv3-tick-tall-at) center, center;
+  background-image: radial-gradient(circle closest-side, var(--hv3-tick) 99%, transparent), radial-gradient(circle closest-side, var(--hv3-tick) 99%, transparent), linear-gradient(var(--hv3-tick), var(--hv3-tick)), linear-gradient(var(--hv3-hairline), var(--hv3-hairline));
+  background-size: 3px 3px, 3px 3px, calc(var(--hv3-tick-tall) - 3px) 3px, 100% 1px;
+  background-position: right var(--hv3-tick-tall-at) center, right calc(var(--hv3-tick-tall-at) + var(--hv3-tick-tall) - 3px) center,
+    right calc(var(--hv3-tick-tall-at) + 1.5px) center, center;
 }
 .hv3[dir="rtl"] .hv3-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hv3-fill[data-positive="true"]::after {
-  background-position: left var(--hv3-tick-tall-at) center, center;
+  background-position: left var(--hv3-tick-tall-at) center, left calc(var(--hv3-tick-tall-at) + var(--hv3-tick-tall) - 3px) center,
+    left calc(var(--hv3-tick-tall-at) + 1.5px) center, center;
 }
 /* Warmth's tile is the scale itself: no wash, a white hairline and tick lifted by a soft glow. */
 .hv3 .hv3-control[data-gradient="warmth"]:not([data-track]) { --hv3-hairline: #ffffff8c; }
