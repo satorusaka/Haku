@@ -1,5 +1,5 @@
 import { pageProfile, type V1OwnerOverview, type V1RuntimeSnapshot } from "@haku/contracts"
-import { DisplayGrid, DisplaySurface, WidgetV2 } from "@haku/renderer-react"
+import { DisplayGrid, DisplaySurface, registerIcons, WidgetV2 } from "@haku/renderer-react"
 import "@haku/renderer-react/style.css"
 import {
   Add01Icon,
@@ -10,7 +10,7 @@ import {
   Tv02Icon as DisplayIcon,
 } from "@hugeicons/core-free-icons"
 import { useQueries, useQuery } from "@tanstack/react-query"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Link } from "react-router"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { studioApi, type Display, type Integration } from "@/api/client"
@@ -352,6 +352,8 @@ function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshot }) {
   const packages = new Map(snapshot.definitions.map(definition => [definition.definitionId, definition.package]))
   const [width, setWidth] = useState(0)
   const formats = useHouseholdFormats()
+  // The snapshot carries the drawings its icons need, as the display gets them.
+  useEffect(() => { if (snapshot.icons) registerIcons(snapshot.icons) }, [snapshot.icons])
   if (!profile || !page || !layout) return <div className="grid aspect-[5/3] place-items-center text-xs text-haku-secondary">No page for this orientation</div>
   const scale = width / profile.widthCssPx
   return <div ref={element => { if (element && element.clientWidth !== width) setWidth(element.clientWidth) }} aria-hidden
