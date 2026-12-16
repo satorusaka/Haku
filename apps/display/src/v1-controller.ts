@@ -2,6 +2,7 @@ import { errorMessage, RequestError } from '@haku/browser'
 import { displayV1 } from '@haku/browser/v1'
 import { v1DisplaySettingsSubprotocol, v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
 import type { V1Command, V1Navigation, V1RuntimeSnapshot } from '@haku/contracts'
+import { registerIcons } from '@haku/renderer-react'
 import type { DisplayIntent, LightFeedback as PowerFeedback } from '@haku/renderer-react'
 import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from './v1Cache.ts'
 import { v1Sync } from './v1Sync.ts'
@@ -170,6 +171,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       status.value = 'Waiting for a publication'
       if (session) void clearV1Display(session.pairingId, true).catch(cacheError)
     } else {
+      // Drawings for the icons the server sent (HAK-300) go in before the widgets draw.
+      if (nextSnapshot.icons) registerIcons(nextSnapshot.icons)
       const next = v1DisplayView(displayId, nextSnapshot)
       if (view.value?.revisionId !== nextSnapshot.revisionId) clearNavigation(false)
       snapshot.value = nextSnapshot
@@ -429,6 +432,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       saved = cached
       if (cached?.displayName) displayName.value = cached.displayName
       if (cached) {
+        if (cached.snapshot.icons) registerIcons(cached.snapshot.icons)
         snapshot.value = cached.snapshot
         show(v1DisplayView(displayId, cached.snapshot))
       }

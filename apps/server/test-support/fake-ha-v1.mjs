@@ -133,6 +133,7 @@ export async function fakeHomeAssistant(t, address) {
           ? Object.fromEntries(fixture.registry.filter(entry => message.entity_ids.includes(entry.entity_id)).map(entry => [entry.entity_id, entry])) : null,
         get_config: { time_zone: fixture.timeZone, ...(fixture.locationName ? { location_name: fixture.locationName } : {}), ...(fixture.temperatureUnit ? { unit_system: { temperature: fixture.temperatureUnit } } : {}) },
         subscribe_events: null,
+        'frontend/get_icons': fixture.icons ?? { resources: {} },
       }
       assert.ok(Object.hasOwn(results, type), 'unexpected Home Assistant request: ' + type)
       if (type === 'subscribe_events') {

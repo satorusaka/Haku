@@ -22,15 +22,33 @@ export function loadIconCatalog() {
 /** Haku's own short list, shown before the Owner searches or picks a category. */
 export const suggestedIconNames: readonly string[] = [...suggestedIcons].sort()
 
+/** Material's categories a home display uses most, in the order the picker shows them. */
+export const homeCategories = ["Home", "Household", "Audio & Video", "Maps", "Transit", "Activities", "Travel"]
+/** Where a category sorts: home categories first, the rest after them. */
+export const categoryRank = (name: string) => { const index = homeCategories.indexOf(name); return index < 0 ? homeCategories.length : index }
+
+/** The suggestions with icons from home categories first, so the grid opens on lights, doors and climate. */
+export function orderSuggested(categories: Readonly<Record<string, readonly string[]>>): readonly string[] {
+  const rank = new Map<string, number>()
+  for (const [category, names] of Object.entries(categories)) {
+    const value = categoryRank(category)
+    for (const name of names) rank.set(name, Math.min(rank.get(name) ?? value, value))
+  }
+  const of = (name: string) => rank.get(name) ?? homeCategories.length + 1
+  return [...suggestedIconNames].sort((a, b) => of(a) - of(b) || a.localeCompare(b))
+}
+
 export type IconCatalogView = {
   /** Every name the picker can offer: the suggested ones until the catalog has loaded. */
   names: readonly string[]
+  /** The suggested names, home categories first once the catalog has loaded. */
+  suggested: readonly string[]
   /** Material's categories (Home, Household, Audio & Video…), empty until the catalog has loaded. */
   categories: Readonly<Record<string, readonly string[]>>
   loaded: boolean
 }
 
-const before: IconCatalogView = { names: suggestedIconNames, categories: {}, loaded: false }
+const before: IconCatalogView = { names: suggestedIconNames, suggested: suggestedIconNames, categories: {}, loaded: false }
 let view: { from: Catalog; view: IconCatalogView } | undefined
 
 /** The catalog as the picker reads it, redrawn when it finishes loading. */
@@ -38,7 +56,7 @@ export function useIconCatalog(): IconCatalogView {
   useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   if (!catalog) return before
   if (view?.from !== catalog) {
-    view = { from: catalog, view: { names: Object.keys(catalog.icons).sort(), categories: catalog.categories, loaded: true } }
+    view = { from: catalog, view: { names: Object.keys(catalog.icons).sort(), suggested: orderSuggested(catalog.categories), categories: catalog.categories, loaded: true } }
   }
   return view.view
 }

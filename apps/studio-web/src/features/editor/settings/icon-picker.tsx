@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Combobox, ComboboxInput, ComboboxPopup, ComboboxPrimitive, ComboboxTrigger } from "@/components/ui/combobox"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
-import { loadIconCatalog, readRecentIcons, rememberRecentIcon, searchIcons, suggestedIconNames, useIconCatalog } from "./icon-catalog"
+import { categoryRank, loadIconCatalog, readRecentIcons, rememberRecentIcon, searchIcons, useIconCatalog } from "./icon-catalog"
 
 /** Google's Material Symbols browser, Rounded style, for looking through icons at full size. */
 export const materialSymbolsSite = "https://fonts.google.com/icons?icon.set=Material+Symbols&icon.style=Rounded"
@@ -20,8 +20,6 @@ const columns = 8
 const shownResults = 240
 const suggestedChip = "Suggested"
 /** Material's categories a home display reaches for most come first; the rest follow alphabetically. */
-const homeCategories = ["Home", "Household", "Audio & Video", "Maps", "Transit", "Activities", "Travel"]
-const chipOrder = (name: string) => { const index = homeCategories.indexOf(name); return index < 0 ? homeCategories.length : index }
 
 type Group = { value: string; label: string; count?: number; items: string[] }
 
@@ -67,9 +65,9 @@ export function IconPicker({ labelId, value, onChange, fallback, onClear, clearL
     return [
       ...recentIcons.length ? [{ value: "recent", label: "Recent", items: recentIcons }] : [],
       // Each icon shows once: a recent pick leaves the suggestions.
-      { value: "suggested", label: "Suggested for Haku", count: suggestedIconNames.length, items: suggestedIconNames.filter(name => !recentIcons.includes(name)) },
+      { value: "suggested", label: "Suggested for Haku", count: catalog.suggested.length, items: catalog.suggested.filter(name => !recentIcons.includes(name)) },
     ]
-  }, [searching, matches, chip, catalog.categories, recent])
+  }, [searching, matches, chip, catalog.categories, catalog.suggested, recent])
 
   function onOpenChange(next: boolean) {
     setOpen(next)
@@ -181,7 +179,7 @@ function CategoryChips({ categories, chip, onChip }: { categories: string[]; chi
     return () => element.removeEventListener("wheel", onWheel)
   }, [])
   return <div ref={row} role="group" aria-label="Icon categories" className="-mx-2 flex gap-1.5 overflow-x-auto px-2 [scrollbar-width:none]">
-    {[suggestedChip, ...[...categories].sort((a, b) => chipOrder(a) - chipOrder(b) || a.localeCompare(b))].map(name => <button key={name} type="button" aria-pressed={chip === name} onClick={() => onChip(name)}
+    {[suggestedChip, ...[...categories].sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))].map(name => <button key={name} type="button" aria-pressed={chip === name} onClick={() => onChip(name)}
       className="shrink-0 cursor-pointer rounded-full bg-accent px-2.5 py-0.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-foreground aria-pressed:text-background">
       {name}
     </button>)}
