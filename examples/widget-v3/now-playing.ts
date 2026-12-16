@@ -33,17 +33,27 @@ const timeline = progress(player.field('position'), player.field('duration'), { 
 const coverLine = level(text(event.source, 'caption', { family: 'mono', size: 13, transform: 'uppercase', tracking: 'wide' }), 'tertiary')
 const heading = stack({ axis: 'horizontal', justify: 'between', align: 'center' }, coverLine, countdown({ size: 13 }))
 
-export default widget('demo.now-playing', '1.0.0', 'Now playing', [player], {
-  'page/landscape': { padding: 'loose', surface: 'brand', root: stack({ axis: 'vertical', gap: 24, align: 'stretch', fill: true },
+const landscape = (art: number, title: number, artist: number, control: number, gap: number) =>
+  ({ padding: 'loose' as const, surface: 'brand' as const, root: stack({ axis: 'vertical', gap: 24, align: 'stretch', fill: true },
     heading,
-    stack({ axis: 'horizontal', gap: 56, align: 'center', fill: true },
-      artwork(520),
-      stack({ axis: 'vertical', gap: 40, align: 'stretch', justify: 'center', fill: true }, words(48, 24), timeline, controls(64)),
+    stack({ axis: 'horizontal', gap, align: 'center', fill: true },
+      artwork(art),
+      stack({ axis: 'vertical', gap: gap * 0.7, align: 'stretch', justify: 'center', fill: true }, words(title, artist), timeline, controls(control)),
     ),
-  ) },
-  'page/portrait': { padding: 'loose', surface: 'brand', root: stack({ axis: 'vertical', gap: 32, align: 'stretch', fill: true },
+  ) })
+const portrait = (art: number, title: number, artist: number, control: number) =>
+  ({ padding: 'loose' as const, surface: 'brand' as const, root: stack({ axis: 'vertical', gap: 24, align: 'stretch', fill: true },
     heading,
-    stack({ axis: 'horizontal', justify: 'center' }, artwork(560)),
-    words(40, 22), timeline, controls(64),
-  ) },
+    stack({ axis: 'horizontal', justify: 'center' }, artwork(art)),
+    words(title, artist), timeline, controls(control),
+  ) })
+
+// Doc 32: the artwork and type step with the size class; type never shrinks below what reads across a room.
+export default widget('demo.now-playing', '1.0.0', 'Now playing', [player], {
+  'page/compact/landscape': landscape(260, 32, 18, 48, 32),
+  'page/compact/portrait': portrait(300, 28, 18, 48),
+  'page/regular/landscape': landscape(420, 44, 22, 64, 48),
+  'page/regular/portrait': portrait(440, 40, 22, 64),
+  'page/expanded/landscape': landscape(760, 64, 28, 80, 72),
+  'page/expanded/portrait': portrait(760, 56, 26, 80),
 }, {}, { accent: { light: '#3f4b58', dark: '#3f4b58', tinted: 'key' } }, undefined, undefined, [presents('media.playing', player)])
