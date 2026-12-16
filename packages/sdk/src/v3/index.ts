@@ -73,6 +73,12 @@ export const lit = (layout: V3Node | Variant, options: NonNullable<V3Layout['lit
 /** v2's attention tone for one layout (HAK-310): `attention(root, [{ field, equals: 'open' }])` washes the tile amber while it holds. */
 export const attention = (layout: V3Node | Variant, when: V3Predicate[]): Variant =>
   record({ ...('root' in layout ? layout : { root: layout }), attention: when })
+/**
+ * v2's artwork surface for one layout (HAK-312): `artwork(root, { image, when })` paints the tile from the image's colour
+ * (a slate until it is known); `fill: 'image'` draws the image itself under an edge scrim.
+ */
+export const artwork = (layout: V3Node | Variant, options: NonNullable<V3Layout['artwork']>): Variant =>
+  record({ ...('root' in layout ? layout : { root: layout }), artwork: options })
 type Footprint = `${number}x${number}`
 export function widget(
   key: string, release: string, title: string,
@@ -96,19 +102,20 @@ export function widget(
 
 type NodeOf<T extends V3Node['type']> = Extract<V3Node, { type: T }>
 /** The More button: the host draws its glyph and opens the widget's drawer with it. Holding the tile opens it too. */
-export const more = ():V3Node => record({type:'more'})
+export const more = (options:{outset?:boolean} = {}):V3Node => record({type:'more',...options})
 export const rule = (axis:'horizontal'|'vertical'='horizontal'):V3Node => record({type:'rule',axis})
 /** A round chip behind its content. With `lit`, v2's icon switch chip: faint while false, lit in the key while true. */
 /** A round chip. `lit` lights it; `ring` (a 0–100 ref, or null for a turning arc) draws v2's progress ring around it. */
 export const disc = (content:V3Node, lit?:V3Expr, ring?:V3Ref):V3Node =>
   record({type:'disc',content,...(lit === undefined ? {} : {lit}),...(ring === undefined ? {} : {ring})})
-export const progress = (value:V3Ref,total:V3Ref,options:Pick<NodeOf<'progress'>,'at'|'running'> = {}):V3Node =>
+/** A track position; `times` shows elapsed and −remaining, `seek` scrubs it (HAK-312). */
+export const progress = (value:V3Ref,total:V3Ref,options:Pick<NodeOf<'progress'>,'at'|'running'|'times'|'seek'> = {}):V3Node =>
   record({type:'progress',value,total,...options})
 export const row = (...children: V3Node[]): V3Node => record({ type: 'row', children })
 export const column = (...children: V3Node[]): V3Node => record({ type: 'column', children })
 export const icon = (name: NodeOf<'icon'>['name'], label?: string, size?: number, filled?: V3Expr): V3Node =>
   record({ type: 'icon', name, ...(label ? { label } : {}), ...(size !== undefined ? { size } : {}), ...(filled !== undefined ? { filled } : {}) })
-export const text = (text: V3Expr, role: NodeOf<'text'>['role'] = 'body', typography?: NodeOf<'text'>['typography']): V3Node =>
+export const text = (text: NodeOf<'text'>['text'], role: NodeOf<'text'>['role'] = 'body', typography?: NodeOf<'text'>['typography']): V3Node =>
   record({ type: 'text', text, role, ...(typography ? { typography } : {}) })
 export const label = (expr: V3Expr) => text(expr, 'label')
 /** Sets a text's emphasis level. Tertiary sits below secondary, for quiet notes such as "No more events". */
@@ -139,8 +146,12 @@ export function snap(node: V3Node): V3Node {
 }
 export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3Node =>
   record({...node,when:[...(node.when ?? []),...conditions]})
-export const image = (source:V3Ref,fallback:V3Node,label?:string):V3Node =>
-  record({type:'image',source,fallback,...(label ? {label} : {})})
+export const image = (source:V3Ref,fallback:V3Node,label?:string,aspect?:'square'):V3Node =>
+  record({type:'image',source,fallback,...(label ? {label} : {}),...(aspect ? {aspect} : {})})
+/** Parts of one text joined by a separator; missing and empty parts drop out (HAK-312). */
+export const joined = (separator: string, ...parts: V3Expr[]) => ({ join: separator, parts })
+/** One line that slides while it is too long for its box, as v2's media titles (HAK-312). */
+export const marquee = (node: V3Node): V3Node => record({ ...node, overflow: 'marquee' } as V3Node)
 export const optional = (node: V3Node): V3Node => record({ ...node, priority: 'optional' })
 
 type ControlScope = Readonly<Record<'value' | 'actual' | 'target' | 'draft' | 'pending' | 'disabled' | 'error', V3Ref>>

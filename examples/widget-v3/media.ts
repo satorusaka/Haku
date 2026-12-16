@@ -1,55 +1,152 @@
 import {
-  alternatives, button, cell, choiceRow, clip, drawer, fixed, flex, grid, icon, image, input, levelRow, modify, more,
-  preferred, progress, section, stack, text, toggleRow, when, widget,
+  alternatives, artwork, button, choiceRow, optional, clip, drawer, frame, icon, image, input, joined, levelRow, marquee, modify, more, padding,
+  progress, range, section, setting, stack, text, textSetting, toggle, toggleRow, toggleSetting, widget,
 } from '@haku/sdk/v3'
+import type { V3Node, V3Predicate } from '@haku/sdk/v3'
 
+// Media (ADR-033, HAK-312): v2's player at all six sizes. The tile takes its colour from the album artwork (a slate
+// until there is one, the plain surface with nothing playing); 4×4 draws the artwork itself under an edge scrim.
+type Field = Extract<V3Predicate, { field: unknown }>
 const player = input('player', 'media.playback.v1')
-const state = player.field('state')
-const playing = {field:state, equals:'playing'} as const
-const position = player.field('position')
-const duration = player.field('duration')
+const field = (name: string) => player.field(name)
+const settings = {
+  label: textSetting('Name', 'Now playing'),
+  powerButton: toggleSetting('Power button', false),
+  sourceLabel: toggleSetting('Playing from', false),
+}
+const name = setting(settings, 'label')
+const is = (name: string, value: string | boolean): Field => ({ field: field(name), equals: value })
+const isnt = (name: string, value: string | boolean): Field => ({ field: field(name), equals: value, not: true })
+const supports = (name: string): Field => is('supports.' + name, true)
+const idle = is('state', 'idle')
+const playing = is('state', 'playing')
+const title = field('title')
 
-const transportGlyphs = {previous:'skip_previous', play:'play_arrow', pause:'pause', next:'skip_next'} as const
-const transportButton = (action:keyof typeof transportGlyphs, label:string) =>
-  button(undefined, player.action(action), {
-    label, plain:true, emphasis:'muted', style:()=>icon(transportGlyphs[action], undefined, 34, true),
+/** One line that slides while it is too long, as v2's media text. */
+const line = (expr: Parameters<typeof text>[0], size: 13 | 14 | 16, when?: V3Predicate[]): V3Node => {
+  const node = marquee(text(expr, size === 13 ? 'label' : 'title', { size, weight: size === 13 ? 'regular' : 'medium', leading: 'normal', lines: 1 }))
+  return { ...(size === 13 ? { ...node, level: 'secondary' as const } : node), ...(when ? { when } : {}) }
+}
+/** The title, else "Nothing playing", over the artist while something is loaded. */
+const details = (size: 14 | 16): V3Node => stack({ axis: 'vertical', align: 'stretch', justify: 'center', gap: 0, fill: true },
+  line(title, size, [{ field: title, present: true }]),
+  line('Nothing playing', size, [{ field: title, present: false }]),
+  line(field('artist'), 13, [isnt('state', 'idle'), { field: field('artist'), present: true }]),
+)
+const fromOn: Field = { field: setting(settings, 'sourceLabel'), equals: true }
+const powerOn: Field = { field: setting(settings, 'powerButton'), equals: true }
+/** The larger sizes' heading: "Title — Artist", under it the name, and where it plays from while the Owner shows it. */
+const heading = (centred = false): V3Node => stack({ axis: 'vertical', align: centred ? 'center' : 'stretch', justify: 'start', gap: 2, fill: true },
+  line(joined(' — ', title, field('artist')), 16, [{ field: title, present: true }]),
+  line('Nothing playing', 16, [{ field: title, present: false }]),
+  line(joined(' · ', name, field('app')), 13, [fromOn, { field: field('app'), present: true }]),
+  line(joined(' · ', name, field('source')), 13, [fromOn, { field: field('app'), present: false }]),
+  line(name, 13, [{ ...fromOn, not: true }]),
+)
+
+const glyph = (name: Parameters<typeof icon>[0], when?: V3Predicate[], emphasis?: 'accent' | 'subdued') =>
+  (action: string, label: string, args?: Record<string, string | boolean>): V3Node => ({
+    ...button(undefined, player.action(action), { label, plain: true, outset: true, ...(emphasis ? { emphasis } : {}), ...(args ? { args } : {}), style: () => icon(name, undefined, 24, true) }),
+    ...(when ? { when } : {}),
   })
+const skip = (action: 'previous' | 'next') => [
+  glyph(action === 'next' ? 'skip_next' : 'skip_previous', [supports(action), isnt('state', 'idle')])(action, action === 'next' ? 'Next' : 'Previous'),
+  // A supported skip keeps its place while idle, dimmed.
+  glyph(action === 'next' ? 'skip_next' : 'skip_previous', [supports(action), idle], 'subdued')(action, action === 'next' ? 'Next' : 'Previous'),
+]
+const playPause = [
+  glyph('pause', [playing])('pause', 'Pause'),
+  glyph('play_arrow', [isnt('state', 'playing')])('play', 'Play'),
+]
+const transport = stack({ axis: 'horizontal', align: 'center', justify: 'center', gap: 23 }, ...skip('previous'), ...playPause, ...skip('next'))
+// Shuffle and repeat flank the transport on the larger sizes: accent while on, quieter than secondary while off.
+const shuffle = [
+  glyph('shuffle', [supports('shuffle'), isnt('shuffle', true)], 'subdued')('setShuffle', 'Shuffle', { shuffle: true }),
+  glyph('shuffle', [supports('shuffle'), is('shuffle', true)], 'accent')('setShuffle', 'Shuffle', { shuffle: false }),
+]
+const repeat = [
+  glyph('repeat', [supports('repeat'), isnt('repeat', 'all'), isnt('repeat', 'one')], 'subdued')('setRepeat', 'Repeat', { repeat: 'all' }),
+  glyph('repeat', [supports('repeat'), is('repeat', 'all')], 'accent')('setRepeat', 'Repeat', { repeat: 'one' }),
+  glyph('repeat_one', [supports('repeat'), is('repeat', 'one')], 'accent')('setRepeat', 'Repeat', { repeat: 'off' }),
+]
+// Where five targets can't sit 44 px apart (small zooms), shuffle and repeat give way to the drawer, which has them too.
+const flank = (buttons: V3Node[]) => optional(stack({ axis: 'horizontal', align: 'center', gap: 0 }, ...buttons))
+const controls = () => stack({ axis: 'horizontal', align: 'center', justify: 'center', gap: 25 }, flank(shuffle), transport, flank(repeat))
+// Power, a step below the transport, while the Owner shows it and the player can switch.
+const power: V3Node = {
+  ...toggle(field('isOn'), player.action('setPower'), { arg: 'isOn', label: 'Power', plain: true, outset: true, emphasis: 'muted', style: () => icon('power_settings_new', undefined, 24) }),
+  when: [powerOn, supports('setPower')],
+}
+// Holds Power's place while it is hidden, so the 4×6 heading stays centred on the tile.
+const powerSpace: V3Node = { ...modify(text(' ', 'label'), frame({ width: 24 })), when: [{ any: [{ ...powerOn, not: true }, { ...supports('setPower'), not: true }] }] }
+const corner = stack({ axis: 'horizontal', align: 'center', gap: 20 }, power, more({ outset: true }))
 
-const playPause = stack({axis:'horizontal', align:'center', justify:'center', gap:0},
-  when(transportButton('pause', 'Pause'), playing),
-  when(transportButton('play', 'Play'), {...playing, not:true}),
-)
-// The More drawer (ADR-039): position, shuffle and repeat. The host draws the rows; the widget only says what they are.
-const settingsDrawer = drawer([section(undefined,
-  levelRow('Position', position, player.action('seek'), {arg:'position', min:0, max:604800, limits:{max:duration}}),
-  toggleRow('Shuffle', player.field('shuffle'), player.action('setShuffle'), {arg:'shuffle', icon:'shuffle'}),
-  choiceRow('Repeat', player.field('repeat'), player.action('setRepeat'), {arg:'repeat', options:player.field('repeatModes'),
-    labels:{off:'Off', all:'All', one:'One'}, icons:{off:'repeat', all:'repeat', one:'repeat_one'}}),
-)])
-const cover = modify(image(player.field('artwork'), icon('music_note', undefined, 40, true), 'Cover artwork'), clip(8))
-const heading = stack({axis:'vertical', align:'start', justify:'center', gap:2, fill:true},
-  preferred(when(text(player.field('title'), 'title', {size:16, weight:'regular'}), {field:player.field('title'), present:true})),
-  preferred(when(text('Nothing playing', 'title', {size:16, weight:'regular'}), {field:player.field('title'), present:false})),
-  preferred(when(text(player.field('artist'), 'label', {size:13, weight:'regular'}), {field:state, equals:'idle', not:true})),
-)
-const header = stack({axis:'horizontal', align:'center', justify:'between', gap:4},
-  heading, more(),
-)
-const status = progress(position, duration, {at:player.field('positionAt'), running:playing})
+/** The position bar; with times it scrubs where the player seeks. */
+const position = (times = false) => progress(field('position'), field('duration'), {
+  at: field('positionAt'), running: playing,
+  ...(times ? { times: true, seek: { action: player.action('seek'), arg: 'position', when: [supports('seek')] } } : {}),
+})
+const volume: V3Node = {
+  ...range(field('volume'), player.action('setVolume'), { arg: 'volume', label: 'Volume', min: 0, max: 100, step: 1, track: 'groove', ends: { low: 'volume_down', high: 'volume_up' } }),
+  when: [supports('setVolume')],
+}
 
-const layout = (detailsWidth:number, transportGap:number) => grid(
-  [flex(), fixed(14), fixed(detailsWidth - 2), fixed(2)], [fixed(36), fixed(12), flex(), fixed(4)], [
-    cell(1, 1, cover, 4),
-    cell(1, 3, header),
-    cell(3, 3, stack({axis:'horizontal', align:'center', justify:'center', gap:transportGap},
-      transportButton('previous', 'Previous'), playPause, transportButton('next', 'Next'),
-    ), 1, 2),
-    cell(4, 3, status),
-  ],
-)
+/** The artwork, square, clipped concentric with the tile; a note on a well while there is none. */
+const cover = (side: number, note: number): V3Node => modify(image(field('artwork'), icon('music_note', undefined, note, true), 'Cover artwork'),
+  frame({ width: side, height: side }), clip('concentric'))
+/** The artwork as tall as its row, reaching 2 units past it, as v2's. */
+const tallCover = (note: number): V3Node => modify(image(field('artwork'), icon('music_note', undefined, note, true), 'Cover artwork', 'square'),
+  clip('concentric'))
+const tinted = (root: V3Node, extra: Record<string, unknown> = {}) => artwork({ root, ...extra }, { image: field('artwork'), when: [isnt('state', 'idle')] })
 
-// The compact fit trades cover width for three distinct 44 CSS-pixel transport targets.
-export default widget('demo.media', '1.0.0', 'Media', [player], {
-  // At the regular inset the transport row sits 12 units under the header, so the More target and Next target stay apart at 75%.
-  '4x2':{surface:'brand', root:alternatives(layout(145, 3), layout(164, 15))},
-}, {}, {accent:{light:'#3f4b58', dark:'#3f4b58', tinted:'key'}}, settingsDrawer)
+// The More drawer (Haku DS Media drawer): power and volume, the input (only when the player lists inputs), shuffle and repeat.
+const settingsDrawer = drawer([
+  section(undefined,
+    { ...toggleRow('Power', field('isOn'), player.action('setPower'), { arg: 'isOn' }), when: [supports('setPower')] },
+    { ...levelRow('Volume', field('volume'), player.action('setVolume'), { arg: 'volume', min: 0, max: 100, unit: '%' }), when: [supports('setVolume')] },
+  ),
+  { ...section('Source', choiceRow('Source', field('source'), player.action('setSource'), { arg: 'source', options: field('sources') })), when: [supports('source')] },
+  { ...section(undefined, toggleRow('Shuffle', field('shuffle'), player.action('setShuffle'), { arg: 'shuffle', icon: 'shuffle' })), when: [supports('shuffle')] },
+  { ...section('Repeat', choiceRow('Repeat', field('repeat'), player.action('setRepeat'), { arg: 'repeat', options: field('repeatModes'),
+    labels: { off: 'Off', all: 'All', one: 'One' }, icons: { off: 'repeat', all: 'repeat', one: 'repeat_one' } })), when: [supports('repeat')] },
+])
+
+export default widget('haku.media', '1.0.0', 'Media', [player], {
+  // Play or pause sits halfway between the artwork and the tile's edge, level with the artwork's top.
+  '2x2': tinted(stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 6, fill: true },
+    stack({ axis: 'horizontal', align: 'start', gap: 10 }, cover(68, 24),
+      modify(stack({ axis: 'horizontal', align: 'start', justify: 'center', gap: 0, fill: true }, ...playPause), padding(10))),
+    stack({ axis: 'vertical', align: 'stretch', gap: 6 }, details(16), position()),
+  )),
+  // No More at 4×1: a long press opens the drawer.
+  '4x1': tinted(stack({ axis: 'horizontal', align: 'center', gap: 12, fill: true }, tallCover(24), details(14),
+    modify(stack({ axis: 'horizontal', align: 'center', gap: 23 }, ...playPause, ...skip('next')), padding(12))), { padding: 10 }),
+  // At small zooms the cover gives up width so the transport's three targets stay 44 px apart.
+  '4x2': tinted(alternatives(...[tallCover(42), cover(88, 42)].map(art => stack({ axis: 'horizontal', align: 'stretch', gap: 14, fill: true }, art,
+    stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
+      stack({ axis: 'horizontal', align: 'start', gap: 4 }, details(16), more({ outset: true })),
+      transport,
+      position(),
+    ))))),
+  '4x4': artwork({ padding: 16, root: stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
+    stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner),
+    stack({ axis: 'vertical', align: 'stretch', gap: 30 }, controls(), position(true)),
+  ) }, { image: field('artwork'), when: [isnt('state', 'idle')], fill: 'image' }),
+  '6x3': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 16, fill: true }, tallCover(42),
+    stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
+      stack({ axis: 'vertical', align: 'stretch', gap: 20 },
+        stack({ axis: 'vertical', align: 'stretch', gap: 24 }, stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner), position(true)),
+        controls()),
+      volume,
+    )), { padding: 20 }),
+  '4x6': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 14, fill: true },
+    modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 'square'), clip('concentric')),
+    // v2 sets the controls 4 in from the artwork's edges.
+    modify(stack({ axis: 'vertical', align: 'stretch', gap: 14 },
+      stack({ axis: 'vertical', align: 'stretch', gap: 20 },
+        stack({ axis: 'horizontal', align: 'start', gap: 8 }, power, powerSpace, heading(true), more({ outset: true })),
+        position(true)),
+      stack({ axis: 'vertical', align: 'stretch', gap: 24 }, controls(), volume),
+    ), padding({ horizontal: 4, vertical: 0 })),
+  ), { padding: 20 }),
+}, settings, undefined, settingsDrawer)

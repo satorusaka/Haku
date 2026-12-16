@@ -455,7 +455,7 @@ try {
     await dialog.waitFor()
     await dialog.getByRole('switch',{name:'Shuffle',exact:true}).waitFor()
     await dialog.getByRole('radiogroup',{name:'Repeat',exact:true}).waitFor()
-    return {trigger,dialog,seek:dialog.getByRole('slider',{name:'Position',exact:true})}
+    return {trigger,dialog}
   }
   const closeMore = async ({trigger,dialog}) => {
     await dialog.getByRole('button',{name:'Close',exact:true}).press('Enter')
@@ -466,10 +466,10 @@ try {
     for (const name of ['Previous','Pause','Next']) {
       await widget(page).getByRole('button',{name,exact:true}).waitFor()
     }
+    // The 4×2 bar only shows where the track is; seeking lives on the larger sizes' bar, as v2.
     assert.equal(await widget(page).getByRole('slider').count(),0)
-    const more = await openMore(page)
-    assert.equal(await more.seek.getAttribute('aria-disabled'),'false')
-    await closeMore(more)
+    await widget(page).getByRole('progressbar',{name:'Progress',exact:true}).waitFor()
+    await closeMore(await openMore(page))
   }
   const mediaMore = await openMore(display)
   await settle(mediaMore.dialog)
@@ -492,24 +492,25 @@ try {
   await Promise.all([nextSend(),display.mouse.up()])
   await mediaMore.dialog.getByRole('radio',{name:'One',exact:true,checked:true}).waitFor()
   assert.equal(intents.length,dragged+1)
-  assert.equal(await mediaMore.seek.getAttribute('aria-disabled'),'false')
   await closeMore(mediaMore)
   const pause = display.getByRole('button',{name:'Pause',exact:true})
   await Promise.all([nextSend(),pause.tap()])
   await display.getByRole('button',{name:'Play',exact:true}).waitFor()
   await Promise.all([nextSend(),display.getByRole('button',{name:'Play',exact:true}).press('Enter')])
   await pause.waitFor()
-  for(const [key,label] of [['artwork','Media artwork'],['delayed','Media delayed timing'],['noseek','Media without seek']]) {
-    await check(key,'player',label,'4 × 2',/Night Drive/,{...read('media'),key:'examples.'+key})
+  // At 4×4 the bar scrubs: a drag or the arrow keys seek. Without timing, or a player that can't seek, it only shows.
+  await check('seek','player','Media playing','4 × 4',/Night Drive/,{...read('media'),key:'examples.seek'})
+  const scrub = widget(display).getByRole('slider',{name:'Playback position',exact:true})
+  await Promise.all([nextSend(),scrub.press('ArrowRight')])
+  assert.equal(intents.at(-1).action,'seek')
+  for(const [key,label,size] of [['artwork','Media artwork','4 × 2'],['delayed','Media delayed timing','4 × 4'],['noseek','Media without seek','4 × 4']]) {
+    await check(key,'player',label,size,/Night Drive/,{...read('media'),key:'examples.'+key})
     if(key==='artwork') for (const page of [studio,display]) {
       assert.ok(await widget(page).getByRole('img',{name:'Cover artwork',exact:true}).evaluate(el=>el.complete && el.naturalWidth>0))
     }
     else {
-      // Without timing the Position row is disabled; a player that can't seek has no Position row at all.
-      const more = await openMore(display)
-      if (key==='noseek') assert.equal(await more.seek.count(),0)
-      else assert.equal(await more.seek.getAttribute('aria-disabled'),'true')
-      await closeMore(more)
+      assert.equal(await widget(display).getByRole('slider').count(),0)
+      await widget(display).getByRole('progressbar',{name:'Playback position',exact:true}).waitFor()
     }
   }
   const fiveTargets = {
