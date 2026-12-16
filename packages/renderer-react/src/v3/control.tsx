@@ -4,6 +4,9 @@ import { read, type Scope, type V3Intent, type V3Resource } from './model.ts'
 import { IntentStream, confirms, resolvePolicy, settleMs } from './stream.ts'
 import { useThumbDrag } from './thumb-drag.ts'
 import { warmthGradient } from './warmth.ts'
+import { useNumberGlide } from './control-glide.ts'
+import { CountingContext } from './motion.tsx'
+import { moveDuration, travelDuration } from './motion-tokens.ts'
 
 type ControlNode = Extract<V3Node,{type:'toggle'|'range'|'stepper'|'button'}>
 type Props = {
@@ -101,11 +104,18 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   // A draggable switch draws the state its thumb rests on, so the track and glyph never disagree with the thumb.
   const value = (thumb && node.type === 'toggle' ? switchOn : shown) ?? null
   const thumbDrag = useThumbDrag(2, index => { if (switchAction && (index === 1) !== switchOn) send(index === 1,switchAction) })
-  const state = {actual:actual ?? null, target:target ?? null, value, draft:draft ?? null, disabled:!ready, pending:target !== undefined || commandPending, error:error ?? null}
-  const content = <>
+  // The renderer eases what the control draws between values (HAK-350): a travelling device over the travel duration, so
+  // a moving blind's slats and reading move as one; anything else over the move duration. Under a finger, it follows 1:1.
+  // A stepper's values are steps, so they roll rather than count.
+  const glideFor = travelling ? travelDuration : moveDuration
+  const drawnValue = useNumberGlide(value, glideFor, node.type === 'range' && draft === undefined, travelling)
+  const drawnActual = useNumberGlide(actual, glideFor, node.type === 'range', travelling)
+  const drawn = drawnValue.value
+  const state = {actual:drawnActual.value ?? null, target:target ?? null, value:drawn ?? null, draft:draft ?? null, disabled:!ready, pending:target !== undefined || commandPending, error:error ?? null}
+  const content = <CountingContext.Provider value={drawnValue.moving || drawnActual.moving}>
     {children(state)}
     {error && <span role="status">Rejected</span>}
-  </>
+  </CountingContext.Provider>
   if (node.type==='stepper') {
     return <Stepper node={node} domain={stepDomain(node,resource?.report ?? null)}
       state={state} send={send} delivery={policy?.send} visuals={children}>{content}</Stepper>
@@ -201,7 +211,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     }}
     onPointerCancel={cancel} onLostPointerCapture={cancel}>
     <span className="hv3-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || value<max)}
-      style={{[vertical ? 'height' : 'width']: (typeof value==='number' ? (clamp(value)-min)/(max-min)*100 : 0)+'%'}} />
+      style={{[vertical ? 'height' : 'width']: (typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min)*100 : 0)+'%'}} />
     {content}
   </div>
 }
