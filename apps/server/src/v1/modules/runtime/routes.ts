@@ -123,13 +123,17 @@ export function registerRuntimeRoutes(
   })
 
   type HistoryResource = { key: string; integrationId: string; generation: string | null }
-  /** A resource of an enabled connection that runs extension code: the only kind that reports history today (HAK-211). */
+  /**
+   * A resource of an enabled connection that reports history: one that runs extension code (HAK-211), or a Home
+   * Assistant resource that offers a history capability (HAK-328).
+   */
   const runtimeResource = `
     SELECT resource.external_key AS key, integration.id AS "integrationId", integration.connection_generation AS generation
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
-      AND integration.retired_at IS NULL AND integration.enabled AND integration.kind = 'external'
-      AND integration.endpoint LIKE 'haku-runtime:%'
+      AND integration.retired_at IS NULL AND integration.enabled
+      AND ((integration.kind = 'external' AND integration.endpoint LIKE 'haku-runtime:%')
+        OR (integration.kind = 'home-assistant' AND resource.capabilities && ARRAY['history.sample.v1', 'history.envelope.v1', 'history.delta.v1', 'history.state.v1']))
     WHERE resource.id = $1 AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL
   `
   /** A resource's bounded history in the household's zone, shared by every reader until the report's freshUntil. */

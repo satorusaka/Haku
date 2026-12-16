@@ -4,6 +4,9 @@ import type { AdapterV1FromAdapter, AdapterV1Invocation, AdapterV1Resource } fro
 import { eventDays, overlaps } from '@haku/contracts/v3'
 import type { CalendarIssue, CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
 import { z, ZodError } from 'zod'
+import type { HistoryRequest } from '@haku/contracts/v3'
+import { historyCapabilitiesOf, historyDelta, historyEnvelope, historySample, historyState, homeAssistantHistory } from './home-assistant-history.ts'
+import type { RuntimeHistoryOutcome } from './runtime/history.ts'
 import { HaRejected, HaSocket } from '../../../platform/home-assistant-socket.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts'
@@ -126,6 +129,12 @@ function mapped(id: string) {
  * (control.level.v1 only when it dims).
  */
 function capabilitiesOf(value: HomeAssistantState, previous?: string): string[] {
+  const own = ownCapabilitiesOf(value, previous)
+  // HAK-328: numeric sensors, binary sensors and covers also offer recorder history, read on request.
+  return [...own, ...historyCapabilitiesOf(value, own)]
+}
+
+function ownCapabilitiesOf(value: HomeAssistantState, previous?: string): string[] {
   if (isSensor(value.entity_id)) return sensorCapabilities(value, previous)
   const own = capabilityOf(value.entity_id)
   if (own === light) return [lightControl, light, ...(lightWarms(value) ? [lightWarmth] : []), ...controlCapabilities(value)]
@@ -530,9 +539,12 @@ function observationOf(key: string, value: HomeAssistantState, unit: string | un
   return { key, capability, reportedAt, availability: 'ready', value: report }
 }
 
+const historyKinds = new Set<string>([historySample, historyEnvelope, historyDelta, historyState])
+
 /** One observation for each capability the resource reports, with a group's members on those that carry them. */
 function observations(key: string, value: HomeAssistantState, capabilities: readonly string[], unit?: string, precision?: number, members?: Members, at?: string) {
-  return capabilities.map(capability => observation(key, value, unit, capability, precision, members, at))
+  // History capabilities are read on request (HAK-328); they have no live report.
+  return capabilities.filter(capability => !historyKinds.has(capability)).map(capability => observation(key, value, unit, capability, precision, members, at))
 }
 
 /**
@@ -1099,7 +1111,8 @@ export async function connectHomeAssistant(
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
         providerInstanceId: account.id, ...locationName ? { providerName: locationName } : {},
-        capabilities: [light, lightControl, lightWarmth, fanControl, media, calendar, calendarRange, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
+        capabilities: [historySample, historyEnvelope, historyDelta, historyState,
+          light, lightControl, lightWarmth, fanControl, media, calendar, calendarRange, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
@@ -1382,6 +1395,16 @@ export async function connectHomeAssistant(
     }
   }
 
+  /** An entity's bounded history from the recorder (HAK-328). */
+  async function answerHistory(key: string, request: HistoryRequest, zone: string): Promise<RuntimeHistoryOutcome> {
+    const found = live && !status ? [...known].find(([, resource]) => resource.descriptor.key === key) : undefined
+    if (!found) return { issue: { code: 'HISTORY_UNAVAILABLE', path: '', message: 'Home Assistant is not connected.' } }
+    const [entity, resource] = found
+    const unit = typeof resource.state.attributes.unit_of_measurement === 'string' ? resource.state.attributes.unit_of_measurement.trim().slice(0, 16) : ''
+    return homeAssistantHistory(body => channel.request(body, requestDeadlineMs),
+      { id: entity, unit, capabilities: resource.descriptor.capabilities }, request, zone)
+  }
+
   void initialize()
-  return { closed, invoke, fetchArtwork, calendarRange: answerCalendarRange, close: () => close('stopped') }
+  return { closed, invoke, fetchArtwork, calendarRange: answerCalendarRange, history: answerHistory, close: () => close('stopped') }
 }
