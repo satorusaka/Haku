@@ -3,7 +3,8 @@
 // month grid tell "no events" from "no data" and give exact "+N" counts. Pure checks shared by the dev server,
 // validation and the renderer.
 import type { V2CapabilityContract, V2ValueSchema } from '../v2-capabilities.ts'
-import { daysBetween, eventDays, isCivilDate, overlaps, type CalendarSpan, type CivilDate, type CivilRange } from './calendar.ts'
+import { daysBetween, eventDays, isCivilDate, overlaps, spanRange, type CalendarSpan, type CivilDate, type CivilRange } from './calendar.ts'
+import type { V3Manifest } from './types.ts'
 
 export const calendarSpans = ['upcoming', 'days3', 'week', 'month', 'twoMonths'] as const satisfies readonly CalendarSpan[]
 /** Events and calendars a report may carry, within the 64 KiB worst-case report limit. */
@@ -178,3 +179,33 @@ export function inSpans(date: CivilDate, spans: readonly CivilRange[]): boolean 
   return spans.some(span => date >= span.start && date < span.end)
 }
 
+
+/**
+ * The civil dates a host asks a provider for, for one calendar range input of a placed widget (HAK-322): the input's
+ * span from today, widened to every month a `dateGrid` on that input can show with the widget's settings (a "Show:
+ * next month" choice, say). Hosts fetch exactly this, so a provider never guesses.
+ */
+export function calendarRequestRange(manifest: V3Manifest, inputKey: string, settings: Record<string, unknown>,
+  today: CivilDate, firstWeekday: number): CivilRange | undefined {
+  const request = manifest.inputs[inputKey]?.range
+  if (!request) return
+  let range = spanRange(request.span, today, firstWeekday)
+  const offsetOf = (month: unknown): number => {
+    if (typeof month === 'number') return month
+    const ref = month && typeof month === 'object' && 'ref' in month ? String((month as { ref: unknown }).ref) : ''
+    const key = ref.startsWith('$settings.') ? ref.slice('$settings.'.length) : undefined
+    const value = key === undefined ? 0 : key in settings ? settings[key] : manifest.settings[key]?.default
+    return typeof value === 'number' && Number.isInteger(value) ? value : 0
+  }
+  const walk = (value: unknown) => {
+    if (!value || typeof value !== 'object') return
+    const node = value as { type?: unknown; source?: { ref?: unknown }; month?: unknown }
+    if (node.type === 'dateGrid' && typeof node.source?.ref === 'string' && node.source.ref.split('.')[0] === inputKey) {
+      const month = spanRange('month', today, firstWeekday, offsetOf(node.month))
+      range = { start: month.start < range.start ? month.start : range.start, end: month.end > range.end ? month.end : range.end }
+    }
+    for (const child of Object.values(value)) walk(child)
+  }
+  walk(manifest.layouts)
+  return range
+}

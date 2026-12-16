@@ -1,4 +1,5 @@
-import type { V1Command, V1CommandRequest } from '@haku/contracts'
+import { v1ConfigurationSchema } from '@haku/contracts'
+import type { V1Command, V1CommandRequest, V1DisplayEvent } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
@@ -7,6 +8,7 @@ import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { lockDisplaySession, readDisplaySession } from '../displays/pairings.ts'
 import { lockSpace } from '../spaces/store.ts'
 import type { CommandNotice } from './changes.ts'
+import { coverGrants, presentedResources, presentingInput } from './covers.ts'
 
 type Command = Omit<V1Command, 'expiresAt'> & {
   id: string
@@ -54,7 +56,43 @@ async function readCommand(db: PoolClient, pairingId: string, commandId: string)
   return row
 }
 
-async function lockTarget(db: PoolClient, displayId: string, scope: Pick<Command, 'revisionId' | 'instanceId' | 'inputKey' | 'action'>) {
+/** The events a display shows as covers now (HAK-326), whose presenting inputs it may control while they show. */
+export type CoverSource = (displayId: string, revisionId: string) => V1DisplayEvent[]
+
+/** A cover's presenting input: the event's resource, while the cover shows and its page layout sends the action. */
+async function lockCoverTarget(db: PoolClient, displayId: string, scope: Pick<Command, 'revisionId' | 'instanceId' | 'inputKey' | 'action'>, covers: CoverSource) {
+  const events = covers(displayId, scope.revisionId)
+  if (!events.length) return undefined
+  const { rows: [revision] } = await db.query<{ document: unknown }>('SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2', [displayId, scope.revisionId])
+  const configuration = revision && v1ConfigurationSchema.safeParse(revision.document)
+  if (!configuration?.success) return undefined
+  const presented = presentedResources(configuration.data, events).get(scope.instanceId)
+  if (!presented) return undefined
+  const { rows: [widget] } = await db.query<{ manifest: unknown }>(`
+    SELECT version.artifact AS manifest FROM haku_v1.display_revision_widgets AS widget
+    JOIN haku_v1.widget_versions AS version ON version.definition_id = widget.definition_id AND version.id = widget.version_id
+    WHERE widget.display_id = $1 AND widget.revision_id = $2 AND widget.instance_id = $3
+  `, [displayId, scope.revisionId, scope.instanceId])
+  if (!widget || presentingInput(widget.manifest, presented.kind) !== scope.inputKey) return undefined
+  if (!(await coverGrants(db, widget.manifest, scope.inputKey)).includes(scope.action)) return undefined
+  const capability = (widget.manifest as { inputs: Record<string, { capability: string }> }).inputs[scope.inputKey]?.capability
+  await db.query(`
+    SELECT integration.id FROM haku_v1.resources AS resource JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
+    WHERE resource.id = $1 FOR SHARE OF integration
+  `, [presented.resourceId])
+  const { rows: [target] } = await db.query<Target>(`
+    SELECT resource.id AS "resourceId", resource.external_key AS "resourceKey", integration.id AS "integrationId",
+      integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online,
+      resource.enablement_id AS "enablementId", integration.write_policy_id AS "writePolicyId", $2::text AS capability
+    FROM haku_v1.resources AS resource
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
+    WHERE resource.id = $1 AND resource.retired_at IS NULL AND integration.write_policy_id IS NOT NULL
+      AND resource.enablement_id IS NOT NULL AND $2 = ANY(resource.capabilities)
+  `, [presented.resourceId, capability])
+  return target
+}
+
+async function lockTarget(db: PoolClient, displayId: string, scope: Pick<Command, 'revisionId' | 'instanceId' | 'inputKey' | 'action'>, covers?: CoverSource) {
   const ids = [displayId, scope.revisionId, scope.instanceId, scope.inputKey]
   // Provider changes and catalog reconciliation lock this row before writing integration or resource state.
   await db.query(`
@@ -77,7 +115,7 @@ async function lockTarget(db: PoolClient, displayId: string, scope: Pick<Command
       AND $5 = ANY(binding.actions) AND integration.write_policy_id IS NOT NULL AND resource.enablement_id IS NOT NULL
       AND binding.capability = ANY(resource.capabilities)
   `, [...ids, scope.action])
-  return target
+  return target ?? (covers ? lockCoverTarget(db, displayId, scope, covers) : undefined)
 }
 
 type LiveTarget = Target & { generation: string }
@@ -86,7 +124,7 @@ type TerminalStatus = Exclude<V1Command['status'], 'accepted' | 'dispatching'>
 const unavailable = () => new V1Problem(409, 'RESOURCE_UNAVAILABLE', 'Conflict')
 const busy = () => new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
 
-export function createCommandStore(pool: Pool, isReady: IsReady) {
+export function createCommandStore(pool: Pool, isReady: IsReady, covers?: CoverSource) {
   return {
     submit(token: string | undefined, request: V1CommandRequest) {
       return inV1Transaction(pool, async db => {
@@ -103,7 +141,7 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
         if (activeRevisionId !== revisionId) {
           throw new V1Problem(409, 'REVISION_CHANGED', 'Conflict', undefined, { currentRevisionId: activeRevisionId })
         }
-        const target = await lockTarget(db, displayId, request)
+        const target = await lockTarget(db, displayId, request, covers)
         if (!target) throw new V1Problem(403, 'CONTROL_NOT_ALLOWED', 'Forbidden')
         if (!argumentsValidator(target.capability, action, await readCapabilityRegistry(db))?.safeParse(args).success) {
           throw new V1Problem(422, 'INVALID_ARGUMENTS', 'Unprocessable Content')
@@ -162,7 +200,7 @@ export function createCommandStore(pool: Pool, isReady: IsReady) {
           JOIN haku_v1.displays AS display ON display.id = pairing.display_id
           WHERE pairing.id = $1 AND display.id = $2 FOR SHARE OF pairing
         `, [command.pairingId, command.displayId, command.revisionId])
-        const target = authority?.active ? await lockTarget(db, command.displayId, command) : undefined
+        const target = authority?.active ? await lockTarget(db, command.displayId, command, covers) : undefined
         const current = target && target.enablementId === command.enablementId && target.writePolicyId === command.writePolicyId
           && target.capability === command.capability && target.generation === command.generation && target.online && isReady({ ...target, generation: command.generation })
           ? { ...target, generation: command.generation } : undefined

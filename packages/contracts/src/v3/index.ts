@@ -19,7 +19,7 @@ export { measureSceneCost, sceneWithinBudget, scenesIn, tileClip, type SceneCost
 export * from './history.ts'
 export * from './forecast.ts'
 export * from './events.ts'
-export { sunField, v3SunFields, type V3HostSun, type V3SunField, type V3SunFieldName } from './sun.ts'
+export { sunAt, sunField, v3SunFields, type V3HostSun, type V3SunDay, type V3SunField, type V3SunFieldName } from './sun.ts'
 export { clockField, isoWeek, v3ClockFields, v3ClockWeekDay, type V3ClockField, type V3ClockFieldName, type V3ClockFieldType } from './clock.ts'
 export * from './calendar.ts'
 export * from './calendar-range.ts'
@@ -92,5 +92,5 @@ export function parseManifest(json: string, registry: V3Registry = standardRegis
 }
 export { stepDomain } from './stepper.ts'
 export { layoutActions, placedGrants } from './grants.ts'
-export { v3DefaultPage, v3GridScale, v3LayoutFor, v3PagePresets, v3PageShapes, v3PageSize, v3PageSizeFloors, v3PageSizes, v3TileGeometry, type V3PageSize, type V3TileGeometry } from './targets.ts'
+export { v3DefaultPage, v3GridScale, v3LayoutFor, v3PagePresets, v3PageShapes, v3PageSize, v3PageSizeFloors, v3PageSizes, v3PageGeometry, v3TileGeometry, type V3PageSize, type V3TileGeometry } from './targets.ts'
 export { conditionMatches, rangeLimits, readBinding } from './bindings.ts'

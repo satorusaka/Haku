@@ -40,3 +40,22 @@ export function sunField(ref: string): V3SunField | undefined {
 
 /** What the host sends for `$sun`: instants, null where the sun doesn't rise or set. */
 export type V3HostSun = { nextRising: string | null; nextSetting: string | null; rising?: string | null; setting?: string | null }
+
+/** One local day of a household's sun table: its sunrise and sunset instants, null where the sun doesn't rise or set. */
+export type V3SunDay = { date: string; rising: string | null; setting: string | null }
+
+const localDate = (at: number, timeZone: string) => {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at)
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? ''
+  return part('year') + '-' + part('month') + '-' + part('day')
+}
+
+/**
+ * `$sun` at an instant from the household's sun table (HAK-322): today's sunrise and sunset, and the next of each
+ * after `now`. A display keeps the table with its settings, so the scope stays right offline until the table runs out.
+ */
+export function sunAt(days: readonly V3SunDay[], now: number, timeZone: string): V3HostSun {
+  const today = days.find(day => day.date === localDate(now, timeZone))
+  const next = (field: 'rising' | 'setting') => days.map(day => day[field]).find(at => at !== null && Date.parse(at) > now) ?? null
+  return { rising: today?.rising ?? null, setting: today?.setting ?? null, nextRising: next('rising'), nextSetting: next('setting') }
+}

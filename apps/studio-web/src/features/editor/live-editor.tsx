@@ -26,10 +26,8 @@ import { createEditorStore } from "./store"
 import { copyPageInto, type EditorDraft, type EditorPage } from "./model"
 import { publicationChanges, PublishReview, reviewIssues, sameConfiguration, type ReviewTarget } from "./publish-review"
 import { EditorWorkspace } from "./workspace"
-import type { WidgetCatalog } from "./catalog"
+import { ComplicationCatalogContext, StudioSpaceContext, type WidgetCatalog } from "./catalog"
 import { useWidgetCatalog } from "./use-widget-catalog"
-import { migrateLights } from "./light-migration"
-import { parkRetiredMediaSize } from "./media-migration"
 import { appearanceSummary, editorStyle } from "@/features/displays/display-settings"
 import { needsScreen, recalibration } from "./screen"
 import { DisplaySettingsSheet } from "@/features/displays/display-settings-sheet"
@@ -46,7 +44,7 @@ function EditorLoader({ displayId }: { displayId: string }) {
     queryFn: ({ signal }) => studioApi.draft(displayId, signal),
     enabled: display.isSuccess,
   })
-  const { catalog, error: catalogError, retry: retryCatalog } = useWidgetCatalog(display.isSuccess)
+  const { catalog, complications, error: catalogError, retry: retryCatalog } = useWidgetCatalog(display.isSuccess)
   const spaceId = display.data?.spaceId
   // The preview follows the devices' current state, so it refreshes while the editor is open.
   const resources = useQuery({
@@ -79,12 +77,12 @@ function EditorLoader({ displayId }: { displayId: string }) {
     </main>
   }
 
-  return <LiveDraft name={display.data.name} displayId={displayId} initial={draft.data} resources={resources.data}
+  return <StudioSpaceContext.Provider value={spaceId}><ComplicationCatalogContext.Provider value={complications}><LiveDraft name={display.data.name} displayId={displayId} initial={draft.data} resources={resources.data}
     catalog={catalog}
     published={current.data?.source === "published" && display.data.activeRevisionId
       ? { id: display.data.activeRevisionId, ...current.data } : undefined}
     ready={ready.data}
-    copyTargets={(siblings.data ?? []).filter(item => item.id !== displayId).map(item => ({ id: item.id, name: item.name }))} />
+    copyTargets={(siblings.data ?? []).filter(item => item.id !== displayId).map(item => ({ id: item.id, name: item.name }))} /></ComplicationCatalogContext.Provider></StudioSpaceContext.Provider>
 }
 
 function fromServer(draft: Draft): EditorDraft {
@@ -106,22 +104,12 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
   const editorHref = useHref(`/displays/${displayId}/editor`)
   const settings = useDisplaySettings(displayId)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  // Placed Light widgets become Sliders and Switches (ADR-033); the change shows as unsaved until the Editor saves it.
-  const [loaded] = useState(() => {
-    const base = fromServer(initial)
-    const media = parkRetiredMediaSize(base, catalog)
-    return { base, ...migrateLights(media.draft, catalog, resources), parkedMedia: media.count }
-  })
+  const [loaded] = useState(() => ({ draft: fromServer(initial) }))
   const [store] = useState(() => createEditorStore(loaded.draft))
   const draft = useStore(store, state => state.draft)
-  const [saved, setSaved] = useState<SaveSnapshot>(() => ({ document: loaded.base, version: initial.version, revision: initial.activeRevisionId }))
+  const [saved, setSaved] = useState<SaveSnapshot>(() => ({ document: loaded.draft, version: initial.version, revision: initial.activeRevisionId }))
   const [view, setView] = useState<"draft" | "published">("draft")
   const [status, setStatus] = useState("")
-  // Shown beside Unsaved changes until the migrated draft is saved.
-  const migrated = saved.document === loaded.base ? [
-    loaded.count > 0 ? ` · ${loaded.count === 1 ? "A Light is now a Slider or Switch" : `${loaded.count} Lights are now Sliders and Switches`}` : "",
-    loaded.parkedMedia > 0 ? " · 2×1 Media moved to Unplaced" : "",
-  ].join("") : ""
   const [error, setError] = useState<unknown>(null)
   const [conflict, setConflict] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -220,8 +208,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
     try {
       const next = await studioApi.draft(displayId)
       const document = fromServer(next)
-      const media = parkRetiredMediaSize(document, catalog)
-      store.getState().reset(media.draft)
+      store.getState().reset(document)
       setSaved({ document, version: next.version, revision: next.activeRevisionId })
       queryClient.setQueryData(keys.draft(displayId), next)
       void queryClient.invalidateQueries({ queryKey: keys.display(displayId), exact: true })
@@ -325,7 +312,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
   const pagesLink = `/displays/${displayId}?tab=pages`
   // Save state sits beside the display name in the top bar, where editors look for document status.
   const saveState = (dirty || status) ? <span role="status" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-haku-secondary">
-    {dirty && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}{dirty ? `Unsaved changes${migrated}` : status}
+    {dirty && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}{dirty ? "Unsaved changes" : status}
   </span> : null
   const feedback = <>
     {published && <p role="status" className="text-xs text-haku-secondary">

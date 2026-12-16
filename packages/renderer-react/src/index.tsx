@@ -97,7 +97,11 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
     width: profile.widthCssPx, height: profile.heightCssPx,
   }}>
     <DisplayBackground background={background} sizeCssPx={Math.max(profile.widthCssPx, profile.heightCssPx)} imageUrl={imageUrl} paused={backgroundPaused} />
-    {placements.map(placement => {
+    {/* A Full Page page's one widget fills the screen (doc 29); renderWidget gets 0×0 for it. */}
+    {page.fullPage && widgets.get(page.fullPage.instanceId) && <div className="hd-placement" style={{ left: 0, top: 0, width: profile.widthCssPx, height: profile.heightCssPx }}>
+      {renderWidget(widgets.get(page.fullPage.instanceId)!, 0, 0)}
+    </div>}
+    {!page.fullPage && placements.map(placement => {
       const widget = widgets.get(placement.instanceId)
       if (!widget) return null
       const { x, y, width, height } = gridRect(profile, placement)

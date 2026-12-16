@@ -1,7 +1,7 @@
 import type { V2WidgetPackage } from '@haku/contracts'
 import { firstWeekday, v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, Orientation, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
-import { placedGrants, standardRegistry, validateSettings } from '@haku/contracts/v3'
+import { isWidget, placedGrants, v3EventKinds, standardRegistry, validateSettings, type V3ComplicationManifest, type V3Manifest } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { isV3Version } from '../widgets/catalog.ts'
@@ -13,6 +13,7 @@ import type { V3MeasureRequest, V3Profile } from '../widgets/v3-measurement.ts'
 import { declaredActions } from './control-contract.ts'
 import { readHousehold, readSettingsRow } from './settings.ts'
 import { convertReport, readHouseholdUnits } from '../runtime/units.ts'
+import { presentingInput } from '../runtime/covers.ts'
 
 type WidgetReference = { instance_id: string; definition_id: string; version_id: string; evidence?: Record<string, unknown> }
 type ResourceBinding = { instance_id: string; input_key: string; position: number; resource_id: string; capability: string; actions: string[] }
@@ -29,6 +30,7 @@ export async function prepareRevisionBindings(
   for (const page of configuration.pages) {
     for (const widget of page.widgets) {
       for (const binding of Object.values(widget.bindings)) for (const id of v1BoundResourceIds(binding)) resourceIds.add(id)
+      for (const item of Object.values(widget.complications ?? {})) for (const binding of Object.values(item.bindings)) for (const id of v1BoundResourceIds(binding)) resourceIds.add(id)
     }
   }
   const resources = new Map<string, { label: string; capabilities: string[]; extensionId: string | null }>()
@@ -79,6 +81,8 @@ export async function prepareRevisionBindings(
   function issue(path: string, code: string, message: string) {
     if (issues.length < 100) issues.push({ path, code, message })
   }
+  // A cover's countdown names the page it returns to: measure it with the longest.
+  const returnName = configuration.pages.filter(page => !page.cover).map(page => page.name).sort((a, b) => b.length - a.length)[0] ?? 'Home'
   for (const [pageIndex, page] of configuration.pages.entries()) {
     const positions = new Map<string, Array<{ path: string; cols: number; rows: number; orientation: Orientation }>>()
     for (const [direction, layout] of Object.entries(page.layouts)) {
@@ -87,6 +91,15 @@ export async function prepareRevisionBindings(
         const path = `/configuration/pages/${pageIndex}/layouts/${direction}/placements/${index}`
         found.push({ path, cols: placement.cols, rows: placement.rows, orientation: direction as Orientation })
         positions.set(placement.instanceId, found)
+      }
+    }
+    // A Full Page page's widget fills the screen in each orientation the display has (doc 29), with its page layout.
+    if (page.fullPage) {
+      for (const direction of ['landscape', 'portrait'] as const) {
+        if (!configuration.profiles[direction]) continue
+        const found = positions.get(page.fullPage.instanceId) ?? []
+        found.push({ path: `/configuration/pages/${pageIndex}/fullPage`, cols: 0, rows: 0, orientation: direction })
+        positions.set(page.fullPage.instanceId, found)
       }
     }
     for (const [index, widget] of page.widgets.entries()) {
@@ -102,13 +115,25 @@ export async function prepareRevisionBindings(
         continue
       }
       const manifest = version.package
+      if (manifest.formatVersion === 3 && !isWidget(manifest)) {
+        issue(path + '/definitionId', 'NOT_A_WIDGET', 'Place a widget. Complications are chosen for a Full Page widget’s slots.')
+        continue
+      }
+      // A cover page's widget presents the page's event kind; the event's resource fills that input on the display.
+      const cover = page.cover && page.fullPage?.instanceId === widget.id ? page.cover : undefined
+      const presenting = cover ? presentingInput(manifest, cover) : undefined
+      if (cover && !presenting) {
+        issue(path + '/definitionId', 'NOT_A_COVER', `Choose a cover widget that presents ${v3EventKinds[cover].title}.`)
+        continue
+      }
       widgets.push({ instance_id: widget.id, definition_id: widget.definitionId, version_id: version.id })
       const inputs: Array<[string, V1RuntimeInputState]> = []
       const availableActions: V1RuntimeWidgetState['availableActions'] = []
       const placed = positions.get(widget.id) ?? []
+      const footprintOf = (placement: { cols: number; rows: number }) => placement.cols ? `${placement.cols}x${placement.rows}` : 'page'
       for (const placement of placed) {
-        if (!manifest.layouts.some(layout => layout.footprint === `${placement.cols}x${placement.rows}`)) {
-          issue(placement.path, 'UNSUPPORTED_FOOTPRINT', 'Choose a footprint supported by this widget.')
+        if (!manifest.layouts.some(layout => layout.footprint === footprintOf(placement))) {
+          issue(placement.path, 'UNSUPPORTED_FOOTPRINT', placement.cols ? 'Choose a footprint supported by this widget.' : 'Choose a Full Page widget for this page.')
         }
       }
       if (manifest.formatVersion === 3) {
@@ -128,7 +153,7 @@ export async function prepareRevisionBindings(
       }
       // v3 grants are the actions the placed footprints send (ADR-042, V5); a footprint that isn't placed grants nothing.
       const grants = manifest.formatVersion === 3
-        ? placedGrants(manifest, placed.map(placement => `${placement.cols}x${placement.rows}`), capabilities) : undefined
+        ? placedGrants(manifest, placed.map(footprintOf), capabilities) : undefined
       const measured: V3MeasureRequest['resources'] = {}
       for (const [key, input] of Object.entries(manifest.inputs)) {
         const { capability } = input
@@ -151,6 +176,15 @@ export async function prepareRevisionBindings(
           ? { availability: 'stale', receivedAt: sampleTime, value: worst as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] }
           : { availability: 'unavailable', receivedAt: sampleTime, value: null }])
         const bindingPath = path + '/bindings/' + key
+        if (key === presenting) {
+          if (ids.length) issue(bindingPath, 'PRESENTED_INPUT', 'The event fills this input. Leave it unbound.')
+          // Measured with the largest report, as the event's resource could send it, and the page's controls.
+          else if (worst) measured[key] = {
+            id: sampleId, label: 'X'.repeat(120), capability, actions: grants?.[key] ?? [], complete: true, availability: 'ready',
+            report: units ? convertReport(capability, worst, units) as Record<string, unknown> : worst,
+          }
+          continue
+        }
         if (Array.isArray(bound) && !multiple) {
           issue(bindingPath, 'TOO_MANY_RESOURCES', 'This input takes one resource.')
           continue
@@ -186,13 +220,64 @@ export async function prepareRevisionBindings(
       }
       if (availableActions.length > 16) issue(path, 'TOO_MANY_CONTROLS', 'A widget can expose up to 16 controls.')
       projectedStates.push({ instanceId: widget.id, inputs: Object.fromEntries(inputs), availableActions })
+      // Doc 29: each slot's complication binds and is granted on its own; the face is measured with its worst-case text.
+      const slotted: Record<string, V3ComplicationManifest> = {}
+      if (manifest.formatVersion === 3) {
+        const slots = manifest.slots ?? {}
+        const chosen = widget.complications ?? {}
+        for (const [slot, item] of Object.entries(chosen)) {
+          const at = `${path}/complications/${slot}`
+          const declared = Object.hasOwn(slots, slot) ? slots[slot] : undefined
+          const found = definitions.get(item.definitionId)
+          const stored = found?.package as { formatVersion?: number; kind?: string } | undefined
+          const complication = stored?.formatVersion === 3 && stored.kind === 'complication' ? stored as unknown as V3ComplicationManifest : undefined
+          if (!declared) { issue(at, 'SLOT_UNKNOWN', 'Choose complications only for declared slots.'); continue }
+          if (!found || !complication) { issue(at + '/definitionId', 'NOT_A_COMPLICATION', 'Choose an active complication for this slot.'); continue }
+          if (!(declared.accepts as readonly string[]).includes(complication.shape)) { issue(at + '/definitionId', 'SLOT_SHAPE', `This slot takes ${declared.accepts.join(' or ')} complications.`); continue }
+          for (const diagnostic of validateSettings(complication as unknown as V3Manifest, item.settings)) {
+            issue(at + '/settings' + diagnostic.path.replace(/^\/settings/, ''), 'INVALID_WIDGET_SETTING', 'Use a declared setting with a compatible value.')
+          }
+          widgets.push({ instance_id: item.id, definition_id: item.definitionId, version_id: found.id })
+          const tap = complication.tap?.action
+          const slotInputs: Array<[string, V1RuntimeInputState]> = []
+          const slotActions: V1RuntimeWidgetState['availableActions'] = []
+          for (const key of Object.keys(item.bindings)) {
+            if (!Object.hasOwn(complication.inputs, key)) issue(at + '/bindings/' + key, 'UNKNOWN_WIDGET_INPUT', 'Choose an input declared by this complication.')
+          }
+          for (const [key, input] of Object.entries(complication.inputs)) {
+            const bound = item.bindings[key]
+            const id = typeof bound === 'string' ? bound : null
+            const contract = Object.hasOwn(capabilities, input.capability) ? capabilities[input.capability] : undefined
+            const worst = contract ? v2WorstCaseValue(contract.report) as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] : null
+            slotInputs.push([key, worst ? { availability: 'stale', receivedAt: sampleTime, value: worst } : { availability: 'unavailable', receivedAt: sampleTime, value: null }])
+            const available = id ? resources.get(id) : undefined
+            if (Array.isArray(bound)) issue(at + '/bindings/' + key, 'TOO_MANY_RESOURCES', 'This input takes one resource.')
+            else if (!id) { if (!input.optional) issue(at + '/bindings/' + key, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.') }
+            else if (!available) issue(at + '/bindings/' + key, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.')
+            else if (!available.capabilities.includes(input.capability)) issue(at + '/bindings/' + key, 'INCOMPATIBLE_RESOURCE', 'Choose a resource with the capability required by this input.')
+            else {
+              // A complication's only command is its tap, granted when the capability declares it.
+              const actions = tap?.input === key && contract && Object.hasOwn(contract.actions, tap.name) ? [tap.name] : []
+              bindings.push({ instance_id: item.id, input_key: key, position: 0, resource_id: id, capability: input.capability, actions })
+              for (const action of actions) slotActions.push({ inputKey: key, action })
+            }
+          }
+          projectedStates.push({ instanceId: item.id, inputs: Object.fromEntries(slotInputs), availableActions: slotActions })
+          slotted[slot] = complication
+        }
+        if (placed.some(placement => !placement.cols)) {
+          for (const [slot, declared] of Object.entries(slots)) {
+            if (declared.required && !chosen[slot]) issue(`${path}/complications/${slot}`, 'SLOT_REQUIRED', 'Choose a complication for this required slot.')
+          }
+        }
+      }
       if (manifest.formatVersion === 3) {
         const settings = Object.fromEntries(Object.entries(widget.settings).filter(([, value]) => value !== null))
         measurements.push({
-          instanceId: widget.id, path, manifest, digest: version.digest, settings, resources: measured,
+          instanceId: widget.id, path, manifest, digest: version.digest, settings, resources: measured, complications: slotted, ...(cover ? { cover: { kind: cover, returnTo: returnName } } : {}),
           placements: placed.flatMap(({ orientation, cols, rows }) => {
             const profile = configuration.profiles[orientation]
-            return profile ? [{ orientation, footprint: `${cols}x${rows}`, screen: profile }] : []
+            return profile ? [{ orientation, footprint: footprintOf({ cols, rows }), screen: profile }] : []
           }),
         })
       }

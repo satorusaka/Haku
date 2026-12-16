@@ -17,7 +17,6 @@ export function SettingsFixture({ light, dialog, paged, backdrop }: { light: boo
     appearance: { ...defaultDisplaySettings.appearance, mode: 'automatic' },
     keyColor: '#54d8f4',
     background: { type: 'shader', preset: 'meshGradient', colors: null, speed: 1 },
-    smartRotate: true,
   })
   const [banners, setBanners] = useState(true)
   const [bounds, setBounds] = useState({ width: innerWidth, height: innerHeight })
