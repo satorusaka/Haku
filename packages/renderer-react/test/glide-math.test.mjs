@@ -74,3 +74,12 @@ test('a glide can take its own duration and keeps it when retargeted from rest o
   assert.ok(glideValue(next, 950) > glideValue(travel, 900))
   assert.equal(retarget(undefined, 0, 10, 10, 0).duration, undefined)
 })
+
+test('a gliding read-out counts in the precision of the value it is heading to', async () => {
+  const { readout } = await import('../src/v3/glide-math.ts')
+  assert.equal(readout(50.568, 50), 51)
+  assert.equal(readout(40.44, 60), 40)
+  assert.equal(readout(20.47, 22.5), 20.5)
+  assert.equal(readout(true, 1), true)
+  assert.equal(readout(3.3, null), 3.3)
+})

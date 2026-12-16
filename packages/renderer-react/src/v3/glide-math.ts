@@ -92,3 +92,20 @@ export function retarget(running: Glide | undefined, current: number, to: number
 /** A travelling device's glide to its next report: from where it is drawn, at a steady speed over `duration`. */
 export const steadyGlide = (current: number, to: number, now: number, duration: number): Glide =>
   ({ from: current, to, reported: to, start: now, duration, steady: true })
+
+/** Decimal places a number is written with (at most 6). */
+function places(value: number) {
+  const text = String(value)
+  if (/e/i.test(text)) return 0
+  return Math.min(6, text.includes('.') ? text.length - text.indexOf('.') - 1 : 0)
+}
+
+/**
+ * A gliding number as it is read out: no finer than the value it is heading to, so a level counting from 40 to 50 reads
+ * 41, 42 … and never 50.568. Only what is drawn as a shape (a fill, slats) uses the unrounded glide.
+ */
+export function readout(drawn: unknown, to: unknown): unknown {
+  if (typeof drawn !== 'number' || typeof to !== 'number' || !Number.isFinite(drawn) || !Number.isFinite(to)) return drawn
+  const scale = 10 ** places(to)
+  return Math.round(drawn * scale) / scale
+}

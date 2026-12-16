@@ -5,6 +5,7 @@ import { IntentStream, confirms, resolvePolicy, settleMs } from './stream.ts'
 import { useThumbDrag } from './thumb-drag.ts'
 import { warmthGradient } from './warmth.ts'
 import { useNumberGlide } from './control-glide.ts'
+import { readout } from './glide-math.ts'
 import { CountingContext } from './motion.tsx'
 import { moveDuration, travelDuration } from './motion-tokens.ts'
 
@@ -111,7 +112,8 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   const drawnValue = useNumberGlide(value, glideFor, node.type === 'range' && draft === undefined, travelling)
   const drawnActual = useNumberGlide(actual, glideFor, node.type === 'range', travelling)
   const drawn = drawnValue.value
-  const state = {actual:drawnActual.value ?? null, target:target ?? null, value:drawn ?? null, draft:draft ?? null, disabled:!ready, pending:target !== undefined || commandPending, error:error ?? null}
+  // Read-outs count in the destination's precision; the fill below uses the unrounded glide.
+  const state = {actual:readout(drawnActual.value, actual) ?? null, target:target ?? null, value:readout(drawn, value) ?? null, draft:draft ?? null, disabled:!ready, pending:target !== undefined || commandPending, error:error ?? null}
   const content = <CountingContext.Provider value={drawnValue.moving || drawnActual.moving}>
     {children(state)}
     {error && <span role="status">Rejected</span>}

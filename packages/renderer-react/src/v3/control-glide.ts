@@ -37,3 +37,4 @@ export function useNumberGlide(value: unknown, duration: number, allowed: boolea
   }
   return { value: glideValue(current, now), moving: true }
 }
+
