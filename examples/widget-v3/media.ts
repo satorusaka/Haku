@@ -2,7 +2,7 @@ import {
   alternatives, button, cell, choiceRow, clip, drawer, fixed, flex, grid, icon, image, input, levelRow, modify, more,
   preferred, progress, section, stack, text, toggleRow, when, widget, preview
 } from '@haku/sdk/v3'
-import { moment } from './samples.ts'
+import { moment, nowPlaying } from './samples.ts'
 
 const player = input('player', 'media.playback.v1')
 const state = player.field('state')
@@ -56,4 +56,4 @@ const base = widget('demo.media', '1.0.0', 'Media', [player], {
 }, {}, {accent:{light:'#3f4b58', dark:'#3f4b58', tinted:'key'}}, settingsDrawer)
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
-export default preview(base, { ...moment, reports: { player: { state: 'playing', isOn: true, title: 'Night Drive', artist: 'Analog Coast', artwork: null, duration: 248, position: 100, positionAt: '2026-12-12T02:08:30Z', shuffle: false, repeat: 'off', repeatModes: ['off', 'all', 'one'], supports: { play: true, pause: true, next: true, previous: true, setVolume: false, shuffle: true, repeat: true, seek: true } } } })
+export default preview(base, { ...moment, reports: { player: nowPlaying } })

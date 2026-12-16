@@ -27,7 +27,9 @@ export function allocateTracks(tracks:V3Track[], needs:Need[], available:number,
   tracks.forEach((t,i) => {
     if (t.kind === 'flex' && remaining > 0) sizes[i] = sizes[i]! + remaining*t.weight/weight
   })
-  return { sizes, feasible: feasible && remaining >= -1e-6 }
+  // Hosts measure the box in whole CSS px (clientWidth), while fixed tracks scale by a fractional zoom: a shortfall
+  // under one pixel is rounding, not overflow (a 120 px row at 87.8% is 105.36 px in a 105 px box).
+  return { sizes, feasible: feasible && remaining > -1 }
 }
 
 /** Round edges once, so neighbouring cells share the same physical pixel boundary. */

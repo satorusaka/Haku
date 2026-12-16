@@ -1,4 +1,4 @@
-import { clockField, sunField, historyCapabilityKind, historyTime, sceneSystemPaints, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+import { clockField, sunField, v3ReferencePage, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
 
 export interface V3Environment {
   surface?: 'solid' | 'glass'
@@ -57,8 +57,32 @@ export interface V3WidgetProps {
   registry?: V3Registry
   settings?: Record<string, unknown>
   env?: Partial<V3Environment>
+  /** Resolved complications for a page layout's slots (doc 29). An unfilled slot is absent and collapses. */
+  complications?: Record<string, ResolvedComplication>
+  /** Studio's editing canvas: draw each unfilled slot as an empty target so it can be tapped and filled (HAK-261). */
+  slotTargets?: boolean
+  /**
+   * Set when this Full Page widget shows as a cover (doc 29, HAK-263): the event it shows for, when its time runs out,
+   * where the display returns, and how to dismiss it. Slots are not shown on a cover.
+   */
+  cover?: V3CoverContext
   variant?: 'ambient' | 'interactive'
   onIntent?: (intent: V3Intent) => Promise<void>
+}
+
+export interface V3CoverContext {
+  event: { kind: string; title: string; at: string; source: string }
+  /** Epoch ms when the cover closes by itself, or undefined while the occurrence lasts. */
+  endsAt?: number
+  /** The page the display returns to, for the countdown ("Back to Home in 0:42"). */
+  returnTo?: string
+  onDismiss?: () => void
+}
+
+/** "0:42" from a remaining time in ms, rounded up to the second. */
+export function countdownText(remaining: number) {
+  const seconds = Math.max(0, Math.ceil(remaining / 1000))
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
 }
 
 /** Freshness of one input, or of the whole widget, as the host sees it (doc 27). */
@@ -102,9 +126,27 @@ export type V3MotionLevel = 'full' | 'reduced' | 'off'
 export const motionLevel = (env: Pick<V3Environment,'lowPower'|'reducedMotion'>): V3MotionLevel =>
   env.lowPower ? 'off' : env.reducedMotion ? 'reduced' : 'full'
 
+/** The reference display a page layout fills when the host gives no size: 1180 × 820 at 100% (doc 29). */
+export const referencePage = v3ReferencePage
+
+/**
+ * The layout for a footprint. A `page` footprint picks the layout for the orientation, then one without an orientation.
+ */
+export function layoutFor(manifest: V3Manifest, footprint: string, orientation: 'landscape' | 'portrait' = 'landscape') {
+  if (footprint !== 'page') return manifest.layouts.find(layout => layout.footprint === footprint)
+  return manifest.layouts.find(layout => layout.footprint === 'page' && layout.orientation === orientation)
+    ?? manifest.layouts.find(layout => layout.footprint === 'page' && !layout.orientation)
+}
+
 export function environment(footprint: string, supplied?: Partial<V3Environment>): V3Environment {
-  const [cols = 1, rows = 1] = footprint.split('x').map(Number)
   const pitch = 80 * (supplied?.zoom ?? 100) / 100
+  if (footprint === 'page') {
+    // A page fills the display's safe area, which the host supplies as width and height. Its zoom is the host's too:
+    // v3PageZoom scales type and spacing to the display (doc 29).
+    const width = supplied?.width ?? referencePage.width, height = supplied?.height ?? referencePage.height
+    return environment('1x1', { orientation: width >= height ? 'landscape' : 'portrait', ...supplied, width, height })
+  }
+  const [cols = 1, rows = 1] = footprint.split('x').map(Number)
   return Object.freeze({
     pitch, orientation:'landscape' as const,
     width: cols * pitch, height: rows * pitch, zoom: 100,
@@ -167,15 +209,15 @@ function scanSceneClock(value:unknown):ClockScan {
  * Demand signal for host clock scheduling. Uses only the selected layout/variant. `minute` re-renders on every minute
  * boundary; `midnight` (only date fields such as day, month or week) once a day, at local midnight.
  */
-export function sceneClockDemand(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive'):'minute'|'midnight'|undefined {
-  const layout=manifest.layouts.find(item=>item.footprint===footprint)
+export function sceneClockDemand(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive',orientation?:'landscape'|'portrait'):'minute'|'midnight'|undefined {
+  const layout=layoutFor(manifest,footprint,orientation)
   const root=layout?.[variant]??layout?.root
   if (!root) return
   return scanSceneClock(root).demand
 }
 
-export function sceneClockCaption(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive'):boolean {
-  const layout=manifest.layouts.find(item=>item.footprint===footprint)
+export function sceneClockCaption(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive',orientation?:'landscape'|'portrait'):boolean {
+  const layout=layoutFor(manifest,footprint,orientation)
   const root=layout?.[variant]??layout?.root
   return root ? scanSceneClock(root).caption : false
 }
@@ -251,6 +293,11 @@ export function fitPrefix(heights: number[], available: number, footer: number, 
     }
   }
   return { count: 0, remaining: null, overflow: true }
+}
+
+/** How many equal columns of at least `minimum` px fit in `width` with `gap` between them: at least one. */
+export function columnCount(width:number, minimum:number, gap:number, limit:number) {
+  return Math.max(1, Math.min(limit, Math.floor((width + gap) / (minimum + gap))))
 }
 
 export function entries(node: Extract<V3Node,{type:'fitList'}>, scope: Scope, env: V3Environment) {

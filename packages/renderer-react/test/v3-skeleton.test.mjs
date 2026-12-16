@@ -54,7 +54,7 @@ test('words shown because of a redacted value are redacted too; presence checks 
 })
 
 test('a widget that reads $status.loading draws its own loading look', () => {
-  assert.equal(drawsOwnLoading(lamp, '2x2'), false)
+  assert.equal(drawsOwnLoading(lamp.layouts.find(layout => layout.footprint === '2x2')), false)
   const own = { ...lamp, layouts: lamp.layouts.map(layout => ({ ...layout, root: { type: 'text', text: 'Loading', when: [{ field: { ref: '$status.loading' }, equals: true }] } })) }
-  assert.equal(drawsOwnLoading(own, '2x2'), true)
+  assert.equal(drawsOwnLoading(own.layouts.find(layout => layout.footprint === '2x2')), true)
 })

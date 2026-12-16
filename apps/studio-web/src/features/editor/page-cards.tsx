@@ -80,15 +80,15 @@ export const inspectorList = "grid grid-cols-1 rounded-lg border border-haku-div
  * A row in an inspector list: an optional leading control (a drag handle), then a button with an icon, a label and a
  * trailing detail, such as a page number or "Unplaced". While dragged it lifts out of its card.
  */
-export function InspectorCard({ icon, label, trailing, leading, lifted, accessibleName, onClick }: {
-  icon: StudioGlyph; label: string; trailing?: ReactNode; leading?: ReactNode; lifted?: boolean
+export function InspectorCard({ icon, label, trailing, leading, lifted, accessibleName, disabled, onClick }: {
+  icon: StudioGlyph; label: string; trailing?: ReactNode; leading?: ReactNode; lifted?: boolean; disabled?: boolean
   /** Replaces the button's name when its text alone doesn't say enough, such as which page is Home. */
   accessibleName?: string
   onClick: () => void
 }) {
   return <div className={cn("flex min-h-10 items-center gap-0.5 p-1", lifted && "rounded-lg border border-haku-divider bg-haku-raised shadow-lg")}>
     {leading}
-    <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-start gap-2.5 px-2 font-normal" aria-label={accessibleName} onClick={onClick}>
+    <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-start gap-2.5 px-2 font-normal" aria-label={accessibleName} disabled={disabled} onClick={onClick}>
       <StudioIcon icon={icon} className="text-haku-secondary" />
       <span className="truncate" title={label}>{label}</span>
       {trailing && <span className="ms-auto shrink-0">{trailing}</span>}

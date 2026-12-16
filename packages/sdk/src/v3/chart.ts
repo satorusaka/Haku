@@ -27,6 +27,8 @@ export function historyInput<const Alias extends string, const C extends History
 // ---- Scales ----
 /** Elapsed time across the requested window. Every series on it must request the same window. */
 export const windowTime = (): NonNullable<V3ChartScales['x']> => record({ kind: 'time', domain: 'window' })
+/** Time from the first to the last instant drawn, for forecast lists whose items carry `time` (HAK-296). */
+export const itemsTime = (): NonNullable<V3ChartScales['x']> => record({ kind: 'time', domain: 'items' })
 /** Fit observed values and rules, padded outward to a 1, 2 or 5 step. No implicit zero. */
 export const fit = (unit?: string, options: Pick<V3ChartLinear, 'resolution' | 'padding'> = {}): V3ChartLinear =>
   record({ kind: 'linear', domain: 'fit', ...(unit ? { unit } : {}), padding: 'auto', ...options })

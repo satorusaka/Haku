@@ -14,7 +14,8 @@ export type V3ChartLinear = {
   resolution?: number
 }
 export type V3ChartScales = {
-  x?: { kind: 'time'; domain: 'window' } | { kind: 'band'; field: V3ChartField; count: number }
+  /** window: a history report's requested window. items: the first to the last instant drawn, for forecasts (HAK-296). */
+  x?: { kind: 'time'; domain: 'window' | 'items' } | { kind: 'band'; field: V3ChartField; count: number }
   y?: V3ChartLinear | { kind: 'band'; field: V3ChartField; count: number }
   /** Inclusive lower edges. Values below the first threshold take the first paint, so paints = thresholds + 1. */
   color?: { kind: 'steps'; field: V3ChartField; thresholds: number[]; paints: string[] }

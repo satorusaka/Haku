@@ -62,8 +62,7 @@ export function useLoadingPhase(loading: boolean): LoadingPhase {
 }
 
 /** Whether the widget draws its own loading look by reading `$status.loading` somewhere; then the host doesn't redact. */
-export function drawsOwnLoading(manifest: V3Manifest, footprint: string): boolean {
-  const layout = manifest.layouts.find(item => item.footprint === footprint)
+export function drawsOwnLoading(layout: V3Manifest['layouts'][number] | undefined): boolean {
   return !!layout && /"\$status\.(?:inputs\.\w+\.)?loading"/.test(JSON.stringify(layout))
 }
 
