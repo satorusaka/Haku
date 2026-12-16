@@ -292,6 +292,8 @@ try {
   await display.getByText(/Hall/i).waitFor()
   const meter = JSON.parse(JSON.stringify(read('readout'),(k,v)=>k==='ref' ? v.replace(/^sensor[.]/,'probe.') : v))
   meter.inputs = {probe:meter.inputs.sensor}
+  // Its preview samples follow the input's new name (doc 30).
+  if (meter.preview?.reports) meter.preview.reports = {probe:meter.preview.reports.sensor}
   const invalidFit = read('readout')
   invalidFit.key = 'examples.impossible'
   invalidFit.layouts[0].root.modifiers = [{op:'frame',width:500}]
@@ -321,6 +323,7 @@ try {
     return key==='ref' ? value.replace(/^device[.]/,'actuator.') : value
   }))
   other.inputs = {actuator:other.inputs.device}
+  if (other.preview?.reports) other.preview.reports = {actuator:other.preview.reports.device}
   await check('other','actuator','Panel brightness','2 × 2',/64/,{...other,key:'another.control'})
   assert.deepEqual(records.at(-2).bounds,records.at(-1).bounds)
   assert.equal(records.at(-2).accessibility,records.at(-1).accessibility)
