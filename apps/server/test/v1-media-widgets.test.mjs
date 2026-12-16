@@ -110,7 +110,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   const player = resources.find(item => item.label === 'Kitchen speaker')
   const family = resources.find(item => item.label === 'Family')
   assert.deepEqual(player.capabilities, ['media.playback.v1'])
-  assert.deepEqual(family.capabilities, ['calendar.events.v1'])
+  assert.deepEqual(family.capabilities, ['calendar.events.v1', 'calendar.range.v1'])
 
   const widgets = (await owner('GET', '/widgets')).items
   const media = widgets.find(item => item.key === 'haku.media')
