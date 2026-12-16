@@ -15,7 +15,8 @@ const transports = new Set(['adapter-ingress.ts', 'adapter-socket.ts', 'bounded-
   // Pure Home Assistant mapping shared by the session and its tests.
   'home-assistant-controls.ts', 'home-assistant-covers.ts', 'home-assistant-fans.ts', 'home-assistant-lights.ts', 'home-assistant-parts.ts', 'home-assistant-sensors.ts'])
 const sharedChannel = resolve(source, 'platform/home-assistant-socket.ts')
-const transportPackages = new Set(['@haku/contracts', 'ws', 'zod'])
+// The v3 contracts are pure: calendar ranges and history requests (HAK-327, HAK-328).
+const transportPackages = new Set(['@haku/contracts', '@haku/contracts/v3', 'ws', 'zod'])
 
 test('v1 domain modules stay below composition and provider transports stay independent of application storage', async () => {
   const files = await readdir(modules, { recursive: true })

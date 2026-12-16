@@ -2,9 +2,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { adapterV1BatchSize, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceSchema, materialForMdi, v2WeatherConditions } from '@haku/contracts'
 import type { AdapterV1FromAdapter, AdapterV1Invocation, AdapterV1Resource } from '@haku/contracts'
 import { eventDays, overlaps } from '@haku/contracts/v3'
-import type { CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
+import type { CalendarIssue, CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
 import { z, ZodError } from 'zod'
-import type { CalendarRangeOutcome } from '../runtime/calendar-range.ts'
 import { HaRejected, HaSocket } from '../../../platform/home-assistant-socket.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts'
@@ -17,6 +16,9 @@ import { fanControl, fanControlReport, fanControlService } from './home-assistan
 import { lightControl, lightControlReport, lightControlService, lightWarms, lightWarmth, lightWarmthReport } from './home-assistant-lights.ts'
 import { deviceParts, modeIcons, partReport, partService, type ClimateTarget, type DevicePart, type ModeIcons } from './home-assistant-parts.ts'
 import { isSensor, isSensorCapability, sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from './home-assistant-sensors.ts'
+
+/** The same shape as the runtime's CalendarRangeOutcome; a transport doesn't import the runtime. */
+type CalendarRangeOutcome = { report: CalendarRangeReport; issue?: undefined } | { report?: undefined; issue: CalendarIssue }
 
 const light = 'light.power.v1'
 const media = 'media.playback.v1'
