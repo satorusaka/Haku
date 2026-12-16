@@ -95,7 +95,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       return <div key={key} data-align={node.arrange?.align ?? node.align} data-justify={node.arrange?.justify}
         data-fill={node.arrange?.fill} data-arranged={node.arrange ? true : undefined}
         className={'hv3-'+node.type} {...common}
-        style={node.arrange?.gap===undefined ? undefined : {gap:'calc('+node.arrange.gap+' * var(--u))'}}>
+        style={node.arrange?.gap===undefined ? undefined : {gap:'calc('+node.arrange.gap+' * var(--u))','--hv3-gap':'calc('+node.arrange.gap+' * var(--u))'} as CSSProperties}>
         {node.children.map((child,i) => render(child,scope,context,i,path+'/children/'+i))}
       </div>
     case 'image': {
