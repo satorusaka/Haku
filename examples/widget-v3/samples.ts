@@ -171,3 +171,29 @@ export const tasks = ['Submit invoices', 'Send proposal', 'Review translations',
   title, start: `2026-12-${12 + i}T${11 + i}:00:00+08:00`, end: `2026-12-${12 + i}T${12 + i}:00:00+08:00`,
   calendarIndex: i % 2, location: i % 2 ? 'Orchard' : 'Meeting room', calendar: i % 2 ? 'Personal' : 'Team', allDay: false,
 }))
+
+// weather.forecast.v1 at the preview moment (10:09 local): a warm morning with afternoon storms, as Singapore often has.
+// The dev fixtures draw from it too.
+const hourAt = (hours: number) => new Date(Date.parse('2026-12-12T03:00:00Z') + hours * 3_600_000).toISOString().replace('.000Z', '+00:00')
+const dayAt = (days: number) => new Date(Date.parse('2026-12-12T04:00:00Z') + days * 86_400_000).toISOString().replace('.000Z', '+00:00')
+export function forecast(): Report {
+  const hourly = ([
+    ['partly-cloudy', 28, 10], ['partly-cloudy', 29, 10], ['cloudy', 30, 20], ['cloudy', 31, 30], ['lightning-rainy', 30, 70], ['pouring', 27, 90],
+    ['rainy', 26, 60], ['cloudy', 26, 30], ['cloudy', 26, 20], ['clear-night', 25, 10], ['clear-night', 25, 10], ['clear-night', 25, 10],
+  ] as const).map(([condition, temperature, precipitation], i) => ({ time: hourAt(i), condition, temperature, precipitation }))
+  const daily = ([
+    ['lightning-rainy', 31, 25, 80], ['rainy', 30, 25, 70], ['partly-cloudy', 32, 26, 30], ['sunny', 33, 26, 10], ['cloudy', 31, 25, 40],
+    ['rainy', 30, 24, 60], ['partly-cloudy', 31, 25, 20],
+  ] as const).map(([condition, high, low, precipitation], i) => ({ time: dayAt(i), condition, high, low, precipitation }))
+  return {
+    location: 'Singapore', condition: 'partly-cloudy', temperature: 28, unit: '°C', high: 31, low: 25, humidity: 78,
+    rainAt: hourly[4]!.time, hourly, daily,
+  }
+}
+
+/** media.playback.v1, a minute and a half into a track at the preview moment. */
+export const nowPlaying: Report = {
+  state: 'playing', isOn: true, title: 'Night Drive', artist: 'Analog Coast', artwork: null, duration: 248, position: 100,
+  positionAt: '2026-12-12T02:08:30Z', shuffle: false, repeat: 'off', repeatModes: ['off', 'all', 'one'],
+  supports: { play: true, pause: true, next: true, previous: true, setVolume: false, shuffle: true, repeat: true, seek: true },
+}
