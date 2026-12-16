@@ -539,9 +539,12 @@ function observationOf(key: string, value: HomeAssistantState, unit: string | un
   return { key, capability, reportedAt, availability: 'ready', value: report }
 }
 
+const historyKinds = new Set<string>([historySample, historyEnvelope, historyDelta, historyState])
+
 /** One observation for each capability the resource reports, with a group's members on those that carry them. */
 function observations(key: string, value: HomeAssistantState, capabilities: readonly string[], unit?: string, precision?: number, members?: Members, at?: string) {
-  return capabilities.map(capability => observation(key, value, unit, capability, precision, members, at))
+  // History capabilities are read on request (HAK-328); they have no live report.
+  return capabilities.filter(capability => !historyKinds.has(capability)).map(capability => observation(key, value, unit, capability, precision, members, at))
 }
 
 /**
