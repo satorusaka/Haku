@@ -9344,6 +9344,32 @@
                 "id": {
                   "type": "string",
                   "format": "uuid"
+                },
+                "complications": {
+                  "type": "object",
+                  "maxProperties": 8,
+                  "description": "A Full Page widget's complications by slot (doc 29).",
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "definitionId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "settings": {
+                        "type": "object"
+                      },
+                      "bindings": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "definitionId",
+                      "settings",
+                      "bindings"
+                    ]
+                  }
                 }
               },
               "required": [
@@ -9396,6 +9422,20 @@
               125,
               150,
               200
+            ]
+          },
+          "fullPage": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A Full Page page: its one widget fills the screen with its page layout (HAK-326).",
+            "properties": {
+              "instanceId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "instanceId"
             ]
           }
         },
