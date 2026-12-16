@@ -41,10 +41,9 @@ export const status = (key:'stale'|'unavailable'|'asOf', input?:string):V3Ref =>
 export const textSetting = (label: string, initial: string) => record({ kind: 'text' as const, label, default: initial })
 export const numberSetting = (label: string, initial: number, min: number, max: number, step = 1) =>
   record({ kind: 'number' as const, label, default: initial, min, max, step })
-/** One Haku icon the Owner picks (HAK-291). Show it with `icon(setting(settings, key))`. */
-export const iconSetting = (label: string, initial: Extract<V3Setting, { kind: 'icon' }>['default']) =>
-  record({ kind: 'icon' as const, label, default: initial })
 export const toggleSetting = (label: string, initial: boolean) => record({ kind: 'toggle' as const, label, default: initial })
+/** Any Material Symbols Rounded name the Owner picks (HAK-305). Draw it with `icon(setting(settings, key))`. */
+export const iconSetting = (label: string, initial: Extract<NodeOf<'icon'>['name'], string>) => record({ kind: 'icon' as const, label, default: initial })
 /**
  * Lets an Owner turn the tile surface off (doc 31 §3). Off: no fill, rim, blur, shadow or capsule clip; the content keeps
  * its inset and its text follows the page behind it. Read `surface('bare')` to adjust the face. At most one per package.
@@ -109,6 +108,14 @@ export const label = (expr: V3Expr) => text(expr, 'label')
 export const level = (node: V3Node, level: NonNullable<NodeOf<'text'>['level']>): V3Node => {
   if (node.type !== 'text') throw new TypeError('level() applies to text nodes')
   return record({ ...node, level })
+}
+/**
+ * Paints a text or value in a colour instead of its level's ink: `'accent'` is the key colour at full strength, any other
+ * name a palette colour of the package, such as a sage month name.
+ */
+export const paint = (node: V3Node, name: 'accent' | (string & {})): V3Node => {
+  if (node.type !== 'text' && node.type !== 'value') throw new TypeError('paint() applies to text and value nodes')
+  return record({ ...node, paint: name })
 }
 /** Mono 11 uppercase, secondary: a tile heading such as "INDOOR · 24 H". */
 export const caption = (expr: V3Expr) => text(expr, 'caption')

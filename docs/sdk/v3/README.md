@@ -87,6 +87,10 @@ It is a soft guideline: nothing here blocks validation or publishing.
   top-level scene group with `clip: 'tile'` is clipped to the same shape at the scene's box (one clip use; `tile` can't
   name an authored clip, and the group can't be moved, turned or nested). A literal clip radius within 2 of the
   concentric corner at the root gets the hint `GUIDE_CONCENTRIC`.
+- An `icon` setting (SDK: `icon: iconSetting('Icon', 'device_thermostat')`) lets the Owner pick any Material Symbols
+  Rounded name in Studio's icon picker; the default must be one. An `icon` node draws it by ref:
+  `icon(setting(settings, 'icon'))`. A ref that reads a name that isn't a Material Symbol draws an empty box, so the layout
+  holds. The server sends displays the drawing ([ADR-037](../../decisions/ADR-037-split-icon-system.md), HAK-305).
 - Set a layout's `padding` to a name. A number still works, and the hint `GUIDE_INSET` names the nearest inset.
 - `modify(node, bleed(sides))` takes `all`, `horizontal`, `vertical`, `top`, `bottom`, `leading` or `trailing`. Chain two
   bleeds for two sides, for example `bleed('horizontal'), bleed('bottom')` for a trend along the bottom. A bled chart
@@ -102,6 +106,8 @@ It is a soft guideline: nothing here blocks validation or publishing.
   chart. It takes no input and is checked like decoration.
 - Text levels set emphasis apart from the role: `level(node, 'primary' | 'secondary' | 'tertiary')`. Tertiary is
   quieter than secondary, for notes such as "No more events", and is derived from secondary in every paint.
+- `paint(node, name)` colours a text or value instead of its level: `'accent'` is the key colour at full strength (the
+  `accent` flag mixes it towards the ink for small labels), any other name is a palette colour, such as a sage month.
 - Type roles fill in what an author leaves out: text is `body` (sans 13) unless given a role; `caption` is mono 11
   uppercase in the secondary colour (10 in dense list rows); `name` (also `title`) is sans 14 Medium on one-row or
   one-column tiles and 16 Medium elsewhere; `label` is sans 13 secondary. A value's `scale` of `s`, `m` or `l` is sans

@@ -2,7 +2,9 @@
 // generator, Studio's build (its picker loads the catalog as a chunk) and the server (it sends displays the drawings
 // they need) share it, so every one of them agrees on the names and the artwork (ADR-037, HAK-297).
 import { createRequire } from 'node:module'
-import type { IconData } from './v2/icons.ts'
+
+/** One glyph's SVG path data at both weights, in a 24 × 24 viewBox (the renderer's `IconData`). */
+export type IconDrawing = { readonly regular: readonly string[]; readonly fill: readonly string[] }
 
 type Icon = { body: string; left?: number; top?: number; width?: number; height?: number; rotate?: number; hFlip?: boolean; vFlip?: boolean }
 type Collection = Pick<Icon, 'width' | 'height'> & {
@@ -15,7 +17,7 @@ export type IconCatalog = {
   /** The pinned @iconify-json/material-symbols release. */
   version: string
   /** Every Rounded glyph by its Material Symbols name, in Google's spelling. */
-  icons: Record<string, IconData>
+  icons: Record<string, IconDrawing>
   /** Material's own categories (Home, Household, Audio & Video…), each a sorted list of names. */
   categories: Record<string, string[]>
 }
@@ -56,7 +58,7 @@ export function readIconCatalog(): IconCatalog {
     return found.map(match => match[1]!)
   }
 
-  const icons: Record<string, IconData> = {}
+  const icons: Record<string, IconDrawing> = {}
   const names = [...known].filter(name => name.endsWith('-rounded') && !name.endsWith('-outline-rounded'))
     .map(name => google(name.slice(0, -'-rounded'.length))).sort()
   for (const name of names) {

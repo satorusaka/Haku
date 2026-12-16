@@ -221,9 +221,6 @@ test('switches light the tile, pick their icon and count a group partly on (HAK-
   assert.deepEqual(check({lit:{...layout.lit,mixed:[{field:ref('control.members.on'),below:ref('control.isOn')}]}}),[['FIELD_TYPE','/layouts/0/lit/mixed/0/below']])
   assert.deepEqual(check({lit:{...layout.lit,tint:ref('control.isOn')}}),[['FIELD_TYPE','/layouts/0/lit/tint']])
   assert.deepEqual(check({lit:{...layout.lit,when:[{any:[{field:ref('control.isOn'),equals:1},{field:ref('control.isOn'),equals:true}]}]}}),[['FIELD_TYPE','/layouts/0/lit/when/0/any/0/field']])
-  // An icon reads only an icon setting; the setting holds a Haku icon.
-  const glyph = {type:'icon',name:ref('$settings.label')}
-  assert.deepEqual(validateManifest({...sw,layouts:[{footprint:'1x1',root:glyph}]}).map(d=>[d.code,d.path]),[['FIELD_TYPE','/layouts/0/root/name']])
   assert.deepEqual(validateSettings(sw,{icon:'mode_fan'}),[])
   assert.deepEqual(validateSettings(sw,{icon:'not-an-icon'}).map(d=>d.code),['INVALID_SETTING'])
   assert.deepEqual(validateManifest({...sw,settings:{...sw.settings,icon:{kind:'icon',label:'Icon',default:'nope'}}}).map(d=>d.code),['INVALID_SHAPE'])
@@ -374,6 +371,25 @@ test('an overlay can sit beside its node, past the trailing edge (HAK-288)', asy
   for (const anchor of ['trailingTop', 'trailingBottom'])
     assert.deepEqual(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), anchor, 4)))), [])
   assert.equal(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), 'leadingTop', 4))))[0]?.code, 'INVALID_SHAPE')
+})
+
+test('text and values paint in the key colour or a palette colour (HAK-273)', async () => {
+  const { widget, text, value, stack, paint } = await import('@haku/sdk/v3')
+  const tile = (...nodes) => widget('demo.paint', '1.0.0', 'Paint', [], { '2x2': { root: stack({ axis: 'vertical' }, ...nodes) } }, {},
+    { sage: { light: '#3f7a62', dark: '#619882' } })
+  assert.deepEqual(validateManifest(tile(paint(text('Dec'), 'sage'), paint(value(42), 'accent'))), [])
+  assert.deepEqual(validateManifest(tile(paint(text('Dec'), 'moss'))).map(d => [d.code, d.path]), [['DEFINITION_MISSING', '/layouts/0/root/children/0/paint']])
+  assert.throws(() => paint(stack({ axis: 'vertical' }, text('a')), 'sage'), TypeError)
+})
+
+test('the Clock and Date built-ins validate on every layout (HAK-273)', async () => {
+  const { guidelineHints } = await import('@haku/contracts/v3')
+  for (const name of ['stacked', 'words', 'day-dial', 'big-date', 'date-page', 'this-week', 'serif-date', 'year']) {
+    const { default: widget } = await import(`../../../examples/widget-v3/${name}.ts`)
+    assert.deepEqual(validateManifest(widget), [], name)
+    assert.equal(guidelineHints(widget).filter(h => h.severity === 'error').length, 0, name)
+    assert.equal(Object.values(widget.settings).filter(s => s.kind === 'background').length, 1, name)
+  }
 })
 
 test('text and values trim to cap height (HAK-286)', async () => {
