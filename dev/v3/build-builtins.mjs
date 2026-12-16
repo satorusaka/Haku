@@ -23,6 +23,7 @@ export const builtinSources = {
   'haku.switch': 'examples/widget-v3/switch.ts',
   'haku.icon-switch': 'examples/widget-v3/icon-switch.ts',
   'haku.lamp': 'examples/widget-v3/lamp.ts',
+  'haku.fan': 'examples/widget-v3/fan.ts',
   'haku.slider': 'examples/widget-v3/slider.ts',
   'haku.warmth': 'examples/widget-v3/warmth.ts',
   'haku.stepper': 'examples/widget-v3/stepper.ts',

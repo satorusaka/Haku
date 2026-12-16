@@ -120,7 +120,7 @@ export type V3Node = V3Common & (
   | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
   | { type:'alternatives'; children:V3Node[] }
   /** `name` is an icon name, `$complication.icon` inside a slot style, or a weather condition drawn through the host's map. */
-  | { type: 'icon'; name: IconName | V3Ref | (V3Ref & { map: 'weather' }); label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
+  | { type: 'icon'; name: IconName | V3Ref | (V3Ref & { map: 'weather' }); label?: string; size?: number; filled?: V3Expr; /** While true the glyph turns once every 2.4 s, as v2's fan (HAK-311); still under reduced motion and Low power. */ spin?: V3Expr; transition?: V3Transition }
   | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines (8 at most, for a note's body), then end with an ellipsis. */ lines?: number }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
   | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; /** `elapsed` reads an instant as the time since it, as v2: "12 min", "3 hr", "2 days". */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number' | 'elapsed'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }

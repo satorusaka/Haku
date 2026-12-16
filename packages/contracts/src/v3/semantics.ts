@@ -472,6 +472,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             if (field?.type === 'string' && (!values || values.some(value => !weatherConditions.includes(value as never))))
               fail('ICON_MAP',path+'/name','weather condition field',values ? values.join('|') : 'free text','Map a condition field of a weather forecast.')
           } else if (typeof n.name === 'object') read(n.name,'name',['string'])
+          if (n.spin !== undefined) read(n.spin,'spin',['boolean'])
           if (n.filled !== undefined) read(n.filled,'filled',['boolean'])
           break
         case 'strip': read(n.index,'index',['integer']); break

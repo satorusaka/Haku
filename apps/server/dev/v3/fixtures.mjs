@@ -150,6 +150,14 @@ export const fixtures = [
     actions: ['setPower', 'setLevel', 'setWarmth', 'setEffect'], policies: { setLevel: policies }, minIntervalMs: 150,
     report: { isOn: true, level: 64, warmth: { kelvin: 3000, min: 2202, max: 6535 }, effect: 'None', effects: ['None', 'Candle', 'Party'],
       supports: { level: true, warmth: true, effect: true } } },
+  // Fans (HAK-311): a three-speed fan on its Sleep preset that oscillates and turns both ways, and one that is off.
+  { id: 'bedroom-fan', label: 'Bedroom fan', capability: 'fan.control.v1', availability: 'ready',
+    actions: ['setPower', 'setSpeed', 'setPreset', 'setOscillating', 'setDirection'], policies: { setSpeed: policies }, minIntervalMs: 150,
+    report: { isOn: true, speed: 67, speedStep: 33.33, preset: 'Sleep', presets: ['Sleep', 'Natural'], oscillating: true, direction: 'forward',
+      directions: ['forward', 'reverse'], supports: { speed: true, preset: true, oscillate: true, direction: true } } },
+  { id: 'study-fan', label: 'Study fan', capability: 'fan.control.v1', availability: 'ready', actions: ['setPower', 'setSpeed'],
+    policies: { setSpeed: policies }, minIntervalMs: 150,
+    report: { isOn: false, speed: 0, speedStep: 25, supports: { speed: true, preset: false, oscillate: false, direction: false } } },
   // Slider and Warmth (HAK-292): a fan whose 0-100 speed also switches it, and a light's warmth on its own range.
   { id: 'fan-level', label: 'Ceiling fan', capability: 'control.level.v1', availability: 'ready', actions: ['setLevel', 'setPower'],
     policies: { setLevel: policies }, minIntervalMs: 150, report: { level: 64, isOn: true } },
