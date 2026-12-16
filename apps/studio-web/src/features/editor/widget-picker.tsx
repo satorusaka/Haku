@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { defaultFootprint, footprintsFor, isTimeWidget, lightKey, placementSizes, tileEnvironment, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { defaultFootprint, footprintKey, footprintsFor, isFullPageWidget, isTimeWidget, lightKey, placementSizes, tileEnvironment, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import type { Footprint } from "./placement"
 
 /** One widget at one size, as the picker offers it. */
@@ -52,12 +52,14 @@ function categoryOf(entry: CatalogEntry) {
  * reference grid and scaled into a card. Never a Setup or empty tile (HAK-248).
  */
 export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: CatalogEntry; scale?: number; footprint?: Footprint }) {
-  const size = footprint ?? defaultFootprint(footprintsFor(entry))
+  const size = footprint ?? (isFullPageWidget(entry) ? { cols: 0, rows: 0 } : defaultFootprint(footprintsFor(entry)))
   const env = tileEnvironment(referenceProfile, size.cols, size.rows)
+  // A Full Page widget is drawn as the whole reference screen, smaller.
+  const drawn = size.cols ? scale : scale * 0.4
   // Not clipped: the scaled widget overflows its layout box only by its drop shadow, which must keep its rounded shape.
-  return <div style={{ width: env.width * scale, height: env.height * scale, textAlign: "start" }}>
-    <div inert className="[&>[data-haku-display-theme]]:size-full" style={{ width: env.width, height: env.height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
-      <DisplaySurface><PackagePreview manifest={entry.manifest} footprint={`${size.cols}x${size.rows}`} env={{ ...env, theme: "dark" }} /></DisplaySurface>
+  return <div style={{ width: env.width * drawn, height: env.height * drawn, textAlign: "start" }}>
+    <div inert className="[&>[data-haku-display-theme]]:size-full" style={{ width: env.width, height: env.height, transform: `scale(${drawn})`, transformOrigin: "top left" }}>
+      <DisplaySurface><PackagePreview manifest={entry.manifest} footprint={footprintKey(size.cols, size.rows)} env={{ ...env, theme: "dark" }} /></DisplaySurface>
     </div>
   </div>
 }
@@ -153,8 +155,8 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
                           <WidgetThumbnail entry={entry} footprint={size} />
                         </div>
                         <label className="flex items-center gap-2 font-mono text-xs text-haku-secondary">
-                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${size.cols}×${size.rows}`} />
-                          {size.cols}×{size.rows}
+                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${size.cols ? `${size.cols}×${size.rows}` : "Full Page"}`} />
+                          {size.cols ? `${size.cols}×${size.rows}` : "Full Page · adds a page"}
                         </label>
                       </div>
                     })}
@@ -165,7 +167,8 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
             <p role="status" className="text-sm text-haku-secondary">{selection.length
-              ? `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
+              ? selection.every(choice => !choice.size.cols) ? `${selection.length} selected · Each Full Page widget gets a page of its own.`
+                : `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
               : "Choose one or more widgets."}</p>
             <div className="flex gap-2">
               <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>

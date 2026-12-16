@@ -34,6 +34,12 @@ export function addPage(configuration: V1Configuration, id: string, name: string
   }
 }
 
+/** Adds a Full Page page (doc 29) whose one widget fills the screen in every orientation the display has. */
+export function addFullPage(configuration: V1Configuration, id: string, name: string, widget: DraftWidget): V1Configuration {
+  const next = addPage(configuration, id, name)
+  return { ...next, pages: next.pages.map(page => page.id === id ? { ...page, widgets: [widget], fullPage: { instanceId: widget.id } } : page) }
+}
+
 /** A page holds at most this many widgets (v1ConfigurationSchema). */
 const pageWidgetLimit = 100
 
@@ -53,7 +59,8 @@ export function removePage(draft: EditorDraft, id: string, spots: ParkedPosition
   const heir = remaining[Math.min(index, remaining.length - 1)]!
   // A widget unplaced in any orientation the display uses is in Unplaced, so it stays. Its placements go with the page.
   const used = (["landscape", "portrait"] as const).filter(direction => configuration.profiles[direction])
-  const unplaced = (widget: DraftWidget) => used.some(direction => !page.layouts[direction]?.placements.some(item => item.instanceId === widget.id))
+  // A Full Page page's widget is the page: it goes with it.
+  const unplaced = (widget: DraftWidget) => page.fullPage?.instanceId !== widget.id && used.some(direction => !page.layouts[direction]?.placements.some(item => item.instanceId === widget.id))
   const room = pageWidgetLimit - (configuration.pages.find(item => item.id === heir)?.widgets.length ?? 0)
   const kept = page.widgets.filter(unplaced).slice(0, Math.max(0, room))
   const keptIds = new Set(kept.map(widget => widget.id))
@@ -108,7 +115,10 @@ export function copyPageInto(destination: V1Configuration, page: EditorPage, new
   const { zoom: _, ...rest } = structuredClone(page)
   const copy: EditorPage = {
     ...rest, ...(zoom === undefined ? {} : { zoom }), id: pageId, name: `${page.name.slice(0, 113)} (copy)`,
-    widgets: page.widgets.map(widget => ({ ...structuredClone(widget), id: ids.get(widget.id)! })), layouts,
+    widgets: page.widgets.map(widget => ({ ...structuredClone(widget), id: ids.get(widget.id)!,
+      ...(widget.complications ? { complications: Object.fromEntries(Object.entries(widget.complications)
+        .map(([slot, item]) => [slot, { ...structuredClone(item), id: newId() }])) } : {}) })), layouts,
+    ...(page.fullPage ? { fullPage: { instanceId: ids.get(page.fullPage.instanceId)! } } : {}),
   }
   return {
     pageId,

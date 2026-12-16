@@ -486,7 +486,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         draggable: false, selectable: false, style: { pointerEvents: "auto" },
         data: { page, profile: grid, index, home: page.id === configuration.homePageId,
           selected: page.id === selected, showGrid: !readOnly && page.id === activePage, select: () => onSelect(page.id),
-          empty: !page.layouts[orientation]?.placements.length,
+          empty: !page.fullPage && !page.layouts[orientation]?.placements.length,
           addWidget: onAddWidget && (() => onAddWidget(page.id)),
           actions: actions(page, index, pages.length), menu: pageMenu?.(page, index, pages.length),
           rename: !readOnly && onRenamePage ? name => onRenamePage(page.id, name) : undefined,
@@ -500,12 +500,14 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         const footprints = footprintsFor(entry)
         const resizing = !placement && parkedResize?.id === widget.id ? parkedResize.size : undefined
         const size = placement ?? resizing ?? unplacedSize(catalog, parking, orientation, widget)
-        const local = gridRect(grid, { col: 0, row: 0, ...size, ...placement })
+        // A Full Page widget (0×0) fills the page frame; it isn't dragged or resized.
+        const fullPage = page.fullPage?.instanceId === widget.id
+        const local = fullPage ? { x: 0, y: 0, width: profile.widthCssPx, height: profile.heightCssPx } : gridRect(grid, { col: 0, row: 0, ...size, ...placement })
         const position = placement ? { x: point.x + local.x, y: point.y + local.y } : spots.get(widget.id)!
         const node: WidgetNode = {
           id: widget.id, type: "widget", position: transient[widget.id] ?? position,
           width: local.width, height: local.height, measured: { width: local.width, height: local.height },
-          zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly, selectable: !readOnly,
+          zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly && !fullPage, selectable: !readOnly,
           data: { widget, rows: size.rows, cols: size.cols, profile: grid,
             entry, resources, parked: !placement, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources),
             menu: widgetMenu?.(widget.id), ringOffset: grid.gapCssPx / 2, style: styleFor(page),

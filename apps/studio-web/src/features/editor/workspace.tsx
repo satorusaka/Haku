@@ -25,7 +25,7 @@ import { StatusBadge } from "@/shell/status-badge"
 import { EditorCanvas, EditorZoom, shortcutKeys, shortcutLabel, type EditorMenuEntry } from "./canvas"
 import { copyWidgets, pasteWidgets, setCopiedWidgets, useCopiedWidgets } from "./clipboard"
 import { arrangeUnplaced, nextPageName, type ArrangeLeft } from "./arrange"
-import { addPage, orientationLabel, removePage, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
+import { addFullPage, addPage, orientationLabel, removePage, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
 import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
 import { findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, nextParkingSpot, parkedFootprint, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
@@ -104,6 +104,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const screenNeeded = needsScreen(configuration)
   const full = configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0) >= 100
   const unplaced = pages.reduce((total, page) => {
+    if (page.fullPage) return total
     const placed = new Set(page.layouts[orientation]?.placements.map(item => item.instanceId))
     return total + page.widgets.filter(widget => !placed.has(widget.id)).length
   }, 0)
@@ -141,14 +142,20 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     if (!pageId || !choices.length) return
     let next = draft
     const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
+    let lastPage: string | undefined
     const widgets = choices.slice(0, room).map(({ entry, size }) => {
       const widget = newWidget(entry)
-      next = insertWidget(next, pageId, widget, placementSizes(entry), { landscape: size, portrait: size }, sizeOf)
+      // A Full Page widget gets a page of its own, named after it, after the others (doc 29).
+      if (!size.cols && next.configuration.pages.length < 32) {
+        lastPage = crypto.randomUUID()
+        next = { ...next, configuration: addFullPage(next.configuration, lastPage, entry.title, widget) }
+      } else if (size.cols) next = insertWidget(next, pageId, widget, placementSizes(entry), { landscape: size, portrait: size }, sizeOf)
       return widget
     })
     if (next === draft) return
     commit(next)
     setWidgetIds(widgets.map(widget => widget.id))
+    if (lastPage) setFocusPage({ id: lastPage })
     setPicker(false)
   }
 
@@ -327,7 +334,10 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     const targets = widgetIds.includes(id) ? widgetIds : [id]
     // Pages other than the one every target is already on.
     const homes = new Set(targets.map(target => findWidget(configuration, target)?.page.id))
-    const destinations = pages.filter(page => !(homes.size === 1 && homes.has(page.id)))
+    const destinations = pages.filter(page => !(homes.size === 1 && homes.has(page.id)) && !page.fullPage)
+    // A Full Page widget is its page: it can only be removed, which leaves an empty page.
+    if (found.page.fullPage?.instanceId === id) return [{ label: "Remove", icon: Delete02Icon, destructive: true,
+      onSelect: () => { commit(removeWidgets(draft, [id])); selectPage(found.page.id) } }]
     return [
       ...(findPlacement(found.page, orientation, id) ? [{ label: "Unplace", icon: DashboardSquareRemoveIcon, onSelect: () => unplace(id) }] : []),
       ...(destinations.length ? [{ label: "Move to page", icon: ArrowMoveUpRightIcon,

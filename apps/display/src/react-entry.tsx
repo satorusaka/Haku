@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DisplayBackground, DisplayGrid, DisplaySurface, displayFirstWeekday, HakuIcon, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
-import { packagesOf, registryOf } from '@haku/browser/v3-runtime'
+import { complicationPackagesOf, packagesOf, registryOf, widgetResources } from '@haku/browser/v3-runtime'
 import { displayV1 } from '@haku/browser/v1'
 import { generateGrid, pageProfile, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
@@ -190,6 +190,7 @@ function ReactDisplay() {
   // Each placed widget's v3 package, checked against the registry once per published revision (HAK-323).
   const registry = useMemo(() => state.snapshot ? registryOf(state.snapshot) : undefined, [state.snapshot?.revisionId])
   const versions = useMemo(() => state.snapshot && registry ? packagesOf(state.snapshot, registry) : new Map(), [state.snapshot?.revisionId, registry])
+  const slotPackages = useMemo(() => state.snapshot ? complicationPackagesOf(state.snapshot) : new Map(), [state.snapshot?.revisionId])
   const now = useMinute()
   const host = useMemo((): TileHost => {
     const zone = runtime?.household?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -268,6 +269,11 @@ function ReactDisplay() {
             if (manifest && registry) {
               return <V3Tile widget={widget} manifest={manifest} registry={registry} profile={pageProfile(config!, shown, orientation) ?? profile!}
                 cols={cols} rows={rows} state={data} host={host} ambient={dimmed} live={state.ready}
+                slots={widget.complications && Object.fromEntries(Object.entries(widget.complications).flatMap(([slot, item]) => {
+                  const slotManifest = slotPackages.get(item.definitionId)
+                  return slotManifest ? [[slot, { manifest: slotManifest, settings: item.settings,
+                    resources: widgetResources(slotManifest as never, frames.get(item.id), item.bindings) }]] : []
+                }))}
                 onIntent={state.ready ? intent => controller.command({ instanceId: widget.id, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined} />
             }
             const title = widget.settings.label
