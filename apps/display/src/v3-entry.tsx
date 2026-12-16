@@ -271,47 +271,6 @@ function EventCover({ session, showing, events, revisions, resources, onDismiss 
   </>
 }
 
-/**
- * A cover for one event (doc 29): the published Full Page widget presenting its kind, with the presenting input filled
- * from the event's resource, or the plain built-in cover when no package presents it. Both get the system handle bar.
- */
-function EventCover({ session, showing, events, revisions, resources, onDismiss }: {
-  session: Connection; showing: string; events: LabEvent[]; revisions: (Revision & { event: string })[]; resources: Resource[]
-  onDismiss: (id: string) => void
-}) {
-  const [simulated, setSimulated] = useState<Record<string, Resource>>({})
-  const item = events.find(event => event.id === showing)
-  if (!item) return null
-  const endsAt = item.resolvedAt ? Date.parse(item.resolvedAt) + item.lingerMs : undefined
-  const handle = <HandleBar onClose={() => onDismiss(item.id)} />
-  const revision = revisions.find(cover => cover.event === item.kind)
-  const resource = resources.find(entry => entry.id === item.resourceId)
-  if (!revision || !resource) return <>
-    <section className="plain-cover" role="dialog" aria-label={item.title}>
-      <p className="plain-cover-kind">{item.title}</p>
-      <h1>{item.source}</h1>
-      {endsAt !== undefined && <p>Back to Home soon</p>}
-    </section>
-    {handle}
-  </>
-  const { revisionId, manifest, settings, footprint } = revision
-  const input = manifest.presents!.find(entry => entry.event === item.kind)!.input
-  const env = { ...fixtureEnvironment(session, footprint, search), ...revision.environment }
-  const resourcesForCover = { ...revision.resources, [input]: simulated[input] ?? resource }
-  return <>
-    <div data-cover-revision={revisionId} style={{ width: env.width, height: env.height }}>
-      <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, settings, env }} resources={resourcesForCover}
-        registry={session.registry} cover={{ event: { kind: item.kind, title: item.title, at: item.at, source: item.source }, endsAt,
-          returnTo: 'Home', onDismiss: () => onDismiss(item.id) }}
-        onIntent={async intent => {
-          const { resource: next } = await session.send(revisionId, intent)
-          setSimulated(previous => ({ ...previous, [intent.input]: next }))
-        }} />
-    </div>
-    {handle}
-  </>
-}
-
 document.body.style.cssText = 'margin:0;background:#101113;color:#bbc0c7;font:14px system-ui'
 const root = document.getElementById('app')!
 root.style.cssText = 'display:grid;place-items:center;height:100dvh;position:relative;overflow:hidden'

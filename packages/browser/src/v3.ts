@@ -46,9 +46,6 @@ export type LabReactions = {
   displays: { id: string; title: string; space: string }[]
   kinds: { kind: string; title: string; urgency: 'normal' | 'critical'; suggests: LabReaction; integration: LabReaction; displays: Record<string, LabReaction> }[]
 }
-/** A simulated event occurrence (HAK-263). Raising the same kind and resource again extends it. */
-export type LabEvent = { id: string; kind: string; title: string; at: string; resourceId: string; source: string; dedupe: string
-  resolvedAt: string | null; lingerMs: number }
 /** A published slot: the complication and the resources bound with its own grants. Only the host reads these. */
 export type PublishedSlot = SlotChoice & { digest: string; manifest: V3ComplicationManifest; resources: Record<string, Resource> }
 export type Revision = { manifest: V3Manifest; digest: string } & Placement & {
