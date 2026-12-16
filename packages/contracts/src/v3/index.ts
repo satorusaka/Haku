@@ -32,7 +32,7 @@ if (events?.type === 'array' && events.items.type === 'object') {
 }
 Object.assign(standardRegistry, historyCapabilities, { [calendarRangeCapability]: calendarRangeContract })
 export { developmentEnvelope }
-export { v3ChoiceBudgets, v3DrawerBudgets } from './wire.ts'
+export { v3ChoiceBudgets, v3DrawerBudgets, v3TextSetting } from './wire.ts'
 export { drawerControls, drawerRowControl, drawerTogglesShown, drawerTrackLimit } from './drawer.ts'
 export { canonicalJson } from './wire.ts'
 export { validateSettings, validateListFields } from './semantics.ts'

@@ -76,6 +76,11 @@ It is a soft guideline: nothing here blocks validation or publishing.
   one-row or one-column footprint can be a capsule, and 1x1 is a circle; anything else fails with `CAPSULE_FOOTPRINT`.
   The shape is per layout, so a widget can be a capsule at 4x1 and a card at 4x2. The renderer never infers it from the
   root node, and the capsule inset allowance follows the declared shape.
+- A `text` setting takes at most 512 characters unless it declares `maxLength` (1–4096, SDK
+  `textSetting('Body', '…', { multiline: true, maxLength: 512 })`); Studio's field stops at it and the server rejects a
+  longer value (HAK-354).
+- A package may declare one `hourCycle` setting (SDK `hourCycleSetting('Clock')`): `auto` follows the household's Time
+  format, `h23` or `h12` sets this widget's clock. See [Clock fields](graphics.md#clock-fields).
 - A package may declare one `background` setting (SDK: `background: backgroundSetting()`, default on). With it off the
   tile is bare: no fill, rim, blur, shadow or capsule clip, and no `backdrop`; the content keeps its inset, its text takes
   the page's tone (`env.backdrop`, default the theme) with a soft halo. Read `$surface.bare` (SDK: `surface('bare')`) to
@@ -218,6 +223,8 @@ Media additions (HAK-312, as v2's Media widget):
 - `marquee(text)` loops a single-line text that overflows instead of ellipsizing it, as iOS does: it pauses 2 s with its start showing, scrolls at 30 units a second past its end with a 40-unit gap until the start is back, then pauses again. The trailing edge fades while it moves and the leading edge only while it is under way. Every marquee line on one tile pauses and starts together. It stays still, with an ellipsis, under reduced motion and Low power.
 - `image(source, fallback, label, 'square')` keeps a square artwork as wide as its column.
 - `range(..., {track: 'groove', ends: {low, high}})` draws a thin groove with icons at its ends, as v2's volume.
+- `range(..., {meter})`: while `meter` reads false the host draws no level fill or edge; the control still drags, taps and
+  shows its style. Bind it to a toggle setting, as Light's "Show level meter" (ADR-024, HAK-354).
 - `outset: true` on a plain `button`, a `toggle` or `more({outset: true})` keeps its drawn glyph's own 24-unit box while its 44 px target reaches past it.
 - `padding({horizontal, vertical})` insets across and down differently; `padding(n)` still insets every side.
 - In a row, a square image is as tall as the row, reaching 2 units past it (v2's cover art).

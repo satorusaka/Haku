@@ -190,3 +190,31 @@ test('a fitted list keeps only matching rows and pins others first, each part in
   assert.deepEqual(order({ ...list, filter:[favourite] }), ['858','85'])
   assert.deepEqual(order({ ...list, filter:[{ ...favourite, not:true }] }), ['969','811'])
 })
+
+test('a widget hour cycle setting overrides the household clock; auto keeps it (ADR-040, HAK-354)', async () => {
+  const { widgetHourCycle } = await import('../src/v3/model.ts')
+  const hourCycle = { kind:'hourCycle', label:'Clock', default:'auto' }
+  assert.equal(widgetHourCycle({ settings:{} }, { hourCycle:'h12' }, 'h23'), 'h23')
+  assert.equal(widgetHourCycle({ settings:{ hourCycle } }, {}, 'h12'), 'h12')
+  assert.equal(widgetHourCycle({ settings:{ hourCycle } }, { hourCycle:'h12' }, 'h23'), 'h12')
+  assert.equal(widgetHourCycle({ settings:{ hourCycle } }, { hourCycle:'h23' }, 'h12'), 'h23')
+  assert.equal(widgetHourCycle({ settings:{ hourCycle:{ ...hourCycle, default:'h12' } } }, undefined, 'h23'), 'h12')
+})
+
+test('a fitted list with days keeps only rows in the next N days, ongoing ones as today (HAK-354)', () => {
+  // 16:00 UTC is midnight on Sunday 13 December in Singapore.
+  const items = [
+    { start:'2026-12-12T23:00:00+08:00', end:'2026-12-13T02:00:00+08:00' },
+    { start:'2026-12-13T09:00:00+08:00', end:'2026-12-13T10:00:00+08:00' },
+    { start:'2026-12-14', end:'2026-12-15' },
+    { start:'2026-12-15T09:00:00+08:00', end:'2026-12-15T10:00:00+08:00' },
+    { start:'2026-12-19T09:00:00+08:00', end:'2026-12-19T10:00:00+08:00' },
+  ]
+  const node = days => ({ source:ref('items'), end:ref('$item.end'), sortBy:ref('$item.start'), days })
+  const shown = (days, settings) => entries(node(days), { items, $settings:settings }, env).map(item => item.row.$index)
+  assert.deepEqual(shown(1), [0,1])
+  assert.deepEqual(shown(3), [0,1,2,3])
+  assert.deepEqual(shown(ref('$settings.days'), { days:7 }), [0,1,2,3,4])
+  assert.deepEqual(shown(ref('$settings.days'), { days:0 }), [0,1,2,3,4])
+  assert.deepEqual(shown(undefined), [0,1,2,3,4])
+})

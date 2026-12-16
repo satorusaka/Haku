@@ -177,8 +177,8 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
       }
     }}
     onPointerCancel={cancel} onLostPointerCapture={cancel}>
-    <span className="hv3-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || value<max)}
-      style={{[vertical ? 'height' : 'width']: (typeof value==='number' ? (clamp(value)-min)/(max-min)*100 : 0)+'%'}} />
+    {node.meter !== undefined && read(node.meter,scope) === false ? null : <span className="hv3-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || value<max)}
+      style={{[vertical ? 'height' : 'width']: (typeof value==='number' ? (clamp(value)-min)/(max-min)*100 : 0)+'%'}} />}
     {content}
   </div>
 }

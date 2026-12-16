@@ -26,7 +26,7 @@ import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
 import { Marquee, MarqueeGroup, MarqueeProvider, Progress, artworkSurface, artworkUrl, useArtworkColor } from './media.tsx'
-import { countdownText, environment, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
+import { countdownText, environment, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, widgetHourCycle, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { chosenBy, isLine, drawsOwnLoading, readsInputs, redacts, useLoadingPhase, type Redaction } from './skeleton.ts'
 import { previewData } from '@haku/contracts/v3'
@@ -34,7 +34,7 @@ import { clockText } from './chart-text.ts'
 import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps, V3CoverContext } from './model.ts'
-export { sceneClockDemand, motionLevel, showsBackground, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
+export { sceneClockDemand, motionLevel, showsBackground, tileStatus, widgetHourCycle, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
 
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
   /** The More drawer, when the widget has one with rows to show now. */
@@ -371,7 +371,10 @@ export function WidgetV3(props: V3WidgetProps) {
   const { manifest, footprint, variant, registry = standardRegistry } = props
   // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
   const bare = !showsBackground(manifest, props.settings)
-  const supplied = environment(footprint,props.env)
+  const household = environment(footprint,props.env)
+  // ADR-040: a widget's own Clock setting overrides the household's Time format for its clock, sun and time values.
+  const cycle = widgetHourCycle(manifest, props.settings, household.hourCycle)
+  const supplied = cycle === household.hourCycle ? household : Object.freeze({...household,hourCycle:cycle})
   const layout = layoutFor(manifest,footprint,supplied.orientation,supplied.pageSize)
   // Doc 30: a bound input with no report yet is loading. After 300 ms the host draws the layout from the widget's
   // preview with input data redacted, keeps it at least 300 ms, then fades the data in; after 10 s the input counts as
