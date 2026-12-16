@@ -22,7 +22,7 @@ import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
 import { countdownText, environment, layoutFor, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
-import { chosenBy, drawsOwnLoading, readsInputs, redacts, useLoadingPhase, type Redaction } from './skeleton.ts'
+import { chosenBy, isLine, drawsOwnLoading, readsInputs, redacts, useLoadingPhase, type Redaction } from './skeleton.ts'
 import { previewData } from '@haku/contracts/v3'
 import { clockText } from './chart-text.ts'
 import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
@@ -111,13 +111,17 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     case 'grid': return <Grid key={key} node={node} path={path} render={child} zoom={context.env.zoom}/>
     case 'alternatives': return node.children.map((n,i)=>
       <div key={path+'/'+i} className="hv3-choice" data-choice={i} hidden={i!==0}>{child(n,i,path+'/children/'+i)}</div>)
-    case 'row': case 'column':
+    case 'row': case 'column': {
+      // A line of words with data in it ("Cool · now 33.5°") is one bar in a skeleton, separators and all (doc 30).
+      const line = node.type === 'row' && isLine(node.children, context.redaction)
+      const inner = line ? {...context, redaction:{...context.redaction!, chosen:true}} : context
       return <div key={key} data-align={node.arrange?.align ?? node.align} data-justify={node.arrange?.justify}
         data-fill={node.arrange?.fill} data-arranged={node.arrange ? true : undefined}
-        className={'hv3-'+node.type} {...common}
-        style={node.arrange?.gap===undefined ? undefined : {gap:'calc('+node.arrange.gap+' * var(--u))'}}>
-        {node.children.map((child,i) => render(child,scope,context,i,path+'/children/'+i))}
+        className={'hv3-'+node.type+(line ? ' hv3-line-bar' : '')} {...common}
+        style={node.arrange?.gap===undefined ? undefined : {gap:'calc('+node.arrange.gap+' * var(--u))','--hv3-gap':'calc('+node.arrange.gap+' * var(--u))'} as CSSProperties}>
+        {node.children.map((child,i) => render(child,scope,inner,i,path+'/children/'+i))}
       </div>
+    }
     case 'image': {
       const src = context.resolveAsset?.(read(node.source,scope))
       return <div key={key} className={redacts(context.redaction,node,node.source) ? 'hv3-image hv3-redact-block' : 'hv3-image'} {...common}>
