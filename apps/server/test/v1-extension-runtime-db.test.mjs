@@ -162,6 +162,17 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   }
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM haku_v1.runtime_module_store')).rows[0].n, 0, 'a test keeps no store')
 
+  if (!installed) {
+    // A module that stops while starting says why, and adding the connection shows it (HAK-363).
+    const picky = { name: 'picky', trustedCertificates: {}, runtime: runtimeDeclarationSchema.parse({}),
+      code: `globalThis.__module = { catalog: async () => { throw new Error('Set the household location in Haku first.') }, refresh: async () => [] }` }
+    runtimeModules.set('picky', picky)
+    const tested = await owner('POST', '/integrations/test', { ...config, endpoint: 'haku-runtime://picky' })
+    assert.deepEqual([tested.result, tested.message], ['unreachable', 'Set the household location in Haku first.'])
+    const refused = await owner('POST', '/integrations', { ...config, endpoint: 'haku-runtime://picky' }, 422)
+    assert.deepEqual([refused.code, refused.testResult, refused.testMessage], ['INTEGRATION_TEST_FAILED', 'unreachable', 'Set the household location in Haku first.'])
+    runtimeModules.delete('picky')
+  }
   await owner('PUT', '/household/location', { label: 'Home', latitude: 1.35214, longitude: 103.81987, timeZone: 'Asia/Singapore' })
   const created = await owner('POST', '/integrations', config, 201)
   await waitFor(async () => (await owner('GET', `/integrations/${created.id}`)).status === 'ready')

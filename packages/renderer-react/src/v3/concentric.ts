@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react'
 import { capsulePath } from '../capsule.ts'
+import { layoutRect } from './measure.ts'
 
 /**
  * Concentric corners for v3 authors (Linear doc 31 §2b, after SwiftUI's ConcentricRectangle and v2's ADR-032 amendment).
@@ -57,8 +58,9 @@ export function cornerPath({ left: x, top: y, width: w, height: h }: Box, [tl, t
   ].join(' ')
 }
 
+// In the tile's own px: radii and clip paths are tile units, whatever zoom the tile is shown at.
 const rect = (element: Element): Box => {
-  const { left, top, width, height } = element.getBoundingClientRect()
+  const { left, top, width, height } = layoutRect(element)
   return { left, top, width, height }
 }
 
