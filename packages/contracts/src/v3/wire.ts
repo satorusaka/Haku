@@ -50,11 +50,14 @@ const modifiers = z.array(z.discriminatedUnion('op',[
 ])).max(developmentEnvelope.depth)
 const scalar = z.union([z.string().max(256),z.boolean(),z.number()])
 const equals = z.strictObject({field:ref,equals:scalar,not:z.boolean().optional()})
-const conditions = z.array(z.union([
+const fieldCondition = z.union([
   equals,
   z.strictObject({field:ref,includes:scalar}),
   z.strictObject({field:ref,present:z.boolean()}),
-])).max(8)
+  z.strictObject({field:ref,above:z.union([z.number(),ref]),not:z.boolean().optional()}),
+  z.strictObject({field:ref,below:z.union([z.number(),ref]),not:z.boolean().optional()}),
+])
+const conditions = z.array(z.union([fieldCondition, z.strictObject({any:z.array(fieldCondition).min(2).max(8)})])).max(8)
 const common = { when:conditions.optional(), modifiers:modifiers.optional(), priority: z.enum(['required', 'preferred', 'optional']).optional(), accent: z.boolean().optional() }
 const range = { min: z.number(), max: z.number(), step: z.number().positive() }
 const buttonFace = {plain:z.boolean().optional(), emphasis:z.enum(['accent','muted','subdued']).optional()}
@@ -73,7 +76,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
       justify:z.enum(['start','center','end','between']).optional(),gap:length.optional(),fill:z.boolean().optional()}).optional() }),
   z.strictObject({ ...common, type:z.literal('alternatives'), children:z.array(node).min(2).max(developmentEnvelope.depth) }),
   z.strictObject({ ...common, type:z.literal('more') }),
-  z.strictObject({ ...common, type:z.literal('disc'), content:node }),
+  z.strictObject({ ...common, type:z.literal('disc'), content:node, lit:expr.optional() }),
   z.strictObject({ ...common, type:z.literal('rule'), axis:z.enum(['horizontal','vertical']) }),
   z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional() }),
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
@@ -150,11 +153,11 @@ const setting = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('toggle'), label: title, default: z.boolean() }),
   z.strictObject({ kind: z.literal('background'), label: title, default: z.boolean() }),
   z.strictObject({ kind: z.literal('number'), label: title, default: z.number(), ...range }),
-  z.strictObject({ kind: z.literal('icon'), label: title, default: iconNameSchema }),
   z.strictObject({ kind: z.literal('choice'), label: title, default: z.union([z.string().max(64), z.number()]),
     options: z.array(z.strictObject({ value: z.union([z.string().max(64), z.number()]), label: title })).min(2).max(12) })
     .refine(s => new Set(s.options.map(o => typeof o.value)).size === 1 && new Set(s.options.map(o => o.value)).size === s.options.length,
       'Use distinct option values of one type.'),
+  z.strictObject({ kind: z.literal('icon'), label: title, default: iconNameSchema }),
 ])
 const packageKey = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/)
 const release = z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/)
@@ -169,6 +172,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   layouts: z.array(z.strictObject({
     footprint: z.string().regex(/^(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)$/),
     shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),
+    lit: z.strictObject({ when: conditions.min(1), mixed: conditions.optional(), tint: ref.optional() }).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
   })).min(1),
 })

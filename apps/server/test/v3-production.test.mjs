@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import pg from 'pg'
 import { displayZooms } from '@haku/contracts'
@@ -131,9 +131,10 @@ test('a format 3 server shakes hands, seeds v3 built-ins and refuses other clien
   await call('GET', '/spaces', undefined, 200, '')
 
   const widgets = await catalog(call)
-  assert.deepEqual(Object.keys(widgets).sort(), ['haku.big-date', 'haku.blind', 'haku.climate', 'haku.date-page', 'haku.day-dial',
-    'haku.light', 'haku.media', 'haku.month', 'haku.readout', 'haku.serif-date', 'haku.stacked', 'haku.this-week', 'haku.three-days',
-    'haku.two-months', 'haku.up-next', 'haku.up-next-month', 'haku.week', 'haku.words', 'haku.year'])
+  // Every built-in in the generated list is seeded, whichever threads added them.
+  const builtins = JSON.parse(readFileSync(new URL('../src/v1/modules/widgets/v3-builtins.json', import.meta.url), 'utf8'))
+  assert.deepEqual(Object.keys(widgets).sort(), builtins.map(item => item.key).sort())
+  assert.ok(widgets['haku.light'] && widgets['haku.switch'] && widgets['haku.lamp'])
   assert.ok(Object.values(widgets).every(item => item.formatVersion === 3))
   const light = await call('GET', `/widgets/${widgets['haku.light'].id}/versions/${widgets['haku.light'].activeVersionId}`)
   assert.equal(light.package.formatVersion, 3)
