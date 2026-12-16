@@ -60,7 +60,13 @@ export type V3BleedSides = 'all'|'horizontal'|'vertical'|'top'|'bottom'|'leading
 /** Named tile insets in reference px: tight 8, regular 14 (the default), loose 20; capsules add 2. */
 export type V3Inset = 'tight'|'regular'|'loose'
 export type V3Scalar = string | number | boolean
-export type V3Predicate = { field:V3Ref } & ({ equals:V3Scalar; not?:boolean } | { includes:V3Scalar } | { present:boolean })
+/**
+ * A condition on one field: equal (or not), a list includes a value, present or absent, or a number above or below a
+ * number or another numeric field, such as a group's `members.on` above 0 and below `members.total` (HAK-291).
+ */
+export type V3FieldPredicate = { field:V3Ref } & ({ equals:V3Scalar; not?:boolean } | { includes:V3Scalar } | { present:boolean } | { above:number|V3Ref; not?:boolean } | { below:number|V3Ref; not?:boolean })
+/** A condition list holds when all of its conditions do; `any` holds when one of its field conditions does (HAK-291). */
+export type V3Predicate = V3FieldPredicate | { any: V3FieldPredicate[] }
 export type V3Common = {
   when?: V3Predicate[]
   modifiers?: V3Modifier[]
@@ -101,7 +107,8 @@ export type V3Node = V3Common & (
   | ({ type: 'row' | 'column'; children: V3Node[]; align?:'baseline' } & V3Stack)
   /** The More button: opens the widget's host-drawn drawer (ADR-039). The host draws the glyph and names it. */
   | { type:'more' }
-  | { type:'disc'; content:V3Node }
+  /** A round chip behind its content. `lit` true draws it lit, as v2's icon switch chip (HAK-291). */
+  | { type:'disc'; content:V3Node; lit?:V3Expr }
   | { type:'rule'; axis:'horizontal'|'vertical' }
   | { type:'progress'; value:V3Ref; total:V3Ref; at?:V3Ref; running?:Extract<V3Predicate,{equals:V3Scalar}> }
   | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
@@ -138,7 +145,13 @@ export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resol
 export type V3CalendarRangeRequest = { span: 'upcoming' | 'days3' | 'week' | 'month' | 'twoMonths'; maxItems: number }
 /** A tile's outline. `capsule` is declared by the widget, per layout, on a one-row or one-column footprint (1x1 is a circle). */
 export type V3Shape = 'standard'|'capsule'
-export type V3Layout = { footprint: string; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; root: V3Node; ambient?: V3Node; interactive?: V3Node }
+export type V3Lit = { when: V3Predicate[]; mixed?: V3Predicate[]; tint?: V3Ref }
+export type V3Layout = { footprint: string; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node;
+  /**
+   * v2's lit tile (HAK-291): while `when` holds the host lights the surface in the key colour, or in the warmth of `tint`
+   * (kelvin), with dark lit ink; while `mixed` holds instead (a group partly on) it draws v2's half-lit wash and outline.
+   */
+  lit?: V3Lit; root: V3Node; ambient?: V3Node; interactive?: V3Node }
 /** What a package is (doc 29). Required, never inferred. A Full Page widget is a `widget` with a `page` layout. */
 export type V3PackageKind = 'widget' | 'complication'
 export type V3InputDeclaration = { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }

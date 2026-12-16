@@ -11,9 +11,9 @@
 | text | 2×2, 4×2, 2×1 | Reusable named icons, roles, constrained stacks, optional groups and fallback text. Provider status mappings must remain explicit in author content. |
 | status | 1×1, 2×1, 2×2 | Reusable named icons, roles, constrained stacks, optional groups and fallback text. Provider status mappings must remain explicit in author content. |
 | weather | 2×1, 4×1, 2×2 | Reusable named icons, roles, constrained stacks, optional groups and fallback text. Provider status mappings must remain explicit in author content. |
-| switch | 1×1, 2×1, 2×2 | Reuse trusted boolean and numeric controls, chip shapes, labels and action arguments. Verify each grant and value domain before migration. Specialised warmth colour ramps and full drawer parity remain separate. |
-| icon-switch | 1×1, 2×1, 2×2 | Reuse trusted boolean and numeric controls, chip shapes, labels and action arguments. Verify each grant and value domain before migration. Specialised warmth colour ramps and full drawer parity remain separate. |
-| lamp | 1×1, 2×1, 2×2, 4×1, 4×2 | Reuse trusted boolean and numeric controls, chip shapes, labels and action arguments. Verify each grant and value domain before migration. Specialised warmth colour ramps and full drawer parity remain separate. |
+| switch | 1×1, 2×1, 2×2 | Built (HAK-291): v2's lit tile declared with `lit`, the Owner's icon as an icon setting, a group half lit with its count and its members in the drawer. |
+| icon-switch | 1×1, 2×1, 2×2 | Built (HAK-291): the surface stays, the icon chip is lit (`disc(content, lit)`); groups as Switch. |
+| lamp | 1×1, 2×1, 2×2, 4×1, 4×2 | Built (HAK-291): lit in the light's warmth (`lit` with `tint`), brightness slider with tap for power at 2×2, 4×1 and 4×2, the v2 drawer (power, brightness, warmth, effect, a group's lights). |
 | slider | 1×2, 2×1, 2×2, 4×1, 4×2 | Reuse trusted boolean and numeric controls, chip shapes, labels and action arguments. Verify each grant and value domain before migration. Specialised warmth colour ramps and full drawer parity remain separate. |
 | warmth | 4×1, 2×1 | Reuse trusted boolean and numeric controls, chip shapes, labels and action arguments. Verify each grant and value domain before migration. Specialised warmth colour ramps and full drawer parity remain separate. |
 | stepper | 2×1, 2×2 | Reuse trusted boolean and numeric controls, chip shapes, labels and action arguments. Verify each grant and value domain before migration. Specialised warmth colour ramps and full drawer parity remain separate. |

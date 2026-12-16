@@ -114,6 +114,18 @@ export const fixtures = [
   media('media-delayed','Media delayed timing',{position:null,duration:null,positionAt:null}),
   media('media-no-seek','Media without seek',{},false),
   dimmer('power', 'Power only', 'light.power.v1', { isOn: false }),
+  // Switches (HAK-291): a single plug, and a group with two of its four lights on, which reads half lit.
+  { id: 'plug', label: 'Coffee machine', capability: 'control.power.v1', availability: 'ready', report: { isOn: false }, actions: ['setPower'] },
+  { id: 'downstairs', label: 'Downstairs', capability: 'control.power.v1', availability: 'ready', actions: ['setPower', 'setMemberPower'],
+    report: { isOn: true, members: { on: 2, total: 4, items: [
+      { key: 'hall', label: 'Hall', isOn: true }, { key: 'kitchen', label: 'Kitchen', isOn: true },
+      { key: 'dining', label: 'Dining', isOn: false }, { key: 'stairs', label: 'Stairs', isOn: false },
+    ] } } },
+  // A warm-white lamp at 3,000 K with effects (light.control.v1).
+  { id: 'lamp', label: 'Reading lamp', capability: 'light.control.v1', availability: 'ready',
+    actions: ['setPower', 'setLevel', 'setWarmth', 'setEffect'], policies: { setLevel: policies }, minIntervalMs: 150,
+    report: { isOn: true, level: 64, warmth: { kelvin: 3000, min: 2202, max: 6535 }, effect: 'None', effects: ['None', 'Candle', 'Party'],
+      supports: { level: true, warmth: true, effect: true } } },
   dimmer('light', 'Desk light', 'light.power.v1', { isOn: true, level: 64 }),
   dimmer('locked', 'Read only', 'light.power.v1', { isOn: true, level: 64 }, false),
   dimmer('dimmer', 'Panel brightness', 'demo.dimmer.v1', { isOn: true, level: 64 }),

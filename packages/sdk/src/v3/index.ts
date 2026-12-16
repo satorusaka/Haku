@@ -3,7 +3,7 @@ import type {
   V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Ref, V3Scalar, V3Setting,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Ref, V3Setting }
+export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Ref, V3Setting }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
@@ -63,6 +63,12 @@ type Variant = Omit<V3Layout, 'footprint'>
  */
 export const capsule = (root: V3Node, options: Omit<Variant, 'root' | 'shape'> = {}): Variant =>
   record({ ...options, shape: 'capsule' as const, root })
+/**
+ * v2's lit tile for one layout (HAK-291): `lit(root, { when })`, or `lit(capsule(root), { when, mixed, tint })`. While
+ * `when` holds the host lights the tile in the key colour (or the warmth of `tint`, in kelvin); while `mixed` holds, half lit.
+ */
+export const lit = (layout: V3Node | Variant, options: NonNullable<V3Layout['lit']>): Variant =>
+  record({ ...('root' in layout ? layout : { root: layout }), lit: options })
 type Footprint = `${number}x${number}`
 export function widget(
   key: string, release: string, title: string,
@@ -88,7 +94,8 @@ type NodeOf<T extends V3Node['type']> = Extract<V3Node, { type: T }>
 /** The More button: the host draws its glyph and opens the widget's drawer with it. Holding the tile opens it too. */
 export const more = ():V3Node => record({type:'more'})
 export const rule = (axis:'horizontal'|'vertical'='horizontal'):V3Node => record({type:'rule',axis})
-export const disc = (content:V3Node):V3Node => record({type:'disc',content})
+/** A round chip behind its content. With `lit`, v2's icon switch chip: faint while false, lit in the key while true. */
+export const disc = (content:V3Node, lit?:V3Expr):V3Node => record({type:'disc',content,...(lit === undefined ? {} : {lit})})
 export const progress = (value:V3Ref,total:V3Ref,options:Pick<NodeOf<'progress'>,'at'|'running'> = {}):V3Node =>
   record({type:'progress',value,total,...options})
 export const row = (...children: V3Node[]): V3Node => record({ type: 'row', children })

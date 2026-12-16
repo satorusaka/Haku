@@ -11,6 +11,7 @@ import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
 import { isIconName } from '@haku/contracts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
+import { warmthColor } from './warmth.ts'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
 import { drawerTitle, visibleDrawer } from './drawer-model.ts'
 import { Choice } from './choice.tsx'
@@ -57,7 +58,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       return context.drawer ? <MoreButton key={key} title={context.drawer.title} disabled={!context.drawer.open}
         onOpen={() => context.drawer?.open?.()}/> : null
     case 'disc':
-      return <span className="hv3-disc" key={key} {...common}>{child(node.content,0,path+'/content')}</span>
+      return <span className="hv3-disc" key={key} {...common} data-lit={node.lit === undefined ? undefined : read(node.lit,scope) === true}>{child(node.content,0,path+'/content')}</span>
     case 'rule':
       return <span aria-hidden key={key} {...common} className="hv3-rule" data-axis={node.axis}/>
     case 'progress': {
@@ -292,12 +293,17 @@ export function WidgetV3(props: V3WidgetProps) {
   } as CSSProperties
   const root = layout[variant ?? 'interactive'] ?? layout.root
   const level = motionLevel(env)
+  // v2's lit tile (HAK-291): the widget says when; the host paints it, in the light's warmth when it gives a tint.
+  // A partly-on group is half lit even though it reports on.
+  const lit = !layout.lit || faded ? undefined : layout.lit.mixed && conditionMatches(layout.lit.mixed,scope) ? 'mixed' : conditionMatches(layout.lit.when,scope) ? 'on' : undefined
+  const tint = lit && layout.lit?.tint ? read(layout.lit.tint,scope) : undefined
+  if (typeof tint === 'number') (style as Record<string,string>)['--hv3-lit-key'] = warmthColor(tint)
   return <>
   {/* The clip would cut the tile's shadow and focus ring, so this pill under the tile draws them (ADR-032). */}
   {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hv3-color':style['--hv3-color' as never]} as CSSProperties} />}
   <article ref={attach} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
-    data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
+    data-paint={layout.surface} data-lit={lit} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
