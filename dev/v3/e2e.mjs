@@ -443,6 +443,17 @@ try {
   const all = mediaMore.dialog.getByRole('radio',{name:'All',exact:true})
   await Promise.all([nextSend(),all.click()])
   await mediaMore.dialog.getByRole('radio',{name:'All',exact:true,checked:true}).waitFor()
+  // The thumb drags along the track, as in v2: from All to One, lifting over One chooses it, once.
+  const from = await all.boundingBox()
+  const to = await mediaMore.dialog.getByRole('radio',{name:'One',exact:true}).boundingBox()
+  const dragged = intents.length
+  await display.mouse.move(from.x+from.width/2,from.y+from.height/2)
+  await display.mouse.down()
+  await display.mouse.move(from.x+from.width/2+12,from.y+from.height/2,{steps:3})
+  await display.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:6})
+  await Promise.all([nextSend(),display.mouse.up()])
+  await mediaMore.dialog.getByRole('radio',{name:'One',exact:true,checked:true}).waitFor()
+  assert.equal(intents.length,dragged+1)
   assert.equal(await mediaMore.seek.getAttribute('aria-disabled'),'false')
   await closeMore(mediaMore)
   const pause = display.getByRole('button',{name:'Pause',exact:true})
