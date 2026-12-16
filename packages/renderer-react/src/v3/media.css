@@ -1,18 +1,19 @@
 /* Media on v3 (HAK-312), drawn as v2's. */
 
-/* A title too long for its line slides to its end and back (v2's marquee); still under reduced motion and Low power. */
+/* A line too long for its box loops like iOS's marquee (HAK-342): the track holds the text and, while it moves, a second
+   copy after a gap; media.tsx drives it. Still lines (reduced motion, Low power) end with an ellipsis. The trailing edge
+   fades while the line moves; the leading edge only while it is under way (--hv3-marquee-lead, animated). */
+@property --hv3-marquee-lead { syntax: '<length>'; inherits: false; initial-value: 0px; }
 .hv3 .hv3-text[data-marquee] { display: block; min-width: 0; overflow: hidden; }
 .hv3 .hv3-marquee { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.hv3 .hv3-marquee > span { display: inline-block; max-width: none; }
-@media (prefers-reduced-motion: no-preference) {
-  .hv3:not([data-quiet="true"]) .hv3-marquee[data-sliding] { text-overflow: clip; }
-  .hv3:not([data-quiet="true"]) .hv3-marquee[data-sliding] > span { animation: hv3-marquee var(--hv3-marquee-time) linear infinite; }
-}
-.hv3 .hv3-marquee:dir(rtl) { --hv3-marquee-direction: 1; }
-@keyframes hv3-marquee {
-  0%, 16%, 100% { transform: translateX(0); }
-  55%, 70% { transform: translateX(calc(var(--hv3-marquee-direction, -1) * var(--hv3-marquee-distance))); }
-}
+.hv3 .hv3-marquee[data-moving] { text-overflow: clip;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-marquee-fade)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-marquee-fade)), transparent); }
+.hv3 .hv3-marquee[data-moving]:dir(rtl) {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-marquee-fade)), transparent);
+  mask-image: linear-gradient(to left, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-marquee-fade)), transparent); }
+.hv3 .hv3-marquee[data-moving] > .hv3-marquee-track { display: inline-flex; will-change: transform; }
+.hv3 .hv3-marquee[data-moving] > .hv3-marquee-track > span { flex: none; padding-inline-end: var(--hv3-marquee-gap); }
 
 /* The track position: a 4-unit bar, the times 4 units under it in the caption size; a 44-unit band scrubs it. */
 .hv3 .hv3-progress-group { display: flex; flex-direction: column; gap: calc(4 * var(--u)); align-self: stretch; min-width: 0; }
