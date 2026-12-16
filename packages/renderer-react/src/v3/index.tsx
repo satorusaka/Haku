@@ -59,7 +59,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       : node.type === 'text' ? 'proportional' : node.type === 'countdown' ? 'tabular' : undefined),
   }
   // A painted text or value takes the key colour at full strength or a palette colour (HAK-273).
-  const paint = (node.type === 'text' || node.type === 'value') ? node.paint : undefined
+  const paint = (node.type === 'text' || node.type === 'value' || node.type === 'icon') ? node.paint : undefined
+  // An icon standing in for a word takes the word's ink level.
+  if (node.type === 'icon' && node.level) Object.assign(common, {'data-icon-level':node.level})
   if (paint !== undefined) Object.assign(common, {'data-paint':paint,
     style:{...common.style, color:paint === 'accent' ? 'var(--hv3-color)' : context.scenePaints[paint]}})
   switch (node.type) {

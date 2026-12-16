@@ -135,7 +135,7 @@ export const text = (text: V3Expr, role: NodeOf<'text'>['role'] = 'body', typogr
 export const label = (expr: V3Expr) => text(expr, 'label')
 /** Sets a text's emphasis level. Tertiary sits below secondary, for quiet notes such as "No more events". */
 export const level = (node: V3Node, level: NonNullable<NodeOf<'text'>['level']>): V3Node => {
-  if (node.type !== 'text') throw new TypeError('level() applies to text nodes')
+  if (node.type !== 'text' && node.type !== 'icon') throw new TypeError('level() applies to text and icon nodes')
   return record({ ...node, level })
 }
 /**
@@ -143,7 +143,7 @@ export const level = (node: V3Node, level: NonNullable<NodeOf<'text'>['level']>)
  * name a palette colour of the package, such as a sage month name.
  */
 export const paint = (node: V3Node, name: 'accent' | (string & {})): V3Node => {
-  if (node.type !== 'text' && node.type !== 'value') throw new TypeError('paint() applies to text and value nodes')
+  if (node.type !== 'text' && node.type !== 'value' && node.type !== 'icon') throw new TypeError('paint() applies to text, value and icon nodes')
   return record({ ...node, paint: name })
 }
 /** Mono 11 uppercase, secondary: a tile heading such as "INDOOR · 24 H". */

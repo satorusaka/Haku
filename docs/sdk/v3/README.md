@@ -107,8 +107,9 @@ It is a soft guideline: nothing here blocks validation or publishing.
 - A layout's `backdrop` is any node drawn under the content across the whole tile, for artwork, a gradient or a full-tile
   chart. It takes no input and is checked like decoration.
 - Text levels set emphasis apart from the role: `level(node, 'primary' | 'secondary' | 'tertiary')`. Tertiary is
-  quieter than secondary, for notes such as "No more events", and is derived from secondary in every paint.
-- `paint(node, name)` colours a text or value instead of its level: `'accent'` is the key colour at full strength (the
+  quieter than secondary, for notes such as "No more events", and is derived from secondary in every paint. Icons take
+  a level too, so an icon standing in for a word (a loop arrow for "Loop") sits in the same ink as the words beside it.
+- `paint(node, name)` colours a text, value or icon instead of its level: `'accent'` is the key colour at full strength (the
   `accent` flag mixes it towards the ink for small labels), any other name is a palette colour, such as a sage month.
 - In light themes the host darkens a bright key colour to OKLCH lightness 0.48 with the same hue (as v2 does for accent
   text), so key-coloured text and marks stay readable on light tiles. `$env.keyColor` is that themed colour.
