@@ -355,10 +355,13 @@
 .hv3-segments[data-pending] .hv3-segment[data-lit] { opacity: .85; }
 .hv3-segment svg { flex: none; width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
 .hv3-segment[data-show="both"] svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
+/* Words stay whole (HAK-366): a label too long for its segment narrows and shrinks to fit (SegmentLabel), and breaks
+   inside a word only when it still can't. */
 .hv3-segment-label {
-  display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; text-align: center; text-wrap: balance;
+  display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: normal; text-align: center; text-wrap: balance;
   -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
+.hv3-segment-label[data-break] { overflow-wrap: anywhere; }
 .hv3-segment[data-show="both"] .hv3-segment-label {
   font: 400 max(10px, calc(11 * var(--u)))/calc(14 / 11) var(--hv3-font-mono); text-transform: uppercase; letter-spacing: .04em;
 }
