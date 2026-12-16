@@ -1,6 +1,6 @@
 import "@haku/renderer-react/v3.css"
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
-import { calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, slotTexts, spacePaths, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
+import { boundIds, calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { civilDateOf, isWidget, layoutActions, previewData, standardRegistry, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
 import { displayFirstWeekday, useDisplayStyle } from "@haku/renderer-react"
@@ -80,16 +80,16 @@ export function unplacedSpots(configuration: V1Configuration, parking: ParkedPos
 }
 
 /**
- * Whether a widget isn't ready to publish: an input has no resource, or its resource is retired or no longer offers the
- * capability. Resources Studio doesn't know about are left to the publish review. Studio shows this in its own chrome,
- * never on the tile (HAK-248).
+ * Whether a widget isn't ready to publish: a required input has no resource, or a bound resource is retired or no longer
+ * offers the capability. An optional input may stay unbound (HAK-353: a calendar without one draws its dates). Resources
+ * Studio doesn't know about are left to the publish review. Studio shows this in its own chrome, never on the tile (HAK-248).
  */
 export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[], presented?: string) {
-  return Object.entries(entry?.manifest.inputs ?? {}).some(([key, { capability }]) => {
+  return Object.entries(entry?.manifest.inputs ?? {}).some(([key, { capability, optional }]) => {
     // A cover's presenting input is filled by its event on the display (HAK-326).
     if (key === presented) return false
     const bound = v1BoundResourceIds(widget.bindings[key])
-    if (!bound.length) return true
+    if (!bound.length) return !optional
     return bound.some(id => {
       const resource = resources.find(item => item.id === id)
       return !!resource && (resource.availability === "retired" || !resource.capabilities.includes(capability))
@@ -139,23 +139,27 @@ export function newWidget(entry: CatalogEntry, id: string = crypto.randomUUID())
  * The resources a placed widget draws in Studio (doc 33 §C). A bound input shows its resource's current report, ready
  * or stale like the resource, or loading until Studio has one. An unbound input shows the widget's own preview data, so
  * the canvas never draws a Setup or empty tile; Studio marks the widget as needing setup in its own chrome (HAK-248).
- * Controls are offered only where the resource allows device control, and Studio never sends them anywhere.
+ * An unbound optional calendar is a finished setup, not a missing one, so it draws as the display will: its dates with
+ * no events (HAK-353). Controls are offered only where the resource allows device control, and Studio never sends them.
  */
 export function studioResources(widget: DraftWidget, entry: CatalogEntry, resources: readonly BindableLight[], footprint: string,
-  registry: V3Registry = standardRegistry, requested: Record<string, RuntimeResource | undefined> = {}): Record<string, RuntimeResource> {
+  registry: V3Registry = standardRegistry, requested: Record<string, RuntimeResource | undefined> = {},
+  calendar?: CalendarContext): Record<string, RuntimeResource> {
   const { manifest } = entry
   const sample = previewData(manifest, footprint, registry)
   return Object.fromEntries(Object.entries(manifest.inputs).map(([key, input]) => {
-    const bound = widget.bindings[key]
-    const resourceId = typeof bound === "string" ? bound : Array.isArray(bound) ? bound[0] : undefined
+    const ids = boundIds(widget.bindings[key])
+    const resourceId = ids[0]
     const contract = Object.hasOwn(registry, input.capability) ? registry[input.capability] : undefined
     const base = { label: "", capability: input.capability }
     if (!resourceId) {
+      const empty = calendar && unboundCalendar(manifest, key, calendar)
+      if (empty) return [key, empty]
       const report = sample.reports[key] ?? null
       return [key, { ...base, id: "preview." + key, report, availability: report ? "ready" : "unavailable", actions: [], complete: !!report }]
     }
     if (readsOnRequest(manifest, key)) {
-      return [key, requested[key] ?? { ...base, id: resourceId, report: null, availability: "loading", actions: [], complete: false }]
+      return [key, requested[key] ?? { ...base, id: ids.join(","), report: null, availability: "loading", actions: [], complete: false }]
     }
     const resource = resources.find(item => item.id === resourceId)
     if (!resource || (resource.availability !== "ready" && resource.availability !== "stale")) {
@@ -179,7 +183,7 @@ function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, time
   const spaceId = useContext(StudioSpaceContext)
   const [requested, setRequested] = useState<Record<string, RuntimeResource>>({})
   const manifest = entry?.manifest
-  const keys = manifest ? Object.keys(manifest.inputs).filter(key => readsOnRequest(manifest, key) && typeof widget.bindings[key] === "string") : []
+  const keys = manifest ? Object.keys(manifest.inputs).filter(key => readsOnRequest(manifest, key) && boundIds(widget.bindings[key]).length > 0) : []
   const day = civilDateOf(Date.now(), timeZone)
   const signature = JSON.stringify([spaceId, keys.map(key => [key, widget.bindings[key]]), widget.settings, timeZone, firstWeekday, day])
   useEffect(() => {
@@ -187,11 +191,12 @@ function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, time
     const abort = new AbortController()
     const paths = spacePaths(spaceId)
     void Promise.all(keys.map(async (key): Promise<[string, RuntimeResource]> => {
-      const resourceId = widget.bindings[key] as string
-      if (manifest.inputs[key]!.history) return [key, await readHistory(paths, manifest, key, resourceId, abort.signal)]
+      const ids = boundIds(widget.bindings[key])
+      if (manifest.inputs[key]!.history) return [key, await readHistory(paths, manifest, key, ids[0]!, abort.signal)]
       const range = calendarRangeFor(manifest, key, widget.settings, Date.now(), timeZone, firstWeekday)
-      return [key, range ? await readCalendarRange(paths, manifest, key, resourceId, range, abort.signal)
-        : { id: resourceId, label: "", capability: manifest.inputs[key]!.capability, report: null, availability: "unavailable", actions: [], complete: false }]
+      // Several calendars (HAK-353) read in one request, merged by the server in binding order.
+      return [key, range ? await readCalendarRange(paths, manifest, key, ids, range, abort.signal)
+        : { id: ids.join(","), label: "", capability: manifest.inputs[key]!.capability, report: null, availability: "unavailable", actions: [], complete: false }]
     })).then(entries => { if (!abort.signal.aborted) setRequested(Object.fromEntries(entries)) }).catch(() => undefined)
     return () => abort.abort()
     // The signature covers everything the reads depend on.
@@ -228,8 +233,12 @@ export function WidgetPreview({ widget, entry, rows, cols = 2, resources = [], p
   const firstWeekday = displayFirstWeekday(formats)
   const requested = useRequested(entry, widget, timeZone, firstWeekday)
   const footprint = footprintKey(cols, rows)
-  const drawn = useMemo(() => entry ? studioResources(widget, entry, resources, footprint, standardRegistry, requested) : {},
-    [widget, entry, resources, footprint, requested])
+  const day = civilDateOf(Date.now(), timeZone)
+  const drawn = useMemo(() => entry ? studioResources(widget, entry, resources, footprint, standardRegistry, requested,
+    { settings: widget.settings, now: Date.now(), timeZone, firstWeekday }) : {},
+  // The day keeps an unbound calendar on today's dates.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [widget, entry, resources, footprint, requested, timeZone, firstWeekday, day])
   // A Full Page widget's slots, filled from the complications chosen for them and their resources' current reports.
   const complications = useContext(ComplicationCatalogContext)
   const slots = useMemo(() => Object.fromEntries(Object.entries(widget.complications ?? {}).flatMap(([slot, item]): [string, SlotFill][] => {
