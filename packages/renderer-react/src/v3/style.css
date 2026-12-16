@@ -275,6 +275,8 @@
 .hv3-slot { display: inline-flex; min-width: 0; }
 .hv3-slot-content { display: inline-flex; align-items: center; gap: .35em; min-width: 0; white-space: nowrap; }
 .hv3-slot[data-faded="true"] .hv3-slot-content { opacity: 0.45; }
+/* An unfilled slot on Studio's editing canvas (HAK-261): a quiet target the size of one line. */
+.hv3-slot[data-empty="true"] { min-width: 6em; min-height: 1.2em; border-radius: .3em; outline: 1px dashed color-mix(in srgb, currentColor 35%, transparent); outline-offset: 2px; }
 /* A page fills the display's safe area: no tile rim or rounding, the face owns the whole surface. */
 .hv3[data-footprint="page"] { border-radius: 0; }
 

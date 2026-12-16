@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DevelopmentPreview } from "@/features/overview/development-preview"
 import { FitInspector } from "./fit-inspector"
+import { ComplicationsSection, SlotMenu } from "./full-page/complications"
+import { slotsOf } from "./full-page/slots"
 import mark from "@/shell/haku-mark.svg"
 
 type Option = { value: string; label: string }
@@ -163,8 +165,8 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
   const env = { ...fixture, sceneNow }
   const host = useRef<HTMLDivElement>(null)
   const { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } = env
-  // Doc 29: the lab fills a page layout's slots with imported complications. Their inputs bind to the first matching
-  // resource here; the real Studio's slot picker (HAK-261) chooses them properly.
+  // Doc 29: the lab fills a page layout's slots with imported complications, from the inspector's Complications rows or
+  // by tapping a slot on the face (HAK-261). Their inputs bind to the first matching resource.
   const page = footprint === "page"
   const slotChoices = page ? Object.fromEntries(Object.entries(slots).flatMap(([name, choice]) => {
     const item = lab.catalog.find(p => p.digest === choice)?.manifest
@@ -213,9 +215,9 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
             }} />)}
       </div>
       <div className="grid min-h-80 flex-1 place-items-center overflow-auto rounded-xl border bg-muted/25"
-        style={{ backgroundImage: "radial-gradient(var(--border) 1px, transparent 1px)", backgroundSize: "16px 16px" }}>
-        {ready ? <div ref={host} data-artifact={digest} style={{ width: env.width, height: env.height }}>
-          <WidgetV3 resolveAsset={assetSource} key={stamp} {...{ manifest, settings, footprint, env, resources, complications }} registry={session.registry}
+        style={{ backgroundImage: "radial-gradient(var(--border) 1px, transparent 1px)", backgroundSize: "16px 16px", placeItems: "safe center" }}>
+        {ready ? <div ref={host} data-artifact={digest} className={page ? "studio-full-page" : undefined} style={{ width: env.width, height: env.height }}>
+          <WidgetV3 resolveAsset={assetSource} key={stamp} {...{ manifest, settings, footprint, env, resources, complications }} registry={session.registry} slotTargets={page}
             onIntent={async intent => {
               const current = resources[intent.input]
               if (!current || !current.actions.includes(intent.action)) throw Error("Unavailable action")
@@ -227,6 +229,8 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
       <div className="flex justify-between gap-2 font-mono text-xs text-muted-foreground">
         <span>{env.width} × {env.height} px</span><span title={digest}>SHA-256 · {digest.slice(0, 12)}</span>
       </div>
+      {ready && page && <SlotMenu host={host} slots={slotsOf(manifest)} catalog={lab.catalog} value={slots}
+        onChange={(name, value) => setSlots({ ...slots, [name]: value })} />}
       {ready && <FitInspector host={host} stamp={stamp + options.toString()} />}
       <output className="break-all text-xs text-muted-foreground">{trace ? "Simulated intent · " + trace : "Preview actions stay in Studio."}</output>
     </section>
@@ -236,13 +240,8 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
         <Choice name="Footprint" value={footprint} change={value => { setFootprint(value); setSimulated({}); setTrace("") }}
           options={[...new Set(manifest.layouts.map(l => l.footprint))].map(f => ({ value: f, label: f === "page" ? "Full Page" : f.replace("x"," × ") }))} />
       </div>
-      {page && Object.entries(manifest.slots ?? {}).map(([name, slot]) =>
-        <div key={name} className="flex flex-col gap-2">
-          <span>Slot {name} <span className="text-xs text-muted-foreground">· {slot.accepts.join(" or ")}{slot.required ? " · required" : ""}</span></span>
-          <Choice name={"Slot " + name} value={slots[name] ?? "none"} change={value => setSlots({ ...slots, [name]: value })}
-            options={[{ value: "none", label: "None" }, ...lab.catalog.flatMap(p => p.manifest.kind === "complication" && slot.accepts.includes(p.manifest.shape as "inline" | "text")
-              ? [{ value: p.digest, label: p.manifest.title }] : [])]} />
-        </div>)}
+      {page && <ComplicationsSection slots={slotsOf(manifest)} catalog={lab.catalog} value={slots}
+        onChange={(name, value) => setSlots({ ...slots, [name]: value })} />}
       {Object.entries(manifest.inputs).map(([key, input]) =>
         <div key={key} className="flex flex-col gap-2">
           <span className="break-all font-mono text-xs">{input.capability}</span>

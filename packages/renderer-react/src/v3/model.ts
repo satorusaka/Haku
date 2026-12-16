@@ -56,6 +56,8 @@ export interface V3WidgetProps {
   env?: Partial<V3Environment>
   /** Resolved complications for a page layout's slots (doc 29). An unfilled slot is absent and collapses. */
   complications?: Record<string, ResolvedComplication>
+  /** Studio's editing canvas: draw each unfilled slot as an empty target so it can be tapped and filled (HAK-261). */
+  slotTargets?: boolean
   variant?: 'ambient' | 'interactive'
   onIntent?: (intent: V3Intent) => Promise<void>
 }
