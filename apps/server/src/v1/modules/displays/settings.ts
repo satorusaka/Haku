@@ -2,7 +2,7 @@ import {
   defaultDisplaySettings, v1DisplaySettingsSchema, v1HouseholdFormatsSchema, v1StoredV3PackageSchema, v2SettingValueIssue, v2WidgetPackageSchema,
   type V1DisplaySettings, type V1DisplaySettingsDocument, type V1Household, type V1HouseholdFormats, type V1HouseholdLocation, type V1RuntimeSettings,
 } from '@haku/contracts'
-import { isWidget, validateSettings } from '@haku/contracts/v3'
+import { isWidget, reactionChangeIssue, validateSettings, type V3Role } from '@haku/contracts/v3'
 import { pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import type { PoolClient } from 'pg'
@@ -140,10 +140,17 @@ function invalid(path: string, code: string, message: string) {
   return new V1Problem(422, 'INVALID_SETTINGS', 'Unprocessable Content', undefined, { issues: [{ path, code, message }] })
 }
 
-async function writeSettings(db: PoolClient, displayId: string, expectedVersion: number, settings: V1DisplaySettings) {
+async function writeSettings(db: PoolClient, displayId: string, expectedVersion: number, settings: V1DisplaySettings, role: V3Role) {
   const current = await readSettingsRow(db, displayId, true)
   if (expectedVersion === maximumSettingsVersion) throw new V1Problem(409, 'SETTINGS_LIMIT', 'Conflict')
   if (expectedVersion !== current.version) throw new V1Problem(409, 'SETTINGS_CHANGED', 'Conflict')
+  // Event reactions (HAK-326): only the Owner turns an alarm off, and an alarm is never a rotate. A paired display acts
+  // as an Editor. Only reactions that change are checked, so other settings still save beside an Owner's choice.
+  for (const [kind, reaction] of Object.entries(settings.reactions)) {
+    if (!reaction || current.settings.reactions[kind as keyof typeof current.settings.reactions] === reaction) continue
+    const issue = reactionChangeIssue(kind, reaction, role)
+    if (issue) throw issue.code === 'OWNER_ONLY' ? new V1Problem(403, 'OWNER_REQUIRED', 'Forbidden') : invalid(`/settings/reactions/${kind}`, issue.code, issue.message)
+  }
   await checkScreenSaver(db, settings)
   const background = settings.background
   if (background?.type === 'image' && (await missingImages(db, [background.imageId])).length) {
@@ -160,7 +167,9 @@ async function writeSettings(db: PoolClient, displayId: string, expectedVersion:
 
 export async function saveDisplaySettings(db: PoolClient, accountId: string, displayId: string, expectedVersion: number, settings: V1DisplaySettings) {
   await readDisplay(db, accountId, displayId)
-  return documentFor(db, displayId, await writeSettings(db, displayId, expectedVersion, settings))
+  const { rows: [installation] } = await db.query<{ owner: boolean }>(
+    'SELECT owner_user_id = $1 AS owner FROM haku_v1.installation WHERE singleton', [accountId])
+  return documentFor(db, displayId, await writeSettings(db, displayId, expectedVersion, settings, installation?.owner ? 'owner' : 'editor'))
 }
 
 /** Set or clear the settings PIN. Only the Owner calls this (ADR-029). */
@@ -200,7 +209,7 @@ export async function readRuntimeSettings(db: PoolClient, displayId: string): Pr
 }
 
 export async function saveRuntimeSettings(db: PoolClient, displayId: string, expectedVersion: number, settings: V1DisplaySettings) {
-  await writeSettings(db, displayId, expectedVersion, settings)
+  await writeSettings(db, displayId, expectedVersion, settings, 'editor')
   return readRuntimeSettings(db, displayId)
 }
 

@@ -1,4 +1,4 @@
-import { clockField, sunField, v3DefaultPage, v3LayoutFor, v3PageSize, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+import { clockField, conditionMatches, sunField, v3DefaultPage, v3LayoutFor, v3PageSize, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
 
 export interface V3Environment {
   surface?: 'solid' | 'glass'
@@ -252,12 +252,43 @@ function relativeDay(value:string, env:V3Environment) {
     : new Intl.DateTimeFormat(env.locale,{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'}).format(Date.parse(date))
 }
 
-export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope, env: V3Environment) {
+/** Whole minutes from `now` until an instant, rounded down and never below 0, as a departure board counts. */
+export function minutesUntil(value: unknown, now: number) {
+  const instant = typeof value === 'string' ? Date.parse(value) : NaN
+  return Number.isFinite(instant) ? Math.max(0, Math.floor((instant - now) / 60000)) : undefined
+}
+
+/** A value node's reading: its bound value, or for `minutes` the whole minutes until it. */
+export function valueOf(node: Extract<V3Node,{ type:'value' }>, scope: Scope, env: V3Environment) {
   const value = read(node.value, scope)
+  return node.format === 'minutes' ? minutesUntil(value, env.now) : value
+}
+
+export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope, env: V3Environment) {
+  const value = valueOf(node, scope, env)
   const fallback = node.fallback ?? '—'
   if (value == null) return fallback
   if (typeof value==='boolean') return (value ? node.words?.on : node.words?.off) ?? String(value)
   if (value===0 && node.words?.zero!==undefined) return node.words.zero
+  if (node.format === 'elapsed') {
+    // As v2: whole minutes under an hour, whole hours under a day, then days, in the locale's short units: "12 min".
+    const instant = Date.parse(String(value))
+    if (!Number.isFinite(instant)) return fallback
+    const minutes = Math.max(0, Math.floor((env.now - instant) / 60000))
+    const [amount, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day']
+    return new Intl.NumberFormat(env.locale, { style: 'unit', unit, unitDisplay: unit === 'day' ? 'long' : 'short' }).format(amount)
+  }
+  if (node.format === 'hour' || node.format === 'hourOfDay' || node.format === 'weekday') {
+    // v2's forecast formats (HAK-313): the bare hour (08), the hour on the household's clock (08:00 or 8 AM), the short day.
+    const instant = Date.parse(String(value))
+    if (!Number.isFinite(instant)) return fallback
+    if (node.format === 'weekday') return new Intl.DateTimeFormat(env.locale,{timeZone:env.timeZone,weekday:'short'}).format(instant)
+    const hour = Number(new Intl.DateTimeFormat('en-GB',{timeZone:env.timeZone,hour:'2-digit',hourCycle:'h23'}).format(instant)) % 24
+    const twelve = env.hourCycle === 'h12'
+    if (node.format === 'hour') return String(twelve ? hour % 12 || 12 : hour).padStart(2,'0')
+    if (!twelve) return String(hour).padStart(2,'0')+':00'
+    return padded(new Intl.DateTimeFormat(env.locale,{timeZone:env.timeZone,hour:'numeric',hourCycle:env.hourCycle}).format(instant),node.pad)
+  }
   if (node.format === 'day' || node.format === 'relativeDay' || node.format === 'time' || node.format === 'relativeTime') {
     const stamp = String(value)
     if (node.format === 'relativeDay') return relativeDay(stamp,env) ?? fallback
@@ -274,14 +305,19 @@ export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope
     const relative = relativeDay(stamp,env)
     return relative ? relative[0]!.toLocaleUpperCase(env.locale)+relative.slice(1)+' '+clock : fallback
   }
-  const requested = read(node.digits, scope)
+  const requested = node.format === 'minutes' ? 0 : read(node.digits, scope)
   const precision = read(node.fallbackDigits, scope)
   const digits = requested === -1 ? precision ?? 1 : requested ?? precision
   const format = typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 20
     ? { minimumFractionDigits: digits, maximumFractionDigits: digits } : {}
-  const text = typeof value === 'number' ? new Intl.NumberFormat(env.locale, format).format(value) : String(value)
+  const text = padded(typeof value === 'number' ? new Intl.NumberFormat(env.locale, format).format(value) : String(value),node.pad)
   const unit = read(node.unit, scope)
   return typeof unit === 'string' && unit ? text + (unit === '%' || unit === '°' ? '' : ' ') + unit : text
+}
+
+/** pad 2 puts a figure space before a one-digit number at the start of the text (7 → " 7", "8 AM" → " 8 AM"), as v2. */
+function padded(text: string, pad: 2 | undefined) {
+  return pad === 2 && /^\d(?!\d)/.test(text) ? '\u2007'+text : text
 }
 
 /** Heights include their internal spacing. A group starts with its first row. */
@@ -308,6 +344,7 @@ export function entries(node: Extract<V3Node,{type:'fitList'}>, scope: Scope, en
   const today = localDay(env.now,env)!
   const rows = values.map(($item, $index) => ({ ...scope, $item, $index }))
     .filter(row => !node.where || read(node.where, row) === true)
+    .filter(row => !node.filter || conditionMatches(node.filter, row))
     .filter(row => {
       if (!node.end) return true
       const end = String(read(node.end,row))
@@ -328,7 +365,9 @@ export function entries(node: Extract<V3Node,{type:'fitList'}>, scope: Scope, en
   if (rows.every(item => Number.isFinite(item.time))) {
     rows.sort((a,b)=>(a.sortDay ?? '').localeCompare(b.sortDay ?? '') || a.time-b.time)
   }
-  return rows.map(({row,key},i)=>({
-    row,key,heading:node.groupBy !== undefined && (i===0 || rows[i-1]?.key!==key),
+  // Pinned rows (HAK-346) come first, each part keeping its order.
+  const ordered = node.pin ? [...rows.filter(item => conditionMatches(node.pin, item.row)), ...rows.filter(item => !conditionMatches(node.pin, item.row))] : rows
+  return ordered.map(({row,key},i)=>({
+    row,key,heading:node.groupBy !== undefined && (i===0 || ordered[i-1]?.key!==key),
   }))
 }

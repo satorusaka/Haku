@@ -14,6 +14,6 @@ const page = (...children: V3Node[]) => stack({ axis: 'vertical', justify: 'betw
 
 export default widget('haku.serif-date', '1.0.0', 'Serif date', [], {
   '2x1': stack({ axis: 'vertical', justify: 'center', fill: true }, serif(clock.weekdayLong, 24, 420, 1), dayMonth(14, 320)),
-  '2x2': page(serif(clock.weekdayLong, 32, 400, 1), dayMonth(19, 300)),
+  '2x2': page(serif(clock.weekdayLong, 24, 400, 1), dayMonth(16, 300)),
   '4x2': page(serif(clock.dateWordsDay, 32, 380, 2), paint(serif(clock.dateWordsMonth, 32, 300, 1), 'sage')),
 }, { background: backgroundSetting() }, palette)

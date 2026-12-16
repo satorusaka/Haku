@@ -32,6 +32,7 @@ window.mountBoard = async (json) => {
     return {
       name: cell.dataset.name, shape: tile.dataset.shape, continuous: tile.hasAttribute('data-continuous'), bare: tile.hasAttribute('data-bare'),
       clip: getComputedStyle(tile).clipPath, rim: getComputedStyle(tile, '::before').clipPath,
+      highlight: getComputedStyle(tile, '::after').clipPath,
       tileShadow: getComputedStyle(tile).boxShadow,
       pill: pill && { left: pill.left - box.left, top: pill.top - box.top, width: pill.width, height: pill.height, shadow: getComputedStyle(shadow).boxShadow },
       width: box.width, height: box.height,

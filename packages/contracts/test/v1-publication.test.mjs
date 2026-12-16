@@ -96,3 +96,19 @@ test('a Full Page page holds its one widget with no placements, and only it take
   assert.deepEqual(check({ widgets: [{ ...widgets[0], complications }], layouts: { landscape: { type: 'grid', placements: [{ instanceId: widgets[0].id, col: 0, row: 0, cols: 2, rows: 2 }] } } }),
     [['/configuration/pages/0/widgets/0/complications', 'SLOT_PAGE_ONLY']])
 })
+
+test('cover pages are Full Page pages outside the page order, one per event kind (HAK-326)', () => {
+  const cover = (id, kind, full = true) => ({ id, name: id, background: null, widgets: full ? [{ ...widgets[0], id: randomUUID() }] : [], layouts: {
+    landscape: { type: 'grid', placements: [] } }, cover: kind })
+  const withFull = page => page.widgets.length ? { ...page, fullPage: { instanceId: page.widgets[0].id } } : page
+  const check = (pages, pageOrder = ['home']) => v1PublicationIssues(v1ConfigurationSchema.parse({
+    formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape: referenceProfile }, homePageId: 'home', pageOrder,
+    pages: [{ id: 'home', name: 'Home', background: null, widgets: [], layouts: { landscape: { type: 'grid', placements: [] } } }, ...pages.map(withFull)],
+  })).map(({ path, code }) => [path, code])
+  assert.deepEqual(check([cover('playing', 'media.playing')]), [])
+  assert.deepEqual(check([cover('playing', 'media.playing')], ['home', 'playing']), [['/configuration/pageOrder', 'INVALID_PAGE_ORDER']])
+  assert.deepEqual(check([cover('playing', 'media.playing'), cover('again', 'media.playing')]), [['/configuration/pages/2/cover', 'DUPLICATE_COVER']])
+  assert.deepEqual(check([cover('playing', 'media.playing', false)]), [['/configuration/pages/1/cover', 'COVER_FULL_PAGE']])
+  assert.equal(v1ConfigurationSchema.safeParse({ formatVersion: 1, defaultOrientation: 'landscape', profiles: {}, homePageId: null, pageOrder: [],
+    pages: [cover('x', 'doorbell.ring')] }).success, false, 'only host event kinds')
+})

@@ -166,6 +166,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   const audit = (await body('GET', '/owner/audit')).items.map(item => [item.action, item.actorType])
   assert.deepEqual(audit.slice(0, 3), [['display.settings', 'pairing'], ['pairing.redeem', 'pairing'], ['pairing.link', 'owner']])
   assert.ok(audit.some(([action, actor]) => action === 'display.pin.set' && actor === 'owner'))
+
   assert.ok(audit.some(([action, actor]) => action === 'display.settings' && actor === 'editor'))
 
   // The display reports its viewport for Studio.
@@ -219,6 +220,21 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.deepEqual([imported.version, imported.settings.brightness, imported.settings.idleReturnSeconds], [1, 45, 300])
   assert.ok(!('fill' in imported.settings))
   assert.equal((await body('POST', '/runtime/settings/import', { brightness: 90 }, 200, secondPairing)).settings.brightness, 45)
+
+  // Event reactions (HAK-326): anyone sets a normal kind; only the Owner turns an alarm off, and an alarm never rotates.
+  const hall = '/displays/' + second.id + '/settings'
+  const reacting = reactions => ({ ...imported.settings, reactions })
+  const media = await body('PUT', hall, { expectedVersion: 1, settings: reacting({ 'media.playing': 'rotate' }) }, 200, editor)
+  assert.deepEqual(media.settings.reactions, { 'media.playing': 'rotate' })
+  assert.equal((await body('PUT', hall, { expectedVersion: 2, settings: reacting({ 'safety.smoke': 'off' }) }, 403, editor)).code, 'OWNER_REQUIRED')
+  assert.equal((await body('PUT', hall, { expectedVersion: 2, settings: reacting({ 'safety.smoke': 'rotate' }) }, 422)).issues[0].code, 'CRITICAL_COVER_ONLY')
+  const dark = await body('PUT', hall, { expectedVersion: 2, settings: reacting({ 'safety.smoke': 'off' }) })
+  assert.equal(dark.settings.reactions['safety.smoke'], 'off')
+  // The display keeps the Owner's choice when it saves something else, but can't make that choice itself.
+  const kept = await body('PUT', '/runtime/settings', { expectedVersion: 3, settings: { ...dark.settings, brightness: 60 } }, 200, secondPairing)
+  assert.equal(kept.settings.reactions['safety.smoke'], 'off')
+  await call('PUT', '/runtime/settings', { expectedVersion: 4, settings: { ...kept.settings, reactions: {} } }, 200, secondPairing)
+  await call('PUT', '/runtime/settings', { expectedVersion: 5, settings: { ...kept.settings, reactions: { 'safety.smoke': 'off' } } }, 403, secondPairing)
 
   // The household location is the Owner's, and switches Automatic to sunrise and sunset.
   await call('PUT', '/household/location', { label: 'Home', latitude: 1.35, longitude: 103.82, timeZone: 'Asia/Singapore' }, 403, editor)

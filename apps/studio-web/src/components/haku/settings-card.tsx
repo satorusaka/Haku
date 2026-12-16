@@ -111,18 +111,19 @@ export function SettingsLinkRow({ icon, label, note, value, onClick, className }
 
 /** A short pick-one setting: a segmented control where there is room, and a picker row on a phone, where three
  * segments and a label don't fit on one line. */
-export function SettingsChoiceRow<T extends string>({ icon, label, value, options, onChange }: {
+export function SettingsChoiceRow<T extends string>({ icon, label, note, value, options, onChange }: {
   icon: StudioGlyph
   label: string
+  note?: ReactNode
   value: T
   options: Record<T, string>
   onChange: (value: T) => void
 }) {
   const phone = useMediaQuery("(width < 640px)")
   const entries = Object.entries(options) as [T, string][]
-  if (phone) return <SettingsSelectRow icon={icon} label={label} value={value}
+  if (phone) return <SettingsSelectRow icon={icon} label={label} note={note} value={value}
     items={entries.map(([key, text]) => ({ value: key, label: text }))} onChange={onChange} />
-  return <SettingsRow icon={icon} label={label}>
+  return <SettingsRow icon={icon} label={label} note={note}>
     <RadioGroup aria-label={label} value={value} onValueChange={next => { if (next !== value) onChange(next as T) }}
       render={<SegmentedControl />}>
       {entries.map(([key, text]) => <Radio.Root key={key} value={key} nativeButton render={<SegmentedControlItem />}>{text}</Radio.Root>)}

@@ -3,11 +3,11 @@
 // display's appearance, `$sun` from the week's sun table, and history and calendar ranges read on request.
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { documentClock } from '@haku/browser/v3'
-import { calendarRangeFor, displayPaths, readCalendarRange, readHistory, readsOnRequest, widgetResources, type RuntimeResource } from '@haku/browser/v3-runtime'
+import { calendarRangeFor, displayPaths, readCalendarRange, readHistory, readsOnRequest, slotTexts, widgetResources, type RuntimeResource, type SlotFill } from '@haku/browser/v3-runtime'
 import { gridPitch, gridRect, type GridProfile, type V1RuntimeWidgetStateV3 } from '@haku/contracts'
 import { civilDateOf, sunAt, v3GridScale, v3PageSize, type V3Manifest, type V3Registry, type V3SunDay } from '@haku/contracts/v3'
 import { useDisplayStyle, type DisplayWidget } from '@haku/renderer-react'
-import { WidgetV3, sceneClockDemand, type V3Environment, type V3Intent } from '@haku/renderer-react/v3'
+import { WidgetV3, sceneClockDemand, type V3CoverContext, type V3Environment, type V3Intent } from '@haku/renderer-react/v3'
 
 /** What every tile on the display shares: the household's formats and sun table, the clock, and the display settings. */
 export type TileHost = {
@@ -73,7 +73,7 @@ function useRequested(manifest: V3Manifest, widget: DisplayWidget, host: Pick<Ti
  * A v3 widget in its grid cell. `state` is the widget's live input states (already faded and without actions while
  * the display reconnects); `onIntent` is left out when commands can't go out.
  */
-export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile, cols, rows, state, host, ambient, live, onIntent }: {
+export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile, cols, rows, state, host, ambient, live, onIntent, slots, cover }: {
   widget: DisplayWidget
   manifest: V3Manifest
   registry: V3Registry
@@ -86,6 +86,10 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
   /** Connected: history and calendar ranges are read only then. */
   live: boolean
   onIntent?: (intent: V3Intent) => Promise<void>
+  /** A Full Page widget's filled slots (doc 29). */
+  slots?: Record<string, SlotFill>
+  /** Set when the widget shows as a cover (HAK-326): its event, countdown and Dismiss. */
+  cover?: V3CoverContext
 }) {
   const style = useDisplayStyle()
   // 0×0 is a Full Page widget (doc 29): it fills the screen at real size and picks its page layout by size class (doc 32).
@@ -111,6 +115,8 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
     font: 'sans', lowPower: style.lowPower, reducedMotion: host.reducedMotion, direction: 'ltr', active: true,
     ...(sun ? { sun } : {}),
   }
+  const complications = slots && Object.keys(slots).length
+    ? slotTexts(slots, { now: sceneNow ?? host.now, locale: host.locale, timeZone: host.timeZone, hourCycle: host.hourCycle, ...(sun ? { sun } : {}) }) : undefined
   return <WidgetV3 manifest={manifest} footprint={footprint} resources={resources} registry={registry} settings={widget.settings}
-    env={env} variant={variant} onIntent={onIntent} />
+    env={env} variant={variant} onIntent={onIntent} {...(complications ? { complications } : {})} {...(cover ? { cover } : {})} />
 })

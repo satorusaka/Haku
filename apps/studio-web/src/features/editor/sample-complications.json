@@ -1,0 +1,82 @@
+[
+  {
+    "formatVersion": 3,
+    "kind": "complication",
+    "key": "demo.date",
+    "release": "1.0.0",
+    "title": "Date",
+    "inputs": {},
+    "settings": {},
+    "shape": "text",
+    "content": {
+      "text": [
+        {
+          "ref": "$clock.weekday"
+        },
+        " ",
+        {
+          "ref": "$clock.day"
+        }
+      ],
+      "label": [
+        {
+          "ref": "$clock.monthShort"
+        }
+      ],
+      "spoken": [
+        {
+          "ref": "$clock.weekday"
+        },
+        " ",
+        {
+          "ref": "$clock.day"
+        },
+        " ",
+        {
+          "ref": "$clock.monthShort"
+        }
+      ],
+      "short": [
+        {
+          "ref": "$clock.day"
+        }
+      ]
+    }
+  },
+  {
+    "formatVersion": 3,
+    "kind": "complication",
+    "key": "demo.sunset",
+    "release": "1.0.0",
+    "title": "Sunset",
+    "inputs": {},
+    "settings": {},
+    "shape": "inline",
+    "content": {
+      "icon": "wb_twilight",
+      "text": [
+        {
+          "format": "time",
+          "value": {
+            "ref": "$sun.nextSetting"
+          }
+        }
+      ],
+      "label": [
+        "Sunset"
+      ],
+      "spoken": [
+        "Sunset at ",
+        {
+          "format": "time",
+          "value": {
+            "ref": "$sun.nextSetting"
+          }
+        }
+      ],
+      "short": [
+        "Sunset"
+      ]
+    }
+  }
+]

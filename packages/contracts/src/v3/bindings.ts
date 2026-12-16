@@ -14,6 +14,10 @@ function fieldMatches(condition: V3FieldPredicate, scope: Record<string, unknown
   const actual = readBinding(condition.field, scope)
   if ('present' in condition) return (actual !== null && actual !== undefined) === condition.present
   if ('includes' in condition) return Array.isArray(actual) && actual.includes(condition.includes)
+  if ('among' in condition) {
+    const holds = isAmong(actual, readBinding(condition.among, scope))
+    return condition.not ? !holds : holds
+  }
   if ('above' in condition || 'below' in condition) {
     const bound = 'above' in condition ? condition.above : condition.below
     const limit = typeof bound === 'number' ? bound : readBinding(bound, scope)
@@ -21,6 +25,13 @@ function fieldMatches(condition: V3FieldPredicate, scope: Record<string, unknown
     return condition.not ? !holds : holds
   }
   return condition.not ? actual !== condition.equals : actual === condition.equals
+}
+
+/** Whether a value is one of the words in a text: split on commas, semicolons and spaces, compared without case. */
+export function isAmong(value: unknown, words: unknown): boolean {
+  if (typeof value !== 'string' && typeof value !== 'number' || typeof words !== 'string') return false
+  const wanted = String(value).trim().toLowerCase()
+  return wanted !== '' && words.split(/[\s,;]+/).some(word => word.toLowerCase() === wanted)
 }
 
 export function conditionMatches(conditions: V3Predicate[] | undefined, scope: Record<string, unknown>) {

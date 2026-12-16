@@ -44,6 +44,8 @@ const status = (long:boolean) => stack({axis:'horizontal',gap:3,align:'center',j
 const power = toggle(isOn,zone.action('setPower'),{
   label:'Power',arg:'isOn',emphasis:'accent',style:()=>icon('power_settings_new',undefined,20),
 })
+// v2's compact named control: shallow block insets leave room for two name lines and the state.
+const namedInset = { padding: { vertical: 6, start: 16, end: 12 } }
 const named = (long:boolean,compact=false) => stack({
   axis:'vertical',gap:0,fill:true,align:'start',justify:long?'center':'end',
 },
@@ -132,7 +134,7 @@ const base = widget('demo.climate','1.0.0','Climate',[zone],{
     cell(1,1,upper,1,2),cell(3,1,modify(rule('horizontal'),bleed('horizontal')),1,2),
     cell(4,1,modify(fan,bleed('leading'),bleed('bottom'))),cell(4,2,modify(target,bleed('trailing'),bleed('bottom'))),
   ]),
-  '2x1':capsule(compact),
+  '2x1':capsule(compact, namedInset),
   '2x2':left,
 },settings,undefined,settingsDrawer)
 

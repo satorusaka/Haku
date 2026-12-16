@@ -28,7 +28,8 @@ export function useCopiedWidgets() {
 export function copyWidgets(draft: EditorDraft, ids: readonly string[]): CopiedWidget[] {
   return ids.flatMap(id => {
     const found = findWidget(draft.configuration, id)
-    if (!found) return []
+    // A Full Page widget is its page; it isn't copied as a tile.
+    if (!found || found.page.fullPage?.instanceId === id) return []
     const footprints = Object.fromEntries(orientations.flatMap(direction => {
       const placement = findPlacement(found.page, direction, id)
       if (placement) return [[direction, { cols: placement.cols, rows: placement.rows }]]

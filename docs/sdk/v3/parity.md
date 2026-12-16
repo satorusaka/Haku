@@ -10,7 +10,7 @@
 | media | 2×2, 4×1, 4×2, 4×4, 6×3, 4×6 | M1 covers 4×2 artwork or slate, metadata, three transport controls, and elapsed progress. The More drawer holds position, shuffle and repeat. Defer remaining footprints and live playback integration. |
 | text | 2×2, 4×2, 2×1 | Reusable named icons, roles, constrained stacks, optional groups and fallback text. Provider status mappings must remain explicit in author content. |
 | status | 1×1, 2×1, 2×2 | Reusable named icons, roles, constrained stacks, optional groups and fallback text. Provider status mappings must remain explicit in author content. |
-| weather | 2×1, 4×1, 2×2 | Reusable named icons, roles, constrained stacks, optional groups and fallback text. Provider status mappings must remain explicit in author content. |
+| weather | 2×1, 4×1, 2×2 | Built (HAK-313): the tile takes the condition's colour (`weatherTint`), the temperature, high and low, and "Rain at" before the condition when rain is next likely. Compared side by side with v2 in `visual/v3-weather-parity.mjs`; the newer v3 glyphs are an accepted difference. |
 | switch | 1×1, 2×1, 2×2 | Built (HAK-291): v2's lit tile declared with `lit`, the Owner's icon as an icon setting, a group half lit with its count and its members in the drawer. |
 | icon-switch | 1×1, 2×1, 2×2 | Built (HAK-291): the surface stays, the icon chip is lit (`disc(content, lit)`); groups as Switch. |
 | lamp | 1×1, 2×1, 2×2, 4×1, 4×2 | Built (HAK-291): lit in the light's warmth (`lit` with `tint`), brightness slider with tap for power at 2×2, 4×1 and 4×2, the v2 drawer (power, brightness, warmth, effect, a group's lights). |
@@ -25,9 +25,9 @@
 | blind | 2×2, 2×4 | Slat drawing, progress arcs and motion need shared paths and lifecycle support. Reuse numeric or boolean input semantics. Leave drawing and spin outside M1. |
 | garage | 2×2, 4×1 | Slat drawing, progress arcs and motion need shared paths and lifecycle support. Reuse numeric or boolean input semantics. Leave drawing and spin outside M1. |
 | fan | 1×1, 2×1, 2×2, 4×1 | Slat drawing, progress arcs and motion need shared paths and lifecycle support. Reuse numeric or boolean input semantics. Leave drawing and spin outside M1. |
-| forecast | 4×4, 4×6 | Reuse bounded rows, formatting, icons and strips. Temperature bars, repeated shapes and trend graphics need subsequent geometry work. |
-| hourly | 2×2, 4×2, 2×4 | Reuse bounded rows, formatting, icons and strips. Temperature bars, repeated shapes and trend graphics need subsequent geometry work. |
-| daily | 2×2, 4×2, 2×4, 6×3 | Reuse bounded rows, formatting, icons and strips. Temperature bars, repeated shapes and trend graphics need subsequent geometry work. |
+| forecast | 4×4, 4×6 | Built (HAK-313): six hour columns with the chance of rain, then the days ahead (`repeatList` with `ahead`), each with a `span` bar from its low to its high on the scale of the days shown. |
+| hourly | 2×2, 4×2, 2×4 | Built (HAK-313): hour rows or six columns spread edge to edge (`repeatList`), hours in `hourOfDay` and `hour` formats. |
+| daily | 2×2, 4×2, 2×4, 6×3 | Built (HAK-313): the days ahead as rows or columns, low padded without a degree sign, `weekday` names. |
 
 ## Calendar exception
 

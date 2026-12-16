@@ -25,12 +25,12 @@ import { StatusBadge } from "@/shell/status-badge"
 import { EditorCanvas, EditorZoom, shortcutKeys, shortcutLabel, type EditorMenuEntry } from "./canvas"
 import { copyWidgets, pasteWidgets, setCopiedWidgets, useCopiedWidgets } from "./clipboard"
 import { arrangeUnplaced, nextPageName, type ArrangeLeft } from "./arrange"
-import { addPage, orientationLabel, removePage, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
+import { addCoverPage, addFullPage, addPage, orientationLabel, removePage, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
 import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
 import { findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, nextParkingSpot, parkedFootprint, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
 import { WidgetInspector, type BindableLight } from "./widget-inspector"
-import { footprintsFor, needsSetup, newWidget, placementSizes, unplacedSize, unplacedSpots, type WidgetCatalog } from "./catalog"
+import { footprintsFor, needsSetup, presentedInput, newWidget, placementSizes, unplacedSize, unplacedSpots, type WidgetCatalog } from "./catalog"
 import { WidgetPicker, type WidgetChoice } from "./widget-picker"
 import { ScreenNeeded } from "./screen-inspector"
 import { needsScreen } from "./screen"
@@ -98,17 +98,19 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   }, [target])
 
   const pages = orderedPages(configuration)
+  const rotationCount = pages.filter(page => !page.cover).length
   const picked = !readOnly && widgetIds[0] ? findWidget(configuration, widgetIds[0]) : undefined
   const selected = picked?.page ?? pages.find(page => page.id === selection)
   const profile = configuration.profiles[orientation]
   const screenNeeded = needsScreen(configuration)
   const full = configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0) >= 100
   const unplaced = pages.reduce((total, page) => {
+    if (page.fullPage) return total
     const placed = new Set(page.layouts[orientation]?.placements.map(item => item.instanceId))
     return total + page.widgets.filter(widget => !placed.has(widget.id)).length
   }, 0)
   // Widgets not ready to publish: an input still needs a resource.
-  const unready = readOnly ? [] : pages.flatMap(page => page.widgets.filter(widget => needsSetup(widget, catalog.get(widget.definitionId), resources)))
+  const unready = readOnly ? [] : pages.flatMap(page => page.widgets.filter(widget => needsSetup(widget, catalog.get(widget.definitionId), resources, presentedInput(page, widget, catalog.get(widget.definitionId)))))
   const sizeOf = (widget: DraftWidget, direction: Orientation) => unplacedSize(catalog, draft.parking, direction, widget)
 
   function selectPage(id?: string) {
@@ -141,14 +143,27 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     if (!pageId || !choices.length) return
     let next = draft
     const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
-    const widgets = choices.slice(0, room).map(({ entry, size }) => {
+    let lastPage: string | undefined
+    const widgets = choices.slice(0, room).map(({ entry, size, cover }) => {
       const widget = newWidget(entry)
-      next = insertWidget(next, pageId, widget, placementSizes(entry), { landscape: size, portrait: size }, sizeOf)
+      // A cover gets a cover page of its own, replacing the display's cover for that event (HAK-326).
+      if (cover) {
+        const replaced = next.configuration.pages.some(page => page.cover === cover)
+        if (replaced || next.configuration.pages.length < 32) {
+          lastPage = crypto.randomUUID()
+          next = { ...next, configuration: addCoverPage(next.configuration, lastPage, cover, widget) }
+        }
+      // A Full Page widget gets a page of its own, named after it, after the others (doc 29).
+      } else if (!size.cols && next.configuration.pages.length < 32) {
+        lastPage = crypto.randomUUID()
+        next = { ...next, configuration: addFullPage(next.configuration, lastPage, entry.title, widget) }
+      } else if (size.cols) next = insertWidget(next, pageId, widget, placementSizes(entry), { landscape: size, portrait: size }, sizeOf)
       return widget
     })
     if (next === draft) return
     commit(next)
     setWidgetIds(widgets.map(widget => widget.id))
+    if (lastPage) setFocusPage({ id: lastPage })
     setPicker(false)
   }
 
@@ -255,15 +270,21 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const withHistory = (entries: EditorMenuEntry[]): EditorMenuEntry[] => entries.length && history.length
     ? [...history, { ...entries[0]!, separatorBefore: true }, ...entries.slice(1)] : entries
   const pasteLabel = copied.length > 1 ? `Paste ${copied.length} widgets` : "Paste"
-  const pageMenu = (page: EditorPage, index: number, total: number): EditorMenuEntry[] => readOnly ? [] : [
+  const pageMenu = (page: EditorPage, index: number, _total: number): EditorMenuEntry[] => readOnly ? [] : page.cover ? [
+    // A cover page shows only for its event: no Home, order or pasting (HAK-326).
+    { label: "Rename", icon: PencilEdit02Icon, onSelect: () => setEditName({ id: page.id, token: Date.now() }) },
+    ...(onCopyPage && copyTargets.length ? [{ label: "Copy to display…", icon: Copy01Icon, separatorBefore: true,
+      onSelect: () => setCopying({ page, targetId: copyTargets.length === 1 ? copyTargets[0]!.id : null, busy: false }) }] : []),
+    { label: "Delete cover", icon: Delete02Icon, destructive: true, separatorBefore: true, onSelect: () => deletePage(page) },
+  ] : [
     { label: "Rename", icon: PencilEdit02Icon, onSelect: () => setEditName({ id: page.id, token: Date.now() }) },
     { label: "Set as Home", icon: Home01Icon, disabled: configuration.homePageId === page.id, onSelect: () => change({ ...configuration, homePageId: page.id }) },
     { label: pasteLabel, icon: ClipboardPasteIcon, separatorBefore: true, disabled: !copied.length || full, shortcut: "V", onSelect: () => paste(page.id) },
     { label: "Move earlier", icon: ArrowLeft02Icon, separatorBefore: true, disabled: index === 0, onSelect: () => change(reorderPage(configuration, page.id, -1)) },
-    { label: "Move later", icon: ArrowRight02Icon, disabled: index >= total - 1, onSelect: () => change(reorderPage(configuration, page.id, 1)) },
+    { label: "Move later", icon: ArrowRight02Icon, disabled: index >= rotationCount - 1, onSelect: () => change(reorderPage(configuration, page.id, 1)) },
     ...(onCopyPage && copyTargets.length ? [{ label: "Copy to display…", icon: Copy01Icon, separatorBefore: true,
       onSelect: () => setCopying({ page, targetId: copyTargets.length === 1 ? copyTargets[0]!.id : null, busy: false }) }] : []),
-    { label: "Delete page", icon: Delete02Icon, destructive: true, separatorBefore: true, disabled: total < 2,
+    { label: "Delete page", icon: Delete02Icon, destructive: true, separatorBefore: true, disabled: rotationCount < 2,
       onSelect: () => deletePage(page) },
   ]
   /** Deletes a page; its Unplaced widgets stay where they are drawn, on the page that takes its place. */
@@ -327,7 +348,10 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     const targets = widgetIds.includes(id) ? widgetIds : [id]
     // Pages other than the one every target is already on.
     const homes = new Set(targets.map(target => findWidget(configuration, target)?.page.id))
-    const destinations = pages.filter(page => !(homes.size === 1 && homes.has(page.id)))
+    const destinations = pages.filter(page => !(homes.size === 1 && homes.has(page.id)) && !page.fullPage)
+    // A Full Page widget is its page: it can only be removed, which leaves an empty page.
+    if (found.page.fullPage?.instanceId === id) return [{ label: "Remove", icon: Delete02Icon, destructive: true,
+      onSelect: () => { commit(removeWidgets(draft, [id])); selectPage(found.page.id) } }]
     return [
       ...(findPlacement(found.page, orientation, id) ? [{ label: "Unplace", icon: DashboardSquareRemoveIcon, onSelect: () => unplace(id) }] : []),
       ...(destinations.length ? [{ label: "Move to page", icon: ArrowMoveUpRightIcon,

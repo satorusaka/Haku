@@ -1,7 +1,7 @@
 // Loading skeletons (doc 30, HAK-282). While a bound input waits for its first report, the host draws the widget's own
 // layout from its preview and redacts what comes from inputs into rounded grey bars. Authors write nothing for it.
 import { useEffect, useRef, useState } from 'react'
-import type { V3Expr, V3FieldPredicate, V3Manifest, V3Node, V3Predicate } from '@haku/contracts/v3'
+import type { V3Expr, V3FieldPredicate, V3Manifest, V3Node, V3Predicate, V3TextJoin } from '@haku/contracts/v3'
 
 /** Show a skeleton only after this long without data, and once shown keep it at least this long, so it never flickers. */
 export const skeletonDelayMs = 300
@@ -74,8 +74,10 @@ const hostScopes = new Set(['$settings', '$env', '$clock', '$sun', '$surface', '
 export type Redaction = { inputs: ReadonlySet<string>; rows: boolean; chosen?: boolean }
 
 /** True when an expression reads data the skeleton hides. Literals, settings and host scopes stay. */
-export function redacts(redaction: Redaction | undefined, node: V3Node, expr: V3Expr | undefined): boolean {
+export function redacts(redaction: Redaction | undefined, node: V3Node, expr: V3Expr | V3TextJoin | undefined): boolean {
   if (!redaction || node.redact === false || expr === undefined) return false
+  // Joined text (HAK-312) is redacted when any of its parts is.
+  if (typeof expr === 'object' && 'join' in expr) return expr.parts.some(part => redacts(redaction, node, part))
   if (typeof expr !== 'object') return !!redaction.chosen
   const root = expr.ref.split('.')[0]!
   return redaction.inputs.has(root) || (redaction.rows && root.startsWith('$') && !hostScopes.has(root))

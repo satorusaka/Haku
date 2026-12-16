@@ -173,9 +173,9 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
     ]
     const saved = await request("PUT", path + "/draft", 200, { expectedVersion: version,
       configuration: { ...configuration, pages, pageOrder: pages.map(item => item.id), homePageId: pages[0]!.id } })
-    // Smart rotate stays off here: a plain page change is the case that must never fetch a snapshot.
+    // Event reactions stay off here: a plain page change is the case that must never fetch a snapshot.
     const settings = await request("GET", path + "/settings", 200)
-    await request("PUT", path + "/settings", 200, { expectedVersion: settings.version, settings: { ...settings.settings, smartRotate: false } })
+    await request("PUT", path + "/settings", 200, { expectedVersion: settings.version, settings: { ...settings.settings, reactions: { "media.playing": "off", "calendar.starting": "off" } } })
     await request("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
     const { pairingUrl } = await request("POST", path + "/pairing-links", 201)
 

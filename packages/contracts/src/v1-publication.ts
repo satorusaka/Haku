@@ -3,6 +3,7 @@ import { gridFits, isGeneratedGrid } from './grid-geometry.ts'
 import { displayZoomSchema, gridProfileSchema, overlaps } from './display.ts'
 import { pageProfile, pageZoomAvailable } from './page-grid.ts'
 import type { FieldIssue } from './messages.ts'
+import { v3EventKindNames, type V3EventKind } from './v3/events.ts'
 
 const orientation = z.enum(['landscape', 'portrait'])
 const uuid = z.uuid()
@@ -98,6 +99,11 @@ const page = z.strictObject({
    * for the display's size class, so its grid layouts hold no placements.
    */
   fullPage: z.strictObject({ instanceId: id }).optional(),
+  /**
+   * A cover page (doc 29, HAK-326): a Full Page page the display shows above its pages for this event kind, with the
+   * kind's resource filling the widget's presenting input. It is published with the pages but never in the page order.
+   */
+  cover: z.enum(v3EventKindNames as [V3EventKind, ...V3EventKind[]]).optional(),
 })
 
 export const v1ConfigurationSchema = z.strictObject({
@@ -138,15 +144,17 @@ export function v1PublicationIssues(config: V1Configuration, requireEnabledLayou
   const add = (path: string, code: string, message: string) => {
     if (issues.length < 100) issues.push({ path, code, message })
   }
-  const pages = new Set(config.pages.map(page => page.id))
-  if (pages.size !== config.pages.length) add('/configuration/pages', 'DUPLICATE_PAGE', 'Page IDs must be unique.')
+  if (new Set(config.pages.map(page => page.id)).size !== config.pages.length) add('/configuration/pages', 'DUPLICATE_PAGE', 'Page IDs must be unique.')
+  // Cover pages show only for their event, so they are neither Home nor in the page order.
+  const pages = new Set(config.pages.filter(page => !page.cover).map(page => page.id))
   if (config.homePageId === null || !pages.has(config.homePageId)) {
     add('/configuration/homePageId', 'INVALID_HOME', 'Select a Home page that exists in this display.')
   }
   if (config.pageOrder.length !== pages.size || new Set(config.pageOrder).size !== pages.size
     || config.pageOrder.some(id => !pages.has(id))) {
-    add('/configuration/pageOrder', 'INVALID_PAGE_ORDER', 'Page order must contain each page exactly once.')
+    add('/configuration/pageOrder', 'INVALID_PAGE_ORDER', 'Page order must contain each page exactly once, without cover pages.')
   }
+  const covered = new Set<string>()
   if (!config.profiles[config.defaultOrientation]) {
     add('/configuration/defaultOrientation', 'MISSING_PROFILE', 'Define the grid profile for the default orientation.')
   }
@@ -172,6 +180,11 @@ export function v1PublicationIssues(config: V1Configuration, requireEnabledLayou
       if (page.widgets.length !== 1 || page.widgets[0]!.id !== page.fullPage.instanceId) {
         add(`${pagePath}/fullPage`, 'INVALID_FULL_PAGE', 'A Full Page page holds its one widget and nothing else.')
       }
+    }
+    if (page.cover) {
+      if (!page.fullPage) add(`${pagePath}/cover`, 'COVER_FULL_PAGE', 'A cover page shows one Full Page widget.')
+      if (covered.has(page.cover)) add(`${pagePath}/cover`, 'DUPLICATE_COVER', 'Publish one cover for each event.')
+      covered.add(page.cover)
     }
     for (const [widgetIndex, widget] of page.widgets.entries()) {
       if (widget.complications && Object.keys(widget.complications).length && page.fullPage?.instanceId !== widget.id) {
