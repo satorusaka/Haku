@@ -1,0 +1,42 @@
+// Commands for a choice or a single switch (HAK-290, HAK-294): one stream per control, under the policy the device allows.
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { V3Action, V3Policy, V3Scalar } from '@haku/contracts/v3'
+import type { V3Intent, V3Resource } from './model.ts'
+import { IntentStream, resolvePolicy } from './stream.ts'
+
+export type CommandContext = { resources: Record<string, V3Resource>; onIntent?: (intent: V3Intent) => Promise<void> }
+
+/**
+ * Commands for a control the shared Control can't draw (a choice, one switch of a drawer's toggles row): one stream per row, the
+ * policy the device allows, the asked-for value held until the device reports it, and a rejection mark.
+ */
+export function useCommand(context: CommandContext, action: V3Action, requested: V3Policy | undefined, reported: unknown) {
+  const resource = context.resources[action.input]
+  const policy = resolvePolicy(requested, resource?.policies?.[action.name])
+  const ready = !!(resource?.availability === 'ready' && context.onIntent && policy && resource.actions.includes(action.name))
+  const [target, setTarget] = useState<V3Scalar>()
+  const [error, setError] = useState(false)
+  const sink = useRef(context.onIntent)
+  const stream = useRef<IntentStream | undefined>(undefined)
+  useLayoutEffect(() => { sink.current = context.onIntent }, [context.onIntent])
+  useLayoutEffect(() => {
+    const queue = new IntentStream(request => sink.current!(request), () => { setTarget(undefined); setError(true) },
+      Math.max(0, resource?.minIntervalMs ?? 500))
+    stream.current = queue
+    return () => queue.dispose()
+  }, [resource?.minIntervalMs])
+  useLayoutEffect(() => { if (target !== undefined && reported === target) setTarget(undefined) }, [reported, target])
+  return {
+    ready,
+    pending: target !== undefined,
+    error,
+    // Optimistic feedback shows the asked-for value at once; confirmed waits for the device.
+    shown: policy?.feedback === 'optimistic' && target !== undefined ? target : reported,
+    send(args: Record<string, V3Scalar>, value: V3Scalar) {
+      if (!ready) return
+      setError(false)
+      setTarget(value)
+      stream.current?.queue({ input: action.input, action: action.name, args })
+    },
+  }
+}

@@ -12,8 +12,10 @@ import { Columns } from './columns.tsx'
 import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
+import { warmthColor } from './warmth.ts'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
 import { drawerTitle, visibleDrawer } from './drawer-model.ts'
+import { Choice } from './choice.tsx'
 import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
@@ -47,13 +49,17 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     ...typeAttributes(font, node.type === 'value' || (node.type === 'text' && typeof node.text === 'object') ? 'tabular'
       : node.type === 'text' ? 'proportional' : node.type === 'countdown' ? 'tabular' : undefined),
   }
+  // A painted text or value takes the key colour at full strength or a palette colour (HAK-273).
+  const paint = (node.type === 'text' || node.type === 'value') ? node.paint : undefined
+  if (paint !== undefined) Object.assign(common, {'data-paint':paint,
+    style:{...common.style, color:paint === 'accent' ? 'var(--hv3-color)' : context.scenePaints[paint]}})
   switch (node.type) {
     // With no rows to show the More button hides and takes no space (ADR-039).
     case 'more':
       return context.drawer ? <MoreButton key={key} title={context.drawer.title} disabled={!context.drawer.open}
         onOpen={() => context.drawer?.open?.()}/> : null
     case 'disc':
-      return <span className="hv3-disc" key={key} {...common}>{child(node.content,0,path+'/content')}</span>
+      return <span className="hv3-disc" key={key} {...common} data-lit={node.lit === undefined ? undefined : read(node.lit,scope) === true}>{child(node.content,0,path+'/content')}</span>
     case 'countdown':
       return context.cover?.endsAt === undefined ? null
         : <Countdown key={key} endsAt={context.cover.endsAt} returnTo={context.cover.returnTo ?? 'Home'} common={common}/>
@@ -121,11 +127,12 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         const paths = iconData(name)
         return <NamedIconSvg {...attributes} label={node.label} width={size} height={size} paths={!paths ? [] : filled==='1' ? paths.fill : paths.regular} />
       }
-      // A slot style may draw the complication's own icon; an unknown or missing name draws nothing.
-      const name = typeof node.name !== 'object' ? node.name
+      // A name from a setting or report (HAK-305), or a weather condition through the host's map. A name that isn't a
+      // Material Symbols name draws an empty box; a slot style whose complication has no icon draws nothing.
+      const named = typeof node.name === 'string' ? node.name
         : 'map' in node.name ? mappedIcon(node.name.map,read({ref:node.name.ref},scope)) : read(node.name,scope)
-      if (!isIconName(name)) return null
-      const identity = `${name}|${read(node.filled,scope)===true ? 1 : 0}`
+      if (named == null) return null
+      const identity = `${isIconName(named) ? named : ''}|${read(node.filled,scope)===true ? 1 : 0}`
       return node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
         : <SwappingIcon key={key} identity={identity} attributes={common}>{icon => draw(icon)}</SwappingIcon>
     }
@@ -149,7 +156,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const rolls = node.transition!=='none' && (typeof actual==='number' || (typeof actual==='string' && /^\d+$/.test(actual)))
       const shown = rolls ? <RollingText text={formatted} numeric={typeof actual==='number' ? actual : undefined}/> : formatted
       const span = (fade:{className?:string;onAnimationEnd?:()=>void}) => <span className={fade.className ? 'hv3-value '+fade.className : 'hv3-value'}
-        onAnimationEnd={fade.onAnimationEnd} data-unit-style={node.unitStyle} data-scale={node.scale}
+        onAnimationEnd={fade.onAnimationEnd} data-unit-style={node.unitStyle} data-scale={node.scale} data-level={node.level}
         data-value-length={compact ? contentLength>=8 ? 'longer' : contentLength>=6 ? 'long' : undefined : undefined}
         {...common}>
         {compact ? <span className="hv3-number">{shown}</span> : shown}
@@ -210,6 +217,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
           : <span className="hv3-switch">{typeof state.value === 'boolean'
             ? state.value ? 'On' : 'Off' : String(state.value ?? '—')}</span>}
       </Control>
+    case 'choice':
+      return <Choice key={key} node={node} scope={scope} path={path}
+        context={{resources:context.resources,onIntent:context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}}/>
     default: return <span key={key} role="status">Unavailable</span>
   }
 }
@@ -289,7 +299,7 @@ export function WidgetV3(props: V3WidgetProps) {
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
   // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
   // HAK-302: today's sunrise and sunset as hours, daylight and the wait for the next one are derived from host time.
-  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale)
+  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle)
   if (props.cover) scope.$event = props.cover.event
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
@@ -328,12 +338,17 @@ export function WidgetV3(props: V3WidgetProps) {
   } as CSSProperties
   const root = layout[variant ?? 'interactive'] ?? layout.root
   const level = motionLevel(env)
+  // v2's lit tile (HAK-291): the widget says when; the host paints it, in the light's warmth when it gives a tint.
+  // A partly-on group is half lit even though it reports on.
+  const lit = !layout.lit || faded ? undefined : layout.lit.mixed && conditionMatches(layout.lit.mixed,scope) ? 'mixed' : conditionMatches(layout.lit.when,scope) ? 'on' : undefined
+  const tint = lit && layout.lit?.tint ? read(layout.lit.tint,scope) : undefined
+  if (typeof tint === 'number') (style as Record<string,string>)['--hv3-lit-key'] = warmthColor(tint)
   return <>
   {/* The clip would cut the tile's shadow and focus ring, so this pill under the tile draws them (ADR-032). */}
   {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hv3-color':style['--hv3-color' as never]} as CSSProperties} />}
   <article ref={attach} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
-    data-paint={layout.surface} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
+    data-paint={layout.surface} data-lit={lit} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>

@@ -1,8 +1,10 @@
 // What the More drawer (ADR-039) shows right now. Pure, so the rules can be tested without a browser.
 import { conditionMatches, drawerTrackLimit, type V3Drawer, type V3DrawerChoice, type V3DrawerRow, type V3Manifest, type V3Scalar } from '@haku/contracts/v3'
+import { choiceOptions, optionLabel, type ChoiceOption } from './choice-model.ts'
 import { read, type Scope, type V3Resource } from './model.ts'
 
-export type DrawerOption = { value: string; label: string; icon?: string }
+export type DrawerOption = ChoiceOption
+export { optionLabel }
 export type VisibleChoice = { kind: 'choice'; row: V3DrawerChoice; options: DrawerOption[]; path: string; section?: string }
 export type ToggleItem = { id: string; label: string; isOn: boolean; args: Record<string, V3Scalar> }
 export type VisibleToggles = { kind: 'toggles'; row: Extract<V3DrawerRow, { kind: 'toggles' }>; items: ToggleItem[]; path: string; section?: string }
@@ -11,12 +13,6 @@ export type VisibleRow = VisibleChoice
   | { kind: 'stepper' | 'toggle' | 'level'; row: Extract<V3DrawerRow, { kind: 'stepper' | 'toggle' | 'level' }>; path: string }
   | VisibleToggles
 export type VisibleSection = { label?: string; rows: VisibleRow[] }
-
-/** An option without a label of its own reads as the device gives it, capitalised and with spaces for underscores. */
-export function optionLabel(value: string) {
-  const spaced = value.replaceAll('_', ' ')
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
-}
 
 /**
  * A row hides when its device doesn't take its action. Only a ready input says so: while the device is stale or the
@@ -27,18 +23,6 @@ function offered(action: { input: string; name: string }, resources: Record<stri
   return resource?.availability !== 'ready' || resource.actions.includes(action.name)
 }
 
-function choiceOptions(row: V3DrawerChoice, scope: Scope): DrawerOption[] {
-  const list = read(row.options, scope)
-  if (!Array.isArray(list)) return []
-  const seen = new Set<string>()
-  return list.slice(0, 64).flatMap(value => {
-    if (typeof value !== 'string' || seen.has(value)) return []
-    seen.add(value)
-    const label = row.labels && Object.hasOwn(row.labels, value) ? row.labels[value]! : optionLabel(value)
-    const icon = row.icons && Object.hasOwn(row.icons, value) ? row.icons[value] : undefined
-    return [{ value, label, ...(icon ? { icon } : {}) }]
-  })
-}
 
 function toggleItems(row: Extract<V3DrawerRow, { kind: 'toggles' }>, scope: Scope): ToggleItem[] {
   const list = read(row.items, scope)

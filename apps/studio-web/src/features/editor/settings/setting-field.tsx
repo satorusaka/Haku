@@ -21,6 +21,8 @@ export type SettingContext = {
   boundValues: Record<string, unknown> | null; boundInputs?: readonly string[]
   /** Per optionIcons setting, the icons the layout draws when the Owner picks none (HAK-151). */
   builtInIcons?: Record<string, Record<string, string>>
+  /** An icon the bound resource's integration shows that has no Material Symbol (HAK-305), such as `mdi:ray-vertex`. */
+  requestedIcon?: { name: string; integration?: string }
 }
 
 /** A dotted path into a report: "modes" or "capabilities.modes". */
@@ -81,6 +83,10 @@ export function SettingField({ name, declaration, value, onChange, context }: {
     case "icon": return <Field className="items-stretch gap-1">
       <FieldLabel id={labelId} className={fieldLabel}>{declaration.label}</FieldLabel>
       <IconPicker labelId={labelId} value={typeof value === "string" ? value : null} onChange={next => { if (next !== value) onChange(next) }} />
+      {context.requestedIcon && <FieldDescription className="text-xs" data-requested-icon>
+        {context.requestedIcon.integration ?? "The integration"} shows <code className="font-mono">{context.requestedIcon.name}</code> for
+        this device, which has no Material Symbol. Pick the closest one.
+      </FieldDescription>}
       <FieldDescription className="text-xs">
         Icons are from <a className="text-haku-primary underline underline-offset-2" href={materialSymbolsSite}
           target="_blank" rel="noreferrer">Material Symbols Rounded</a>.

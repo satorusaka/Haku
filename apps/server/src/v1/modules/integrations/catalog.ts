@@ -103,13 +103,16 @@ function verifyDistinctKeys(keys: string[]) {
 async function upsertResources(db: PoolClient, integrationId: string, resources: AdapterV1Resource[]) {
   // The picker order (0089) is only written by adapters that send one, so catalogs without it work on any schema.
   const ordered = resources.some(resource => resource.order !== undefined)
+  // Requested icons (0100) are written whenever the schema has them, so one that now translates is cleared.
+  const requested = (await db.query(`SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'haku_v1' AND table_name = 'resources' AND column_name = 'requested_icon'`)).rowCount === 1
   await db.query(`
-    INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities, icon, part_of${ordered ? ', catalog_order' : ''})
-    SELECT $1, item.key, item.label, item.capabilities, item.icon, item."partOf"${ordered ? ', item.order' : ''}
-    FROM jsonb_to_recordset($2::jsonb) AS item(key text, label text, capabilities text[], icon text, "partOf" text, "order" integer)
+    INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities, icon, part_of${ordered ? ', catalog_order' : ''}${requested ? ', requested_icon' : ''})
+    SELECT $1, item.key, item.label, item.capabilities, item.icon, item."partOf"${ordered ? ', item.order' : ''}${requested ? ', item."requestedIcon"' : ''}
+    FROM jsonb_to_recordset($2::jsonb) AS item(key text, label text, capabilities text[], icon text, "partOf" text, "order" integer, "requestedIcon" text)
     ON CONFLICT (integration_id, external_key) WHERE retired_at IS NULL
     DO UPDATE SET label = EXCLUDED.label, capabilities = EXCLUDED.capabilities, icon = EXCLUDED.icon, part_of = EXCLUDED.part_of
-      ${ordered ? ', catalog_order = EXCLUDED.catalog_order' : ''}
+      ${ordered ? ', catalog_order = EXCLUDED.catalog_order' : ''}${requested ? ', requested_icon = EXCLUDED.requested_icon' : ''}
   `, [integrationId, JSON.stringify(resources)])
 }
 

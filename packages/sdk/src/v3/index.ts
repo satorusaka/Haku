@@ -3,7 +3,7 @@ import type {
   V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Ref, V3Scalar, V3Setting,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Ref, V3Setting }
+export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Ref, V3Setting }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
@@ -11,6 +11,7 @@ type Standard = {
   'climate.control.v1': { fields: 'isOn'|'unit'|'current'|'target'|'min'|'max'|'step'|'mode'|'modes'|'action'|'fanMode'|'fanModes'|'swing'|'swingModes'|'swingHorizontal'|'swingHorizontalModes'; actions: 'setTarget'|'setMode'|'setPower'|'setFanMode'|'setSwing'|'setSwingHorizontal' }
   'sensor.number.v1': { fields: 'value' | 'digits' | 'unit' | 'deviceClass'; actions: never }
   'light.power.v1': { fields: 'isOn' | 'level'; actions: 'setPower' | 'setLevel' }
+  'control.mode.v1': { fields: 'mode' | 'modes' | 'icons' | 'labels'; actions: 'setMode' }
   'calendar.events.v1': { fields: 'events' | 'calendars'; actions: never }
   'calendar.range.v1': { fields: 'events' | 'calendars' | 'range' | 'coverage' | 'truncated' | 'zone'; actions: never }
 }
@@ -42,6 +43,8 @@ export const textSetting = (label: string, initial: string) => record({ kind: 't
 export const numberSetting = (label: string, initial: number, min: number, max: number, step = 1) =>
   record({ kind: 'number' as const, label, default: initial, min, max, step })
 export const toggleSetting = (label: string, initial: boolean) => record({ kind: 'toggle' as const, label, default: initial })
+/** Any Material Symbols Rounded name the Owner picks (HAK-305). Draw it with `icon(setting(settings, key))`. */
+export const iconSetting = (label: string, initial: Extract<NodeOf<'icon'>['name'], string>) => record({ kind: 'icon' as const, label, default: initial })
 /**
  * Lets an Owner turn the tile surface off (doc 31 §3). Off: no fill, rim, blur, shadow or capsule clip; the content keeps
  * its inset and its text follows the page behind it. Read `surface('bare')` to adjust the face. At most one per package.
@@ -60,6 +63,12 @@ type Variant = Omit<V3Layout, 'footprint' | 'orientation'>
  */
 export const capsule = (root: V3Node, options: Omit<Variant, 'root' | 'shape'> = {}): Variant =>
   record({ ...options, shape: 'capsule' as const, root })
+/**
+ * v2's lit tile for one layout (HAK-291): `lit(root, { when })`, or `lit(capsule(root), { when, mixed, tint })`. While
+ * `when` holds the host lights the tile in the key colour (or the warmth of `tint`, in kelvin); while `mixed` holds, half lit.
+ */
+export const lit = (layout: V3Node | Variant, options: NonNullable<V3Layout['lit']>): Variant =>
+  record({ ...('root' in layout ? layout : { root: layout }), lit: options })
 /** A tile footprint such as `4x2`, or a Full Page layout: `page` for both orientations, or `page/landscape` and `page/portrait`. */
 type Footprint = `${number}x${number}` | 'page' | 'page/landscape' | 'page/portrait'
 export function widget(
@@ -95,7 +104,8 @@ type NodeOf<T extends V3Node['type']> = Extract<V3Node, { type: T }>
 /** The More button: the host draws its glyph and opens the widget's drawer with it. Holding the tile opens it too. */
 export const more = ():V3Node => record({type:'more'})
 export const rule = (axis:'horizontal'|'vertical'='horizontal'):V3Node => record({type:'rule',axis})
-export const disc = (content:V3Node):V3Node => record({type:'disc',content})
+/** A round chip behind its content. With `lit`, v2's icon switch chip: faint while false, lit in the key while true. */
+export const disc = (content:V3Node, lit?:V3Expr):V3Node => record({type:'disc',content,...(lit === undefined ? {} : {lit})})
 export const progress = (value:V3Ref,total:V3Ref,options:Pick<NodeOf<'progress'>,'at'|'running'> = {}):V3Node =>
   record({type:'progress',value,total,...options})
 export const row = (...children: V3Node[]): V3Node => record({ type: 'row', children })
@@ -111,6 +121,14 @@ export const label = (expr: V3Expr) => text(expr, 'label')
 export const level = (node: V3Node, level: NonNullable<NodeOf<'text'>['level']>): V3Node => {
   if (node.type !== 'text') throw new TypeError('level() applies to text nodes')
   return record({ ...node, level })
+}
+/**
+ * Paints a text or value in a colour instead of its level's ink: `'accent'` is the key colour at full strength, any other
+ * name a palette colour of the package, such as a sage month name.
+ */
+export const paint = (node: V3Node, name: 'accent' | (string & {})): V3Node => {
+  if (node.type !== 'text' && node.type !== 'value') throw new TypeError('paint() applies to text and value nodes')
+  return record({ ...node, paint: name })
 }
 /** Mono 11 uppercase, secondary: a tile heading such as "INDOOR · 24 H". */
 export const caption = (expr: V3Expr) => text(expr, 'caption')
@@ -181,6 +199,15 @@ export function toggle(value: V3Ref, action: V3Action, { style, ...options }: Co
   return record({ type: 'toggle', value, action, ...options, ...(style ? { style: style(scope) } : {}) })
 }
 
+/**
+ * One option from a list of strings (HAK-294): flush segments with the current one lit, the first `limit` options in
+ * list order. Labels and icons come from `reported` (the device's names, maps keyed by option), then `labels`/`icons`.
+ * `show` is 'label' (default), 'icon', 'both', or a choice setting holding one of them.
+ */
+export function choice(value: V3Ref, action: V3Action, options: Omit<NodeOf<'choice'>, 'type' | 'value' | 'action'>): V3Node {
+  return record({ type: 'choice', value, action, ...options })
+}
+
 type Fields = Readonly<Record<string, V3Ref>>
 type Select = (item: Fields) => V3Ref
 export function fitList(source: V3Ref, options: {
@@ -234,7 +261,7 @@ export const section = (label: string | undefined, ...rows: V3DrawerRow[]): V3Dr
   record({ ...(label !== undefined ? { label } : {}), rows })
 /** One option from a list of strings: a track of up to five options, else a select row with a list page. */
 export const choiceRow = (label: string, value: V3Ref, action: V3Action, options: RowOptions & {
-  arg: string; options: V3Ref; labels?: V3DrawerChoice['labels']; icons?: V3DrawerChoice['icons']
+  arg: string; options: V3Ref; labels?: V3DrawerChoice['labels']; icons?: V3DrawerChoice['icons']; reported?: V3DrawerChoice['reported']
 }): V3DrawerChoice => record({ kind: 'choice' as const, label, value, action, ...options })
 /** Two choices side by side; with one hidden, the other takes the full width. */
 export const pairRow = (first: V3DrawerChoice, second: V3DrawerChoice, when?: V3Predicate[]): V3DrawerRow =>

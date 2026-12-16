@@ -18,6 +18,10 @@ export const v3SunFields = {
   riseHour: { type: 'number', cadence: 'midnight', minimum: 0, maximum: 24 },
   /** Today's sunset as a local hour of the day, such as 19.08. */
   setHour: { type: 'number', cadence: 'midnight', minimum: 0, maximum: 24 },
+  /** Today's sunrise as the household shows a time, such as 06:58 or 6:58 am, for labels inside a scene. */
+  riseTime: { type: 'string', cadence: 'midnight' },
+  /** Today's sunset as the household shows a time, such as 19:05. */
+  setTime: { type: 'string', cadence: 'midnight' },
   /** True between today's sunrise and sunset. */
   daylight: { type: 'boolean', cadence: 'minute' },
   /** Whole minutes until the next sunrise or sunset, whichever comes first, rounded down. */

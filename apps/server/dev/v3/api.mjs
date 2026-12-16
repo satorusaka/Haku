@@ -79,11 +79,18 @@ async function resources(db, catalog) {
   })
 }
 
+/** A group after one member switched: its items, its count and whether any is on. */
+function memberSwitched(report, { member, isOn }) {
+  const items = report.members.items.map(item => item.key === member ? { ...item, isOn } : item)
+  const on = items.filter(item => item.isOn).length
+  return { ...report, isOn: on > 0, members: { ...report.members, items, on } }
+}
+
 // Only semantic actions declared in the placed layout are eligible for the simulated device.
 function actionsOf(node, scope) {
   if (scope && !conditionMatches(node.when,scope)) return []
   if (node.type === 'grid') return node.cells.flatMap(cell=>actionsOf(cell.child,scope))
-  if (['button','stepper','toggle','range'].includes(node.type))
+  if (['button','stepper','toggle','range','choice'].includes(node.type))
     return [node, ...(node.tap ? [node.tap] : []), ...(node.chip ? actionsOf(node.chip,scope) : [])]
   return node.children?.flatMap(child=>actionsOf(child,scope)) ?? []
 }
@@ -338,6 +345,11 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
           const actual = resource.report?.[control.value.ref.split('.')[1]]
           return domain && domain.index(actual)>=0 && domain.index(value)>=0
         }
+        // A choice takes one of the options its input offers now (HAK-294), past the tile's limit too: the drawer has them all.
+        if (control.type==='choice') {
+          const options = readBinding(control.options,scope)
+          return Array.isArray(options) && options.includes(value)
+        }
         if (control.type !== 'range') return true
         const limits = rangeLimits(control,scope)
         const actual = readBinding(control.value,scope)
@@ -346,7 +358,10 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       })
       if (!allowed) throw new Problem(422, 'INVALID_ARGUMENT', 'Choose a value within the declared control range and step.')
       // The simulated dimmer provider handles both aliases identically. No device adapter is configured.
-      const report = { ...resource.report, ...args, ...resource.simulatedEffects?.[body.action] }
+      // A group member and a light's warmth land where their reports keep them (HAK-291); other arguments are fields.
+      const report = body.action === 'setMemberPower' ? memberSwitched(resource.report, args)
+        : body.action === 'setWarmth' && resource.report.warmth ? { ...resource.report, warmth: { ...resource.report.warmth, kelvin: args.kelvin } }
+        : { ...resource.report, ...args, ...resource.simulatedEffects?.[body.action] }
       if (Object.hasOwn(args, 'level')) report.isOn = args.level !== 0
       parse(v2ReportValidator(registry[resource.capability]), report)
       await db.query('INSERT INTO demo.reports VALUES ($1,$2) ON CONFLICT (id) DO UPDATE SET report=excluded.report', [resource.id, report])
