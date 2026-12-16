@@ -264,7 +264,8 @@ test('a toggles row switches one boolean and passes item arguments (ADR-039)', (
   }
   const toggles = {kind:'toggles',label:'Members',items:ref('group.members'),itemLabel:ref('$item.name'),value:ref('$item.isOn'),
     action:{input:'group',name:'setMember'},arg:'isOn',args:{member:ref('$item.id')}}
-  const pkg = {...readout,inputs:{group:{capability:'demo.group.v1'}},settings:{},
+  const {preview:_,...plain} = readout
+  const pkg = {...plain,inputs:{group:{capability:'demo.group.v1'}},settings:{},
     layouts:[{footprint:'2x2',root:{type:'more'}}],drawer:{sections:[{rows:[toggles]}]}}
   assert.deepEqual(validateManifest(pkg,registry),[])
   const check = row => validateManifest({...pkg,drawer:{sections:[{rows:[{...toggles,...row}]}]}},registry).map(d=>[d.code,d.path])
@@ -458,7 +459,7 @@ test('motion is declared by kind: values, icons and text snap or auto; scene mar
 })
 
 test('$status is a read-only scope for the widget and each declared input (doc 27)', () => {
-  for (const path of ['$status.stale','$status.unavailable','$status.inputs.sensor.stale']) {
+  for (const path of ['$status.stale','$status.unavailable','$status.inputs.sensor.stale','$status.loading','$status.inputs.sensor.loading']) {
     assert.deepEqual(validateManifest(withRoot(readout,{type:'text',text:'Old data',when:[{field:ref(path),equals:true}]})),[])
   }
   for (const path of ['$status.asOf','$status.inputs.sensor.asOf']) {
@@ -469,6 +470,11 @@ test('$status is a read-only scope for the widget and each declared input (doc 2
   }
   assert.equal(validateManifest(withRoot(readout,{type:'value',format:'number',value:ref('$status.asOf')}))[0].code,'FIELD_TYPE')
   assert.deepEqual(validateManifest(lastHeard),[])
+})
+
+test('redact:false keeps a node as drawn in a loading skeleton, and only false is allowed (doc 30)', () => {
+  assert.deepEqual(validateManifest(withRoot(readout,{type:'value',value:ref('sensor.value'),redact:false})),[])
+  assert.equal(validateManifest(withRoot(readout,{type:'value',value:ref('sensor.value'),redact:true}))[0].code,'INVALID_SHAPE')
 })
 
 test('a capsule is declared per layout, only on one-row or one-column footprints (HAK-270)', () => {

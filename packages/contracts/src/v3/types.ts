@@ -73,6 +73,8 @@ export type V3Common = {
   modifiers?: V3Modifier[]
   priority?: 'required' | 'preferred' | 'optional'
   accent?: boolean
+  /** `false` keeps this node as drawn in the host's loading skeleton, such as a brand mark (doc 30). */
+  redact?: false
 }
 export type V3Policy = {
   send: 'continuous' | 'release'
@@ -165,9 +167,11 @@ export type V3Shape = 'standard'|'capsule'
 export type V3Lit = { when: V3Predicate[]; mixed?: V3Predicate[]; tint?: V3Ref }
 /**
  * A tile footprint such as `4x2`, or `page`: the whole display inside its safe area (doc 29). A package can have both.
- * A page layout may be split by `orientation`; one without an orientation serves both.
+ * A page layout may be split by `orientation`; one without an orientation serves both. It may also be split by `size`,
+ * the display's size class (doc 32): one without a size serves every class it isn't declared for, and a class without
+ * its own layout takes the next smaller declared one.
  */
-export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node;
+export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; size?: 'compact' | 'regular' | 'expanded'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node;
   /**
    * v2's lit tile (HAK-291): while `when` holds the host lights the surface in the key colour, or in the warmth of `tint`
    * (kelvin), with dark lit ink; while `mixed` holds instead (a group partly on) it draws v2's half-lit wash and outline.
@@ -197,6 +201,23 @@ export type V3Manifest = {
   palette?: Record<string, { light: string; dark: string; tinted?: 'key' }>
   /** The More drawer, shared by every layout (ADR-039). The widget says what each row is; the host draws it. */
   drawer?: V3Drawer
+  /** Made-up sample data the catalog, gallery and CLI draw the widget with, and the host redacts into a skeleton (doc 30). */
+  preview?: V3Preview
+}
+/** One sample: a report for each input, as its capability reports it, and setting values to show instead of defaults. */
+export type V3PreviewSample = {
+  reports?: Record<string, Record<string, unknown>>
+  settings?: Record<string, V3Scalar>
+}
+/**
+ * A widget's preview (doc 30). It pins its own moment, a local date and time in `zone` (default 2026-12-12T10:09:30 in
+ * UTC), so clocks, calendars and "in 10 min" text draw the same every time. `footprints` gives one size its own sample;
+ * its reports and settings replace the shared ones they name. Previews are static, made-up content, never household data.
+ */
+export type V3Preview = V3PreviewSample & {
+  at?: string
+  zone?: string
+  footprints?: Record<string, V3PreviewSample>
 }
 export type V3CoverPresentation = { event: string; input: string }
 /**

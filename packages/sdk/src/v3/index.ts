@@ -1,9 +1,9 @@
 // The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
 import type {
-  V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Ref, V3Scalar, V3Setting,
+  V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Ref, V3Setting }
+export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Setting }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
@@ -36,7 +36,7 @@ export const environment = (key:'zoom'|'dark'):V3Ref => reference(`$env.${key}`)
  * unknown). Without an input it covers the widget's required inputs; with one, just that input. Use it in `when` or text
  * if the widget wants to say more than the host's fade, for example `status('asOf')` formatted as a time.
  */
-export const status = (key:'stale'|'unavailable'|'asOf', input?:string):V3Ref =>
+export const status = (key:'stale'|'unavailable'|'loading'|'asOf', input?:string):V3Ref =>
   reference(input === undefined ? `$status.${key}` : `$status.inputs.${input}.${key}`)
 
 /** Text the Owner types. `multiline` gives a text box that takes line breaks, for a note's body. */
@@ -57,7 +57,7 @@ export function setting<S extends V3Manifest['settings']>(_settings: S, key: key
   return reference(`$settings.${key}`)
 }
 
-type Variant = Omit<V3Layout, 'footprint' | 'orientation'>
+type Variant = Omit<V3Layout, 'footprint' | 'orientation' | 'size'>
 /**
  * Declares a capsule tile for one layout: `'4x1': capsule(root)`. Only one-row or one-column footprints can be capsules,
  * and 1x1 is a circle. The renderer never infers the shape from the root, so a layout without this is a standard tile.
@@ -70,8 +70,14 @@ export const capsule = (root: V3Node, options: Omit<Variant, 'root' | 'shape'> =
  */
 export const lit = (layout: V3Node | Variant, options: NonNullable<V3Layout['lit']>): Variant =>
   record({ ...('root' in layout ? layout : { root: layout }), lit: options })
-/** A tile footprint such as `4x2`, or a Full Page layout: `page` for both orientations, or `page/landscape` and `page/portrait`. */
-type Footprint = `${number}x${number}` | 'page' | 'page/landscape' | 'page/portrait'
+type PageSize = 'compact' | 'regular' | 'expanded'
+type Orientation = 'landscape' | 'portrait'
+/**
+ * A tile footprint such as `4x2`, or a Full Page layout: `page`, optionally split by size class and orientation, such as
+ * `page/compact`, `page/landscape` or `page/compact/landscape` (doc 32). Every page needs a compact layout or one without
+ * a size; a class without its own layout takes the one without a size, then the next smaller class.
+ */
+type Footprint = `${number}x${number}` | 'page' | `page/${Orientation}` | `page/${PageSize}` | `page/${PageSize}/${Orientation}`
 export function widget(
   key: string, release: string, title: string,
   inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { history?: V3Manifest['inputs'][string]['history']; range?: V3Manifest['inputs'][string]['range'] })[],
@@ -90,8 +96,10 @@ export function widget(
   return record({
     formatVersion: 3 as const, kind: 'widget' as const, key, release, title, inputs: declarations, settings,
     layouts: Object.entries(layouts).map(([key, entry]) => {
-      const [footprint, orientation] = key.split('/') as [string, 'landscape' | 'portrait' | undefined]
-      const place = { footprint, ...(orientation ? { orientation } : {}) }
+      const [footprint = key, ...parts] = key.split('/')
+      const orientation = parts.find(part => part === 'landscape' || part === 'portrait')
+      const size = parts.find(part => part !== orientation)
+      const place = { footprint, ...(size ? { size: size as PageSize } : {}), ...(orientation ? { orientation } : {}) }
       return 'type' in entry! ? { ...place, root: entry } : { ...entry!, ...place }
     }),
     ...(slots ? { slots } : {}),
@@ -100,6 +108,14 @@ export function widget(
     ...(drawer ? { drawer } : {}),
   })
 }
+
+/**
+ * Give a widget its preview (doc 30): made-up sample reports for its inputs, setting values, and optionally the moment it
+ * shows (`at` local time in `zone`, default 2026-12-12T10:09:30 in UTC) and per-footprint samples. The catalog, gallery
+ * and `cli.ts preview` draw the widget from it, and the host redacts it into the loading skeleton. Never put the
+ * household's real data here. Without a preview the host generates one from the report schema, with a warning.
+ */
+export const preview = (manifest: V3Manifest, sample: V3Preview): V3Manifest => record({ ...manifest, preview: sample })
 
 type NodeOf<T extends V3Node['type']> = Extract<V3Node, { type: T }>
 /** The More button: the host draws its glyph and opens the widget's drawer with it. Holding the tile opens it too. */
@@ -172,6 +188,8 @@ export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3No
 export const image = (source:V3Ref,fallback:V3Node,label?:string):V3Node =>
   record({type:'image',source,fallback,...(label ? {label} : {})})
 export const optional = (node: V3Node): V3Node => record({ ...node, priority: 'optional' })
+/** Keep a node as drawn in the host's loading skeleton (doc 30), such as a brand mark that reads an input. */
+export const unredacted = (node: V3Node): V3Node => record({ ...node, redact: false })
 
 type ControlScope = Readonly<Record<'value' | 'actual' | 'target' | 'draft' | 'pending' | 'disabled' | 'error', V3Ref>>
 const scope: ControlScope = Object.freeze({

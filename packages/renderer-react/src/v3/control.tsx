@@ -11,6 +11,8 @@ type Props = {
   resource?: V3Resource
   onIntent?: (request: V3Intent) => Promise<void>
   children: (state: Scope, part?:'increment'|'decrement') => ReactNode
+  /** In a loading skeleton the state is sample data, so a switch draws off rather than lit (doc 30). */
+  redacted?: boolean
 }
 
 export function Control(props: Props) {
@@ -29,7 +31,7 @@ export function Control(props: Props) {
     actual={actual} ready={ready} range={range} />
 }
 
-function Surface({node, resource, onIntent, scope, children, actual, ready, range}: Props & {
+function Surface({node, resource, onIntent, scope, children, actual, ready, range, redacted}: Props & {
   actual:unknown; ready:boolean; range:boolean
 }) {
   const policy = resolvePolicy(node.policy,resource?.policies?.[node.action.name])
@@ -89,7 +91,8 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
       state={state} send={send} delivery={policy?.send} visuals={children}>{content}</Stepper>
   }
   if (node.type==='button') return <button type="button" className="hv3-control" aria-label={node.label}
-    data-plain={node.plain} data-emphasis={node.emphasis} disabled={!ready} aria-busy={commandPending} data-pending={commandPending}
+    data-input={node.action.input} data-action={node.action.name} data-blocked={!ready || undefined}
+    data-plain={node.plain} data-emphasis={node.emphasis} aria-disabled={!ready || undefined} aria-busy={commandPending} data-pending={commandPending}
     onClick={() => {
       if (!ready || !onIntent || !stream.current || sending.current) return
       const args = node.sendValue !== undefined ? {[node.arg!]:node.sendValue} : node.args ?? {}
@@ -101,9 +104,10 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   if (node.type === 'toggle' || !range) {
     const action = node.type === 'toggle' ? node : node.tap
     return <button className="hv3-control" type="button" role="switch" aria-label={node.label}
+      data-input={node.action.input} data-action={action?.action.name} data-blocked={!ready || undefined}
       data-plain={node.type==='toggle' ? node.plain : undefined}
       data-emphasis={node.type==='toggle' ? node.emphasis : undefined}
-      aria-checked={!!shown} disabled={!ready} data-pending={target !== undefined} onClick={() => action && send(!shown,action)}>{content}</button>
+      aria-checked={!redacted && !!shown} aria-disabled={!ready || undefined} data-pending={target !== undefined} onClick={() => action && send(!shown,action)}>{content}</button>
   }
   const { tap } = node
   const { min,max,step } = rangeLimits(node,scope) ?? node
@@ -136,7 +140,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     const power = read(tap?.value,scope)
     if (tap && typeof power === 'boolean') send(!power,tap)
   }
-  return <div className="hv3-control" data-track={node.track} data-pending={target !== undefined} tabIndex={ready ? 0 : -1} role="slider" aria-label={node.label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
+  return <div className="hv3-control" data-input={node.action.input} data-action={node.action.name} data-blocked={!ready || undefined} data-track={node.track} data-pending={target !== undefined} tabIndex={ready ? 0 : -1} role="slider" aria-label={node.label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
     data-axis={vertical ? 'vertical' : 'horizontal'} data-drag-mode={node.drag ?? 'absolute'} data-gradient={node.gradient} data-active={draft !== undefined || undefined}
     style={node.gradient === 'warmth' ? {'--hv3-range-gradient':warmthGradient(min,max,vertical ? 'to top' : 'to right')} as CSSProperties : undefined}
     aria-disabled={!ready} aria-valuemin={min} aria-valuemax={max} aria-valuenow={typeof value === "number" && rangeLimits(node,scope) ? Math.min(max,Math.max(min,value)) : undefined}
@@ -237,7 +241,7 @@ function Stepper({node,domain,state,send,delivery,visuals,children}:{
       {visuals({...state,disabled},name)}
     </button>
   }
-  return <div role="group" aria-label={node.label} className="hv3-stepper" data-axis={node.axis} data-controls={node.controls} data-plain={node.plain || undefined} data-pending={!!state.pending}>
+  return <div role="group" aria-label={node.label} className="hv3-stepper" data-input={node.action.input} data-action={node.action.name} data-blocked={state.disabled || undefined} data-axis={node.axis} data-controls={node.controls} data-plain={node.plain || undefined} data-pending={!!state.pending}>
     {part(-1)}
     <output aria-live="polite">{held===undefined ? children : visuals({...state,value:held,draft:held})}</output>
     {part(1)}

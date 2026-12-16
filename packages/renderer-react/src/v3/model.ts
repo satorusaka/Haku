@@ -1,4 +1,4 @@
-import { clockField, sunField, v3ReferencePage, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+import { clockField, sunField, v3DefaultPage, v3LayoutFor, v3PageSize, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
 
 export interface V3Environment {
   surface?: 'solid' | 'glass'
@@ -7,8 +7,10 @@ export interface V3Environment {
   orientation: 'portrait' | 'landscape'
   width: number
   height: number
-  /** Percentage of reference pitch. Width and height are already zoomed. */
+  /** Percentage of reference pitch. Width and height are already zoomed. On a page, the display zoom (doc 32). */
   zoom: number
+  /** A page's size class (doc 32), from its width, height and zoom. Tiles leave it out. */
+  pageSize?: 'compact' | 'regular' | 'expanded'
   locale: string
   timeZone: string
   hourCycle: 'h12' | 'h23'
@@ -29,6 +31,8 @@ export interface V3Environment {
   firstWeekday: number
   units: 'auto' | 'metric' | 'imperial'
   active: boolean
+  /** Set by the renderer while it draws a loading skeleton: state colours (tones, lit, accent) turn neutral. */
+  skeleton?: boolean
 }
 
 export interface V3Resource {
@@ -37,7 +41,8 @@ export interface V3Resource {
   capability: string
   report: Record<string, unknown> | null
   actions: string[]
-  availability: 'ready' | 'stale' | 'unavailable'
+  /** `loading`: bound and connected, but no report has arrived yet (doc 30). The host draws a skeleton meanwhile. */
+  availability: 'ready' | 'stale' | 'unavailable' | 'loading'
   /** When the host last received data for this binding, as an RFC 3339 instant. History and calendar reports carry their own. */
   asOf?: string
   complete: boolean
@@ -83,7 +88,7 @@ export function countdownText(remaining: number) {
 }
 
 /** Freshness of one input, or of the whole widget, as the host sees it (doc 27). */
-export interface V3InputStatus { stale: boolean; unavailable: boolean; asOf?: string }
+export interface V3InputStatus { stale: boolean; unavailable: boolean; loading: boolean; asOf?: string }
 /** The read-only `$status` scope. The widget fields cover required inputs only; optional inputs never fade the tile. */
 export interface V3TileStatus extends V3InputStatus { inputs: Record<string, V3InputStatus> }
 
@@ -95,7 +100,7 @@ const instant = (value: unknown) => typeof value === 'string' && Number.isFinite
  * The widget is stale or unavailable when any required input is, and its `asOf` is the oldest required one.
  */
 export function tileStatus(manifest: Pick<V3Manifest,'inputs'>, resources: Record<string, V3Resource>, now: number): V3TileStatus {
-  const status: V3TileStatus = { stale: false, unavailable: false, inputs: {} }
+  const status: V3TileStatus = { stale: false, unavailable: false, loading: false, inputs: {} }
   let oldest: number | undefined
   for (const [alias, input] of Object.entries(manifest.inputs)) {
     const resource = Object.hasOwn(resources, alias) ? resources[alias] : undefined
@@ -104,10 +109,12 @@ export function tileStatus(manifest: Pick<V3Manifest,'inputs'>, resources: Recor
     const unavailable = resource?.availability === 'unavailable'
     const expired = !!report && Object.hasOwn(historyCapabilityKind, input.capability) && !(now < (historyTime(report.freshUntil) ?? -Infinity))
     const stale = !unavailable && (resource?.availability === 'stale' || expired)
-    status.inputs[alias] = { stale, unavailable, ...(asOf ? { asOf } : {}) }
+    const loading = resource?.availability === 'loading'
+    status.inputs[alias] = { stale, unavailable, loading, ...(asOf ? { asOf } : {}) }
     if (input.optional) continue
     status.stale ||= stale
     status.unavailable ||= unavailable
+    status.loading ||= loading
     if (asOf && (oldest === undefined || Date.parse(asOf) < oldest)) { oldest = Date.parse(asOf); status.asOf = asOf }
   }
   return status
@@ -121,25 +128,25 @@ export type V3MotionLevel = 'full' | 'reduced' | 'off'
 export const motionLevel = (env: Pick<V3Environment,'lowPower'|'reducedMotion'>): V3MotionLevel =>
   env.lowPower ? 'off' : env.reducedMotion ? 'reduced' : 'full'
 
-/** The reference display a page layout fills when the host gives no size: 1180 × 820 at 100% (doc 29). */
-export const referencePage = v3ReferencePage
+/** The page a host draws when it gives no size: the iPad's 1180 × 820 at 100% (doc 32). */
+export const defaultPage = v3DefaultPage
 
 /**
- * The layout for a footprint. A `page` footprint picks the layout for the orientation, then one without an orientation.
+ * The layout for a footprint. A page picks the layout for its size class and orientation (doc 32, v3LayoutFor).
  */
-export function layoutFor(manifest: V3Manifest, footprint: string, orientation: 'landscape' | 'portrait' = 'landscape') {
-  if (footprint !== 'page') return manifest.layouts.find(layout => layout.footprint === footprint)
-  return manifest.layouts.find(layout => layout.footprint === 'page' && layout.orientation === orientation)
-    ?? manifest.layouts.find(layout => layout.footprint === 'page' && !layout.orientation)
+export function layoutFor(manifest: V3Manifest, footprint: string, orientation: 'landscape' | 'portrait' = 'landscape',
+  size: V3Environment['pageSize'] = 'regular') {
+  return v3LayoutFor(manifest.layouts, footprint, orientation, size)
 }
 
 export function environment(footprint: string, supplied?: Partial<V3Environment>): V3Environment {
   const pitch = 80 * (supplied?.zoom ?? 100) / 100
   if (footprint === 'page') {
-    // A page fills the display's safe area, which the host supplies as width and height. Its zoom is the host's too:
-    // v3PageZoom scales type and spacing to the display (doc 29).
-    const width = supplied?.width ?? referencePage.width, height = supplied?.height ?? referencePage.height
-    return environment('1x1', { orientation: width >= height ? 'landscape' : 'portrait', ...supplied, width, height })
+    // A page fills the display's safe area, which the host supplies as width and height, at real size: its zoom is the
+    // display zoom alone, and its size class picks the layout (doc 32).
+    const width = supplied?.width ?? defaultPage.width, height = supplied?.height ?? defaultPage.height
+    return environment('1x1', { orientation: width >= height ? 'landscape' : 'portrait', ...supplied, width, height,
+      pageSize: v3PageSize(width, height, supplied?.zoom ?? 100) })
   }
   const [cols = 1, rows = 1] = footprint.split('x').map(Number)
   return Object.freeze({
@@ -204,15 +211,15 @@ function scanSceneClock(value:unknown):ClockScan {
  * Demand signal for host clock scheduling. Uses only the selected layout/variant. `minute` re-renders on every minute
  * boundary; `midnight` (only date fields such as day, month or week) once a day, at local midnight.
  */
-export function sceneClockDemand(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive',orientation?:'landscape'|'portrait'):'minute'|'midnight'|undefined {
-  const layout=layoutFor(manifest,footprint,orientation)
+export function sceneClockDemand(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive',orientation?:'landscape'|'portrait',size?:V3Environment['pageSize']):'minute'|'midnight'|undefined {
+  const layout=layoutFor(manifest,footprint,orientation,size)
   const root=layout?.[variant]??layout?.root
   if (!root) return
   return scanSceneClock(root).demand
 }
 
-export function sceneClockCaption(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive',orientation?:'landscape'|'portrait'):boolean {
-  const layout=layoutFor(manifest,footprint,orientation)
+export function sceneClockCaption(manifest:V3Manifest,footprint:string,variant:'ambient'|'interactive'='interactive',orientation?:'landscape'|'portrait',size?:V3Environment['pageSize']):boolean {
+  const layout=layoutFor(manifest,footprint,orientation,size)
   const root=layout?.[variant]??layout?.root
   return root ? scanSceneClock(root).caption : false
 }

@@ -8,7 +8,9 @@ import type { V3Resource } from './model.ts'
 import { defaultPaints, resolvedPaint, stopOpacity, useLayoutSize } from './scene-renderer.tsx'
 import { useChartMotion } from './chart-motion.ts'
 
-type Props = { chart: V3Chart; resources: Record<string, V3Resource>; now: number; env: TextEnv & { theme?: 'light' | 'dark' }; paints?: Record<string, string>; path?: string; limits?: Record<string, number> }
+type Props = { chart: V3Chart; resources: Record<string, V3Resource>; now: number; env: TextEnv & { theme?: 'light' | 'dark' }; paints?: Record<string, string>; path?: string; limits?: Record<string, number>
+  /** Drawn as a filled block in a loading skeleton (doc 30). */
+  redacted?: boolean }
 type Resolved = { sources: Record<string, ChartSourceData>; failed?: string; unavailable?: boolean }
 
 const isHistory = (report: Record<string, unknown>) => historyKinds.includes(report.kind as never) && typeof report.window === 'object'
@@ -135,7 +137,7 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
   return { plot, geometry, xLabels, yTicks, legend, overflow, lineHeight, measure, edges }
 }
 
-export function ChartRenderer({ chart, resources, now, env, paints: provided = {}, path, limits }: Props) {
+export function ChartRenderer({ chart, resources, now, env, paints: provided = {}, path, limits, redacted }: Props) {
   // useId repeats across separate React roots on one page, so a per-instance number keeps gradient and clip ids unique.
   const [instance] = useState(() => ++chartInstances)
   const id = 'hv3-chart-' + instance + '-' + useId().replace(/[^a-zA-Z0-9_-]/g, '_')
@@ -169,7 +171,7 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
   if (resolved.failed) return <span data-render-failed="true" data-reason={resolved.failed} data-path={path} hidden/>
   const svg = { ref, width: '100%', height: '100%', 'data-chart': 'true', 'data-fit': 'fill', 'aria-hidden': true }
   const wrap = (content: ReactNode, extra: Record<string, unknown> = {}) =>
-    <div className="hv3-scene hv3-chart" role="img" aria-label={description} data-path={path} data-description={description} {...extra}>{content}</div>
+    <div className={redacted ? 'hv3-scene hv3-chart hv3-redact-block' : 'hv3-scene hv3-chart'} role="img" aria-label={description} data-path={path} data-description={description} {...extra}>{content}</div>
   // Unavailable, empty and stale each look different from a healthy chart, not only sound different; the host adds the stale fade.
   if (resolved.unavailable) return wrap(<><svg {...svg} data-unavailable="true"/><span className="hv3-chart-status" aria-hidden="true">Unavailable</span></>, { 'data-state': 'unavailable' })
   if (!size || !chrome) return wrap(<svg {...svg}/>)

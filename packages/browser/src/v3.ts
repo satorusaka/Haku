@@ -1,7 +1,9 @@
 // Transport for the loopback development hosts. Never fall through to the live API.
-import { canonicalJson, resolveComplication, v3PageZoom, v3ReferencePage, validateManifest, type ResolvedComplication, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry, type V3Policy } from '@haku/contracts/v3'
+import { canonicalJson, resolveComplication, v3DefaultPage, v3PageSize, validateManifest, type ResolvedComplication, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry, type V3Policy } from '@haku/contracts/v3'
+import { offlineResources, reportCache, withCachedReports } from './v3/report-cache.ts'
 
 export { documentClock, documentMinuteClock } from './v3/minute-clock.ts'
+export { cacheEntries, offlineResources, reportCache, withCachedReports, type CachedReport, type ReportCache } from './v3/report-cache.ts'
 
 /** An imported package: a widget, or a complication that faces show in their slots (doc 29). */
 export type Artifact = { manifest: V3Package; digest: string }
@@ -10,7 +12,10 @@ export type Resource = {
   label: string
   capability: string
   report: Record<string, unknown> | null
-  availability: 'ready' | 'stale' | 'unavailable'
+  /** `loading`: bound and connected, no report yet (doc 30). */
+  availability: 'ready' | 'stale' | 'unavailable' | 'loading'
+  /** When the host received this report; set on reports restored from the display's cache (HAK-283). */
+  asOf?: string
   actions: string[]
   policies: Record<string, V3Policy[]>
   complete: boolean
@@ -137,7 +142,7 @@ async function createSession(hello: Handshake, registry: V3Registry) {
 export type Connection = Awaited<ReturnType<typeof connect>>
 
 /** The lab's reference display for page layouts: its safe area in CSS pixels, landscape (doc 29). */
-export const referenceDisplay = v3ReferencePage
+export const defaultDisplay = v3DefaultPage
 
 /** A `?size=860x480` preview size, given landscape; portrait swaps the sides. */
 function previewSize(search: URLSearchParams) {
@@ -147,24 +152,25 @@ function previewSize(search: URLSearchParams) {
 
 /**
  * The lab's target environment. A page fills the display: a Display passes its own window as `display`; Studio
- * previews the reference size or `?size=`. The page lays out at that size, and its zoom scales type and spacing so the
- * reference page would fit (doc 29, v3PageZoom).
+ * previews the iPad size or `?size=`. The page renders at real size times the display zoom (`?zoom=`), and its size
+ * class picks the layout (doc 32).
  */
 export function fixtureEnvironment(connection: Connection, footprint: string, search: URLSearchParams, display?: { width: number; height: number }) {
   const [columns = 1, rows = 1] = footprint.split('x').map(Number)
-  const household = search.get('zoom') === '75' ? 75 : 100
+  const asked = Number(search.get('zoom'))
+  const household = [75, 100, 125, 150, 200].includes(asked) ? asked : 100
   const pitch = 80 * household / 100
   let orientation = search.get('orientation') === 'portrait' ? 'portrait' as const : 'landscape' as const
   let width = columns * pitch - 8, height = rows * pitch - 8, zoom: number = household
   if (footprint === 'page') {
     if (display) orientation = display.width >= display.height ? 'landscape' : 'portrait'
-    const landscape = display ?? previewSize(search) ?? referenceDisplay
+    const landscape = display ?? previewSize(search) ?? defaultDisplay
     ;[width, height] = display ? [display.width, display.height]
       : orientation === 'landscape' ? [landscape.width, landscape.height] : [landscape.height, landscape.width]
-    zoom = v3PageZoom(width, height, household)
   }
   return {
     width, height, zoom, pitch, orientation,
+    ...(footprint === 'page' ? { pageSize: v3PageSize(width, height, zoom) } : {}),
     locale: search.get('locale') === 'ja-JP' ? 'ja-JP' : 'en-GB',
     timeZone: connection.hello.zone, now: Date.parse(connection.hello.clock),
     theme: search.get('theme') === 'light' ? 'light' as const : 'dark' as const,
@@ -197,20 +203,33 @@ export function slotContent(revision: Pick<Revision, 'complications'>, env: { no
   }))
 }
 
-// Only synthetic lab data is stored, scoped to the development Display tab.
-// Restore on network loss only. A rejected handshake or revoked revision must never fall back.
-const snapshotKey = 'haku.v3.lab.last-good'
-export function remember(session: Connection, revision: Revision) {
-  try {
-    sessionStorage.setItem(snapshotKey, JSON.stringify({ hello: session.hello, registry: session.registry, revision }))
-  } catch { /* A quota or storage restriction cannot prevent a live render. */ }
+// The last good revision and each binding's last report survive a reload or reboot (HAK-283). In the lab they are
+// synthetic. Draw them while connecting or on network loss only: a rejected handshake or revoked revision must never
+// fall back.
+const cache = reportCache('haku-display-v3-lab')
+export async function remember(session: Connection, revision: Revision) {
+  // A quota or storage restriction cannot prevent a live render.
+  await cache.set('last-good', { hello: session.hello, registry: session.registry, revision })
+  await cache.save(revision.resources)
 }
 
+/** Keep the reports of a revision that just changed (after an intent, say). */
+export const rememberReports = (resources: Record<string, Resource>) => cache.save(resources)
+
+/** Fill bindings that have no report yet from the cache, faded as stale; the rest load with a skeleton. */
+export async function withCache(revision: Revision): Promise<Revision> {
+  const missing = Object.values(revision.resources).filter(resource => !resource.report).map(resource => resource.id)
+  if (!missing.length) return revision
+  return { ...revision, resources: withCachedReports(revision.resources, await cache.load(missing).catch(() => ({}))) }
+}
+
+/** The last good revision with every binding at its last cached report, stale and inert; undefined if none is kept. */
 export async function offlineSnapshot() {
-  const saved = sessionStorage.getItem(snapshotKey)
+  const saved = await cache.get<{ hello: Handshake; registry: V3Registry; revision: Revision }>('last-good')
   if (!saved) return
-  const { hello, registry, revision } = JSON.parse(saved)
-  const session = await createSession(hello, registry)
-  return { session, revision: await session.checkRevision(revision) }
+  const session = await createSession(saved.hello, saved.registry)
+  const revision = await session.checkRevision(saved.revision)
+  const cached = await cache.load(Object.values(revision.resources).map(resource => resource.id)).catch(() => ({}))
+  return { session, revision: { ...revision, resources: offlineResources(revision.resources, cached) } }
 }
 export { assetSource } from './v3/dev-assets.ts'

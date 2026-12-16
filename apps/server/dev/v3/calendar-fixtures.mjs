@@ -2,12 +2,13 @@
 // of the Calendar Round 3 board (Sat 12 Dec 2026, Asia/Singapore) without any private text. Every report is checked with
 // the contract before it is served, so a fixture that would need guessing fails at startup.
 import { checkCalendarRange } from '@haku/contracts/v3'
+import * as samples from '../../../../examples/widget-v3/samples.ts'
 
 const sg = 'Asia/Singapore'
 // Slots follow the renderer's categorical tones: Home orange, Family blue, Work red, holidays green, Friends violet.
-const calendars = [{ name: 'Home' }, { name: 'Family' }, { name: 'Work' }, { name: 'Public holidays', holiday: true }, { name: 'Friends' }]
+const { calendars } = samples
 // The lab's report spans every month view a widget can show from the dev clock, including the previous and next month.
-const wide = { start: '2026-10-25', end: '2027-03-14' }
+const { wide } = samples
 
 let serial = 0
 function at(date, time, zone = sg) {
@@ -19,30 +20,8 @@ const timed = (title, date, start, end, calendarIndex, location = null, endDate 
 const allDay = (title, start, end, calendarIndex, location = null) =>
   ({ id: `e${++serial}`, title, start, end, allDay: true, location, calendarIndex })
 
-const round3Events = () => [
-  timed('Company dinner', '2026-12-03', '19:00', '22:00', 2),
-  timed('Brunch', '2026-12-06', '10:30', '12:00', 4),
-  timed('Ops 1', '2026-12-07', '08:00', '17:00', 2),
-  timed('Standup', '2026-12-07', '10:00', '10:15', 1),
-  allDay('Field Course A', '2026-12-08', '2026-12-12', 1),
-  timed('Dentist', '2026-12-09', '15:00', '16:00', 4),
-  timed('Gym', '2026-12-10', '07:00', '08:00', 0),
-  timed('Dinner', '2026-12-10', '19:30', '21:00', 2),
-  timed('Haircut', '2026-12-12', '08:00', '09:00', 0),
-  timed('New Event', '2026-12-13', '09:00', '10:00', 0),
-  timed('New Event 1', '2026-12-13', '09:00', '23:59', 0),
-  timed('Standup', '2026-12-14', '10:00', '10:15', 1),
-  timed('Appointment for Mei Lin Ko', '2026-12-22', '09:00', '09:30', 1, 'Riverside Eye Specialist Clinic - Block B Lvl 3'),
-  timed('Ops 2', '2026-12-23', '12:00', '13:00', 2),
-  allDay('Christmas Day', '2026-12-25', '2026-12-26', 3),
-  allDay("Auntie's 61st Birthday", '2026-12-25', '2026-12-26', 1),
-  timed('Badminton', '2026-12-28', '19:00', '21:00', 2, 'Kallang Sports Hall 2'),
-  allDay("New Year's Day", '2027-01-01', '2027-01-02', 3),
-  timed('Swim', '2027-01-05', '07:00', '08:00', 0),
-  timed('Planning', '2027-01-12', '14:00', '15:00', 2),
-  allDay('Course B', '2027-01-14', '2027-01-15', 1),
-  timed('Book club', '2027-01-20', '20:00', '21:30', 0),
-]
+// Round 3 lives with the example widgets' previews (doc 30) and keeps IDs e1–e22; the lab's own events follow on.
+const round3Events = () => { serial = samples.round3.length; return structuredClone(samples.round3) }
 
 export function rangeFixture(id, label, fields, { availability = 'ready' } = {}) {
   const raw = {

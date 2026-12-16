@@ -1,7 +1,9 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
-import { Component, Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { blockedReason } from './blocked.ts'
 import { useContinuousCapsule } from '../capsule.ts'
 import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
@@ -11,6 +13,7 @@ import { mappedIcon, standardRegistry } from '@haku/contracts/v3'
 import { Columns } from './columns.tsx'
 import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
+import { themedKey } from '../oklch.ts'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { warmthColor } from './warmth.ts'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
@@ -22,6 +25,8 @@ import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
 import { countdownText, environment, layoutFor, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
+import { chosenBy, isLine, drawsOwnLoading, readsInputs, redacts, useLoadingPhase, type Redaction } from './skeleton.ts'
+import { previewData } from '@haku/contracts/v3'
 import { clockText } from './chart-text.ts'
 import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
@@ -30,7 +35,9 @@ export { sceneClockDemand, motionLevel, showsBackground, tileStatus, type V3Moti
 
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
   /** The More drawer, when the widget has one with rows to show now. */
-  drawer?: { title:string; open?:()=>void } }
+  drawer?: { title:string; open?:()=>void }
+  /** While a loading skeleton shows (doc 30): what to draw as bars and blocks. */
+  redaction?: Redaction }
 
 class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
   state = { failed:false }
@@ -40,6 +47,8 @@ class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
 
 function render(node: V3Node, scope: Scope, context: Context, key: number|string = 0, path = ''): ReactNode {
   if (!conditionMatches(node.when,scope)) return null
+  const chosen = chosenBy(context.redaction,node.when)
+  if (chosen !== context.redaction) context = {...context, redaction:chosen}
   const child = (n:V3Node,i:number,p:string) => render(n,scope,context,i,p)
   if (node.modifiers?.length) return <Modified key={key} node={node} render={child} path={path} tone={index => itemTone(read(index,scope),context.env)}/>
   const font = node.type === 'text' || node.type === 'value' || node.type === 'countdown' ? node.typography : undefined
@@ -97,7 +106,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const elapsed = running && Number.isFinite(measured) ? Math.max(0,(context.env.now-measured)/1000) : 0
       const fraction = typeof value==='number' && typeof total==='number' && total>0 && value>=0
         ? Math.min(1,(value+elapsed)/total) : undefined
-      return <div key={key} className="hv3-progress" {...common} role="progressbar" aria-label="Progress"
+      return <div key={key} className={redacts(context.redaction,node,node.value) ? 'hv3-progress hv3-redact-block' : 'hv3-progress'} {...common} role="progressbar" aria-label="Progress"
         aria-valuenow={fraction===undefined ? undefined : Math.round(100*fraction)}>
         <span style={{width:(fraction ?? 0)*100+'%'}}/>
       </div>
@@ -105,16 +114,20 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     case 'grid': return <Grid key={key} node={node} path={path} render={child} zoom={context.env.zoom}/>
     case 'alternatives': return node.children.map((n,i)=>
       <div key={path+'/'+i} className="hv3-choice" data-choice={i} hidden={i!==0}>{child(n,i,path+'/children/'+i)}</div>)
-    case 'row': case 'column':
+    case 'row': case 'column': {
+      // A line of words with data in it ("Cool · now 33.5°") is one bar in a skeleton, separators and all (doc 30).
+      const line = node.type === 'row' && isLine(node.children, context.redaction)
+      const inner = line ? {...context, redaction:{...context.redaction!, chosen:true}} : context
       return <div key={key} data-align={node.arrange?.align ?? node.align} data-justify={node.arrange?.justify}
         data-fill={node.arrange?.fill} data-arranged={node.arrange ? true : undefined}
-        className={'hv3-'+node.type} {...common}
-        style={node.arrange?.gap===undefined ? undefined : {gap:'calc('+node.arrange.gap+' * var(--u))'}}>
-        {node.children.map((child,i) => render(child,scope,context,i,path+'/children/'+i))}
+        className={'hv3-'+node.type+(line ? ' hv3-line-bar' : '')} {...common}
+        style={node.arrange?.gap===undefined ? undefined : {gap:'calc('+node.arrange.gap+' * var(--u))','--hv3-gap':'calc('+node.arrange.gap+' * var(--u))'} as CSSProperties}>
+        {node.children.map((child,i) => render(child,scope,inner,i,path+'/children/'+i))}
       </div>
+    }
     case 'image': {
       const src = context.resolveAsset?.(read(node.source,scope))
-      return <div key={key} className="hv3-image" {...common}>
+      return <div key={key} className={redacts(context.redaction,node,node.source) ? 'hv3-image hv3-redact-block' : 'hv3-image'} {...common}>
         {src ? <img src={src} alt={node.label ?? ''}/> : child(node.fallback,0,path+'/fallback')}
       </div>
     }
@@ -133,6 +146,8 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         : 'map' in node.name ? mappedIcon(node.name.map,read({ref:node.name.ref},scope)) : read(node.name,scope)
       if (named == null) return null
       const identity = `${isIconName(named) ? named : ''}|${read(node.filled,scope)===true ? 1 : 0}`
+      // An icon chosen by the device (not a decorative or setting icon) is a block in a skeleton (doc 30).
+      if (redacts(context.redaction,node,typeof node.name === 'string' ? undefined : node.name)) Object.assign(common,{className:'hv3-redact-block'})
       return node.transition==='none' ? <Fragment key={key}>{draw(identity,common)}</Fragment>
         : <SwappingIcon key={key} identity={identity} attributes={common}>{icon => draw(icon)}</SwappingIcon>
     }
@@ -140,8 +155,11 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const value = read(node.text,scope)
       if (value == null) return null
       const text = String(value)
+      // In a skeleton, text from an input becomes a rounded bar the width of the preview's text (doc 30).
+      const bar = redacts(context.redaction,node,node.text)
       const span = (fade:{className?:string;onAnimationEnd?:()=>void}) => <span className={fade.className ? 'hv3-text '+fade.className : 'hv3-text'}
-        onAnimationEnd={fade.onAnimationEnd} data-role={node.role} data-level={node.level} data-lines={node.typography?.lines} {...common} title={text}>{text}</span>
+        onAnimationEnd={fade.onAnimationEnd} data-role={node.role} data-level={node.level} data-lines={node.typography?.lines} {...common} title={bar ? undefined : text}>
+        {bar ? <span className="hv3-bar">{text}</span> : text}</span>
       return node.transition==='none' ? <Fragment key={key}>{span({})}</Fragment> : <FadingText key={key} text={text}>{span}</FadingText>
     }
     case 'value': {
@@ -155,12 +173,16 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       // that are not numbers fade in. A digit string has no direction of its own: it rolls up, the way time moves.
       const rolls = node.transition!=='none' && (typeof actual==='number' || (typeof actual==='string' && /^\d+$/.test(actual)))
       const shown = rolls ? <RollingText text={formatted} numeric={typeof actual==='number' ? actual : undefined}/> : formatted
+      const bar = redacts(context.redaction,node,node.value)
+      const content = <>
+        {compact ? <span className="hv3-number">{shown}</span> : shown}
+        {smallUnit && <small className="hv3-unit" {...typeAttributes(node.unitTypography)}>{unit}</small>}
+      </>
       const span = (fade:{className?:string;onAnimationEnd?:()=>void}) => <span className={fade.className ? 'hv3-value '+fade.className : 'hv3-value'}
         onAnimationEnd={fade.onAnimationEnd} data-unit-style={node.unitStyle} data-scale={node.scale} data-level={node.level}
         data-value-length={compact ? contentLength>=8 ? 'longer' : contentLength>=6 ? 'long' : undefined : undefined}
         {...common}>
-        {compact ? <span className="hv3-number">{shown}</span> : shown}
-        {smallUnit && <small className="hv3-unit" {...typeAttributes(node.unitTypography)}>{unit}</small>}
+        {bar ? <span className="hv3-bar">{content}</span> : content}
       </span>
       return node.transition==='none' || rolls ? <Fragment key={key}>{span({})}</Fragment> : <FadingText key={key} text={formatted}>{span}</FadingText>
     }
@@ -170,20 +192,20 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     }
     case 'scene':
       return <SceneRenderer key={key} scene={node} width={context.env.width} height={context.env.height} unit={context.env.zoom/100} path={path}
-        paints={context.scenePaints} scope={scope} sweep={context.sweep} className="hv3-scene" decorative={'$control' in scope || (context.hasClockCaption &&
+        paints={context.scenePaints} scope={scope} sweep={context.sweep} className={!readsInputs(context.redaction,node) ? 'hv3-scene' : node.size === 'fill' ? 'hv3-scene hv3-redact-hide' : 'hv3-scene hv3-redact-block'} decorative={'$control' in scope || (context.hasClockCaption &&
           typeof node.equivalent==='object' && 'ref' in node.equivalent && node.equivalent.ref==='$clock.shortTime')}/>
     case 'chart':
-      return <ChartRenderer key={key} chart={node} resources={context.resources} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}
+      return <ChartRenderer key={key} chart={node} resources={context.resources} redacted={readsInputs(context.redaction,node)} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}
         limits={Object.fromEntries(Object.entries(context.manifest.inputs).flatMap(([alias, input]) => input.history ? [[alias, input.history.maxItems]] : []))}/>
     case 'dateGrid':
       return <DateGrid key={key} {...{node,scope,path}} env={context.env}
-        render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
+        render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
     case 'dayColumns':
       return <DayColumns key={key} {...{node,scope,path}} env={context.env}
-        render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
+        render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
     case 'columns':
       return <Columns key={key} {...{node,scope,path}} env={context.env}
-        render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
+        render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
     case 'fitList': {
       const alias = node.source.ref.split('.')[0]!
       const resource = context.resources[alias]
@@ -196,7 +218,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const exact = !window || (!!report && rangeCoverage(report, window).exact)
       return <FittedList key={key} {...{node,scope,path}} env={context.env} until={window?.end}
         complete={alias === '$clock' || (resource?.availability === 'ready' && resource.complete && exact)}
-        render={(item,itemScope,itemPath)=>render(item,itemScope,context,itemPath,itemPath)}/>
+        render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
     }
     case 'range':
       if (node.chip) return <div key={key} className="hv3-control-frame">
@@ -204,24 +226,39 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         <div className="hv3-chip" data-path={path+'/chip'}>{render(node.chip,scope,context,0,path+'/chip')}</div>
       </div>
       // falls through
-    case 'stepper': case 'button': case 'toggle':
-      return <Control key={key} node={node} scope={scope} resource={context.resources[node.action.input]}
+    case 'stepper': case 'button': case 'toggle': {
+      const styled = controlled(node.action.input, context)
+      return <Control key={key} node={node} scope={scope} resource={context.resources[node.action.input]} redacted={styled !== context}
         onIntent={context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}>
         {(state,part) => part && node.type === 'stepper' && node[part]
-          ? render(node[part],{...scope,$control:state},context,0,path+'/'+part)
+          ? render(node[part],{...scope,$control:state},styled,0,path+'/'+part)
           : part ? part === 'decrement' ? '−' : '+'
           : node.type === 'range' && typeof state.value === 'boolean' && node.tapStyle
-          ? render(node.tapStyle,{...scope,$control:state},context,0,path+'/tapStyle')
+          ? render(node.tapStyle,{...scope,$control:state},styled,0,path+'/tapStyle')
           : node.style && (node.type !== 'range' || typeof state.value !== 'boolean')
-          ? render(node.style,{...scope,$control:state},context,0,path+'/style')
+          ? render(node.style,{...scope,$control:state},styled,0,path+'/style')
           : <span className="hv3-switch">{typeof state.value === 'boolean'
             ? state.value ? 'On' : 'Off' : String(state.value ?? '—')}</span>}
       </Control>
+    }
     case 'choice':
-      return <Choice key={key} node={node} scope={scope} path={path}
+      return <Choice key={key} node={node} scope={scope} path={path} redacted={context.redaction?.inputs.has(node.action.input)}
         context={{resources:context.resources,onIntent:context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}}/>
     default: return <span key={key} role="status">Unavailable</span>
   }
+}
+
+/** Rows of a list whose source is being redacted draw every data field as a bar (doc 30). */
+function rows(source: {ref:string}, context: Context): Context {
+  const redaction = context.redaction
+  return redaction && !redaction.rows && redaction.inputs.has(source.ref.split('.')[0]!) ? {...context, redaction:{...redaction, rows:true}} : context
+}
+
+/** A control's style reads its state through `$control`; while the control's input is redacted, so is that state. */
+function controlled(input: string, context: Context): Context {
+  const redaction = context.redaction
+  return redaction?.inputs.has(input) && !redaction.inputs.has('$control')
+    ? {...context, redaction:{...redaction, inputs:new Set([...redaction.inputs,'$control'])}} : context
 }
 
 /** "Back to Home in 0:42", ticking each second until the cover closes (doc 29). */
@@ -235,7 +272,7 @@ function Countdown({endsAt,returnTo,common}:{endsAt:number; returnTo:string; com
 }
 
 function Tree({root,scope,context}:{root:V3Node;scope:Scope;context:Context}) {
-  const index = context.manifest.layouts.indexOf(layoutFor(context.manifest,context.footprint,context.env.orientation)!)
+  const index = context.manifest.layouts.indexOf(layoutFor(context.manifest,context.footprint,context.env.orientation,context.env.pageSize)!)
   const variant = context.variant ?? 'interactive'
   const branch = context.manifest.layouts[index]?.[variant] ? variant : 'root'
   return render(root,scope,context,0,'/layouts/'+index+'/'+branch)
@@ -253,6 +290,40 @@ function Fallback({env,title,footprint,children}:{env:V3Environment;title:string
   </article>
 }
 
+type Notice = { id: number; text: string; top: number; left: number; above: boolean }
+
+/** The latest "why can't I" notice for this tile: one at a time, gone after 2.4 s. */
+function useBlockedNotice(): [Notice | undefined, (text: string, tile: HTMLElement) => void] {
+  const [notice, setNotice] = useState<Notice>()
+  const count = useRef(0)
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(undefined), 2400)
+    return () => clearTimeout(timer)
+  }, [notice])
+  const explain = useCallback((text: string, tile: HTMLElement) => {
+    const box = tile.getBoundingClientRect()
+    const above = box.bottom + 48 > (globalThis.innerHeight ?? Infinity)
+    setNotice({ id: ++count.current, text, left: box.left + box.width / 2, top: above ? box.top - 8 : box.bottom + 8, above })
+  }, [])
+  return [notice, explain]
+}
+
+/** Portalled so a small tile's clip can't cut it; spoken politely, never focused. */
+function BlockedNotice({ id, text, top, left, above, theme }: Notice & { theme: string }) {
+  const element = useRef<HTMLDivElement>(null)
+  // Centred under the tile, but kept 8 px inside the screen when the tile sits at an edge.
+  useLayoutEffect(() => {
+    const notice = element.current
+    if (!notice) return
+    const half = notice.offsetWidth / 2, edge = globalThis.innerWidth ?? Infinity
+    notice.style.left = Math.max(half + 8, Math.min(edge - half - 8, left)) + 'px'
+  }, [id, left, text])
+  if (typeof document === 'undefined') return null
+  return createPortal(<div ref={element} key={id} className="hv3-notice" role="status" data-theme={theme} data-above={above || undefined}
+    style={{ top, left }}>{text}</div>, document.body)
+}
+
 /** The host has verified package digest, registry and validation before admission. */
 export function WidgetV3(props: V3WidgetProps) {
   const article = useRef<HTMLElement>(null)
@@ -266,14 +337,41 @@ export function WidgetV3(props: V3WidgetProps) {
   const canOpen = useRef(false)
   const longPress = useLongPress(() => canOpen.current, () => setDrawerOpen(true), setPressing)
   useFitting(article)
+  const [notice, explain] = useBlockedNotice()
   // Redraw when a drawing for one of its icons arrives after the bundle (Studio's catalog, or the server).
   useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
-  const { manifest, footprint, resources, variant, registry = standardRegistry } = props
+  const { manifest, footprint, variant, registry = standardRegistry } = props
   // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
   const bare = !showsBackground(manifest, props.settings)
   const supplied = environment(footprint,props.env)
-  const layout = layoutFor(manifest,footprint,supplied.orientation)
-  const env = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? Object.freeze({...supplied,theme:supplied.backdrop}) : supplied
+  const layout = layoutFor(manifest,footprint,supplied.orientation,supplied.pageSize)
+  // Doc 30: a bound input with no report yet is loading. After 300 ms the host draws the layout from the widget's
+  // preview with input data redacted, keeps it at least 300 ms, then fades the data in; after 10 s the input counts as
+  // unavailable. A widget that reads `$status.loading` draws its own loading look instead.
+  const waiting = Object.keys(manifest.inputs).filter(alias => props.resources[alias]?.availability === 'loading' && !props.resources[alias]?.report)
+  const lastWaiting = useRef<string[]>([])
+  if (waiting.length) lastWaiting.current = waiting
+  const loading = useLoadingPhase(waiting.length > 0)
+  const own = drawsOwnLoading(layout)
+  const skeleton = !own && (loading.phase === 'skeleton' || loading.phase === 'waiting')
+  let resources = props.resources
+  let sample: ReturnType<typeof previewData> | undefined
+  if (loading.phase === 'timedOut') resources = Object.fromEntries(Object.entries(resources).map(([alias, resource]) =>
+    [alias, waiting.includes(alias) ? { ...resource, availability: 'unavailable' as const } : resource]))
+  if (skeleton) {
+    const { reports } = sample = previewData(manifest, footprint, registry)
+    resources = { ...resources, ...Object.fromEntries(lastWaiting.current.flatMap(alias => {
+      const resource = resources[alias]
+      return resource ? [[alias, { ...resource, report: reports[alias] ?? null, availability: 'loading' as const, actions: [] }]] : []
+    })) }
+  }
+  const placed = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? {...supplied,theme:supplied.backdrop} : supplied
+  // The key colour follows the theme the tile is drawn in: light themes darken a bright key so it stays readable.
+  const toned = Object.freeze({...placed,keyColor:themedKey(placed.keyColor,placed.theme)})
+  // A skeleton is inert, draws every state colour neutral and stands at the preview's moment, so its sample lines up.
+  // Clock and sun text would read that moment, so they are bars too.
+  const env = sample ? Object.freeze({...toned,skeleton:true,active:false,now:sample.now,timeZone:sample.timeZone,sceneNow:undefined}) : toned
+  const redaction = skeleton ? { inputs: new Set([...lastWaiting.current, '$clock', '$sun']), rows: false } : undefined
   // Doc 31 §2: a declared capsule takes the continuous outline (ADR-032), clipped to a path fitted to its size. A bare
   // tile draws no surface, so it needs no clip; a 1x1 stays a CSS circle (the hook leaves squares alone).
   const continuous = layout?.shape === 'capsule' && !bare
@@ -287,9 +385,9 @@ export function WidgetV3(props: V3WidgetProps) {
   const squircle = typeof CSS !== 'undefined' && CSS.supports?.('corner-shape', 'squircle') === true
   useConcentric(article, { unit: env.zoom / 100 * (env.cornerScale ?? 1) * (squircle ? 1.75 : 1), squircle, capsule: layout?.shape === 'capsule', bare })
   if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
-  const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive',env.orientation)!==undefined
+  const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive',env.orientation,env.pageSize)!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle,env.firstWeekday) : undefined
-  const hasClockCaption=sceneClockCaption(manifest,footprint,variant ?? 'interactive',env.orientation)
+  const hasClockCaption=sceneClockCaption(manifest,footprint,variant ?? 'interactive',env.orientation,env.pageSize)
   // Sweeps run only on a live host clock: pinned previews and baselines stay deterministic and draw hands statically.
   const quiet=!!(env.lowPower||env.reducedMotion)
   const sweep={quiet,angles:needsSceneClock&&env.sceneNow!==undefined&&!quiet ? deriveSweepAngles(Date.now(),env.timeZone) : undefined}
@@ -321,7 +419,7 @@ export function WidgetV3(props: V3WidgetProps) {
   scope.$status = status
   scope.$surface = { bare }
   const faded = status.stale || status.unavailable
-  const spoken = faded ? (status.unavailable ? 'Unavailable' : 'Stale') + (status.asOf ? ', updated ' + clockText(Date.parse(status.asOf), env) : '') : undefined
+  const spoken = skeleton ? 'Loading' : faded ? (status.unavailable ? 'Unavailable' : 'Stale') + (status.asOf ? ', updated ' + clockText(Date.parse(status.asOf), env) : '') : undefined
   // The drawer reads the same scope as the tile. It opens only on an active, interactive display (never in Studio's canvas).
   const sections = manifest.drawer ? visibleDrawer(manifest.drawer, scope, resources) : []
   const titles = drawerTitle(manifest, scope, resources)
@@ -333,14 +431,16 @@ export function WidgetV3(props: V3WidgetProps) {
     // A number is an explicit inset; a name (or nothing, meaning regular) comes from the stylesheet with the capsule allowance.
     '--hv3-inset':typeof layout.padding==='number' ? 'calc('+layout.padding+' * var(--hv3-unit))' : undefined,
     width: env.width, height: env.height, '--hv3-unit': env.zoom / 100 + 'px',
-    '--hv3-color': env.tinted && accent?.tinted === 'key' ? env.keyColor : accent?.[env.theme] ?? env.keyColor,
+    '--hv3-color': skeleton ? 'var(--hv3-skeleton)' : env.tinted && accent?.tinted === 'key' ? env.keyColor : accent?.[env.theme] ?? env.keyColor,
     '--hv3-digits': Math.max(10, Math.min(24*env.zoom/100,env.width/5.1)) + 'px',
   } as CSSProperties
   const root = layout[variant ?? 'interactive'] ?? layout.root
   const level = motionLevel(env)
+  // A tile that takes no input (a catalog preview, an ambient face, an editor canvas, a skeleton) draws its controls live.
+  const inert = !(env.active && variant !== 'ambient' && props.onIntent)
   // v2's lit tile (HAK-291): the widget says when; the host paints it, in the light's warmth when it gives a tint.
   // A partly-on group is half lit even though it reports on.
-  const lit = !layout.lit || faded ? undefined : layout.lit.mixed && conditionMatches(layout.lit.mixed,scope) ? 'mixed' : conditionMatches(layout.lit.when,scope) ? 'on' : undefined
+  const lit = !layout.lit || faded || skeleton ? undefined : layout.lit.mixed && conditionMatches(layout.lit.mixed,scope) ? 'mixed' : conditionMatches(layout.lit.when,scope) ? 'on' : undefined
   const tint = lit && layout.lit?.tint ? read(layout.lit.tint,scope) : undefined
   if (typeof tint === 'number') (style as Record<string,string>)['--hv3-lit-key'] = warmthColor(tint)
   return <>
@@ -351,19 +451,30 @@ export function WidgetV3(props: V3WidgetProps) {
     data-paint={layout.surface} data-lit={lit} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
-    data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
+    data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded}
+    data-inert={inert || undefined} data-shake={notice && level === 'full' ? notice.id % 2 : undefined}
+    onClick={inert ? undefined : (event: ReactMouseEvent<HTMLElement>) => {
+      // A dimmed control says why it can't act when tapped (Jimmy's option B). It never fires the action.
+      const blocked = (event.target as Element).closest?.('[data-blocked]')
+      if (!blocked || !article.current?.contains(blocked)) return
+      const input = blocked.getAttribute('data-input') ?? ''
+      const text = blockedReason(resources[input], blocked.getAttribute('data-action') ?? undefined)
+      if (text) explain(text, article.current)
+    }}
+    data-skeleton={skeleton ? loading.phase : undefined} data-reveal={loading.phase === 'ready' && loading.reveal && !own ? true : undefined} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>
     <MotionProvider value={{level,active:animating.current,clock:frames.current}}>
     {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
-        <Tree root={layout.backdrop} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep,drawer}} />
+        <Tree root={layout.backdrop} scope={scope} context={{...props,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction}} />
       </Boundary>
     </div>}
     <Boundary key={[manifest.key,manifest.release,footprint,variant].join(':')}>
-      <Tree root={root} scope={scope} context={{...props,env,hasClockCaption,scenePaints,sweep,drawer}} />
+      <Tree root={root} scope={scope} context={{...props,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction}} />
     </Boundary>
     </MotionProvider>
     {spoken && <span className="hv3-tile-status" role="status">{spoken}</span>}
   </article>
+    {notice && <BlockedNotice {...notice} theme={env.theme} />}
     {/* A sibling, not a child: events inside the portalled drawer must not reach the tile's long-press. */}
     {manifest.drawer && <MoreDrawer title={titles.title} subtitle={titles.subtitle} sections={sections}
       context={{scope,resources,env,onIntent:env.active && variant!=='ambient' ? props.onIntent : undefined}}
@@ -372,3 +483,4 @@ export function WidgetV3(props: V3WidgetProps) {
 }
 export { inspectLayout } from './layout.ts'
 export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type SceneRendererProps, type SweepAngles } from './scene-renderer.tsx'
+export { WidgetPreview, previewResources, type WidgetPreviewProps } from './preview.tsx'

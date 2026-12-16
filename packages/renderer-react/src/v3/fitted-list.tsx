@@ -51,17 +51,20 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
       for (const item of items) item.hidden = false
       foot.hidden = false
       const reserved = foot.getBoundingClientRect().height
-      const height = box.getBoundingClientRect().height - (heading.current?.getBoundingClientRect().height ?? 0)
+      // The compact version also drops the empty-day note under the leading heading, so measure that heading per version.
+      let height = 0
       const measureVariant = (compact:boolean) => {
         box.dataset.compact = String(compact)
+        height = box.getBoundingClientRect().height - (heading.current?.getBoundingClientRect().height ?? 0)
         return {...fitPrefix(items.map(x=>x.getBoundingClientRect().height),
           height,reserved,rows.length,complete),compact}
       }
       const rich = measureVariant(false)
       const minimal = rich.count < limit ? measureVariant(true) : rich
       const selected = minimal.count > rich.count ? minimal : rich
+      box.dataset.compact = String(selected.compact)
       Object.assign(box.dataset,{
-        compact:String(selected.compact),available:String(height),
+        compact:String(selected.compact),available:String(box.getBoundingClientRect().height - (heading.current?.getBoundingClientRect().height ?? 0)),
         footer:String(reserved),richCount:String(rich.count),minimalCount:String(minimal.count),
         remaining:String(selected.remaining ?? 'unknown'),
       })
@@ -83,7 +86,7 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
     {node.leading && <div className="hv3-list-leading" ref={heading}>
       {render(node.leading,listScope,path+'/leading')}
       {!!node.emptyDay && complete && !empty && !rows.some(row=>row.key === today) &&
-        render(node.emptyDay,listScope,path+'/emptyDay')}
+        <div className="hv3-list-empty-day">{render(node.emptyDay,listScope,path+'/emptyDay')}</div>}
     </div>}
     {empty ? <div className="hv3-list-empty">{node.empty && render(node.empty,listScope,path+'/empty')}</div> :
       <>
