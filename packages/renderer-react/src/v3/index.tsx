@@ -11,6 +11,7 @@ import { mappedIcon, standardRegistry } from '@haku/contracts/v3'
 import { Columns } from './columns.tsx'
 import { iconData, iconsVersion, subscribeIcons } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
+import { themedKey } from '../oklch.ts'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { warmthColor } from './warmth.ts'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
@@ -273,7 +274,9 @@ export function WidgetV3(props: V3WidgetProps) {
   const bare = !showsBackground(manifest, props.settings)
   const supplied = environment(footprint,props.env)
   const layout = layoutFor(manifest,footprint,supplied.orientation)
-  const env = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? Object.freeze({...supplied,theme:supplied.backdrop}) : supplied
+  const placed = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? {...supplied,theme:supplied.backdrop} : supplied
+  // The key colour follows the theme the tile is drawn in: light themes darken a bright key so it stays readable.
+  const env = Object.freeze({...placed,keyColor:themedKey(placed.keyColor,placed.theme)})
   // Doc 31 §2: a declared capsule takes the continuous outline (ADR-032), clipped to a path fitted to its size. A bare
   // tile draws no surface, so it needs no clip; a 1x1 stays a CSS circle (the hook leaves squares alone).
   const continuous = layout?.shape === 'capsule' && !bare

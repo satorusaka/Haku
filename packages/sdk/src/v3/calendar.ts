@@ -19,10 +19,11 @@ const item = () => new Proxy<Fields>({}, { get: (_, name) => record({ ref: `$ite
 /**
  * A month grid. Date cells are drawn by the host (today, weekends, holidays, adjacent days); `chip` draws each event
  * segment in a lane, and a cell that runs out of `slots` shows "+N". `month` offsets from today's month, or reads a setting.
+ * It draws only the weeks the month needs (`rows: 'fit'`); pass `rows: 'six'` to keep six rows every month.
  */
 export function monthGrid(events: V3Ref, options: Omit<DateGrid, 'type' | 'source' | 'chip'> & { chip?: (item: Fields) => V3Node } = {}): V3Node {
   const { chip, ...rest } = options
-  return record({ type: 'dateGrid', source: events, rows: 'six', header: true, outside: 'muted', marks: 'none', ...rest,
+  return record({ type: 'dateGrid', source: events, rows: 'fit', header: true, outside: 'muted', marks: 'none', ...rest,
     ...(chip ? { chip: chip(item()) } : {}) })
 }
 
