@@ -222,6 +222,16 @@ try {
   // Steps count from the light's own minimum (2202 K), as in v2: 3000 K + 50 snaps to 3052 K.
   assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['setWarmth',{kelvin:3052}]])
   await display.screenshot({path:evidence+'warmth-display.png'})
+  // Stepper and Button (HAK-293): v2's surface stepper steps in the number's own step; a button presses once.
+  await check('stepper','control','Target humidity','2 × 2',/45/)
+  sentBefore = intents.length
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),widget(display).getByRole('button',{name:'Increase Stepper'}).click()])
+  assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['setValue',{value:50}]])
+  await display.screenshot({path:evidence+'stepper-display.png'})
+  await check('scene','control','Movie night','2 × 1',/Button/,read('button'))
+  sentBefore = intents.length
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),widget(display).getByRole('button',{name:'Button'}).click()])
+  assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['press',{}]])
   await check('large','zone','Living room','4 × 4',/auto/i,{...read('climate'),key:'examples.large'})
   await display.getByRole('button',{name:'Increase Fan mode'}).click()
   await widget(display).getByText(/^low$/i).waitFor()

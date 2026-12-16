@@ -496,6 +496,17 @@ test('a range can paint the warmth scale, and a value takes an ink level (HAK-29
   assert.deepEqual(validateManifest(shade).map(d=>d.code),['INVALID_SHAPE'])
 })
 
+test('a plain stepper and a press button validate (HAK-293)', async () => {
+  const { default:stepperWidget } = await import('../../../examples/widget-v3/stepper.ts')
+  const { default:buttonWidget } = await import('../../../examples/widget-v3/button.ts')
+  assert.deepEqual(validateManifest(stepperWidget),[])
+  assert.deepEqual(validateManifest(buttonWidget),[])
+  const root = stepperWidget.layouts.find(l=>l.footprint==='2x2').root
+  assert.equal(root.plain,true)
+  const bad = {...stepperWidget,layouts:[{footprint:'2x2',root:{...root,plain:'yes'}}]}
+  assert.deepEqual(validateManifest(bad).map(d=>d.code),['INVALID_SHAPE'])
+})
+
 test('concentric corners: clip takes concentric, scenes take the tile clip, literals near it get a hint (HAK-284)', async () => {
   const { guidelineHints } = await import('@haku/contracts/v3')
   const text = {type:'text',text:'Hi'}

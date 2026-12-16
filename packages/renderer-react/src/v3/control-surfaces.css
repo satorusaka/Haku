@@ -157,3 +157,26 @@
 .hv3-cell:has(> .hv3-modifier[data-image]) { container-type:size }
 .hv3-cell > .hv3-modifier[data-image] { align-self:start; width:min(100%,100cqh); aspect-ratio:1; min-height:0 }
 .hv3 > .hv3-choice:has(> .hv3-grid) { flex:1 }
+/* v2's surface stepper (HAK-293), declared with `plain`: the stepper fills its tile (bleed it), its halves are the
+   targets, and the − and + glyphs are plain in the secondary ink. Across, − value + share the pill. Down, + takes
+   the top half and − the bottom, their glyphs at the trailing edge, split by a full-width hairline; the face sits over
+   both, inset like the tile's content. */
+.hv3 .hv3-stepper[data-plain="true"] { height:100%; gap:0; border:0; }
+.hv3 .hv3-stepper[data-plain="true"][data-axis][data-controls]::after { content:none; }
+.hv3 .hv3-stepper[data-plain="true"] button {
+  height:100%; border:0; border-radius:0; background:transparent; box-shadow:none;
+  color:color-mix(in srgb,currentColor 55%,transparent);
+}
+.hv3 .hv3-stepper[data-plain="true"] button::before { content:none; }
+.hv3 .hv3-stepper[data-plain="true"] button[data-bound] { border:0; opacity:.4; }
+.hv3 .hv3-stepper[data-plain="true"][data-axis="vertical"] button {
+  justify-content:flex-end; padding-inline:0 calc(16 * var(--u));
+}
+.hv3 .hv3-stepper[data-plain="true"][data-axis="vertical"] button[data-step="increment"]::after {
+  inset-inline:0; width:auto; background:color-mix(in srgb,currentColor 12%,transparent);
+}
+.hv3 .hv3-stepper[data-plain="true"][data-axis="vertical"] output {
+  inset:0; top:0; transform:none; padding:calc(14 * var(--u));
+  display:flex; align-items:stretch; justify-content:flex-start;
+}
+.hv3 .hv3-stepper[data-plain="true"][data-axis="vertical"] output > * { flex:1; }
