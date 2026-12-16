@@ -53,3 +53,16 @@ test('a list scrolls up, its rows ending where they began', () => {
   const { motion } = marqueeKeyframes(400, 20, 23, 12, { axis: 'y', pause: listPause })
   assert.deepEqual(motion.map(frame => frame.transform), ['translateY(0px)', 'translateY(0px)', 'translateY(-400px)'])
 })
+
+test('the leading fade shrinks with the distance left, so it never covers the returning start', () => {
+  // 400 px in 20 s: 20 px a second. A 12 px fade starts to go 12 px (0.6 s) before the start is back.
+  const cycle = 23, { motion, lead } = marqueeKeyframes(400, 20, cycle, 12, { axis: 'y', pause: 3 })
+  const end = motion.at(-1).offset
+  const out = lead.at(-2)
+  assert.equal(out['--hv3-marquee-lead'], '12px')
+  assert.ok(Math.abs((end - out.offset) * cycle - 0.6) < 1e-9)
+  // Halfway through that stretch the rows have 6 px to go and the fade is 6 px wide.
+  const position = t => 400 * (t - 3) / 20, fadeAt = t => 12 * ((end * cycle) - t) / ((end - out.offset) * cycle)
+  const t = end * cycle - 0.3
+  assert.ok(Math.abs((400 - position(t)) - fadeAt(t)) < 1e-9)
+})

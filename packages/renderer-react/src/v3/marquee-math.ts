@@ -48,7 +48,8 @@ type Options = { pause?: number; rtl?: boolean; axis?: 'x' | 'y' }
 /**
  * Keyframes for one line in a cycle of `cycle` seconds: still for the pause, then `travel` px in `travelTime` seconds
  * (leftwards, rightwards when `rtl`, or upwards on the `y` axis), then still at its start until the cycle ends. The
- * leading fade eases in over the first moments of the trip and out over its last, so the pause shows a clean start.
+ * leading fade eases in over the first moments of the trip. As the start comes back it shrinks with the distance still
+ * to go, so its edge never reaches the returning first letter or row, and the pause shows a clean start.
  */
 export function marqueeKeyframes(travel: number, travelTime: number, cycle: number, fade: number, options: Options = {}) {
   const { pause = marqueePause, rtl = false, axis = 'x' } = options
@@ -57,10 +58,12 @@ export function marqueeKeyframes(travel: number, travelTime: number, cycle: numb
   const to = move(axis === 'x' && rtl ? travel : -travel)
   const motion: Keyframe[] = [{ offset: 0, transform: move(0) }, { offset: start, transform: move(0) }, { offset: end, transform: to }]
   if (end < 1) motion.push({ offset: 1, transform: to })
-  // The fade takes a fifth of a second, or a quarter of a short trip.
+  // The fade comes in over a fifth of a second, or a quarter of a short trip. It goes out over the last `fade` px of the
+  // trip, at the speed of the motion, so it is exactly as wide as the gap still left before the start: never over it.
   const ramp = Math.min(0.2 / cycle, (end - start) / 4)
+  const land = Math.min((end - start) * Math.min(1, fade / Math.max(travel, 1)), end - start - ramp)
   const lead: Keyframe[] = [{ offset: 0, '--hv3-marquee-lead': '0px' }, { offset: start, '--hv3-marquee-lead': '0px' },
-    { offset: start + ramp, '--hv3-marquee-lead': `${fade}px` }, { offset: end - ramp, '--hv3-marquee-lead': `${fade}px` },
+    { offset: start + ramp, '--hv3-marquee-lead': `${fade}px` }, { offset: end - land, '--hv3-marquee-lead': `${fade}px` },
     { offset: end, '--hv3-marquee-lead': '0px' }]
   if (end < 1) lead.push({ offset: 1, '--hv3-marquee-lead': '0px' })
   return { motion, lead }
