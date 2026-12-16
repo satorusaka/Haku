@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import type { FieldIssue, Orientation } from '@haku/contracts'
-import { canonicalJson, chartsIn, historyCapabilityKind, measureChartCost, measureSceneCost, scenesIn, v3PageGeometry, v3TileGeometry } from '@haku/contracts/v3'
-import type { V3Manifest, V3Registry, V3TileGeometry } from '@haku/contracts/v3'
+import { canonicalJson, chartsIn, historyCapabilityKind, measureChartCost, measureSceneCost, scenesIn, v3PageGeometry, v3TileGeometry, worstCaseComplication } from '@haku/contracts/v3'
+import type { V3ComplicationManifest, V3Manifest, V3Registry, V3TileGeometry } from '@haku/contracts/v3'
 
 // Trusted measurement for widget format 3 in the production server (ADR-042 V5, HAK-295). A server-side Chromium
 // renders each placed widget with the checked-out renderer and curated fonts at every display zoom on the real grid
@@ -31,6 +31,8 @@ export type V3MeasureRequest = {
   digest: string
   settings: Record<string, unknown>
   resources: Record<string, V3MeasuredResource>
+  /** A Full Page widget's complications by slot (doc 29), measured with each one's worst-case text. */
+  complications?: Record<string, V3ComplicationManifest>
   placements: Array<{ orientation: Orientation; footprint: string; screen: { widthCssPx: number; heightCssPx: number } }>
 }
 export type V3Target = {
@@ -129,7 +131,9 @@ export function evaluateV3Evidence(
   const resources = Object.fromEntries(Object.entries(request.resources).map(([alias, resource]) =>
     [alias, { id: resource.id, capability: resource.capability, actions: resource.actions, availability: resource.availability, report: digest(resource.report) }]))
   const described = targets.map(({ orientation, footprint, variant, geometry }) => ({ orientation, footprint, variant, ...geometry }))
-  const inputs = { package: request.digest, settings: request.settings, resources, registryDigest, profile, targets: described }
+  const complications = Object.fromEntries(Object.entries(request.complications ?? {}).map(([slot, item]) => [slot, `${item.key}@${item.release}`]))
+  const inputs = { package: request.digest, settings: request.settings, resources, registryDigest, profile, targets: described,
+    ...(Object.keys(complications).length ? { complications } : {}) }
   return {
     instanceId: request.instanceId, issues,
     evidence: {
@@ -218,7 +222,9 @@ export function createV3Measure(start: () => Promise<V3Worker>): V3Measure {
         // The renderer takes one footprint at a time; each orientation's tiles of that footprint render together.
         for (const footprint of [...new Set(targets.map(target => target.footprint))]) {
           const group = targets.filter(target => target.footprint === footprint)
-          const props = { manifest: request.manifest, footprint, settings: request.settings, resources: request.resources, registry }
+          const complications = footprint === 'page' ? Object.fromEntries(Object.entries(request.complications ?? {})
+            .map(([slot, manifest]) => [slot, worstCaseComplication(manifest, registry)])) : undefined
+          const props = { manifest: request.manifest, footprint, settings: request.settings, resources: request.resources, registry, ...(complications ? { complications } : {}) }
           const result = await Promise.race([worker.render(props, group.map(({ variant, env }) => ({ variant, env }))), deadline])
           if (result.reports.length !== group.length) throw Error('Incomplete measurements')
           // Reports come back in target order; put them back where each target sits in the full list.

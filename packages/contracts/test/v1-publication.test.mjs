@@ -87,7 +87,7 @@ test('a Full Page page holds its one widget with no placements, and only it take
     formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape: referenceProfile }, homePageId: 'home', pageOrder: ['home', ...extra.map(item => item.id)],
     pages: [{ id: 'home', name: 'Home', background: null, layouts: { landscape: { type: 'grid', placements: [] } }, ...page }, ...extra],
   })).map(({ path, code }) => [path, code])
-  const complications = { top: { definitionId, settings: {}, bindings: {} } }
+  const complications = { top: { id: randomUUID(), definitionId, settings: {}, bindings: {} } }
   assert.deepEqual(check({ widgets: [{ ...widgets[0], complications }], fullPage: { instanceId: widgets[0].id } }), [])
   assert.deepEqual(check({ widgets, fullPage: { instanceId: widgets[0].id } }), [['/configuration/pages/0/fullPage', 'INVALID_FULL_PAGE']])
   assert.deepEqual(check({ widgets: [widgets[0]], fullPage: { instanceId: widgets[0].id },

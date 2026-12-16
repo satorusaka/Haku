@@ -5,6 +5,8 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { displayZooms, v1RuntimeSettingsSchema, v1RuntimeSnapshotV3Schema } from '@haku/contracts'
 import { sunAt } from '@haku/contracts/v3'
+import dateComplication from '../../../examples/widget-v3/date.ts'
+import sunsetComplication from '../../../examples/widget-v3/sunset.ts'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { activeCatalogIdentities, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
@@ -316,4 +318,37 @@ test('a format 3 display publishes a Full Page page and saves a v3 screen saver 
   assert.equal(runtime.screenSaver.definitionId, clock.id)
   assert.equal(runtime.screenSaver.package.formatVersion, 3)
   assert.equal(runtime.screenSaver.package.key, 'haku.typography-clock')
+})
+
+test('a Full Page widget publishes with complications in its slots, each pinned and checked (HAK-326)', { skip: !database }, async t => {
+  const { pool, call, display } = await server(t, { format: 3, measure })
+  const widgets = await catalog(call)
+  const date = await install(call, dateComplication)
+  const sunset = await install(call, sunsetComplication)
+  const path = '/displays/' + display.id
+  const attempt = async (widget, status) => {
+    const draft = await call('GET', path + '/draft')
+    const page = draft.configuration.pages[0]
+    page.widgets = [widget]
+    page.fullPage = { instanceId: widget.id }
+    await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: draft.configuration })
+    const current = await call('GET', path)
+    return call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, status)
+  }
+  const face = { id: randomUUID(), definitionId: widgets['haku.typography-clock'].id, bindings: {}, settings: {} }
+  const slot = (definitionId, id = randomUUID()) => ({ id, definitionId, settings: {}, bindings: {} })
+  // The top slot takes text complications only; a complication can't be placed as a widget.
+  const shape = await attempt({ ...face, complications: { top: slot(sunset.definitionId) } }, 422)
+  assert.deepEqual(shape.issues.map(issue => issue.code), ['SLOT_SHAPE'])
+  const unknown = await attempt({ ...face, complications: { middle: slot(date.definitionId) } }, 422)
+  assert.deepEqual(unknown.issues.map(issue => issue.code), ['SLOT_UNKNOWN'])
+  const misplaced = await attempt({ ...face, definitionId: date.definitionId }, 422)
+  assert.ok(misplaced.issues.some(issue => issue.code === 'NOT_A_WIDGET'))
+
+  const top = slot(date.definitionId)
+  const revision = await attempt({ ...face, complications: { top, bottom: slot(sunset.definitionId) } }, 201)
+  const { rows } = await pool.query('SELECT instance_id, version_id FROM haku_v1.display_revision_widgets WHERE revision_id = $1', [revision.id])
+  // The face and each complication pin their own version.
+  assert.equal(rows.length, 3)
+  assert.ok(rows.some(row => row.instance_id === top.id && row.version_id === date.id))
 })

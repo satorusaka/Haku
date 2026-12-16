@@ -68,7 +68,7 @@ export function v1BoundResourceIds(binding: V1Binding | undefined): string[] {
 const bindings = z.record(mapKey, z.union([id, v1BindingListSchema]).nullable()).refine(value => Object.keys(value).length <= 32)
 const settings = z.record(mapKey, setting).refine(value => Object.keys(value).length <= 32)
 /** The complication chosen for one slot of a Full Page widget (doc 29), with its own settings and bindings. */
-const complication = z.strictObject({ definitionId: id, settings, bindings })
+const complication = z.strictObject({ id, definitionId: id, settings, bindings })
 
 const widget = z.strictObject({
   id,

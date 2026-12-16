@@ -64,7 +64,9 @@ export async function publishDisplay(
     }
   }
   if (issues.length) throw new V1Problem(422, 'INVALID_PUBLICATION', 'Unprocessable Content', undefined, { issues })
-  const definitionIds = [...new Set(configuration.pages.flatMap(page => page.widgets.map(widget => widget.definitionId)))]
+  // A Full Page widget's complications (doc 29) pin their own versions too.
+  const definitionIds = [...new Set(configuration.pages.flatMap(page => page.widgets.flatMap(widget =>
+    [widget.definitionId, ...Object.values(widget.complications ?? {}).map(item => item.definitionId)])))]
   return inV1Transaction(pool, async db => {
     const versions = await lockActiveWidgetVersions(db, definitionIds)
     const { activeRevisionId } = await readDisplay(db, accountId, displayId)

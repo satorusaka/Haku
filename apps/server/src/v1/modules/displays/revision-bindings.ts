@@ -1,7 +1,7 @@
 import type { V2WidgetPackage } from '@haku/contracts'
 import { firstWeekday, v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, Orientation, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
-import { placedGrants, standardRegistry, validateSettings } from '@haku/contracts/v3'
+import { isWidget, placedGrants, standardRegistry, validateSettings, type V3ComplicationManifest, type V3Manifest } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { isV3Version } from '../widgets/catalog.ts'
@@ -29,6 +29,7 @@ export async function prepareRevisionBindings(
   for (const page of configuration.pages) {
     for (const widget of page.widgets) {
       for (const binding of Object.values(widget.bindings)) for (const id of v1BoundResourceIds(binding)) resourceIds.add(id)
+      for (const item of Object.values(widget.complications ?? {})) for (const binding of Object.values(item.bindings)) for (const id of v1BoundResourceIds(binding)) resourceIds.add(id)
     }
   }
   const resources = new Map<string, { label: string; capabilities: string[]; extensionId: string | null }>()
@@ -111,6 +112,10 @@ export async function prepareRevisionBindings(
         continue
       }
       const manifest = version.package
+      if (manifest.formatVersion === 3 && !isWidget(manifest)) {
+        issue(path + '/definitionId', 'NOT_A_WIDGET', 'Place a widget. Complications are chosen for a Full Page widget’s slots.')
+        continue
+      }
       widgets.push({ instance_id: widget.id, definition_id: widget.definitionId, version_id: version.id })
       const inputs: Array<[string, V1RuntimeInputState]> = []
       const availableActions: V1RuntimeWidgetState['availableActions'] = []
@@ -196,10 +201,61 @@ export async function prepareRevisionBindings(
       }
       if (availableActions.length > 16) issue(path, 'TOO_MANY_CONTROLS', 'A widget can expose up to 16 controls.')
       projectedStates.push({ instanceId: widget.id, inputs: Object.fromEntries(inputs), availableActions })
+      // Doc 29: each slot's complication binds and is granted on its own; the face is measured with its worst-case text.
+      const slotted: Record<string, V3ComplicationManifest> = {}
+      if (manifest.formatVersion === 3) {
+        const slots = manifest.slots ?? {}
+        const chosen = widget.complications ?? {}
+        for (const [slot, item] of Object.entries(chosen)) {
+          const at = `${path}/complications/${slot}`
+          const declared = Object.hasOwn(slots, slot) ? slots[slot] : undefined
+          const found = definitions.get(item.definitionId)
+          const stored = found?.package as { formatVersion?: number; kind?: string } | undefined
+          const complication = stored?.formatVersion === 3 && stored.kind === 'complication' ? stored as unknown as V3ComplicationManifest : undefined
+          if (!declared) { issue(at, 'SLOT_UNKNOWN', 'Choose complications only for declared slots.'); continue }
+          if (!found || !complication) { issue(at + '/definitionId', 'NOT_A_COMPLICATION', 'Choose an active complication for this slot.'); continue }
+          if (!(declared.accepts as readonly string[]).includes(complication.shape)) { issue(at + '/definitionId', 'SLOT_SHAPE', `This slot takes ${declared.accepts.join(' or ')} complications.`); continue }
+          for (const diagnostic of validateSettings(complication as unknown as V3Manifest, item.settings)) {
+            issue(at + '/settings' + diagnostic.path.replace(/^\/settings/, ''), 'INVALID_WIDGET_SETTING', 'Use a declared setting with a compatible value.')
+          }
+          widgets.push({ instance_id: item.id, definition_id: item.definitionId, version_id: found.id })
+          const tap = complication.tap?.action
+          const slotInputs: Array<[string, V1RuntimeInputState]> = []
+          const slotActions: V1RuntimeWidgetState['availableActions'] = []
+          for (const key of Object.keys(item.bindings)) {
+            if (!Object.hasOwn(complication.inputs, key)) issue(at + '/bindings/' + key, 'UNKNOWN_WIDGET_INPUT', 'Choose an input declared by this complication.')
+          }
+          for (const [key, input] of Object.entries(complication.inputs)) {
+            const bound = item.bindings[key]
+            const id = typeof bound === 'string' ? bound : null
+            const contract = Object.hasOwn(capabilities, input.capability) ? capabilities[input.capability] : undefined
+            const worst = contract ? v2WorstCaseValue(contract.report) as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] : null
+            slotInputs.push([key, worst ? { availability: 'stale', receivedAt: sampleTime, value: worst } : { availability: 'unavailable', receivedAt: sampleTime, value: null }])
+            const available = id ? resources.get(id) : undefined
+            if (Array.isArray(bound)) issue(at + '/bindings/' + key, 'TOO_MANY_RESOURCES', 'This input takes one resource.')
+            else if (!id) { if (!input.optional) issue(at + '/bindings/' + key, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.') }
+            else if (!available) issue(at + '/bindings/' + key, 'RESOURCE_UNAVAILABLE', 'Choose an active, enabled resource.')
+            else if (!available.capabilities.includes(input.capability)) issue(at + '/bindings/' + key, 'INCOMPATIBLE_RESOURCE', 'Choose a resource with the capability required by this input.')
+            else {
+              // A complication's only command is its tap, granted when the capability declares it.
+              const actions = tap?.input === key && contract && Object.hasOwn(contract.actions, tap.name) ? [tap.name] : []
+              bindings.push({ instance_id: item.id, input_key: key, position: 0, resource_id: id, capability: input.capability, actions })
+              for (const action of actions) slotActions.push({ inputKey: key, action })
+            }
+          }
+          projectedStates.push({ instanceId: item.id, inputs: Object.fromEntries(slotInputs), availableActions: slotActions })
+          slotted[slot] = complication
+        }
+        if (placed.some(placement => !placement.cols)) {
+          for (const [slot, declared] of Object.entries(slots)) {
+            if (declared.required && !chosen[slot]) issue(`${path}/complications/${slot}`, 'SLOT_REQUIRED', 'Choose a complication for this required slot.')
+          }
+        }
+      }
       if (manifest.formatVersion === 3) {
         const settings = Object.fromEntries(Object.entries(widget.settings).filter(([, value]) => value !== null))
         measurements.push({
-          instanceId: widget.id, path, manifest, digest: version.digest, settings, resources: measured,
+          instanceId: widget.id, path, manifest, digest: version.digest, settings, resources: measured, complications: slotted,
           placements: placed.flatMap(({ orientation, cols, rows }) => {
             const profile = configuration.profiles[orientation]
             return profile ? [{ orientation, footprint: footprintOf({ cols, rows }), screen: profile }] : []

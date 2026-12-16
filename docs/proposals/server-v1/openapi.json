@@ -9353,6 +9353,10 @@
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
                       "definitionId": {
                         "type": "string",
                         "format": "uuid"
@@ -9365,6 +9369,7 @@
                       }
                     },
                     "required": [
+                      "id",
                       "definitionId",
                       "settings",
                       "bindings"
