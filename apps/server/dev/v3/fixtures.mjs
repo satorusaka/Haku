@@ -121,11 +121,37 @@ export const fixtures = [
       ...(id==='climate-reference' || id==='climate' ? {fanMode:'auto',fanModes:['auto','low','high']} : {})},
     actions:['setTarget','setMode','setPower','setFanMode'],policies:{setTarget:policies},minIntervalMs:150,
   })),
+  // A fan's speeds as control.mode.v1 (HAK-294): seven options, so Mode's 4×1 shows five and the drawer the rest.
+  // The device names two of them and draws one with an icon (ADR-036).
+  { id:'fan-speed',label:'Fan speed',capability:'control.mode.v1',availability:'ready',
+    report:{mode:'low',modes:['off','low','medium','high','turbo','auto','sleep'],labels:{turbo:'Boost'},icons:{off:'power_settings_new',sleep:'bedtime',auto:'mode_fan'}},
+    actions:['setMode'] },
   media('media','Media playing'),
   media('media-art','Media artwork',{artwork:'demo.cover'}),
   media('media-delayed','Media delayed timing',{position:null,duration:null,positionAt:null}),
   media('media-no-seek','Media without seek',{},false),
   dimmer('power', 'Power only', 'light.power.v1', { isOn: false }),
+  // Switches (HAK-291): a single plug, and a group with two of its four lights on, which reads half lit.
+  { id: 'plug', label: 'Coffee machine', capability: 'control.power.v1', availability: 'ready', report: { isOn: false }, actions: ['setPower'] },
+  { id: 'downstairs', label: 'Downstairs', capability: 'control.power.v1', availability: 'ready', actions: ['setPower', 'setMemberPower'],
+    report: { isOn: true, members: { on: 2, total: 4, items: [
+      { key: 'hall', label: 'Hall', isOn: true }, { key: 'kitchen', label: 'Kitchen', isOn: true },
+      { key: 'dining', label: 'Dining', isOn: false }, { key: 'stairs', label: 'Stairs', isOn: false },
+    ] } } },
+  // A warm-white lamp at 3,000 K with effects (light.control.v1).
+  { id: 'lamp', label: 'Reading lamp', capability: 'light.control.v1', availability: 'ready',
+    actions: ['setPower', 'setLevel', 'setWarmth', 'setEffect'], policies: { setLevel: policies }, minIntervalMs: 150,
+    report: { isOn: true, level: 64, warmth: { kelvin: 3000, min: 2202, max: 6535 }, effect: 'None', effects: ['None', 'Candle', 'Party'],
+      supports: { level: true, warmth: true, effect: true } } },
+  // Slider and Warmth (HAK-292): a fan whose 0-100 speed also switches it, and a light's warmth on its own range.
+  { id: 'fan-level', label: 'Ceiling fan', capability: 'control.level.v1', availability: 'ready', actions: ['setLevel', 'setPower'],
+    policies: { setLevel: policies }, minIntervalMs: 150, report: { level: 64, isOn: true } },
+  { id: 'warmth', label: 'Living room', capability: 'light.warmth.v1', availability: 'ready', actions: ['setWarmth'],
+    policies: { setWarmth: policies }, minIntervalMs: 150, report: { isOn: true, kelvin: 3000, min: 2202, max: 6535 } },
+  // Stepper and Button (HAK-293): a settable number with its own range and step, and a scene to run.
+  { id: 'humidity', label: 'Target humidity', capability: 'control.number.v1', availability: 'ready', actions: ['setValue'],
+    minIntervalMs: 150, report: { value: 45, min: 0, max: 100, step: 5, unit: '%' } },
+  { id: 'scene', label: 'Movie night', capability: 'control.press.v1', availability: 'ready', actions: ['press'], report: {} },
   dimmer('light', 'Desk light', 'light.power.v1', { isOn: true, level: 64 }),
   dimmer('locked', 'Read only', 'light.power.v1', { isOn: true, level: 64 }, false),
   dimmer('dimmer', 'Panel brightness', 'demo.dimmer.v1', { isOn: true, level: 64 }),

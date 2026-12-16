@@ -12,6 +12,7 @@
   --hv3-shadow: 0 3px 8px #00000099;
   --hv3-blur: none;
   --hv3-drawer-well: #0d0e10;
+  --hv3-drawer-groove: #0000003d; --hv3-drawer-groove-shadow: inset 0 1px 2px #00000059;
   --hv3-drawer-thumb-top: #3d3f44;
   --hv3-drawer-thumb-bottom: #2a2c30;
   --hv3-drawer-thumb-highlight: #ffffff38;
@@ -39,6 +40,7 @@
   --hv3-highlight: #ffffffe6;
   --hv3-shadow: 0 6px 14px -2px #0000001f, 0 1px 2px #00000014;
   --hv3-drawer-well: #d4d4d0;
+  --hv3-drawer-groove: #10121414; --hv3-drawer-groove-shadow: inset 0 1px 2px #1012141f;
   --hv3-drawer-thumb-top: #ffffff;
   --hv3-drawer-thumb-bottom: #f7f7f5;
   --hv3-drawer-thumb-highlight: #ffffff;
@@ -55,6 +57,7 @@
     --hv3-shadow: 0 4px 12px #00000059;
     --hv3-blur: blur(20px) saturate(1.4);
     --hv3-drawer-well: #00000059;
+    --hv3-drawer-groove: var(--hv3-drawer-well);
     --hv3-drawer-thumb-top: #ffffff2e;
     --hv3-drawer-thumb-bottom: #ffffff1a;
     --hv3-drawer-raised-top: #ffffff1a;
@@ -67,6 +70,7 @@
     --hv3-shadow: 0 6px 14px -2px #0000001a;
     --hv3-highlight: #ffffff80;
     --hv3-drawer-well: #10121414;
+    --hv3-drawer-groove: #10121414;
     --hv3-drawer-thumb-top: #ffffffe6;
     --hv3-drawer-thumb-bottom: #ffffffb3;
     --hv3-drawer-raised-top: #ffffffb3;
@@ -158,6 +162,11 @@
 }
 [dir="rtl"] .hv3-drawer-thumb { left: auto; right: 3px; transform: translateX(calc(-100% * var(--hv3-thumb-index))); }
 .hv3-drawer-thumb[data-empty] { opacity: 0; }
+/* Dragged, the thumb follows the finger (HAK-143's drag): its offset from the first option replaces the index. */
+.hv3-drawer-track[style*="--hv3-thumb-x"] > .hv3-drawer-thumb { transform: translateX(var(--hv3-thumb-x)); }
+[dir="rtl"] .hv3-drawer-track[style*="--hv3-thumb-x"] > .hv3-drawer-thumb { transform: translateX(calc(-1 * var(--hv3-thumb-x))); }
+.hv3-drawer-thumb[data-dragging] { transition: none; }
+.hv3-drawer-track { touch-action: pan-y; }
 .hv3-drawer-segment {
   position: relative; z-index: 1; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-width: 0; min-height: 38px; padding: 6px 4px; border: 0; border-radius: calc(9px * var(--hv3-boost)); background: none;
@@ -239,16 +248,36 @@
 .hv3-drawer-row[data-row="level"] { gap: 4px; }
 .hv3-drawer .hv3-control[role="slider"] {
   display: block; width: 100%; height: 44px; overflow: visible; background: none; cursor: pointer; touch-action: none;
+  --hv3-groove-size: 14px;
 }
+.hv3-drawer .hv3-control[role="slider"][data-active] { --hv3-groove-size: 18px; }
+/* v2's groove (HAK-159, Haku DS "Slider study" E3): a recess with a secondary fill that ends square under a 2 px edge
+   line; it swells about its centre line while a finger is on it. */
 .hv3-drawer .hv3-control[role="slider"]::before {
-  content: ""; position: absolute; inset: 14px 0; border-radius: 8px; background: var(--hv3-drawer-well); box-shadow: inset 0 2px 4px var(--hv3-drawer-inset);
+  content: ""; position: absolute; inset-inline: 0; top: calc(50% - var(--hv3-groove-size) / 2); height: var(--hv3-groove-size);
+  border-radius: 6px; background: var(--hv3-drawer-groove); box-shadow: var(--hv3-drawer-groove-shadow);
+  transition: top 160ms ease-out, height 160ms ease-out;
 }
-.hv3-drawer .hv3-control[role="slider"] .hv3-fill {
-  top: 14px; bottom: 14px; z-index: 0; border-radius: 8px; background: color-mix(in oklch, var(--hv3-primary) 55%, transparent);
-  border-inline-end: 2px solid var(--hv3-primary);
+.hv3-drawer .hv3-control[role="slider"] > .hv3-fill {
+  top: calc(50% - var(--hv3-groove-size) / 2); bottom: auto; height: var(--hv3-groove-size); z-index: 0;
+  border: 0; border-start-start-radius: 6px; border-end-start-radius: 6px; border-start-end-radius: 0; border-end-end-radius: 0; corner-shape: round;
+  background: linear-gradient(color-mix(in srgb, var(--hv3-primary) 8%, transparent), transparent), color-mix(in srgb, var(--hv3-primary) 24%, transparent);
+  transition: top 160ms ease-out, height 160ms ease-out;
 }
+.hv3-drawer .hv3-control[role="slider"][data-active] > .hv3-fill {
+  background: linear-gradient(color-mix(in srgb, var(--hv3-primary) 8%, transparent), transparent), color-mix(in srgb, var(--hv3-primary) 30%, transparent);
+}
+.hv3-drawer .hv3-control[role="slider"] > .hv3-fill::after {
+  content: ""; position: absolute; inset-block: -2px; inset-inline: auto -1px; width: 2px; border-radius: 1px;
+  background: color-mix(in srgb, var(--hv3-primary) 92%, transparent); box-shadow: none; mask-image: none;
+}
+.hv3-drawer .hv3-control[role="slider"][data-active] > .hv3-fill::after { background: var(--hv3-primary); }
+/* A warmth groove: the track runs warm to cool, so there is no fill; a raised white edge marks the value. */
 .hv3-drawer-row[data-gradient="warmth"] .hv3-control[role="slider"]::before { background: var(--hv3-drawer-gradient); }
-.hv3-drawer-row[data-gradient="warmth"] .hv3-control[role="slider"] .hv3-fill { background: none; }
+.hv3-drawer-row[data-gradient="warmth"] .hv3-control[role="slider"] > .hv3-fill { background: none; }
+.hv3-drawer-row[data-gradient="warmth"] .hv3-control[role="slider"] > .hv3-fill::after {
+  content: ""; inset-block: -3px; inset-inline: auto -2px; width: 4px; border-radius: 2px; background: #ffffff; box-shadow: 0 0 0 1px #0000004d, 0 1px 3px #00000066;
+}
 .hv3-drawer-level-value { position: absolute; bottom: 100%; inset-inline-end: 0; color: var(--hv3-secondary); font-size: 15px; font-variant-numeric: tabular-nums; pointer-events: none; }
 
 /* A toggles row: a switch for each item, the rest behind Show all. */

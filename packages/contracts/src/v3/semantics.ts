@@ -1,5 +1,6 @@
 import { v2ValueValidator, type V2ValueSchema as Schema } from '../v2-capabilities.ts'
-import type { V3Action, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
+import { isIconName } from '../icons.ts'
+import type { V3Action, V3ChoiceOptions, V3FieldPredicate, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
 import { clockField } from './clock.ts'
@@ -26,6 +27,7 @@ export function validSetting(s: V3Setting, value: unknown) {
     case 'toggle': case 'background': return typeof value === 'boolean'
     case 'number': return typeof value === 'number' && s.min <= value && value <= s.max && isStep(value, s.min, s.step)
     case 'choice': return s.options.some(option => option.value === value)
+    case 'icon': return isIconName(value)
   }
 }
 
@@ -53,6 +55,7 @@ export function settingType(setting: V3Setting): Schema {
       ? { type: values.every(Number.isInteger) ? 'integer' : 'number', minimum: Math.min(...values as number[]), maximum: Math.max(...values as number[]) }
       : { type: 'string', maxLength: 64, enum: values as string[] }
   }
+  if (setting.kind === 'icon') return { type: 'string', maxLength: 64 }
   return setting.kind === 'text' ? { type: 'string', maxLength: 4096 } : { type: 'boolean' }
 }
 
@@ -246,6 +249,38 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       }
     }
 
+    /**
+     * A choice (HAK-294), on a tile or as a drawer row: its value, options and the device's names read one input, the
+     * options are strings the command takes, and the command takes the option as its one string argument.
+     */
+    function checkChoice(n: V3ChoiceOptions & {value: V3Ref; action: V3Action; arg: string; show?: V3Expr}, path: string,
+                         read: (expr: V3Expr, key: string, expected: string[]) => Schema | undefined) {
+      const owner = n.action.input
+      const args = own(capability(owner)?.actions ?? {},n.action.name)?.args
+      const arg = args && own(args.properties,n.arg)
+      if (!arg || args?.required?.some(k=>k!==n.arg) || arg.type!=='string')
+        fail('ACTION_ARGUMENT',path+'/arg','single string argument',owner+'.'+n.action.name+'.'+n.arg,'Choose a command that takes the option as text.')
+      const bound: [string, V3Ref | undefined][] = [['value',n.value],['options',n.options],['reported/labels',n.reported?.labels],['reported/icons',n.reported?.icons]]
+      for (const [key,ref] of bound)
+        if (ref && ref.ref.split('.')[0]!==owner) fail('ACTION_INPUT',path+'/'+key,owner,ref.ref,'Bind the choice to one resource.')
+      read(n.value,'value',['string'])
+      const list = read(n.options,'options',['array'])
+      if (list?.type==='array' && (list.items.type!=='string' || (arg?.type==='string' && arg.enum &&
+        (!list.items.enum || list.items.enum.some(choice=>!arg.enum?.includes(choice))))))
+        fail('DOMAIN_MISMATCH',path+'/options','allowed strings','incompatible options','Use the registered options.')
+      for (const key of ['labels','icons'] as const) {
+        const ref = n.reported?.[key]
+        if (!ref) continue
+        const map = read(ref,'reported/'+key,['map'])
+        if (map?.type==='map' && map.values.type!=='string') fail('FIELD_TYPE',path+'/reported/'+key,'map of strings',map.values.type,'Bind a map of text keyed by option.')
+      }
+      if (typeof n.show==='object') {
+        const show = read(n.show,'show',['string'])
+        if (show?.type==='string' && show.enum?.some(value=>!['label','icon','both'].includes(value)))
+          fail('DOMAIN_MISMATCH',path+'/show','label, icon or both',show.enum.join(', '),'Offer only label, icon and both.')
+      }
+    }
+
     let expanded = 0
     let fittingGroups = 0
     let moreButtons = 0
@@ -263,19 +298,30 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         if (m.op === 'tone') resolve(m.index,path+'/modifiers/'+i+'/index',scope,['integer'])
         if (m.op === 'overlay') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true},copies,depth+1)
       })
-      const conditions = (list: V3Predicate[] | undefined, key: string) => { for (const [index, condition] of (list ?? []).entries()) {
-        const at = path+'/'+key+'/'+index+'/field'
+      const conditions = (list: V3Predicate[] | undefined, key: string) => { for (const [index, item] of (list ?? []).entries()) {
+        if ('any' in item) { conditionsAt(item.any,key+'/'+index+'/any'); continue }
+        check(item,key+'/'+index)
+      } }
+      const conditionsAt = (list: V3FieldPredicate[], key: string) => list.forEach((item,index) => check(item,key+'/'+index))
+      const check = (condition: V3FieldPredicate, key: string) => {
+        const at = path+'/'+key+'/field'
         if ('includes' in condition) {
           const list = resolve(condition.field,at,scope,['array'])
           const type = typeof condition.includes
           if (list?.type === 'array' && !(type === list.items.type || type === 'number' && list.items.type === 'integer'))
             fail('FIELD_TYPE',at,type,list.items.type,'Match the array item type.')
+        } else if ('above' in condition || 'below' in condition) {
+          resolve(condition.field,at,scope,numeric)
+          const bound = 'above' in condition ? condition.above : condition.below
+          if (typeof bound === 'object') resolve(bound,path+'/'+key+('above' in condition ? '/above' : '/below'),scope,numeric)
         } else if ('equals' in condition) {
           const type = typeof condition.equals
           resolve(condition.field,at,scope,type === 'number' ? numeric : [type])
         } else resolve(condition.field,at,scope,[...scalar,'array','object','map'])
-      } }
+      }
       conditions(n.when,'when')
+      if ((n.type === 'text' || n.type === 'value') && n.paint !== undefined && n.paint !== 'accent' && !palette.includes(n.paint))
+        fail('DEFINITION_MISSING',path+'/paint','accent or a palette colour',n.paint,'Use accent or add the colour to the palette.')
       if (n.type === 'range') conditions(n.travel,'travel')
       switch (n.type) {
         case 'scene':
@@ -304,6 +350,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           else if (++moreButtons > 1) fail('MORE_BUDGET',path,'one More button','another','Keep one More button per layout.')
           break
         case 'disc':
+          if (n.lit !== undefined) read(n.lit,'lit',['boolean'])
           visit(n.content,path+'/content',{...scope,decoration:true},copies,depth+1)
           break
         case 'slot': {
@@ -474,6 +521,14 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           }
           break
         }
+        case 'choice': {
+          if (scope.control || scope.item || scope.group || scope.list || scope.decoration) {
+            fail('NESTED_CONTROL',path,'noninteractive content',n.type,'Keep controls outside styles and repeated content.')
+            break
+          }
+          checkChoice(n,path,read)
+          break
+        }
         case 'dateGrid': case 'dayColumns': {
           if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone calendar view',n.type,'Move the calendar view outside repeated or styled content.')
           const [alias = '', field] = n.source.ref.split('.')
@@ -541,6 +596,15 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             fail('SLOT_UNPLACED',base+'/'+variant,'slot '+name,'not placed','Place every declared slot in each page layout.')
         }
       }
+    }
+    // A lit tile (HAK-291): its conditions are checked as a node's, and its tint as a number, at the layout's lit paths.
+    if (layout.lit) {
+      const from = issues.length
+      const { when, mixed, tint } = layout.lit
+      visit({ type:'rule', axis:'horizontal', when },base+'/lit',{decoration:true})
+      if (mixed) visit({ type:'rule', axis:'horizontal', when:mixed },base+'/lit/mixed',{decoration:true})
+      if (tint) visit({ type:'strip', index:tint },base+'/lit/tint',{decoration:true})
+      for (const item of issues.slice(from)) item.path = item.path.replace(base+'/lit/mixed/when/',base+'/lit/mixed/').replace(base+'/lit/tint/index',base+'/lit/tint')
     }
     // The backdrop sits under every variant and takes no input: it is checked once, as decoration, with its own budget.
     if (layout.backdrop) {

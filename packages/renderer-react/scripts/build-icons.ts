@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { alwaysFilled, chromeIcons, suggestedIcons } from '../src/v2/icon-sources.ts'
-import { readIconCatalog } from '../src/icon-catalog.node.ts'
+import { readIconCatalog } from '@haku/contracts/icon-catalog'
 
 const bundledTarget = new URL('../src/v2/icons.generated.ts', import.meta.url)
 const namesTarget = new URL('../../contracts/src/icon-names.generated.ts', import.meta.url)

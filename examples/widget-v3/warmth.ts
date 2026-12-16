@@ -1,0 +1,30 @@
+// Warmth (HAK-292): v2's haku.warmth (ADR-033 amendment, lights) on v3, for light.warmth.v1: a light's colour
+// temperature on the tile itself. The tile is a horizontal slider on the warm-to-cool scale across the light's own
+// range, with a white edge at the light's warmth; a drag sets it where the finger is. It reads "3,000 K", "Colour" while
+// the light shows a colour, or "Off".
+import { capsule, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget } from '@haku/sdk/v3'
+import type { V3Node, V3Ref } from '@haku/sdk/v3'
+import { secondary } from './switches.ts'
+
+const light = input('light', 'light.warmth.v1')
+const fields = light as unknown as { field: (name: string) => V3Ref; action: (name: string) => { input: string; name: string } }
+const kelvin = fields.field('kelvin')
+const isOn = fields.field('isOn')
+const settings = { label: textSetting('Name', 'Warmth'), icon: iconSetting('Icon', 'sunny') }
+
+const face = (lines: 1 | 2): V3Node => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true },
+  icon(setting(settings, 'icon'), undefined, 24, true),
+  stack({ axis: 'vertical', align: 'start', gap: 2 },
+    text(setting(settings, 'label'), 'title', { size: 14, weight: 'medium', lines }),
+    { ...value(kelvin, { unit: ' K', digits: 0, level: 'secondary', typography: { size: 13, weight: 'regular' } }), when: [{ field: isOn, equals: true }, { field: kelvin, present: true }] },
+    { ...secondary('Colour'), when: [{ field: isOn, equals: true }, { field: kelvin, present: false }] },
+    { ...secondary('Off'), when: [{ field: isOn, equals: false }] },
+  ))
+const warmth = (lines: 1 | 2) => capsule(range(kelvin, fields.action('setWarmth'), {
+  label: 'Warmth', arg: 'kelvin', min: 1000, max: 12000, step: 50, axis: 'horizontal', gradient: 'warmth',
+  limits: { min: fields.field('min'), max: fields.field('max') },
+  policy: { send: 'continuous', feedback: 'optimistic' },
+  style: () => face(lines),
+}))
+
+export default widget('demo.warmth', '1.0.0', 'Warmth', [light], { '4x1': warmth(1), '2x1': warmth(2) }, settings)

@@ -48,9 +48,9 @@
 .hv3-text { min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; max-width: 100%; }
 .hv3-text[data-role="label"], .hv3-heading, .hv3-footer { color: var(--hv3-secondary); }
 /* Text levels. Tertiary is mixed from secondary on the element itself, so light, checked and tinted paints derive it too. */
-.hv3 .hv3-text[data-level="primary"] { color: var(--hv3-primary); }
-.hv3 .hv3-text[data-level="secondary"] { color: var(--hv3-secondary); }
-.hv3 .hv3-text[data-level="tertiary"] { color: color-mix(in srgb, var(--hv3-secondary) 58%, transparent); }
+.hv3 :is(.hv3-text, .hv3-value)[data-level="primary"] { color: var(--hv3-primary); }
+.hv3 :is(.hv3-text, .hv3-value)[data-level="secondary"] { color: var(--hv3-secondary); }
+.hv3 :is(.hv3-text, .hv3-value)[data-level="tertiary"] { color: color-mix(in srgb, var(--hv3-secondary) 58%, transparent); }
 .hv3-text[data-role="label"]:not([data-sized]) { font-size: max(11px, calc(13 * var(--u))); }
 .hv3-heading, .hv3-footer { font-size: max(10px, calc(11 * var(--u))); }
 /* The type ramp from ADR-032: caption mono 11 uppercase (10 in dense repeats), name sans 14 or 16 Medium, values Light 24/32/40. */
@@ -65,7 +65,8 @@
 .hv3 .hv3-value[data-scale="m"]:not([data-sized]) { font-size: calc(32 * var(--u)); }
 .hv3 .hv3-value[data-scale="l"]:not([data-sized]) { font-size: calc(40 * var(--u)); }
 .hv3-value { flex: none; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
-.hv3 > .hv3-value, .hv3 > .hv3-row > .hv3-value, .hv3-control .hv3-value { font-size: var(--hv3-digits); text-align: center; }
+.hv3 > .hv3-value:not([data-sized]), .hv3 > .hv3-row > .hv3-value:not([data-sized]), .hv3-control .hv3-value:not([data-sized]) { font-size: var(--hv3-digits); }
+.hv3 > .hv3-value, .hv3 > .hv3-row > .hv3-value, .hv3-control .hv3-value { text-align: center; }
 .hv3-list { flex: 1; min-height: 0; }
 .hv3-heading { padding-bottom: calc(3 * var(--u)); font-weight: 600; }
 .hv3-strip { width: 3px; border-radius: 3px; flex: none; align-self: stretch; }
@@ -266,7 +267,7 @@
 .hv3 .hv3-chart-sweep { transform-box: fill-box; transform-origin: 0 0; animation: hv3-chart-sweep var(--hv3-dur-reveal) var(--hv3-ease-in-out) both; }
 @keyframes hv3-chart-sweep { from { transform: scaleX(0); } }
 /* Scene text (doc 28, HAK-255): the tile's family unless the mark picks one. The renderer sets optical size inline. */
-.hv3 .hv3-scene-text { font-family: inherit; }
+.hv3 .hv3-scene-text:not([data-family]) { font-family: inherit; }
 .hv3 .hv3-scene-text[data-case="upper"] { text-transform: uppercase; }
 .hv3 { --hv3-scene-shadow: #000; }
 /* Doc 29: a complication slot. The face's style draws the content; without one, the host draws icon and text inline.
@@ -278,3 +279,57 @@
 .hv3-slot[data-empty="true"] { min-width: 6em; min-height: 1.2em; border-radius: .3em; outline: 1px dashed color-mix(in srgb, currentColor 35%, transparent); outline-offset: 2px; }
 /* A page fills the display's safe area: no tile rim or rounding, the face owns the whole surface. */
 .hv3[data-footprint="page"] { border-radius: 0; }
+
+/* The segmented choice (HAK-294), v2's segmented control (HAK-142) on v3: flush, full-height segments split by
+   hairlines, the current one lit in the key colour as v2's lit tile (OKLCH: light top, mid bottom, dark ink). A segment
+   shows its label, its icon (filled when lit), or both, the label then a mono caption under the icon. Bleed it to the
+   tile edge to fill the tile. The focused segment rings itself, inside its edges. */
+.hv3 .hv3-segments {
+  --hv3-segments-hairline: color-mix(in srgb, currentColor 13%, transparent);
+  --hv3-segments-lit-top: color-mix(in srgb, var(--hv3-color) 30%, white);
+  --hv3-segments-lit-bottom: color-mix(in srgb, var(--hv3-color) 45%, white);
+  --hv3-segments-lit-ink: color-mix(in srgb, var(--hv3-color) 25%, black);
+  position: relative; display: flex; flex-direction: column; align-self: stretch; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0;
+}
+@supports (color: oklch(from red l c h)) {
+  .hv3 .hv3-segments {
+    --hv3-segments-lit-top: oklch(from var(--hv3-color) .894 min(c, .062) h);
+    --hv3-segments-lit-bottom: oklch(from var(--hv3-color) .822 min(c, .086) h);
+    --hv3-segments-lit-ink: oklch(from var(--hv3-color) .2 min(c, .03) h);
+  }
+  .hv3[data-theme="dark"] .hv3-segments {
+    --hv3-segments-lit-top: oklch(from var(--hv3-color) .881 min(c, .062) h);
+    --hv3-segments-lit-bottom: oklch(from var(--hv3-color) .811 min(c, .086) h);
+  }
+}
+.hv3-segments-row { position: relative; display: flex; flex: 1 1 0; min-height: 44px; }
+.hv3-segments-row + .hv3-segments-row::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: var(--hv3-segments-hairline); pointer-events: none;
+}
+.hv3 .hv3-segment {
+  display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: calc(4 * var(--u));
+  min-width: 44px; min-height: 44px; padding: 0 calc(4 * var(--u)); border: 0; border-radius: 0; background: none;
+  color: var(--hv3-secondary); font: 400 max(12px, calc(14 * var(--u)))/1.15 var(--hv3-font);
+  cursor: pointer; touch-action: manipulation; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.hv3-segment + .hv3-segment:not([data-lit]) { box-shadow: inset 1px 0 var(--hv3-segments-hairline); }
+[dir="rtl"] .hv3-segment + .hv3-segment:not([data-lit]) { box-shadow: inset -1px 0 var(--hv3-segments-hairline); }
+.hv3 .hv3-segment[data-lit] {
+  background: linear-gradient(var(--hv3-segments-lit-top), var(--hv3-segments-lit-bottom)); color: var(--hv3-segments-lit-ink); font-weight: 500;
+}
+.hv3-segment[data-lit] + .hv3-segment { box-shadow: none; }
+.hv3-segment:active:not([data-lit]):not([aria-disabled]) { background: color-mix(in srgb, currentColor 8%, transparent); }
+.hv3-segment:active:not([aria-disabled]) > * { transform: translateY(1px); }
+.hv3-segment[aria-disabled] { cursor: default; opacity: .72; }
+.hv3-segments[data-pending] .hv3-segment[data-lit] { opacity: .85; }
+.hv3-segment svg { flex: none; width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+.hv3-segment[data-show="both"] svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
+.hv3-segment-label {
+  display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; text-align: center; text-wrap: balance;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+.hv3-segment[data-show="both"] .hv3-segment-label {
+  font: 400 max(10px, calc(11 * var(--u)))/calc(14 / 11) var(--hv3-font-mono); text-transform: uppercase; letter-spacing: .04em;
+}
+.hv3 .hv3-segment:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+.hv3-segments-status { position: absolute; inset-block-start: 2px; inset-inline-end: 6px; font-size: 11px; color: var(--hv3-secondary); pointer-events: none; }

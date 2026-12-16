@@ -50,14 +50,27 @@ const modifiers = z.array(z.discriminatedUnion('op',[
 ])).max(developmentEnvelope.depth)
 const scalar = z.union([z.string().max(256),z.boolean(),z.number()])
 const equals = z.strictObject({field:ref,equals:scalar,not:z.boolean().optional()})
-const conditions = z.array(z.union([
+const fieldCondition = z.union([
   equals,
   z.strictObject({field:ref,includes:scalar}),
   z.strictObject({field:ref,present:z.boolean()}),
-])).max(8)
+  z.strictObject({field:ref,above:z.union([z.number(),ref]),not:z.boolean().optional()}),
+  z.strictObject({field:ref,below:z.union([z.number(),ref]),not:z.boolean().optional()}),
+])
+const conditions = z.array(z.union([fieldCondition, z.strictObject({any:z.array(fieldCondition).min(2).max(8)})])).max(8)
 const common = { when:conditions.optional(), modifiers:modifiers.optional(), priority: z.enum(['required', 'preferred', 'optional']).optional(), accent: z.boolean().optional() }
 const range = { min: z.number(), max: z.number(), step: z.number().positive() }
 const buttonFace = {plain:z.boolean().optional(), emphasis:z.enum(['accent','muted','subdued']).optional()}
+/** A choice's limits (HAK-294): options shown at once, and named options. Labels fit a segment or a drawer track. */
+export const v3ChoiceBudgets = { maxOptions: 16, maxOptionLabel: 16 } as const
+const choiceOptions = {
+  options: ref,
+  labels: z.record(z.string().max(64), z.string().max(v3ChoiceBudgets.maxOptionLabel))
+    .refine(labels => Object.keys(labels).length <= v3ChoiceBudgets.maxOptions, 'A choice names at most 16 options.').optional(),
+  icons: z.record(z.string().max(64), iconNameSchema)
+    .refine(icons => Object.keys(icons).length <= v3ChoiceBudgets.maxOptions, 'A choice gives at most 16 options an icon.').optional(),
+  reported: z.strictObject({ labels: ref.optional(), icons: ref.optional() }).optional(),
+}
 const control = {
   ...common, value: ref, action, arg: name, label: title,
   policy: z.strictObject({ send: z.enum(['continuous', 'release']), feedback: z.enum(['confirmed', 'optimistic']) }).optional(),
@@ -73,16 +86,16 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
       justify:z.enum(['start','center','end','between']).optional(),gap:length.optional(),fill:z.boolean().optional()}).optional() }),
   z.strictObject({ ...common, type:z.literal('alternatives'), children:z.array(node).min(2).max(developmentEnvelope.depth) }),
   z.strictObject({ ...common, type:z.literal('more') }),
-  z.strictObject({ ...common, type:z.literal('disc'), content:node }),
+  z.strictObject({ ...common, type:z.literal('disc'), content:node, lit:expr.optional() }),
   z.strictObject({ ...common, type:z.literal('rule'), axis:z.enum(['horizontal','vertical']) }),
   z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional() }),
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
-  z.strictObject({ ...common, type: z.literal('icon'), name: z.union([iconNameSchema, z.strictObject({ ref: z.literal('$complication.icon') }), z.strictObject({ ref: ref.shape.ref, map: z.literal('weather') })]), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
-  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2),z.literal(3),z.literal(4)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition }),
+  z.strictObject({ ...common, type: z.literal('icon'), name: z.union([iconNameSchema, ref, z.strictObject({ ref: z.literal('$complication.icon') }), z.strictObject({ ref: ref.shape.ref, map: z.literal('weather') })]), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
+  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2),z.literal(3),z.literal(4)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition, paint: name.optional() }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({
-    ...common, transition, typography:typography.optional(), type: z.literal('value'), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
+    ...common, transition, paint: name.optional(), typography:typography.optional(), type: z.literal('value'), level: z.enum(['primary','secondary','tertiary']).optional(), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
     unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(),
     words:z.strictObject({on:z.string().optional(),off:z.string().optional(),zero:z.string().optional()}).optional(),
     format: z.enum(['number','day','time','relativeDay','relativeTime']).optional(), allDay: expr.optional(), unit: expr.optional(),
@@ -91,12 +104,15 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     args:z.record(name,scalar).optional(), ...buttonFace,
   }).refine(n => n.sendValue === undefined ? n.arg === undefined : n.args === undefined && !!n.arg && !!n.value),
   z.strictObject({ ...common, type:z.literal('image'), source:ref, label:title.optional(), fallback:node }),
-  z.strictObject({ ...control, type: z.literal('stepper'), controls:z.enum(['leading','trailing']).optional(), axis:z.enum(['horizontal','vertical']).optional(), decrement:node.optional(), increment:node.optional(),
+  z.strictObject({ ...control, type: z.literal('stepper'), plain:z.boolean().optional(), controls:z.enum(['leading','trailing']).optional(), axis:z.enum(['horizontal','vertical']).optional(), decrement:node.optional(), increment:node.optional(),
     domain:z.union([z.strictObject({choices:ref}),z.strictObject({
       min:z.union([z.number(),ref]),max:z.union([z.number(),ref]),step:z.union([z.number().positive(),ref]),
     })]) }),
   z.strictObject({ ...control, ...buttonFace, type: z.literal('toggle') }),
-  z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none']).optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
+  z.strictObject({ ...common, value: ref, action, arg: name, label: title, policy: control.policy, ...choiceOptions, type: z.literal('choice'),
+    limit: z.int().min(1).max(v3ChoiceBudgets.maxOptions), arrangement: z.enum(['row','stack','balanced']).optional(),
+    show: z.union([z.enum(['label','icon','both']), ref]).optional() }),
+  z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none']).optional(), gradient:z.literal('warmth').optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
   z.strictObject({
     ...common, type: z.literal('dateGrid'), source: ref, month: z.union([z.int().min(-12).max(12), ref]).optional(),
     rows: z.enum(['fit','six']).optional(), header: z.boolean().optional(), outside: z.enum(['muted','hidden']).optional(),
@@ -118,17 +134,11 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   }),
 ]))
 /** The drawer's limits (ADR-039): its own budget, apart from any layout's. A pair counts as two rows. */
-export const v3DrawerBudgets = { maxSections: 4, maxRows: 8, maxLabel: 24, maxOptionLabel: 16, maxNamedOptions: 16 } as const
+export const v3DrawerBudgets = { maxSections: 4, maxRows: 8, maxLabel: 24 } as const
 const drawerLabel = z.string().max(v3DrawerBudgets.maxLabel).refine(value => value.trim().length > 0)
 const policy = control.policy
 const drawerControl = { label: drawerLabel, value: ref, action, arg: name, policy, when: conditions.optional() }
-const drawerChoice = z.strictObject({
-  ...drawerControl, kind: z.literal('choice'), options: ref,
-  labels: z.record(z.string().max(64), z.string().max(v3DrawerBudgets.maxOptionLabel))
-    .refine(labels => Object.keys(labels).length <= v3DrawerBudgets.maxNamedOptions, 'A drawer choice names at most 16 options.').optional(),
-  icons: z.record(z.string().max(64), iconNameSchema)
-    .refine(icons => Object.keys(icons).length <= v3DrawerBudgets.maxNamedOptions, 'A drawer choice gives at most 16 options an icon.').optional(),
-})
+const drawerChoice = z.strictObject({ ...drawerControl, ...choiceOptions, kind: z.literal('choice') })
 const bound = z.union([z.number(), ref])
 const drawerRow = z.discriminatedUnion('kind', [
   drawerChoice,
@@ -159,6 +169,7 @@ const setting = z.discriminatedUnion('kind', [
     options: z.array(z.strictObject({ value: z.union([z.string().max(64), z.number()]), label: title })).min(2).max(12) })
     .refine(s => new Set(s.options.map(o => typeof o.value)).size === 1 && new Set(s.options.map(o => o.value)).size === s.options.length,
       'Use distinct option values of one type.'),
+  z.strictObject({ kind: z.literal('icon'), label: title, default: iconNameSchema }),
 ])
 const packageKey = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/)
 const release = z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/)
@@ -178,6 +189,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
     footprint: z.string().regex(/^(?:(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)|page)$/),
     orientation: z.enum(['landscape','portrait']).optional(),
     shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),
+    lit: z.strictObject({ when: conditions.min(1), mixed: conditions.optional(), tint: ref.optional() }).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
   })).min(1),
 })

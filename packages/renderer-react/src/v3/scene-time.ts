@@ -84,7 +84,10 @@ export function deriveSceneClock(now:number,timeZone:string,locale='en-GB',hourC
       minute,minuteOfDay:hour*60+minute,words:english ? clockWords(hour,minute) : time.format(now),
       wordsSentence:english ? 'It’s '+clockWords(hour,minute,false) : time.format(now),
       dateWords:english ? weekdayLong+', the '+ordinal(day)+' of '+monthLong : whole({weekday:'long',day:'numeric',month:'long'}),
-      daysInMonth,week,day,month,monthShort:whole({month:'short'}),monthLong,year,
+      // The same date in two parts for a two-line setting; other locales keep the whole date in the first part.
+      dateWordsDay:english ? weekdayLong+', the '+ordinal(day) : whole({weekday:'long',day:'numeric',month:'long'}),
+      dateWordsMonth:english ? 'of '+monthLong : '',
+      daysInMonth,week,day,dayPadded:String(day).padStart(2,'0'),month,monthShort:whole({month:'short'}),monthLong,year,
       ...(({week:weekNumber,weeksInYear})=>({weekNumber,weeksInYear}))(isoWeek(year,month,day)),
       dayOfYear,daysInYear:leap?366:365 }
   } catch { return undefined }
@@ -124,14 +127,20 @@ type HostSun = { nextRising:string|null; nextSetting:string|null; rising?:string
  * Derive the `$sun` scope (doc 29, HAK-302) from the host's sunrise and sunset instants and authoritative host time.
  * Fields are absent where the sun doesn't rise or set; a next event already in the past (stale host data) is dropped.
  */
-export function deriveSun(sun:HostSun|undefined,now:number,timeZone:string,locale='en-GB') {
+export function deriveSun(sun:HostSun|undefined,now:number,timeZone:string,locale='en-GB',hourCycle:'h12'|'h23'='h23') {
   const at=(value:string|null|undefined)=>{ const time=value ? Date.parse(value) : NaN; return Number.isFinite(time) ? time : undefined }
   const rising=at(sun?.rising),setting=at(sun?.setting)
   const nextRising=at(sun?.nextRising),nextSetting=at(sun?.nextSetting)
   const upcoming=[nextRising,nextSetting].filter((time):time is number=>time!==undefined&&time>now)
   const next=upcoming.length ? Math.min(...upcoming) : undefined
   const minutesToNext=next===undefined ? undefined : Math.max(0,Math.floor((next-now)/60_000))
+  // HAK-273: today's times as the household shows them, so a scene can label a dial or curve without formatting.
+  const shown=(time:number|undefined)=>{
+    if (time===undefined) return undefined
+    try { return formatter(locale,{timeZone,hour:hourCycle==='h12'?'numeric':'2-digit',minute:'2-digit',hourCycle}).format(time) } catch { return undefined }
+  }
   return {
+    riseTime:shown(rising),setTime:shown(setting),
     nextRising:sun?.nextRising ?? undefined,nextSetting:sun?.nextSetting ?? undefined,
     rising:sun?.rising ?? undefined,setting:sun?.setting ?? undefined,
     riseHour:rising===undefined ? undefined : localHour(rising,timeZone),
