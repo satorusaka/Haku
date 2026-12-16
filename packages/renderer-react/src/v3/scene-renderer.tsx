@@ -49,6 +49,11 @@ function clipMarkup(clip:V3SceneClip,resolve:SceneResolver):ReactNode {
 type SweepMode = SceneRendererProps['sweep']
 /** Clip names are identifiers, so this key cannot collide with an authored clip. */
 const shadowKey='$shadow'
+/** The host's tile clip (doc 31 §2b). The renderer fits its path to the tile after layout (concentric.ts). */
+const tileKey='$tile'
+function usesTileClip(marks:V3SceneMark[]):boolean {
+  return marks.some(mark=>mark.type==='group'&&mark.clip==='tile')
+}
 function usesShadow(marks:V3SceneMark[]):boolean {
   return marks.some(mark=>mark.type==='group'?!!mark.shadow||usesShadow(mark.children):mark.type==='repeat'?usesShadow([mark.body]):false)
 }
@@ -129,7 +134,7 @@ function SceneMarkView(props:MarkProps):ReactNode {
     const opacity=mark.opacity===undefined?1:sceneNumber(mark.opacity,resolve)
     // A group at zero opacity, such as one a setting hides, is not drawn at all.
     if (transform===undefined||opacity===undefined||opacity<=0||opacity>1) return null
-    const id=mark.clip ? clipIds[mark.clip] : undefined
+    const id=mark.clip ? clipIds[mark.clip==='tile' ? tileKey : mark.clip] : undefined
     if (mark.clip&&!id) return null
     const body=<g transform={transform} opacity={opacity} clipPath={id?`url(#${id})`:undefined}>
       {mark.children.map((child,index)=><SceneMarkView key={index} mark={child} resolve={resolve} paints={paints} clipIds={clipIds} path={`${path}.${index}`} sweep={sweep} gliding={gliding}/>) }
@@ -227,6 +232,8 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   const clipIds:Record<string,string>=Object.fromEntries(Object.keys(scene.clips??{}).map((name,index)=>[name,`${prefix}-clip-${index}`]))
   const shadowed=usesShadow(scene.marks)
   if (shadowed) clipIds[shadowKey]=`${prefix}-shadow`
+  const tileClipped=usesTileClip(scene.marks)
+  if (tileClipped) clipIds[tileKey]=`${prefix}-tile`
   const blurValues=[...blurs(scene.marks)]
   blurValues.forEach((blur,index)=>{ clipIds[blurKey(blur)]=`${prefix}-blur-${index}` })
   // The host's soft shadow, sized from the scene's shorter side so it scales with the scene.
@@ -255,10 +262,14 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
     {Object.entries(scene.paints??{}).map(([name,paint])=>paintDefinition(paint,paintIds[name]!,providedPaints,dark))}
     {Object.entries(scene.clips??{}).map(([name,clip])=><clipPath key={name} id={clipIds[name]}>{clipMarkup(clip,resolver)}</clipPath>)}
     <clipPath id={viewportId}><rect width={logicalWidth} height={logicalHeight}/></clipPath>
-    {shadowed&&<filter id={clipIds[shadowKey]} filterUnits="userSpaceOnUse" x={-logicalWidth*0.1} y={-logicalHeight*0.1} width={logicalWidth*1.2} height={logicalHeight*1.2}>
+    {/* Until the host fits it, the tile clip is the whole scene. */}
+    {tileClipped&&<clipPath id={clipIds[tileKey]} data-tile-clip=""><path d={`M0 0H${logicalWidth}V${logicalHeight}H0Z`}/></clipPath>}
+    {/* The region is in the user space of the group that casts the shadow, which a translate can move anywhere in the
+        scene, so it spans a scene's width and height either side of that origin (HAK-273: a translated sun lost its top). */}
+    {shadowed&&<filter id={clipIds[shadowKey]} filterUnits="userSpaceOnUse" x={-logicalWidth*1.1} y={-logicalHeight*1.1} width={logicalWidth*3.2} height={logicalHeight*3.2}>
       <feDropShadow dx={shade*0.004} dy={shade*0.01} stdDeviation={shade*0.012} floodColor="var(--hv3-scene-shadow, #000)" floodOpacity={0.55}/>
     </filter>}
-    {blurValues.map(blur=><filter key={blur} id={clipIds[blurKey(blur)]} filterUnits="userSpaceOnUse" x={-logicalWidth*0.1} y={-logicalHeight*0.1} width={logicalWidth*1.2} height={logicalHeight*1.2}>
+    {blurValues.map(blur=><filter key={blur} id={clipIds[blurKey(blur)]} filterUnits="userSpaceOnUse" x={-logicalWidth*1.1} y={-logicalHeight*1.1} width={logicalWidth*3.2} height={logicalHeight*3.2}>
       <feGaussianBlur stdDeviation={blur}/>
     </filter>)}
   </defs>

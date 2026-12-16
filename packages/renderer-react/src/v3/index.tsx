@@ -3,6 +3,7 @@ import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage
 import { Grid, Modified, useFitting } from './layout-react.tsx'
 import { Component, Fragment, useCallback, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { useContinuousCapsule } from '../capsule.ts'
+import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
 import { standardRegistry } from '@haku/contracts/v3'
@@ -45,6 +46,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     ...typeAttributes(font, node.type === 'value' || (node.type === 'text' && typeof node.text === 'object') ? 'tabular'
       : node.type === 'text' ? 'proportional' : undefined),
   }
+  // A painted text or value takes the key colour at full strength or a palette colour (HAK-273).
+  const paint = (node.type === 'text' || node.type === 'value') ? node.paint : undefined
+  if (paint !== undefined) Object.assign(common, {'data-paint':paint,
+    style:{...common.style, color:paint === 'accent' ? 'var(--hv3-color)' : context.scenePaints[paint]}})
   switch (node.type) {
     // With no rows to show the More button hides and takes no space (ADR-039).
     case 'more':
@@ -229,6 +234,9 @@ export function WidgetV3(props: V3WidgetProps) {
     const release = fitCapsule(element)
     return () => { article.current = null; release?.() }
   }, [fitCapsule])
+  // Doc 31 §2b: concentric corners and tile clips follow the tile's corner, scaled like every radius.
+  const squircle = typeof CSS !== 'undefined' && CSS.supports?.('corner-shape', 'squircle') === true
+  useConcentric(article, { unit: env.zoom / 100 * (env.cornerScale ?? 1) * (squircle ? 1.75 : 1), squircle, capsule: layout?.shape === 'capsule', bare })
   if (!layout) return <Fallback env={env} title={manifest.title} footprint={footprint}>Unsupported size</Fallback>
   const needsSceneClock=sceneClockDemand(manifest,footprint,variant ?? 'interactive')!==undefined
   const clock=needsSceneClock ? deriveSceneClock(env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle,env.firstWeekday) : undefined
@@ -242,7 +250,7 @@ export function WidgetV3(props: V3WidgetProps) {
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
   // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
   // HAK-302: today's sunrise and sunset as hours, daylight and the wait for the next one are derived from host time.
-  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale)
+  scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle)
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {

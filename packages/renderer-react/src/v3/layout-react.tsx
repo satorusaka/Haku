@@ -57,7 +57,9 @@ export function Grid({node,render,path,zoom}:{node:GridNode; render:Render; path
 function appearance(m:V3Modifier,tone:(index:V3Expr)=>string):CSSProperties {
   switch(m.op) {
     case 'padding': return {padding:units(m.all)}
-    case 'clip': return {borderRadius:units(m.radius),overflow:'hidden'}
+    // A concentric corner is resolved after layout from the measured boxes (concentric.ts), in the tile's corner shape.
+    case 'clip': return m.radius === 'concentric' ? {overflow:'hidden',cornerShape:'var(--hv3-corner-shape)'} as CSSProperties
+      : {borderRadius:units(m.radius),overflow:'hidden'}
     case 'background': return {background:m.paint==='accent' ? 'var(--hv3-color)' :
       m.paint==='accentWash' ? 'color-mix(in srgb, var(--hv3-tone, var(--hv3-color)) 17%, transparent)' :
       'var(--hv3-'+m.paint+')'}
@@ -93,6 +95,7 @@ export function Modified({node,path,render,tone}:{node:V3Node;path:string;render
     const pointer = path+'/modifiers/'+i
     output = <div className="hv3-modifier" data-image={node.type === 'image' || undefined} data-flex-content={['fitList','dateGrid','dayColumns'].includes(node.type) || undefined}
         data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer} style={appearance(m,tone)}
+        data-concentric={(m.op==='clip' && m.radius==='concentric') || undefined}
         data-priority={i===modifiers.length-1 ? priority : undefined}>
       {output}
       {m.op==='overlay' && (m.anchor==='trailingTop' || m.anchor==='trailingBottom'

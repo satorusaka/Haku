@@ -102,6 +102,14 @@ export const level = (node: V3Node, level: NonNullable<NodeOf<'text'>['level']>)
   if (node.type !== 'text') throw new TypeError('level() applies to text nodes')
   return record({ ...node, level })
 }
+/**
+ * Paints a text or value in a colour instead of its level's ink: `'accent'` is the key colour at full strength, any other
+ * name a palette colour of the package, such as a sage month name.
+ */
+export const paint = (node: V3Node, name: 'accent' | (string & {})): V3Node => {
+  if (node.type !== 'text' && node.type !== 'value') throw new TypeError('paint() applies to text and value nodes')
+  return record({ ...node, paint: name })
+}
 /** Mono 11 uppercase, secondary: a tile heading such as "INDOOR · 24 H". */
 export const caption = (expr: V3Expr) => text(expr, 'caption')
 export const value = (value: V3Expr, options: Omit<NodeOf<'value'>, 'type' | 'value'> = {}): V3Node =>

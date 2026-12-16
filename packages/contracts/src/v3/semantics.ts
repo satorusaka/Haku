@@ -261,6 +261,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         } else resolve(condition.field,at,scope,[...scalar,'array','object','map'])
       } }
       conditions(n.when,'when')
+      if ((n.type === 'text' || n.type === 'value') && n.paint !== undefined && n.paint !== 'accent' && !palette.includes(n.paint))
+        fail('DEFINITION_MISSING',path+'/paint','accent or a palette colour',n.paint,'Use accent or add the colour to the palette.')
       if (n.type === 'range') conditions(n.travel,'travel')
       switch (n.type) {
         case 'scene':
