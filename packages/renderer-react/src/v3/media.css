@@ -27,12 +27,13 @@
 }
 .hv3 .hv3-progress-times [data-scrubbing] { color: var(--hv3-primary); }
 
-/* A square image takes the height its column leaves, as a square centred across it (Media's 4×6 cover); so does the
-   clip around it. */
-.hv3 .hv3-column > :is(.hv3-image[data-aspect="square"], .hv3-modifier:has(> .hv3-image[data-aspect="square"])) {
-  flex: 1 1 0; min-height: 0; align-self: center; aspect-ratio: 1; width: auto; height: auto; max-width: 100%;
+/* An image with an `aspect` (HAK-356) keeps that ratio (--hv3-aspect, width ÷ height). In a column it takes the height
+   the column leaves, centred across it (Media's 4×6 cover); a clip or other wrapper around it carries the ratio too and
+   the image fills it. */
+.hv3 .hv3-column > [data-aspect] {
+  flex: 1 1 0; min-height: 0; align-self: center; aspect-ratio: var(--hv3-aspect); width: auto; height: auto; max-width: 100%;
 }
-.hv3 .hv3-modifier > .hv3-image[data-aspect="square"] { width: 100%; height: 100%; }
+.hv3 .hv3-modifier[data-aspect] > [data-aspect] { width: 100%; height: 100%; aspect-ratio: auto; margin: 0; }
 
 /* v2's groove on a tile (as the drawer's level): a recess, a secondary fill that ends square under a 2-unit edge line. */
 .hv3 :is(.hv3-column,.hv3-row,.hv3-grid,.hv3-range-ends) .hv3-control[data-track="groove"] {
@@ -90,10 +91,11 @@
 .hv3 > .hv3-choice > :is(.hv3-row, .hv3-column)[data-fill] { flex: 1; min-height: 0; }
 /* An outset More (Media's corner) is its glyph's size, as v2's, so it lines up with Power and the tile's edge. */
 .hv3 .hv3-more[data-outset="true"] { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
-/* In a row, a square image is as tall as the row and as wide as it is tall, reaching 2 units past the row's top,
-   bottom and leading edge, as v2's cover art (Media 4×1, 4×2 and 6×3). */
-.hv3 .hv3-row > :is(.hv3-image[data-aspect="square"], .hv3-modifier:has(> .hv3-image[data-aspect="square"])) {
-  flex: none; align-self: stretch; aspect-ratio: 1; width: auto; height: auto;
+/* In a row, an image with an `aspect` is as tall as the row, reaching 2 units past its top, bottom and leading edge as
+   v2's cover art (Media 4×1, 4×2 and 6×3), and as wide as its ratio makes it. The height is a percentage of the row
+   rather than a stretch: Safari doesn't carry a stretched height through aspect-ratio, so the cover became a sliver. */
+.hv3 .hv3-row > [data-aspect] {
+  flex: none; align-self: flex-start; aspect-ratio: var(--hv3-aspect); width: auto; height: calc(100% + 4 * var(--u));
   margin: calc(-2 * var(--u)); margin-inline-end: 0;
 }
 /* A corner More or Power is at least 26 px tall, its glyph at the top, so at small zooms its 44 px target still stops

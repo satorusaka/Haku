@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import type { V3Expr, V3Modifier, V3Node, V3Track } from '@haku/contracts/v3'
+import { v3AspectRatio } from '@haku/contracts/v3'
 import { allocateTracks, fitContents, snapEdges } from './layout.ts'
 
 type Render = (node:V3Node,index:number,path:string)=>ReactNode
@@ -97,10 +98,12 @@ const bleedSides: Record<Extract<V3Modifier,{op:'bleed'}>['sides'], ('top'|'bott
 export function Modified({node,path,render,tone}:{node:V3Node;path:string;render:Render;tone:(index:V3Expr)=>string}) {
   const {modifiers,priority,...base} = node
   let output = render(base,0,path)
+  // An image kept at a ratio (HAK-356): its wrappers keep it too, so the outermost one sizes it in its stack.
+  const aspect = node.type === 'image' ? v3AspectRatio(node.aspect) : undefined
   modifiers?.forEach((m,i)=>{
     const pointer = path+'/modifiers/'+i
-    output = <div className="hv3-modifier" data-image={node.type === 'image' || undefined} data-flex-content={['fitList','dateGrid','dayColumns'].includes(node.type) || undefined}
-        data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer} style={appearance(m,tone)}
+    output = <div className="hv3-modifier" data-image={node.type === 'image' || undefined} data-aspect={aspect ? true : undefined} data-flex-content={['fitList','dateGrid','dayColumns'].includes(node.type) || undefined}
+        data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer} style={aspect ? {...appearance(m,tone), '--hv3-aspect':aspect} as CSSProperties : appearance(m,tone)}
         data-concentric={(m.op==='clip' && m.radius==='concentric') || undefined}
         data-priority={i===modifiers.length-1 ? priority : undefined}>
       {output}

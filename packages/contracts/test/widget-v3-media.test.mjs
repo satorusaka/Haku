@@ -34,3 +34,20 @@ test('a progress seek is checked like any action, and a join needs at least two 
   find(lone.layouts, node => node.type === 'text' && Array.isArray(node.text?.parts)).forEach(node => { node.text.parts = node.text.parts.slice(0, 1) })
   assert.ok(validateManifest(lone).length > 0)
 })
+
+test('an image aspect is a ratio value: a number or "w:h", 1:10 to 10:1 (HAK-356)', () => {
+  // Every cover that sizes itself from its stack is square.
+  const covers = find(media.layouts, node => node.type === 'image' && node.aspect !== undefined)
+  assert.ok(covers.length >= 4)
+  for (const node of covers) assert.equal(node.aspect, 1)
+  for (const aspect of [16 / 9, '16:9', '4:3', '1.5:1', 0.1]) {
+    const copy = structuredClone(media)
+    find(copy.layouts, node => node.type === 'image' && node.aspect !== undefined).forEach(node => { node.aspect = aspect })
+    assert.deepEqual(validateManifest(copy), [], String(aspect))
+  }
+  for (const aspect of ['square', '16/9', '0:1', 0, -1, 11, '1:20']) {
+    const copy = structuredClone(media)
+    find(copy.layouts, node => node.type === 'image' && node.aspect !== undefined).forEach(node => { node.aspect = aspect })
+    assert.ok(validateManifest(copy).length > 0, String(aspect))
+  }
+})

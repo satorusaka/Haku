@@ -9,6 +9,7 @@ import { historyCapabilities } from './history.ts'
 import { calendarRangeCapability, calendarRangeContract } from './calendar-range.ts'
 
 export type * from './types.ts'
+export { v3AspectRatio } from './aspect.ts'
 export type * from './scene-types.ts'
 export type * from './chart-types.ts'
 export { chartDevelopmentEnvelope } from './chart-wire.ts'
