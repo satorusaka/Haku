@@ -72,6 +72,8 @@ const choiceOptions = {
   icons: z.record(z.string().max(64), iconNameSchema)
     .refine(icons => Object.keys(icons).length <= v3ChoiceBudgets.maxOptions, 'A choice gives at most 16 options an icon.').optional(),
   reported: z.strictObject({ labels: ref.optional(), icons: ref.optional() }).optional(),
+  owner: z.strictObject({ order: ref.optional(), icons: ref.optional() }).optional(),
+  exclude: z.array(z.string().min(1).max(64)).min(1).max(v3ChoiceBudgets.maxOptions).optional(),
 }
 const control = {
   ...common, value: ref, action, arg: name, label: title,
@@ -115,7 +117,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...control, ...buttonFace, type: z.literal('toggle') }),
   z.strictObject({ ...common, value: ref, action, arg: name, label: title, policy: control.policy, ...choiceOptions, type: z.literal('choice'),
     limit: z.int().min(1).max(v3ChoiceBudgets.maxOptions), arrangement: z.enum(['row','stack','balanced']).optional(),
-    show: z.union([z.enum(['label','icon','both']), ref]).optional() }),
+    show: z.union([z.enum(['label','icon','both']), ref]).optional(), appearance: z.enum(['segments','chips']).optional() }),
   z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none','groove']).optional(), ends:z.strictObject({low:iconNameSchema,high:iconNameSchema}).optional(), gradient:z.literal('warmth').optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
   z.strictObject({
     ...common, type: z.literal('dateGrid'), source: ref, month: z.union([z.int().min(-12).max(12), ref]).optional(),
@@ -172,6 +174,7 @@ const drawer = z.strictObject({
 }).refine(value => value.sections.flatMap(section => section.rows).reduce((sum, row) => sum + (row.kind === 'pair' ? 2 : 1), 0) <= v3DrawerBudgets.maxRows,
   `A drawer holds at most ${v3DrawerBudgets.maxRows} rows; a pair counts as 2.`)
 const color = z.string().regex(/^#[a-fA-F0-9]{6}$/)
+const optionValue = z.string().min(1).max(64).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 const token = z.strictObject({ light: color, dark: color, tinted: z.literal('key').optional() })
 const setting = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('text'), label: title, default: z.string(), multiline: z.boolean().optional() }),
@@ -183,6 +186,14 @@ const setting = z.discriminatedUnion('kind', [
     .refine(s => new Set(s.options.map(o => typeof o.value)).size === 1 && new Set(s.options.map(o => o.value)).size === s.options.length,
       'Use distinct option values of one type.'),
   z.strictObject({ kind: z.literal('icon'), label: title, default: iconNameSchema }),
+  // HAK-352: the Owner's options and their order, from an input's list or fixed options the device may offer.
+  z.strictObject({ kind: z.literal('list'), label: title, default: z.array(optionValue).max(v3ChoiceBudgets.maxOptions).nullable(),
+    max: z.int().min(1).max(v3ChoiceBudgets.maxOptions),
+    options: z.union([ref, z.array(z.strictObject({ value: optionValue, label: title, icon: iconNameSchema.optional() })).min(1).max(v3ChoiceBudgets.maxOptions)]),
+    offeredBy: ref.optional() })
+    .refine(s => Array.isArray(s.options) || s.offeredBy === undefined, 'offeredBy narrows fixed options; options from an input are already what it offers.')
+    .refine(s => !Array.isArray(s.options) || new Set(s.options.map(o => o.value)).size === s.options.length, 'Use distinct option values.'),
+  z.strictObject({ kind: z.literal('optionIcons'), label: title, default: z.record(optionValue, iconNameSchema), options: ref }),
 ])
 const packageKey = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/)
 const release = z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/)
@@ -192,7 +203,8 @@ const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchem
   range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
     maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() }))
 // Preview samples (doc 30): reports are checked against their capability semantically, so authors get the report codes.
-const previewSample = { reports: z.record(name, z.record(z.string(), z.unknown())).optional(), settings: z.record(name, scalar).optional() }
+const settingValue = z.union([scalar, z.null(), z.array(z.string().max(64)).max(v3ChoiceBudgets.maxOptions), z.record(z.string().max(64), z.string().max(64))])
+const previewSample = { reports: z.record(name, z.record(z.string(), z.unknown())).optional(), settings: z.record(name, settingValue).optional() }
 const preview = z.strictObject({
   ...previewSample, at: z.string().max(19).optional(), zone: z.string().max(64).optional(),
   footprints: z.record(z.string().max(5), z.strictObject(previewSample)).optional(),
