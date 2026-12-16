@@ -12,6 +12,7 @@ import { Control } from './control.tsx'
 import { findPage, onlyChoice, type DrawerOption, type ToggleItem, type VisibleChoice, type VisibleRow, type VisibleSection, type VisibleToggles } from './drawer-model.ts'
 import { read, type Scope, type V3Environment, type V3Intent, type V3Resource } from './model.ts'
 import { IntentStream, resolvePolicy } from './stream.ts'
+import { useThumbDrag } from './thumb-drag.ts'
 import { warmthGradient } from './warmth.ts'
 
 /** The drawer's width at 100% zoom; it scales with the page zoom and never comes closer than 15 px to the screen's sides. */
@@ -87,16 +88,21 @@ function ChoiceTrack({ choice, context }: { choice: VisibleChoice; context: Draw
   const command = useCommand(context, row.action, row.policy, read(row.value, context.scope))
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const selected = options.findIndex(option => option.value === command.shown)
-  const choose = (option: DrawerOption) => { if (option.value !== command.shown) command.send({ [row.arg]: option.value }, option.value) }
+  const choose = (option: DrawerOption | undefined) => { if (option && option.value !== command.shown) command.send({ [row.arg]: option.value }, option.value) }
+  // The thumb can be dragged along the track, as in v2: while dragged, the option under it is the one lit.
+  const drag = useThumbDrag(options.length, index => choose(options[index]))
+  const lit = drag.index ?? selected
   return <div className="hv3-drawer-row" data-row="choice">
     {row.label !== choice.section && <span className="hv3-drawer-caption" aria-hidden>{row.label}</span>}
     <div className="hv3-drawer-track" role="radiogroup" aria-label={row.label} data-pending={command.pending || undefined}
-      style={{ '--hv3-thumb-count': options.length, '--hv3-thumb-index': Math.max(0, selected) } as CSSProperties}>
-      <span className="hv3-drawer-thumb" aria-hidden data-empty={selected < 0 || undefined} />
+      {...(command.ready ? drag.handlers : {})}
+      style={{ '--hv3-thumb-count': options.length, '--hv3-thumb-index': Math.max(0, selected),
+        ...(drag.x === undefined ? {} : { '--hv3-thumb-x': `${drag.x}px` }) } as CSSProperties}>
+      <span className="hv3-drawer-thumb" data-thumb aria-hidden data-empty={lit < 0 || undefined} data-dragging={drag.x !== undefined || undefined} />
       {options.map((option, index) => {
-        const lit = index === selected
+        const on = index === lit
         return <button key={option.value} ref={element => { buttons.current[index] = element }} type="button" role="radio"
-          className="hv3-drawer-segment" aria-checked={lit} data-lit={lit || undefined} aria-disabled={!command.ready || undefined}
+          className="hv3-drawer-segment" aria-checked={index === selected} data-lit={on || undefined} aria-disabled={!command.ready || undefined}
           tabIndex={index === Math.max(0, selected) ? 0 : -1}
           onKeyDown={event => {
             const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
@@ -107,7 +113,7 @@ function ChoiceTrack({ choice, context }: { choice: VisibleChoice; context: Draw
             buttons.current[next]?.focus()
           }}
           onClick={() => { if (command.ready) choose(option) }}>
-          {option.icon && <Glyph name={option.icon} fill={lit} size={18} />}
+          {option.icon && <Glyph name={option.icon} fill={on} size={18} />}
           <span className="hv3-drawer-segment-label">{option.label}</span>
         </button>
       })}
