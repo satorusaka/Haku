@@ -55,6 +55,7 @@ export const suggestedIcons = [
   'last_page',
   'lightbulb',
   'local_fire_department',
+  'local_laundry_service',
   'local_florist',
   'location_on',
   'lock',

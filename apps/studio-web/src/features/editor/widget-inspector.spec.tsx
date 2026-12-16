@@ -52,7 +52,7 @@ it("puts Size first and notes read-only control only when the integration blocks
 })
 
 it("offers a Background switch under Size for a widget that can drop its background, and not in Settings", () => {
-  const clock = builtin("haku.stacked")
+  const clock = builtin("haku.big-date")
   const instance = { id: "clock", definitionId: "clock-definition", settings: { background: true }, bindings: {} }
   const onEdit = vi.fn<(next: DraftWidget) => void>()
   const draw = (next: DraftWidget) => <WidgetInspector widget={next} page={{ ...page, widgets: [next] }}
@@ -64,12 +64,44 @@ it("offers a Background switch under Size for a widget that can drop its backgro
   expect(toggle).toHaveAttribute("aria-checked", "true")
   const text = document.body.textContent ?? ""
   expect(text.indexOf("Size")).toBeLessThan(text.indexOf("Background"))
-  // Stacked has no other settings, so there is no Settings section for the switch to sit in.
+  // Big date has no other settings (its Name is the Widget label), so there is no Settings section for the switch to sit in.
   expect(text).not.toContain("Settings")
   fireEvent.click(toggle)
   expect(onEdit.mock.lastCall?.[0].settings).toEqual({ background: false })
   rerender(draw({ ...instance, settings: { background: false } }))
   expect(screen.getByRole("switch", { name: "Background" })).toHaveAttribute("aria-checked", "false")
+})
+
+it("offers a v3 clock's own Clock setting as Household, 24-hour or 12-hour (ADR-040, HAK-354)", () => {
+  const clock = builtin("haku.stacked")
+  const instance = { id: "clock", definitionId: "clock-definition", settings: { label: "Kitchen clock", hourCycle: "auto", background: true }, bindings: {} }
+  const onEdit = vi.fn<(next: DraftWidget) => void>()
+  render(<WidgetInspector widget={instance} page={{ ...page, widgets: [instance] }}
+    placement={{ instanceId: instance.id, col: 0, row: 0, cols: 2, rows: 2 }} profile={referenceProfile} resources={[]}
+    entry={{ id: instance.definitionId, key: clock.key, title: clock.title, manifest: clock }}
+    selectedCount={1} onEdit={onEdit} onMove={() => {}} />)
+  expect(screen.getByRole("heading", { name: "Kitchen clock" })).toBeInTheDocument()
+  const group = screen.getByRole("group", { name: "Clock" })
+  expect(group.textContent).toBe("Household24-hour12-hour")
+  fireEvent.click(screen.getByRole("button", { name: "12-hour" }))
+  expect(onEdit.mock.lastCall?.[0].settings.hourCycle).toBe("h12")
+})
+
+it("offers Up Next's Days and caps Text's body at its declared length (HAK-354)", () => {
+  const show = (key: string, settings: Record<string, unknown>) => {
+    const entry = builtin(key)
+    const instance = { id: key, definitionId: key + "-definition", settings, bindings: {} }
+    return render(<WidgetInspector widget={instance as DraftWidget} page={{ ...page, widgets: [instance as DraftWidget] }}
+      placement={{ instanceId: instance.id, col: 0, row: 0, cols: 4, rows: 4 }} profile={referenceProfile} resources={[]}
+      entry={{ id: instance.definitionId, key: entry.key, title: entry.title, manifest: entry }}
+      selectedCount={1} onEdit={() => {}} onMove={() => {}} />)
+  }
+  const upNext = show("haku.up-next", { label: "Up Next", days: 0 })
+  expect(screen.getByRole("heading", { name: "Up Next" })).toBeInTheDocument()
+  expect(screen.getByText("Days")).toBeInTheDocument()
+  upNext.unmount()
+  show("haku.text", { label: "Text", title: "Note", body: "Hi" })
+  expect(screen.getByRole("textbox", { name: "Body" })).toHaveAttribute("maxLength", "512")
 })
 
 it("shows no Background switch for a widget that keeps its background", () => {

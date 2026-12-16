@@ -1,4 +1,4 @@
-import { type V3Node, backgroundSetting, caption, clock, level, paint, stack, text, value, widget } from '@haku/sdk/v3'
+import { type V3Node, backgroundSetting, textSetting, caption, clock, level, paint, stack, text, value, widget } from '@haku/sdk/v3'
 import { palette } from './clock-date.ts'
 
 // Big date (HAK-273): the day of the month large and zero-padded at regular weight, with the weekday and the month
@@ -24,4 +24,4 @@ export default widget('haku.big-date', '1.0.0', 'Big date', [], {
   '4x2': beside(18, numeral(120), pair(clock.weekdayLong, clock.monthLong, 24,
     stack({ axis: 'horizontal', gap: 4 }, level(caption('Week'), 'tertiary'), level(caption(clock.weekNumber), 'tertiary'),
       level(caption('·'), 'tertiary'), level(caption(clock.year), 'tertiary')))),
-}, { background: backgroundSetting() }, palette)
+}, { label: textSetting('Name', 'Big date'), background: backgroundSetting() }, palette)

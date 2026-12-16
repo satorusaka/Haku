@@ -1,4 +1,4 @@
-import { backgroundSetting, caption, clock, level, stack, text, widget } from '@haku/sdk/v3'
+import { backgroundSetting, hourCycleSetting, textSetting, caption, clock, level, stack, text, widget } from '@haku/sdk/v3'
 import { palette } from './clock-date.ts'
 
 // Word clock (HAK-273): the time in words, set in Fraunces, with the exact time in mono above it. The phrase
@@ -16,4 +16,4 @@ export default widget('haku.words', '1.0.0', 'Word clock', [], {
   '4x2': stack(fill,
     stack({ axis: 'horizontal', justify: 'between', align: 'start' }, caption(clock.shortTime), date),
     words(28, 340, 3, clock.wordsSentence)),
-}, { background: backgroundSetting() }, palette)
+}, { label: textSetting('Name', 'Word clock'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette)

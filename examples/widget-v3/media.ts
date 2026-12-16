@@ -155,5 +155,9 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
   ), { padding: 20 }),
 }, settings, undefined, settingsDrawer)
 
-// Made-up sample data for the catalog and the loading skeleton (doc 30).
-export default preview(base, { ...moment, reports: { player: nowPlaying } })
+// Made-up sample data for the catalog and the loading skeleton (doc 30). As v2's preview, the player reports its source,
+// app and volume and supports every command, so the 6×3 and 4×6 previews show the volume groove and power (HAK-354).
+export default preview(base, { ...moment, reports: { player: {
+  ...nowPlaying, album: 'Coastlines', source: 'Line-in', sources: ['Line-in', 'TV', 'Spotify Connect'], app: 'Spotify', volume: 35,
+  supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true, seek: true, shuffle: true, repeat: true, source: true },
+} } })

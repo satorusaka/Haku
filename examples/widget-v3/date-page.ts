@@ -1,4 +1,4 @@
-import { type V3Node, background, backgroundSetting, bleed, clock, frame, modify, paint, stack, text, value, widget } from '@haku/sdk/v3'
+import { type V3Node, background, backgroundSetting, textSetting, bleed, clock, frame, modify, paint, stack, text, value, widget } from '@haku/sdk/v3'
 import { palette } from './clock-date.ts'
 
 // Date page (HAK-273): a tear-off calendar page. A key-colour band bleeds to the tile edge with the month on it; the day
@@ -26,4 +26,4 @@ export default widget('haku.date-page', '1.0.0', 'Date page', [], {
     topBand(38, onBand(clock.monthLong, 11)),
     stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 6, fill: true },
       day(80, 96), text(clock.weekdayLong, 'label', { size: 14, weight: 500 }))),
-}, { background: backgroundSetting() }, palette)
+}, { label: textSetting('Name', 'Date page'), background: backgroundSetting() }, palette)
