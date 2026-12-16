@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { climateOptionIcons } from '../src/climate-option-icons.ts'
-import { checkPreview, standardRegistry, validateManifest, validateSettings } from '../src/v3/index.ts'
+import { checkPreview, conditionMatches, standardRegistry, validateManifest, validateSettings } from '../src/v3/index.ts'
 import segmented from '../../../examples/widget-v3/segmented-control.ts'
 import climate from '../../../examples/widget-v3/climate.ts'
 
@@ -79,4 +79,29 @@ test('a preview may show list and icon settings', () => {
   const sample = { ...segmented, preview: { ...segmented.preview, settings: { options: ['high', 'low'], icons: { low: 'bedtime' } } } }
   assert.deepEqual(validateManifest(sample), [])
   assert.deepEqual(codes(checkPreview({ ...sample, preview: { ...sample.preview, settings: { options: ['low', 'low'] } } }, standardRegistry)), ['PREVIEW_SETTING'])
+})
+
+test('Climate hides its 4×4 fan stepper while the unit offers no fan modes, an empty list included, as v2 (HAK-366)', () => {
+  const layout = climate.layouts.find(item => item.footprint === '4x4')
+  const fan = []
+  const visit = node => {
+    if (!node || typeof node !== 'object') return
+    if (node.type === 'stepper' && node.label === 'Fan mode') fan.push(node)
+    Object.values(node).forEach(visit)
+  }
+  visit(layout.root)
+  assert.equal(fan.length, 1)
+  assert.deepEqual(fan[0].when, [{ field: { ref: 'zone.fanModes.0' }, present: true }])
+  assert.equal(conditionMatches(fan[0].when, { zone: { fanModes: [] } }), false)
+  assert.equal(conditionMatches(fan[0].when, { zone: { fanModes: null } }), false)
+  assert.equal(conditionMatches(fan[0].when, { zone: { fanModes: ['auto'] } }), true)
+})
+
+test('a condition may read a list\'s item by position, within the list\'s bound (HAK-366)', () => {
+  const withWhen = when => ({ ...segmented, layouts: segmented.layouts.map(layout => ({ ...layout, root: { ...layout.root, when } })) })
+  assert.deepEqual(validateManifest(withWhen([{ field: { ref: 'control.modes.0' }, present: true }])), [])
+  assert.deepEqual(validateManifest(withWhen([{ field: { ref: 'control.modes.1' }, equals: 'low' }])), [])
+  // Positions are single digits, and a position into a field that isn't a list names nothing.
+  assert.ok(validateManifest(withWhen([{ field: { ref: 'control.modes.10' }, present: true }])).length > 0)
+  assert.ok(codes(validateManifest(withWhen([{ field: { ref: 'control.mode.0' }, present: true }]))).includes('FIELD_MISSING'))
 })
