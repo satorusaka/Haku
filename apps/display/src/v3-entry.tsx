@@ -1,6 +1,6 @@
 import { assetSource } from '@haku/browser/v3'
 // Only imported in the isolated v3 development mode. No pairing or live device adapter.
-import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
+import { memo, useCallback, useEffect, useState, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
 import { connect, offlineSnapshot, remember, fixtureEnvironment, documentClock, slotContent, type Connection, type LabEvent, type Resource, type Revision } from '@haku/browser/v3'
 import { WidgetV3, inspectLayout, motionLevel, sceneClockDemand } from '@haku/renderer-react/v3'
@@ -161,49 +161,70 @@ function DevelopmentDisplay() {
   const sceneNow = useSyncExternalStore(clock.subscribe,clock.getSnapshot)
   // A page fills this window at its real size; type and spacing scale to it (doc 29).
   const viewport = useSyncExternalStore(subscribeViewport, viewportSnapshot)
+  // A command's answer replaces its input's resource; stable, so the memoized page skips cover and poll updates.
+  const updateResource = useCallback((session: Connection, revisionId: string, input: string, resource: Resource) =>
+    setCurrent(previous => previous?.session === session && previous.revision.revisionId === revisionId ? {
+      session, revision: { ...previous.revision, resources: { ...previous.revision.resources, [input]: resource } },
+    } : previous), [])
 
   // A live clock has no time until it is subscribed; drawing before that would show the fixture time, then jump.
   const clockPending = live && sceneClockDemand(current.revision.manifest, current.revision.footprint) !== undefined && !sceneNow
   if (!current || clockPending) return <p role="status">{error || 'Loading the development revision…'}</p>
   const { session, revision } = current
-  const { revisionId, digest, manifest, resources, settings, footprint } = revision
+  const { manifest, footprint } = revision
   if (failed === revision) return <p role="status">{manifest.title} · Content cannot fit this display</p>
   const env = { ...fixtureEnvironment(session, footprint, search, viewportSize(viewport)), ...revision.environment, sceneNow }
   return <>
-    <div ref={host} data-artifact={digest} data-revision={revisionId} style={{ width: env.width, height: env.height }}>
-      <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} complications={slotContent(revision, env)} registry={session.registry}
-        onIntent={error ? undefined : async intent => {
-          const { resource } = await session.send(revisionId, intent).catch(e => {
-            if (e instanceof TypeError || /STALE_REVISION|ACTION_DENIED/.test(String(e))) {
-              setError('Command unavailable · Refresh the development revision')
-            }
-            throw e
-          })
-          setCurrent(previous => previous?.session === session && previous.revision.revisionId === revisionId ? {
-            session, revision: { ...previous.revision, resources: { ...previous.revision.resources, [intent.input]: resource } },
-          } : previous)
-        }} />
-    </div>
+    <PageView host={host} session={session} revision={revision} sceneNow={sceneNow} viewport={viewport} offline={error !== ''} onError={setError} onResource={updateResource} />
     <CoverLayer id={covers.showing?.id} motion={motionLevel(env)} onTouch={() => {
       const woken = wake(covers, Date.now(), publication)
       if (woken.consumed) { lastActivity.current = Date.now(); setCovers(woken.state) }
       return woken.consumed
-    }} cover={covers.showing?.rank === 'screenSaver' && saver ? <ScreenSaver session={session} revision={saver} />
-      : covers.showing && covers.showing.rank !== 'screenSaver' ? <EventCover session={session} showing={covers.showing.id} events={events}
+    }} standby={saver ? { id: 'screen-saver', node: <ScreenSaver session={session} revision={saver} /> } : undefined}
+      cover={covers.showing && covers.showing.rank !== 'screenSaver' ? <EventCover session={session} showing={covers.showing.id} events={events}
         revisions={coverRevisions} resources={eventResources} onDismiss={dismiss} /> : null} />
     <small style={{ position: 'absolute', bottom: 16 }}>{error || 'Development display · Simulated data · Uncalibrated'}</small>
   </>
 }
 
+/**
+ * The published page. Memoized: covers, events and polls change the Display's state often, and re-rendering a whole page
+ * for them froze the Pi for a frame (doc 29, HAK-265).
+ */
+const PageView = memo(function PageView({ host, session, revision, sceneNow, viewport, offline, onError, onResource }: {
+  host: RefObject<HTMLDivElement | null>; session: Connection; revision: Revision; sceneNow: number | undefined; viewport: string
+  offline: boolean; onError: (message: string) => void
+  onResource: (session: Connection, revisionId: string, input: string, resource: Resource) => void
+}) {
+  const { revisionId, digest, manifest, resources, settings, footprint } = revision
+  const env = { ...fixtureEnvironment(session, footprint, search, viewportSize(viewport)), ...revision.environment, sceneNow }
+  return <div ref={host} data-artifact={digest} data-revision={revisionId} style={{ width: env.width, height: env.height }}>
+    <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} complications={slotContent(revision, env)} registry={session.registry}
+      onIntent={offline ? undefined : async intent => {
+        const { resource } = await session.send(revisionId, intent).catch(e => {
+          if (e instanceof TypeError || /STALE_REVISION|ACTION_DENIED/.test(String(e))) {
+            onError('Command unavailable · Refresh the development revision')
+          }
+          throw e
+        })
+        onResource(session, revisionId, intent.input, resource)
+      }} />
+  </div>
+})
+
 /** The published screen saver: a Full Page widget drawn ambient, with its slots filled, that takes no input. */
-function ScreenSaver({ session, revision }: { session: Connection; revision: Revision }) {
+const ScreenSaver = memo(function ScreenSaver({ session, revision }: { session: Connection; revision: Revision }) {
   const { revisionId, manifest, resources, settings, footprint } = revision
-  const env = { ...fixtureEnvironment(session, footprint, search, useViewport()), ...revision.environment }
+  const base = { ...fixtureEnvironment(session, footprint, search, useViewport()), ...revision.environment }
+  // The screen saver keeps its own clock: the page's may be off (a weather page) or wake only at midnight.
+  const clock = documentClock(document, search.get('clock') === 'live' ? sceneClockDemand(manifest, footprint) : undefined, base.timeZone)
+  const sceneNow = useSyncExternalStore(clock.subscribe, clock.getSnapshot)
+  const env = { ...base, sceneNow }
   return <div data-screen-saver={revisionId} style={{ width: env.width, height: env.height }}>
     <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} variant="ambient"
       complications={slotContent(revision, env)} registry={session.registry} />
   </div>
-}
+})
 
 /**
  * A cover for one event (doc 29): the published Full Page widget presenting its kind, with the presenting input filled

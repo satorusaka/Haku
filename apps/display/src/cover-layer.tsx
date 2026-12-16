@@ -12,6 +12,11 @@ const css = `
 .cover-layer[data-motion="reduced"][data-phase="entering"] { opacity:0; }
 .cover-layer[data-phase="leaving"] { opacity:0; pointer-events:none; transition-duration: var(--hv3-dur-base,220ms); }
 .cover-layer[data-motion="off"] { transition:none; }
+/* The screen saver stays mounted and laid out while it waits, so opening it is only a fade (the Pi froze ~250 ms
+   mounting it on entry). Visibility flips at the start of a fade in and at the end of a fade out. */
+.cover-layer[data-phase="standby"] { opacity:0; visibility:hidden; pointer-events:none; transition-property:opacity,transform,visibility; transition-duration:var(--hv3-dur-base,220ms); }
+.cover-layer[data-motion="full"][data-phase="standby"] { transform: translateY(1%) scale(.98); }
+.cover-layer[data-phase="standby"][data-motion="off"] { transition:none; }
 .cover-handle { all:unset; position:absolute; left:50%; bottom:0; transform:translateX(-50%); width:200px; height:44px; display:grid; place-items:center; cursor:pointer; touch-action:none; }
 .cover-handle::before { content:""; width:134px; height:5px; border-radius:3px; background:currentColor; opacity:.55; }
 .cover-handle:focus-visible::before { opacity:1; outline:2px solid currentColor; outline-offset:4px; }
@@ -31,21 +36,26 @@ const duration = (motion: CoverMotion, phase: 'entering' | 'leaving') => motion 
 
 /**
  * Renders `cover` (keyed by `id`) over the pages. When `id` changes the old cover fades out while the new one fades in
- * and rises slightly; reduced motion fades only, low power swaps at once.
+ * and rises slightly; reduced motion fades only, low power swaps at once. `standby` is a cover kept mounted but hidden
+ * (the screen saver): it shows, with the same fade, while `id` is its id.
  */
-export function CoverLayer({ id, cover, motion, onTouch }: {
+export function CoverLayer({ id, cover, motion, onTouch, standby }: {
   id: string | undefined; cover: ReactNode; motion: CoverMotion
+  standby?: { id: string; node: ReactNode }
   /** A touch on the cover. Return true when it was used up (waking the screen saver). */
   onTouch?: () => boolean
 }) {
   const [shown, setShown] = useState<{ id: string; node: ReactNode; phase: 'entering' | 'shown' | 'leaving' }[]>([])
+  const standing = standby !== undefined && id === standby.id
+  const coverId = standing ? undefined : id
   useEffect(() => {
+    const id = coverId
     setShown(list => {
       const others = list.filter(item => item.id !== id).map(item => ({ ...item, phase: 'leaving' as const }))
       const kept = list.find(item => item.id === id)
       return id === undefined ? others : [...others, kept ? { ...kept, node: cover } : { id, node: cover, phase: motion === 'off' ? 'shown' as const : 'entering' as const }]
     })
-  }, [id, cover, motion])
+  }, [coverId, cover, motion])
   useEffect(() => {
     // Let the entering frame paint before moving to shown, then drop leaving covers after their fade.
     const frame = requestAnimationFrame(() => requestAnimationFrame(() =>
@@ -64,15 +74,21 @@ export function CoverLayer({ id, cover, motion, onTouch }: {
     window.addEventListener('pointerup', stop, true)
     return () => { window.removeEventListener('click', stop, true); window.removeEventListener('pointerup', stop, true) }
   }, [])
+  const touched = (leaving: boolean) => (event: { stopPropagation(): void; preventDefault(): void }) => {
+    if (leaving || !onTouch?.()) return
+    event.stopPropagation()
+    event.preventDefault()
+    swallow.current = performance.now() + 600
+  }
   return <>
     <style>{css}</style>
+    {standby && <div key={`standby:${standby.id}`} className="cover-layer" data-cover={standing ? standby.id : undefined}
+      data-phase={standing ? 'shown' : 'standby'} data-motion={motion} aria-hidden={standing ? undefined : true} inert={!standing}
+      onPointerDownCapture={touched(!standing)}>
+      {standby.node}
+    </div>}
     {shown.map(item => <div key={item.id} className="cover-layer" data-cover={item.id} data-phase={item.phase} data-motion={motion}
-      onPointerDownCapture={event => {
-        if (item.phase === 'leaving' || !onTouch?.()) return
-        event.stopPropagation()
-        event.preventDefault()
-        swallow.current = performance.now() + 600
-      }}>
+      onPointerDownCapture={touched(item.phase === 'leaving')}>
       {item.node}
     </div>)}
   </>
