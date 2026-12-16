@@ -112,6 +112,8 @@ export function Modified({node,path,render,tone}:{node:V3Node;path:string;render
         : <div className="hv3-decoration" aria-hidden style={{
           [m.anchor.endsWith('End') ? 'insetInlineEnd' : 'insetInlineStart']: units(m.inset),
           [m.anchor.startsWith('top') ? 'top' : 'bottom']: units(m.inset),
+          // A corner overlay stays inside the node's far inset too, so long text can end with an ellipsis (HAK-310).
+          maxWidth:'calc(100% - 2 * '+units(m.inset)+')',
         }}>{render(m.content,i,pointer+'/content')}</div>)}
     </div>
   })

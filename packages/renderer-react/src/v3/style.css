@@ -181,7 +181,7 @@
 .hv3 .hv3-rule { display:block; flex:none; background:color-mix(in srgb,currentColor 13%,transparent) }
 .hv3-rule[data-axis="horizontal"] { height:1px; width:100% }
 .hv3-rule[data-axis="vertical"] { width:1px; height:calc(40 * var(--u)); align-self:center }
-.hv3 .hv3-disc, .hv3 .hv3-control[data-emphasis]:not([data-plain="true"]) {
+.hv3 .hv3-disc, .hv3 .hv3-control[data-emphasis]:not([data-plain="true"],[data-shape]) {
   --disc-size:calc(40 * var(--u));
   display:grid;
   place-items:center;
@@ -194,14 +194,14 @@
   color:var(--hv3-primary);
   background:color-mix(in srgb,currentColor 9%,transparent);
 }
-.hv3 .hv3-control:is([data-emphasis="muted"],[data-emphasis="subdued"]):not([data-plain="true"]) {
+.hv3 .hv3-control:is([data-emphasis="muted"],[data-emphasis="subdued"]):not([data-plain="true"],[data-shape]) {
   min-width:calc(44px - 4 * var(--u));
   min-height:44px;
   color:color-mix(in srgb,var(--hv3-primary) 48%,transparent);
   background:transparent;
 }
 .hv3 .hv3-control[data-plain="true"][data-emphasis="muted"] { color:var(--hv3-secondary) }
-.hv3 .hv3-control[data-emphasis="muted"]:not([data-plain="true"]) {
+.hv3 .hv3-control[data-emphasis="muted"]:not([data-plain="true"],[data-shape]) {
   color:color-mix(in srgb,var(--hv3-primary) 66%,transparent);
   background:radial-gradient(circle closest-side,#0002 99%,transparent) center / var(--disc-size) var(--disc-size) no-repeat;
 }

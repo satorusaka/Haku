@@ -92,7 +92,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   }
   if (node.type==='button') return <button type="button" className="hv3-control" aria-label={node.label}
     data-input={node.action.input} data-action={node.action.name} data-blocked={!ready || undefined}
-    data-plain={node.plain} data-emphasis={node.emphasis} aria-disabled={!ready || undefined} aria-busy={commandPending} data-pending={commandPending}
+    data-plain={node.plain} data-emphasis={node.emphasis} data-shape={node.shape} aria-disabled={!ready || undefined} aria-busy={commandPending} data-pending={commandPending}
     onClick={() => {
       if (!ready || !onIntent || !stream.current || sending.current) return
       const args = node.sendValue !== undefined ? {[node.arg!]:node.sendValue} : node.args ?? {}

@@ -17,6 +17,8 @@ export const builtinSources = {
   'haku.light': 'examples/widget-v3/light.ts',
   'haku.climate': 'examples/widget-v3/climate.ts',
   'haku.blind': 'examples/widget-v3/blind.ts',
+  'haku.cover': 'examples/widget-v3/cover.ts',
+  'haku.garage': 'examples/widget-v3/garage.ts',
   'haku.media': 'examples/widget-v3/media.ts',
   'haku.switch': 'examples/widget-v3/switch.ts',
   'haku.icon-switch': 'examples/widget-v3/icon-switch.ts',
