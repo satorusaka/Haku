@@ -1,7 +1,8 @@
 import {
   add, button, disc, div, group, icon, input, line, mapClamp,
-  bleed, frame, modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget,
+  bleed, frame, modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget, preview,
 } from '@haku/sdk/v3'
+import { moment } from './samples.ts'
 
 const cover = input('cover', 'cover.position.v1')
 const position = cover.field('position')
@@ -86,7 +87,10 @@ const blindTrack = (() => {
 // One declaration for both footprints: the control is the whole tile and the fill scene draws in every pixel of it.
 const layout = modify(blindTrack, bleed('all'))
 
-export default widget('demo.blind', '1.5.0', 'Blind', [cover], {
+const base = widget('demo.blind', '1.5.0', 'Blind', [cover], {
   '2x2': layout,
   '2x4': layout,
 }, settings)
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, settings: { label: 'Bedroom' }, reports: { cover: { state: 'open', position: 60, since: null, deviceClass: 'blind', supports: { open: true, close: true, stop: true, position: true } } } })

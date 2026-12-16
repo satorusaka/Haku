@@ -136,10 +136,10 @@ export type MonthGrid = {
 }
 
 /**
- * Weeks covering a month. `fit` returns only the weeks that hold days of the month (4–6),
- * as compact month views do. `six` always returns six weeks, so large grids keep a stable shape.
+ * Weeks covering a month. `fit` (the default) returns only the weeks that hold days of the month (4–6), so a
+ * five-week month draws five taller rows. `six` always returns six weeks, for a grid that must keep one shape.
  */
-export function monthGrid(date: CivilDate, firstWeekday: number, rows: 'fit' | 'six' = 'six'): MonthGrid {
+export function monthGrid(date: CivilDate, firstWeekday: number, rows: 'fit' | 'six' = 'fit'): MonthGrid {
   const month = addMonths(date, 0)
   const next = addMonths(date, 1)
   const start = startOfWeek(month, firstWeekday)
@@ -163,10 +163,11 @@ export function spanRange(span: CalendarSpan, today: CivilDate, firstWeekday: nu
       const start = addDays(startOfWeek(today, firstWeekday), offset * 7)
       return { start, end: addDays(start, 7) }
     }
-    case 'month': return monthGrid(addMonths(today, offset), firstWeekday).range
+    // Month ranges always cover six weeks, so any grid of the month (fit or six rows) has its data.
+    case 'month': return monthGrid(addMonths(today, offset), firstWeekday, 'six').range
     case 'twoMonths': {
-      const first = monthGrid(addMonths(today, offset), firstWeekday).range
-      const second = monthGrid(addMonths(today, offset + 1), firstWeekday).range
+      const first = monthGrid(addMonths(today, offset), firstWeekday, 'six').range
+      const second = monthGrid(addMonths(today, offset + 1), firstWeekday, 'six').range
       return { start: first.start, end: second.end }
     }
   }

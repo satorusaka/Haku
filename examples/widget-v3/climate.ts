@@ -1,4 +1,5 @@
-import { bleed, button, capsule, cell, choiceRow, disc, drawer, environment, fixed, flex, grid, icon, input, modify, more, padding, pairRow, preferred, rule, section, setting, stack, stepper, stepperRow, text, toggle, toggleRow, value, when, widget } from '@haku/sdk/v3'
+import { bleed, button, capsule, cell, choiceRow, disc, drawer, environment, fixed, flex, grid, icon, input, modify, more, padding, pairRow, preferred, rule, section, setting, stack, stepper, stepperRow, text, toggle, toggleRow, value, when, widget, preview } from '@haku/sdk/v3'
+import { moment } from './samples.ts'
 import { adjustmentSettings as settings, numericAdjustment } from './adjustment.ts'
 
 const zone = input('zone','climate.control.v1')
@@ -122,7 +123,7 @@ const upper = stack({axis:'vertical',fill:true,align:'stretch',justify:'between'
   ),
 )
 
-export default widget('demo.climate','1.0.0','Climate',[zone],{
+const base = widget('demo.climate','1.0.0','Climate',[zone],{
   // The control regions bleed to the tile edges they touch (doc 24); everything else sits at the regular inset.
   '4x2':grid([fixed(125),fixed(14),flex()],[flex()],[
     cell(1,1,left),cell(1,3,modify(target,bleed('vertical'),bleed('trailing'))),
@@ -134,3 +135,6 @@ export default widget('demo.climate','1.0.0','Climate',[zone],{
   '2x1':capsule(compact),
   '2x2':left,
 },settings,undefined,settingsDrawer)
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, reports: { zone: { isOn: true, unit: '°C', target: 24, min: 16, max: 30, step: 0.5, current: 33.5, mode: 'cool', modes: ['cool', 'auto', 'heat', 'fan_only'], fanMode: 'auto', fanModes: ['auto', 'low', 'high'] } } })

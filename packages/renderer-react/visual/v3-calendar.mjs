@@ -20,7 +20,7 @@ const result = await build({
   build:{write:false,lib:{entry:'packages/renderer-react/visual/v3-layout-entry.mjs',name:'CalendarViews',formats:['iife']}},
 })
 const files = [result].flat().flatMap(item=>item.output)
-const browser = await chromium.launch({channel:'chrome'})
+const browser = await chromium.launch(process.env.CHROMIUM ? {executablePath:process.env.CHROMIUM} : {channel:'chrome'})
 try {
   const page = await browser.newPage({serviceWorkers:'block',deviceScaleFactor:2})
   await page.route('**/*',route=>route.abort())
@@ -55,10 +55,11 @@ try {
   assert.equal(await tile.locator('[data-holiday] b').innerText(),'25')
   assert.ok(await tile.locator('.hv3-cal-date[data-marked]').count() >= 10)
   await shot('month-2x2')
-  // Month 4×4 and 6×4: six rows Nov 29 – Jan 9, the multi-day course in one lane, "+N" where a day overflows.
+  // Month 4×4 and 6×4: only the weeks December needs (five rows, Nov 29 – Jan 2), the multi-day course in one lane,
+  // "+N" where a day overflows.
   for (const footprint of ['4x4','6x4']) {
     tile = await mount(month,footprint,'round3')
-    assert.equal(await tile.locator('.hv3-cal-week').count(),6)
+    assert.equal(await tile.locator('.hv3-cal-week').count(),5)
     assert.equal(await tile.locator('.hv3-cal-date').first().innerText(),'29')
     assert.ok(await tile.locator('.hv3-cal-chip').count() > 8)
     assert.match(await tile.locator('.hv3-cal-more').first().innerText(),/^\+\d$/)
@@ -72,7 +73,7 @@ try {
   await shot('month-6x4-busy')
   // Incomplete coverage: later days are marked unknown, never empty.
   tile = await mount(month,'4x4','partial')
-  assert.ok(await tile.locator('.hv3-cal-date[data-unknown]').count() > 20)
+  assert.equal(await tile.locator('.hv3-cal-date[data-unknown]').count(),14) // Dec 20 – Jan 2
   await shot('month-4x4-partial')
 
   tile = await mount(twoMonths,'4x2','round3')

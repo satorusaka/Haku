@@ -1,5 +1,6 @@
-import { choiceSetting, iconSetting, input, setting, textSetting, value, widget } from '@haku/sdk/v3'
+import { choiceSetting, iconSetting, input, preview, setting, textSetting, value, widget } from '@haku/sdk/v3'
 import { readoutLayouts } from './readouts.ts'
+import { moment } from './samples.ts'
 
 // Readout (ADR-033, HAK-309): a sensor's number, as sensor.number.v1: a temperature, a humidity, a power draw. A Thin
 // value with its unit on the surface, no well: 24 on one-row tiles, 40 at 2×2. The Owner names it, picks its icon and
@@ -15,8 +16,11 @@ const reading = (size: number, trim = false) => value(sensor.field('value'), {
   typography: { size, weight: 'thin', ...(trim ? { trim: 'cap' as const } : {}) },
 })
 
-export default widget('demo.readout', '1.0.0', 'Readout', [sensor], {
+const base = widget('demo.readout', '1.0.0', 'Readout', [sensor], {
   // 1×1 reads at 20 so a reading such as −18.3 °C still fits at 75% zoom with Google Sans Flex's wider figures.
   '1x1': { padding: 'tight', root: reading(20) },
   ...readoutLayouts(setting(settings, 'label'), setting(settings, 'icon'), size => size === 'large' ? reading(40) : reading(24, true), undefined, true),
 }, settings)
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, settings: { label: 'Living room' }, reports: { sensor: { value: 22.8, digits: 1, unit: '°C' } } })
