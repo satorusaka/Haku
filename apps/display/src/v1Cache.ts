@@ -1,6 +1,5 @@
-import { z } from 'zod'
-import { v1RuntimeSnapshotSchema } from '@haku/contracts'
-import type { V1RuntimeSnapshot } from '@haku/contracts'
+import { v1RuntimeSnapshotV3Schema } from '@haku/contracts'
+import type { V1RuntimeSnapshotV3 as V1RuntimeSnapshot } from '@haku/contracts'
 
 export function createCacheAccess(databaseName: string) {
   let connection: Promise<IDBDatabase> | undefined
@@ -24,22 +23,21 @@ export function createCacheAccess(databaseName: string) {
 
 type Identity = { displayId: string; pairingId: string; displayName?: string }
 type StoredDisplay = Identity & { snapshot?: V1RuntimeSnapshot }
+// A display only keeps widget format 3 pages; anything saved by an older display fails to parse and is ignored.
 const access = createCacheAccess('haku-display-v1')
-const legacySnapshot = v1RuntimeSnapshotSchema.extend({
-  widgets: v1RuntimeSnapshotSchema.shape.widgets.element.omit({ availableActions: true })
-    .extend({ grantedActions: z.array(z.unknown()).max(16) }).array().max(100),
-}).transform(snapshot => ({
-  ...snapshot,
-  widgets: snapshot.widgets.map(({ grantedActions: _, ...widget }) => ({ ...widget, availableActions: [] })),
-}))
 
+/**
+ * What a display restarting offline draws: the last reports, faded as stale, and no actions. An input still waiting
+ * for its first report won't get one while offline, so it shows unavailable rather than a skeleton.
+ */
 function offlineSnapshot(snapshot: V1RuntimeSnapshot): V1RuntimeSnapshot {
   return {
     ...snapshot, navigation: null,
     widgets: snapshot.widgets.map(widget => ({
       instanceId: widget.instanceId, availableActions: [],
       inputs: Object.fromEntries(Object.entries(widget.inputs).map(([key, input]) =>
-        [key, input.availability === 'ready' ? { ...input, availability: 'stale' } : input])),
+        [key, input.availability === 'ready' ? { ...input, availability: 'stale' as const }
+          : input.availability === 'loading' ? { availability: 'unavailable' as const, value: null, receivedAt: null } : input])),
     })),
   }
 }
@@ -47,7 +45,7 @@ function offlineSnapshot(snapshot: V1RuntimeSnapshot): V1RuntimeSnapshot {
 export async function loadV1Display(displayId: string) {
   const record: StoredDisplay | undefined = await access('readonly', store => store.get('active'))
   if (record?.displayId !== displayId || typeof record.pairingId !== 'string') return
-  const snapshot = v1RuntimeSnapshotSchema.or(legacySnapshot).safeParse(record.snapshot)
+  const snapshot = v1RuntimeSnapshotV3Schema.safeParse(record.snapshot)
   if (!snapshot.success) return
   return { pairingId: record.pairingId, displayName: record.displayName, snapshot: offlineSnapshot(snapshot.data) }
 }

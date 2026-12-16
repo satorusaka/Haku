@@ -1,5 +1,5 @@
-import { v1PublicationIssues, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
-import type { V1Binding, V1RuntimeSnapshot, V2CapabilityRegistry } from '@haku/contracts'
+import { v1PublicationIssues } from '@haku/contracts'
+import type { V1Binding, V1RuntimeSnapshotV3 as V1RuntimeSnapshot } from '@haku/contracts'
 
 /** What the controller tracks for the published revision: its pages, and which actions each instance may send now. */
 export type V1DisplayView = {
@@ -11,20 +11,7 @@ export type V1DisplayView = {
   allowedActions: Map<string, Set<string>>
 }
 
-/** The capabilities the widgets render with: the standard ones and the extension ones the snapshot carries (ADR-031). */
-export function snapshotCapabilities(snapshot: V1RuntimeSnapshot | null | undefined): V2CapabilityRegistry {
-  const extensions = snapshot?.capabilities ?? []
-  return extensions.length ? { ...v2CapabilityRegistry(extensions), ...v2StandardCapabilities } : v2StandardCapabilities
-}
-
 export const actionKey = (inputKey: string, action: string) => `${inputKey}/${action}`
-/**
- * The lane a command travels in: its input and action, and for a group's setMemberPower the member too, so switching
- * one member never replaces another's command. Feedback is kept per lane.
- */
-export const laneKey = (intent: { inputKey: string; action: string; args: Record<string, unknown> }) =>
-  actionKey(intent.inputKey, intent.action) + (typeof intent.args.member === 'string' ? `#${intent.args.member}` : '')
-
 /** The server grants actions per published binding (ADR-025); the display only sends those on a fresh report. */
 export function v1DisplayView(displayId: string, snapshot: V1RuntimeSnapshot): V1DisplayView {
   const { homePageId, pages } = snapshot.configuration

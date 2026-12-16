@@ -1,28 +1,25 @@
 import { errorMessage, RequestError } from '@haku/browser'
 import { displayV1 } from '@haku/browser/v1'
-import { v1DisplaySettingsSubprotocol, v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
-import type { V1Command, V1Navigation, V1RuntimeSnapshot } from '@haku/contracts'
+import { connectV3, isFormatMismatch, readSnapshot } from '@haku/browser/v3-runtime'
+import { v1DisplaySettingsSubprotocol, v1DisplayStreamV3Schema, v1DisplaySubprotocol } from '@haku/contracts'
+import type { V1Command, V1Navigation, V1RuntimeSnapshotV3 as V1RuntimeSnapshot } from '@haku/contracts'
 import { registerIcons } from '@haku/renderer-react'
-import type { DisplayIntent, LightFeedback as PowerFeedback } from '@haku/renderer-react'
 import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from './v1Cache.ts'
 import { v1Sync } from './v1Sync.ts'
-import { actionKey, laneKey, v1DisplayView } from './v1View.ts'
-import { asking, CommandLanes, settled } from './command-feedback.ts'
+import { actionKey, v1DisplayView } from './v1View.ts'
 import type { V1DisplayView } from './v1View.ts'
 
-/** How long a command runs before its control says Sending. */
-const sendingAfterMs = 3000
+/** A widget's command: which placed widget, and the input, action and arguments its control asked for. */
+export type DisplayCommand = { instanceId: string; inputKey: string; action: string; args: Record<string, number | boolean | string> }
+/** A command the device did not carry out as asked. The widget drops what it showed and marks the control. */
+export class CommandRefused extends Error {}
 
 // update: the server needs a newer display (R16). retired: the Owner retired this display (R17).
 type Mode = 'starting' | 'pairing' | 'waiting' | 'live' | 'offline' | 'update' | 'retired'
 type Session = Awaited<ReturnType<typeof displayV1.session>>
-type Pending = { instanceId: string; key: string; wait: number; deadline: number }
-// Command outcome tags (display-runtime.md): FAILED is a danger, NO REPLY and MISMATCH warn, CANCELED keeps the last reported state.
-type Outcome = { message: string; tone?: 'warning' | 'danger' }
-const outcome: Record<Exclude<V1Command['status'], 'accepted' | 'dispatching'>, Outcome> = {
-  confirmed: { message: '' }, different: { message: 'Mismatch', tone: 'warning' }, failed: { message: 'Failed', tone: 'danger' },
-  unknown: { message: 'No reply', tone: 'warning' }, canceled: { message: 'Canceled' },
-}
+type Settled = Exclude<V1Command['status'], 'accepted' | 'dispatching'>
+type Pending = { deadline: number; settle: (status: Settled) => void }
+const settledStatuses = new Set<string>(['confirmed', 'different', 'failed', 'unknown', 'canceled'])
 
 /** onSettings runs for each settings frame: the server's display settings or household schedule changed (ADR-030). */
 export function createV1DisplayController(displayId: string, { onSettings }: { onSettings?: (versions: { version: number; householdVersion: number }) => void } = {}) {
@@ -59,7 +56,6 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   const pairing = cell(false)
   const token = cell(new URLSearchParams(location.hash.slice(1)).get('pair'))
   const snapshot = cell<V1RuntimeSnapshot | undefined>(undefined)
-  const feedback = cell(new Map<string, PowerFeedback>())
   const displayName = cell<string | undefined>(undefined)
   // True while the first snapshot of a paired display loads with nothing cached yet (R19).
   const firstLoad = cell(false)
@@ -67,9 +63,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   const ruleActive = cell(false)
   // What chose the page, for the R11 label; undefined when nothing did or the server didn't say.
   const rotationSignal = cell<V1Navigation['signal']>(undefined)
-  // One lane per widget and action (HAK-143): another action goes out while one is in flight; the same action asked
-  // again with a value waits and goes out next. Timers per command id.
-  const lanes = new CommandLanes<DisplayIntent>()
+  // Commands waiting for their outcome. The v3 renderer streams and coalesces each control's commands itself (HAK-290),
+  // so the display only sends each one and answers when it settles.
   const timers = new Map<string, Pending>()
   let session: Session | undefined
   let saved: Awaited<ReturnType<typeof loadV1Display>>
@@ -95,21 +90,9 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     view.value = next
   }
 
-  function feedbackFor(instanceId: string, entry?: PowerFeedback) {
-    const next = new Map(feedback.value)
-    if (entry) next.set(instanceId, entry)
-    else next.delete(instanceId)
-    feedback.value = next
-  }
-
   function clearCommands() {
-    for (const pending of timers.values()) {
-      window.clearTimeout(pending.wait)
-      window.clearTimeout(pending.deadline)
-    }
+    for (const pending of [...timers.values()]) pending.settle('canceled')
     timers.clear()
-    lanes.clear()
-    feedback.value = new Map()
   }
 
   function clearNavigation(returnToPage: boolean) {
@@ -192,7 +175,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   }
 
   const sync = v1Sync({
-    load: (revisionId, signal) => displayV1.snapshot(revisionId, AbortSignal.any([signal, AbortSignal.timeout(8000)])),
+    load: (revisionId, signal) => readSnapshot(revisionId, AbortSignal.any([signal, AbortSignal.timeout(8000)])),
     apply(snapshot, fresh) { try { apply(snapshot, fresh) } catch { reconnect() } },
     loading() {
       ready.value = false
@@ -201,7 +184,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       status.value = 'Updating display…'
     },
     failed(error) {
-      if (error instanceof RequestError && error.status === 426) incompatible(error)
+      if (isFormatMismatch(error) || (error instanceof RequestError && error.status === 426)) incompatible(error)
       else reconnect()
     },
   })
@@ -228,11 +211,11 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     status.value = navigator.onLine ? 'Reconnecting' : 'Offline'
   }
 
-  function incompatible(error: RequestError) {
+  function incompatible(error: unknown) {
     stopConnection()
     offline()
     mode.value = 'update'
-    status.value = error.message
+    status.value = errorMessage(error)
   }
 
   /** The display was retired in Studio (R17): clear its saved pages and stop. */
@@ -292,6 +275,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     const attempt = new AbortController()
     connection = attempt
     try {
+      // A format 2 server can't feed this display (Jimmy, 17 Dec 2026: v3 only): say so rather than draw nothing.
+      await connectV3()
       const current = await displayV1.session(AbortSignal.any([attempt.signal, AbortSignal.timeout(5000)]))
       if (attempt.signal.aborted || stopped) return
       if (current.displayId !== displayId) { void requirePairing(false); return }
@@ -310,6 +295,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       status.value = wasLive ? 'Reconnecting' : 'Connecting to Haku…'
       const url = new URL('/api/v1/runtime/stream', location.href)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      // A browser can't set headers on a WebSocket, so the stream declares the widget format in its query.
+      url.searchParams.set('widgetFormat', '3')
       // Offer the settings frames first; a server without them picks the plain protocol.
       const active = new WebSocket(url, [v1DisplaySettingsSubprotocol, v1DisplaySubprotocol])
       socket = active
@@ -324,7 +311,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       active.onmessage = event => {
         if (attempt.signal.aborted || stopped) return
         try {
-          const frame = v1DisplayStreamSchema.parse(JSON.parse(event.data))
+          const frame = v1DisplayStreamV3Schema.parse(JSON.parse(event.data))
           if (frame.seq !== sequence + 1 || (sequence === 0 && frame.type !== 'sync' && frame.type !== 'revoked')) {
             active.close()
             return
@@ -336,8 +323,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
           if (frame.type === 'navigation') applyNavigation(frame)
           if (frame.type === 'settings') onSettings?.({ version: frame.version, householdVersion: frame.householdVersion })
           if (frame.type === 'command.result' && view.value?.revisionId === frame.revisionId) {
-            const pending = timers.get(frame.commandId)
-            if (pending) finish(pending.instanceId, pending.key, frame.commandId, outcome[frame.outcome])
+            timers.get(frame.commandId)?.settle(frame.outcome)
           }
         } catch { active.close() }
       }
@@ -347,7 +333,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
         void ended(error)
       } else if (error instanceof RequestError && error.status === 401) {
         void requirePairing(false)
-      } else if (error instanceof RequestError && error.status === 426) {
+      } else if (isFormatMismatch(error) || (error instanceof RequestError && error.status === 426)) {
         incompatible(error)
       } else reconnect()
     }
@@ -371,54 +357,43 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     finally { pairing.value = false }
   }
 
-  function finish(instanceId: string, key: string, id: string, result: Outcome) {
-    const pending = timers.get(id)
-    if (pending) {
-      window.clearTimeout(pending.wait)
-      window.clearTimeout(pending.deadline)
-      timers.delete(id)
-    }
-    if (lanes.inFlight(instanceId, key)?.id !== id) return
-    const next = lanes.finish(instanceId, key, id)
-    feedbackFor(instanceId, settled(feedback.value.get(instanceId), key, result))
-    if (next) void command(next)
-  }
-
-  async function command(intent: DisplayIntent) {
+  /**
+   * Send one widget command. Resolves once the device confirms it, and rejects when it was refused, failed, ended
+   * somewhere else, or got no reply, so the widget drops the value it showed and marks the control (doc 27).
+   */
+  function command(intent: DisplayCommand): Promise<void> {
     const { instanceId } = intent
     const current = view.value
-    if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action))) return
-    const key = laneKey(intent)
-    const id = crypto.randomUUID()
-    const started = lanes.start(instanceId, key, intent, id)
-    // A level dragged or stepped further, a switch tapped again or another option chosen while the last command for
-    // that action is in flight: keep the latest and send it next, so the final value always lands and nothing waits on
-    // Sending. The widget shows the latest straight away. A press with no value is dropped. Another action goes now.
-    if (started === 'drop') return
-    // The widget shows what was asked for until the command settles (optimistic rendering).
-    feedbackFor(instanceId, asking(feedback.value.get(instanceId), intent))
-    if (started === 'queue') return
-    const revisionId = current.revisionId
-    // Sending shows only for a command that takes a while: most land well inside 3 s, and the control already shows the value.
-    const wait = window.setTimeout(() => {
-      if (lanes.inFlight(instanceId, key)?.id === id) feedbackFor(instanceId, { ...feedback.value.get(instanceId), pending: true })
-    }, sendingAfterMs)
-    const deadline = window.setTimeout(async () => {
-      const result = await displayV1.command(id, AbortSignal.timeout(2000)).catch(() => undefined)
-      const status = result?.status
-      finish(instanceId, key, id, status && status in outcome ? outcome[status as keyof typeof outcome] : outcome.unknown)
-    }, 8000)
-    timers.set(id, { instanceId, key, wait, deadline })
-    try {
-      const accepted = await displayV1.sendCommand({ ...intent, commandId: id, revisionId }, AbortSignal.timeout(6000))
-      if (accepted.status in outcome) finish(instanceId, key, id, outcome[accepted.status as keyof typeof outcome])
-    } catch (error) {
-      if (lanes.inFlight(instanceId, key)?.id !== id || !(error instanceof RequestError)) return
-      if (error.status === 410) void ended(error)
-      else if (error.problem.code === 'REVISION_CHANGED') reconnect()
-      else if (error.status < 500) finish(instanceId, key, id, error.problem.code === 'CONTROL_NOT_ALLOWED' ? { message: 'Not allowed', tone: 'danger' }
-        : error.status === 429 ? { message: 'Busy', tone: 'warning' } : { message: 'Rejected', tone: 'danger' })
+    if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action))) {
+      return Promise.reject(new CommandRefused('Not allowed now'))
     }
+    const id = crypto.randomUUID()
+    const revisionId = current.revisionId
+    return new Promise<void>((resolve, reject) => {
+      const settle = (result: Settled) => {
+        const pending = timers.get(id)
+        if (!pending) return
+        window.clearTimeout(pending.deadline)
+        timers.delete(id)
+        if (result === 'confirmed') resolve()
+        else reject(new CommandRefused(result))
+      }
+      // No result frame in 8 s: ask once, then count it as no reply.
+      const deadline = window.setTimeout(async () => {
+        const result = await displayV1.command(id, AbortSignal.timeout(2000)).catch(() => undefined)
+        settle(result && settledStatuses.has(result.status) ? result.status as Settled : 'unknown')
+      }, 8000)
+      timers.set(id, { deadline, settle })
+      displayV1.sendCommand({ ...intent, commandId: id, revisionId }, AbortSignal.timeout(6000)).then(accepted => {
+        if (settledStatuses.has(accepted.status)) settle(accepted.status as Settled)
+      }, error => {
+        if (!timers.has(id)) return
+        settle('failed')
+        if (!(error instanceof RequestError)) return
+        if (error.status === 410) void ended(error)
+        else if (error.problem.code === 'REVISION_CHANGED') reconnect()
+      })
+    })
   }
 
   function whenOnline() { if (mode.value === 'offline') void connect() }
@@ -453,7 +428,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     return {
       mode: mode.value, view: view.value, snapshot: snapshot.value, pageId: pageId.value,
       status: status.value, ready: ready.value, cacheAvailable: cacheAvailable.value,
-      pairError: pairError.value, pairing: pairing.value, token: token.value, feedback: feedback.value,
+      pairError: pairError.value, pairing: pairing.value, token: token.value,
       displayName: displayName.value, firstLoad: firstLoad.value, ruleActive: ruleActive.value,
       rotationSignal: rotationSignal.value,
     }
