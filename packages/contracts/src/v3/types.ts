@@ -72,6 +72,8 @@ export type V3Common = {
   modifiers?: V3Modifier[]
   priority?: 'required' | 'preferred' | 'optional'
   accent?: boolean
+  /** `false` keeps this node as drawn in the host's loading skeleton, such as a brand mark (doc 30). */
+  redact?: false
 }
 export type V3Policy = {
   send: 'continuous' | 'release'

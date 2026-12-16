@@ -36,7 +36,7 @@ export const environment = (key:'zoom'|'dark'):V3Ref => reference(`$env.${key}`)
  * unknown). Without an input it covers the widget's required inputs; with one, just that input. Use it in `when` or text
  * if the widget wants to say more than the host's fade, for example `status('asOf')` formatted as a time.
  */
-export const status = (key:'stale'|'unavailable'|'asOf', input?:string):V3Ref =>
+export const status = (key:'stale'|'unavailable'|'loading'|'asOf', input?:string):V3Ref =>
   reference(input === undefined ? `$status.${key}` : `$status.inputs.${input}.${key}`)
 
 export const textSetting = (label: string, initial: string) => record({ kind: 'text' as const, label, default: initial })
@@ -187,6 +187,8 @@ export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3No
 export const image = (source:V3Ref,fallback:V3Node,label?:string):V3Node =>
   record({type:'image',source,fallback,...(label ? {label} : {})})
 export const optional = (node: V3Node): V3Node => record({ ...node, priority: 'optional' })
+/** Keep a node as drawn in the host's loading skeleton (doc 30), such as a brand mark that reads an input. */
+export const unredacted = (node: V3Node): V3Node => record({ ...node, redact: false })
 
 type ControlScope = Readonly<Record<'value' | 'actual' | 'target' | 'draft' | 'pending' | 'disabled' | 'error', V3Ref>>
 const scope: ControlScope = Object.freeze({

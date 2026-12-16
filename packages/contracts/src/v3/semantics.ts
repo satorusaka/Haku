@@ -188,7 +188,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           case '$status': {
             let key = parts.shift()
             if (key === 'inputs') key = own(manifest.inputs,parts.shift()!) ? parts.shift() : undefined
-            if (key === 'stale' || key === 'unavailable') field = boolean
+            if (key === 'stale' || key === 'unavailable' || key === 'loading') field = boolean
             else if (key === 'asOf') field = instantField
             break
           }

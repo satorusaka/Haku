@@ -31,6 +31,8 @@ export interface V3Environment {
   firstWeekday: number
   units: 'auto' | 'metric' | 'imperial'
   active: boolean
+  /** Set by the renderer while it draws a loading skeleton: state colours (tones, lit, accent) turn neutral. */
+  skeleton?: boolean
 }
 
 export interface V3Resource {
@@ -39,7 +41,8 @@ export interface V3Resource {
   capability: string
   report: Record<string, unknown> | null
   actions: string[]
-  availability: 'ready' | 'stale' | 'unavailable'
+  /** `loading`: bound and connected, but no report has arrived yet (doc 30). The host draws a skeleton meanwhile. */
+  availability: 'ready' | 'stale' | 'unavailable' | 'loading'
   /** When the host last received data for this binding, as an RFC 3339 instant. History and calendar reports carry their own. */
   asOf?: string
   complete: boolean
@@ -85,7 +88,7 @@ export function countdownText(remaining: number) {
 }
 
 /** Freshness of one input, or of the whole widget, as the host sees it (doc 27). */
-export interface V3InputStatus { stale: boolean; unavailable: boolean; asOf?: string }
+export interface V3InputStatus { stale: boolean; unavailable: boolean; loading: boolean; asOf?: string }
 /** The read-only `$status` scope. The widget fields cover required inputs only; optional inputs never fade the tile. */
 export interface V3TileStatus extends V3InputStatus { inputs: Record<string, V3InputStatus> }
 
@@ -97,7 +100,7 @@ const instant = (value: unknown) => typeof value === 'string' && Number.isFinite
  * The widget is stale or unavailable when any required input is, and its `asOf` is the oldest required one.
  */
 export function tileStatus(manifest: Pick<V3Manifest,'inputs'>, resources: Record<string, V3Resource>, now: number): V3TileStatus {
-  const status: V3TileStatus = { stale: false, unavailable: false, inputs: {} }
+  const status: V3TileStatus = { stale: false, unavailable: false, loading: false, inputs: {} }
   let oldest: number | undefined
   for (const [alias, input] of Object.entries(manifest.inputs)) {
     const resource = Object.hasOwn(resources, alias) ? resources[alias] : undefined
@@ -106,10 +109,12 @@ export function tileStatus(manifest: Pick<V3Manifest,'inputs'>, resources: Recor
     const unavailable = resource?.availability === 'unavailable'
     const expired = !!report && Object.hasOwn(historyCapabilityKind, input.capability) && !(now < (historyTime(report.freshUntil) ?? -Infinity))
     const stale = !unavailable && (resource?.availability === 'stale' || expired)
-    status.inputs[alias] = { stale, unavailable, ...(asOf ? { asOf } : {}) }
+    const loading = resource?.availability === 'loading'
+    status.inputs[alias] = { stale, unavailable, loading, ...(asOf ? { asOf } : {}) }
     if (input.optional) continue
     status.stale ||= stale
     status.unavailable ||= unavailable
+    status.loading ||= loading
     if (asOf && (oldest === undefined || Date.parse(asOf) < oldest)) { oldest = Date.parse(asOf); status.asOf = asOf }
   }
   return status
