@@ -53,6 +53,16 @@ describe("SettingField", () => {
     expect(onChange).toHaveBeenLastCalledWith(1)
   })
 
+  it("three short choices are segments; a longer label gets the menu instead of truncated segments", () => {
+    draw({ kind: "choice", label: "Month", default: "0", choices: [{ value: "-1", label: "Previous" }, { value: "0", label: "This" }, { value: "1", label: "Next" }] }, "0")
+    expect(screen.getByRole("group", { name: "Month" })).toBeInTheDocument()
+    cleanup()
+    draw({ kind: "choice", label: "Show", default: "0", choices: [{ value: "-1", label: "Previous month" }, { value: "0", label: "This month" }, { value: "1", label: "Next month" }] }, "0")
+    expect(screen.queryByRole("group", { name: "Show" })).toBeNull()
+    expect(screen.getByRole("combobox", { name: "Show" })).toBeInTheDocument()
+    cleanup()
+  })
+
   it("toggle renders a checkbox", () => {
     const onChange = draw({ kind: "toggle", label: "Show date", default: false }, false)
     fireEvent.click(screen.getByRole("switch", { name: "Show date" }))
