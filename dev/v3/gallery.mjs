@@ -43,8 +43,11 @@ table{border-collapse:collapse;font-variant-numeric:tabular-nums;margin:12px 0 1
 th,td{border-bottom:1px solid #343539;padding:6px 12px;text-align:left}th[scope=row]{font-weight:400}
 </style>
 <h1>Haku · UI Foundations</h1>
-<nav><a href="#comparison-crops">Climate, Media and Blind</a><a href="#boards">Comparison boards</a><a href="#calendar">Up Next</a><a href="#calendar-views">Calendar views</a><a href="#pairs">Studio and Display</a><a href="editor.png">Editor</a><a href="results.json">Studio and Display measurements</a></nav>
+<nav><a href="#catalog">Catalog</a><a href="#comparison-crops">Climate, Media and Blind</a><a href="#boards">Comparison boards</a><a href="#calendar">Up Next</a><a href="#calendar-views">Calendar views</a><a href="#pairs">Studio and Display</a><a href="editor.png">Editor</a><a href="results.json">Studio and Display measurements</a></nav>
 <p>Chrome ${escape(browser)} · DPR ${Number(dpr)} · Singapore · Simulated data</p>
+<h2 id="catalog">Catalog</h2>
+<p>Every built-in at every size, drawn from its own preview data (doc 30) as Studio's catalog shows it. <a href="catalog.json">Fit findings</a></p>
+<article>${['dark','light'].map(theme=>`<div><p>${theme}</p>${picture('catalog-'+theme)}</div>`).join('')}</article>
 <h2 id="comparison-crops">Climate, Media and Blind</h2>
 <p>v2 is on the left and v3 is on the right. Mean RGB error averages the absolute differences across all three colour channels and all crop pixels, on a 0–255 scale. <a href="review.json">Review measurements</a></p>
 ${boards.map(({theme,zoom,parity})=>`<details ${theme==='dark'&&zoom===100?'open':''}><summary>${escape(theme)} · ${Number(zoom)}%</summary>${comparison(parity)}</details>`).join('')}

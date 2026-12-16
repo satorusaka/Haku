@@ -101,7 +101,7 @@ export function DateGrid({ node, scope, env, path, render }: Props<GridNode>) {
   const today = civilDateOf(env.now, env.timeZone)
   const offsetValue = typeof node.month === 'number' ? node.month : node.month ? read(node.month, scope) : 0
   const offset = typeof offsetValue === 'number' && Number.isInteger(offsetValue) ? offsetValue : 0
-  const grid = monthGrid(addMonths(today, offset), env.firstWeekday, node.rows ?? 'six')
+  const grid = monthGrid(addMonths(today, offset), env.firstWeekday, node.rows ?? 'fit')
   const month = grid.month.slice(0, 7)
   const coverage = report ? rangeCoverage(report, grid.range) : undefined
   const events = new Map((report?.events ?? []).map(event => [event.id, event]))

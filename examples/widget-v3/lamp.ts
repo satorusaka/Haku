@@ -3,7 +3,8 @@
 // on, the tile is lit in the light's own warmth: amber at 2700 K through neutral to a cool tint at 6500 K. The state line
 // reads "64% · 3,000 K", or "Colour" while the light shows a colour. The drawer holds power, brightness, warmth and
 // effects (and a group's lights); a long press opens it.
-import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget } from '@haku/sdk/v3'
+import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget, preview } from '@haku/sdk/v3'
+import { moment } from './samples.ts'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 import { groupState, membersSection, secondary } from './switches.ts'
 
@@ -43,7 +44,7 @@ const dimmer = (axis: 'horizontal' | 'vertical', content: (shown: V3Ref) => V3No
 })
 const litTile = (layout: Parameters<typeof lit>[0]) => lit(layout, { when: [on], mixed: group.mixed, tint: kelvin })
 
-export default widget('demo.lamp', '1.0.0', 'Light', [light], {
+const base = widget('demo.lamp', '1.0.0', 'Light', [light], {
   '1x1': litTile(capsule(power(glyph))),
   '2x1': litTile(capsule(power(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, nameBlock(level, 14))))),
   '2x2': litTile(dimmer('vertical', shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, glyph, nameBlock(shown, 16)))),
@@ -62,3 +63,6 @@ export default widget('demo.lamp', '1.0.0', 'Light', [light], {
     when: [{ field: field('supports.effect'), equals: true }] },
   membersSection(fields, 'Lights'),
 ]))
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, settings: { label: 'Reading lamp' }, reports: { light: { isOn: true, level: 64, warmth: { kelvin: 3000, min: 2202, max: 6535 }, effect: 'None', effects: ['None', 'Candle', 'Party'], supports: { level: true, warmth: true, effect: true } } } })

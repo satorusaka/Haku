@@ -1,0 +1,169 @@
+// Widget previews (doc 30, HAK-278). A package can carry made-up sample data that the catalog, the gallery and the CLI
+// draw it with, and that the host redacts into a loading skeleton. Previews never hold the household's real data.
+import { v2ReportValidator, v2SampleValue } from '../v2-capabilities.ts'
+import type { V3Diagnostic, V3Manifest, V3Preview, V3PreviewSample, V3Registry } from './types.ts'
+import { validSetting } from './semantics.ts'
+import { error, pointerPart } from './wire.ts'
+import { checkHistory, historyCapabilityKind, type HistoryReport } from './history.ts'
+import { addDays, civilDateOf } from './calendar.ts'
+import { calendarRangeCapability, checkCalendarRange, type CalendarRangeReport } from './calendar-range.ts'
+
+/** The moment a preview shows unless it pins its own: 10:09:30 on Saturday 12 December 2026, in UTC. */
+export const previewDefaults = { at: '2026-12-12T10:09:30', zone: 'UTC' } as const
+
+const civil = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/
+const validZone = (zone: string) => {
+  try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true } catch { return false }
+}
+const offsets = new Map<string, Intl.DateTimeFormat>()
+/** Minutes a zone is ahead of UTC at an instant. */
+function offsetAt(instant: number, zone: string) {
+  let format = offsets.get(zone)
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    offsets.set(zone, format)
+  }
+  const parts = Object.fromEntries(format.formatToParts(instant).map(part => [part.type, Number(part.value)]))
+  return (Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!) - Math.floor(instant / 1000) * 1000) / 60_000
+}
+
+/**
+ * The instant of a local date and time (`YYYY-MM-DDTHH:MM:SS`) in an IANA zone. A time skipped by a clock change resolves
+ * or repeats resolves to a neighbouring instant. Throws on a malformed time or an unknown zone.
+ */
+export function previewInstant(at: string = previewDefaults.at, zone: string = previewDefaults.zone): number {
+  const match = civil.exec(at)
+  if (!match || !validZone(zone)) throw new RangeError(`Invalid preview moment: ${at} in ${zone}`)
+  const [, y, mo, d, h, mi, s] = match.map(Number) as number[]
+  const wall = Date.UTC(y!, mo! - 1, d!, h!, mi!, s!)
+  let instant = wall - offsetAt(wall, zone) * 60_000
+  instant = wall - offsetAt(instant, zone) * 60_000
+  return instant
+}
+
+const iso = (time: number) => new Date(time).toISOString().replace('.000Z', 'Z')
+const hours = { '6h': 6, '24h': 24, '7d': 168, localDay: 24 } as const
+
+/**
+ * A sample generated from an input's report contract, for widgets that give none. History and calendar inputs get an
+ * empty but valid report at the preview moment, since a guessed series would read as real data.
+ */
+export function generatedReport(input: V3Manifest['inputs'][string], alias: string, registry: V3Registry, now: number, zone: string): Record<string, unknown> | null {
+  const contract = Object.hasOwn(registry, input.capability) ? registry[input.capability] : undefined
+  if (!contract) return null
+  if (Object.hasOwn(historyCapabilityKind, input.capability)) {
+    const kind = historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]
+    const window = { start: iso(now - hours[input.history?.window ?? '6h'] * 3_600_000), end: iso(now) }
+    return { kind, metric: alias, unit: '', zone, window, asOf: iso(now), generatedAt: iso(now), freshUntil: iso(now + 300_000), revision: 'preview',
+      resolution: input.history?.resolution ?? 'raw', maxItems: input.history?.maxItems ?? 1, coverage: [window], gaps: [],
+      [kind === 'sample' ? 'samples' : kind === 'state' ? 'intervals' : 'buckets']: [] }
+  }
+  if (input.capability === calendarRangeCapability) {
+    const day = civilDateOf(now, zone)
+    const range = { start: addDays(day, -45), end: addDays(day, 75) }
+    return { zone, range, coverage: [range], truncated: false, maxItems: input.range?.maxItems ?? 1, asOf: iso(now), calendars: [], events: [] }
+  }
+  return v2SampleValue(contract.report, alias) as Record<string, unknown>
+}
+
+/** What a widget looks like before it is bound: one footprint's sample, its moment and which inputs were generated. */
+export type V3PreviewData = {
+  now: number
+  timeZone: string
+  settings: Record<string, unknown>
+  reports: Record<string, Record<string, unknown> | null>
+  /** Inputs that have no author sample and drew a generated one. */
+  generated: string[]
+}
+
+/** The sample a footprint draws: the widget's preview, with the footprint's own reports and settings over it. */
+export function previewData(manifest: V3Manifest, footprint: string, registry: V3Registry): V3PreviewData {
+  const preview = manifest.preview ?? {}
+  const own = preview.footprints && Object.hasOwn(preview.footprints, footprint) ? preview.footprints[footprint] : undefined
+  const timeZone = preview.zone ?? previewDefaults.zone
+  const now = previewInstant(preview.at, timeZone)
+  const authored = { ...preview.reports, ...own?.reports }
+  const generated: string[] = []
+  const reports = Object.fromEntries(Object.entries(manifest.inputs).map(([alias, input]) => {
+    if (Object.hasOwn(authored, alias)) return [alias, authored[alias]!]
+    generated.push(alias)
+    return [alias, generatedReport(input, alias, registry, now, timeZone)]
+  }))
+  return { now, timeZone, reports, generated, settings: { ...preview.settings, ...own?.settings } }
+}
+
+function issue(code: string, path: string, expected: string, actual: string, hint: string): V3Diagnostic {
+  return { ...error(code, path, expected, actual, hint), phase: 'semantic' }
+}
+
+/** Check one sample report the way the host checks a real one: the capability schema, then history and calendar rules. */
+export function checkSampleReport(capability: string, report: unknown, registry: V3Registry, path: string): V3Diagnostic[] {
+  const contract = Object.hasOwn(registry, capability) ? registry[capability] : undefined
+  if (!contract) return []
+  const parsed = v2ReportValidator(contract).safeParse(report)
+  if (!parsed.success) return parsed.error.issues.slice(0, 4).map(problem =>
+    issue('REPORT_INVALID', path + problem.path.map(key => '/' + pointerPart(key as PropertyKey)).join(''), capability + ' report',
+      problem.code, problem.message))
+  const checked = Object.hasOwn(historyCapabilityKind, capability) ? checkHistory(report as HistoryReport).issues
+    : capability === calendarRangeCapability ? checkCalendarRange(report as CalendarRangeReport).issues : []
+  return checked.slice(0, 4).map(problem => issue(problem.code, path + problem.path, capability + ' report', problem.code, problem.message))
+}
+
+/**
+ * Structural and semantic checks on a widget's preview: samples only for declared inputs, settings and footprints, each
+ * report valid for its capability and each setting in range. An invalid preview fails like an invalid report would.
+ */
+export function checkPreview(manifest: V3Manifest, registry: V3Registry): V3Diagnostic[] {
+  const preview: V3Preview | undefined = manifest.preview
+  if (!preview) return []
+  const issues: V3Diagnostic[] = []
+  if (preview.at !== undefined && !civil.test(preview.at)) {
+    issues.push(issue('PREVIEW_CLOCK', '/preview/at', 'YYYY-MM-DDTHH:MM:SS', preview.at, 'Give a local date and time, such as 2026-12-12T10:09:30.'))
+  }
+  if (preview.zone !== undefined && !validZone(preview.zone)) {
+    issues.push(issue('PREVIEW_CLOCK', '/preview/zone', 'IANA time zone', preview.zone, 'Use a time zone such as Asia/Singapore.'))
+  }
+  const sample = (part: V3PreviewSample, base: string) => {
+    for (const [alias, report] of Object.entries(part.reports ?? {})) {
+      const path = base + '/reports/' + pointerPart(alias)
+      const input = Object.hasOwn(manifest.inputs, alias) ? manifest.inputs[alias] : undefined
+      if (!input) issues.push(issue('PREVIEW_UNKNOWN_INPUT', path, 'declared input', alias, 'Give samples only for the widget’s inputs.'))
+      else issues.push(...checkSampleReport(input.capability, report, registry, path))
+    }
+    for (const [key, value] of Object.entries(part.settings ?? {})) {
+      const path = base + '/settings/' + pointerPart(key)
+      const declared = Object.hasOwn(manifest.settings, key) ? manifest.settings[key] : undefined
+      if (!declared || !validSetting(declared, value)) issues.push(issue('PREVIEW_SETTING', path,
+        declared?.kind ?? 'declared setting', typeof value, 'Use a declared setting and one of its allowed values.'))
+    }
+  }
+  sample(preview, '/preview')
+  for (const [footprint, part] of Object.entries(preview.footprints ?? {})) {
+    const path = '/preview/footprints/' + pointerPart(footprint)
+    if (!manifest.layouts.some(layout => layout.footprint === footprint)) {
+      issues.push(issue('PREVIEW_FOOTPRINT', path, 'declared footprint', footprint, 'Give a footprint sample only for a declared layout.'))
+    } else sample(part, path)
+  }
+  return issues
+}
+
+/**
+ * Hints for inputs with no sample at some footprint. The host generates one from the report schema, so these never
+ * block publishing (Jimmy, 16 Dec): they nudge the author to write a real preview.
+ */
+export function previewHints(manifest: V3Manifest): V3Diagnostic[] {
+  const missing = new Map<string, string[]>()
+  for (const { footprint } of manifest.layouts) {
+    const own = manifest.preview?.footprints?.[footprint]?.reports ?? {}
+    for (const alias of Object.keys(manifest.inputs)) {
+      if (Object.hasOwn(manifest.preview?.reports ?? {}, alias) || Object.hasOwn(own, alias)) continue
+      missing.set(alias, [...missing.get(alias) ?? [], footprint])
+    }
+  }
+  return [...missing].map(([alias, footprints]) => ({
+    phase: 'presentation', severity: 'warning', code: 'PREVIEW_MISSING', path: '/preview/reports/' + pointerPart(alias),
+    expected: 'a sample report', actual: 'missing at ' + footprints.join(', '),
+    hint: `Add preview data for ${alias}. Until then the catalog shows a sample generated from its report schema.`,
+  }))
+}

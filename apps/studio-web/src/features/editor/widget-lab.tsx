@@ -1,8 +1,8 @@
 import { assetSource } from '@haku/browser/v3'
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentClock, slotContent, type Artifact, type Connection, type LabReactions as LabReactionsState, type PublishedSlot, type Resource } from "@haku/browser/v3"
-import { guidelineHints, isWidget, resolveComplication, v3EventKinds, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
-import { WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
+import { guidelineHints, isWidget, previewHints, resolveComplication, v3EventKinds, v3PagePresets, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
+import { WidgetPreview, WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
 import { IconPicker } from "./settings/icon-picker"
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DevelopmentPreview } from "@/features/overview/development-preview"
 import { FitInspector } from "./fit-inspector"
+import { CatalogPreview, catalogFootprint } from "./v3-catalog-preview"
 import { ComplicationsSection, SlotMenu } from "./full-page/complications"
 import { EventsSection } from "./full-page/events"
 import { slotsOf } from "./full-page/slots"
@@ -78,8 +79,11 @@ export default function WidgetLab() {
         <LabReactions lab={lab} />
         <h2 className="mb-4 px-3 pt-2 text-xs text-muted-foreground">Packages</h2>
         {lab.catalog.map(p => <Button key={p.digest} variant={artifact.digest === p.digest ? "secondary" : "ghost"}
-          className="w-full justify-start text-left sm:h-14 h-14" aria-pressed={artifact.digest === p.digest}
+          className="w-full justify-start gap-3 text-left sm:h-16 h-16" aria-pressed={artifact.digest === p.digest}
           onClick={() => setSelected(p.digest)}>
+          {/* Each widget shows itself from its own preview (doc 30), at its first size, never as Setup. */}
+          {isWidget(p.manifest) && <CatalogPreview manifest={p.manifest} footprint={catalogFootprint(p.manifest)}
+            registry={lab.session.registry} box={{ width: 48, height: 48 }} />}
           <span className="min-w-0 truncate">{p.manifest.title}
             <span className="block truncate font-mono text-xs text-muted-foreground">
               {p.manifest.kind === "complication" ? `${p.manifest.shape} complication · ` : ""}{p.manifest.key} · {p.manifest.release}</span>
@@ -267,10 +271,13 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
     <section className="flex min-w-0 flex-col gap-5 p-6">
       <div className="flex flex-wrap items-center gap-2 [&>button]:w-auto [&>button]:min-w-24">
         <h2 className="mr-auto text-lg font-medium">{manifest.title}</h2>
-        {Object.entries({ zoom: ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], week: ["mon","sun","sat"], orientation: ["landscape","portrait"], font: ["sans","mono"],
-          // Full Page previews at the reference or another display shape; the page scales its type to fit (doc 29).
-          ...footprint === "page" ? { size: ["1180x820","1280x720","1024x768","860x480"] } : {} }).map(([name, items]) =>
-          <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%" : name === "size" ? value.replace("x", " × ") : value }))}
+        {page && <span className="rounded-md border px-2 py-1 text-xs text-muted-foreground" aria-label="Size class" data-page-size={env.pageSize}>
+          {env.pageSize ? env.pageSize[0]!.toUpperCase() + env.pageSize.slice(1) : ""} · {env.width} × {env.height}</span>}
+        {Object.entries({ zoom: page ? ["100","75","125","150","200"] : ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], week: ["mon","sun","sat"], orientation: ["landscape","portrait"], font: ["sans","mono"],
+          // Doc 32: a Full Page previews at a named display shape, at real size; zoom moves it between size classes.
+          ...page ? { size: v3PagePresets.map(preset => preset.width + "x" + preset.height) } : {} }).map(([name, items]) =>
+          <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%"
+            : name === "size" ? (v3PagePresets.find(preset => preset.width + "x" + preset.height === value)?.label ?? value) + " · " + value.replace("x", " × ") : value }))}
             value={options.get(name) ?? items[0]} change={value => {
               const next = new URLSearchParams(options)
               next.set(name, value)
@@ -288,7 +295,14 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
               setTrace(JSON.stringify(intent))
               setSimulated(prev => ({ ...prev, [intent.input]: { ...current, report: { ...current.report, ...intent.args, ...current.simulatedEffects?.[intent.action] } } }))
             }} />
-        </div> : <p className="rounded-lg bg-background px-4 py-2 text-muted-foreground">Bind a resource to preview</p>}
+        </div> : <figure className="grid justify-items-center gap-3">
+          {/* Until every input is bound, show the widget from its own preview, never an empty or Setup tile (HAK-248). */}
+          <div data-preview={digest} style={{ width: env.width, height: env.height }}>
+            <WidgetPreview resolveAsset={assetSource} manifest={manifest} footprint={footprint} registry={session.registry}
+              settings={settings} env={{ ...fixture, sceneNow: undefined }} />
+          </div>
+          <figcaption className="rounded-lg bg-background px-3 py-1 text-xs text-muted-foreground">Sample data · bind a resource to preview it live</figcaption>
+        </figure>}
       </div>
       <div className="flex justify-between gap-2 font-mono text-xs text-muted-foreground">
         <span>{env.width} × {env.height} px</span><span title={digest}>SHA-256 · {digest.slice(0, 12)}</span>
@@ -332,9 +346,11 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
         </div>)}
       {(() => {
         // Spacing and type guideline (doc 24): advice only, never a reason to block publishing.
-        const hints = guidelineHints(manifest).filter(h => h.footprint === footprint)
+        // A missing preview (doc 30) is advice too: the catalog draws a generated sample instead.
+        const hints = [...guidelineHints(manifest).filter(h => h.footprint === footprint),
+          ...previewHints(manifest).filter(h => h.actual.split(/, | /).includes(footprint))]
         return hints.length > 0 && <section aria-label="Guideline hints" className="space-y-1.5 text-xs text-muted-foreground">
-          <h3 className="font-medium text-foreground">Guideline hints</h3>
+          <h3 className="font-medium text-foreground">Hints</h3>
           {hints.map((h, i) => <p key={i} data-code={h.code}><span className="font-mono">{h.path.replace(/^\/layouts\/\d+/, "")}</span> · {h.hint}</p>)}
         </section>
       })()}

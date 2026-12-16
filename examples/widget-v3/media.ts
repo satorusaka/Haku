@@ -1,7 +1,8 @@
 import {
   alternatives, button, cell, choiceRow, clip, drawer, fixed, flex, grid, icon, image, input, levelRow, modify, more,
-  preferred, progress, section, stack, text, toggleRow, when, widget,
+  preferred, progress, section, stack, text, toggleRow, when, widget, preview
 } from '@haku/sdk/v3'
+import { moment, nowPlaying } from './samples.ts'
 
 const player = input('player', 'media.playback.v1')
 const state = player.field('state')
@@ -49,7 +50,10 @@ const layout = (detailsWidth:number, transportGap:number) => grid(
 )
 
 // The compact fit trades cover width for three distinct 44 CSS-pixel transport targets.
-export default widget('demo.media', '1.0.0', 'Media', [player], {
+const base = widget('demo.media', '1.0.0', 'Media', [player], {
   // At the regular inset the transport row sits 12 units under the header, so the More target and Next target stay apart at 75%.
   '4x2':{surface:'brand', root:alternatives(layout(145, 3), layout(164, 15))},
 }, {}, {accent:{light:'#3f4b58', dark:'#3f4b58', tinted:'key'}}, settingsDrawer)
+
+// Made-up sample data for the catalog and the loading skeleton (doc 30).
+export default preview(base, { ...moment, reports: { player: nowPlaying } })

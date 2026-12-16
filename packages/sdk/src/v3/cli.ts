@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { v2CapabilityDefinitionSchema } from '@haku/contracts'
 import {
-  canonicalJson, developmentEnvelope, guidelineHints, isWidget, parseManifest, standardRegistry, validateManifest,
+  canonicalJson, developmentEnvelope, guidelineHints, isWidget, parseManifest, previewHints, standardRegistry, validateManifest,
   type V3Registry,
 } from '@haku/contracts/v3'
 import { captureSources, sourceMap } from './sources.ts'
@@ -30,11 +30,18 @@ async function run([command = '', entry = '', ...options]: string[]) {
     return index < 0 ? undefined : options[index + 1]
   }
   const output = option('--out')
-  if (!entry || !['check','build'].includes(command) || (command === 'build' && !output) ||
-    options.some((flag,i) => i % 2 === 0 && (!['--registry','--out'].includes(flag) || !options[i+1]))) {
-    throw new Error('Usage: node packages/sdk/src/v3/cli.ts check|build <widget.ts|widget.json> [--registry registry.json] [--out widget.json]')
+  if (!entry || !['check','build','preview'].includes(command) || (command === 'build' && !output) ||
+    options.some((flag,i) => i % 2 === 0 && (!['--registry','--out','--port'].includes(flag) || !options[i+1]))) {
+    throw new Error('Usage: node packages/sdk/src/v3/cli.ts check|build|preview <widget.ts|widget.json> [--registry registry.json] [--out widget.json] [--port 5181]')
   }
   const registry = await loadRegistry(option('--registry'))
+  // Preview (doc 30): a local page drawing every layout from the widget's own sample data.
+  if (command === 'preview') {
+    const { previewServer } = await import('./preview.ts')
+    const extension = Object.fromEntries(Object.entries(registry).filter(([name]) => !Object.hasOwn(standardRegistry, name)))
+    await previewServer(resolve(entry), Number(option('--port') ?? 5181), extension)
+    return
+  }
   captureSources()
   async function load() {
     if (entry.endsWith('.json')) {
@@ -52,7 +59,8 @@ async function run([command = '', entry = '', ...options]: string[]) {
     return
   }
   // Guideline hints never fail a check or build; they go to stderr so the JSON result on stdout is unchanged.
-  const hints = isWidget(manifest) ? guidelineHints(manifest) : []
+  // A missing preview is a hint too (doc 30): the host generates one, so it never blocks a build.
+  const hints = isWidget(manifest) ? [...guidelineHints(manifest), ...previewHints(manifest)] : []
   if (hints.length) console.error(JSON.stringify({hints}))
   const json = canonicalJson(manifest)
   const sha256 = createHash('sha256').update(json).digest('hex')
