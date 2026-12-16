@@ -5,7 +5,7 @@ import { conditionMatches, type V3Layout, type V3Node } from '@haku/contracts/v3
 import { artworkTone, clampBackground } from '../v2/style.ts'
 import { useImageColor } from '../v2/widget.tsx'
 import { read, type Scope, type V3Intent, type V3Resource } from './model.ts'
-import { marqueeCycle, marqueeFade, marqueeGap, marqueeKeyframes, marqueeTravelTime } from './marquee-math.ts'
+import { marqueeCycle, marqueeFade, marqueeGap, marqueeKeyframes, marqueeOverflows, marqueeTravelTime } from './marquee-math.ts'
 import { useMotionHost } from './motion.tsx'
 
 /**
@@ -69,7 +69,7 @@ export function Marquee({ text }: { text: string }) {
       const style = getComputedStyle(clip)
       const unit = parseFloat(style.getPropertyValue('--u')) || 1
       const width = line.getBoundingClientRect().width - (parseFloat(getComputedStyle(line).paddingInlineEnd) || 0)
-      const overflow = Math.ceil(width - clip.clientWidth) > 0
+      const overflow = marqueeOverflows(width, clip.getBoundingClientRect().width)
       setTrip(was => {
         const next = overflow ? { travel: Math.round((width + marqueeGap * unit) * 100) / 100, unit, rtl: style.direction === 'rtl' } : undefined
         return was?.travel === next?.travel && was?.unit === next?.unit && was?.rtl === next?.rtl ? was : next

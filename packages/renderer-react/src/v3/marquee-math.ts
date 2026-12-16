@@ -12,6 +12,13 @@ export const marqueeGap = 40
 /** Width of the fade at each edge, in tile units. The leading fade shows only while the line moves. */
 export const marqueeFade = 12
 
+/**
+ * Whether a line `content` px wide overflows a box `box` px wide. Half a pixel is allowed: a box sized to its own text
+ * can measure a fraction narrower than the text, and rounding that up would start the line, widen its box, stop it and
+ * start it again, so a list row flickered between still and moving and restarted every line on the tile.
+ */
+export const marqueeOverflows = (content: number, box: number) => content - box > 0.5
+
 /** Seconds one line takes to travel its text and gap, `travel` px at `unit` px per tile unit. */
 export const marqueeTravelTime = (travel: number, unit: number) => travel / (marqueeSpeed * Math.max(unit, 0.01))
 
