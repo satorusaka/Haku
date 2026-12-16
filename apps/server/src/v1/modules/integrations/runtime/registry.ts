@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import {
-  runtimeHistorySchema, runtimeIssues, runtimeLocalSchema, v1ExtensionAdapterSettingTypes, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
+  runtimeEventsSchema, runtimeHistorySchema, runtimeIssues, runtimeLocalSchema, v1ExtensionAdapterSettingTypes, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
 } from '@haku/contracts'
 import type { V1ExtensionManifest } from '@haku/contracts'
 import { z } from 'zod'
@@ -29,6 +29,8 @@ export const runtimeDeclarationSchema = z.strictObject({
   oauth: runtimeOAuthSchema.optional(),
   /** Bounded history the module can fetch from its provider (HAK-211). */
   history: runtimeHistorySchema.default([]),
+  /** Host event kinds the module may raise (HAK-264). */
+  events: runtimeEventsSchema.default([]),
 }).superRefine((runtime, context) => {
   runtime.settings.forEach((setting, index) => {
     if (!setting.secret && setting.sendTo.length) context.addIssue({ code: 'custom', path: ['settings', index, 'sendTo'], message: 'Only a secret setting has sendTo.' })
@@ -60,7 +62,7 @@ export function runtimeDeclarationFromManifest(manifest: V1ExtensionManifest): R
     refreshSeconds: runtime.refreshSeconds, network: runtime.network, local: runtime.local,
     household: runtime.location?.precision ?? 'none',
     settings: (manifest.adapter?.settings ?? []).map(setting => ({ key: setting.key, type: setting.type ?? 'text', secret: setting.secret, sendTo: runtime.sendTo[setting.key] ?? [] })),
-    storageBytes: runtime.storageBytes, actions: runtime.actions, oauth: runtime.oauth, history: runtime.history,
+    storageBytes: runtime.storageBytes, actions: runtime.actions, oauth: runtime.oauth, history: runtime.history, events: runtime.events,
   })
 }
 

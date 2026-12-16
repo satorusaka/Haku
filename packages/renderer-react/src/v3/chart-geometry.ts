@@ -90,7 +90,35 @@ function read(item: Record<string, unknown>, field: string): unknown {
   return value
 }
 const num = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined
-const time = (value: unknown) => historyTime(value)
+/** History instants are UTC; forecast times keep the provider's offset (HAK-296). Both are read as instants. */
+const offsetInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/
+const time = (value: unknown) => {
+  if (typeof value !== 'string' || !offsetInstant.test(value)) return undefined
+  const t = Date.parse(value)
+  return Number.isFinite(t) ? t : undefined
+}
+
+/**
+ * The shared time domain: a history report's requested window, or with `domain: 'items'` the first to the last instant
+ * any mark reads from its source (HAK-296), so a forecast fills the plot. A lone instant gets half an hour either side.
+ */
+export function timeDomain(chart: V3Chart, sources: Record<string, ChartSourceData>): [number, number] | undefined {
+  if (chart.scales.x?.kind !== 'time') return undefined
+  if (chart.scales.x.domain === 'window') {
+    const report = Object.values(sources).find(source => source.report)?.report
+    return report ? [historyTime(report.window.start)!, historyTime(report.window.end)!] : undefined
+  }
+  let start = Infinity, end = -Infinity
+  for (const mark of chart.marks) {
+    if (!('source' in mark) || !('x' in mark)) continue
+    for (const item of sources[mark.source]?.items ?? []) for (const field of [mark.x, 'x2' in mark ? mark.x2 : undefined]) {
+      const t = field ? time(read(item, field)) : undefined
+      if (t !== undefined) { start = Math.min(start, t); end = Math.max(end, t) }
+    }
+  }
+  if (!Number.isFinite(start)) return undefined
+  return start === end ? [start - 1_800_000, end + 1_800_000] : [start, end]
+}
 
 /** Runs of plottable points, broken at nulls and at any gap span between two neighbours. A run of one is a point. */
 function runs(source: ChartSourceData, x: (item: Record<string, unknown>) => number | undefined, y: (item: Record<string, unknown>) => number | undefined, xField: string) {
@@ -147,8 +175,8 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
 
   // The shared time domain is the requested window; every series bound to it asked for the same one.
   const windowed = Object.values(sources).find(source => source.report)?.report
-  const start = windowed ? historyTime(windowed.window.start)! : 0
-  const end = windowed ? historyTime(windowed.window.end)! : 1
+  const domain = timeDomain(chart, sources)
+  const [start, end] = domain ?? [0, 1]
   const x = timeScale(start, end, W)
   const xAt = (item: Record<string, unknown>, field: string) => { const t = time(read(item, field)); return t === undefined ? undefined : x(t) }
 
@@ -286,5 +314,5 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
   })
   const empty = !Object.values(sources).some(source => source.items.length)
   // The time window is reported so motion can tell a rescale or a sliding window from changed readings.
-  return { shapes, ...(yInfo ? { y: yInfo } : {}), ...(windowed ? { x: { domain: [start, end] as [number, number] } } : {}), clipped, empty }
+  return { shapes, ...(yInfo ? { y: yInfo } : {}), ...(domain ? { x: { domain } } : {}), clipped, empty }
 }

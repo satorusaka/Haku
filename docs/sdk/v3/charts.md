@@ -31,6 +31,7 @@ list. Every series on a shared time axis must request the same window.
 | Builder | Scale | Notes |
 | -- | -- | -- |
 | `windowTime()` | time across the requested window | x only. Fields must be history instants: `at`, `start` or `end`. |
+| `itemsTime()` | time from the first to the last instant drawn | x only. For forecast lists: fields `time`, `at`, `start` or `end`, in UTC or with an offset. Any list, history or not. |
 | `fit(unit?)` | linear, observed extrema and rules padded outward | No implicit zero. |
 | `zeroBased(unit?)` | linear that always includes zero | For bars and signed values. |
 | `fixedDomain(min, max, unit?)` | linear, fixed | Values outside are clipped and reported. |

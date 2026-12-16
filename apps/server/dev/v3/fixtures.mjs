@@ -65,6 +65,30 @@ const events = ['Design review', 'Lunch', '街の図書館でワークショッ�
 const days = events.map((item, i) => ({
   ...item, start: item.start.replace('-12T', '-' + (12 + i) + 'T'), end: item.end.replace('-12T', '-' + (12 + i) + 'T'),
 }))
+// weather.forecast.v1 at the fixture clock (10:09 local): a warm morning with afternoon storms, as Singapore often has.
+const hourAt = hours => new Date(Date.parse('2026-12-12T03:00:00Z') + hours * 3_600_000).toISOString().replace('.000Z', '+00:00')
+const dayAt = days => new Date(Date.parse('2026-12-12T04:00:00Z') + days * 86_400_000).toISOString().replace('.000Z', '+00:00')
+function forecast(id, label, overrides = {}) {
+  const hourly = [
+    ['partly-cloudy', 28, 10], ['partly-cloudy', 29, 10], ['cloudy', 30, 20], ['cloudy', 31, 30], ['lightning-rainy', 30, 70], ['pouring', 27, 90],
+    ['rainy', 26, 60], ['cloudy', 26, 30], ['cloudy', 26, 20], ['clear-night', 25, 10], ['clear-night', 25, 10], ['clear-night', 25, 10],
+  ].map(([condition, temperature, precipitation], i) => ({ time: hourAt(i), condition, temperature, precipitation }))
+  const daily = [
+    ['lightning-rainy', 31, 25, 80], ['rainy', 30, 25, 70], ['partly-cloudy', 32, 26, 30], ['sunny', 33, 26, 10], ['cloudy', 31, 25, 40],
+    ['rainy', 30, 24, 60], ['partly-cloudy', 31, 25, 20],
+  ].map(([condition, high, low, precipitation], i) => ({ time: dayAt(i), condition, high, low, precipitation }))
+  return { id, label, capability: 'weather.forecast.v1', availability: 'ready', actions: [], report: {
+    location: 'Singapore', condition: 'partly-cloudy', temperature: 28, unit: '°C', high: 31, low: 25, humidity: 78,
+    rainAt: hourly[4].time, hourly, daily, ...overrides,
+  } }
+}
+// HAK-264: the lab home's Spaces and displays. A display reacts to events about resources in its own Space; resources
+// not listed here are in the Living room.
+export const spaces = { living: 'Living room', kitchen: 'Kitchen', hall: 'Hall' }
+export const resourceSpaces = { 'media-art': 'kitchen', 'smoke-hall': 'hall' }
+export const labDisplays = [{ id: 'living', title: 'Living room display', space: 'living' }, { id: 'kitchen', title: 'Kitchen display', space: 'kitchen' }]
+export const spaceOf = id => resourceSpaces[id] ?? 'living'
+
 export const fixtures = [
   // Cover reports stay authoritative while commands are pending. The moving
   // fixture acknowledges a position command by changing state only.
@@ -113,6 +137,9 @@ export const fixtures = [
   media('media-art','Media artwork',{artwork:'demo.cover'}),
   media('media-delayed','Media delayed timing',{position:null,duration:null,positionAt:null}),
   media('media-no-seek','Media without seek',{},false),
+  // HAK-264: the first safety kind's resource. A smoke alarm reaches every display, whatever its Space.
+  { id: 'smoke-hall', label: 'Hall smoke alarm', capability: 'sensor.state.v1', availability: 'ready', actions: [],
+    report: { state: 'clear', label: 'Clear', active: false, deviceClass: 'smoke' } },
   dimmer('power', 'Power only', 'light.power.v1', { isOn: false }),
   // Switches (HAK-291): a single plug, and a group with two of its four lights on, which reads half lit.
   { id: 'plug', label: 'Coffee machine', capability: 'control.power.v1', availability: 'ready', report: { isOn: false }, actions: ['setPower'] },
@@ -150,6 +177,8 @@ export const fixtures = [
   agenda('tasks', 'Tasks', days.map((item, i) => ({
     ...item, title: ['Submit invoices', 'Send proposal', 'Review translations', 'Collect supplies'][i],
   })), true, 'demo.tasks.v1'),
+  forecast('weather', 'Weather at home'),
+  forecast('weather-sparse', 'Weather, no forecast', { location: null, humidity: null, rainAt: null, hourly: [], daily: [] }),
   ...historyFixtures(clock),
   ...calendarFixtures(),
 ].map(resource => ({ policies: {}, complete: true, ...resource }))

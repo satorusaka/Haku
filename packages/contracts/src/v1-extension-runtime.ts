@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { historyCaps, historyKinds, historyResolutions, historyWindows } from './v3/history.ts'
+import { isCriticalKind, runtimeEventsSchema, v3EventKinds } from './v3/events.ts'
 
 // What a runtime module may do (ADR-041, HAK-204). Shared by the extension manifest's `runtime` block and the server's
 // development registry, so both check the same rules.
@@ -140,11 +141,13 @@ export const v1ExtensionRuntimeSchema = z.strictObject({
   actions: z.boolean().default(false),
   oauth: runtimeOAuthSchema.optional(),
   history: runtimeHistorySchema.default([]),
+  /** Host event kinds the module may raise with `ctx.events` (Extension Runtime doc 11, HAK-264). */
+  events: runtimeEventsSchema.default([]),
 })
 export type V1ExtensionRuntime = z.infer<typeof v1ExtensionRuntimeSchema>
 
 /** One permission a release adds over the one installed (HAK-213), worded for the Owner. */
-export type V1RuntimeWidening = { kind: 'code' | 'host' | 'device' | 'location' | 'secret' | 'actions' | 'storage' | 'signin'; text: string }
+export type V1RuntimeWidening = { kind: 'code' | 'host' | 'device' | 'location' | 'secret' | 'actions' | 'storage' | 'signin' | 'events'; text: string }
 
 /**
  * What a new release's runtime may do that the installed one may not. Empty means the update keeps or narrows
@@ -194,6 +197,12 @@ export function runtimeWidening(
     }
   }
   if (after.actions && !before.actions) out.push({ kind: 'actions', text: 'Responds when someone uses its widgets’ controls, such as play or a switch' })
+  const raised = new Set(before.events.map(item => item.kind))
+  for (const item of after.events) {
+    if (raised.has(item.kind)) continue
+    const title = v3EventKinds[item.kind as keyof typeof v3EventKinds].title
+    out.push({ kind: 'events', text: isCriticalKind(item.kind) ? `Can interrupt every display for alarms (${title})` : `Can show ${title} on your displays` })
+  }
   if (after.storageBytes > before.storageBytes) out.push({ kind: 'storage', text: `Stores up to ${Math.ceil(after.storageBytes / 1024)} KB` })
   return out
 }
