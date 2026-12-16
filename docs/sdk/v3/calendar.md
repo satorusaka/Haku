@@ -23,7 +23,7 @@ The report carries `range` and `coverage` as half-open civil dates, `truncated` 
 ## Views
 
 - `fitList` over `calendar.events` works as before. With a range input its remainder is exact only when the span from today is covered and not truncated.
-- `monthGrid(events, { month, chip, slots })` draws a month. The host draws the dates: today, weekends, holidays and adjacent days. `chip` draws each event segment in a lane. When a day needs more lanes than fit, its last slot shows "+N".
+- `monthGrid(events, { month, chip, slots })` draws a month. The host draws the dates: today, weekends, holidays and adjacent days. `chip` draws each event segment in a lane. When a day needs more lanes than fit, its last slot shows "+N". It draws only the weeks the month needs (four to six rows); `rows: 'six'` keeps six rows every month. The `month` and `twoMonths` spans still request six weeks, so either grid has its data.
 - `minical(events, { month })` draws a compact month with a mark under days that have events.
 - `dayColumns(events, 3, { item, chip, empty })` and `weekColumns(events, { chip })` draw day columns. With an `item`, all-day and multi-day events are chips in lanes and timed events are items. Without one, every event is a chip.
 - `month` is an offset from today's month, or a reference to a setting. `choiceSetting('Show', 0, [...])` gives a Studio choice.

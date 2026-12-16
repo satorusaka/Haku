@@ -198,6 +198,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   layouts: z.array(z.strictObject({
     footprint: z.string().regex(/^(?:(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)|page)$/),
     orientation: z.enum(['landscape','portrait']).optional(),
+    size: z.enum(['compact','regular','expanded']).optional(),
     shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),
     lit: z.strictObject({ when: conditions.min(1), mixed: conditions.optional(), tint: ref.optional() }).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
