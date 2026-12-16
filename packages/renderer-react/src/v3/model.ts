@@ -1,4 +1,4 @@
-import { clockField, sunField, v3DefaultPage, v3LayoutFor, v3PageSize, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+import { clockField, conditionMatches, sunField, v3DefaultPage, v3LayoutFor, v3PageSize, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
 
 export interface V3Environment {
   surface?: 'solid' | 'glass'
@@ -344,6 +344,7 @@ export function entries(node: Extract<V3Node,{type:'fitList'}>, scope: Scope, en
   const today = localDay(env.now,env)!
   const rows = values.map(($item, $index) => ({ ...scope, $item, $index }))
     .filter(row => !node.where || read(node.where, row) === true)
+    .filter(row => !node.filter || conditionMatches(node.filter, row))
     .filter(row => {
       if (!node.end) return true
       const end = String(read(node.end,row))
@@ -364,7 +365,9 @@ export function entries(node: Extract<V3Node,{type:'fitList'}>, scope: Scope, en
   if (rows.every(item => Number.isFinite(item.time))) {
     rows.sort((a,b)=>(a.sortDay ?? '').localeCompare(b.sortDay ?? '') || a.time-b.time)
   }
-  return rows.map(({row,key},i)=>({
-    row,key,heading:node.groupBy !== undefined && (i===0 || rows[i-1]?.key!==key),
+  // Pinned rows (HAK-346) come first, each part keeping its order.
+  const ordered = node.pin ? [...rows.filter(item => conditionMatches(node.pin, item.row)), ...rows.filter(item => !conditionMatches(node.pin, item.row))] : rows
+  return ordered.map(({row,key},i)=>({
+    row,key,heading:node.groupBy !== undefined && (i===0 || ordered[i-1]?.key!==key),
   }))
 }

@@ -178,3 +178,15 @@ test('v3 elapsed values read as v2: whole minutes, hours, then days (HAK-310)', 
   assert.equal(formatValue(node, since(2 * 1440 + 5), local), unit(2, 'day', 'long'))
   assert.equal(formatValue(node, { since:null }, local), '—')
 })
+
+test('a fitted list keeps only matching rows and pins others first, each part in order (HAK-346)', () => {
+  const rows = [{ no:'969' }, { no:'858' }, { no:'811' }, { no:'85' }]
+  const scope = { arrivals:{ later:rows }, $settings:{ favourites:'858, 85' } }
+  const favourite = { field:{ ref:'$item.no' }, among:{ ref:'$settings.favourites' } }
+  const list = { type:'fitList', source:{ ref:'arrivals.later' }, limit:8, row:{ type:'text', text:'x' } }
+  const order = node => entries(node, scope, env).map(entry => entry.row.$item.no)
+  assert.deepEqual(order(list), ['969','858','811','85'])
+  assert.deepEqual(order({ ...list, pin:[favourite] }), ['858','85','969','811'])
+  assert.deepEqual(order({ ...list, filter:[favourite] }), ['858','85'])
+  assert.deepEqual(order({ ...list, filter:[{ ...favourite, not:true }] }), ['969','811'])
+})

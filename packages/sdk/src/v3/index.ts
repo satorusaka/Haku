@@ -249,6 +249,10 @@ export function fitList(source: V3Ref, options: {
   limit: number
   row: (item: Fields) => V3Node
   where?: Select
+  /** Rows matching these conditions come first, each part in its order, such as favourite services (HAK-346). */
+  pin?: (item: Fields) => V3Predicate[]
+  /** Only rows matching these conditions, such as only favourite services (HAK-346). */
+  filter?: (item: Fields) => V3Predicate[]
   end?: Select
   groupBy?: Select
   sortBy?: Select
@@ -266,6 +270,8 @@ export function fitList(source: V3Ref, options: {
     type: 'fitList', source, limit: options.limit, row: options.row(item),
     ...(options.end ? { end: options.end(item) } : {}),
     ...(options.where ? { where: options.where(item) } : {}),
+    ...(options.pin ? { pin: options.pin(item) } : {}),
+    ...(options.filter ? { filter: options.filter(item) } : {}),
     ...(options.sortBy ? { sortBy: options.sortBy(item) } : {}),
     ...(options.remainderNoun ? { remainderNoun:options.remainderNoun } : {}),
     ...(options.remainder === false ? { remainder:false as const } : {}),
@@ -342,3 +348,9 @@ export function togglesRow(label: string, items: V3Ref, action: V3Action, option
   const { itemLabel, value, args, ...rest } = options
   return record({ kind: 'toggles' as const, label, items, action, ...rest, itemLabel: itemLabel(item), value: value(item), ...(args ? { args: args(item) } : {}) })
 }
+
+/**
+ * A condition that holds while `field` is one of the words in `words`, usually a text setting the Owner types, such as
+ * favourite services "858, 85": words split on commas, semicolons and spaces, compared without case (HAK-346).
+ */
+export const among = (field: V3Ref, words: V3Ref, options: { not?: true } = {}): V3Predicate => ({ field, among: words, ...(options.not ? { not: true } : {}) })

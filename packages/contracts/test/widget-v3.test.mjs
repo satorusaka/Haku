@@ -571,3 +571,24 @@ test('concentric corners: clip takes concentric, scenes take the tile clip, lite
   const turned = {...weeks('tile'),marks:[{...weeks('tile').marks[0],rotate:[10,70,50]}]}
   assert.ok(validateManifest({...readout,layouts:[{footprint:'3x2',root:turned}]}).some(d=>d.code==='INVALID_SHAPE'))
 })
+
+test('a value among the words of a text setting: matching and checks (HAK-346)', async () => {
+  const { isAmong } = await import('../src/v3/bindings.ts')
+  assert.equal(isAmong('858', '858, 85'), true)
+  assert.equal(isAmong('85', '858;85'), true)
+  assert.equal(isAmong('8', '858, 85'), false)
+  assert.equal(isAmong('NR1', 'nr1 nr2'), true)
+  assert.equal(isAmong(85, '858 85'), true)
+  assert.equal(isAmong('', ' , '), false)
+  assert.equal(isAmong('858', undefined), false)
+  const { widget, text, stack, fitList, among, textSetting, setting } = await import('@haku/sdk/v3')
+  const settings = { favourites: textSetting('Favourite services', '') }
+  const tile = (filter) => widget('demo.among', '1.0.0', 'Among', [{ alias:'arrivals', capability:'demo.list.v1' }], { '2x2': { root: stack({ axis:'vertical' },
+    fitList({ ref:'arrivals.items' }, { limit:4, row: item => text(item.no), filter }),
+  ) } }, settings)
+  const registry = { ...standardRegistry, 'demo.list.v1': { report:{ type:'object', required:['items'], properties:{ items:{ type:'array', maxItems:8, items:{ type:'object', required:['no'], properties:{ no:{ type:'string', maxLength:5 }, live:{ type:'boolean' } } } } } }, actions:{} } }
+  assert.deepEqual(validateManifest(tile(item => [among(item.no, setting(settings, 'favourites'))]), registry), [])
+  assert.deepEqual(validateManifest(tile(item => [among(item.live, setting(settings, 'favourites'))]), registry).map(d => [d.code, d.path]),
+    [['FIELD_TYPE', '/layouts/0/root/children/0/filter/0/field']])
+  assert.deepEqual(validateManifest(tile(item => [among(item.no, item.no)]), registry).map(d => d.path), [])
+})

@@ -67,7 +67,12 @@ export type V3Scalar = string | number | boolean
  * A condition on one field: equal (or not), a list includes a value, present or absent, or a number above or below a
  * number or another numeric field, such as a group's `members.on` above 0 and below `members.total` (HAK-291).
  */
-export type V3FieldPredicate = { field:V3Ref } & ({ equals:V3Scalar; not?:boolean } | { includes:V3Scalar } | { present:boolean } | { above:number|V3Ref; not?:boolean } | { below:number|V3Ref; not?:boolean })
+export type V3FieldPredicate = { field:V3Ref } & ({ equals:V3Scalar; not?:boolean } | { includes:V3Scalar } | { present:boolean } | { above:number|V3Ref; not?:boolean } | { below:number|V3Ref; not?:boolean }
+  /**
+   * The field's value is one of the words in a text, usually a text setting the Owner types, such as favourite bus
+   * services "858, 85": words split on commas, semicolons and spaces, compared without case (HAK-346).
+   */
+  | { among:V3Ref; not?:boolean })
 /** A condition list holds when all of its conditions do; `any` holds when one of its field conditions does (HAK-291). */
 export type V3Predicate = V3FieldPredicate | { any: V3FieldPredicate[] }
 export type V3Common = {
@@ -194,7 +199,7 @@ export type V3Node = V3Common & (
       ahead?: boolean; scale?: { low: string; high: string }; item: V3Node; leading?: V3Node; empty?: V3Node }
   /** A bar from `from` to `to` on a track running `min` to `max`, as v2's forecast bars (HAK-313). */
   | { type: 'span'; from: V3Ref; to: V3Ref; min: V3Ref; max: V3Ref }
-  | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string}; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false }
+  | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string}; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:V3Predicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:V3Predicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false }
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
 export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number }
