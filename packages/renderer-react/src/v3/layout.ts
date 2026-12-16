@@ -57,8 +57,10 @@ function unreachable(el:HTMLElement, box:DOMRect) {
   const r = hitBounds(el)
   const x = r.x + r.width/2
   const y = r.y + r.height/2
-  if (Math.min(box.right,r.right)-Math.max(box.left,r.left) < 43.99 ||
-      Math.min(box.bottom,r.bottom)-Math.max(box.top,r.top) < 43.99) return true
+  // As with overflow, a shortfall under one pixel is the fractional zoom rounding, not a crowded target: two 44 px
+  // targets laid out 44 px apart can come out 43.9 px apart at 75% (HAK-295 follow-up).
+  if (Math.min(box.right,r.right)-Math.max(box.left,r.left) < 43 ||
+      Math.min(box.bottom,r.bottom)-Math.max(box.top,r.top) < 43) return true
   const hit = el.ownerDocument.elementFromPoint?.(x,y)
   if (hit && hit.closest('.hv3') === el.closest('.hv3') && !el.contains(hit)) return true
   const root = el.closest('.hv3')
@@ -70,7 +72,7 @@ function unreachable(el:HTMLElement, box:DOMRect) {
     const next = hitBounds(other)
     const overlapX = Math.min(r.right,next.right)-Math.max(r.left,next.left)
     const overlapY = Math.min(r.bottom,next.bottom)-Math.max(r.top,next.top)
-    return overlapX>0 && overlapY>0 && r.width-overlapX<44 && r.height-overlapY<44
+    return overlapX>1 && overlapY>1 && r.width-overlapX<43 && r.height-overlapY<43
   })
 }
 
@@ -95,6 +97,8 @@ export function inspectLayout(root:HTMLElement) {
   const candidates = tileElements(root,'.hv3-text[data-priority=required],.hv3-stepper,.hv3-stepper button,.hv3-value,.hv3-cell,.hv3-grid,.hv3-modifier,.hv3-control,.hv3-row,.hv3-column,.hv3-decoration[data-outside],[data-overflow="true"]')
   for (const child of candidates) {
     if (!visible(child)) continue
+    // Rows of a list that loops (HAK-347) scroll through its clipped viewport on purpose: they are not overflow.
+    if (child.closest('.hv3-list-scroll')) continue
     const control = child.matches('.hv3-control,.hv3-stepper button')
     const r = control ? hitBounds(child) : child.matches('[data-trim]') ? trimmedBox(child) : child.getBoundingClientRect()
     // Expanded pseudo-elements contribute scroll extent even when the visual box fits.
