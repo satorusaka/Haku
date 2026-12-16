@@ -149,11 +149,14 @@ export function createCommandStore(pool: Pool, isReady: IsReady, covers?: CoverS
         if (!argumentsValidator(target.capability, action, await readCapabilityRegistry(db))?.safeParse(args).success) {
           throw new V1Problem(422, 'INVALID_ARGUMENTS', 'Unprocessable Content')
         }
-        // A display keeps to each device's command interval (HAK-349); one that sends faster is turned away.
+        // A display keeps each control to its device's command interval (HAK-349): the same action on the same device
+        // (and member) sent sooner than half the interval is turned away. Other controls on the device are not held up.
         const { rows: [early] } = await db.query<{ early: boolean }>(`
           SELECT EXISTS (SELECT 1 FROM haku_v1.runtime_commands WHERE pairing_id = $1 AND resource_id = $2
-            AND created_at > statement_timestamp() - make_interval(secs => $3::double precision / 1000)) AS early
-        `, [pairingId, target.resourceId, commandSpacingMs(commandIntervalMs(target.integrationKind, target.capability))])
+            AND action = $3 AND coalesce(args ->> 'member', '') = $4
+            AND created_at > statement_timestamp() - make_interval(secs => $5::double precision / 1000)) AS early
+        `, [pairingId, target.resourceId, action, typeof args.member === 'string' ? args.member : '',
+          commandSpacingMs(commandIntervalMs(target.integrationKind, target.capability))])
         if (early.early) throw busy()
         await db.query('SELECT pg_advisory_xact_lock($1::bigint)', [intakeLock])
         const generation = target.generation

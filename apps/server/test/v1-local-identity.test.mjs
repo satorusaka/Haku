@@ -926,7 +926,18 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const commandRequest = (isOn, overrides = {}) => ({
             commandId: randomUUID(), revisionId, instanceId: widgetId, inputKey: 'light', action: 'setPower', args: { isOn }, ...overrides,
           })
-          const send = (payload, session = cookie, requestOrigin = origin) =>
+          // A display keeps to the device's command interval (HAK-349: half of Home Assistant's 250 ms is refused), so
+          // each new command waits out that spacing here; a retry of the same command goes at once.
+          let lastCommand = { id: undefined, at: 0 }
+          const send = async (payload, session = cookie, requestOrigin = origin) => {
+            if (payload?.commandId !== lastCommand.id) {
+              const wait = lastCommand.at + 130 - Date.now()
+              lastCommand = { id: payload?.commandId, at: Date.now() + Math.max(0, wait) }
+              if (wait > 0) await sleep(wait)
+            }
+            return request('POST', '/runtime/commands', { server, payload, session, requestOrigin })
+          }
+          const sendNow = (payload, session = cookie, requestOrigin = origin) =>
             request('POST', '/runtime/commands', { server, payload, session, requestOrigin })
           const result = (id, session = cookie) => request('GET', '/runtime/commands/' + id, { server, session })
           assert.equal((await send(commandRequest(true), ownerSession)).statusCode, 401)
@@ -1027,6 +1038,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           reconnected.socket.terminate()
           const noOp = commandRequest(true)
           assert.equal((await send(noOp)).statusCode, 202)
+          // The same action on the same light sooner than half its interval is turned away; the display tries again.
+          const tooSoon = await sendNow(commandRequest(true))
+          assert.deepEqual([tooSoon.statusCode, tooSoon.json().code], [429, 'TRY_LATER'])
           assert.equal((await live.wait(frame => frame.type === 'command.result' && frame.commandId === noOp.commandId)).outcome, 'confirmed')
           assert.equal(fixture.serviceCalls.length, 1)
           fixture.serviceReply = () => ({ success: false, error: { code: 'unauthorized' } })
