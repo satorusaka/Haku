@@ -2,11 +2,11 @@ import { assetSource } from '@haku/browser/v3'
 // Only imported in the isolated v3 development mode. No pairing or live device adapter.
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connect, offlineSnapshot, remember, fixtureEnvironment, documentClock, slotContent, type Connection, type Revision } from '@haku/browser/v3'
+import { connect, offlineSnapshot, remember, fixtureEnvironment, documentClock, slotContent, type Connection, type LabEvent, type Resource, type Revision } from '@haku/browser/v3'
 import { WidgetV3, inspectLayout, motionLevel, sceneClockDemand } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
-import { CoverLayer } from './cover-layer.tsx'
-import { emptyCovers, raise, republished, tick, wake, type CoverState } from './cover-runtime.ts'
+import { CoverLayer, HandleBar } from './cover-layer.tsx'
+import { close, emptyCovers, raise, republished, tick, wake, type CoverState } from './cover-runtime.ts'
 
 // The lab has one page. A real publication lists its pages and Home; restore falls back to Home (doc 29).
 const publication = { pages: ['page'], home: 'page' }
@@ -29,6 +29,11 @@ function DevelopmentDisplay() {
   const [current, setCurrent] = useState<{ session: Connection; revision: Revision }>()
   const [saver, setSaver] = useState<Revision | null>(null)
   const [covers, setCovers] = useState<CoverState>(emptyCovers)
+  // HAK-263: published covers by event kind, live simulated events, and the resources events point at.
+  const [coverRevisions, setCoverRevisions] = useState<(Revision & { event: string })[]>([])
+  const [events, setEvents] = useState<LabEvent[]>([])
+  const [eventResources, setEventResources] = useState<Resource[]>([])
+  const dismissed = useRef(new Set<string>())
   const [error, setError] = useState('')
   useEffect(() => {
     let generation = 0
@@ -40,8 +45,9 @@ function DevelopmentDisplay() {
       const ticket = ++generation
       try {
         const session = await connect()
-        const [revision, screenSaver] = await Promise.all([session.active(), session.screenSaver()])
+        const [revision, screenSaver, published] = await Promise.all([session.active(), session.screenSaver(), session.covers()])
         if (ticket === generation) {
+          setCoverRevisions(previous => previous.map(item => item.revisionId).join() === published.map(item => item.revisionId).join() ? previous : published)
           // Keep the same objects when nothing was republished, so the face and the cover don't remount.
           setCurrent(previous => previous?.revision.revisionId === revision.revisionId ? previous : { session, revision })
           setSaver(previous => previous?.revisionId === screenSaver?.revisionId ? previous : screenSaver)
@@ -93,6 +99,35 @@ function DevelopmentDisplay() {
   }, [saver])
   useEffect(() => { setCovers(state => republished(state, saver !== null, Date.now(), publication).state) }, [saver])
 
+  // The lab's event source: poll every two seconds and raise each live occurrence on the cover layer. A repeat keeps
+  // its id and extends the showing cover; resolving starts the kind's linger, after which the cover closes itself.
+  useEffect(() => {
+    const session = current?.session
+    if (!session) return
+    let live = true
+    async function poll() {
+      if (!session) return
+      const [list, resources] = await Promise.all([session.events(), session.resources()]).catch(() => [undefined, undefined])
+      if (!live || !list || !resources) return
+      setEvents(list)
+      setEventResources(resources)
+      setCovers(state => list.reduce((next, item) => {
+        if (dismissed.current.has(item.id + item.at)) return next
+        const expiresAt = item.resolvedAt ? Date.parse(item.resolvedAt) + item.lingerMs : undefined
+        return raise(next, { id: item.id, rank: 'cover', at: Date.parse(item.at), dedupe: item.dedupe, expiresAt }, 'page', Date.now()).state
+      }, state))
+    }
+    void poll()
+    const timer = setInterval(poll, 2000)
+    return () => { live = false; clearInterval(timer) }
+  }, [current?.session])
+  function dismiss(id: string) {
+    const item = events.find(event => event.id === id)
+    if (item) dismissed.current.add(item.id + item.at)
+    lastActivity.current = Date.now()
+    setCovers(state => close(state, id, Date.now(), publication).state)
+  }
+
   const host = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState<Revision>()
   useEffect(() => {
@@ -141,7 +176,9 @@ function DevelopmentDisplay() {
       const woken = wake(covers, Date.now(), publication)
       if (woken.consumed) { lastActivity.current = Date.now(); setCovers(woken.state) }
       return woken.consumed
-    }} cover={covers.showing?.rank === 'screenSaver' && saver ? <ScreenSaver session={session} revision={saver} /> : null} />
+    }} cover={covers.showing?.rank === 'screenSaver' && saver ? <ScreenSaver session={session} revision={saver} />
+      : covers.showing && covers.showing.rank !== 'screenSaver' ? <EventCover session={session} showing={covers.showing.id} events={events}
+        revisions={coverRevisions} resources={eventResources} onDismiss={dismiss} /> : null} />
     <small style={{ position: 'absolute', bottom: 16 }}>{error || 'Development display · Simulated data · Uncalibrated'}</small>
   </>
 }
@@ -154,6 +191,47 @@ function ScreenSaver({ session, revision }: { session: Connection; revision: Rev
     <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} variant="ambient"
       complications={slotContent(revision, env)} registry={session.registry} />
   </div>
+}
+
+/**
+ * A cover for one event (doc 29): the published Full Page widget presenting its kind, with the presenting input filled
+ * from the event's resource, or the plain built-in cover when no package presents it. Both get the system handle bar.
+ */
+function EventCover({ session, showing, events, revisions, resources, onDismiss }: {
+  session: Connection; showing: string; events: LabEvent[]; revisions: (Revision & { event: string })[]; resources: Resource[]
+  onDismiss: (id: string) => void
+}) {
+  const [simulated, setSimulated] = useState<Record<string, Resource>>({})
+  const item = events.find(event => event.id === showing)
+  if (!item) return null
+  const endsAt = item.resolvedAt ? Date.parse(item.resolvedAt) + item.lingerMs : undefined
+  const handle = <HandleBar onClose={() => onDismiss(item.id)} />
+  const revision = revisions.find(cover => cover.event === item.kind)
+  const resource = resources.find(entry => entry.id === item.resourceId)
+  if (!revision || !resource) return <>
+    <section className="plain-cover" role="dialog" aria-label={item.title}>
+      <p className="plain-cover-kind">{item.title}</p>
+      <h1>{item.source}</h1>
+      {endsAt !== undefined && <p>Back to Home soon</p>}
+    </section>
+    {handle}
+  </>
+  const { revisionId, manifest, settings, footprint } = revision
+  const input = manifest.presents!.find(entry => entry.event === item.kind)!.input
+  const env = { ...fixtureEnvironment(session, footprint, search), ...revision.environment }
+  const resourcesForCover = { ...revision.resources, [input]: simulated[input] ?? resource }
+  return <>
+    <div data-cover-revision={revisionId} style={{ width: env.width, height: env.height }}>
+      <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, settings, env }} resources={resourcesForCover}
+        registry={session.registry} cover={{ event: { kind: item.kind, title: item.title, at: item.at, source: item.source }, endsAt,
+          returnTo: 'Home', onDismiss: () => onDismiss(item.id) }}
+        onIntent={async intent => {
+          const { resource: next } = await session.send(revisionId, intent)
+          setSimulated(previous => ({ ...previous, [intent.input]: next }))
+        }} />
+    </div>
+    {handle}
+  </>
 }
 
 document.body.style.cssText = 'margin:0;background:#101113;color:#bbc0c7;font:14px system-ui'

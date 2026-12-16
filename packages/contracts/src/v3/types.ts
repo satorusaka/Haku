@@ -144,6 +144,10 @@ export type V3Node = V3Common & (
    * and colour, reading the read-only `$complication` scope. Without a style the host draws icon and text.
    */
   | { type: 'slot'; slot: string; style?: V3Node }
+  /** Host-owned, covers only (doc 29): "Back to Home in 0:42" while the cover's time runs out. Nothing on a page. */
+  | { type: 'countdown'; typography?: V3Typography }
+  /** Host-owned, covers only: a labelled Dismiss the cover places and styles. The host decides what closing means. */
+  | { type: 'coverAction'; command: 'dismiss'; label: string; style?: V3Node }
   /**
    * Items side by side in equal columns, as many as fit at `minWidth` up to `limit`, earliest first (HAK-296). For
    * sequences where later items matter less, such as hourly forecasts: columns that don't fit are left off, not summarised.
@@ -184,10 +188,16 @@ export type V3Manifest = {
   layouts: V3Layout[]
   /** Complication slots on the page layouts (doc 29). Slots filter by shape only. */
   slots?: Record<string, V3SlotDeclaration>
+  /**
+   * Event kinds this Full Page widget presents as a cover (doc 29), and which of its inputs the event's resource fills
+   * while the cover shows. The same package still works as a page widget.
+   */
+  presents?: V3CoverPresentation[]
   palette?: Record<string, { light: string; dark: string; tinted?: 'key' }>
   /** The More drawer, shared by every layout (ADR-039). The widget says what each row is; the host draws it. */
   drawer?: V3Drawer
 }
+export type V3CoverPresentation = { event: string; input: string }
 /**
  * Complication shapes (doc 29). `inline` is an icon and text, `text` is short text with an optional label. `value`
  * (bars and rings) is reserved: validation refuses it until a later milestone.

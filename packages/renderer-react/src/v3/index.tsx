@@ -1,7 +1,7 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
-import { Component, Fragment, useCallback, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { Component, Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { useContinuousCapsule } from '../capsule.ts'
 import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
@@ -20,12 +20,12 @@ import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
-import { environment, layoutFor, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
+import { countdownText, environment, layoutFor, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { clockText } from './chart-text.ts'
 import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
-export type { V3Environment, V3Resource, V3Intent, V3WidgetProps } from './model.ts'
+export type { V3Environment, V3Resource, V3Intent, V3WidgetProps, V3CoverContext } from './model.ts'
 export { sceneClockDemand, motionLevel, showsBackground, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
 
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
@@ -42,12 +42,12 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
   if (!conditionMatches(node.when,scope)) return null
   const child = (n:V3Node,i:number,p:string) => render(n,scope,context,i,p)
   if (node.modifiers?.length) return <Modified key={key} node={node} render={child} path={path} tone={index => itemTone(read(index,scope),context.env)}/>
-  const font = node.type === 'text' || node.type === 'value' ? node.typography : undefined
+  const font = node.type === 'text' || node.type === 'value' || node.type === 'countdown' ? node.typography : undefined
   const common = {
     'data-path':path, 'data-priority':node.priority, 'data-accent':node.accent,
     // Numbers that change in place use tabular figures; literal text keeps proportional ones.
     ...typeAttributes(font, node.type === 'value' || (node.type === 'text' && typeof node.text === 'object') ? 'tabular'
-      : node.type === 'text' ? 'proportional' : undefined),
+      : node.type === 'text' ? 'proportional' : node.type === 'countdown' ? 'tabular' : undefined),
   }
   // A painted text or value takes the key colour at full strength or a palette colour (HAK-273).
   const paint = (node.type === 'text' || node.type === 'value') ? node.paint : undefined
@@ -60,9 +60,20 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         onOpen={() => context.drawer?.open?.()}/> : null
     case 'disc':
       return <span className="hv3-disc" key={key} {...common} data-lit={node.lit === undefined ? undefined : read(node.lit,scope) === true}>{child(node.content,0,path+'/content')}</span>
+    case 'countdown':
+      return context.cover?.endsAt === undefined ? null
+        : <Countdown key={key} endsAt={context.cover.endsAt} returnTo={context.cover.returnTo ?? 'Home'} common={common}/>
+    case 'coverAction':
+      if (!context.cover) return null
+      return <button key={key} type="button" className="hv3-cover-action" aria-label={node.label} {...common}
+        onClick={() => context.cover?.onDismiss?.()}>
+        {node.style ? render(node.style,scope,context,0,path+'/style') : <span className="hv3-text">{node.label}</span>}
+      </button>
     case 'slot': {
       // Doc 29: an unfilled slot is absent, so the layout collapses it. An unavailable complication shows its short
       // form with the doc 27 fade, so a filled slot is never blank. The face only ever sees the resolved text.
+      // A cover shows no slots: it keeps the face's own content only.
+      if (context.cover) return null
       const resolved = context.complications?.[node.slot]
       if (!resolved) return context.slotTargets
         ? <span key={key} className="hv3-slot" data-slot={node.slot} data-empty="true" role="button" aria-label={'Empty slot ' + node.slot} {...common}/>
@@ -213,6 +224,16 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
   }
 }
 
+/** "Back to Home in 0:42", ticking each second until the cover closes (doc 29). */
+function Countdown({endsAt,returnTo,common}:{endsAt:number; returnTo:string; common:Record<string,unknown>}) {
+  const [now,setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  },[endsAt])
+  return <span className="hv3-text hv3-countdown" role="timer" {...common}>Back to {returnTo} in {countdownText(endsAt - now)}</span>
+}
+
 function Tree({root,scope,context}:{root:V3Node;scope:Scope;context:Context}) {
   const index = context.manifest.layouts.indexOf(layoutFor(context.manifest,context.footprint,context.env.orientation)!)
   const variant = context.variant ?? 'interactive'
@@ -279,6 +300,7 @@ export function WidgetV3(props: V3WidgetProps) {
   // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
   // HAK-302: today's sunrise and sunset as hours, daylight and the wait for the next one are derived from host time.
   scope.$sun = deriveSun(env.sun,env.sceneNow ?? env.now,env.timeZone,env.locale,env.hourCycle)
+  if (props.cover) scope.$event = props.cover.event
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const resource = resources[alias]
     if (resource && (resource.capability !== input.capability || !Object.hasOwn(registry,input.capability))) {

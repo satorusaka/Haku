@@ -80,6 +80,8 @@ export function widget(
   drawer?: V3Drawer,
   /** Complication slots for the page layouts (doc 29). Place each with `slot()`. */
   slots?: V3Manifest['slots'],
+  /** Event kinds this Full Page widget presents as a cover, with the input each fills (doc 29). See `presents()`. */
+  presents?: V3Manifest['presents'],
 ): V3Manifest {
   const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, history, range }) =>
     [alias, { capability, ...(optional ? { optional } : {}), ...(history ? { history } : {}), ...(range ? { range } : {}) }]))
@@ -92,6 +94,7 @@ export function widget(
       return 'type' in entry! ? { ...place, root: entry } : { ...entry!, ...place }
     }),
     ...(slots ? { slots } : {}),
+    ...(presents?.length ? { presents } : {}),
     ...(palette ? { palette } : {}),
     ...(drawer ? { drawer } : {}),
   })
@@ -153,6 +156,14 @@ export const slotDeclaration = (accepts: ('inline' | 'text')[], options: { lines
  * Place a complication slot on a page layout. `style` draws the resolved complication in the face's own type and colour;
  * without it the host draws icon and text. An empty optional slot is absent, so the layout collapses it.
  */
+/** Present a host event kind as a cover, filling `input` with the event's resource (doc 29, HAK-263). */
+export const presents = (event: string, input: { alias: string }) => ({ event, input: input.alias })
+/** The event a cover shows for: its kind, title, start instant and the resource's name. Covers only. */
+export const event = Object.freeze({ kind: reference('$event.kind'), title: reference('$event.title'), at: reference('$event.at'), source: reference('$event.source') })
+/** Host-owned: "Back to Home in 0:42" on a cover. Draws nothing on a page. */
+export const countdown = (typography?: NodeOf<'countdown'>['typography']): V3Node => record({ type: 'countdown', ...(typography ? { typography } : {}) })
+/** Host-owned: a labelled Dismiss the cover places and styles. Draws nothing on a page. */
+export const dismissCover = (label: string, style?: V3Node): V3Node => record({ type: 'coverAction', command: 'dismiss', label, ...(style ? { style } : {}) })
 export const slot = (name: string, style?: (complication: ComplicationScope) => V3Node): V3Node =>
   record({ type: 'slot', slot: name, ...(style ? { style: style(complicationScope) } : {}) })
 export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3Node =>

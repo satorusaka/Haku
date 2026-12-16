@@ -17,6 +17,7 @@ export { fontRoundness, fontWeight, fontWidth, v3FontFamilies, v3FontRoundness, 
 export { measureSceneCost, sceneWithinBudget, scenesIn, tileClip, type SceneCost } from './scene-semantics.ts'
 export * from './history.ts'
 export * from './forecast.ts'
+export * from './events.ts'
 export { sunField, v3SunFields, type V3HostSun, type V3SunField, type V3SunFieldName } from './sun.ts'
 export { clockField, isoWeek, v3ClockFields, v3ClockWeekDay, type V3ClockField, type V3ClockFieldName, type V3ClockFieldType } from './clock.ts'
 export * from './calendar.ts'

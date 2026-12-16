@@ -30,8 +30,13 @@ export type Placement = {
   bindings: Record<string, string>
   complications?: Record<string, SlotChoice>
   /** HAK-262: publish as the page (the default) or as the display's screen saver, a Full Page layout. */
-  target?: 'page' | 'screenSaver'
+  target?: 'page' | 'screenSaver' | 'cover'
+  /** With target 'cover': the event kind it opens for (HAK-263). */
+  event?: string
 }
+/** A simulated event occurrence (HAK-263). Raising the same kind and resource again extends it. */
+export type LabEvent = { id: string; kind: string; title: string; at: string; resourceId: string; source: string; dedupe: string
+  resolvedAt: string | null; lingerMs: number }
 /** A published slot: the complication and the resources bound with its own grants. Only the host reads these. */
 export type PublishedSlot = SlotChoice & { digest: string; manifest: V3ComplicationManifest; resources: Record<string, Resource> }
 export type Revision = { manifest: V3Manifest; digest: string } & Placement & {
@@ -105,6 +110,12 @@ async function createSession(hello: Handshake, registry: V3Registry) {
     /** The published screen saver, or null when there is none (HAK-262). */
     screenSaver: () => request<Revision>('revisions/screen-saver').then(checkRevision)
       .catch(error => { if (/NO_SCREEN_SAVER/.test(String(error))) return null; throw error }),
+    /** The published cover for each event kind, as a revision whose presenting input is filled per event. */
+    covers: async () => Promise.all((await request<(Revision & { event: string })[]>('revisions/covers'))
+      .map(async item => ({ ...await checkRevision(item), event: item.event }))),
+    events: () => request<LabEvent[]>('events'),
+    raise: (kind: string, resourceId: string, phase: 'raise' | 'resolve' = 'raise') =>
+      request<LabEvent>('events', JSON.stringify({ kind, resourceId, phase })),
     send: (revisionId: string, intent: { input: string; action: string; args: Record<string, unknown> }) =>
       request<{ resource: Resource }>('intents', JSON.stringify({ revisionId, ...intent })),
   }

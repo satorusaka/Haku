@@ -14,6 +14,7 @@ import sunset from '../../../examples/widget-v3/sunset.ts'
 import date from '../../../examples/widget-v3/date.ts'
 import watchFace from '../../../examples/widget-v3/watch-face.ts'
 import weatherStation from '../../../examples/widget-v3/weather-station.ts'
+import nowPlaying from '../../../examples/widget-v3/now-playing.ts'
 
 const headers = { 'x-haku-format': '3', 'content-type': 'application/json' }
 const skip = process.env.V3_POSTGRES_TEST === '1' ? false : 'Set V3_POSTGRES_TEST=1 with local PostgreSQL binaries to run the private cluster.'
@@ -107,6 +108,29 @@ test('isolated package import, development publication, grants and recovery', { 
   assert.equal((await send('revisions', { ...saverBody, footprint: '4x4' }, 422)).code, 'SCREEN_SAVER_PAGE_ONLY')
   assert.equal((await app.inject({ method: 'DELETE', url: '/api/v3/revisions/screen-saver', headers: { 'x-haku-format': '3' } })).statusCode, 204)
   await send('revisions/screen-saver', undefined, 404)
+  // HAK-263: Now playing published as the media.playing cover; events fill its player from their resource.
+  await send('packages', nowPlaying)
+  const playingPackage = (await send('packages')).find(item => item.manifest.key === nowPlaying.key)
+  const coverBody = { key: nowPlaying.key, release: nowPlaying.release, digest: playingPackage.digest, registryDigest,
+    footprint: 'page', bindings: { player: 'media' }, settings: {}, target: 'cover', event: 'media.playing' }
+  assert.equal((await send('revisions', { ...coverBody, event: 'doorbell.rang' }, 422)).code, 'EVENT_UNKNOWN')
+  assert.equal((await send('revisions', { ...coverBody, key: weatherStation.key, release: weatherStation.release, digest: station.digest,
+    bindings: { weather: 'weather' } }, 422)).code, 'NOT_A_COVER')
+  const coverRevision = await send('revisions', coverBody)
+  const [published] = await send('revisions/covers')
+  assert.equal(published.event, 'media.playing')
+  assert.equal(published.revisionId, coverRevision.revisionId)
+  assert.equal((await send('events', { kind: 'media.playing', resourceId: 'temp' }, 422)).code, 'EVENT_RESOURCE')
+  const raised = await send('events', { kind: 'media.playing', resourceId: 'media-art' })
+  assert.equal((await send('events', { kind: 'media.playing', resourceId: 'media-art' })).id, raised.id)
+  assert.equal((await send('events')).length, 1)
+  // A control on the cover reaches the event's resource, not the one bound at publish.
+  const paused = await send('intents', { revisionId: coverRevision.revisionId, input: 'player', action: 'pause', args: {} })
+  assert.equal(paused.resource.id, 'media-art')
+  assert.equal(paused.resource.report.state, 'paused')
+  const resolved = await send('events', { kind: 'media.playing', resourceId: 'media-art', phase: 'resolve' })
+  assert.ok(resolved.resolvedAt)
+  assert.equal((await send('events')).length, 1, 'a resolved event lingers')
   await send('revisions', { key: readout.key, release: readout.release, footprint: '2x1', bindings: { sensor: 'temp' }, settings: {} }, 422)
   const publish = (pkg, footprint, bindings, more = {}, status) => {
     const { digest } = packages.find(item => item.manifest.key === pkg.key)
