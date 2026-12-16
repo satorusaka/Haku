@@ -8,8 +8,8 @@ import '@haku/renderer-react/v3.css'
 const root = createRoot(document.getElementById('root'))
 let deliver = () => {}
 window.deliver = () => deliver()
-function Tile({manifest,footprint,orientation,theme,arrived,motion}) {
-  const {width,height,scale} = boardSize(footprint,orientation)
+function Tile({manifest,footprint,orientation,size,theme,arrived,motion}) {
+  const {width,height,scale} = boardSize(footprint,orientation,size)
   const data = previewData(manifest,footprint,standardRegistry)
   // Waiting: bound, no report yet. Arrived: the preview's own resources, with every action, as a live binding would be.
   const ready = previewResources(manifest,data,standardRegistry)
@@ -30,8 +30,8 @@ function Board({manifests,theme,motion}) {
     <div style={{fontSize:24,letterSpacing:'-.5px'}}>Haku  /  v3 loading skeletons · {theme}</div>
     <p style={{opacity:.7,margin:'6px 0 20px'}}>Every built-in with inputs, bound and waiting for its first report (doc 30).</p>
     <div style={{display:'flex',flexWrap:'wrap',gap:'22px 22px',alignItems:'flex-start'}}>
-    {manifests.flatMap(manifest=>manifest.layouts.map(({footprint,orientation})=>
-      <Tile key={manifest.key+footprint+(orientation??'')} {...{manifest,footprint,orientation,theme,arrived,motion}}/>))}
+    {manifests.flatMap(manifest=>manifest.layouts.map(({footprint,orientation,size})=>
+      <Tile key={manifest.key+footprint+(size??'')+(orientation??'')} {...{manifest,footprint,orientation,size,theme,arrived,motion}}/>))}
     </div>
   </main>
 }
@@ -41,8 +41,13 @@ window.skeletons = ({manifests,theme,motion}) => {
 }
 
 /** A tile's size on the 80 px grid, or a Full Page at the 1180 × 820 reference display drawn at 40%, as on the catalog board. */
-function boardSize(footprint, orientation) {
-  if (footprint === 'page') return orientation === 'portrait' ? {width:820,height:1180,scale:.4} : {width:1180,height:820,scale:.4}
+function boardSize(footprint, orientation, size = 'regular') {
+  if (footprint === 'page') {
+    // Each Full Page size class at a display of that class (doc 32: Pi, iPad, 1080p), drawn small.
+    const [long, short] = size === 'compact' ? [860, 480] : size === 'expanded' ? [1920, 1080] : [1180, 820]
+    const [width, height] = orientation === 'portrait' ? [short, long] : [long, short]
+    return {width, height, scale: 472 / Math.max(width, height)}
+  }
   const [cols,rows] = footprint.split('x').map(Number)
   return {width:cols*80-8,height:rows*80-8,scale:1}
 }

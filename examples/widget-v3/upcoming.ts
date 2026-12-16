@@ -1,11 +1,12 @@
-import { background, calendarInput, clip, fitList, input, level, modify, optional, padding, stack, strip, text, tone, value, when, widget } from '@haku/sdk/v3'
+import { background, calendarInput, clip, fitList, input, level, modify, optional, padding, paint, stack, strip, text, tone, value, when, widget } from '@haku/sdk/v3'
 import type { V3Ref } from '@haku/sdk/v3'
 
 type V3Typography = NonNullable<Parameters<typeof text>[2]>
 const clock: V3Typography = { family:'mono', weight:'regular', size:11 }
 const meta: V3Typography = { ...clock, transform:'uppercase' }
-const titleType: V3Typography = { weight:'medium', size:14 }
-const supporting: V3Typography = { weight:'regular', size:13 }
+// Event names and places are words, not changing numbers: proportional figures, so "Event 1" has no gap before the 1.
+const titleType: V3Typography = { weight:'medium', size:14, numerals:'proportional' }
+const supporting: V3Typography = { weight:'regular', size:13, numerals:'proportional' }
 const small: V3Typography = { weight:'regular', size:11 }
 type Fields = Readonly<Record<string,V3Ref>>
 
@@ -39,7 +40,8 @@ export function agenda(events:V3Ref,noun:{one:string; other:string},limit:number
     limit,
     end:item=>item.end,
     sortBy:item=>item.start,
-    leading:today=>value(today,{format:'day',typography:meta,accent:true}),
+    // Today's heading is the key colour at full strength, as on the Round 3 board.
+    leading:today=>paint(value(today,{format:'day',typography:meta}),'accent'),
     ...(compact !== true ? {
       groupBy:(item:Fields)=>item.start,
       heading:(day:V3Ref)=>value(day,{format:'relativeDay',typography:meta}),

@@ -8,7 +8,7 @@ type Fields = Readonly<Record<string,V3Ref>>
 function card(item:Fields) {
   return modify(stack({ axis: 'vertical', align: 'start', justify: 'start', gap: 1 },
     { ...value(item.start, { format: 'time', typography: { family: 'mono', weight: 'regular', size: 9 } }), accent: true },
-    { ...text(item.title, 'title', { weight: 'medium', size: 11 }), accent: true }),
+    { ...text(item.title, 'title', { weight: 'medium', size: 11, numerals: 'proportional' }), accent: true }),
   padding(4), background('accentWash'), clip(4), tone(item.calendarIndex))
 }
 const calendar = calendarInput('calendar', { span: 'days3', maxItems: 40 })

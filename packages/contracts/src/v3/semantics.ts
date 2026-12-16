@@ -141,17 +141,25 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     if (presented.has(event)) issues.push(issue('EVENT_DUPLICATE',at+'/event','each kind once',event,'Present each event kind once.'))
     presented.add(event)
   })
+  // Doc 32: every page can show on a compact display, so each orientation has a compact layout or one without a size.
+  const pageLayouts = manifest.layouts.filter(layout => layout.footprint === 'page')
+  if (pageLayouts.length) for (const orientation of ['landscape','portrait'] as const) {
+    if (!pageLayouts.some(layout => (!layout.size || layout.size === 'compact') && (!layout.orientation || layout.orientation === orientation)))
+      issues.push(issue('PAGE_COMPACT_REQUIRED','/layouts','a compact '+orientation+' page layout','none','Add a compact page layout, or one without a size, so the page fits small displays such as the 860 × 480 Pi panel.'))
+  }
   manifest.layouts.forEach((layout,index) => {
     const footprint = layout.footprint
     const base = '/layouts/' + index
     function fail(code: string, path: string, expected: string, actual: string, hint: string) {
       issues.push({ ...issue(code,path,expected,actual,hint), footprint })
     }
-    // Doc 29: a page layout may be split by orientation; one without an orientation serves both.
+    // Doc 29: a page layout may be split by orientation; one without an orientation serves both. Doc 32: and by size class.
     const page = footprint === 'page'
     if (layout.orientation && !page) fail('ORIENTATION_PAGE_ONLY',base+'/orientation','page layout',footprint,'Only page layouts choose an orientation. Tiles keep their footprint in both.')
-    const keys = page && !layout.orientation ? ['page:landscape','page:portrait'] : [footprint + (layout.orientation ? ':' + layout.orientation : '')]
-    if (keys.some(key => seen.has(key))) fail('DUPLICATE_FOOTPRINT',base+'/footprint','unique layout',footprint + (layout.orientation ? ' ' + layout.orientation : ''),'Remove the duplicate layout.')
+    if (layout.size && !page) fail('SIZE_PAGE_ONLY',base+'/size','page layout',footprint,'Only page layouts choose a size class. A tile is sized by its footprint.')
+    const orientations = page && !layout.orientation ? ['landscape','portrait'] : [layout.orientation]
+    const keys = orientations.map(orientation => [footprint, layout.size, orientation].filter(Boolean).join(':'))
+    if (keys.some(key => seen.has(key))) fail('DUPLICATE_FOOTPRINT',base+'/footprint','unique layout',[footprint,layout.size,layout.orientation].filter(Boolean).join(' '),'Remove the duplicate layout.')
     keys.forEach(key => seen.add(key))
     if (layout.shape === 'capsule' && !footprint.split('x').includes('1'))
       fail('CAPSULE_FOOTPRINT',base+'/shape','a one-row or one-column footprint',footprint,'Use a standard shape at this size, or declare the capsule only on 1-row or 1-column layouts.')
