@@ -11,6 +11,9 @@ import calendar from '../../../examples/widget-v3/calendar.ts'
 import dimmer from '../../../examples/widget-v3/dimmer.ts'
 import tasks from '../../../examples/widget-v3/tasks.ts'
 import sunset from '../../../examples/widget-v3/sunset.ts'
+import date from '../../../examples/widget-v3/date.ts'
+import watchFace from '../../../examples/widget-v3/watch-face.ts'
+import weatherStation from '../../../examples/widget-v3/weather-station.ts'
 
 const headers = { 'x-haku-format': '3', 'content-type': 'application/json' }
 const skip = process.env.V3_POSTGRES_TEST === '1' ? false : 'Set V3_POSTGRES_TEST=1 with local PostgreSQL binaries to run the private cluster.'
@@ -70,6 +73,30 @@ test('isolated package import, development publication, grants and recovery', { 
   assert.ok(packages.some(item => item.manifest.kind === 'complication' && item.manifest.key === sunset.key))
   assert.equal((await send('revisions', { key: sunset.key, release: sunset.release, digest: packages.find(item => item.manifest.key === sunset.key).digest,
     registryDigest, footprint: '2x1', bindings: {}, settings: {} }, 422)).code, 'NOT_A_WIDGET')
+  // Doc 29 step 2: a page layout with its slots filled, each complication with its own bindings.
+  await send('packages', date)
+  await send('packages', watchFace)
+  const listed = await send('packages')
+  const face = listed.find(item => item.manifest.key === watchFace.key)
+  const pick = (manifest, more = {}) => ({ key: manifest.key, release: manifest.release, ...more })
+  const placeFace = (complications, status, footprint = 'page') => send('revisions', { key: watchFace.key, release: watchFace.release, digest: face.digest,
+    registryDigest, footprint, bindings: {}, settings: {}, complications }, status)
+  const facePage = await placeFace({ top: pick(date), bottom: pick(sunset) })
+  assert.equal(facePage.complications.top.manifest.key, date.key)
+  assert.deepEqual(facePage.complications.bottom.resources, {})
+  assert.equal((await placeFace({ top: pick(sunset) }, 422)).code, 'SLOT_SHAPE')
+  assert.equal((await placeFace({ side: pick(date) }, 422)).code, 'SLOT_UNKNOWN')
+  assert.equal((await placeFace({ top: pick(readout) }, 422)).code, 'NOT_A_COMPLICATION')
+  assert.equal((await placeFace({ top: pick(date), bottom: pick(sunset, { bindings: { sensor: 'temp' } }) }, 422)).code, 'UNKNOWN_INPUT')
+  assert.equal((await placeFace({ top: pick(date) }, 422, '4x4')).code, 'SLOT_PAGE_ONLY')
+  // An empty optional slot is fine.
+  await placeFace({ top: pick(date) })
+  // The Weather station binds a forecast and takes the same complications (HAK-296).
+  await send('packages', weatherStation)
+  const station = (await send('packages')).find(item => item.manifest.key === weatherStation.key)
+  const stationPage = await send('revisions', { key: weatherStation.key, release: weatherStation.release, digest: station.digest,
+    registryDigest, footprint: 'page', bindings: { weather: 'weather' }, settings: {}, complications: { top: pick(date), bottom: pick(sunset) } })
+  assert.equal(stationPage.resources.weather.report.hourly.length, 12)
   await send('revisions', { key: readout.key, release: readout.release, footprint: '2x1', bindings: { sensor: 'temp' }, settings: {} }, 422)
   const publish = (pkg, footprint, bindings, more = {}, status) => {
     const { digest } = packages.find(item => item.manifest.key === pkg.key)

@@ -2,9 +2,20 @@ import { assetSource } from '@haku/browser/v3'
 // Only imported in the isolated v3 development mode. No pairing or live device adapter.
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connect, offlineSnapshot, remember, fixtureEnvironment, documentClock, type Connection, type Revision } from '@haku/browser/v3'
+import { connect, offlineSnapshot, remember, fixtureEnvironment, documentClock, slotContent, type Connection, type Revision } from '@haku/browser/v3'
 import { WidgetV3, inspectLayout, sceneClockDemand } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
+
+const subscribeViewport = (change: () => void) => {
+  window.addEventListener('resize', change)
+  return () => window.removeEventListener('resize', change)
+}
+// A string snapshot keeps the store stable between resizes.
+const viewportSnapshot = () => window.innerWidth + 'x' + window.innerHeight
+const viewportSize = (snapshot: string) => {
+  const [width = 0, height = 0] = snapshot.split('x').map(Number)
+  return { width, height }
+}
 
 function DevelopmentDisplay() {
   const [current, setCurrent] = useState<{ session: Connection; revision: Revision }>()
@@ -66,15 +77,19 @@ function DevelopmentDisplay() {
   const zone = current ? { ...fixtureEnvironment(current.session, current.revision.footprint, search), ...current.revision.environment }.timeZone : 'UTC'
   const clock = documentClock(document, live ? sceneClockDemand(current.revision.manifest, current.revision.footprint) : undefined, zone)
   const sceneNow = useSyncExternalStore(clock.subscribe,clock.getSnapshot)
+  // A page fills this window at its real size; type and spacing scale to it (doc 29).
+  const viewport = useSyncExternalStore(subscribeViewport, viewportSnapshot)
 
-  if (!current) return <p role="status">{error || 'Loading the development revision…'}</p>
+  // A live clock has no time until it is subscribed; drawing before that would show the fixture time, then jump.
+  const clockPending = live && sceneClockDemand(current.revision.manifest, current.revision.footprint) !== undefined && !sceneNow
+  if (!current || clockPending) return <p role="status">{error || 'Loading the development revision…'}</p>
   const { session, revision } = current
   const { revisionId, digest, manifest, resources, settings, footprint } = revision
   if (failed === revision) return <p role="status">{manifest.title} · Content cannot fit this display</p>
-  const env = { ...fixtureEnvironment(session, footprint, search), ...revision.environment, sceneNow }
+  const env = { ...fixtureEnvironment(session, footprint, search, viewportSize(viewport)), ...revision.environment, sceneNow }
   return <>
     <div ref={host} data-artifact={digest} data-revision={revisionId} style={{ width: env.width, height: env.height }}>
-      <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} registry={session.registry}
+      <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} complications={slotContent(revision, env)} registry={session.registry}
         onIntent={error ? undefined : async intent => {
           const { resource } = await session.send(revisionId, intent).catch(e => {
             if (e instanceof TypeError || /STALE_REVISION|ACTION_DENIED/.test(String(e))) {

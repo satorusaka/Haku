@@ -1,0 +1,94 @@
+// Full Page layouts with complication slots (doc 29 step 2): the watch face on a page in both orientations and
+// three themes, with Date and Sunset filled, an empty bottom slot and an unavailable Sunset.
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { chromium } from 'playwright'
+import { build } from 'vite'
+import watchFace from '../../../examples/widget-v3/watch-face.ts'
+import sunset from '../../../examples/widget-v3/sunset.ts'
+import date from '../../../examples/widget-v3/date.ts'
+import weatherStation from '../../../examples/widget-v3/weather-station.ts'
+import { clock, fixtures, registry, sun, zone } from '../../../apps/server/dev/v3/fixtures.mjs'
+import { canonicalJson, parseManifest, resolveComplication, worstCaseComplication } from '@haku/contracts/v3'
+
+const result = await build({
+  configFile:false, envFile:false, logLevel:'error',
+  define:{'process.env.NODE_ENV':'"production"'},
+  build:{write:false,lib:{entry:'packages/renderer-react/visual/v3-layout-entry.mjs',name:'FullPageProof',formats:['iife']}},
+})
+const files = [result].flat().flatMap(item=>item.output)
+const out = 'examples/widget-v3/dist/evidence/full-page'
+await mkdir(out,{recursive:true})
+// HAKU_CHROME may name a Chrome binary when the chrome channel isn't installed.
+const browser = await chromium.launch(process.env.HAKU_CHROME ? {executablePath:process.env.HAKU_CHROME} : {channel:'chrome'})
+try {
+  const page = await browser.newPage({serviceWorkers:'block',viewport:{width:1300,height:1300}})
+  await page.route('**/*',route=>route.abort())
+  await page.addStyleTag({content:files.find(file=>file.fileName.endsWith('.css')).source})
+  await page.addScriptTag({content:files.find(file=>file.type==='chunk').code})
+  const {manifest,diagnostics} = parseManifest(canonicalJson(watchFace),registry)
+  assert.deepEqual(diagnostics,[])
+  const format = {locale:'en-GB',timeZone:zone,hourCycle:'h23'}
+  const now = new Date(clock)
+  const read = ref => ref.startsWith('$sun.') ? sun[ref.slice(5)] ?? undefined : undefined
+  const filled = { top: resolveComplication(date,read,now,format), bottom: resolveComplication(sunset,read,now,format) }
+  const cases = [
+    ['landscape-dark', {width:1180,height:820,theme:'dark'}, filled],
+    ['landscape-light', {width:1180,height:820,theme:'light'}, filled],
+    ['landscape-tinted', {width:1180,height:820,theme:'dark',tinted:true}, filled],
+    ['portrait-dark', {width:820,height:1180,theme:'dark'}, filled],
+    ['portrait-light', {width:820,height:1180,theme:'light'}, filled],
+    ['bottom-empty', {width:1180,height:820,theme:'dark'}, {top:filled.top}],
+    ['sunset-unavailable', {width:1180,height:820,theme:'dark'}, {top:filled.top,bottom:resolveComplication(sunset,()=>undefined,now,format)}],
+    ['worst-case', {width:1180,height:820,theme:'dark'}, {top:worstCaseComplication(date,registry),bottom:worstCaseComplication(sunset,registry)}],
+    ['landscape-75', {width:1180*.75,height:820*.75,zoom:75,theme:'dark'}, filled],
+  ]
+  for (const [name, env, complications] of cases) {
+    const report = await page.evaluate(async props=>{
+      window.mount(props)
+      await document.fonts.ready
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+      return window.report()
+    },{manifest,registry,footprint:'page',resources:{},complications,env:{timeZone:zone,now:Date.parse(clock),...env}})
+    assert.equal(report.status,'ok',name+' '+JSON.stringify(report))
+    const slots = await page.locator('.hv3-slot').count()
+    assert.equal(slots, Object.keys(complications).length, name)
+    if (name === 'sunset-unavailable') assert.equal(await page.locator('[data-slot=bottom]').getAttribute('data-faded'),'true')
+    if (name.startsWith('landscape-dark')) {
+      assert.match(await page.locator('[data-slot=top]').innerText(),/^SAT 12\s+DEC$/)
+      assert.match(await page.locator('[data-slot=bottom]').getAttribute('aria-label'),/Sunset at 19:00/)
+    }
+    await page.locator('.hv3').screenshot({path:`${out}/watch-face-${name}.png`})
+  }
+  console.log('Full Page watch face rendered in', cases.length, 'cases.')
+
+  // Weather station (HAK-296): one weather input, condition icons, the hourly curve over twelve columns.
+  const station = parseManifest(canonicalJson(weatherStation),registry)
+  assert.deepEqual(station.diagnostics,[])
+  const resource = id => { const { report, availability, label } = fixtures.find(item => item.id === id); return { weather: { capability: 'weather.forecast.v1', report, availability, label, complete: true, actions: [] } } }
+  const stations = [
+    ['landscape-dark', {width:1180,height:820,theme:'dark'}, 'weather'],
+    ['landscape-light', {width:1180,height:820,theme:'light'}, 'weather'],
+    ['portrait-dark', {width:820,height:1180,theme:'dark'}, 'weather'],
+    ['portrait-tinted', {width:820,height:1180,theme:'dark',tinted:true}, 'weather'],
+    ['sparse', {width:1180,height:820,theme:'dark'}, 'weather-sparse'],
+    ['landscape-75', {width:1180*.75,height:820*.75,zoom:75,theme:'dark'}, 'weather'],
+  ]
+  for (const [name, env, id] of stations) {
+    const report = await page.evaluate(async props=>{
+      window.mount(props)
+      await document.fonts.ready
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+      return window.report()
+    },{manifest:station.manifest,registry,footprint:'page',resources:resource(id),complications:filled,env:{timeZone:zone,now:Date.parse(clock),...env}})
+    assert.equal(report.status,'ok',name+' '+JSON.stringify(report))
+    await page.locator('.hv3').screenshot({path:`${out}/weather-station-${name}.png`})
+    if (id === 'weather') {
+      assert.equal(await page.locator('.hv3-columns').getAttribute('data-visible'),'12',name)
+      assert.ok(await page.locator('.hv3-chart path').count() > 0, name)
+    }
+  }
+  console.log('Weather station rendered in', stations.length, 'cases.')
+} finally {
+  await browser.close()
+}

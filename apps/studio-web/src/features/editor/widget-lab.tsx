@@ -1,6 +1,6 @@
 import { assetSource } from '@haku/browser/v3'
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { connect, fixtureEnvironment, documentClock, type Artifact, type Connection, type Resource } from "@haku/browser/v3"
+import { connect, fixtureEnvironment, documentClock, slotContent, type Artifact, type Connection, type PublishedSlot, type Resource } from "@haku/browser/v3"
 import { guidelineHints, isWidget, resolveComplication, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
 import { WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
@@ -147,6 +147,7 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
   const [options, setOptions] = useState(() => new URLSearchParams(location.search))
   const [bindings, setBindings] = useState<Record<string, string>>({})
   const [settings, setSettings] = useState<Record<string, unknown>>({})
+  const [slots, setSlots] = useState<Record<string, string>>({})
   const [simulated, setSimulated] = useState<Record<string, Resource>>({})
   const [trace, setTrace] = useState("")
   const [error, setError] = useState("")
@@ -162,7 +163,25 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
   const env = { ...fixture, sceneNow }
   const host = useRef<HTMLDivElement>(null)
   const { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } = env
-  const placement = { footprint, bindings, settings, environment: { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } }
+  // Doc 29: the lab fills a page layout's slots with imported complications. Their inputs bind to the first matching
+  // resource here; the real Studio's slot picker (HAK-261) chooses them properly.
+  const page = footprint === "page"
+  const slotChoices = page ? Object.fromEntries(Object.entries(slots).flatMap(([name, choice]) => {
+    const item = lab.catalog.find(p => p.digest === choice)?.manifest
+    if (!item || item.kind !== "complication") return []
+    const bound = Object.fromEntries(Object.entries(item.inputs).flatMap(([alias, input]) => {
+      const resource = lab.resources.find(r => r.capability === input.capability)
+      return resource ? [[alias, resource.id]] : []
+    }))
+    return [[name, { key: item.key, release: item.release, bindings: bound, settings: {} }]]
+  })) : {}
+  const previewSlots: Record<string, PublishedSlot> = Object.fromEntries(Object.entries(slotChoices).map(([name, choice]) => {
+    const artifact = lab.catalog.find(p => p.manifest.key === choice.key && p.manifest.release === choice.release)!
+    const bound = Object.fromEntries(Object.entries(choice.bindings).map(([alias, id]) => [alias, lab.resources.find(r => r.id === id)!]))
+    return [name, { ...choice, digest: artifact.digest, manifest: artifact.manifest as PublishedSlot["manifest"], resources: bound }]
+  }))
+  const complications = slotContent({ complications: previewSlots }, env)
+  const placement = { footprint, bindings, settings, complications: slotChoices, environment: { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } }
   const stamp = JSON.stringify(placement)
 
   async function publish() {
@@ -182,8 +201,10 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
     <section className="flex min-w-0 flex-col gap-5 p-6">
       <div className="flex flex-wrap items-center gap-2 [&>button]:w-auto [&>button]:min-w-24">
         <h2 className="mr-auto text-lg font-medium">{manifest.title}</h2>
-        {Object.entries({ zoom: ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], week: ["mon","sun","sat"], orientation: ["landscape","portrait"], font: ["sans","mono"] }).map(([name, items]) =>
-          <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%" : value }))}
+        {Object.entries({ zoom: ["100","75"], theme: ["dark","light","tinted"], key: ["jade","iris"], power: ["normal","low"], locale: ["en-GB","ja-JP"], week: ["mon","sun","sat"], orientation: ["landscape","portrait"], font: ["sans","mono"],
+          // Full Page previews at the reference or another display shape; the page scales its type to fit (doc 29).
+          ...footprint === "page" ? { size: ["1180x820","1280x720","1024x768","860x480"] } : {} }).map(([name, items]) =>
+          <Choice key={name} name={name} options={items.map(value => ({ value, label: name === "zoom" ? value + "%" : name === "size" ? value.replace("x", " × ") : value }))}
             value={options.get(name) ?? items[0]} change={value => {
               const next = new URLSearchParams(options)
               next.set(name, value)
@@ -194,7 +215,7 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
       <div className="grid min-h-80 flex-1 place-items-center overflow-auto rounded-xl border bg-muted/25"
         style={{ backgroundImage: "radial-gradient(var(--border) 1px, transparent 1px)", backgroundSize: "16px 16px" }}>
         {ready ? <div ref={host} data-artifact={digest} style={{ width: env.width, height: env.height }}>
-          <WidgetV3 resolveAsset={assetSource} key={stamp} {...{ manifest, settings, footprint, env, resources }} registry={session.registry}
+          <WidgetV3 resolveAsset={assetSource} key={stamp} {...{ manifest, settings, footprint, env, resources, complications }} registry={session.registry}
             onIntent={async intent => {
               const current = resources[intent.input]
               if (!current || !current.actions.includes(intent.action)) throw Error("Unavailable action")
@@ -213,8 +234,15 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
       <h2 className="font-medium">Placement</h2>
       <div className="flex flex-col gap-2">Footprint
         <Choice name="Footprint" value={footprint} change={value => { setFootprint(value); setSimulated({}); setTrace("") }}
-          options={manifest.layouts.map(l => ({ value: l.footprint, label: l.footprint.replace("x"," × ") }))} />
+          options={[...new Set(manifest.layouts.map(l => l.footprint))].map(f => ({ value: f, label: f === "page" ? "Full Page" : f.replace("x"," × ") }))} />
       </div>
+      {page && Object.entries(manifest.slots ?? {}).map(([name, slot]) =>
+        <div key={name} className="flex flex-col gap-2">
+          <span>Slot {name} <span className="text-xs text-muted-foreground">· {slot.accepts.join(" or ")}{slot.required ? " · required" : ""}</span></span>
+          <Choice name={"Slot " + name} value={slots[name] ?? "none"} change={value => setSlots({ ...slots, [name]: value })}
+            options={[{ value: "none", label: "None" }, ...lab.catalog.flatMap(p => p.manifest.kind === "complication" && slot.accepts.includes(p.manifest.shape as "inline" | "text")
+              ? [{ value: p.digest, label: p.manifest.title }] : [])]} />
+        </div>)}
       {Object.entries(manifest.inputs).map(([key, input]) =>
         <div key={key} className="flex flex-col gap-2">
           <span className="break-all font-mono text-xs">{input.capability}</span>
