@@ -2,7 +2,7 @@ import { assetSource } from '@haku/browser/v3'
 // Only imported in the isolated v3 development mode. No pairing or live device adapter.
 import { useEffect, useState, useRef, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connect, offlineSnapshot, remember, fixtureEnvironment, documentClock, type Connection, type Revision } from '@haku/browser/v3'
+import { connect, offlineSnapshot, remember, rememberReports, withCache, fixtureEnvironment, documentClock, type Connection, type Revision } from '@haku/browser/v3'
 import { WidgetV3, inspectLayout, sceneClockDemand } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
 
@@ -17,14 +17,24 @@ function DevelopmentDisplay() {
     }
     async function refresh() {
       const ticket = ++generation
+      let live = false
+      // A display that restarts draws its last data straight away, faded as stale, while it connects (HAK-283).
+      void offlineSnapshot().catch(() => undefined).then(last => {
+        if (last && !live && ticket === generation) {
+          setCurrent(previous => previous ?? last)
+          setError(previous => previous || 'Connecting · Last confirmed report')
+        }
+      })
       try {
         const session = await connect()
-        const revision = await session.active()
+        const revision = await withCache(await session.active())
+        live = true
         if (ticket === generation) {
           setCurrent({ session, revision })
           setError('')
         }
       } catch (e) {
+        live = true
         if (ticket !== generation) return
         const last = e instanceof TypeError ? await offlineSnapshot().catch(() => undefined) : undefined
         if (ticket !== generation) return
@@ -43,14 +53,15 @@ function DevelopmentDisplay() {
   }, [])
 
   useEffect(() => {
-    if (current && !error) remember(current.session, current.revision)
+    if (current && !error) void remember(current.session, current.revision).catch(() => undefined)
   }, [current, error])
 
   const host = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState<Revision>()
   useEffect(() => {
     const article = host.current?.querySelector<HTMLElement>('.hv3')
-    if (!current || !article) return
+    // A skeleton draws bars, not content, so fit is checked once the data is there (doc 30).
+    if (!current || !article || Object.values(current.revision.resources).some(resource => resource.availability === 'loading')) return
     let live = true
     let frame = 0
     void document.fonts.ready.then(() => {
@@ -82,6 +93,7 @@ function DevelopmentDisplay() {
             }
             throw e
           })
+          void rememberReports({ [intent.input]: resource }).catch(() => undefined)
           setCurrent(previous => previous?.session === session && previous.revision.revisionId === revisionId ? {
             session, revision: { ...previous.revision, resources: { ...previous.revision.resources, [intent.input]: resource } },
           } : previous)
