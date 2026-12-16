@@ -1,8 +1,9 @@
-import type { V1ExtensionManifest, V2CapabilityDefinition, V2WidgetPackage } from '@haku/contracts'
+import type { V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
 import { stageWidgetVersion } from '../widgets/catalog.ts'
+import type { WidgetPackage } from '../widgets/catalog.ts'
 import { checkWidgetCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused } from './capabilities.ts'
 import type { StagedExtension } from './github.ts'
 
@@ -82,7 +83,7 @@ async function widgetReferences(db: PoolClient, id: string, version: string | nu
 }
 
 async function widgetPackages(db: PoolClient, id: string, version: string | null) {
-  return (await db.query<{ package: V2WidgetPackage }>(`
+  return (await db.query<{ package: WidgetPackage }>(`
     SELECT version.artifact AS package FROM haku_v1.extension_release_widgets AS release
     JOIN haku_v1.widget_versions AS version ON version.definition_id = release.definition_id AND version.id = release.widget_version_id
     WHERE release.extension_id = $1 AND release.release_version = $2 ORDER BY release.definition_id

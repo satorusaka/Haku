@@ -64,7 +64,7 @@ export function guidelineHints(manifest: V3Manifest): V3Diagnostic[] {
         // keeps matching at every zoom, corner setting and shape. Checked where the distance to the tile edge is the
         // inset (or zero when bled all round): the layout's root and its direct children.
         if (layout.shape !== 'capsule' && new RegExp('^' + base + '/(root|backdrop)(/(children/\\d+|cells/\\d+/child))?$').test(path)) {
-          const inset = typeof padding === 'number' ? padding : namedInsets[padding ?? 'regular']
+          const inset = typeof padding === 'number' ? padding : typeof padding === 'object' ? padding.start : namedInsets[padding ?? 'regular']
           const bled = modifiers.some(m => m.op === 'bleed' && (m as { sides?: string }).sides === 'all') || path.endsWith('/backdrop')
           const concentric = Math.max(4, 16 - (bled ? 0 : inset))
           modifiers.forEach((m, at) => {

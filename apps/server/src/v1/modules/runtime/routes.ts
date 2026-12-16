@@ -9,8 +9,8 @@ import { displayCookie, readDisplaySession } from '../displays/pairings.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import { requireSpaceAccess } from '../spaces/store.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
-import type { SmartRotate } from '../smart-rotate/engine.ts'
-import { checkManualNavigation } from '../smart-rotate/manual.ts'
+import type { DisplayEvents } from '../display-events/engine.ts'
+import { checkManualNavigation } from '../display-events/manual.ts'
 import { artworkVersion, createArtworkCache } from './artwork.ts'
 import { readHousehold } from '../displays/settings.ts'
 import { createHistoryCache, historyQuery } from './history.ts'
@@ -33,13 +33,13 @@ export type ArtworkSource = (integrationId: string, generation: string, key: str
 
 export function registerRuntimeRoutes(
   app: FastifyInstance, pool: Pool, origin: string, changes: RuntimeChanges, observations?: ObservationCache,
-  commands?: ReturnType<typeof createRuntimeCommands>, artwork?: ArtworkSource, smartRotate?: SmartRotate, history?: HistorySource,
+  commands?: ReturnType<typeof createRuntimeCommands>, artwork?: ArtworkSource, displayEvents?: DisplayEvents, history?: HistorySource,
   calendarRange?: CalendarRangeSource,
 ) {
   const artworkCache = createArtworkCache()
   const historyCache = createHistoryCache()
   const calendarCache = createCalendarRangeCache()
-  const projection = createRuntimeProjection(pool, observations, smartRotate)
+  const projection = createRuntimeProjection(pool, observations, displayEvents)
   const socketCount = registerDisplayStream(app, pool, origin, projection, changes)
 
   app.get('/api/v1/runtime/snapshot', async request => {
@@ -49,7 +49,7 @@ export function registerRuntimeRoutes(
   app.post('/api/v1/runtime/navigation', { bodyLimit: 2048 }, async (request, reply) => {
     const navigation = validate(v1ManualNavigationSchema, request.body)
     const displayId = await checkManualNavigation(pool, request.cookies[displayCookie], navigation)
-    smartRotate?.manual(displayId, navigation.revisionId, navigation.pageId)
+    displayEvents?.manual(displayId, navigation.revisionId, navigation.pageId)
     return reply.code(204).send()
   })
 

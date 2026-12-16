@@ -1,6 +1,6 @@
 # Forecasts
 
-Status: development (HAK-296). Three pieces let a v3 widget draw `weather.forecast.v1`: condition icons, equal columns
+Status: development (HAK-296, HAK-313). These pieces let a v3 widget draw `weather.forecast.v1`: condition icons, equal columns
 over a list, and charts over forecast times. The [Weather station](../../../examples/widget-v3/weather-station.ts)
 page widget uses all three.
 
@@ -23,6 +23,35 @@ count follows the box width only: as many columns of at least `minWidth` (refere
 `limit` (24 at most). Columns that don't fit are left off rather than summarised, so use it for sequences where later
 items matter less, such as hourly forecasts. Use a [fitted list](fitted-lists.md) when every item counts. Columns
 can't nest inside another list, a control style or a decoration (`NESTED_LIST`).
+
+## Repeated items
+
+`repeatList(source, { limit, axis?, gap?, justify?, fill?, ahead?, scale?, leading?, empty?, item })` is v2's Repeat
+(HAK-313): the first `limit` items (24 at most) down a column, or across a row with `axis: 'horizontal'`;
+`justify: 'between'` spreads them edge to edge. Unlike columns, the count is the author's, never the width's.
+
+- `ahead: true` keeps only items whose day is after today in the household's zone, such as a daily forecast's days
+  ahead. The items must carry a `time` field (`AHEAD_TIME`).
+- `scale: { low, high }` names two numeric item fields. `list.low` and `list.high` (`$list.low`, `$list.high`) are the
+  lowest low and highest high of the items shown, for a `span` bar (`SCALE_FIELD` otherwise).
+- `leading` (such as a rule) sits before the items in the parent stack, and only while there are items. `empty` takes
+  their place while there are none, such as "No daily forecast". Both read the scope outside the list.
+
+`span(from, to, min, max)` draws v2's forecast bar: a pill from `from` to `to` on a faint track from `min` to `max`,
+in the key colour (white on a painted tile). It draws an empty track while any of the four is unknown.
+
+## Forecast formats
+
+A value's `format` takes `hour` (the bare hour on the household's clock: 08, or 08 at 8 PM on a 12-hour clock),
+`hourOfDay` (08:00, or 8 AM) and `weekday` (the short day name). `pad: 2` puts a figure space before a one-digit
+number, so a column lines up on its last digit, as v2's pad.
+
+## Condition tint
+
+`weatherTint(layout, condition)` paints the tile in the host's colour for the condition, from v2's Weather colours
+board (`weatherConditionColors`), and a slate while there is none. The tile draws white text, and the key colour
+(a painted value, a span bar) turns white, as on v2's tinted tiles. Weather, Hourly, Daily and Forecast use it at
+every size.
 
 ## Charts over forecast times
 

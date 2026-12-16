@@ -136,6 +136,6 @@ export default widget('haku.day-dial', '1.0.0', 'Day dial', [], {
     when(stack({ axis: 'horizontal', gap: 3 }, paint(caption('↓'), 'warm'), paint(caption(sun.setTime), 'warm')), { field: sun.daylight, equals: true }),
     when(stack({ axis: 'horizontal', gap: 3 }, caption('↑'), caption(sun.riseTime)), { field: sun.daylight, equals: false })),
   ruler(132, 28)),
-  '2x2': { padding: 'tight', root: stack({ axis: 'vertical', align: 'center', justify: 'center', fill: true }, dial(144)) },
+  '2x2': { padding: 'tight', root: stack({ axis: 'vertical', align: 'center', justify: 'center', fill: true }, dial(140)) },
   '4x2': column(header(modify(time(52, 350), dayPeriod(11, 5)), sunCaptions), curve(292, 76)),
 }, { background: backgroundSetting() }, palette)

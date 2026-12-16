@@ -1,16 +1,18 @@
-import "@haku/renderer-react/style.css"
-import { v1BoundResourceIds, v1CombineInputs, v2GridFootprints, v2SettingDefaults, v2StandardCapabilities, type V1RuntimeWidgetState, type V2SettingValue, type V2WidgetNode, type V2WidgetPackage } from "@haku/contracts"
-import { WidgetV2, type WidgetIntent } from "@haku/renderer-react"
-import { useHouseholdFormats } from "@/api/queries"
-import type { Orientation } from "@haku/contracts"
-import type { V1Configuration } from "@haku/contracts"
+import "@haku/renderer-react/v3.css"
+import { createContext, useContext, useEffect, useMemo, useState } from "react"
+import { calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, slotTexts, spacePaths, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
+import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
+import { civilDateOf, isWidget, layoutActions, previewData, standardRegistry, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
+import { displayFirstWeekday, useDisplayStyle } from "@haku/renderer-react"
+import { WidgetV3, type V3Environment } from "@haku/renderer-react/v3"
+import { useHousehold, useHouseholdFormats } from "@/api/queries"
 import type { DraftWidget, EditorPage, ParkedPosition, Point } from "./model"
 import { lightFootprint, parkedFootprint, parkingSpots, unplacedWidgets, type Footprint } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 
-/** An installed widget definition and the package of its active version, and the extension that supplies it, if any. */
+/** An installed widget definition and the v3 package of its active version, and the extension that supplies it, if any. */
 export type CatalogEntry = {
-  id: string; key: string; title: string; manifest: V2WidgetPackage
+  id: string; key: string; title: string; manifest: V3Manifest
   extension?: { title: string; version: string } | null
 }
 /** Installed widgets by definition id. */
@@ -22,13 +24,34 @@ export function isLight(entry?: CatalogEntry) {
   return entry?.key === lightKey
 }
 
-export function catalogOf(entries: CatalogEntry[]): WidgetCatalog {
-  return new Map(entries.map(entry => [entry.id, entry]))
+/** An installed complication (doc 29): it fills a Full Page widget's slot and never goes on the grid. */
+export type ComplicationEntry = { id: string; key: string; title: string; manifest: V3ComplicationManifest }
+export type ComplicationCatalog = ReadonlyMap<string, ComplicationEntry>
+
+/** Installed complications by definition id. */
+export function complicationsOf(entries: (Omit<CatalogEntry, "manifest"> & { manifest: V3Package })[]): ComplicationCatalog {
+  return new Map(entries.flatMap(entry => entry.manifest.kind === "complication"
+    ? [[entry.id, { id: entry.id, key: entry.key, title: entry.title, manifest: entry.manifest }] as const] : []))
 }
 
-/** The footprints a widget may use; widgets without a known definition keep the Light's 2×2. */
+/** The complications Studio offers for Full Page slots. Empty until the catalog loads. */
+export const ComplicationCatalogContext = createContext<ComplicationCatalog>(new Map())
+
+/** Widgets only: complications fill Full Page slots and never go on the grid. */
+export function catalogOf(entries: (Omit<CatalogEntry, "manifest"> & { manifest: V3Package })[]): WidgetCatalog {
+  return new Map(entries.flatMap(entry => isWidget(entry.manifest) ? [[entry.id, { ...entry, manifest: entry.manifest }] as const] : []))
+}
+
+const gridFootprint = /^(\d+)x(\d+)$/
+/** The grid footprints a widget's layouts offer, in package order. A Full Page layout isn't one (see isFullPageWidget). */
 export function footprintsFor(entry?: CatalogEntry): Footprint[] {
-  return entry ? v2GridFootprints(entry.manifest) : [lightFootprint]
+  if (!entry) return [lightFootprint]
+  const sizes = new Map<string, Footprint>()
+  for (const { footprint } of entry.manifest.layouts) {
+    const match = gridFootprint.exec(footprint)
+    if (match) sizes.set(footprint, { cols: Number(match[1]), rows: Number(match[2]) })
+  }
+  return sizes.size ? [...sizes.values()] : [lightFootprint]
 }
 
 /** The size a new widget gets first: 2×2 when offered, otherwise the smallest declared footprint. */
@@ -58,10 +81,13 @@ export function unplacedSpots(configuration: V1Configuration, parking: ParkedPos
 
 /**
  * Whether a widget isn't ready to publish: an input has no resource, or its resource is retired or no longer offers the
- * capability. Resources Studio doesn't know about are left to the publish review.
+ * capability. Resources Studio doesn't know about are left to the publish review. Studio shows this in its own chrome,
+ * never on the tile (HAK-248).
  */
-export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[]) {
+export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[], presented?: string) {
   return Object.entries(entry?.manifest.inputs ?? {}).some(([key, { capability }]) => {
+    // A cover's presenting input is filled by its event on the display (HAK-326).
+    if (key === presented) return false
     const bound = v1BoundResourceIds(widget.bindings[key])
     if (!bound.length) return true
     return bound.some(id => {
@@ -71,8 +97,29 @@ export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined,
   })
 }
 
-/** Sizes to try when placing, the default first. */
+/** Inputs a widget sends commands to from any of its layouts or its More drawer: the inputs that control a device. */
+export function controlInputs(manifest: V3Manifest) {
+  const actions = layoutActions([manifest.layouts.map(layout => [layout.backdrop, layout.root, layout.ambient, layout.interactive]), manifest.drawer])
+  return new Set(actions.map(action => action.input).filter(input => Object.hasOwn(manifest.inputs, input)))
+}
+
+/** The input a cover page's widget fills from its event's resource (HAK-326), when the widget is that page's cover. */
+export function presentedInput(page: { cover?: string; fullPage?: { instanceId: string } } | undefined, widget: { id: string }, entry?: CatalogEntry) {
+  if (!page?.cover || page.fullPage?.instanceId !== widget.id) return undefined
+  return entry?.manifest.presents?.find(item => item.event === page.cover)?.input
+}
+
+/** A widget that only fills a page (doc 29): adding it adds a Full Page page. */
+export function isFullPageWidget(entry?: CatalogEntry) {
+  return Boolean(entry?.manifest.layouts.length && entry.manifest.layouts.every(layout => layout.footprint === "page"))
+}
+
+/** The footprint a Full Page widget is drawn at: 0×0, the whole screen. */
+export const fullPageFootprint: Footprint = { cols: 0, rows: 0 }
+
+/** Sizes to try when placing, the default first. A Full Page widget has only its page. */
 export function placementSizes(entry?: CatalogEntry): Footprint[] {
+  if (isFullPageWidget(entry)) return [fullPageFootprint]
   const all = footprintsFor(entry)
   const first = defaultFootprint(all)
   return [first, ...all.filter(size => size !== first)]
@@ -80,8 +127,8 @@ export function placementSizes(entry?: CatalogEntry): Footprint[] {
 
 /** A fresh, unbound instance of a catalog widget with its declared setting defaults. */
 export function newWidget(entry: CatalogEntry, id: string = crypto.randomUUID()): DraftWidget {
-  const settings: Record<string, V2SettingValue> = v2SettingDefaults(entry.manifest.settings)
-  if (isLight(entry) || "label" in settings) settings.label = typeof settings.label === "string" && settings.label ? settings.label : entry.title
+  const settings: DraftWidget["settings"] = Object.fromEntries(Object.entries(entry.manifest.settings).map(([name, setting]) => [name, setting.default]))
+  if ("label" in settings) settings.label = typeof settings.label === "string" && settings.label ? settings.label : entry.title
   return {
     id, definitionId: entry.id, settings,
     bindings: Object.fromEntries(Object.keys(entry.manifest.inputs).map(key => [key, null])),
@@ -89,70 +136,142 @@ export function newWidget(entry: CatalogEntry, id: string = crypto.randomUUID())
 }
 
 /**
- * Simulated runtime state for Studio previews: each bound input is ready or stale like its resource, with a neutral
- * value, and controls are offered only where the resource allows device control.
+ * The resources a placed widget draws in Studio (doc 33 §C). A bound input shows its resource's current report, ready
+ * or stale like the resource, or loading until Studio has one. An unbound input shows the widget's own preview data, so
+ * the canvas never draws a Setup or empty tile; Studio marks the widget as needing setup in its own chrome (HAK-248).
+ * Controls are offered only where the resource allows device control, and Studio never sends them anywhere.
  */
-export function previewState(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[], isOn = false): V1RuntimeWidgetState {
-  const inputs = Object.fromEntries(Object.entries(entry?.manifest.inputs ?? { light: { capability: "light.power.v1" } }).map(([key, input]) => [key, input.capability]))
-  return {
-    instanceId: widget.id,
-    inputs: Object.fromEntries(Object.entries(inputs).map(([key, capability]) => {
-      const bound = widget.bindings[key]
-      // A multi-resource input previews as the display shows it: its resources' reports combined, in order.
-      if (Array.isArray(bound)) {
-        const sources = bound.flatMap((id, position) => {
-          const resource = resources.find(item => item.id === id)
-          if (resource?.availability !== "ready" && resource?.availability !== "stale") return []
-          const live = resource.values && Object.hasOwn(resource.values, capability) ? resource.values[capability] : undefined
-          return [{ label: resource.label, position, state: { availability: resource.availability as "ready" | "stale", value: (live ?? { events: [] }) as never, receivedAt: "2026-11-26T00:00:00Z" } }]
-        })
-        return [key, v1CombineInputs(capability, sources)]
-      }
-      const resource = resources.find(item => item.id === bound)
-      if (resource?.availability !== "ready" && resource?.availability !== "stale") {
-        return [key, { availability: "unavailable" as const, value: null, receivedAt: null }]
-      }
-      // The device's current report when Studio has it, else a neutral stand-in.
-      const live = resource.values && Object.hasOwn(resource.values, capability) ? resource.values[capability] : undefined
-      const value = live !== undefined ? live
-        : capability === "light.power.v1" || capability === "control.power.v1" ? { isOn }
-        : capability === "control.level.v1" ? { level: isOn ? 64 : 0, isOn }
-        : capability === "control.number.v1" ? { value: 50, min: 0, max: 100, step: 1, unit: null }
-        : capability === "control.press.v1" ? {}
-        : capability === "control.mode.v1" ? { mode: null, modes: [] }
-        : capability === "media.playback.v1" ? { state: "idle", isOn: false, supports: { play: false, pause: false, next: false, previous: false, setVolume: false, setPower: false } }
-        : capability === "calendar.events.v1" ? { events: [] }
-        : capability === "weather.forecast.v1" ? { condition: null, temperature: null, unit: "°C", high: null, low: null, humidity: null, rainAt: null, hourly: [] }
-        : capability === "climate.control.v1" ? { isOn: false, mode: "off", modes: [], action: "off", current: null, target: 24, unit: "°C", min: 16, max: 30, step: 0.5 }
-        : { value: null, unit: null }
-      return [key, { availability: resource.availability, value, receivedAt: "2026-11-26T00:00:00Z" }]
-    })),
-    availableActions: Object.entries(inputs).flatMap(([key, capability]) => {
-      const bound = widget.bindings[key]
-      const resource = typeof bound === "string" ? resources.find(item => item.id === bound) : undefined
-      // With device control on, the preview offers what the display would: every action of a standard capability.
-      const actions = Object.keys((v2StandardCapabilities as Record<string, { actions: object } | undefined>)[capability]?.actions ?? {})
-      return resource?.allowDeviceControl && resource.availability !== "retired" ? actions.map(action => ({ inputKey: key, action })) : []
-    }).slice(0, 16),
+export function studioResources(widget: DraftWidget, entry: CatalogEntry, resources: readonly BindableLight[], footprint: string,
+  registry: V3Registry = standardRegistry, requested: Record<string, RuntimeResource | undefined> = {}): Record<string, RuntimeResource> {
+  const { manifest } = entry
+  const sample = previewData(manifest, footprint, registry)
+  return Object.fromEntries(Object.entries(manifest.inputs).map(([key, input]) => {
+    const bound = widget.bindings[key]
+    const resourceId = typeof bound === "string" ? bound : Array.isArray(bound) ? bound[0] : undefined
+    const contract = Object.hasOwn(registry, input.capability) ? registry[input.capability] : undefined
+    const base = { label: "", capability: input.capability }
+    if (!resourceId) {
+      const report = sample.reports[key] ?? null
+      return [key, { ...base, id: "preview." + key, report, availability: report ? "ready" : "unavailable", actions: [], complete: !!report }]
+    }
+    if (readsOnRequest(manifest, key)) {
+      return [key, requested[key] ?? { ...base, id: resourceId, report: null, availability: "loading", actions: [], complete: false }]
+    }
+    const resource = resources.find(item => item.id === resourceId)
+    if (!resource || (resource.availability !== "ready" && resource.availability !== "stale")) {
+      return [key, { ...base, id: resourceId, report: null, availability: "unavailable", actions: [], complete: false }]
+    }
+    const report = resource.values && Object.hasOwn(resource.values, input.capability) ? resource.values[input.capability] as Record<string, unknown> | null : undefined
+    const actions = resource.allowDeviceControl ? Object.keys(contract?.actions ?? {}) : []
+    return [key, {
+      ...base, id: resourceId, label: resource.label, report: report ?? null,
+      availability: report ? resource.availability as "ready" | "stale" : "loading",
+      actions, complete: !!report, policies: policiesFor(actions),
+    }]
+  }))
+}
+
+/** The Space whose history and calendar ranges Studio reads for the widgets it draws. Unset: those inputs stay loading. */
+export const StudioSpaceContext = createContext<string | undefined>(undefined)
+
+/** History and calendar range inputs of a placed widget, read from the Space's routes (doc 33 §C). */
+function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, timeZone: string, firstWeekday: number) {
+  const spaceId = useContext(StudioSpaceContext)
+  const [requested, setRequested] = useState<Record<string, RuntimeResource>>({})
+  const manifest = entry?.manifest
+  const keys = manifest ? Object.keys(manifest.inputs).filter(key => readsOnRequest(manifest, key) && typeof widget.bindings[key] === "string") : []
+  const day = civilDateOf(Date.now(), timeZone)
+  const signature = JSON.stringify([spaceId, keys.map(key => [key, widget.bindings[key]]), widget.settings, timeZone, firstWeekday, day])
+  useEffect(() => {
+    if (!manifest || !spaceId || !keys.length) return
+    const abort = new AbortController()
+    const paths = spacePaths(spaceId)
+    void Promise.all(keys.map(async (key): Promise<[string, RuntimeResource]> => {
+      const resourceId = widget.bindings[key] as string
+      if (manifest.inputs[key]!.history) return [key, await readHistory(paths, manifest, key, resourceId, abort.signal)]
+      const range = calendarRangeFor(manifest, key, widget.settings, Date.now(), timeZone, firstWeekday)
+      return [key, range ? await readCalendarRange(paths, manifest, key, resourceId, range, abort.signal)
+        : { id: resourceId, label: "", capability: manifest.inputs[key]!.capability, report: null, availability: "unavailable", actions: [], complete: false }]
+    })).then(entries => { if (!abort.signal.aborted) setRequested(Object.fromEntries(entries)) }).catch(() => undefined)
+    return () => abort.abort()
+    // The signature covers everything the reads depend on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, manifest])
+  return requested
+}
+
+/** The look a tile gets from the grid it sits on: real cell size, pitch and zoom (as the display draws it). */
+export function tileEnvironment(profile: GridProfile, cols: number, rows: number) {
+  const orientation = profile.widthCssPx >= profile.heightCssPx ? "landscape" as const : "portrait" as const
+  // 0×0 is a Full Page widget (doc 29): the whole screen at real size, with the page layout for its size class (doc 32).
+  if (!cols) {
+    const zoom = profile.zoom ?? 100
+    return { width: profile.widthCssPx, height: profile.heightCssPx, pitch: gridPitch(profile), zoom, orientation,
+      pageSize: v3PageSize(profile.widthCssPx, profile.heightCssPx, zoom) }
   }
+  const { width, height } = gridRect(profile, { col: 0, row: 0, cols, rows })
+  return { width, height, pitch: gridPitch(profile), zoom: v3GridScale(profile), orientation }
 }
 
-/** Draws a widget instance the way the display will, or a labelled placeholder for an unknown definition. */
-export function WidgetPreview({ widget, entry, rows, cols = 2, state, onIntent }: {
-  widget: DraftWidget; entry?: CatalogEntry; rows: number; cols?: number; state?: V1RuntimeWidgetState
-  onIntent?: (intent: WidgetIntent) => void
+/** The footprint a placement draws: `page` for a Full Page widget (0×0), else its cells. */
+export const footprintKey = (cols: number, rows: number) => cols ? `${cols}x${rows}` : "page"
+
+/**
+ * Draws a widget instance the way the display will (doc 33 §C), with the household's formats and the surrounding
+ * display style, or a labelled placeholder for an unknown definition. Studio previews are inert: nothing is sent.
+ */
+export function WidgetPreview({ widget, entry, rows, cols = 2, resources = [], profile = referenceProfile }: {
+  widget: DraftWidget; entry?: CatalogEntry; rows: number; cols?: number; resources?: readonly BindableLight[]; profile?: GridProfile
 }) {
-  // Previews write times the way the household's displays do (ADR-040).
   const formats = useHouseholdFormats()
-  if (entry) return <WidgetV2 widget={widget} manifest={entry.manifest} cols={cols} rows={rows} state={state} onIntent={onIntent} formats={formats} />
-  return <div className="editor-unsupported">{widgetName(widget)}</div>
+  const timeZone = useHousehold().data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  const firstWeekday = displayFirstWeekday(formats)
+  const requested = useRequested(entry, widget, timeZone, firstWeekday)
+  const footprint = footprintKey(cols, rows)
+  const drawn = useMemo(() => entry ? studioResources(widget, entry, resources, footprint, standardRegistry, requested) : {},
+    [widget, entry, resources, footprint, requested])
+  // A Full Page widget's slots, filled from the complications chosen for them and their resources' current reports.
+  const complications = useContext(ComplicationCatalogContext)
+  const slots = useMemo(() => Object.fromEntries(Object.entries(widget.complications ?? {}).flatMap(([slot, item]): [string, SlotFill][] => {
+    const found = complications.get(item.definitionId)
+    if (!found) return []
+    const bound = Object.fromEntries(Object.entries(found.manifest.inputs).map(([key, input]) => {
+      const resource = resources.find(candidate => candidate.id === item.bindings[key])
+      const report = resource?.values && Object.hasOwn(resource.values, input.capability) ? resource.values[input.capability] as Record<string, unknown> : null
+      return [key, { report, availability: report ? "ready" as const : "unavailable" as const }]
+    }))
+    return [[slot, { manifest: found.manifest, settings: item.settings, resources: bound }]]
+  })), [widget.complications, complications, resources])
+  if (!entry) return <div className="editor-unsupported">{widgetName(widget)}</div>
+  return <HouseholdTile manifest={entry.manifest} settings={widget.settings} cols={cols} rows={rows} profile={profile} resources={drawn} slots={slots} />
 }
 
-/** Every node of a package's layouts, depth first. */
-export function nodesOf(manifest: V2WidgetPackage): V2WidgetNode[] {
-  // A surface control's content (the icon in a toggle chip) counts as well as children.
-  const walk = (node: V2WidgetNode): V2WidgetNode[] => [node, ...("children" in node ? node.children
-    : node.type === "repeat" ? [node.template, ...(node.groupBy ? [node.groupBy.heading] : [])] : node.type === "gridRepeat" ? [node.cell] : []).flatMap(walk),
-    ...("content" in node && Array.isArray(node.content) ? (node.content as V2WidgetNode[]).flatMap(walk) : [])]
-  return manifest.layouts.flatMap(layout => [layout.root, layout.ambient, layout.interactive].flatMap(root => root ? walk(root) : []))
+/** A v3 widget drawn inert with the household's formats and time zone and the surrounding display style. */
+export function HouseholdTile({ manifest, settings, cols, rows, profile, resources, slots }: {
+  manifest: V3Manifest; settings: DraftWidget["settings"]; cols: number; rows: number; profile: GridProfile; resources: Record<string, RuntimeResource>
+  /** A Full Page widget's filled slots (doc 29). */
+  slots?: Record<string, SlotFill>
+}) {
+  const formats = useHouseholdFormats()
+  const household = useHousehold().data
+  const style = useDisplayStyle()
+  const timeZone = household?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  const locale = formats.locale ?? navigator.language
+  const cycle = formats.hourCycle ?? new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle
+  const env: Partial<V3Environment> = {
+    ...tileEnvironment(profile, cols, rows), locale, timeZone, firstWeekday: displayFirstWeekday(formats),
+    hourCycle: cycle === "h11" || cycle === "h12" ? "h12" : "h23", units: household?.formats.units ?? "auto",
+    theme: style.appearance, backdrop: style.backdrop ?? style.appearance, tinted: style.rendering === "tinted",
+    surface: style.surface, cornerScale: style.cornerScale, keyColor: style.keyColor, lowPower: style.lowPower,
+    active: false, now: Date.now(),
+  }
+  const complications = slots && Object.keys(slots).length
+    ? slotTexts(slots, { now: env.now!, locale, timeZone, hourCycle: env.hourCycle! }) : undefined
+  return <WidgetV3 manifest={manifest} footprint={footprintKey(cols, rows)} resources={resources} settings={settings} env={env}
+    {...(complications ? { complications } : {})} />
+}
+
+/** Whether the widget draws a clock or a date and nothing else: no inputs (the Time & date family). */
+export function isTimeWidget(manifest: V3Manifest) {
+  return Object.keys(manifest.inputs).length === 0
 }

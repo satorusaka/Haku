@@ -1,0 +1,14 @@
+/* v2's Repeat (HAK-313): a column of rows that take its width, or a row of items spread edge to edge. */
+.hv3 .hv3-repeat { display:flex; flex-direction:column; align-items:stretch; min-width:0; min-height:0; }
+.hv3 .hv3-repeat[data-axis="horizontal"] { flex-direction:row; align-items:start; align-self:stretch; }
+.hv3 .hv3-repeat[data-justify="between"] { justify-content:space-between; }
+.hv3 .hv3-repeat[data-fill] { flex:1 1 auto; }
+.hv3 .hv3-repeat-item { display:flex; min-width:0; }
+.hv3 .hv3-repeat[data-axis="vertical"] > .hv3-repeat-item > * { flex:1 1 auto; min-width:0; }
+/* v2's span bar: a full pill on a faint track, the key colour (white on a painted tile). */
+.hv3 .hv3-span { position:relative; display:block; overflow:hidden; flex:1 1 0; min-width:calc(24 * var(--u)); height:calc(6 * var(--u));
+  border-radius:9999px; background:color-mix(in srgb,currentColor 16%,transparent); }
+.hv3 .hv3-span > span { position:absolute; inset-block:0; border-radius:inherit; background:var(--hv3-color); }
+.hv3:is([data-paint="brand"], [data-paint="artwork"]) .hv3-span > span { background:#fff; }
+/* On a painted tile (a condition tint, an artwork colour) the key colour gives way to white, as v2's accent did. */
+.hv3:is([data-paint="brand"], [data-paint="artwork"]) { --hv3-accent-ink:#fff; }

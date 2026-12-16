@@ -1,6 +1,6 @@
 import { fieldIssues, v2WidgetPackageMaxBytes, v2WidgetPackageSchemaFor } from '@haku/contracts'
 import type { FieldIssue } from '@haku/contracts'
-import { developmentEnvelope, isWidget, parseManifest } from '@haku/contracts/v3'
+import { developmentEnvelope, parseManifest } from '@haku/contracts/v3'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -37,14 +37,9 @@ async function parsePackage(pool: Pool, format: WidgetFormat, source: string): P
         issues: packageIssues(errors.map(item => ({ path: item.path, code: item.code, message: item.hint }))),
       })
     }
-    // Complications (doc 29) reach a page only through a Full Page widget's slots, which production Studio and the
-    // Display don't place yet; they arrive with the Full Page part of the cutover.
-    if (!isWidget(manifest)) {
-      throw new V1Problem(422, 'INVALID_WIDGET_PACKAGE', 'Unprocessable Content', undefined, {
-        issues: [{ path: '$.kind', code: 'COMPLICATION_UNSUPPORTED', message: 'Import complications once Full Page reaches production.' }],
-      })
-    }
-    return manifest
+    // Complications (doc 29) are stored beside widgets: a Full Page widget's slots pin them. They have no layouts, so
+    // publication refuses one placed as a widget (NOT_A_WIDGET) and Studio's catalog lists widgets only.
+    return manifest as WidgetPackage
   }
   let body: unknown
   try { body = JSON.parse(source) } catch { throw new V1Problem(400, 'INVALID_INPUT', 'Bad Request') }

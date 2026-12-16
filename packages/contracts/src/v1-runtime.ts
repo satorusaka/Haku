@@ -4,6 +4,7 @@ import { v2ActionNameSchema, v2CapabilityDefinitionSchema } from './v2-capabilit
 import { v2StoredWidgetPackageSchema } from './v2-widgets.ts'
 import { isIconName } from './icons.ts'
 import type { V3Package } from './v3/types.ts'
+import { v3EventKindNames, type V3EventKind } from './v3/events.ts'
 
 export const v1SnapshotMaxBytes = 2 * 1024 * 1024
 export const v1DisplayFrameMaxBytes = 256 * 1024
@@ -56,6 +57,17 @@ const navigation = z.strictObject({
   /** What chose the page, for the R11 label. Optional so snapshots cached by an older display still load. */
   signal: z.enum(v1SmartRotateSignals).optional(),
 })
+/**
+ * An event this display shows as a cover now (doc 29, HAK-326). `pageId` is the published cover page for the kind, whose
+ * presenting input the snapshot fills with `resourceId`'s report; null shows the plain built-in cover. Rotates arrive as
+ * `navigation` instead. `expiresAt` is set once the occurrence resolved and is lingering, or when it ends by a timer.
+ */
+export const v1DisplayEventSchema = z.strictObject({
+  id, kind: z.enum(v3EventKindNames as [V3EventKind, ...V3EventKind[]]), title: z.string().max(80), at: z.iso.datetime(),
+  source: z.string().max(120), resourceId: id, urgency: z.enum(['normal', 'critical']),
+  pageId: v1PageIdSchema.nullable(), expiresAt: z.iso.datetime().optional(),
+})
+export type V1DisplayEvent = z.infer<typeof v1DisplayEventSchema>
 /** A page someone chose on the display, so Smart rotate returns there and stops rotating for the current signal. */
 export const v1ManualNavigationSchema = z.strictObject({ revisionId: id.toLowerCase(), pageId: v1PageIdSchema })
 export type V1ManualNavigation = z.infer<typeof v1ManualNavigationSchema>
@@ -120,6 +132,8 @@ export const v1RuntimeSnapshotSchema = z.strictObject({
   widgets: z.array(widgetState).max(100),
   members,
   navigation: navigation.nullable(),
+  /** Events showing as covers now, newest first. Absent when there are none. */
+  events: z.array(v1DisplayEventSchema).max(8).optional(),
   /** The extension capabilities the widgets use (ADR-031), so controls can build their arguments. Absent when there are none. */
   capabilities: z.array(v2CapabilityDefinitionSchema).max(32).optional(),
   /** Drawings for the icons the configuration, widgets and reports use. Absent when there are none. */

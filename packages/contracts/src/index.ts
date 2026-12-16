@@ -31,12 +31,12 @@ export { hoistGroupMembers, v1GroupMemberCapabilities, withGroupMembers } from '
 export type { V1GroupMembers } from './v1-group-members.ts'
 export {
   v1CommandRequestSchema, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema,
-  v1DisplaySettingsSubprotocol, v1IconDrawingsSchema, v1DisplaySubprotocol, v1ManualNavigationSchema, v1RuntimeSnapshotSchema, v1SmartRotateSignals,
+  v1DisplaySettingsSubprotocol, v1IconDrawingsSchema, v1DisplaySubprotocol, v1ManualNavigationSchema, v1RuntimeSnapshotSchema, v1SmartRotateSignals, v1DisplayEventSchema,
   v1SnapshotMaxBytes, v1WidgetVersionSchema,
   v1DisplayStreamV3Schema, v1RuntimeSnapshotV3Schema, v1StoredV3PackageSchema, v1WidgetVersionV3Schema,
 } from './v1-runtime.ts'
 export type {
-  V1Command, V1IconDrawings, V1CommandRequest, V1DisplayStreamFrame, V1ManualNavigation, V1Navigation, V1RuntimeInputState, V1RuntimeSnapshot,
+  V1Command, V1IconDrawings, V1CommandRequest, V1DisplayStreamFrame, V1ManualNavigation, V1Navigation, V1DisplayEvent, V1RuntimeInputState, V1RuntimeSnapshot,
   V1RuntimeWidgetState, V1DisplayStreamFrameV3, V1RuntimeInputStateV3, V1RuntimeSnapshotV3, V1RuntimeWidgetStateV3, V1WidgetVersionV3,
 } from './v1-runtime.ts'
 export {
@@ -48,7 +48,7 @@ export {
   v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,
   v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationRuntimeOAuthSchema, v1IntegrationRuntimeOAuthStartSchema, v1IntegrationAddressTestSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1PairLinkSchema, v1ResourcePageSchema,
   v1BackgroundImagePageSchema, v1BackgroundImageSchema, v1BackgroundImageUsageSchema,
-  v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema,
+  v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema, v1OwnerDisplayLiveV3Schema,
 } from './v1-studio.ts'
 export type { V1OwnerOverview, V1IntegrationAddressTest } from './v1-studio.ts'
 
@@ -66,7 +66,8 @@ export {
   runtimeOAuthIssues, runtimeOAuthReservedParams, runtimeOAuthSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening,
   v1ExtensionRuntimeSchema, validTopicFilter,
 } from './v1-extension-runtime.ts'
-export { isEventKind, runtimeEventLimits, runtimeEventsSchema, v3EventKinds } from './v3/events.ts'
+export { isEventKind, runtimeEventLimits, runtimeEventsSchema, suggestedReaction, v3EventKinds } from './v3/events.ts'
+export type { V3Reaction } from './v3/events.ts'
 export type { RuntimeEventDeclaration } from './v3/events.ts'
 export type { RuntimeOAuth, V1ExtensionRuntime, V1RuntimeWidening } from './v1-extension-runtime.ts'
 
