@@ -324,3 +324,32 @@
 }
 .hv3 .hv3-segment:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 .hv3-segments-status { position: absolute; inset-block-start: 2px; inset-inline-end: 6px; font-size: 11px; color: var(--hv3-secondary); pointer-events: none; }
+/* Doc 30: loading skeletons. While a bound input waits for its first report the tile draws its own layout from the
+   widget's preview; input text and values become rounded bars the width of the sample text, images, charts, scenes and
+   device icons become filled blocks, and state colour turns neutral. One shimmer sweeps the whole screen: the gradient
+   is fixed to the viewport, so every bar on every tile moves in step. No motion under low power, none under reduced
+   motion. The first 300 ms show the surface only. */
+.hv3 { --hv3-skeleton: rgb(255 255 255 / .11); --hv3-skeleton-sheen: rgb(255 255 255 / .2); }
+.hv3[data-theme="light"] { --hv3-skeleton: rgb(0 0 0 / .08); --hv3-skeleton-sheen: rgb(0 0 0 / .03); }
+.hv3[data-skeleton] :is(.hv3-bar, .hv3-redact-block) {
+  color: transparent !important;
+  background: linear-gradient(100deg, var(--hv3-skeleton) 42%, var(--hv3-skeleton-sheen) 50%, var(--hv3-skeleton) 58%) fixed;
+  background-size: 200vw 100vh;
+  animation: hv3-shimmer 1.6s linear infinite;
+}
+.hv3[data-skeleton] .hv3-bar { border-radius: 999px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.hv3[data-skeleton] .hv3-bar * { color: transparent !important; }
+.hv3[data-skeleton] .hv3-redact-block { border-radius: calc(8 * var(--hv3-unit)); }
+.hv3[data-skeleton] .hv3-redact-block > * { visibility: hidden; }
+.hv3[data-skeleton] svg.hv3-redact-block { border-radius: 30%; }
+.hv3[data-skeleton] svg.hv3-redact-block path { opacity: 0; }
+.hv3[data-skeleton] .hv3-control:is(:disabled,[aria-disabled="true"]) { opacity: 1; border-color: transparent; }
+/* A control's level and any colour it paints come from the input too: no fill, no warmth gradient, no lit colour. */
+.hv3[data-skeleton] .hv3-fill { visibility: hidden; }
+.hv3[data-skeleton] .hv3-control[data-gradient] { background: var(--hv3-skeleton); color: inherit; --hv3-primary: inherit; --hv3-secondary: inherit; --hv3-ink: inherit; }
+.hv3[data-skeleton] .hv3-stepper button[aria-disabled=true] { opacity: 1; border-color: transparent; }
+.hv3[data-skeleton]:is([data-motion="off"], [data-motion="reduced"]) :is(.hv3-bar, .hv3-redact-block) { animation: none; }
+.hv3[data-skeleton="waiting"] > :not(.hv3-tile-status) { visibility: hidden; }
+@keyframes hv3-shimmer { from { background-position: 100vw 0; } to { background-position: -100vw 0; } }
+/* Data replaces a skeleton with a fade, never a jump. */
+.hv3[data-reveal] > :not(.hv3-tile-status) { animation: hv3-fade-in var(--hv3-dur-base) var(--hv3-ease-out) both; }

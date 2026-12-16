@@ -58,7 +58,7 @@ const fieldCondition = z.union([
   z.strictObject({field:ref,below:z.union([z.number(),ref]),not:z.boolean().optional()}),
 ])
 const conditions = z.array(z.union([fieldCondition, z.strictObject({any:z.array(fieldCondition).min(2).max(8)})])).max(8)
-const common = { when:conditions.optional(), modifiers:modifiers.optional(), priority: z.enum(['required', 'preferred', 'optional']).optional(), accent: z.boolean().optional() }
+const common = { when:conditions.optional(), modifiers:modifiers.optional(), priority: z.enum(['required', 'preferred', 'optional']).optional(), accent: z.boolean().optional(), redact: z.literal(false).optional() }
 const range = { min: z.number(), max: z.number(), step: z.number().positive() }
 const buttonFace = {plain:z.boolean().optional(), emphasis:z.enum(['accent','muted','subdued']).optional()}
 /** A choice's limits (HAK-294): options shown at once, and named options. Labels fit a segment or a drawer track. */

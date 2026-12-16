@@ -11,6 +11,8 @@ type Props = {
   resource?: V3Resource
   onIntent?: (request: V3Intent) => Promise<void>
   children: (state: Scope, part?:'increment'|'decrement') => ReactNode
+  /** In a loading skeleton the state is sample data, so a switch draws off rather than lit (doc 30). */
+  redacted?: boolean
 }
 
 export function Control(props: Props) {
@@ -29,7 +31,7 @@ export function Control(props: Props) {
     actual={actual} ready={ready} range={range} />
 }
 
-function Surface({node, resource, onIntent, scope, children, actual, ready, range}: Props & {
+function Surface({node, resource, onIntent, scope, children, actual, ready, range, redacted}: Props & {
   actual:unknown; ready:boolean; range:boolean
 }) {
   const policy = resolvePolicy(node.policy,resource?.policies?.[node.action.name])
@@ -103,7 +105,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     return <button className="hv3-control" type="button" role="switch" aria-label={node.label}
       data-plain={node.type==='toggle' ? node.plain : undefined}
       data-emphasis={node.type==='toggle' ? node.emphasis : undefined}
-      aria-checked={!!shown} disabled={!ready} data-pending={target !== undefined} onClick={() => action && send(!shown,action)}>{content}</button>
+      aria-checked={!redacted && !!shown} disabled={!ready} data-pending={target !== undefined} onClick={() => action && send(!shown,action)}>{content}</button>
   }
   const { tap } = node
   const { min,max,step } = rangeLimits(node,scope) ?? node

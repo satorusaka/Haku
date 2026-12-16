@@ -13,12 +13,13 @@ import { read, type Scope } from './model.ts'
 type Node = Extract<V3Node, { type: 'choice' }>
 type Show = 'label' | 'icon' | 'both'
 
-export function Choice({ node, scope, context, path }: { node: Node; scope: Scope; context: CommandContext; path: string }) {
+/** `redacted`: in a loading skeleton the current option is sample data, so no segment is lit (doc 30). */
+export function Choice({ node, scope, context, path, redacted }: { node: Node; scope: Scope; context: CommandContext; path: string; redacted?: boolean }) {
   const reported = read(node.value, scope)
   const command = useCommand(context, node.action, node.policy, reported)
   const options = choiceOptions(node, scope, node.limit)
   const rows = choiceRows(options.length, node.arrangement)
-  const selected = options.findIndex(option => option.value === command.shown)
+  const selected = redacted ? -1 : options.findIndex(option => option.value === command.shown)
   const [focused, setFocused] = useState<string>()
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const resource = context.resources[node.action.input]
