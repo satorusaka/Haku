@@ -1,5 +1,5 @@
 import type { Plugin } from 'vite'
-import { readIconCatalog } from '@haku/renderer-react/icon-catalog'
+import { readIconCatalog } from '@haku/contracts/icon-catalog'
 
 const id = 'virtual:haku-icon-catalog'
 

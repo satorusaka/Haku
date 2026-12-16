@@ -132,8 +132,11 @@ values and `when` conditions, so a clock or date can be ordinary text. A typo is
 | `weekday`, `weekdayLong` | string | `Tue`, `Tuesday` | midnight |
 | `weekdayIndex` | integer 0–6 | `1`: days since the household's first weekday (Monday here) | midnight |
 | `day` | integer 1–31 | `15` | midnight |
+| `dayPadded` | string | `05`: two digits, rolls like `minutes` | midnight |
 | `daysInMonth` | integer 28–31 | `31` | midnight |
 | `dateWords` | string | `Tuesday, the fifteenth of December` (English); `12月15日火曜日` in ja-JP | midnight |
+| `dateWordsDay` | string | `Tuesday, the fifteenth`: the first line of `dateWords` (other locales: the whole date) | midnight |
+| `dateWordsMonth` | string | `of December`: the rest (empty in other locales) | midnight |
 | `week` | list of 7 days | this week in the household's week order; see [The week](#the-week) | midnight |
 | `month`, `monthShort`, `monthLong` | integer 1–12, string | `12`, `Dec`, `December` | midnight |
 | `year` | integer | `2026` | midnight |
@@ -160,6 +163,7 @@ live. Every field is absent on a day the sun doesn't rise or set, so give text a
 | `nextRising`, `nextSetting` | instant | tomorrow's 06:58, today's 19:05; format with `value(…, { format: 'time' })` | minute |
 | `rising`, `setting` | instant | today's 06:58 and 19:05, kept after they pass | midnight |
 | `riseHour`, `setHour` | number 0–24 | `6.967`, `19.083`: local hours, to place them on a dial or curve | midnight |
+| `riseTime`, `setTime` | string | `06:58`, `19:05`: today's times as the household shows them, for scene labels | midnight |
 | `daylight` | boolean | true between today's sunrise and sunset | minute |
 | `minutesToNext` | integer | `203`, to whichever of the next sunrise or sunset comes first, rounded down | minute |
 | `untilNext` | string | `3h 23m` in the display's language | minute |

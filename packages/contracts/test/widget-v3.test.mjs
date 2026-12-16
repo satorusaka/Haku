@@ -203,6 +203,57 @@ test('drawer rows check as the controls they draw, with their own budget (ADR-03
   assert.deepEqual(withDrawer(one({...power,label:'x'.repeat(v3DrawerBudgets.maxLabel+1)})).map(d=>d.code),['INVALID_SHAPE'])
 })
 
+test('switches light the tile, pick their icon and count a group partly on (HAK-291)', async () => {
+  const { conditionMatches } = await import('@haku/contracts/v3')
+  const [{ default:sw }, { default:chip }, { default:lamp }] = await Promise.all(['switch','icon-switch','lamp'].map(name=>import('../../../examples/widget-v3/'+name+'.ts')))
+  for (const pkg of [sw,chip,lamp]) assert.deepEqual(validateManifest(pkg),[])
+  // Comparisons read a number against a number or another field; `any` holds when one of its conditions does.
+  const on = ref('c.members.on'), total = ref('c.members.total')
+  const mixed = [{field:on,above:0},{field:on,below:total}]
+  const whole = [{any:[{field:on,above:0,not:true},{field:on,below:total,not:true}]}]
+  for (const [members,isMixed] of [[{on:2,total:4},true],[{on:0,total:4},false],[{on:4,total:4},false],[undefined,false]]) {
+    assert.equal(conditionMatches(mixed,{c:{members}}),isMixed)
+    assert.equal(conditionMatches(whole,{c:{members}}),!isMixed)
+  }
+  const layout = sw.layouts.find(layout=>layout.footprint==='2x2')
+  const check = change => validateManifest({...sw,layouts:[{...layout,...change}]}).map(d=>[d.code,d.path])
+  assert.deepEqual(check({lit:{when:[{field:ref('control.isOn'),above:0}]}}),[['FIELD_TYPE','/layouts/0/lit/when/0/field']])
+  assert.deepEqual(check({lit:{...layout.lit,mixed:[{field:ref('control.members.on'),below:ref('control.isOn')}]}}),[['FIELD_TYPE','/layouts/0/lit/mixed/0/below']])
+  assert.deepEqual(check({lit:{...layout.lit,tint:ref('control.isOn')}}),[['FIELD_TYPE','/layouts/0/lit/tint']])
+  assert.deepEqual(check({lit:{...layout.lit,when:[{any:[{field:ref('control.isOn'),equals:1},{field:ref('control.isOn'),equals:true}]}]}}),[['FIELD_TYPE','/layouts/0/lit/when/0/any/0/field']])
+  assert.deepEqual(validateSettings(sw,{icon:'mode_fan'}),[])
+  assert.deepEqual(validateSettings(sw,{icon:'not-an-icon'}).map(d=>d.code),['INVALID_SETTING'])
+  assert.deepEqual(validateManifest({...sw,settings:{...sw.settings,icon:{kind:'icon',label:'Icon',default:'nope'}}}).map(d=>d.code),['INVALID_SHAPE'])
+  // A lit chip reads a boolean.
+  assert.deepEqual(validateManifest({...chip,layouts:[{footprint:'1x1',root:{type:'disc',lit:ref('control.members'),content:{type:'icon',name:'power'}}}]}).map(d=>[d.code,d.path]),[['FIELD_TYPE','/layouts/0/root/lit']])
+})
+
+test('a choice takes one of its input\'s registered strings, named by the device or the author (HAK-294)', async () => {
+  const { default:mode } = await import('../../../examples/widget-v3/segmented-control.ts')
+  const { v3ChoiceBudgets } = await import('@haku/contracts/v3')
+  assert.deepEqual(validateManifest(mode),[])
+  const node = mode.layouts.find(layout=>layout.footprint==='4x1').root
+  const check = (change,extra={}) => validateManifest({...mode,...extra,layouts:[{footprint:'4x1',root:{...node,...change}}]}).map(d=>[d.code,d.path])
+  const at = '/layouts/0/root'
+  assert.deepEqual(check({value:ref('control.modes')}),[['FIELD_TYPE',at+'/value']])
+  assert.deepEqual(check({options:ref('control.mode')}),[['LIST_REQUIRED',at+'/options']])
+  assert.deepEqual(check({arg:'other'}),[['ACTION_ARGUMENT',at+'/arg']])
+  // The value, options and the device's names all read the input the command goes to.
+  const other = {...mode.inputs,other:{capability:'control.mode.v1'}}
+  assert.deepEqual(check({options:ref('other.modes')},{inputs:other}),[['ACTION_INPUT',at+'/options']])
+  assert.deepEqual(check({reported:{labels:ref('other.labels')}},{inputs:other}),[['ACTION_INPUT',at+'/reported/labels']])
+  assert.deepEqual(check({reported:{labels:ref('control.modes')}}),[['FIELD_TYPE',at+'/reported/labels']])
+  // `show` is fixed, or a setting that offers only label, icon and both.
+  assert.deepEqual(check({show:'icon'}),[])
+  const settings = {...mode.settings,show:{...mode.settings.show,options:[...mode.settings.show.options,{value:'large',label:'Large'}]}}
+  assert.deepEqual(check({},{settings}),[['DOMAIN_MISMATCH',at+'/show']])
+  assert.deepEqual(check({limit:v3ChoiceBudgets.maxOptions+1}).map(([code])=>code),['INVALID_SHAPE'])
+  assert.deepEqual(check({labels:{auto:'x'.repeat(v3ChoiceBudgets.maxOptionLabel+1)}}).map(([code])=>code),['INVALID_SHAPE'])
+  // Controls never nest: not in a toggle's style.
+  const toggle = {type:'toggle',label:'Power',value:ref('control.mode'),action:{input:'control',name:'setMode'},arg:'mode',style:node}
+  assert.ok(validateManifest({...mode,layouts:[{footprint:'4x1',root:toggle}]}).some(d=>d.code==='NESTED_CONTROL' && d.path===at+'/style'))
+})
+
 test('a toggles row switches one boolean and passes item arguments (ADR-039)', () => {
   const registry = structuredClone(standardRegistry)
   registry['demo.group.v1'] = {
@@ -348,6 +399,25 @@ test('an overlay can sit beside its node, past the trailing edge (HAK-288)', asy
   assert.equal(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), 'leadingTop', 4))))[0]?.code, 'INVALID_SHAPE')
 })
 
+test('text and values paint in the key colour or a palette colour (HAK-273)', async () => {
+  const { widget, text, value, stack, paint } = await import('@haku/sdk/v3')
+  const tile = (...nodes) => widget('demo.paint', '1.0.0', 'Paint', [], { '2x2': { root: stack({ axis: 'vertical' }, ...nodes) } }, {},
+    { sage: { light: '#3f7a62', dark: '#619882' } })
+  assert.deepEqual(validateManifest(tile(paint(text('Dec'), 'sage'), paint(value(42), 'accent'))), [])
+  assert.deepEqual(validateManifest(tile(paint(text('Dec'), 'moss'))).map(d => [d.code, d.path]), [['DEFINITION_MISSING', '/layouts/0/root/children/0/paint']])
+  assert.throws(() => paint(stack({ axis: 'vertical' }, text('a')), 'sage'), TypeError)
+})
+
+test('the Clock and Date built-ins validate on every layout (HAK-273)', async () => {
+  const { guidelineHints } = await import('@haku/contracts/v3')
+  for (const name of ['stacked', 'words', 'day-dial', 'big-date', 'date-page', 'this-week', 'serif-date', 'year']) {
+    const { default: widget } = await import(`../../../examples/widget-v3/${name}.ts`)
+    assert.deepEqual(validateManifest(widget), [], name)
+    assert.equal(guidelineHints(widget).filter(h => h.severity === 'error').length, 0, name)
+    assert.equal(Object.values(widget.settings).filter(s => s.kind === 'background').length, 1, name)
+  }
+})
+
 test('text and values trim to cap height (HAK-286)', async () => {
   const { widget, text, value, stack } = await import('@haku/sdk/v3')
   const { guidelineHints } = await import('@haku/contracts/v3')
@@ -437,6 +507,30 @@ test('a background setting lets an Owner make the tile bare, and $surface.bare t
   assert.deepEqual(validateManifest(branded),[])
   assert.deepEqual(guidelineHints(branded).filter(h=>h.code==='GUIDE_BARE_HIDDEN').map(h=>h.path),['/layouts/0/backdrop','/layouts/0/surface'])
   assert.deepEqual(guidelineHints({...branded,settings:readout.settings}).filter(h=>h.code==='GUIDE_BARE_HIDDEN'),[])
+})
+
+test('a range can paint the warmth scale, and a value takes an ink level (HAK-292)', async () => {
+  const { default:warmth } = await import('../../../examples/widget-v3/warmth.ts')
+  const { default:slider } = await import('../../../examples/widget-v3/slider.ts')
+  assert.deepEqual(validateManifest(warmth),[])
+  assert.deepEqual(validateManifest(slider),[])
+  const range = warmth.layouts[0].root
+  assert.equal(range.gradient,'warmth')
+  const bad = {...warmth,layouts:[{...warmth.layouts[0],root:{...range,gradient:'cool'}}]}
+  assert.deepEqual(validateManifest(bad).map(d=>d.code),['INVALID_SHAPE'])
+  const shade = {...warmth,layouts:[{footprint:'4x1',root:{type:'value',value:ref('light.kelvin'),level:'faint'}}]}
+  assert.deepEqual(validateManifest(shade).map(d=>d.code),['INVALID_SHAPE'])
+})
+
+test('a plain stepper and a press button validate (HAK-293)', async () => {
+  const { default:stepperWidget } = await import('../../../examples/widget-v3/stepper.ts')
+  const { default:buttonWidget } = await import('../../../examples/widget-v3/button.ts')
+  assert.deepEqual(validateManifest(stepperWidget),[])
+  assert.deepEqual(validateManifest(buttonWidget),[])
+  const root = stepperWidget.layouts.find(l=>l.footprint==='2x2').root
+  assert.equal(root.plain,true)
+  const bad = {...stepperWidget,layouts:[{footprint:'2x2',root:{...root,plain:'yes'}}]}
+  assert.deepEqual(validateManifest(bad).map(d=>d.code),['INVALID_SHAPE'])
 })
 
 test('concentric corners: clip takes concentric, scenes take the tile clip, literals near it get a hint (HAK-284)', async () => {

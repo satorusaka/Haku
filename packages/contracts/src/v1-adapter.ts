@@ -25,6 +25,11 @@ export const adapterV1ResourceSchema = z.strictObject({
   capabilities: z.array(adapterV1CapabilityNameSchema).min(1).max(16).refine(distinct),
   /** The icon the integration suggests for the resource, from the Haku icon set. Widgets with an icon setting start with it. */
   icon: iconNameSchema.optional(),
+  /**
+   * The provider's own icon when Haku has no Material Symbols drawing for it, such as Home Assistant's `mdi:ray-vertex`
+   * (HAK-301). `icon` then holds Haku's suggestion; Studio can name the one the provider shows.
+   */
+  requestedIcon: z.string().regex(/^[a-z0-9]+:[a-z0-9]+(?:[-_][a-z0-9]+)*$/).max(128).optional(),
   /** The device this resource is a part of, by the device's key: a climate unit's fan mode, a player's volume (ADR-036). */
   partOf: adapterV1ResourceKeySchema.optional(),
   /**

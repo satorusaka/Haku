@@ -291,10 +291,12 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
     <clipPath id={viewportId}><rect width={logicalWidth} height={logicalHeight}/></clipPath>
     {/* Until the host fits it, the tile clip is the whole scene. */}
     {tileClipped&&<clipPath id={clipIds[tileKey]} data-tile-clip=""><path d={`M0 0H${logicalWidth}V${logicalHeight}H0Z`}/></clipPath>}
-    {shadowed&&<filter id={clipIds[shadowKey]} filterUnits="userSpaceOnUse" x={-logicalWidth*0.1} y={-logicalHeight*0.1} width={logicalWidth*1.2} height={logicalHeight*1.2}>
+    {/* The region is in the user space of the group that casts the shadow, which a translate can move anywhere in the
+        scene, so it spans a scene's width and height either side of that origin (HAK-273: a translated sun lost its top). */}
+    {shadowed&&<filter id={clipIds[shadowKey]} filterUnits="userSpaceOnUse" x={-logicalWidth*1.1} y={-logicalHeight*1.1} width={logicalWidth*3.2} height={logicalHeight*3.2}>
       <feDropShadow dx={shade*0.004} dy={shade*0.01} stdDeviation={shade*0.012} floodColor="var(--hv3-scene-shadow, #000)" floodOpacity={0.55}/>
     </filter>}
-    {blurValues.map(blur=><filter key={blur} id={clipIds[blurKey(blur)]} filterUnits="userSpaceOnUse" x={-logicalWidth*0.1} y={-logicalHeight*0.1} width={logicalWidth*1.2} height={logicalHeight*1.2}>
+    {blurValues.map(blur=><filter key={blur} id={clipIds[blurKey(blur)]} filterUnits="userSpaceOnUse" x={-logicalWidth*1.1} y={-logicalHeight*1.1} width={logicalWidth*3.2} height={logicalHeight*3.2}>
       <feGaussianBlur stdDeviation={blur}/>
     </filter>)}
   </defs>

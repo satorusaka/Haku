@@ -1,0 +1,80 @@
+// The segmented choice control (HAK-294), v2's segmented control (HAK-142) on v3: flush segments split by hairlines,
+// the current one lit, each a target. A tap sends the option as the action's one text argument; with optimistic
+// feedback the tapped segment lights at once and stays lit until the device reports it. The first `limit` options
+// show, in list order; the rest are in the drawer.
+import { useRef, useState, type KeyboardEvent } from 'react'
+import type { V3Node } from '@haku/contracts/v3'
+import { NamedIconSvg } from '../v2/haku-icon.tsx'
+import { iconData } from '../v2/icons.ts'
+import { choiceOptions, choiceRows, focusIndex, type ChoiceOption } from './choice-model.ts'
+import { useCommand, type CommandContext } from './command.ts'
+import { read, type Scope } from './model.ts'
+
+type Node = Extract<V3Node, { type: 'choice' }>
+type Show = 'label' | 'icon' | 'both'
+
+export function Choice({ node, scope, context, path }: { node: Node; scope: Scope; context: CommandContext; path: string }) {
+  const reported = read(node.value, scope)
+  const command = useCommand(context, node.action, node.policy, reported)
+  const options = choiceOptions(node, scope, node.limit)
+  const rows = choiceRows(options.length, node.arrangement)
+  const selected = options.findIndex(option => option.value === command.shown)
+  const [focused, setFocused] = useState<string>()
+  const buttons = useRef<(HTMLButtonElement | null)[]>([])
+  const resource = context.resources[node.action.input]
+  // A ready device that doesn't take the action has no choice to offer. A stale or offline one reports no actions:
+  // the segments stay, disabled, rather than vanishing.
+  if (resource?.availability === 'ready' && !resource.actions.includes(node.action.name)) return null
+  if (!options.length) return null
+  const preference = node.show === undefined ? 'label' : read(node.show, scope)
+  const show: Show = preference === 'icon' || preference === 'both' ? preference : 'label'
+  const focusedIndex = options.findIndex(option => option.value === focused)
+  const tabStop = focusedIndex >= 0 ? focusedIndex : Math.max(0, selected)
+  const choose = (option: ChoiceOption) => {
+    if (command.ready && option.value !== command.shown) command.send({ [node.arg]: option.value }, option.value)
+  }
+  const keyDown = (event: KeyboardEvent, index: number, row: number, start: number) => {
+    const next = focusIndex(event.key, index, row, start, rows, options.length)
+    if (next !== undefined) {
+      event.preventDefault()
+      buttons.current[next]?.focus()
+    } else if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault()
+      choose(options[index]!)
+    }
+  }
+  const segment = (option: ChoiceOption, index: number, row: number, start: number) =>
+    <Segment key={option.value} option={option} show={show} lit={index === selected} ready={command.ready} tabIndex={index === tabStop ? 0 : -1}
+      buttonRef={element => { buttons.current[index] = element }} onChoose={() => choose(option)}
+      onKeyDown={event => keyDown(event, index, row, start)} onFocus={() => setFocused(option.value)} />
+  let start = 0
+  return <div className="hv3-segments" role="radiogroup" aria-label={node.label} data-path={path} data-rows={rows.length}
+    data-pending={command.pending || undefined}>
+    {rows.map((count, row) => {
+      const first = start
+      start += count
+      return <div className="hv3-segments-row" key={row}>
+        {options.slice(first, first + count).map((option, col) => segment(option, first + col, row, first))}
+      </div>
+    })}
+    {command.error && <span className="hv3-segments-status" role="status">Rejected</span>}
+  </div>
+}
+
+
+
+function Segment({ option, show, lit, ready, tabIndex, buttonRef, onChoose, onKeyDown, onFocus }: {
+  option: ChoiceOption; show: Show; lit: boolean; ready: boolean; tabIndex: number
+  buttonRef: (element: HTMLButtonElement | null) => void; onChoose: () => void; onKeyDown: (event: KeyboardEvent) => void; onFocus: () => void
+}) {
+  const paths = show !== 'label' && option.icon ? iconData(option.icon) : undefined
+  // Icon only, but without an icon to draw: the label stands in, so no segment is blank.
+  const label = show === 'both' || !paths
+  return <button ref={buttonRef} type="button" role="radio" className="hv3-segment" aria-checked={lit} data-lit={lit || undefined}
+    data-show={paths ? show : 'label'} aria-label={label ? undefined : option.label} aria-disabled={!ready || undefined} tabIndex={tabIndex}
+    onKeyDown={onKeyDown} onFocus={onFocus} onClick={() => { if (ready) onChoose() }}>
+    {/* Lit, the glyph fills (ADR-034's selected state). */}
+    {paths && <NamedIconSvg width={24} height={24} paths={lit ? paths.fill ?? paths.regular : paths.regular} />}
+    {label && <span className="hv3-segment-label">{option.label}</span>}
+  </button>
+}
