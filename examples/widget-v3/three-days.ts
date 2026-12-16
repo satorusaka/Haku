@@ -11,7 +11,7 @@ function card(item:Fields) {
     { ...text(item.title, 'title', { weight: 'medium', size: 11, numerals: 'proportional' }), accent: true }),
   padding(4), background('accentWash'), clip(4), tone(item.calendarIndex))
 }
-const calendar = calendarInput('calendar', { span: 'days3', maxItems: 40 })
+const calendar = calendarInput('calendar', { span: 'days3', maxItems: 40 }, { multiple: { max: 8 } })
 const base = widget('demo.three-days', '1.0.0', '3 Days', [calendar], {
   '4x2': dayColumns(calendar.events, 3, { item: card, chip: eventChip, slots: 1,
     empty: level(text('No more events', 'label', { weight: 'regular', size: 10 }), 'tertiary') }),

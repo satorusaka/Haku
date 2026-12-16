@@ -6,7 +6,7 @@ import { eventChip } from './calendar-chip.ts'
 const settings = { month: choiceSetting('Show', 0, [
   { value: -1, label: 'Previous month' }, { value: 0, label: 'This month' }, { value: 1, label: 'Next month' },
 ]) }
-const calendar = calendarInput('calendar', { span: 'month', maxItems: 80 })
+const calendar = calendarInput('calendar', { span: 'month', maxItems: 80 }, { multiple: { max: 8 } })
 const month = setting(settings, 'month')
 const base = widget('demo.month', '1.0.0', 'Month', [calendar], {
   '2x2': minical(calendar.events, { month }),
