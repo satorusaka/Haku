@@ -1,6 +1,6 @@
 import {
   add, button, disc, div, group, icon, input, line, mapClamp,
-  bleed, modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget,
+  bleed, frame, modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget,
 } from '@haku/sdk/v3'
 
 const cover = input('cover', 'cover.position.v1')
@@ -24,7 +24,11 @@ const stop = when(modify(button(undefined, cover.action('stop'), {
   { field: cover.field('supports.stop'), equals: true },
   ...travelling,
 )
-const title = text(setting(settings, 'label'), 'title', { size: 16, weight: 'medium' })
+// The name on one line. While the Stop chip shows, it ends 48 units sooner so the chip never covers it, as v2.
+const title = stack({ axis: 'horizontal', align: 'start' },
+  text(setting(settings, 'label'), 'title', { size: 16, weight: 'medium', lines: 1 }),
+  when(modify(text(' ', 'label'), frame({ width: 48 })), { field: cover.field('supports.stop'), equals: true }, ...travelling),
+)
 
 const blindTrack = (() => {
   const height = sceneSize.height

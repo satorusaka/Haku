@@ -70,6 +70,9 @@ export const capsule = (root: V3Node, options: Omit<Variant, 'root' | 'shape'> =
  */
 export const lit = (layout: V3Node | Variant, options: NonNullable<V3Layout['lit']>): Variant =>
   record({ ...('root' in layout ? layout : { root: layout }), lit: options })
+/** v2's attention tone for one layout (HAK-310): `attention(root, [{ field, equals: 'open' }])` washes the tile amber while it holds. */
+export const attention = (layout: V3Node | Variant, when: V3Predicate[]): Variant =>
+  record({ ...('root' in layout ? layout : { root: layout }), attention: when })
 type Footprint = `${number}x${number}`
 export function widget(
   key: string, release: string, title: string,
@@ -96,7 +99,9 @@ type NodeOf<T extends V3Node['type']> = Extract<V3Node, { type: T }>
 export const more = ():V3Node => record({type:'more'})
 export const rule = (axis:'horizontal'|'vertical'='horizontal'):V3Node => record({type:'rule',axis})
 /** A round chip behind its content. With `lit`, v2's icon switch chip: faint while false, lit in the key while true. */
-export const disc = (content:V3Node, lit?:V3Expr):V3Node => record({type:'disc',content,...(lit === undefined ? {} : {lit})})
+/** A round chip. `lit` lights it; `ring` (a 0–100 ref, or null for a turning arc) draws v2's progress ring around it. */
+export const disc = (content:V3Node, lit?:V3Expr, ring?:V3Ref):V3Node =>
+  record({type:'disc',content,...(lit === undefined ? {} : {lit}),...(ring === undefined ? {} : {ring})})
 export const progress = (value:V3Ref,total:V3Ref,options:Pick<NodeOf<'progress'>,'at'|'running'> = {}):V3Node =>
   record({type:'progress',value,total,...options})
 export const row = (...children: V3Node[]): V3Node => record({ type: 'row', children })

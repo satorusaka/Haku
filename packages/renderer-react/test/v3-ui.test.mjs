@@ -152,3 +152,15 @@ test('clock demand follows the fields a layout reads: minute fields tick every m
   assert.equal(sceneClockDemand(tile({ type: 'value', value: { ref: '$sun.riseHour' } }), '2x2'), 'midnight')
   assert.equal(sceneClockDemand(tile({ type: 'text', text: 'Hi' }), '2x2'), undefined)
 })
+
+test('v3 elapsed values read as v2: whole minutes, hours, then days (HAK-310)', () => {
+  const at = Date.parse('2026-12-02T09:41:00Z')
+  const since = minutes => ({ since: new Date(at - minutes * 60_000).toISOString() })
+  const node = { type:'value', value:ref('since'), format:'elapsed' }
+  const local = { ...env, now:at, locale:'en-GB' }
+  const unit = (amount, unit, unitDisplay = 'short') => new Intl.NumberFormat('en-GB', { style:'unit', unit, unitDisplay }).format(amount)
+  assert.equal(formatValue(node, since(12), local), unit(12, 'minute'))
+  assert.equal(formatValue(node, since(185), local), unit(3, 'hour'))
+  assert.equal(formatValue(node, since(2 * 1440 + 5), local), unit(2, 'day', 'long'))
+  assert.equal(formatValue(node, { since:null }, local), '—')
+})

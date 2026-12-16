@@ -209,6 +209,14 @@ export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope
   if (value == null) return fallback
   if (typeof value==='boolean') return (value ? node.words?.on : node.words?.off) ?? String(value)
   if (value===0 && node.words?.zero!==undefined) return node.words.zero
+  if (node.format === 'elapsed') {
+    // As v2: whole minutes under an hour, whole hours under a day, then days, in the locale's short units: "12 min".
+    const instant = Date.parse(String(value))
+    if (!Number.isFinite(instant)) return fallback
+    const minutes = Math.max(0, Math.floor((env.now - instant) / 60000))
+    const [amount, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day']
+    return new Intl.NumberFormat(env.locale, { style: 'unit', unit, unitDisplay: unit === 'day' ? 'long' : 'short' }).format(amount)
+  }
   if (node.format === 'day' || node.format === 'relativeDay' || node.format === 'time' || node.format === 'relativeTime') {
     const stamp = String(value)
     if (node.format === 'relativeDay') return relativeDay(stamp,env) ?? fallback

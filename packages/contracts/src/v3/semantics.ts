@@ -333,6 +333,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           break
         case 'disc':
           if (n.lit !== undefined) read(n.lit,'lit',['boolean'])
+          if (n.ring !== undefined) read(n.ring,'ring',numeric)
           visit(n.content,path+'/content',{...scope,decoration:true},copies,depth+1)
           break
         case 'progress':
@@ -412,7 +413,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           break
         case 'strip': read(n.index,'index',['integer']); break
         case 'value': {
-          const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime'
+          const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime' || n.format === 'elapsed'
           if (n.typography) checkFont(n.typography,path+'/typography',fail)
           if (n.unitTypography) checkFont(n.unitTypography,path+'/unitTypography',fail)
           read(n.value,'value',time ? ['string'] : n.format === 'number' || n.digits !== undefined ? numeric : scalar)
@@ -557,6 +558,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       if (mixed) visit({ type:'rule', axis:'horizontal', when:mixed },base+'/lit/mixed',{decoration:true})
       if (tint) visit({ type:'strip', index:tint },base+'/lit/tint',{decoration:true})
       for (const item of issues.slice(from)) item.path = item.path.replace(base+'/lit/mixed/when/',base+'/lit/mixed/').replace(base+'/lit/tint/index',base+'/lit/tint')
+    }
+    // The attention tone (HAK-310): its conditions are checked as a node's, at the layout's attention path.
+    if (layout.attention) {
+      const from = issues.length
+      visit({ type:'rule', axis:'horizontal', when:layout.attention },base+'/attention',{decoration:true})
+      for (const item of issues.slice(from)) item.path = item.path.replace(base+'/attention/when/',base+'/attention/')
     }
     // The backdrop sits under every variant and takes no input: it is checked once, as decoration, with its own budget.
     if (layout.backdrop) {

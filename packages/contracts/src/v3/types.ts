@@ -108,8 +108,11 @@ export type V3Node = V3Common & (
   | ({ type: 'row' | 'column'; children: V3Node[]; align?:'baseline' } & V3Stack)
   /** The More button: opens the widget's host-drawn drawer (ADR-039). The host draws the glyph and names it. */
   | { type:'more' }
-  /** A round chip behind its content. `lit` true draws it lit, as v2's icon switch chip (HAK-291). */
-  | { type:'disc'; content:V3Node; lit?:V3Expr }
+  /**
+   * A round chip behind its content. `lit` true draws it lit, as v2's icon switch chip (HAK-291). `ring` draws v2's
+   * progress ring just outside the chip (HAK-310): a 0–100 number fills it, null turns a quarter arc (no position).
+   */
+  | { type:'disc'; content:V3Node; lit?:V3Expr; ring?:V3Ref }
   | { type:'rule'; axis:'horizontal'|'vertical' }
   | { type:'progress'; value:V3Ref; total:V3Ref; at?:V3Ref; running?:Extract<V3Predicate,{equals:V3Scalar}> }
   | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
@@ -117,9 +120,14 @@ export type V3Node = V3Common & (
   /** `name` is a Material Symbols name, or a ref to one such as an icon setting; a ref to anything else draws an empty box. */
   | { type: 'icon'; name: IconName | V3Ref; label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
   | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines (8 at most, for a note's body), then end with an ellipsis. */ lines?: number }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
-  | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
+  | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; /** `elapsed` reads an instant as the time since it, as v2: "12 min", "3 hr", "2 days". */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number' | 'elapsed'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }
-  | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued' } & Omit<Control,'value'|'arg'>)
+  | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued'
+    /**
+     * A host-drawn filled button, as v2's (HAK-310): `round` a 44-unit circle, `pill` a 30-unit capsule around its icon and
+     * label, `wide` a 30-unit capsule that shares the row's free width. `emphasis: 'accent'` lights it (Stop while a cover moves).
+     */
+    shape?: 'round' | 'pill' | 'wide' } & Omit<Control,'value'|'arg'>)
   | { type:'image'; source:V3Ref; fallback:V3Node; label?:string }
   | ({ type: 'stepper'; /** v2's surface stepper: the tile's halves are the targets, plain glyphs, a hairline between. */ plain?: boolean; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref } | { choices: V3Ref }; decrement?: V3Node; increment?: V3Node } & Control)
   | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued' } & Control)
@@ -154,7 +162,13 @@ export type V3Layout = { footprint: string; /** Default `standard`. */ shape?: V
    * v2's lit tile (HAK-291): while `when` holds the host lights the surface in the key colour, or in the warmth of `tint`
    * (kelvin), with dark lit ink; while `mixed` holds instead (a group partly on) it draws v2's half-lit wash and outline.
    */
-  lit?: V3Lit; root: V3Node; ambient?: V3Node; interactive?: V3Node }
+  lit?: V3Lit
+  /**
+   * v2's attention tone (HAK-310): while these hold the host washes the tile amber with an amber rim, and discs turn
+   * amber with a dark glyph, for a state worth noticing such as a garage door left open. Text keeps the theme's ink.
+   */
+  attention?: V3Predicate[]
+  root: V3Node; ambient?: V3Node; interactive?: V3Node }
 /** What a package is (doc 29). Required, never inferred. A Full Page widget is a `widget` with a `page` layout. */
 export type V3PackageKind = 'widget' | 'complication'
 export type V3InputDeclaration = { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }

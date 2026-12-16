@@ -58,7 +58,21 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       return context.drawer ? <MoreButton key={key} title={context.drawer.title} disabled={!context.drawer.open}
         onOpen={() => context.drawer?.open?.()}/> : null
     case 'disc':
-      return <span className="hv3-disc" key={key} {...common} data-lit={node.lit === undefined ? undefined : read(node.lit,scope) === true}>{child(node.content,0,path+'/content')}</span>
+    {
+      const disc = <span className="hv3-disc" key={key} {...common} data-lit={node.lit === undefined ? undefined : read(node.lit,scope) === true}>{child(node.content,0,path+'/content')}</span>
+      if (node.ring === undefined) return disc
+      // v2's ring (HAK-310): just outside the chip, which keeps its place. A position fills it; none turns a quarter arc.
+      const amount = read(node.ring,scope)
+      const known = typeof amount === 'number' && Number.isFinite(amount)
+      const filled = known ? Math.min(100,Math.max(0,amount)) : 28
+      return <span key={key} className="hv3-ring" data-indeterminate={known ? undefined : true}>
+        {disc}
+        <svg viewBox="0 0 36 36" role={known ? 'meter' : 'progressbar'} aria-valuenow={known ? Math.round(filled) : undefined}
+          aria-valuemin={known ? 0 : undefined} aria-valuemax={known ? 100 : undefined} aria-valuetext={known ? undefined : 'In progress'}>
+          <circle cx="18" cy="18" r="15.5" pathLength="100" strokeDasharray={filled+' 100'}/>
+        </svg>
+      </span>
+    }
     case 'rule':
       return <span aria-hidden key={key} {...common} className="hv3-rule" data-axis={node.axis}/>
     case 'progress': {
@@ -295,6 +309,8 @@ export function WidgetV3(props: V3WidgetProps) {
   const level = motionLevel(env)
   // v2's lit tile (HAK-291): the widget says when; the host paints it, in the light's warmth when it gives a tint.
   // A partly-on group is half lit even though it reports on.
+  // v2's attention tone (HAK-310): amber while the widget's conditions hold, such as a garage door left open.
+  const attention = !!layout.attention && !faded && conditionMatches(layout.attention,scope)
   const lit = !layout.lit || faded ? undefined : layout.lit.mixed && conditionMatches(layout.lit.mixed,scope) ? 'mixed' : conditionMatches(layout.lit.when,scope) ? 'on' : undefined
   const tint = lit && layout.lit?.tint ? read(layout.lit.tint,scope) : undefined
   if (typeof tint === 'number') (style as Record<string,string>)['--hv3-lit-key'] = warmthColor(tint)
@@ -303,7 +319,7 @@ export function WidgetV3(props: V3WidgetProps) {
   {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hv3-color':style['--hv3-color' as never]} as CSSProperties} />}
   <article ref={attach} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
-    data-paint={layout.surface} data-lit={lit} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
+    data-paint={layout.surface} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='number' ? undefined : 'regular'}>

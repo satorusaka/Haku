@@ -75,6 +75,10 @@ export const fixtures = [
     ['blind-missing', 'Blind position unavailable', {state:'open',position:null,since:null,deviceClass:'blind',supports:{open:true,close:true,stop:true,position:true}}, ['setPosition','open','close','stop'], {}],
     ['blind-zero', 'Blind closed', {state:'closed',position:0,since:null,deviceClass:'blind',supports:{open:true,close:true,stop:true,position:true}}, ['setPosition','open','close','stop'], {}],
     ['blind-full', 'Blind fully open', {state:'open',position:100,since:null,deviceClass:'blind',supports:{open:true,close:true,stop:true,position:true}}, ['setPosition','open','close','stop'], {}],
+    // Cover and Garage door (HAK-310): a door with no position, opened and left open, and one on its way up.
+    ['garage', 'Garage', {state:'closed',position:null,since:null,deviceClass:'garage',supports:{open:true,close:true,stop:true,position:false}}, ['open','close','stop'], {open:{state:'opening'},close:{state:'closing'},stop:{state:'open',since:'2026-12-12T10:05:00+08:00'}}],
+    ['garage-open', 'Garage left open', {state:'open',position:null,since:'2026-12-12T09:57:30+08:00',deviceClass:'garage',supports:{open:true,close:true,stop:true,position:false}}, ['open','close','stop'], {close:{state:'closing'}}],
+    ['gate-opening', 'Driveway gate', {state:'opening',position:40,since:null,deviceClass:'gate',supports:{open:true,close:true,stop:true,position:true}}, ['open','close','stop','setPosition'], {stop:{state:'open'}}],
     ['blind-no-stop', 'Blind stop grant absent', {state:'opening',position:30,since:null,deviceClass:'blind',supports:{open:true,close:true,stop:true,position:true}}, ['setPosition','open','close'], {}],
   ].map(([id,label,report,actions,simulatedEffects])=>({
     id,label,capability:'cover.position.v1',availability:'ready',report,actions,

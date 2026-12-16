@@ -60,7 +60,7 @@ const fieldCondition = z.union([
 const conditions = z.array(z.union([fieldCondition, z.strictObject({any:z.array(fieldCondition).min(2).max(8)})])).max(8)
 const common = { when:conditions.optional(), modifiers:modifiers.optional(), priority: z.enum(['required', 'preferred', 'optional']).optional(), accent: z.boolean().optional() }
 const range = { min: z.number(), max: z.number(), step: z.number().positive() }
-const buttonFace = {plain:z.boolean().optional(), emphasis:z.enum(['accent','muted','subdued']).optional()}
+const buttonFace = {plain:z.boolean().optional(), emphasis:z.enum(['accent','muted','subdued']).optional(), shape:z.enum(['round','pill','wide']).optional()}
 /** A choice's limits (HAK-294): options shown at once, and named options. Labels fit a segment or a drawer track. */
 export const v3ChoiceBudgets = { maxOptions: 16, maxOptionLabel: 16 } as const
 const choiceOptions = {
@@ -86,7 +86,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
       justify:z.enum(['start','center','end','between']).optional(),gap:length.optional(),fill:z.boolean().optional()}).optional() }),
   z.strictObject({ ...common, type:z.literal('alternatives'), children:z.array(node).min(2).max(developmentEnvelope.depth) }),
   z.strictObject({ ...common, type:z.literal('more') }),
-  z.strictObject({ ...common, type:z.literal('disc'), content:node, lit:expr.optional() }),
+  z.strictObject({ ...common, type:z.literal('disc'), content:node, lit:expr.optional(), ring:ref.optional() }),
   z.strictObject({ ...common, type:z.literal('rule'), axis:z.enum(['horizontal','vertical']) }),
   z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional() }),
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
@@ -98,7 +98,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     ...common, transition, paint: name.optional(), typography:typography.optional(), type: z.literal('value'), level: z.enum(['primary','secondary','tertiary']).optional(), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
     unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(),
     words:z.strictObject({on:z.string().optional(),off:z.string().optional(),zero:z.string().optional()}).optional(),
-    format: z.enum(['number','day','time','relativeDay','relativeTime']).optional(), allDay: expr.optional(), unit: expr.optional(),
+    format: z.enum(['number','day','time','relativeDay','relativeTime','elapsed']).optional(), allDay: expr.optional(), unit: expr.optional(),
   }),
   z.strictObject({ ...control, type: z.literal('button'), value:ref.optional(), arg:name.optional(), sendValue:z.boolean().optional(),
     args:z.record(name,scalar).optional(), ...buttonFace,
@@ -180,6 +180,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
     footprint: z.string().regex(/^(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)$/),
     shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose'])]).optional(),
     lit: z.strictObject({ when: conditions.min(1), mixed: conditions.optional(), tint: ref.optional() }).optional(),
+    attention: conditions.min(1).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
   })).min(1),
 })

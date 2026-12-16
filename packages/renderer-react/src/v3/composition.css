@@ -87,3 +87,10 @@
 /* In a stretching stack, a padded group spans the cross axis like an unmodified one would. */
 .hv3 [data-arranged][data-align="stretch"] > .hv3-modifier { align-self: stretch; }
 .hv3 [data-arranged][data-align="stretch"] > .hv3-modifier > :is(.hv3-row, .hv3-column) { flex: 1 1 auto; }
+/* Whole-tile buttons chosen by state (HAK-310, Garage door 2×2): a root column whose only shown child is a plain button
+   hands it the tile, as a root control: the full gesture surface, its style at the standard inset. */
+.hv3 > .hv3-column > .hv3-control[data-plain="true"]:only-child {
+  position: absolute; inset: 0; min-width: 0; min-height: 0; border-radius: inherit; corner-shape: inherit; background: transparent;
+}
+.hv3 > .hv3-column > .hv3-control[data-plain="true"]:only-child::before { content: none; }
+.hv3 > .hv3-column > .hv3-control[data-plain="true"]:only-child > [data-arranged] { margin: calc(14 * var(--u)); pointer-events: none; align-self: stretch; }
