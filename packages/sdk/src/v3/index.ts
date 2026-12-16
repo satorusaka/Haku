@@ -7,7 +7,7 @@ export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout,
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
-  'media.playback.v1': { fields:'state'|'title'|'artist'|'artwork'|'position'|'duration'|'positionAt'|'shuffle'|'repeat'|'repeatModes'|'supports.seek'; actions:'play'|'pause'|'previous'|'next'|'setShuffle'|'setRepeat'|'seek' }
+  'media.playback.v1': { fields:'state'|'isOn'|'title'|'artist'|'album'|'source'|'sources'|'app'|'shuffle'|'repeat'|'repeatModes'|'artwork'|'duration'|'position'|'positionAt'|'volume'|`supports.${'play'|'pause'|'next'|'previous'|'setVolume'|'setPower'|'seek'|'shuffle'|'repeat'|'source'}`; actions:'play'|'pause'|'previous'|'next'|'setVolume'|'setPower'|'seek'|'setShuffle'|'setRepeat'|'setSource' }
   'climate.control.v1': { fields: 'isOn'|'unit'|'current'|'target'|'min'|'max'|'step'|'mode'|'modes'|'action'|'fanMode'|'fanModes'|'swing'|'swingModes'|'swingHorizontal'|'swingHorizontalModes'; actions: 'setTarget'|'setMode'|'setPower'|'setFanMode'|'setSwing'|'setSwingHorizontal' }
   'sensor.number.v1': { fields: 'value' | 'digits' | 'unit' | 'deviceClass'; actions: never }
   'light.power.v1': { fields: 'isOn' | 'level'; actions: 'setPower' | 'setLevel' }

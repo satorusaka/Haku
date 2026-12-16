@@ -7,17 +7,20 @@ import type { V3Node, V3Predicate } from '@haku/sdk/v3'
 // Media (ADR-033, HAK-312): v2's player at all six sizes. The tile takes its colour from the album artwork (a slate
 // until there is one, the plain surface with nothing playing); 4×4 draws the artwork itself under an edge scrim.
 type Field = Extract<V3Predicate, { field: unknown }>
+type Equals = Extract<V3Predicate, { equals: unknown }>
 const player = input('player', 'media.playback.v1')
-const field = (name: string) => player.field(name)
+type MediaField = Parameters<typeof player.field>[0]
+type MediaAction = Parameters<typeof player.action>[0]
+const field = (name: MediaField) => player.field(name)
 const settings = {
   label: textSetting('Name', 'Now playing'),
   powerButton: toggleSetting('Power button', false),
   sourceLabel: toggleSetting('Playing from', false),
 }
 const name = setting(settings, 'label')
-const is = (name: string, value: string | boolean): Field => ({ field: field(name), equals: value })
-const isnt = (name: string, value: string | boolean): Field => ({ field: field(name), equals: value, not: true })
-const supports = (name: string): Field => is('supports.' + name, true)
+const is = (name: MediaField, value: string | boolean): Equals => ({ field: field(name), equals: value })
+const isnt = (name: MediaField, value: string | boolean): Equals => ({ field: field(name), equals: value, not: true })
+const supports = (name: MediaAction | 'shuffle' | 'repeat' | 'source'): Equals => is(`supports.${name}` as MediaField, true)
 const idle = is('state', 'idle')
 const playing = is('state', 'playing')
 const title = field('title')
@@ -45,7 +48,7 @@ const heading = (centred = false): V3Node => stack({ axis: 'vertical', align: ce
 )
 
 const glyph = (name: Parameters<typeof icon>[0], when?: V3Predicate[], emphasis?: 'accent' | 'subdued') =>
-  (action: string, label: string, args?: Record<string, string | boolean>): V3Node => ({
+  (action: MediaAction, label: string, args?: Record<string, string | boolean>): V3Node => ({
     ...button(undefined, player.action(action), { label, plain: true, outset: true, ...(emphasis ? { emphasis } : {}), ...(args ? { args } : {}), style: () => icon(name, undefined, 24, true) }),
     ...(when ? { when } : {}),
   })
