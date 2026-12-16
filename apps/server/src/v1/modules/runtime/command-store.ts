@@ -3,6 +3,7 @@ import type { V1Command, V1CommandRequest, V1DisplayEvent } from '@haku/contract
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
+import { commandIntervalMs, commandSpacingMs } from './command-interval.ts'
 import { argumentsValidator } from '../displays/control-contract.ts'
 import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { lockDisplaySession, readDisplaySession } from '../displays/pairings.ts'
@@ -28,6 +29,7 @@ type Command = Omit<V1Command, 'expiresAt'> & {
 type Target = {
   resourceId: string; resourceKey: string; integrationId: string; enablementId: string; writePolicyId: string; generation: string | null; online: boolean
   capability: string
+  integrationKind: string
 }
 const columns = `id, pairing_id AS "pairingId", command_id AS "commandId", display_id AS "displayId", revision_id AS "revisionId",
   instance_id AS "instanceId", input_key AS "inputKey", resource_id AS "resourceId", enablement_id AS "enablementId", write_policy_id AS "writePolicyId",
@@ -36,7 +38,8 @@ const noticeColumns = 'pairing_id AS "pairingId", command_id AS "commandId", rev
 const intakeLock = 68426713
 const maximumQueued = 32
 const maximumRetained = 10000
-const maximumPerMinute = 60
+/** Commands one display may send a minute, over all its devices: room for a long continuous drag (4 a second). */
+const maximumPerMinute = 600
 
 /** JSON with sorted keys, to compare argument objects. */
 function canonical(value: Record<string, unknown>) {
@@ -82,7 +85,7 @@ async function lockCoverTarget(db: PoolClient, displayId: string, scope: Pick<Co
   `, [presented.resourceId])
   const { rows: [target] } = await db.query<Target>(`
     SELECT resource.id AS "resourceId", resource.external_key AS "resourceKey", integration.id AS "integrationId",
-      integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online,
+      integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online, integration.kind AS "integrationKind",
       resource.enablement_id AS "enablementId", integration.write_policy_id AS "writePolicyId", $2::text AS capability
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
@@ -104,7 +107,7 @@ async function lockTarget(db: PoolClient, displayId: string, scope: Pick<Command
   `, ids)
   const { rows: [target] } = await db.query<Target>(`
     SELECT resource.id AS "resourceId", resource.external_key AS "resourceKey", integration.id AS "integrationId",
-      integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online,
+      integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online, integration.kind AS "integrationKind",
       resource.enablement_id AS "enablementId", integration.write_policy_id AS "writePolicyId", binding.capability
     FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
@@ -146,6 +149,12 @@ export function createCommandStore(pool: Pool, isReady: IsReady, covers?: CoverS
         if (!argumentsValidator(target.capability, action, await readCapabilityRegistry(db))?.safeParse(args).success) {
           throw new V1Problem(422, 'INVALID_ARGUMENTS', 'Unprocessable Content')
         }
+        // A display keeps to each device's command interval (HAK-349); one that sends faster is turned away.
+        const { rows: [early] } = await db.query<{ early: boolean }>(`
+          SELECT EXISTS (SELECT 1 FROM haku_v1.runtime_commands WHERE pairing_id = $1 AND resource_id = $2
+            AND created_at > statement_timestamp() - make_interval(secs => $3::double precision / 1000)) AS early
+        `, [pairingId, target.resourceId, commandSpacingMs(commandIntervalMs(target.integrationKind, target.capability))])
+        if (early.early) throw busy()
         await db.query('SELECT pg_advisory_xact_lock($1::bigint)', [intakeLock])
         const generation = target.generation
         if (!generation || !target.online || !isReady({ ...target, generation })) throw unavailable()
