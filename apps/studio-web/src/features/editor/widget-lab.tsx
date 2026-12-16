@@ -2,7 +2,7 @@ import { assetSource } from '@haku/browser/v3'
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentClock, type Artifact, type Connection, type Resource } from "@haku/browser/v3"
 import { guidelineHints, isWidget, previewHints, resolveComplication, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
-import { WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
+import { WidgetPreview, WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
 import { IconPicker } from "./settings/icon-picker"
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DevelopmentPreview } from "@/features/overview/development-preview"
 import { FitInspector } from "./fit-inspector"
+import { CatalogPreview, catalogFootprint } from "./v3-catalog-preview"
 import mark from "@/shell/haku-mark.svg"
 
 type Option = { value: string; label: string }
@@ -73,8 +74,11 @@ export default function WidgetLab() {
       <nav className="space-y-1 border-r p-3" aria-label="Widget packages">
         <h2 className="mb-4 px-3 pt-2 text-xs text-muted-foreground">Packages</h2>
         {lab.catalog.map(p => <Button key={p.digest} variant={artifact.digest === p.digest ? "secondary" : "ghost"}
-          className="w-full justify-start text-left sm:h-14 h-14" aria-pressed={artifact.digest === p.digest}
+          className="w-full justify-start gap-3 text-left sm:h-16 h-16" aria-pressed={artifact.digest === p.digest}
           onClick={() => setSelected(p.digest)}>
+          {/* Each widget shows itself from its own preview (doc 30), at its first size, never as Setup. */}
+          {isWidget(p.manifest) && <CatalogPreview manifest={p.manifest} footprint={catalogFootprint(p.manifest)}
+            registry={lab.session.registry} box={{ width: 48, height: 48 }} />}
           <span className="min-w-0 truncate">{p.manifest.title}
             <span className="block truncate font-mono text-xs text-muted-foreground">
               {p.manifest.kind === "complication" ? `${p.manifest.shape} complication · ` : ""}{p.manifest.key} · {p.manifest.release}</span>
@@ -201,7 +205,14 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
               setTrace(JSON.stringify(intent))
               setSimulated(prev => ({ ...prev, [intent.input]: { ...current, report: { ...current.report, ...intent.args, ...current.simulatedEffects?.[intent.action] } } }))
             }} />
-        </div> : <p className="rounded-lg bg-background px-4 py-2 text-muted-foreground">Bind a resource to preview</p>}
+        </div> : <figure className="grid justify-items-center gap-3">
+          {/* Until every input is bound, show the widget from its own preview, never an empty or Setup tile (HAK-248). */}
+          <div data-preview={digest} style={{ width: env.width, height: env.height }}>
+            <WidgetPreview resolveAsset={assetSource} manifest={manifest} footprint={footprint} registry={session.registry}
+              settings={settings} env={{ ...fixture, sceneNow: undefined }} />
+          </div>
+          <figcaption className="rounded-lg bg-background px-3 py-1 text-xs text-muted-foreground">Sample data · bind a resource to preview it live</figcaption>
+        </figure>}
       </div>
       <div className="flex justify-between gap-2 font-mono text-xs text-muted-foreground">
         <span>{env.width} × {env.height} px</span><span title={digest}>SHA-256 · {digest.slice(0, 12)}</span>

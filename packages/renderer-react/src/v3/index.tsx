@@ -327,3 +327,4 @@ export function WidgetV3(props: V3WidgetProps) {
 }
 export { inspectLayout } from './layout.ts'
 export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type SceneRendererProps, type SweepAngles } from './scene-renderer.tsx'
+export { WidgetPreview, previewResources, type WidgetPreviewProps } from './preview.tsx'

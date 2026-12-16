@@ -30,11 +30,18 @@ async function run([command = '', entry = '', ...options]: string[]) {
     return index < 0 ? undefined : options[index + 1]
   }
   const output = option('--out')
-  if (!entry || !['check','build'].includes(command) || (command === 'build' && !output) ||
-    options.some((flag,i) => i % 2 === 0 && (!['--registry','--out'].includes(flag) || !options[i+1]))) {
-    throw new Error('Usage: node packages/sdk/src/v3/cli.ts check|build <widget.ts|widget.json> [--registry registry.json] [--out widget.json]')
+  if (!entry || !['check','build','preview'].includes(command) || (command === 'build' && !output) ||
+    options.some((flag,i) => i % 2 === 0 && (!['--registry','--out','--port'].includes(flag) || !options[i+1]))) {
+    throw new Error('Usage: node packages/sdk/src/v3/cli.ts check|build|preview <widget.ts|widget.json> [--registry registry.json] [--out widget.json] [--port 5181]')
   }
   const registry = await loadRegistry(option('--registry'))
+  // Preview (doc 30): a local page drawing every layout from the widget's own sample data.
+  if (command === 'preview') {
+    const { previewServer } = await import('./preview.ts')
+    const extension = Object.fromEntries(Object.entries(registry).filter(([name]) => !Object.hasOwn(standardRegistry, name)))
+    await previewServer(resolve(entry), Number(option('--port') ?? 5181), extension)
+    return
+  }
   captureSources()
   async function load() {
     if (entry.endsWith('.json')) {

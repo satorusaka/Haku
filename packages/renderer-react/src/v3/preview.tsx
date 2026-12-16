@@ -1,0 +1,26 @@
+// Draw a v3 widget before it is bound (doc 30, HAK-279): the catalog, the gallery and the CLI preview all render a widget
+// from its own preview, never from household data and never as a Setup or empty tile (HAK-248).
+import { previewData, standardRegistry, type V3Manifest, type V3Registry } from '@haku/contracts/v3'
+import type { V3Environment } from './model.ts'
+import { previewResources } from './preview-resources.ts'
+export { previewResources }
+import { WidgetV3 } from './index.tsx'
+
+export type WidgetPreviewProps = {
+  manifest: V3Manifest
+  footprint: string
+  registry?: V3Registry
+  /** The host's look: size, zoom, theme, locale and so on. The preview supplies its own moment and zone. */
+  env?: Partial<V3Environment>
+  resolveAsset?: (id: unknown) => string | undefined
+  /** Setting values the Owner has chosen already; they win over the preview's own. */
+  settings?: Record<string, unknown>
+}
+
+/** A widget drawn from its preview at one footprint: inert, pinned to the preview's moment, with no motion clock. */
+export function WidgetPreview({ manifest, footprint, registry = standardRegistry, env, resolveAsset, settings }: WidgetPreviewProps) {
+  const data = previewData(manifest, footprint, registry)
+  return <WidgetV3 manifest={manifest} footprint={footprint} registry={registry} settings={{ ...data.settings, ...settings }}
+    resources={previewResources(manifest, data, registry)} {...(resolveAsset ? { resolveAsset } : {})}
+    env={{ ...env, now: data.now, timeZone: data.timeZone, sceneNow: undefined, active: false }} />
+}
