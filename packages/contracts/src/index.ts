@@ -19,6 +19,7 @@ export { v2SettingDeclaration, v2SettingDefaults, v2SettingValueIssue } from './
 export type { V2Choices, V2FixedChoice, V2SettingDeclaration, V2SettingValue } from './v2-settings.ts'
 export { iconNames, iconNameSchema, isIconName } from './icons.ts'
 export { climateOptionIcons } from './climate-option-icons.ts'
+export { materialForMdi, mdiCuratedIcons } from './mdi-icons.ts'
 export type { IconName } from './icons.ts'
 export {
   v2ActionNameSchema, v2CapabilityDefinitionSchema, v2CapabilityLimits, v2CapabilityNameSchema, v2CapabilityRegistry, v2CapabilityReportMaxBytes, v2ReportValidator,

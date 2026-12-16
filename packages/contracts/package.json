@@ -2,6 +2,9 @@
   "name": "@haku/contracts",
   "private": true,
   "type": "module",
+  "scripts": {
+    "mdi-icons": "node scripts/build-mdi-icons.ts"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./v3": "./src/v3/index.ts",
@@ -10,5 +13,8 @@
   "dependencies": {
     "@iconify-json/material-symbols": "1.2.102",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@mdi/svg": "7.4.47"
   }
 }
