@@ -185,7 +185,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     }
     case 'scene':
       return <SceneRenderer key={key} scene={node} width={context.env.width} height={context.env.height} unit={context.env.zoom/100} path={path}
-        paints={context.scenePaints} scope={scope} sweep={context.sweep} className={readsInputs(context.redaction,node) ? 'hv3-scene hv3-redact-block' : 'hv3-scene'} decorative={'$control' in scope || (context.hasClockCaption &&
+        paints={context.scenePaints} scope={scope} sweep={context.sweep} className={!readsInputs(context.redaction,node) ? 'hv3-scene' : node.size === 'fill' ? 'hv3-scene hv3-redact-hide' : 'hv3-scene hv3-redact-block'} decorative={'$control' in scope || (context.hasClockCaption &&
           typeof node.equivalent==='object' && 'ref' in node.equivalent && node.equivalent.ref==='$clock.shortTime')}/>
     case 'chart':
       return <ChartRenderer key={key} chart={node} resources={context.resources} redacted={readsInputs(context.redaction,node)} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}
