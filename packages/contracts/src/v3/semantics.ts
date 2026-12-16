@@ -329,12 +329,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         if (m.op === 'tone') resolve(m.index,path+'/modifiers/'+i+'/index',scope,['integer'])
         if (m.op === 'overlay') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true},copies,depth+1)
       })
-      const conditions = (list: V3Predicate[] | undefined, key: string) => { for (const [index, item] of (list ?? []).entries()) {
-        if ('any' in item) { conditionsAt(item.any,key+'/'+index+'/any'); continue }
-        check(item,key+'/'+index)
+      const conditions = (list: V3Predicate[] | undefined, key: string, within = scope) => { for (const [index, item] of (list ?? []).entries()) {
+        if ('any' in item) { conditionsAt(item.any,key+'/'+index+'/any',within); continue }
+        check(item,key+'/'+index,within)
       } }
-      const conditionsAt = (list: V3FieldPredicate[], key: string) => list.forEach((item,index) => check(item,key+'/'+index))
-      const check = (condition: V3FieldPredicate, key: string) => {
+      const conditionsAt = (list: V3FieldPredicate[], key: string, within = scope) => list.forEach((item,index) => check(item,key+'/'+index,within))
+      const check = (condition: V3FieldPredicate, key: string, scope: Scope) => {
         const at = path+'/'+key+'/field'
         if ('includes' in condition) {
           const list = resolve(condition.field,at,scope,['array'])
@@ -345,6 +345,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           resolve(condition.field,at,scope,numeric)
           const bound = 'above' in condition ? condition.above : condition.below
           if (typeof bound === 'object') resolve(bound,path+'/'+key+('above' in condition ? '/above' : '/below'),scope,numeric)
+        } else if ('among' in condition) {
+          resolve(condition.field,at,scope,['string',...numeric])
+          resolve(condition.among,path+'/'+key+'/among',scope,['string'])
         } else if ('equals' in condition) {
           const type = typeof condition.equals
           resolve(condition.field,at,scope,type === 'number' ? numeric : [type])
@@ -640,6 +643,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           if (n.leading) visit(n.leading,path+'/leading',{...scope,list:true},copies,depth+1)
           if (n.emptyDay) visit(n.emptyDay,path+'/emptyDay',{...scope,list:true},copies,depth+1)
           if (n.where) resolve(n.where,path+'/where',inner,['boolean'])
+          conditions(n.pin,'pin',inner)
+          conditions(n.filter,'filter',inner)
           if (n.end) resolve(n.end,path+'/end',inner,['string'])
           const key = n.groupBy && resolve(n.groupBy,path+'/groupBy',inner,['string'])
           if (!!n.groupBy !== !!n.heading) fail('GROUP_HEADING',path,'groupBy and heading','missing pair','Supply both or neither.')
