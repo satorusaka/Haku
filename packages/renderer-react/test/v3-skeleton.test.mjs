@@ -1,7 +1,7 @@
 // Loading skeletons (doc 30, HAK-282): when a skeleton shows and goes, and what it redacts.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chosenBy, drawsOwnLoading, loadingPhase, loadingTimeoutMs, nextChange, readsInputs, redacts, skeletonDelayMs, skeletonMinimumMs } from '../src/v3/skeleton.ts'
+import { chosenBy, isLine, drawsOwnLoading, loadingPhase, loadingTimeoutMs, nextChange, readsInputs, redacts, skeletonDelayMs, skeletonMinimumMs } from '../src/v3/skeleton.ts'
 import lamp from '../../../examples/widget-v3/lamp.ts'
 
 test('a skeleton waits 300 ms, stays at least 300 ms, and gives up at 10 s', () => {
@@ -57,4 +57,14 @@ test('a widget that reads $status.loading draws its own loading look', () => {
   assert.equal(drawsOwnLoading(lamp.layouts.find(layout => layout.footprint === '2x2')), false)
   const own = { ...lamp, layouts: lamp.layouts.map(layout => ({ ...layout, root: { type: 'text', text: 'Loading', when: [{ field: { ref: '$status.loading' }, equals: true }] } })) }
   assert.equal(drawsOwnLoading(own.layouts.find(layout => layout.footprint === '2x2')), true)
+})
+
+test('a row of words with waiting data in it is one line; a row with other nodes or no data is not', () => {
+  const redaction = { inputs: new Set(['zone']), rows: false }
+  const words = [{ type: 'text', text: 'Cool', when: [{ field: { ref: 'zone.mode' }, equals: 'cool' }] }, { type: 'text', text: '· now' },
+    { type: 'value', value: { ref: 'zone.current' } }]
+  assert.equal(isLine(words, redaction), true)
+  assert.equal(isLine([{ type: 'text', text: 'Target' }, { type: 'text', text: '°C' }], redaction), false)
+  assert.equal(isLine([...words, { type: 'icon', name: 'bolt' }], redaction), false)
+  assert.equal(isLine(words, undefined), false)
 })
