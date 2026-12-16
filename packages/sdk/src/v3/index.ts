@@ -57,7 +57,7 @@ export function setting<S extends V3Manifest['settings']>(_settings: S, key: key
   return reference(`$settings.${key}`)
 }
 
-type Variant = Omit<V3Layout, 'footprint'>
+type Variant = Omit<V3Layout, 'footprint' | 'orientation'>
 /**
  * Declares a capsule tile for one layout: `'4x1': capsule(root)`. Only one-row or one-column footprints can be capsules,
  * and 1x1 is a circle. The renderer never infers the shape from the root, so a layout without this is a standard tile.
@@ -70,22 +70,32 @@ export const capsule = (root: V3Node, options: Omit<Variant, 'root' | 'shape'> =
  */
 export const lit = (layout: V3Node | Variant, options: NonNullable<V3Layout['lit']>): Variant =>
   record({ ...('root' in layout ? layout : { root: layout }), lit: options })
-type Footprint = `${number}x${number}`
+/** A tile footprint such as `4x2`, or a Full Page layout: `page` for both orientations, or `page/landscape` and `page/portrait`. */
+type Footprint = `${number}x${number}` | 'page' | 'page/landscape' | 'page/portrait'
 export function widget(
   key: string, release: string, title: string,
   inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { history?: V3Manifest['inputs'][string]['history']; range?: V3Manifest['inputs'][string]['range'] })[],
-  layouts: Record<Footprint, V3Node | Variant>,
+  layouts: Partial<Record<Footprint, V3Node | Variant>>,
   settings: V3Manifest['settings'] = {}, palette?: V3Manifest['palette'],
   /** The More drawer, shared by every layout (see `drawer()`). */
   drawer?: V3Drawer,
+  /** Complication slots for the page layouts (doc 29). Place each with `slot()`. */
+  slots?: V3Manifest['slots'],
+  /** Event kinds this Full Page widget presents as a cover, with the input each fills (doc 29). See `presents()`. */
+  presents?: V3Manifest['presents'],
 ): V3Manifest {
   const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, history, range }) =>
     [alias, { capability, ...(optional ? { optional } : {}), ...(history ? { history } : {}), ...(range ? { range } : {}) }]))
   if (Object.keys(declarations).length !== inputs.length) throw new Error('Duplicate input alias')
   return record({
     formatVersion: 3 as const, kind: 'widget' as const, key, release, title, inputs: declarations, settings,
-    layouts: Object.entries(layouts).map(([footprint, entry]) =>
-      'type' in entry ? { footprint, root: entry } : { ...entry, footprint }),
+    layouts: Object.entries(layouts).map(([key, entry]) => {
+      const [footprint, orientation] = key.split('/') as [string, 'landscape' | 'portrait' | undefined]
+      const place = { footprint, ...(orientation ? { orientation } : {}) }
+      return 'type' in entry! ? { ...place, root: entry } : { ...entry!, ...place }
+    }),
+    ...(slots ? { slots } : {}),
+    ...(presents?.length ? { presents } : {}),
     ...(palette ? { palette } : {}),
     ...(drawer ? { drawer } : {}),
   })
@@ -103,6 +113,8 @@ export const row = (...children: V3Node[]): V3Node => record({ type: 'row', chil
 export const column = (...children: V3Node[]): V3Node => record({ type: 'column', children })
 export const icon = (name: NodeOf<'icon'>['name'], label?: string, size?: number, filled?: V3Expr): V3Node =>
   record({ type: 'icon', name, ...(label ? { label } : {}), ...(size !== undefined ? { size } : {}), ...(filled !== undefined ? { filled } : {}) })
+/** The host's glyph for a weather.forecast.v1 condition field, for `icon(weatherCondition(...))` (HAK-296). */
+export const weatherCondition = (condition: V3Ref): NodeOf<'icon'>['name'] => ({ ref: condition.ref, map: 'weather' })
 export const text = (text: V3Expr, role: NodeOf<'text'>['role'] = 'body', typography?: NodeOf<'text'>['typography']): V3Node =>
   record({ type: 'text', text, role, ...(typography ? { typography } : {}) })
 export const label = (expr: V3Expr) => text(expr, 'label')
@@ -132,6 +144,29 @@ export function snap(node: V3Node): V3Node {
   if (node.type !== 'value' && node.type !== 'icon' && node.type !== 'text') throw new TypeError('snap() applies to value, icon or text nodes.')
   return record({ ...node, transition: 'none' }) as V3Node
 }
+/** Read-only resolved complication inside a slot style (doc 29). `text` is already the short form while unavailable. */
+export type ComplicationScope = Readonly<Record<'icon' | 'text' | 'label' | 'shape' | 'unavailable', V3Ref>>
+const complicationScope: ComplicationScope = Object.freeze({
+  icon: reference('$complication.icon'), text: reference('$complication.text'), label: reference('$complication.label'),
+  shape: reference('$complication.shape'), unavailable: reference('$complication.unavailable'),
+})
+/** Declare a slot's shapes: `slotDeclaration(['inline'], { lines: 1 })`. Slots filter by shape only. */
+export const slotDeclaration = (accepts: ('inline' | 'text')[], options: { lines?: 1 | 2; required?: boolean } = {}) =>
+  record({ accepts, ...options })
+/**
+ * Place a complication slot on a page layout. `style` draws the resolved complication in the face's own type and colour;
+ * without it the host draws icon and text. An empty optional slot is absent, so the layout collapses it.
+ */
+/** Present a host event kind as a cover, filling `input` with the event's resource (doc 29, HAK-263). */
+export const presents = (event: string, input: { alias: string }) => ({ event, input: input.alias })
+/** The event a cover shows for: its kind, title, start instant and the resource's name. Covers only. */
+export const event = Object.freeze({ kind: reference('$event.kind'), title: reference('$event.title'), at: reference('$event.at'), source: reference('$event.source') })
+/** Host-owned: "Back to Home in 0:42" on a cover. Draws nothing on a page. */
+export const countdown = (typography?: NodeOf<'countdown'>['typography']): V3Node => record({ type: 'countdown', ...(typography ? { typography } : {}) })
+/** Host-owned: a labelled Dismiss the cover places and styles. Draws nothing on a page. */
+export const dismissCover = (label: string, style?: V3Node): V3Node => record({ type: 'coverAction', command: 'dismiss', label, ...(style ? { style } : {}) })
+export const slot = (name: string, style?: (complication: ComplicationScope) => V3Node): V3Node =>
+  record({ type: 'slot', slot: name, ...(style ? { style: style(complicationScope) } : {}) })
 export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3Node =>
   record({...node,when:[...(node.when ?? []),...conditions]})
 export const image = (source:V3Ref,fallback:V3Node,label?:string):V3Node =>
@@ -204,6 +239,12 @@ export function fitList(source: V3Ref, options: {
     ...(options.heading ? { heading: options.heading(reference('$group.key')) } : {}),
     ...(options.empty ? { empty: options.empty } : {}),
   })
+}
+/** Items side by side in equal columns, as many as fit at minWidth up to limit (HAK-296). */
+export function columns(source: V3Ref, options: { limit: number; minWidth: number; gap?: number; item: (item: Fields) => V3Node }): V3Node {
+  const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
+  return record({ type: 'columns', source, limit: options.limit, minWidth: options.minWidth,
+    ...(options.gap !== undefined ? { gap: options.gap } : {}), item: options.item(item) })
 }
 export * from './layout.ts'
 export * from './scene.ts'

@@ -1,0 +1,36 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { V3Node } from '@haku/contracts/v3'
+import { columnCount, read, type Scope, type V3Environment } from './model.ts'
+
+type ColumnsNode = Extract<V3Node,{type:'columns'}>
+type Props = { node:ColumnsNode; scope:Scope; env:V3Environment; path:string; render:(node:V3Node, scope:Scope, path:string)=>ReactNode }
+
+/**
+ * Items side by side, earliest first (HAK-296). The count follows the box width only, so a column never reflows when a
+ * value changes; columns that don't fit are left off.
+ */
+export function Columns({node,scope,env,path,render}:Props) {
+  const root = useRef<HTMLDivElement>(null)
+  const values = read(node.source,scope)
+  const items = Array.isArray(values) ? values.slice(0,node.limit) : undefined
+  const scale = env.zoom / 100
+  const minimum = node.minWidth * scale, gap = (node.gap ?? 0) * scale
+  const [width,setWidth] = useState<number>()
+  useLayoutEffect(() => {
+    const box = root.current
+    if (!box) return
+    const measure = () => setWidth(box.getBoundingClientRect().width)
+    measure()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : undefined
+    observer?.observe(box)
+    return () => observer?.disconnect()
+  },[])
+  if (!items) return <span role="status">Unavailable</span>
+  const count = width === undefined ? items.length : Math.min(items.length, columnCount(width,minimum,gap,node.limit))
+  return <div className="hv3-columns" ref={root} data-path={path} data-visible={count} data-total={items.length}
+    style={{gap, gridTemplateColumns:`repeat(${Math.max(count,1)}, minmax(0, 1fr))`}}>
+    {items.slice(0,count).map(($item,$index)=><div className="hv3-columns-cell" key={$index}>
+      {render(node.item,{...scope,$item,$index},path+'/item')}
+    </div>)}
+  </div>
+}

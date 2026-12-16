@@ -27,6 +27,7 @@ const eventsPerCall = 50
 const eventQueue = 500
 const frameKinds = new Set(['catalog', 'observations', 'baseline.end', 'result', 'ready'])
 export type { RuntimeHistoryOutcome } from './history.ts'
+import type { EventSink } from './events.ts'
 
 export type RuntimeOptions = {
   /** The kill switch: HAKU_V1_EXTENSION_RUNTIME=off refuses every module, installed or registered. */
@@ -37,6 +38,11 @@ export type RuntimeOptions = {
   runtimeReservedHosts?: ReadonlySet<string>
   /** Where connections keep their module's store. Without it, or for a connection test, the store lives in memory. */
   runtimeStore?: RuntimeStore
+  /**
+   * Where a connection's `ctx.events` go (HAK-264). The production server has no display reactions until the v3
+   * cutover, so without one the gate still checks each raise and then drops it.
+   */
+  runtimeEvents?: (integrationId: string) => EventSink
   /** Tests only. */
   runtimeTesting?: Pick<Parameters<typeof startRunner>[0], 'resolve' | 'ca' | 'route' | 'limits'> & { refreshMs?: number }
 }
@@ -241,7 +247,7 @@ export async function connectRuntimeModule(
       runner = await startRunner({
         code: definition.code, runtime: grantedRuntime(definition.runtime, connection.runtimeLocation), values: connection.context?.settings ?? {},
         household: connection.context?.household ?? null, trustedCertificates: { ...definition.trustedCertificates, ...connection.runtimeCertificates },
-        reservedHosts: options.runtimeReservedHosts, store, persist, onConnectionEvent: queue, onLog: log, oauth: await signIn(), ...options.runtimeTesting,
+        reservedHosts: options.runtimeReservedHosts, store, persist, onConnectionEvent: queue, onLog: log, oauth: await signIn(), events: options.runtimeEvents?.(connection.integrationId), ...options.runtimeTesting,
       })
       signal.throwIfAborted()
       const listed = await call('catalog', [])

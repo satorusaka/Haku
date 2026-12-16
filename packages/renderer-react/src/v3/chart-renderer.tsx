@@ -2,7 +2,7 @@
 // so marks are never placed against a guessed size. Axes, legend and the full description arrive with HAK-230.
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { checkHistory, historyCapabilityKind, historyFresh, historyKinds, historyTime, summarizeHistory, type HistoryReport, type V3Chart } from '@haku/contracts/v3'
-import { chartGeometry, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
+import { chartGeometry, timeDomain, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
 import { chooseTimeTicks, chooseValueTicks, clockText, describeChart, formatNumber, type Measure, type TextEnv, type TickLabel } from './chart-text.ts'
 import type { V3Resource } from './model.ts'
 import { defaultPaints, resolvedPaint, stopOpacity, useLayoutSize } from './scene-renderer.tsx'
@@ -128,9 +128,8 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
   const plot = { left: yWidth, top: legendHeight + half, width: Math.max(0, width - yWidth), height: plotHeight }
   if (plot.width < 16 || plot.height < 8) overflow = true
   const geometry = chartGeometry(chart, sources, { width: Math.max(1, plot.width), height: Math.max(1, plot.height) }, now)
-  const report = Object.values(sources).find(source => source.report)?.report
-  const xLabels = timeAxis && report
-    ? chooseTimeTicks(historyTime(report.window.start)!, historyTime(report.window.end)!, plot.width, measure, env, gap).labels : []
+  const domain = timeDomain(chart, sources)
+  const xLabels = timeAxis && domain ? chooseTimeTicks(domain[0], domain[1], plot.width, measure, env, gap).labels : []
   // A threshold is never hidden silently: its label must fit across the plot.
   for (const shape of geometry.shapes) if (shape.kind === 'rule' && shape.label && measure(shape.label) > plot.width) overflow = true
   return { plot, geometry, xLabels, yTicks, legend, overflow, lineHeight, measure, edges }
