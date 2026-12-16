@@ -351,7 +351,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         } else resolve(condition.field,at,scope,[...scalar,'array','object','map'])
       }
       conditions(n.when,'when')
-      if ((n.type === 'text' || n.type === 'value') && n.paint !== undefined && n.paint !== 'accent' && !palette.includes(n.paint))
+      if ((n.type === 'text' || n.type === 'value' || n.type === 'icon') && n.paint !== undefined && n.paint !== 'accent' && !palette.includes(n.paint))
         fail('DEFINITION_MISSING',path+'/paint','accent or a palette colour',n.paint,'Use accent or add the colour to the palette.')
       if (n.type === 'range') conditions(n.travel,'travel')
       switch (n.type) {
@@ -495,7 +495,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         case 'strip': read(n.index,'index',['integer']); break
         case 'value': {
           const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime' || n.format === 'elapsed'
-            || n.format === 'hour' || n.format === 'hourOfDay' || n.format === 'weekday'
+            || n.format === 'hour' || n.format === 'hourOfDay' || n.format === 'weekday' || n.format === 'minutes'
           if (n.typography) checkFont(n.typography,path+'/typography',fail)
           if (n.unitTypography) checkFont(n.unitTypography,path+'/unitTypography',fail)
           read(n.value,'value',time ? ['string'] : n.format === 'number' || n.digits !== undefined ? numeric : scalar)

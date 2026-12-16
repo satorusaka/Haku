@@ -408,6 +408,16 @@ test('text and values paint in the key colour or a palette colour (HAK-273)', as
   assert.throws(() => paint(stack({ axis: 'vertical' }, text('a')), 'sage'), TypeError)
 })
 
+test('an icon standing in for a word takes an ink level or a palette paint (HAK-330)', async () => {
+  const { widget, icon, stack, paint, level } = await import('@haku/sdk/v3')
+  const tile = (...nodes) => widget('demo.icons', '1.0.0', 'Icons', [], { '2x2': { root: stack({ axis: 'vertical' }, ...nodes) } }, {},
+    { sage: { light: '#3f7a62', dark: '#619882' } })
+  const loop = icon('repeat', 'Loop', 14)
+  assert.deepEqual(validateManifest(tile(level(loop, 'tertiary'), paint(loop, 'sage'), paint(loop, 'accent'))), [])
+  assert.deepEqual(parseManifest(JSON.stringify(tile(level(loop, 'tertiary')))).diagnostics, [])
+  assert.deepEqual(validateManifest(tile(paint(loop, 'moss'))).map(d => [d.code, d.path]), [['DEFINITION_MISSING', '/layouts/0/root/children/0/paint']])
+})
+
 test('the Clock and Date built-ins validate on every layout (HAK-273)', async () => {
   const { guidelineHints } = await import('@haku/contracts/v3')
   for (const name of ['stacked', 'words', 'day-dial', 'big-date', 'date-page', 'this-week', 'serif-date', 'year']) {
