@@ -123,8 +123,8 @@ export type V3Node = V3Common & (
       seek?:{ action:V3Action; arg:string; when?:V3Predicate[] } }
   | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
   | { type:'alternatives'; children:V3Node[] }
-  /** `name` is a Material Symbols name, or a ref to one such as an icon setting; a ref to anything else draws an empty box. */
-  | { type: 'icon'; name: IconName | V3Ref; label?: string; size?: number; filled?: V3Expr; /** While true the glyph turns once every 2.4 s, as v2's fan (HAK-311); still under reduced motion and Low power. */ spin?: V3Expr; transition?: V3Transition }
+  /** `name` is an icon name, `$complication.icon` inside a slot style, or a weather condition drawn through the host's map. */
+  | { type: 'icon'; name: IconName | V3Ref | (V3Ref & { map: 'weather' }); label?: string; size?: number; filled?: V3Expr; /** While true the glyph turns once every 2.4 s, as v2's fan (HAK-311); still under reduced motion and Low power. */ spin?: V3Expr; transition?: V3Transition }
   | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines (8 at most, for a note's body), then end with an ellipsis. */ lines?: number }
     /** A value, or parts joined by a separator, skipping missing and empty ones ("Night Drive — Analog Coast", HAK-312). */
     text: V3Expr | V3TextJoin
@@ -165,6 +165,20 @@ export type V3Node = V3Common & (
   | { type: 'dateGrid'; source: V3Ref; month?: number | V3Ref; rows?: 'fit' | 'six'; header?: boolean; outside?: 'muted' | 'hidden'; marks?: 'underline' | 'none'; chip?: V3Node; slots?: number }
   /** Consecutive day columns (3 days from today, or the week containing today) with all-day lanes on top and timed items below. */
   | { type: 'dayColumns'; source: V3Ref; days: 3 | 7; header?: boolean; chip?: V3Node; slots?: number; item?: V3Node; empty?: V3Node }
+  /**
+   * A complication slot on a Full Page layout (doc 29). `style` draws the resolved complication in the face's own type
+   * and colour, reading the read-only `$complication` scope. Without a style the host draws icon and text.
+   */
+  | { type: 'slot'; slot: string; style?: V3Node }
+  /** Host-owned, covers only (doc 29): "Back to Home in 0:42" while the cover's time runs out. Nothing on a page. */
+  | { type: 'countdown'; typography?: V3Typography }
+  /** Host-owned, covers only: a labelled Dismiss the cover places and styles. The host decides what closing means. */
+  | { type: 'coverAction'; command: 'dismiss'; label: string; style?: V3Node }
+  /**
+   * Items side by side in equal columns, as many as fit at `minWidth` up to `limit`, earliest first (HAK-296). For
+   * sequences where later items matter less, such as hourly forecasts: columns that don't fit are left off, not summarised.
+   */
+  | { type: 'columns'; source: V3Ref; limit: number; minWidth: number; gap?: number; item: V3Node }
   | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string} }
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
@@ -176,7 +190,11 @@ export type V3Shape = 'standard'|'capsule'
 /** Parts of a text joined by `join`; missing and empty parts drop out with their separator. */
 export type V3TextJoin = { join: string; parts: V3Expr[] }
 export type V3Lit = { when: V3Predicate[]; mixed?: V3Predicate[]; tint?: V3Ref }
-export type V3Layout = { footprint: string; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; /** An inset in units, a named one, or v2's compact named control's: shallow block insets and a shorter end (HAK-274). */ padding?:number | V3Inset | { vertical:number; start:number; end:number }; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node;
+/**
+ * A tile footprint such as `4x2`, or `page`: the whole display inside its safe area (doc 29). A package can have both.
+ * A page layout may be split by `orientation`; one without an orientation serves both.
+ */
+export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; /** An inset in units, a named one, or v2's compact named control's: shallow block insets and a shorter end (HAK-274). */ padding?:number | V3Inset | { vertical:number; start:number; end:number }; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node;
   /**
    * v2's lit tile (HAK-291): while `when` holds the host lights the surface in the key colour, or in the warmth of `tint`
    * (kelvin), with dark lit ink; while `mixed` holds instead (a group partly on) it draws v2's half-lit wash and outline.
@@ -194,6 +212,8 @@ export type V3Layout = { footprint: string; /** Default `standard`. */ shape?: V
    */
   artwork?: { image: V3Ref; when?: V3Predicate[]; fill?: 'tint' | 'image' }
   root: V3Node; ambient?: V3Node; interactive?: V3Node }
+/** A complication slot: the shapes it takes, how many lines its text may use, and whether publishing needs it filled. */
+export type V3SlotDeclaration = { accepts: ('inline' | 'text')[]; lines?: 1 | 2; required?: boolean }
 /** What a package is (doc 29). Required, never inferred. A Full Page widget is a `widget` with a `page` layout. */
 export type V3PackageKind = 'widget' | 'complication'
 export type V3InputDeclaration = { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }
@@ -206,10 +226,18 @@ export type V3Manifest = {
   inputs: Record<string, V3InputDeclaration>
   settings: Record<string, V3Setting>
   layouts: V3Layout[]
+  /** Complication slots on the page layouts (doc 29). Slots filter by shape only. */
+  slots?: Record<string, V3SlotDeclaration>
+  /**
+   * Event kinds this Full Page widget presents as a cover (doc 29), and which of its inputs the event's resource fills
+   * while the cover shows. The same package still works as a page widget.
+   */
+  presents?: V3CoverPresentation[]
   palette?: Record<string, { light: string; dark: string; tinted?: 'key' }>
   /** The More drawer, shared by every layout (ADR-039). The widget says what each row is; the host draws it. */
   drawer?: V3Drawer
 }
+export type V3CoverPresentation = { event: string; input: string }
 /**
  * Complication shapes (doc 29). `inline` is an icon and text, `text` is short text with an optional label. `value`
  * (bars and rings) is reserved: validation refuses it until a later milestone.

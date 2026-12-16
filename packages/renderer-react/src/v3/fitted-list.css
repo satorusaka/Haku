@@ -20,3 +20,6 @@
 .hv3-entry .hv3-modifier > .hv3-row > .hv3-column:last-child:not([data-fill]) { flex:0 0 auto; }
 .hv3-entry [data-arranged] > .hv3-value[data-sized="true"]:not([data-leading]) { line-height:inherit; }
 .hv3-entry .hv3-strip { margin-block:calc(1 * var(--u)); }
+/* Equal columns over a list (HAK-296): the grid takes the row's width and the count follows it. */
+.hv3-columns { display:grid; width:100%; min-width:0; align-items:start; }
+.hv3-columns-cell { display:flex; flex-direction:column; align-items:center; min-width:0; }

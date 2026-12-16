@@ -65,6 +65,8 @@ export {
   runtimeOAuthIssues, runtimeOAuthReservedParams, runtimeOAuthSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening,
   v1ExtensionRuntimeSchema, validTopicFilter,
 } from './v1-extension-runtime.ts'
+export { isEventKind, runtimeEventLimits, runtimeEventsSchema, v3EventKinds } from './v3/events.ts'
+export type { RuntimeEventDeclaration } from './v3/events.ts'
 export type { RuntimeOAuth, V1ExtensionRuntime, V1RuntimeWidening } from './v1-extension-runtime.ts'
 
 export {

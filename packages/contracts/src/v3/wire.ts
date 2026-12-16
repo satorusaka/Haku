@@ -93,7 +93,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     seek:z.strictObject({ action, arg:name, when:conditions.optional() }).optional() }),
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
-  z.strictObject({ ...common, type: z.literal('icon'), name: z.union([iconNameSchema, ref]), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), spin:expr.optional(), transition }),
+  z.strictObject({ ...common, type: z.literal('icon'), name: z.union([iconNameSchema, ref, z.strictObject({ ref: z.literal('$complication.icon') }), z.strictObject({ ref: ref.shape.ref, map: z.literal('weather') })]), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), spin:expr.optional(), transition }),
   z.strictObject({ ...common, typography: typography.extend({lines:z.number().int().min(1).max(8).optional()}).optional(), type: z.literal('text'), text: z.union([expr, z.strictObject({ join:z.string().max(8), parts:z.array(expr).min(2).max(4) })]), overflow:z.literal('marquee').optional(), role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition, paint: name.optional() }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({
@@ -124,6 +124,13 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     ...common, type: z.literal('dayColumns'), source: ref, days: z.union([z.literal(3), z.literal(7)]), header: z.boolean().optional(),
     chip: node.optional(), slots: z.int().min(1).max(6).optional(), item: node.optional(), empty: node.optional(),
   }).refine(n => !!n.chip || !!n.item, 'Draw events with a chip, an item or both.'),
+  z.strictObject({ ...common, type: z.literal('slot'), slot: name, style: node.optional() }),
+  z.strictObject({ ...common, type: z.literal('countdown'), typography: typography.optional() }),
+  z.strictObject({ ...common, type: z.literal('coverAction'), command: z.literal('dismiss'), label: title, style: node.optional() }),
+  z.strictObject({
+    ...common, type: z.literal('columns'), source: ref, limit: z.int().min(1).max(24),
+    minWidth: z.number().min(16).max(400), gap: z.number().min(0).max(40).optional(), item: node,
+  }),
   z.strictObject({
     ...common, type: z.literal('fitList'), source: ref, limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
@@ -178,8 +185,14 @@ const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchem
 export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   formatVersion: z.literal(3), kind: z.literal('widget'), key: packageKey, release,
   title, inputs, settings: z.record(name, setting), palette: z.record(name, token).optional(), drawer: drawer.optional(),
+  slots: z.record(name, z.strictObject({
+    accepts: z.array(z.enum(['inline','text'])).min(1).max(2).refine(list => new Set(list).size === list.length, 'List each shape once.'),
+    lines: z.union([z.literal(1), z.literal(2)]).optional(), required: z.boolean().optional(),
+  })).optional(),
+  presents: z.array(z.strictObject({ event: z.string().min(1).max(64), input: name })).min(1).max(8).optional(),
   layouts: z.array(z.strictObject({
-    footprint: z.string().regex(/^(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)$/),
+    footprint: z.string().regex(/^(?:(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)|page)$/),
+    orientation: z.enum(['landscape','portrait']).optional(),
     shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose']), z.strictObject({vertical:length,start:length,end:length})]).optional(),
     lit: z.strictObject({ when: conditions.min(1), mixed: conditions.optional(), tint: ref.optional() }).optional(),
     attention: conditions.min(1).optional(),

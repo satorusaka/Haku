@@ -36,3 +36,22 @@ export function v3TileGeometry(screen: { widthCssPx: number; heightCssPx: number
   }
   return sizes
 }
+
+/** The safe area a Full Page layout is designed on (doc 29), in CSS px, landscape. Portrait swaps the sides. */
+export const v3ReferencePage = { width: 1180, height: 820 } as const
+
+/**
+ * The display shapes a page is measured at, landscape (portrait swaps the sides): the reference, 16:9 and 4:3. Together
+ * with each real display a page is published to, they cover the shapes Haku runs on, such as the 860 × 480 Pi panel.
+ */
+export const v3PageShapes = [v3ReferencePage, { width: 1280, height: 720 }, { width: 1024, height: 768 }] as const
+
+/**
+ * A page lays out at the display's real size, with its type and spacing scaled so the reference page would fit: the
+ * renderer zoom (V3Environment's percentage) is the household zoom times the smaller of the two side ratios.
+ */
+export function v3PageZoom(width: number, height: number, zoom = 100): number {
+  const [referenceWidth, referenceHeight] = width >= height
+    ? [v3ReferencePage.width, v3ReferencePage.height] : [v3ReferencePage.height, v3ReferencePage.width]
+  return Math.round(zoom * Math.min(width / referenceWidth, height / referenceHeight) * 100) / 100
+}

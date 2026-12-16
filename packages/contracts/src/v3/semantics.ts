@@ -9,6 +9,8 @@ import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps } from './history.ts'
 import { calendarCaps, calendarRangeCapability } from './calendar-range.ts'
 import { developmentEnvelope, error, pointerPart } from './wire.ts'
+import { weatherConditions } from './forecast.ts'
+import { eventScope, isEventKind, v3EventKinds } from './events.ts'
 
 function own<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
   return Object.hasOwn(record, key) ? record[key] : undefined
@@ -83,7 +85,7 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
   return issues
 }
 
-type Scope = { decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema }
+type Scope = { dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean }
 const boolean: Schema = {type:'boolean'}
 const string: Schema = {type:'string',maxLength:4096}
 const instantField: Schema = {type:'string',maxLength:64}
@@ -123,16 +125,38 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     if (!validSetting(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
   }
 
+  if (manifest.slots && Object.keys(manifest.slots).length && !manifest.layouts.some(layout => layout.footprint === 'page'))
+    issues.push(issue('SLOT_PAGE_ONLY','/slots','a page layout','tile layouts only','Slots belong to Full Page layouts. Add a page layout or remove the slots.'))
+  // Doc 29 (HAK-263): a cover presents host event kinds on its page layout, filling one input from the event's resource.
+  const covers = !!manifest.presents?.length
+  if (covers && !manifest.layouts.some(layout => layout.footprint === 'page'))
+    issues.push(issue('COVER_PAGE_ONLY','/presents','a page layout','tile layouts only','Covers are Full Page widgets. Add a page layout.'))
+  const presented = new Set<string>()
+  manifest.presents?.forEach(({event,input},index) => {
+    const at = '/presents/' + index
+    if (!isEventKind(event)) issues.push(issue('EVENT_UNKNOWN',at+'/event','a host event kind',event,'Present one of the host event kinds, such as media.playing.'))
+    else if (!own(manifest.inputs,input)) issues.push(issue('UNKNOWN_INPUT',at+'/input','a declared input',input,'Name the input the event fills.'))
+    else if (manifest.inputs[input]!.capability !== v3EventKinds[event].capability)
+      issues.push(issue('EVENT_INPUT',at+'/input',v3EventKinds[event].capability,manifest.inputs[input]!.capability,'Fill an input of the event’s capability.'))
+    if (presented.has(event)) issues.push(issue('EVENT_DUPLICATE',at+'/event','each kind once',event,'Present each event kind once.'))
+    presented.add(event)
+  })
   manifest.layouts.forEach((layout,index) => {
     const footprint = layout.footprint
     const base = '/layouts/' + index
     function fail(code: string, path: string, expected: string, actual: string, hint: string) {
       issues.push({ ...issue(code,path,expected,actual,hint), footprint })
     }
-    if (seen.has(footprint)) fail('DUPLICATE_FOOTPRINT',base+'/footprint','unique layout',footprint,'Remove the duplicate layout.')
-    seen.add(footprint)
+    // Doc 29: a page layout may be split by orientation; one without an orientation serves both.
+    const page = footprint === 'page'
+    if (layout.orientation && !page) fail('ORIENTATION_PAGE_ONLY',base+'/orientation','page layout',footprint,'Only page layouts choose an orientation. Tiles keep their footprint in both.')
+    const keys = page && !layout.orientation ? ['page:landscape','page:portrait'] : [footprint + (layout.orientation ? ':' + layout.orientation : '')]
+    if (keys.some(key => seen.has(key))) fail('DUPLICATE_FOOTPRINT',base+'/footprint','unique layout',footprint + (layout.orientation ? ' ' + layout.orientation : ''),'Remove the duplicate layout.')
+    keys.forEach(key => seen.add(key))
     if (layout.shape === 'capsule' && !footprint.split('x').includes('1'))
       fail('CAPSULE_FOOTPRINT',base+'/shape','a one-row or one-column footprint',footprint,'Use a standard shape at this size, or declare the capsule only on 1-row or 1-column layouts.')
+    // Every declared slot is placed exactly once in each page layout, and only there.
+    const placed = new Map<string, number>()
 
     function resolve(expr: V3Expr, path: string, scope: Scope, expected: string[]): Schema | undefined {
       let field: Schema | undefined
@@ -178,6 +202,17 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             parts.length = 0
             if (sun?.type === 'instant') field = {...instantField, nullable:true}
             else if (sun) field = {...clockSchema(sun), nullable:true} as Schema
+            break
+          }
+          // Doc 29: the resolved complication a slot style draws. The face never sees the complication's inputs.
+          // Doc 29: the event a cover shows for. Only covers read it, and on a page it is absent.
+          case '$event': available = covers && page; field = eventScope; break
+          case '$complication': {
+            available = !!scope.complication
+            const key = parts.shift()
+            if (key === 'text' || key === 'label' || key === 'icon') field = key === 'text' ? string : {...string,nullable:true}
+            else if (key === 'shape') field = {type:'string',maxLength:8,enum:['inline','text']}
+            else if (key === 'unavailable') field = boolean
             break
           }
           case '$list': available = !!scope.list; if (parts.shift() === 'today') field = string; break
@@ -336,6 +371,20 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           if (n.ring !== undefined) read(n.ring,'ring',numeric)
           visit(n.content,path+'/content',{...scope,decoration:true},copies,depth+1)
           break
+        case 'slot': {
+          if (!page) { fail('SLOT_PAGE_ONLY',path,'page layout',footprint,'Place complication slots on a page layout.'); break }
+          if (!own(manifest.slots ?? {},n.slot)) { fail('SLOT_UNKNOWN',path+'/slot','a declared slot',n.slot,'Declare the slot in the manifest’s slots.'); break }
+          if (scope.list || scope.control || scope.complication || scope.dialog) { fail('SLOT_SCOPE',path,'page content',n.type,'Keep slots out of lists, controls, dialogs and other slots.'); break }
+          placed.set(n.slot,(placed.get(n.slot) ?? 0) + (scope.alternative ? 0 : 1))
+          if (!scope.alternative && placed.get(n.slot)! > 1) fail('SLOT_DUPLICATE',path,'one placement',n.slot,'Place each slot once per layout.')
+          if (n.style) visit(n.style,path+'/style',{...scope,complication:true,decoration:true},copies,depth+1)
+          break
+        }
+        case 'countdown': case 'coverAction':
+          if (!covers || !page) { fail('COVER_ONLY',path,'a cover’s page layout',n.type,'Host-owned cover nodes need presents and a page layout.'); break }
+          if (n.type === 'countdown' && n.typography) checkFont(n.typography,path+'/typography',fail)
+          if (n.type === 'coverAction' && n.style) visit(n.style,path+'/style',{...scope,decoration:true},copies,depth+1)
+          break
         case 'progress':
           read(n.value,'value',numeric)
           read(n.total,'total',numeric)
@@ -416,7 +465,13 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           else read(n.text,'text',typeof n.text === 'object' && n.text.ref.startsWith('$clock.') ? ['string','integer'] : ['string'])
           break
         case 'icon':
-          if (typeof n.name === 'object') read(n.name,'name',['string'])
+          if (typeof n.name === 'object' && 'map' in n.name) {
+            // Weather glyphs come from the host's map: the field must carry weather.forecast.v1 conditions.
+            const field = read({ref:n.name.ref},'name',['string'])
+            const values = field?.type === 'string' ? field.enum : undefined
+            if (field?.type === 'string' && (!values || values.some(value => !weatherConditions.includes(value as never))))
+              fail('ICON_MAP',path+'/name','weather condition field',values ? values.join('|') : 'free text','Map a condition field of a weather forecast.')
+          } else if (typeof n.name === 'object') read(n.name,'name',['string'])
           if (n.spin !== undefined) read(n.spin,'spin',['boolean'])
           if (n.filled !== undefined) read(n.filled,'filled',['boolean'])
           break
@@ -529,6 +584,13 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           }
           break
         }
+        case 'columns': {
+          if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone list',n.type,'Move the list outside repeated or styled content.')
+          const source = read(n.source,'source',['array'])
+          if (source?.type !== 'array') break
+          visit(n.item,path+'/item',{...scope,list:true,item:source.items},copies * Math.min(source.maxItems,n.limit),depth+1)
+          break
+        }
         case 'fitList': {
           if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone list',n.type,'Move the list outside repeated or styled content.')
           const source = read(n.source,'source',['array'])
@@ -557,7 +619,15 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       moreButtons = 0
       graphicsCost = sceneCost()
       const root = layout[variant]
-      if (root) visit(root,base+'/'+variant,{})
+      if (root) {
+        placed.clear()
+        visit(root,base+'/'+variant,{})
+        // A slot inside an alternative counts as placed; fitting may drop it like any optional content.
+        if (page) for (const name of Object.keys(manifest.slots ?? {})) {
+          if (!placed.has(name))
+            fail('SLOT_UNPLACED',base+'/'+variant,'slot '+name,'not placed','Place every declared slot in each page layout.')
+        }
+      }
     }
     // A lit tile (HAK-291): its conditions are checked as a node's, and its tint as a number, at the layout's lit paths.
     if (layout.lit) {

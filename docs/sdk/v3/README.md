@@ -188,6 +188,8 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
 - [Charts](charts.md)
 - [Motion](motion.md)
 - [Fitted lists and Up Next](fitted-lists.md)
+- [Forecasts](forecasts.md)
+- [Covers](covers.md)
 - [Calendar views: ranges, month grids and day columns](calendar.md)
 - [Climate and Media controls](controls-proof.md)
 - [Package kinds and complications](complications.md)

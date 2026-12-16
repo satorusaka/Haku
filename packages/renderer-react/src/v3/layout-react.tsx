@@ -30,10 +30,11 @@ function placeGrid(box:HTMLElement, node:GridNode, zoom:number) {
     const result = allocateTracks(scaled,needs,available,gap)
     feasible &&= result.feasible
     const template = snapEdges(result.sizes,gap,window.devicePixelRatio || 1).map(n=>n+'px').join(' ')
-    if (axis === 'column') box.style.gridTemplateColumns = template
-    else box.style.gridTemplateRows = template
+    // Unchanged tracks are left alone, so a re-placement that agrees with the last one causes no layout.
+    if (axis === 'column') { if (box.style.gridTemplateColumns !== template) box.style.gridTemplateColumns = template }
+    else if (box.style.gridTemplateRows !== template) box.style.gridTemplateRows = template
   }
-  box.dataset.impossible = String(!feasible)
+  if (box.dataset.impossible !== String(!feasible)) box.dataset.impossible = String(!feasible)
 }
 
 export function Grid({node,render,path,zoom}:{node:GridNode; render:Render; path:string;zoom:number}) {
@@ -44,9 +45,14 @@ export function Grid({node,render,path,zoom}:{node:GridNode; render:Render; path
     update()
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : undefined
     observer?.observe(box)
+    // New content (a value's text, a list's items) can change what a cell needs; placement's own style writes can't.
+    const content = typeof MutationObserver !== 'undefined' ? new MutationObserver(update) : undefined
+    content?.observe(box,{subtree:true,childList:true,characterData:true})
     document.fonts?.addEventListener('loadingdone',update)
-    return ()=> {observer?.disconnect(); document.fonts?.removeEventListener('loadingdone',update)}
-  })
+    return ()=> {observer?.disconnect(); content?.disconnect(); document.fonts?.removeEventListener('loadingdone',update)}
+  // Placement depends on the node, the zoom, the box size and the cells' content. A host re-render that changes none of
+  // them must not re-measure: measuring sizes every cell twice, which a Pi felt as a 100 ms stall on each Display poll.
+  },[node,zoom])
   return <div className="hv3-grid" ref={ref} style={{gap:units(node.gap)}} data-path={path} data-priority={node.priority}>
     {node.cells.map((c,i)=><div key={i} className="hv3-cell" style={{
       gridColumn:c.column+' / span '+c.columnSpan, gridRow:c.row+' / span '+c.rowSpan,
