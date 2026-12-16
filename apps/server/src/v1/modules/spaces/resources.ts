@@ -19,7 +19,7 @@ type ResourceRow = Omit<ResourceSummary, 'availability'> & {
   servesArtwork: boolean; partOf: string | null; order: number | null; retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
 }
 type CatalogRow = ResourceRow & { disabledAt: Date | null; publishedWidgetCount: number }
-type AvailableRow = ResourceRow & { integrationName: string; icon: string | null }
+type AvailableRow = ResourceRow & { integrationName: string; icon: string | null; requestedIcon: string | null }
 export type ResourceFilter = { q?: string; capability?: string; values?: boolean }
 
 const resourceSummary = `resource.id, resource.integration_id AS "integrationId",
@@ -87,7 +87,7 @@ export async function listSpaceResources(
 ) {
   await requireSpaceAccess(db, accountId, spaceId)
   const { rows } = await db.query<AvailableRow>(`
-    SELECT ${resourceSummary}, integration.name AS "integrationName", resource.icon
+    SELECT ${resourceSummary}, integration.name AS "integrationName", resource.icon, resource.requested_icon AS "requestedIcon"
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
       AND integration.enabled AND integration.retired_at IS NULL
@@ -99,7 +99,10 @@ export async function listSpaceResources(
   `, [after, limit, filter.capability ?? null, filter.q ? likePattern(filter.q) : null])
   // Studio's previews show values in the household's Units, as displays do (ADR-040).
   const units = filter.values ? await readHouseholdUnits(db) : 'auto'
-  return rows.map(row => presentResource(row, observations, filter.values, units, spaceArtworkRoute(spaceId)))
+  // requestedIcon is sent only when the integration asked for an icon Haku can't draw (HAK-305).
+  return rows.map(({ requestedIcon, ...row }) => ({
+    ...presentResource(row, observations, filter.values, units, spaceArtworkRoute(spaceId)), ...(requestedIcon ? { requestedIcon } : {}),
+  }))
 }
 
 /** Enables or disables a resource for the whole server. Re-enabling issues a new enablement ID. */

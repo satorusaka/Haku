@@ -134,6 +134,7 @@ test('the clock scope has every clock and date field in the household zone, loca
     dayPeriod:'pm',h12:false,weekday:'Tue',weekdayLong:'Tuesday',weekdayIndex:1,day:15,month:12,monthShort:'Dec',
     monthLong:'December',year:2026,weekNumber:51,weeksInYear:53,dayOfYear:349,daysInYear:365,
     minute:42,minuteOfDay:942,words:'Just after twenty to four',wordsSentence:'It’s just after twenty to four',dateWords:'Tuesday, the fifteenth of December',daysInMonth:31,week:undefined,
+    dayPadded:'15',dateWordsDay:'Tuesday, the fifteenth',dateWordsMonth:'of December',
   })
   const us=deriveSceneClock(at,'Asia/Singapore','en-US','h12',0)
   assert.equal(us.hours,'3')
@@ -169,6 +170,8 @@ test('the clock week lists seven days in the household week order, across month 
   const ja=deriveSceneClock(at,'Asia/Tokyo','ja-JP','h23',0)
   assert.deepEqual([ja.week[2].weekday,ja.week[2].weekdayMin,ja.week[2].weekdayLong],['火','火','火曜日'])
   assert.equal(ja.dateWords,'12月15日火曜日')
+  assert.deepEqual([ja.dateWordsDay,ja.dateWordsMonth],['12月15日火曜日',''])
+  assert.equal(deriveSceneClock(Date.parse('2026-12-05T04:00:00Z'),'UTC').dayPadded,'05')
   assert.equal(ja.words,'16:42') // the phrase table is English; other locales show the time
   assert.equal(deriveSceneClock(Date.parse('2028-02-10T00:00:00Z'),'UTC').daysInMonth,29)
   assert.equal(deriveSceneClock(Date.parse('2026-12-15T15:59:00Z'),'Asia/Singapore').minuteOfDay,1439)
@@ -187,6 +190,8 @@ test('the sun scope places today on a dial and counts down to the next sunrise o
   const day=deriveSun(sun,Date.parse('2026-12-15T07:42:00Z'),'Asia/Singapore')
   assert.deepEqual([day.riseHour,day.setHour,day.daylight,day.minutesToNext],[6.967,19.083,true,203])
   assert.equal(day.untilNext,shortDuration(203,'en-GB'))
+  assert.deepEqual([day.riseTime,day.setTime],['06:58','19:05'])
+  assert.deepEqual(['riseTime','setTime'].map(k=>deriveSun(sun,Date.parse('2026-12-15T07:42:00Z'),'Asia/Singapore','en-US','h12')[k]),['6:58 AM','7:05 PM'])
   // After sunset today's times stay put, and the countdown runs to tomorrow's sunrise.
   const night=deriveSun({...sun,nextSetting:'2026-12-16T11:05:30Z'},Date.parse('2026-12-15T14:42:00Z'),'Asia/Singapore')
   assert.deepEqual([night.riseHour,night.setHour,night.daylight,night.minutesToNext],[6.967,19.083,false,496])

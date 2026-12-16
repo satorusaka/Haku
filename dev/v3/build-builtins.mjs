@@ -27,6 +27,14 @@ export const builtinSources = {
   'haku.two-months': 'examples/widget-v3/two-months.ts',
   'haku.week': 'examples/widget-v3/week.ts',
   'haku.three-days': 'examples/widget-v3/three-days.ts',
+  'haku.stacked': 'examples/widget-v3/stacked.ts',
+  'haku.words': 'examples/widget-v3/words.ts',
+  'haku.day-dial': 'examples/widget-v3/day-dial.ts',
+  'haku.big-date': 'examples/widget-v3/big-date.ts',
+  'haku.date-page': 'examples/widget-v3/date-page.ts',
+  'haku.this-week': 'examples/widget-v3/this-week.ts',
+  'haku.serif-date': 'examples/widget-v3/serif-date.ts',
+  'haku.year': 'examples/widget-v3/year.ts',
 }
 
 export async function buildBuiltins() {

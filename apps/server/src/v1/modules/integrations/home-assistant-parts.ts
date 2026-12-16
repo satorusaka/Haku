@@ -2,7 +2,7 @@
 // preset, oscillation and direction, a media player's volume, each a resource of its own with one generic capability. Pure functions over an
 // entity's state, so the session and its tests share them.
 
-import { climateOptionIcons, type IconName } from '@haku/contracts'
+import { climateOptionIcons, materialForMdi, type IconName } from '@haku/contracts'
 
 type Attributes = Record<string, unknown>
 export type PartState = { entity_id: string; state: string; attributes: Attributes }
@@ -10,6 +10,35 @@ type Service = { domain: string; service: string; service_data: Record<string, u
 /** The climate unit's target as the session reads it, in the household's unit. */
 export type ClimateTarget = { value: number | null; min: number; max: number; step: number; unit: string }
 export type DevicePart = { name: string; label: string; capability: string }
+/**
+ * The icons Home Assistant shows for a domain's mode options, translated to Material Symbols (HAK-301): by state
+ * attribute (`fan_mode`), then option (`low`); the entity's own state (a climate unit's HVAC mode) sits under ''.
+ * Haku's own tables win; these fill in options they don't know.
+ */
+export type ModeIcons = Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, IconName>>>>>>
+
+/**
+ * Reads Home Assistant's `frontend/get_icons` answer for the `entity_component` category: for each domain, the icon
+ * of each state of each state attribute (`climate._.state_attributes.fan_mode.state.low = "mdi:fan-speed-1"`). Icons
+ * that don't translate, and anything not shaped like that, are left out.
+ */
+export function modeIcons(result: unknown): ModeIcons {
+  const record = (value: unknown): Record<string, unknown> | undefined =>
+    value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
+  const domains: Record<string, Record<string, Record<string, IconName>>> = {}
+  for (const [domain, component] of Object.entries(record(record(result)?.resources) ?? {})) {
+    if (!Object.hasOwn(modesByDomain, domain)) continue
+    const base = record(record(component)?._)
+    const attributes = { ...record(base?.state_attributes), '': { state: base?.state } }
+    for (const [attribute, entry] of Object.entries(attributes)) {
+      for (const [option, icon] of Object.entries(record(record(entry)?.state) ?? {})) {
+        const name = materialForMdi(icon)
+        if (name) ((domains[domain] ??= {})[attribute] ??= {})[option] = name
+      }
+    }
+  }
+  return domains
+}
 
 const hvacModes = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only']
 // Home Assistant feature bits: climate TARGET_TEMPERATURE; media player VOLUME_SET and VOLUME_MUTE.
@@ -112,7 +141,7 @@ export function deviceParts(value: PartState): DevicePart[] {
 }
 
 /** A part's report, or null when the entity's state doesn't give one (no target while off, no volume while off). */
-export function partReport(name: string, value: PartState, target?: ClimateTarget): Record<string, unknown> | null {
+export function partReport(name: string, value: PartState, target?: ClimateTarget, haIcons?: ModeIcons): Record<string, unknown> | null {
   const { attributes } = value
   const mode = modePart(value, name)
   if (mode) {
@@ -123,7 +152,9 @@ export function partReport(name: string, value: PartState, target?: ClimateTarge
       const known = modes.filter(option => table && Object.hasOwn(table, option)).map(option => [option, table![option]!] as const)
       return known.length ? Object.fromEntries(known) : undefined
     }
-    const icons = named(mode.icons)
+    const attribute = mode.current ?? ''
+    const fromHa = haIcons?.[domainOf(value)]?.[attribute]
+    const icons = named(fromHa ? { ...fromHa, ...mode.icons } : mode.icons)
     const labels = named(mode.labels)
     return { mode: typeof current === 'string' && modes.includes(current) ? current : null, modes, ...(icons ? { icons } : {}), ...(labels ? { labels } : {}) }
   }
