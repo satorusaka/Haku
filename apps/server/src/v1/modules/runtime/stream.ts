@@ -8,6 +8,7 @@ import { displayCookie, readDisplaySession } from '../displays/pairings.ts'
 import { readSettingsVersions } from '../displays/settings.ts'
 import type { CommandNotice, RuntimeChanges } from './changes.ts'
 import type { createRuntimeProjection } from './snapshot.ts'
+import { frameIconLimit } from './icons.ts'
 
 const heartbeatMs = 15000
 const coalesceMs = 25
@@ -55,6 +56,7 @@ export function registerDisplayStream(
     let spaceId: string | undefined
     let integrationIds = new Set<string>()
     let latest: { revisionId: string | null; projectionVersion: number; digest: string; navigationId: string | null } | undefined
+    let iconsSent = new Set<string>()
     let settingsSent: { version: number; householdVersion: number } | undefined
     const notices: CommandNotice[] = []
 
@@ -119,8 +121,16 @@ export function registerDisplayStream(
         const cleared = latest?.navigationId != null && !navigation
         if (!latest || latest.revisionId !== revisionId || latest.digest !== configurationDigest || cleared) {
           send({ type: 'sync', revisionId, projectionVersion })
+          // The display loads the snapshot next, which carries every drawing so far (HAK-300).
+          iconsSent = new Set(Object.keys(snapshot?.icons ?? {}))
         } else if (snapshot && snapshot.projectionVersion !== latest.projectionVersion) {
-          send({ type: 'state', revisionId: snapshot.revisionId, projectionVersion, widgets: snapshot.widgets, ...(snapshot.members ? { members: snapshot.members } : {}) })
+          // Icons a report started using since then travel with the state (HAK-300).
+          const added = Object.entries(snapshot.icons ?? {}).filter(([name]) => !iconsSent.has(name)).slice(0, frameIconLimit)
+          for (const [name] of added) iconsSent.add(name)
+          send({
+            type: 'state', revisionId: snapshot.revisionId, projectionVersion, widgets: snapshot.widgets,
+            ...(snapshot.members ? { members: snapshot.members } : {}), ...(added.length ? { icons: Object.fromEntries(added) } : {}),
+          })
         } else if (heartbeat) {
           send({ type: 'heartbeat' })
         }

@@ -8,9 +8,9 @@ const useIcon = or(ne(active, null), not(words))
 const layouts = templates.Readout({ label: setting('label'), nameLines: 2, value, icon: iconSetting, words: true })
 
 export default defineWidget({
-  key: 'haku.status', release: '1.0.0', title: 'Status',
+  key: 'haku.status', release: '1.1.0', title: 'Status',
   inputs: { sensor: 'sensor.state.v1' },
-  settings: { label: text('Name', 'Status'), icon: icon('Icon', 'activity') },
+  settings: { label: text('Name', 'Status'), icon: icon('Icon', 'monitoring') },
   container: { lit: active },
   layouts: {
     '1x1': {
@@ -22,5 +22,5 @@ export default defineWidget({
     },
     ...layouts,
   },
-  preview: { inputs: { sensor: { state: 'on', label: 'Open', active: true, deviceClass: 'door' } }, settings: { label: 'Front door', icon: 'door' } },
+  preview: { inputs: { sensor: { state: 'on', label: 'Open', active: true, deviceClass: 'door' } }, settings: { label: 'Front door', icon: 'door_front' } },
 })

@@ -1,5 +1,11 @@
 /* Shared display surface, ADR-032. Host input is limited to resolved colour,
    shape, scale, appearance and power. None of these paints take layout space. */
+/* The tile's drop shadow. A continuous capsule's shadow pill (below) sits beside the tile, not in it, so the shadow
+   tokens are set on both. */
+:is(.hv3, .hv3-capsule-shadow) {
+  --hv3-shadow: 0 3px 8px #00000099;
+  --hv3-glow: 0 0 8px color-mix(in srgb, var(--hv3-color) 55%, transparent);
+}
 .hv3 {
   --hv3-boost: 1;
   --hv3-corner-shape: round;
@@ -11,11 +17,9 @@
   --hv3-satin: linear-gradient(#242529, #18191c);
   --hv3-rim: linear-gradient(to bottom right, #ffffff2e, #ffffff08 45%, #ffffff14);
   --hv3-highlight: #ffffff1f;
-  --hv3-shadow: 0 3px 8px #00000099;
   --hv3-scrim: #141518e0;
   --hv3-ink: white;
   --hv3-surface: var(--hv3-satin);
-  --hv3-glow: 0 0 8px color-mix(in srgb, var(--hv3-color) 55%, transparent);
   /* Level controls (v2 parity): the lit edge, and the strong and faint tints of the filled amount. */
   --hv3-level-strong: color-mix(in srgb, var(--hv3-color) 18%, transparent);
   --hv3-level-faint: color-mix(in srgb, var(--hv3-color) 4%, transparent);
@@ -39,7 +43,32 @@
   --hv3-corner-shape: round;
   --hv3-corner: 9999px;
 }
-.hv3:where([data-theme="light"]) {
+/* Continuous capsules (ADR-032, doc 31 §2): the renderer fits an outline whose straight edges bend gradually into the
+   round ends, as iOS draws them (capsule.ts), and clips the tile to it, so bleed children and the backdrop follow it too.
+   The rim is a ring of the same outline. The clip would cut the tile's own shadow, so the .hv3-capsule-shadow pill just
+   before the tile draws it, a hair inside the continuous outline. Focus rings sit inside the tile and survive the clip. */
+.hv3[data-continuous] { clip-path: var(--hv3-capsule-clip); }
+.hv3[data-continuous]::before {
+  border: 0;
+  -webkit-mask: none;
+  mask: none;
+  background: var(--hv3-rim);
+  clip-path: var(--hv3-capsule-rim);
+}
+.hv3-capsule-shadow { display: none; }
+.hv3-capsule-shadow:has(+ .hv3[data-continuous]) {
+  display: block;
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 9999px;
+  pointer-events: none;
+  box-shadow: var(--hv3-shadow);
+}
+/* A lit (checked) control glows in its key colour, so its pill does too. */
+.hv3-capsule-shadow:has(+ .hv3[data-continuous] > .hv3-control[aria-checked="true"]:not([data-plain="true"])) {
+  box-shadow: var(--hv3-shadow), var(--hv3-glow);
+}
+:is(.hv3, .hv3-capsule-shadow):where([data-theme="light"]) {
   color-scheme: light;
   --hv3-level-strong: color-mix(in srgb, var(--hv3-color) 24%, transparent);
   --hv3-level-faint: color-mix(in srgb, var(--hv3-color) 7%, transparent);
@@ -57,14 +86,14 @@
 /* The dense scrim is also the fallback when the host lacks backdrop blur. */
 .hv3:where([data-surface="glass"]) { --hv3-satin: var(--hv3-scrim); }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .hv3:where([data-surface="glass"]) {
+  :is(.hv3, .hv3-capsule-shadow):where([data-surface="glass"]) {
     --hv3-satin: #141518d9;
     --hv3-rim: linear-gradient(to bottom right, #ffffff40, #ffffff0a 45%, #ffffff1f);
     --hv3-highlight: #ffffff14;
     --hv3-shadow: 0 4px 12px #00000059;
     --hv3-blur: blur(calc(20 * var(--hv3-unit))) saturate(1.4);
   }
-  .hv3:where([data-surface="glass"][data-theme="light"]) {
+  :is(.hv3, .hv3-capsule-shadow):where([data-surface="glass"][data-theme="light"]) {
     --hv3-satin: #ffffffd9;
     --hv3-rim: linear-gradient(to bottom right, white, #ffffff80 45%, #ffffffe6);
     --hv3-shadow: 0 6px 14px -2px #0000001a;
@@ -154,15 +183,31 @@
   corner-shape: var(--hv3-corner-shape);
 }
 
+/* Bare tiles (doc 31 §3): the Owner turned the surface off. No fill, rim, blur or shadow, so no clip either; the content
+   keeps its inset. The renderer already gives a bare tile the page's tone, and a soft halo of the opposite tone keeps
+   text readable over busy patches of a page image. Low power keeps one layer of it. */
+.hv3[data-bare] {
+  --hv3-halo: 0 1px 2px #00000066, 0 0 12px #00000059;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  text-shadow: var(--hv3-halo);
+}
+.hv3[data-bare][data-theme="light"] { --hv3-halo: 0 1px 2px #ffffff80, 0 0 12px #ffffff73; }
+.hv3[data-bare][data-quiet="true"] { --hv3-halo: 0 1px 3px #00000080; }
+.hv3[data-bare][data-quiet="true"][data-theme="light"] { --hv3-halo: 0 1px 3px #ffffff99; }
+.hv3[data-bare]::before { content: none; }
+
 /* Keep surface geometry independent from the power setting. */
-.hv3[data-quiet="true"] {
+:is(.hv3, .hv3-capsule-shadow)[data-quiet="true"] {
   --hv3-blur: none;
   --hv3-glow: 0 0 0 transparent;
   --hv3-shadow: 0 2px 4px #00000029;
 }
 .hv3[data-quiet="true"][data-surface="glass"] { --hv3-satin: var(--hv3-scrim); }
 @media (prefers-reduced-motion: reduce) {
-  .hv3 {
+  :is(.hv3, .hv3-capsule-shadow) {
     --hv3-blur: none;
     --hv3-glow: 0 0 0 transparent;
     --hv3-shadow: 0 2px 4px #00000029;

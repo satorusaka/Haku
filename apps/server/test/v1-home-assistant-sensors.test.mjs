@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import test from 'node:test'
-import { adapterV1MaxResources, v2IconNames, v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
+import { adapterV1MaxResources, iconNames, v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
 import { connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
 import { sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from '../src/v1/modules/integrations/home-assistant-sensors.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
@@ -68,20 +68,20 @@ test('binary device classes use English Home Assistant labels and text sensors p
 })
 
 test('sensor icons use the Haku icon set and reflect low battery', () => {
-  const numeric = { temperature: 'thermometer', humidity: 'humidity', moisture: 'droplet', power: 'flash', energy: 'flash', current: 'flash',
-    voltage: 'flash', battery: 'battery-full', illuminance: 'sun', co2: 'wind', pm25: 'wind', aqi: 'wind', pressure: 'gauge',
-    speed: 'gauge', wind_speed: 'gauge', signal_strength: 'wifi', future_class: 'gauge' }
-  const binary = { door: 'door', garage_door: 'door', window: 'blinds', opening: 'blinds', motion: 'motion', occupancy: 'motion', presence: 'motion',
-    moisture: 'droplet', smoke: 'alert', gas: 'alert', carbon_monoxide: 'alert', safety: 'alert', problem: 'alert', glass_break: 'alert', tamper: 'alert',
-    lock: 'lock', connectivity: 'wifi', plug: 'plug', power: 'plug', battery: 'battery-low', future_class: 'activity' }
+  const numeric = { temperature: 'device_thermostat', humidity: 'humidity_percentage', moisture: 'water_drop', power: 'bolt', energy: 'bolt', current: 'bolt',
+    voltage: 'bolt', battery: 'battery_full', illuminance: 'sunny', co2: 'air', pm25: 'air', aqi: 'air', pressure: 'speed',
+    speed: 'speed', wind_speed: 'speed', signal_strength: 'wifi', future_class: 'speed' }
+  const binary = { door: 'door_front', garage_door: 'door_front', window: 'blinds', opening: 'blinds', motion: 'sensor_occupied', occupancy: 'sensor_occupied', presence: 'sensor_occupied',
+    moisture: 'water_drop', smoke: 'warning', gas: 'warning', carbon_monoxide: 'warning', safety: 'warning', problem: 'warning', glass_break: 'warning', tamper: 'warning',
+    lock: 'lock', connectivity: 'wifi', plug: 'power', power: 'power', battery: 'battery_low', future_class: 'monitoring' }
   for (const [domain, capability, raw, table] of [['sensor', sensorNumber, '20', numeric], ['binary_sensor', sensorState, 'on', binary]]) {
     for (const [device_class, icon] of Object.entries(table)) {
-      assert.ok(v2IconNames.includes(icon))
+      assert.ok(iconNames.includes(icon))
       assert.equal(sensorIcon(entity(domain + '.fixture', raw, { device_class }), capability), icon, device_class)
     }
   }
-  assert.equal(sensorIcon(entity('sensor.battery', '19.9', { device_class: 'battery' }), sensorNumber), 'battery-low')
-  assert.equal(sensorIcon(entity('sensor.words', 'idle'), sensorState), 'activity')
+  assert.equal(sensorIcon(entity('sensor.battery', '19.9', { device_class: 'battery' }), sensorNumber), 'battery_low')
+  assert.equal(sensorIcon(entity('sensor.words', 'idle'), sensorState), 'monitoring')
 })
 
 async function waitFor(check) {
@@ -136,8 +136,8 @@ test('Home Assistant publishes sensor changes and coalesces numeric readings wit
   assert.ok(updates[0].capabilities.includes(sensorNumber))
   assert.ok(updates[0].capabilities.includes(sensorState))
   assert.deepEqual(new Set(catalog.resources.map(resource => resource.key)), new Set([fixture.registryId, powerEntry.id, batteryEntry.id, doorEntry.id, statusEntry.id]))
-  assert.equal(catalog.resources.find(resource => resource.key === batteryEntry.id).icon, 'battery-low')
-  assert.equal(catalog.resources.find(resource => resource.key === doorEntry.id).icon, 'door')
+  assert.equal(catalog.resources.find(resource => resource.key === batteryEntry.id).icon, 'battery_low')
+  assert.equal(catalog.resources.find(resource => resource.key === doorEntry.id).icon, 'door_front')
   assert.equal(reports(powerEntry.id, true)[0].value.digits, 3)
   assert.equal(reports(batteryEntry.id, true)[0].value.digits, 0)
   assert.deepEqual(reports(doorEntry.id, true)[0].value, { state: 'off', label: 'Closed', active: false, deviceClass: 'door' })

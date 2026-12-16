@@ -318,6 +318,11 @@ test('type picks a curated family, weight and width by name or number, and numer
   assert.equal(codes(text('A', 'body', { roundness: 101 }))[0]?.[0], 'INVALID_SHAPE')
   assert.equal(codes(text('A', 'body', { roundness: 40.5 }))[0]?.[0], 'INVALID_SHAPE')
   assert.equal(codes(text('A', 'body', { roundness: 'square' }))[0]?.[0], 'INVALID_SHAPE')
+  // HAK-289: tracking steps, italic and case forms on every family.
+  assert.deepEqual(codes(text('10:42', 'body', { family: 'serif', italic: true, caseForms: true, tracking: 'tight' })), [])
+  assert.deepEqual(codes(text('DEC', 'caption', { family: 'mono', italic: true, tracking: 'wider' })), [])
+  assert.equal(codes(text('A', 'body', { tracking: 'loose' }))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(text('A', 'body', { italic: 'yes' }))[0]?.[0], 'INVALID_SHAPE')
   // Named weights always fit: the font draws them at the nearest end of its range.
   assert.deepEqual(codes(text('A', 'body', { family: 'mono', weight: 'black' })), [])
   assert.equal(codes(text('A', 'body', { width: 160 }))[0]?.[0], 'INVALID_SHAPE')
@@ -333,6 +338,33 @@ test('type picks a curated family, weight and width by name or number, and numer
     [['GUIDE_SERIF_FIGURES', '/layouts/0/root/children/1/typography/family']])
   assert.deepEqual(Object.fromEntries(Object.entries(v3FontFamilies).map(([k, v]) => [k, v.face])),
     { sans: 'Google Sans Flex', rounded: 'Google Sans Flex', serif: 'Fraunces', mono: 'Google Sans Code' })
+})
+
+test('an overlay can sit beside its node, past the trailing edge (HAK-288)', async () => {
+  const { widget, text, modify, overlay } = await import('@haku/sdk/v3')
+  const tile = node => widget('demo.overlay', '1.0.0', 'Overlay', [], { '2x2': { root: node } })
+  for (const anchor of ['trailingTop', 'trailingBottom'])
+    assert.deepEqual(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), anchor, 4)))), [])
+  assert.equal(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), 'leadingTop', 4))))[0]?.code, 'INVALID_SHAPE')
+})
+
+test('text and values paint in the key colour or a palette colour (HAK-273)', async () => {
+  const { widget, text, value, stack, paint } = await import('@haku/sdk/v3')
+  const tile = (...nodes) => widget('demo.paint', '1.0.0', 'Paint', [], { '2x2': { root: stack({ axis: 'vertical' }, ...nodes) } }, {},
+    { sage: { light: '#3f7a62', dark: '#619882' } })
+  assert.deepEqual(validateManifest(tile(paint(text('Dec'), 'sage'), paint(value(42), 'accent'))), [])
+  assert.deepEqual(validateManifest(tile(paint(text('Dec'), 'moss'))).map(d => [d.code, d.path]), [['DEFINITION_MISSING', '/layouts/0/root/children/0/paint']])
+  assert.throws(() => paint(stack({ axis: 'vertical' }, text('a')), 'sage'), TypeError)
+})
+
+test('the Clock and Date built-ins validate on every layout (HAK-273)', async () => {
+  const { guidelineHints } = await import('@haku/contracts/v3')
+  for (const name of ['stacked', 'words', 'day-dial', 'big-date', 'date-page', 'this-week', 'serif-date', 'year']) {
+    const { default: widget } = await import(`../../../examples/widget-v3/${name}.ts`)
+    assert.deepEqual(validateManifest(widget), [], name)
+    assert.equal(guidelineHints(widget).filter(h => h.severity === 'error').length, 0, name)
+    assert.equal(Object.values(widget.settings).filter(s => s.kind === 'background').length, 1, name)
+  }
 })
 
 test('text and values trim to cap height (HAK-286)', async () => {
@@ -359,7 +391,7 @@ test('motion is declared by kind: values, icons and text snap or auto; scene mar
   const fails = (root,code) => assert.equal(validateManifest(withRoot(readout,root))[0]?.code,code)
   ok({type:'value',value:1,transition:'auto'})
   ok(snap(value(1)))
-  ok(snap(icon('play','Play')))
+  ok(snap(icon('play_arrow','Play')))
   assert.equal(snap(text('Now','label')).transition,'none')
   assert.throws(() => snap({type:'rule',axis:'horizontal'}),TypeError)
   fails({type:'value',value:1,transition:'roll'},'INVALID_SHAPE')
@@ -401,4 +433,51 @@ test('a capsule is declared per layout, only on one-row or one-column footprints
   // The examples that used to rely on the renderer guessing from the root now say so themselves.
   assert.deepEqual(light.layouts.filter(layout=>layout.shape==='capsule').map(layout=>layout.footprint),['1x1','2x1','1x2','4x1'])
   assert.equal(dimmer.layouts.find(layout=>layout.footprint==='1x1').shape,'capsule')
+})
+
+test('a background setting lets an Owner make the tile bare, and $surface.bare tells the widget (HAK-272)', async () => {
+  const { guidelineHints } = await import('@haku/contracts/v3')
+  const background = {kind:'background',label:'Background',default:true}
+  const bare = {ref:'$surface.bare'}
+  const root = {type:'text',text:'Hi',when:[{field:bare,equals:false}]}
+  const manifest = {...readout,settings:{...readout.settings,background},layouts:[{footprint:'2x1',root}]}
+  assert.deepEqual(validateManifest(manifest),[])
+  assert.deepEqual(validateSettings(manifest,{background:false}),[])
+  assert.equal(validateSettings(manifest,{background:'off'})[0].code,'INVALID_SETTING')
+  // One switch for the whole surface.
+  const [twice] = validateManifest({...manifest,settings:{...manifest.settings,again:background}})
+  assert.equal(twice.code,'BACKGROUND_SETTING')
+  assert.equal(twice.path,'/settings/again')
+  assert.equal(validateManifest({...manifest,settings:{background:{...background,default:'yes'}}})[0].phase,'structural')
+  // $surface only offers bare, a boolean.
+  assert.equal(validateManifest({...manifest,layouts:[{footprint:'2x1',root:{...root,when:[{field:{ref:'$surface.lit'},equals:true}]}}]})[0].code,'FIELD_MISSING')
+  // A backdrop or brand surface still publishes, with a hint that the Owner can hide it.
+  const branded = {...manifest,layouts:[{footprint:'2x1',surface:'brand',backdrop:{type:'text',text:'·'},root}]}
+  assert.deepEqual(validateManifest(branded),[])
+  assert.deepEqual(guidelineHints(branded).filter(h=>h.code==='GUIDE_BARE_HIDDEN').map(h=>h.path),['/layouts/0/backdrop','/layouts/0/surface'])
+  assert.deepEqual(guidelineHints({...branded,settings:readout.settings}).filter(h=>h.code==='GUIDE_BARE_HIDDEN'),[])
+})
+
+test('concentric corners: clip takes concentric, scenes take the tile clip, literals near it get a hint (HAK-284)', async () => {
+  const { guidelineHints } = await import('@haku/contracts/v3')
+  const text = {type:'text',text:'Hi'}
+  const clipped = radius => ({...text,modifiers:[{op:'padding',all:6},{op:'clip',radius}]})
+  assert.deepEqual(validateManifest({...readout,layouts:[{footprint:'2x2',root:clipped('concentric')}]}),[])
+  assert.equal(validateManifest({...readout,layouts:[{footprint:'2x2',root:clipped('round')}]})[0].phase,'structural')
+  // At the regular inset the concentric corner is 16 − 14 = 4 (the floor); 5 is close, 12 isn't.
+  const hinted = radius => guidelineHints({...readout,layouts:[{footprint:'2x2',root:clipped(radius)}]}).filter(h=>h.code==='GUIDE_CONCENTRIC')
+  assert.equal(hinted(5).length,1)
+  assert.equal(hinted(12).length,0)
+  assert.equal(hinted('concentric').length,0)
+  // Tight inset: 16 − 8 = 8.
+  assert.equal(guidelineHints({...readout,layouts:[{footprint:'2x2',padding:'tight',root:clipped(9)}]}).filter(h=>h.code==='GUIDE_CONCENTRIC').length,1)
+  const weeks = clip => ({type:'scene',size:[140,100],equivalent:'Weeks',marks:[{type:'group',clip,children:[{type:'rect',x:0,y:0,width:19,height:19,fill:'accent'}]}]})
+  assert.deepEqual(validateManifest({...readout,layouts:[{footprint:'3x2',root:weeks('tile')}]}),[])
+  // tile is reserved and only fits a top-level group that isn't moved.
+  const declared = {...weeks('tile'),clips:{tile:{type:'circle',center:[1,1],radius:1}}}
+  assert.ok(validateManifest({...readout,layouts:[{footprint:'3x2',root:declared}]}).some(d=>d.code==='RESERVED_CLIP'))
+  const nested = {...weeks(undefined),marks:[{type:'group',children:[weeks('tile').marks[0]]}]}
+  assert.ok(validateManifest({...readout,layouts:[{footprint:'3x2',root:nested}]}).some(d=>d.code==='INVALID_SHAPE'))
+  const turned = {...weeks('tile'),marks:[{...weeks('tile').marks[0],rotate:[10,70,50]}]}
+  assert.ok(validateManifest({...readout,layouts:[{footprint:'3x2',root:turned}]}).some(d=>d.code==='INVALID_SHAPE'))
 })

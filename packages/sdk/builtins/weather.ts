@@ -5,7 +5,7 @@ import { weatherPreview } from './weather-preview.ts'
 // the condition. 2×1 the temperature and high and low, 4×1 everything on one line, 2×2 the place, temperature, condition
 // and when rain is next likely. Hourly, Daily and Forecast show what is coming.
 export default defineWidget({
-  key: 'haku.weather', release: '2.0.0', title: 'Weather',
+  key: 'haku.weather', release: '2.1.0', title: 'Weather',
   inputs: { weather: 'weather.forecast.v1' },
   settings: { label: text('Name', 'Weather') },
   palette: templates.weatherPalette,

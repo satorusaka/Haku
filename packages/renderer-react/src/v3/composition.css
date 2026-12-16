@@ -1,5 +1,8 @@
 .hv3 :is(.hv3-text,.hv3-value)[data-sized="true"] { font-size: calc(var(--hv3-type-size) * var(--u)); }
-.hv3 .hv3-text[data-lines="2"] { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
+.hv3 .hv3-text:is([data-lines="2"],[data-lines="3"],[data-lines="4"]) { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
+/* HAK-302: phrases such as the time in words take up to four lines. */
+.hv3 .hv3-text[data-lines="3"] { -webkit-line-clamp:3; }
+.hv3 .hv3-text[data-lines="4"] { -webkit-line-clamp:4; }
 .hv3 :is(.hv3-text,.hv3-value)[data-leading="normal"] { line-height:1.25; }
 .hv3 [data-case="uppercase"] { text-transform: uppercase; }
 .hv3 .hv3-value[data-sized="true"] { line-height:1.25; }
@@ -75,6 +78,8 @@
 .hv3 [data-arranged] > .hv3-modifier[data-graphic],
 .hv3 [data-arranged] .hv3-modifier[data-graphic] > .hv3-modifier[data-graphic] { display: flex; flex: 1 1 0; align-self: stretch; min-width: 0; min-height: 0; }
 .hv3 .hv3-modifier[data-graphic] > .hv3-scene { flex: 1 1 0; align-self: stretch; }
+/* A framed scene keeps the size its frame names instead of growing (HAK-273). */
+.hv3 [data-arranged] .hv3-modifier[data-graphic][data-op="frame"] { flex: none; align-self: center; }
 /* In a stretching stack, a padded group spans the cross axis like an unmodified one would. */
 .hv3 [data-arranged][data-align="stretch"] > .hv3-modifier { align-self: stretch; }
 .hv3 [data-arranged][data-align="stretch"] > .hv3-modifier > :is(.hv3-row, .hv3-column) { flex: 1 1 auto; }

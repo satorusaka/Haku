@@ -1,7 +1,7 @@
 // Capability wire contracts and widget package formats version independently.
 import type { V2CapabilityRegistry } from '../v2-capabilities.ts'
 
-import type { V2IconName } from '../v2-icons.ts'
+import type { IconName } from '../icons.ts'
 import type { V3Scene } from './scene-types.ts'
 import type { V3Chart } from './chart-types.ts'
 import type { V3Font } from './fonts.ts'
@@ -12,7 +12,8 @@ export type V3Transition = 'auto' | 'none'
 export type V3Typography = V3Font & {
   size?: number
   transform?: 'uppercase'
-  tracking?: 'normal' | 'wide'
+  /** Letter spacing: tight −0.02 em, normal, wide 0.04 em (captions), wider 0.12 em (spaced capitals). */
+  tracking?: 'tight' | 'normal' | 'wide' | 'wider'
   leading?: 'normal' | 'relaxed'
   /**
    * `cap` trims the text box to the top of the capitals and the baseline, so big numerals fill their space and
@@ -28,19 +29,33 @@ export type V3Setting =
   | { kind: 'text'; default: string; label: string }
   | { kind: 'number'; default: number; label: string; min: number; max: number; step: number }
   | { kind: 'toggle'; default: boolean; label: string }
+  /** Lets an Owner turn the tile surface off (a bare tile). At most one per package. Off: no fill, rim, blur or shadow. */
+  | { kind: 'background'; default: boolean; label: string }
   /** One of a fixed list, such as which month a calendar shows. Values are all strings or all numbers. */
   | { kind: 'choice'; default: string | number; label: string; options: { value: string | number; label: string }[] }
+  /** Any Material Symbols Rounded name, picked in Studio's icon picker (HAK-305). An `icon` node draws it by `$settings` ref. */
+  | { kind: 'icon'; default: IconName; label: string }
 export type V3Track = { kind: 'fixed'; size: number } | { kind:'intrinsic' } | { kind:'flex'; weight:number }
 export type V3Cell = { row:number; column:number; rowSpan:number; columnSpan:number; child:V3Node }
 export type V3Modifier =
   | { op:'padding'; all:number }
   | { op:'frame'; width?:number; height?:number }
-  | { op:'clip'; radius:number }
+  /**
+   * Round and clip the node. `concentric` (doc 31 §2b) takes the corner of its container (the tile, or the nearest
+   * concentric ancestor) minus its distance to that container's edge, per corner, floor 4, in the tile's corner shape.
+   */
+  | { op:'clip'; radius:number | 'concentric' }
   | { op:'background'; paint:'primary' | 'surface' | 'accent' | 'accentWash' }
   | { op:'tone'; index:V3Expr }
-  | { op:'overlay'; content:V3Node; anchor:'topStart'|'topEnd'|'bottomStart'|'bottomEnd'; inset:number }
+  /**
+   * Draw `content` over this node at a corner, `inset` in from it. `trailingTop` and `trailingBottom` place it just past
+   * the trailing edge instead, `inset` away, aligned to the node's top or bottom (with `trim: 'cap'`, the cap top or
+   * the baseline), such as AM/PM beside a time. An overlay never takes layout space, so the node doesn't move.
+   */
+  | { op:'overlay'; content:V3Node; anchor:V3OverlayAnchor; inset:number }
   /** Reach past the tile inset to the tile edge on these sides (doc 24). The tile still clips to its shape. */
   | { op:'bleed'; sides:V3BleedSides }
+export type V3OverlayAnchor = 'topStart'|'topEnd'|'bottomStart'|'bottomEnd'|'trailingTop'|'trailingBottom'
 export type V3BleedSides = 'all'|'horizontal'|'vertical'|'top'|'bottom'|'leading'|'trailing'
 /** Named tile insets in reference px: tight 8, regular 14 (the default), loose 20; capsules add 2. */
 export type V3Inset = 'tight'|'regular'|'loose'
@@ -74,6 +89,12 @@ export type V3Stack = {
 }
 /** Text emphasis: primary ink, secondary (label grey) or tertiary (quieter than secondary). Derived from the theme, including tinted paints. */
 export type V3TextLevel = 'primary' | 'secondary' | 'tertiary'
+/**
+ * Paint text in a colour instead of its level's ink: `accent` is the key colour at full strength (the `accent` flag
+ * mixes it towards the ink for small labels), any other name is one of the package's palette colours. In tinted mode a
+ * palette colour marked `tinted: 'key'` follows the key.
+ */
+export type V3TextPaint = string
 export type V3Node = V3Common & (
   | V3Scene
   | V3Chart
@@ -85,9 +106,10 @@ export type V3Node = V3Common & (
   | { type:'progress'; value:V3Ref; total:V3Ref; at?:V3Ref; running?:Extract<V3Predicate,{equals:V3Scalar}> }
   | { type:'grid'; columns:V3Track[]; rows:V3Track[]; gap:number; cells:V3Cell[] }
   | { type:'alternatives'; children:V3Node[] }
-  | { type: 'icon'; name: V2IconName; label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
-  | { type: 'text'; typography?: V3Typography & { lines?: 1 | 2 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition }
-  | { type: 'value'; transition?: V3Transition; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
+  /** `name` is a Material Symbols name, or a ref to one such as an icon setting; a ref to anything else draws an empty box. */
+  | { type: 'icon'; name: IconName | V3Ref; label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
+  | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines, then end with an ellipsis. */ lines?: 1 | 2 | 3 | 4 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
+  | { type: 'value'; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued' } & Omit<Control,'value'|'arg'>)
   | { type:'image'; source:V3Ref; fallback:V3Node; label?:string }
@@ -145,7 +167,7 @@ export type V3TextPart =
 export type V3ComplicationText = V3TextPart[]
 export type V3ComplicationContent = {
   /** Required for `inline`, refused for `text`. */
-  icon?: V2IconName
+  icon?: IconName
   text: V3ComplicationText
   label?: V3ComplicationText
   /** Plain form for screen readers. Required. */
@@ -172,15 +194,15 @@ export type V3Package = V3Manifest | V3ComplicationManifest
 type DrawerControl = { label: string; value: V3Ref; action: V3Action; arg: string; policy?: V3Policy; when?: V3Predicate[] }
 /** One option from a list of strings, drawn as a track (up to 5 options) or a select row with a list page. */
 export type V3DrawerChoice = DrawerControl & {
-  kind: 'choice'; options: V3Ref; labels?: Record<string, string>; icons?: Record<string, V2IconName>
+  kind: 'choice'; options: V3Ref; labels?: Record<string, string>; icons?: Record<string, IconName>
 }
 /** A row of the drawer. Each row follows the rules of the control of the same name. */
 export type V3DrawerRow = V3DrawerChoice
   /** Two choices side by side, such as swing up/down and left/right. */
   | { kind: 'pair'; rows: [V3DrawerChoice, V3DrawerChoice]; when?: V3Predicate[] }
   | (DrawerControl & { kind: 'stepper'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref }; unit?: string })
-  /** A switch carrying its glyph (`power` unless `icon` names another). */
-  | (DrawerControl & { kind: 'toggle'; icon?: V2IconName })
+  /** A switch carrying its glyph (`power_settings_new` unless `icon` names another). */
+  | (DrawerControl & { kind: 'toggle'; icon?: IconName })
   /** A level on a groove: tap or drag where the finger is. `gradient: 'warmth'` paints it warm to cool (kelvin). */
   | (DrawerControl & { kind: 'level'; min: number; max: number; step: number; limits?: { min?: V3Ref; max?: V3Ref; step?: V3Ref }; unit?: string; gradient?: 'warmth' })
   /**

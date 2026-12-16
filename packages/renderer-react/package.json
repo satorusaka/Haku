@@ -24,8 +24,5 @@
   },
   "peerDependencies": {
     "react": "^19.0.0"
-  },
-  "devDependencies": {
-    "@iconify-json/material-symbols": "1.2.102"
   }
 }

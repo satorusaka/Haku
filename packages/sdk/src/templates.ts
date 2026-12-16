@@ -1,7 +1,7 @@
 // Templates (ADR-032, HAK-139): the Haku DS "Widget language v2" compositions over the surface-control primitives.
 // Each returns layouts by footprint, to spread into `defineWidget({ layouts })`; pick the footprints you want with
 // `only`. Authors supply data and names; the system owns the finish, type, spacing and shapes.
-import type { V2Expression, V2IconName, V2WidgetNode } from '@haku/contracts'
+import type { V2Expression, IconName, V2WidgetNode } from '@haku/contracts'
 import {
   and, bind, Button as ButtonNode, eq, Caption, fallback, format, HStack, Icon, Image, includes, Label, ListStepper, match, More, ne, not, or, item, Progress, Repeat, Segmented, Shape, Slider as SliderNode, Spacer, Stepper as StepperNode,
   Title, Toggle, Value, VStack,
@@ -11,7 +11,7 @@ type Expr = V2Expression
 type Layouts<F extends string> = Record<F, V2WidgetNode>
 type NameLines = 1 | 2
 /** A template's icon: a named icon, a declared asset, or the icon named by a string setting the Owner picks (ADR-033). */
-export type IconRef = V2IconName | { asset: string } | { setting: string }
+export type IconRef = IconName | { asset: string } | { setting: string }
 
 /** Keeps only the named footprints of a template, for example `only(Switch({...}), '1x1', '2x1')`. */
 export function only<F extends string, K extends F>(layouts: Layouts<F>, ...footprints: K[]): Layouts<K> {
@@ -272,7 +272,7 @@ export function Media({ input, label }: MediaOptions): Layouts<'4x2'> {
 /** A supported skip button keeps its place while the player is idle. */
 export function mediaSkip(input: string, action: 'previous' | 'next'): V2WidgetNode {
   return ButtonNode(input, action, {
-    icon: { name: action }, when: bind(`${input}.supports.${action}`), disabled: eq(bind(`${input}.state`), 'idle'),
+    icon: { name: action === 'next' ? 'skip_next' : 'skip_previous' }, when: bind(`${input}.supports.${action}`), disabled: eq(bind(`${input}.state`), 'idle'),
   })
 }
 
@@ -304,7 +304,7 @@ export function mediaPlayPause(input: string, { pill = false } = {}): V2WidgetNo
   const presentation = pill ? { presentation: 'pill' as const } : {}
   const label = (text: string) => pill ? { label: text } : {}
   return HStack([
-    ButtonNode(input, 'play', { icon: { name: 'play' }, ...label('Play'), ...presentation, when: and(field('supports.play'), not(playing)) }),
+    ButtonNode(input, 'play', { icon: { name: 'play_arrow' }, ...label('Play'), ...presentation, when: and(field('supports.play'), not(playing)) }),
     ButtonNode(input, 'pause', { icon: { name: 'pause' }, ...label('Pause'), ...presentation, when: and(field('supports.pause'), playing) }),
   ], { gap: 0 })
 }
@@ -372,18 +372,18 @@ export function Climate({ input, name, modes: chosen, modeIcons, nameLines = 1 }
   ]), { gap: 1 })
   // The More button opens the widget's drawer (HAK-143): mode, fan and swing. It draws only when the package declares one.
   const more = More()
-  const power = () => Toggle(input, 'setPower', isOn, { presentation: 'chip', icon: { name: 'power' } })
+  const power = () => Toggle(input, 'setPower', isOn, { presentation: 'chip', icon: { name: 'power_settings_new' } })
   // A mode chip sends setMode with its mode. The current mode, while the unit is on, sits on the selected disc.
   const modeChip = (selected: boolean) => ButtonNode(input, 'setMode', {
     presentation: 'chip', icon: modeIcons === undefined ? { item: 'icon' } : { item: 'icon', setting: modeIcons }, label: item('label'), args: { mode: item() },
     when: selected ? and(isOn, eq(field('mode'), item())) : not(and(isOn, eq(field('mode'), item()))), ...(selected ? { accent: true } : {}),
   })
   // The glyph of the unit's mode, or power while it is off or names no mode the tile knows.
-  const glyphs = { auto: 'climate-auto', heat: 'fire', cool: 'snow', heat_cool: 'heat-cool', dry: 'droplet', fan_only: 'fan' } as const
+  const glyphs = { auto: 'thermostat_auto', heat: 'local_fire_department', cool: 'ac_unit', heat_cool: 'swap_vert', dry: 'water_drop', fan_only: 'mode_fan' } as const
   const known = or(...Object.keys(glyphs).map(mode => eq(field('mode'), mode)))
   const modeGlyphs = [
     ...Object.entries(glyphs).map(([mode, glyph]) => Icon(glyph, { when: and(isOn, eq(field('mode'), mode)) })),
-    Icon('power', { when: not(and(isOn, known)) }),
+    Icon('power_settings_new', { when: not(and(isOn, known)) }),
   ]
   // The 4×2's left half, and the whole 2×2: power chip and More on top, the name and state at the foot.
   const left = () => VStack([

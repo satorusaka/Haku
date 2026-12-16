@@ -109,7 +109,7 @@ function SurfaceToggle({ node, context, path, article, note, region }: Props<'to
   const send = () => { if (ready && arg) context.onIntent?.({ instanceId: context.widget.id, inputKey: node.input, action: node.action, args: { [arg]: !isOn } }) }
   const tap = useTap(send)
   // A 1×1 switch shows its state with its lit surface; a Material glyph also fills where it has a Fill drawing (ADR-037).
-  const fallback = <Icon data={(node.icon && iconFor(node.icon, context)) ?? namedIcons.power} weight={lit ? 'fill' : 'regular'} switchCue={switchCue} />
+  const fallback = <Icon data={(node.icon && iconFor(node.icon, context)) ?? namedIcons.power_settings_new} weight={lit ? 'fill' : 'regular'} switchCue={switchCue} />
   return <Shell region={region} {...article} data-control="switch" data-lit={(!chip && isOn && !dim && !mixed) || undefined} data-chip-lit={(chip && isOn && !dim) || undefined}
     data-lit-outline={(isOn && dim) || undefined} data-mixed={(mixed && !chip && !dim) || undefined} data-interactive={interactive || undefined}>
     {/* Without the action (read-only, or offline with no actions) the tile is a readout, not a switch. */}
@@ -320,7 +320,7 @@ function SurfaceStepper({ node: declared, context, path, article, note, region }
       press.current = null
       if (!held && !moved) step(direction)
     }}>
-    <Icon data={direction > 0 ? namedIcons.plus : namedIcons.minus} />
+    <Icon data={direction > 0 ? namedIcons.add : namedIcons.remove} />
   </button>
   return <Shell region={region} {...article} data-control="stepper" data-axis={vertical ? 'vertical' : node.axis ?? 'horizontal'} data-presentation={split ? 'split' : undefined} data-interactive={interactive || undefined}>
     <div className="hd2-surface" role="spinbutton" tabIndex={interactive ? 0 : -1} aria-label={label} aria-valuemin={node.min} aria-valuemax={node.max}
@@ -382,7 +382,7 @@ function SurfaceListStepper({ node, context, path, article, note, region }: Prop
   </span>
   const half = (direction: 1 | -1, tap: ReturnType<typeof useTap>) => <button type="button" className="hd2-half" data-long-press="off" data-direction={direction > 0 ? 'increase' : 'decrease'}
     aria-label={direction > 0 ? 'Next option' : 'Previous option'} aria-disabled={!ready || stepOption(options, value, direction) === undefined || undefined} {...tap}>
-    <Icon data={direction > 0 ? namedIcons['chevron-up'] : namedIcons['chevron-down']} />
+    <Icon data={direction > 0 ? namedIcons.keyboard_arrow_up : namedIcons.keyboard_arrow_down} />
   </button>
   return <Shell region={region} {...article} data-control="stepper" data-axis="vertical" data-presentation={split ? 'split' : undefined} data-interactive={interactive || undefined}>
     <div className="hd2-surface" role="spinbutton" tabIndex={interactive ? 0 : -1} aria-label={controlLabel(context)} aria-valuetext={typeof value === 'string' ? text : undefined}

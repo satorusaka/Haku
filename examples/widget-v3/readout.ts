@@ -1,13 +1,14 @@
-import { type V3Ref, caption, icon, input, numberSetting, setting, stack, text, textSetting, value, widget } from '@haku/sdk/v3'
+import { type V3Ref, caption, icon, iconSetting, input, numberSetting, setting, stack, text, textSetting, value, widget } from '@haku/sdk/v3'
 
 const sensor = input('sensor', 'sensor.number.v1')
 const settings = {
   label: textSetting('Label', 'Temperature'),
+  icon: iconSetting('Icon', 'device_thermostat'),
   digits: numberSetting('Decimals (-1 uses sensor precision)', -1, -1, 2),
 }
 const heading = stack({axis:'horizontal',align:'center',justify:'between',gap:6},
   caption(setting(settings,'label')),
-  icon('thermometer',undefined,14),
+  icon(setting(settings,'icon'),undefined,14),
 )
 const reading = (scale:'s'|'l'|number,digits:V3Ref) => value(sensor.field('value'), {
   unit:sensor.field('unit'),unitStyle:'compact',digits,fallbackDigits:sensor.field('digits'),fallback:'—',

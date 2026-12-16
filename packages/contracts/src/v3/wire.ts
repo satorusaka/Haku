@@ -1,4 +1,4 @@
-import { v2IconNames } from '../v2-icons.ts'
+import { iconNameSchema } from '../icons.ts'
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.ts'
 import { sceneSchema } from './scene-wire.ts'
@@ -10,7 +10,8 @@ import type { V3ComplicationManifest, V3Diagnostic, V3Manifest, V3Node } from '.
 // are not performance measurements or production admission profiles (HAK-106).
 export const developmentEnvelope = { bytes: 256 * 1024, depth: 12, expanded: 1600, items: 400 } as const
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).refine(key => !Object.hasOwn(Object.prototype, key))
-const ref = z.strictObject({ ref: z.string().max(512).regex(/^\$?[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/) })
+// A single-digit segment indexes a fixed host list, such as `$clock.week.3.day` (HAK-302).
+const ref = z.strictObject({ ref: z.string().max(512).regex(/^\$?[A-Za-z]\w*(?:\.(?:[A-Za-z]\w*|\d))+$/) })
 const expr = z.union([z.string(), z.boolean(), z.number(), ref])
 const action = z.strictObject({ input: name, name: v2ActionNameSchema })
 const title = z.string().max(120).refine(value => value.trim().length > 0)
@@ -20,10 +21,12 @@ const typography = z.strictObject({
   weight: fontWeightSchema.optional(),
   width: fontWidthSchema.optional(),
   roundness: roundnessSchema.optional(),
+  italic: z.boolean().optional(),
+  caseForms: z.boolean().optional(),
   numerals: numeralsSchema.optional(),
   size: z.number().min(8).max(200).optional(),
   transform:z.literal('uppercase').optional(),
-  tracking: z.enum(['normal','wide']).optional(),
+  tracking: z.enum(['tight','normal','wide','wider']).optional(),
   leading: z.enum(['normal','relaxed']).optional(),
   trim: z.literal('cap').optional(),
 })
@@ -38,11 +41,11 @@ const coordinate = z.int().positive().max(40)
 const modifiers = z.array(z.discriminatedUnion('op',[
   z.strictObject({op:z.literal('padding'),all:length}),
   z.strictObject({op:z.literal('frame'),width:length.optional(),height:length.optional()}).refine(x => x.width !== undefined || x.height !== undefined),
-  z.strictObject({op:z.literal('clip'),radius:length}),
+  z.strictObject({op:z.literal('clip'),radius:z.union([length,z.literal('concentric')])}),
   z.strictObject({op:z.literal('background'),paint:z.enum(['primary','surface','accent','accentWash'])}),
   z.strictObject({op:z.literal('tone'),index:expr}),
   z.strictObject({op:z.literal('overlay'),content:z.lazy((): z.ZodType<V3Node> => node),
-    anchor:z.enum(['topStart','topEnd','bottomStart','bottomEnd']),inset:length}),
+    anchor:z.enum(['topStart','topEnd','bottomStart','bottomEnd','trailingTop','trailingBottom']),inset:length}),
   z.strictObject({op:z.literal('bleed'),sides:z.enum(['all','horizontal','vertical','top','bottom','leading','trailing'])}),
 ])).max(developmentEnvelope.depth)
 const scalar = z.union([z.string().max(256),z.boolean(),z.number()])
@@ -75,11 +78,11 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, type:z.literal('progress'), value:ref, total:ref, at:ref.optional(), running:equals.optional() }),
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
-  z.strictObject({ ...common, type: z.literal('icon'), name: z.enum(v2IconNames), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
-  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition }),
+  z.strictObject({ ...common, type: z.literal('icon'), name: z.union([iconNameSchema, ref]), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), transition }),
+  z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2),z.literal(3),z.literal(4)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition, paint: name.optional() }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({
-    ...common, transition, typography:typography.optional(), type: z.literal('value'), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
+    ...common, transition, paint: name.optional(), typography:typography.optional(), type: z.literal('value'), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
     unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(),
     words:z.strictObject({on:z.string().optional(),off:z.string().optional(),zero:z.string().optional()}).optional(),
     format: z.enum(['number','day','time','relativeDay','relativeTime']).optional(), allDay: expr.optional(), unit: expr.optional(),
@@ -118,7 +121,7 @@ const drawerChoice = z.strictObject({
   ...drawerControl, kind: z.literal('choice'), options: ref,
   labels: z.record(z.string().max(64), z.string().max(v3DrawerBudgets.maxOptionLabel))
     .refine(labels => Object.keys(labels).length <= v3DrawerBudgets.maxNamedOptions, 'A drawer choice names at most 16 options.').optional(),
-  icons: z.record(z.string().max(64), z.enum(v2IconNames))
+  icons: z.record(z.string().max(64), iconNameSchema)
     .refine(icons => Object.keys(icons).length <= v3DrawerBudgets.maxNamedOptions, 'A drawer choice gives at most 16 options an icon.').optional(),
 })
 const bound = z.union([z.number(), ref])
@@ -127,7 +130,7 @@ const drawerRow = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('pair'), rows: z.tuple([drawerChoice, drawerChoice]), when: conditions.optional() }),
   z.strictObject({ ...drawerControl, kind: z.literal('stepper'), domain: z.strictObject({ min: bound, max: bound, step: z.union([z.number().positive(), ref]) }),
     unit: z.string().max(8).optional() }),
-  z.strictObject({ ...drawerControl, kind: z.literal('toggle'), icon: z.enum(v2IconNames).optional() }),
+  z.strictObject({ ...drawerControl, kind: z.literal('toggle'), icon: iconNameSchema.optional() }),
   z.strictObject({ ...drawerControl, ...range, kind: z.literal('level'), unit: z.string().max(8).optional(), gradient: z.literal('warmth').optional(),
     limits: z.strictObject({ min: ref.optional(), max: ref.optional(), step: ref.optional() }).optional() }),
   z.strictObject({ kind: z.literal('toggles'), label: drawerLabel, items: ref, itemLabel: ref, value: ref, action, arg: name, policy,
@@ -145,7 +148,9 @@ const token = z.strictObject({ light: color, dark: color, tinted: z.literal('key
 const setting = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('text'), label: title, default: z.string() }),
   z.strictObject({ kind: z.literal('toggle'), label: title, default: z.boolean() }),
+  z.strictObject({ kind: z.literal('background'), label: title, default: z.boolean() }),
   z.strictObject({ kind: z.literal('number'), label: title, default: z.number(), ...range }),
+  z.strictObject({ kind: z.literal('icon'), label: title, default: iconNameSchema }),
   z.strictObject({ kind: z.literal('choice'), label: title, default: z.union([z.string().max(64), z.number()]),
     options: z.array(z.strictObject({ value: z.union([z.string().max(64), z.number()]), label: title })).min(2).max(12) })
     .refine(s => new Set(s.options.map(o => typeof o.value)).size === 1 && new Set(s.options.map(o => o.value)).size === s.options.length,
@@ -180,7 +185,7 @@ export const complicationSchema: z.ZodType<V3ComplicationManifest> = z.strictObj
   title, inputs, settings: z.record(name, setting),
   shape: z.enum(['inline','text','value']),
   content: z.strictObject({
-    icon: z.enum(v2IconNames).optional(), text: complicationText, label: complicationText.optional(),
+    icon: iconNameSchema.optional(), text: complicationText, label: complicationText.optional(),
     // Required, but checked semantically so a missing form reports COMPLICATION_TEXT_REQUIRED.
     spoken: complicationText.optional(), short: complicationText.optional(),
   }) as z.ZodType<V3ComplicationManifest['content']>,

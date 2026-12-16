@@ -79,6 +79,39 @@ test('text, values and conditions read the host clock; hand angles stay in scene
   assert.equal(validateManifest(manifest({...text,text:ref('$clock.pm')}))[0].code,'FIELD_TYPE')
 })
 
+test('the week, words and minute fields read anywhere; week days read by position or as a list (HAK-302)', () => {
+  const text = {type:'text',text:ref('$clock.words')}
+  for (const reads of [
+    text,
+    {...text,text:ref('$clock.dateWords')},
+    {...text,text:ref('$clock.wordsSentence'),typography:{family:'serif',lines:4}},
+    {...text,text:ref('$clock.week.0.weekday')},
+    {...text,text:ref('$clock.week.6.day')},
+    {...text,text:ref('$clock.week.3.narrow'),when:[{field:ref('$clock.week.3.today'),equals:true}]},
+    {type:'value',value:ref('$clock.minuteOfDay')},
+    {type:'value',value:ref('$clock.minute')},
+    {type:'value',value:ref('$clock.daysInMonth')},
+    {type:'value',value:ref('$clock.weekNumber')},
+    {type:'fitList',source:ref('$clock.week'),limit:7,row:{type:'row',children:[
+      {type:'text',text:ref('$item.weekdayLong')},{type:'value',value:ref('$item.day'),when:[{field:ref('$item.weekend'),equals:false}]}]}},
+  ]) assert.deepEqual(validateManifest(manifest(reads)),[],JSON.stringify(reads))
+  for (const missing of ['$clock.week.7.day','$clock.week.0.hour','$clock.week.day','$clock.minutes.0','$clock.week'])
+    assert.equal(validateManifest(manifest({...text,text:ref(missing)}))[0]?.code,missing === '$clock.week' ? 'FIELD_TYPE' : 'FIELD_MISSING',missing)
+  assert.equal(validateManifest(manifest({...text,text:ref('$clock.week.10.day')}))[0]?.code,'INVALID_SHAPE')
+  assert.equal(validateManifest(manifest({...text,typography:{lines:5}}))[0]?.code,'INVALID_SHAPE')
+})
+
+test('widgets read today’s sun as hours, daylight and the wait for the next sunrise or sunset (HAK-302)', () => {
+  for (const reads of [
+    {type:'value',value:ref('$sun.riseHour')},
+    {type:'value',value:ref('$sun.minutesToNext')},
+    {type:'text',text:ref('$sun.untilNext'),when:[{field:ref('$sun.daylight'),equals:true}]},
+    {type:'value',value:ref('$sun.setting'),format:'time'},
+    oneMark({...line,from:[op('mul',ref('$sun.setHour'),4),50],to:[op('mul',ref('$clock.minuteOfDay'),0.06),50]}),
+  ]) assert.deepEqual(validateManifest(manifest(reads)),[],JSON.stringify(reads))
+  assert.equal(validateManifest(manifest({type:'value',value:ref('$sun.noon')}))[0]?.code,'FIELD_MISSING')
+})
+
 test('scene paint and clip definitions are local and closed', () => {
   const scene = oneMark({type:'group',clip:'dial',children:[{...line,paint:'shine'}]})
   scene.clips = {dial:{type:'circle',center:[50,50],radius:40}}
@@ -221,6 +254,7 @@ test('scene text picks a family, weight, width and case, groups cast a soft shad
   assert.deepEqual(validateManifest(manifest(oneMark(text({weight:'heavy',width:151,numerals:'tabular'})))),[])
   assert.deepEqual(validateManifest(manifest(oneMark(text({family:'rounded',weight:950,width:'condensed'})))),[])
   assert.deepEqual(validateManifest(manifest(oneMark(text({family:'rounded',weight:650,width:30,roundness:40})))),[])
+  assert.deepEqual(validateManifest(manifest(oneMark(text({family:'serif',italic:true,caseForms:true})))),[])
   assert.deepEqual(validateManifest(manifest({...watch,marks:[hand,
     text({text:ref('$clock.weekday'),case:'upper',anchor:'end'}),text({text:ref('$clock.day'),family:'mono',anchor:'start'})]})),[])
   const code = (mark, at) => validateManifest(manifest(oneMark(mark))).find(d => d.path === rootPath+'/marks/0'+at)?.code

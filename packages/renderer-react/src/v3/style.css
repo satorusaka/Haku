@@ -1,7 +1,9 @@
 /* The runtime's curated families (HAK-255 step 6c): every axis of each variable font. Studio keeps Geist for its own UI. */
 @import "@fontsource-variable/google-sans-flex/full.css";
 @import "@fontsource-variable/fraunces/full.css";
+@import "@fontsource-variable/fraunces/full-italic.css";
 @import "@fontsource-variable/google-sans-code/full.css";
+@import "@fontsource-variable/google-sans-code/full-italic.css";
 @import "./materials.css";
 @import "./layout.css";
 @import "./control-surfaces.css";
@@ -63,7 +65,8 @@
 .hv3 .hv3-value[data-scale="m"]:not([data-sized]) { font-size: calc(32 * var(--u)); }
 .hv3 .hv3-value[data-scale="l"]:not([data-sized]) { font-size: calc(40 * var(--u)); }
 .hv3-value { flex: none; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
-.hv3 > .hv3-value, .hv3 > .hv3-row > .hv3-value, .hv3-control .hv3-value { font-size: var(--hv3-digits); text-align: center; }
+.hv3 > .hv3-value:not([data-sized]), .hv3 > .hv3-row > .hv3-value:not([data-sized]), .hv3-control .hv3-value:not([data-sized]) { font-size: var(--hv3-digits); }
+.hv3 > .hv3-value, .hv3 > .hv3-row > .hv3-value, .hv3-control .hv3-value { text-align: center; }
 .hv3-list { flex: 1; min-height: 0; }
 .hv3-heading { padding-bottom: calc(3 * var(--u)); font-weight: 600; }
 .hv3-strip { width: 3px; border-radius: 3px; flex: none; align-self: stretch; }
@@ -97,7 +100,15 @@
 .hv3 [data-family="mono"] { font-family: var(--hv3-font-mono); font-variation-settings: normal; }
 .hv3 [data-numerals="tabular"] { font-variant-numeric: lining-nums tabular-nums; }
 .hv3 [data-numerals="proportional"] { font-variant-numeric: lining-nums proportional-nums; }
+.hv3 [data-tracking="tight"] { letter-spacing: -.02em; }
+.hv3 [data-tracking="normal"] { letter-spacing: normal; }
 .hv3 [data-tracking="wide"] { letter-spacing: .04em; }
+.hv3 [data-tracking="wider"] { letter-spacing: .12em; }
+/* Italic and slanted glyphs lean past their advance (Flex's 10° slant moves an ascender ~.17em right), and a text box
+   clips to it. Widen the clip box on the trailing side and give the room back as margin, so layout is unchanged. */
+.hv3 .hv3-text[data-italic="true"] { padding-inline-end: .2em; margin-inline-end: -.2em; }
+/* OpenType case-sensitive forms (HAK-289): colons and dashes sit centred on figures and capitals. */
+.hv3 [data-case-forms="true"] { font-feature-settings: 'case'; }
 .hv3 [data-leading="relaxed"] { line-height: 1.4; }
 /* Cap trim (HAK-286): the box runs from the top of the capitals to the baseline, so a numeral fills its space and its
    neighbours line up with the ink. Line height still sets the height of rolling digit cells, which are not trimmed, so a
@@ -256,6 +267,6 @@
 .hv3 .hv3-chart-sweep { transform-box: fill-box; transform-origin: 0 0; animation: hv3-chart-sweep var(--hv3-dur-reveal) var(--hv3-ease-in-out) both; }
 @keyframes hv3-chart-sweep { from { transform: scaleX(0); } }
 /* Scene text (doc 28, HAK-255): the tile's family unless the mark picks one. The renderer sets optical size inline. */
-.hv3 .hv3-scene-text { font-family: inherit; }
+.hv3 .hv3-scene-text:not([data-family]) { font-family: inherit; }
 .hv3 .hv3-scene-text[data-case="upper"] { text-transform: uppercase; }
 .hv3 { --hv3-scene-shadow: #000; }

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { v1ConfigurationSchema, v1PageIdSchema } from './v1-publication.ts'
 import { v2ActionNameSchema, v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
 import { v2StoredWidgetPackageSchema } from './v2-widgets.ts'
+import { isIconName } from './icons.ts'
 
 export const v1SnapshotMaxBytes = 2 * 1024 * 1024
 export const v1DisplayFrameMaxBytes = 256 * 1024
@@ -43,6 +44,14 @@ const navigation = z.strictObject({
 export const v1ManualNavigationSchema = z.strictObject({ revisionId: id.toLowerCase(), pageId: v1PageIdSchema })
 export type V1ManualNavigation = z.infer<typeof v1ManualNavigationSchema>
 const counter = z.int().nonnegative()
+const paths = z.array(z.string().min(1).max(16384)).min(1).max(16)
+/**
+ * Drawings of the Material Symbols the revision and its reports use, by name (HAK-300). Displays carry only a few
+ * glyphs of their own, so the server sends the rest; the display keeps them with its cached snapshot.
+ */
+export const v1IconDrawingsSchema = z.record(z.string().max(64).refine((name): boolean => isIconName(name), 'A Material Symbols name.'), z.strictObject({ regular: paths, fill: paths }))
+  .refine(icons => Object.keys(icons).length <= 400, 'At most 400 icon drawings.')
+export type V1IconDrawings = z.infer<typeof v1IconDrawingsSchema>
 const frame = z.strictObject({ v: z.literal(1), seq: z.int().positive() })
 const commandOutcome = z.enum(['confirmed', 'different', 'failed', 'unknown', 'canceled'])
 
@@ -65,7 +74,11 @@ export const v1CommandSchema = z.strictObject({
 
 export const v1DisplayStreamSchema = z.discriminatedUnion('type', [
   frame.extend({ type: z.literal('sync'), revisionId: id.nullable(), projectionVersion: counter }),
-  frame.extend({ type: z.literal('state'), revisionId: id, projectionVersion: counter, widgets: z.array(widgetState).max(100), members }),
+  frame.extend({
+    type: z.literal('state'), revisionId: id, projectionVersion: counter, widgets: z.array(widgetState).max(100), members,
+    /** Drawings for icons that the reports started using since the display last loaded its snapshot. */
+    icons: v1IconDrawingsSchema.optional(),
+  }),
   frame.extend({ type: z.literal('heartbeat') }),
   frame.extend({ type: z.literal('revoked'), pairingId: id }),
   frame.extend({ type: z.literal('navigation'), ...navigation.shape }),
@@ -87,6 +100,8 @@ export const v1RuntimeSnapshotSchema = z.strictObject({
   navigation: navigation.nullable(),
   /** The extension capabilities the widgets use (ADR-031), so controls can build their arguments. Absent when there are none. */
   capabilities: z.array(v2CapabilityDefinitionSchema).max(32).optional(),
+  /** Drawings for the icons the configuration, widgets and reports use. Absent when there are none. */
+  icons: v1IconDrawingsSchema.optional(),
 })
 export type V1RuntimeSnapshot = z.infer<typeof v1RuntimeSnapshotSchema>
 export type V1RuntimeWidgetState = z.infer<typeof widgetState>
