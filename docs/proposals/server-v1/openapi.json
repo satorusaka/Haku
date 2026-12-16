@@ -9442,6 +9442,15 @@
             "required": [
               "instanceId"
             ]
+          },
+          "cover": {
+            "type": "string",
+            "enum": [
+              "media.playing",
+              "calendar.starting",
+              "safety.smoke"
+            ],
+            "description": "A cover page (HAK-326): shown above the pages for this event kind, never in the page order. Needs fullPage."
           }
         },
         "required": [
@@ -11412,6 +11421,77 @@
               }
             ]
           },
+          "events": {
+            "type": "array",
+            "maxItems": 8,
+            "description": "Events showing as covers now, newest first (HAK-326). Absent when there are none.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "kind",
+                "title",
+                "at",
+                "source",
+                "resourceId",
+                "urgency",
+                "pageId"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "media.playing",
+                    "calendar.starting",
+                    "safety.smoke"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "source": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "resourceId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "urgency": {
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "critical"
+                  ]
+                },
+                "pageId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The cover page to show, or null for the plain cover."
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
           "capabilities": {
             "type": "array",
             "maxItems": 32,
@@ -12952,10 +13032,37 @@
             "default": false,
             "type": "boolean"
           },
-          "smartRotate": {
-            "description": "Smart rotate (ADR-026): show the page with the Media or Calendar widget while something plays or an event starts.",
-            "default": true,
-            "type": "boolean"
+          "reactions": {
+            "type": "object",
+            "default": {},
+            "description": "What the display does for each event kind (HAK-326): cover, rotate or off. A kind left out starts at its suggestion. Only the Owner turns safety kinds off, and they never rotate.",
+            "properties": {
+              "media.playing": {
+                "type": "string",
+                "enum": [
+                  "cover",
+                  "rotate",
+                  "off"
+                ]
+              },
+              "calendar.starting": {
+                "type": "string",
+                "enum": [
+                  "cover",
+                  "rotate",
+                  "off"
+                ]
+              },
+              "safety.smoke": {
+                "type": "string",
+                "enum": [
+                  "cover",
+                  "rotate",
+                  "off"
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -12971,7 +13078,7 @@
           "orientation",
           "idleReturnSeconds",
           "lowPower",
-          "smartRotate"
+          "reactions"
         ],
         "additionalProperties": false
       },

@@ -11,7 +11,7 @@ import { acquireV1Database } from '../src/v1/database.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
-import { createSmartRotate } from '../src/v1/modules/smart-rotate/engine.ts'
+import { createDisplayEvents } from '../src/v1/modules/display-events/engine.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
@@ -77,10 +77,10 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Command worker failed.'))
   // Smart rotate runs on a test clock and is evaluated by hand.
   let clock = Date.now()
-  const smartRotate = createSmartRotate(pool, lifecycle.observations, { now: () => clock })
+  const smartRotate = createDisplayEvents(pool, lifecycle.observations, { now: () => clock })
   const code = opaqueToken()
   app = createV1App(() => true, false, {
-    pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, commands, smartRotate, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
+    pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, commands, displayEvents: smartRotate, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
   })
   await lifecycle.start()
   await commands.start()
@@ -220,10 +220,10 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
     { revisionId: second, pageId: music.id, returnPageId: home.id, signal: 'mediaPlaying', navigationId: undefined, expiresAt: undefined })
   assert.equal((await owner('GET', '/owner/diagnostics')).smartRotations, 1)
 
-  // The per-display switch turns it off and on.
+  // The display's reaction for the kind turns it off and on.
   const settings = async on => {
     const current = await owner('GET', displayPath + '/settings')
-    await owner('PUT', displayPath + '/settings', { expectedVersion: current.version, settings: { ...current.settings, smartRotate: on } })
+    await owner('PUT', displayPath + '/settings', { expectedVersion: current.version, settings: { ...current.settings, reactions: on ? {} : { 'media.playing': 'off' } } })
     clock += 1000
     await smartRotate.evaluate()
   }

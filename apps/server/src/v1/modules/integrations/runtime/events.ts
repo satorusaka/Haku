@@ -2,8 +2,8 @@
 // only kinds its manifest declares, a small closed payload, and at most a few raises a minute and a few live events.
 // What happens to an accepted event (which displays react, and how) is the sink's business, not the module's.
 import { randomUUID } from 'node:crypto'
-import { runtimeEventLimits, v3EventKinds } from '@haku/contracts'
-import type { RuntimeEventDeclaration } from '@haku/contracts'
+import { runtimeEventLimits, suggestedReaction, v3EventKinds } from '@haku/contracts'
+import type { RuntimeEventDeclaration, V3Reaction } from '@haku/contracts'
 
 export type RaisedEvent = {
   id: string
@@ -14,6 +14,8 @@ export type RaisedEvent = {
   payload: unknown
   /** When a `timeout` kind ends by itself. */
   expiresAt?: number
+  /** The integration's reaction for the kind (its declaration's suggestion), which caps every display's. */
+  reaction?: V3Reaction
 }
 export type EventSink = {
   raise(event: RaisedEvent): string | undefined | Promise<string | undefined>
@@ -52,6 +54,7 @@ export function createEventGate(options: {
     const event: RaisedEvent = {
       id: previous?.id ?? randomUUID(), kind, key, dedupe, payload,
       expiresAt: declaration.ends === 'timeout' ? at + declaration.timeoutMs! : undefined,
+      reaction: suggestedReaction(declaration),
     }
     const refused = await options.sink?.raise(event)
     if (refused) return answer({ error: refused })

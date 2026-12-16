@@ -12,6 +12,8 @@ import { createV1SettingsStore } from './v1-settings.ts'
 import { clearV1Display } from './v1Cache.ts'
 import { V3Tile, type TileHost } from './v3-tile.tsx'
 import { ScreenSaver, useScreenSaver } from './screen-saver.tsx'
+import { CoverLayer } from './cover-layer.tsx'
+import { EventCover, useEventCovers } from './event-covers.tsx'
 import { Pager, usePaging } from './pager.tsx'
 import { blends } from './background-fade.ts'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
@@ -179,6 +181,9 @@ function ReactDisplay() {
   })
   const [saverOn, wake] = useScreenSaver(Boolean(settings.screenSaver.enabled && runtime?.screenSaver && live && !calibrating), settings.screenSaver.idleMinutes)
   useEffect(() => { if (saverOn) setOnSettings(false) }, [saverOn])
+  // Events this display shows as covers (HAK-326). A cover ends the screen saver.
+  const { showing: coverEvent, dismiss: dismissCover } = useEventCovers(state.snapshot?.events ?? [], config)
+  useEffect(() => { if (coverEvent && saverOn) wake() }, [coverEvent?.id, saverOn])
   useEffect(() => { if (state.ruleActive) setOnSettings(false) }, [state.ruleActive, state.pageId])
   const mismatch = useMismatch(profile, bounds)
   const rotationShown = useRotationLabel(state.ruleActive, state.pageId, state.rotationSignal)
@@ -326,6 +331,10 @@ function ReactDisplay() {
         onClose={() => setCalibrating(false)} />}
       {saverOn && runtime?.screenSaver && profile && <ScreenSaver saver={runtime.screenSaver}
         settings={settings.screenSaver.widget?.settings ?? {}} profile={profile} host={host} onWake={wake} />}
+      {config && profile && <CoverLayer id={coverEvent?.id} motion={settings.lowPower ? 'off' : reducedMotion ? 'reduced' : 'full'}
+        cover={coverEvent ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}
+          profile={profile} host={host} returnTo={page?.name ?? 'Home'} onDismiss={() => dismissCover(coverEvent.id)}
+          onIntent={state.ready ? (instanceId, intent) => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined} /> : null} />}
     </main>
   </DisplaySurface>
 }
