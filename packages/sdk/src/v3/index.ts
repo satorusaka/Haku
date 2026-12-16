@@ -148,7 +148,7 @@ export const text = (text: NodeOf<'text'>['text'], role: NodeOf<'text'>['role'] 
 export const label = (expr: V3Expr) => text(expr, 'label')
 /** Sets a text's emphasis level. Tertiary sits below secondary, for quiet notes such as "No more events". */
 export const level = (node: V3Node, level: NonNullable<NodeOf<'text'>['level']>): V3Node => {
-  if (node.type !== 'text') throw new TypeError('level() applies to text nodes')
+  if (node.type !== 'text' && node.type !== 'icon') throw new TypeError('level() applies to text and icon nodes')
   return record({ ...node, level })
 }
 /**
@@ -156,7 +156,7 @@ export const level = (node: V3Node, level: NonNullable<NodeOf<'text'>['level']>)
  * name a palette colour of the package, such as a sage month name.
  */
 export const paint = (node: V3Node, name: 'accent' | (string & {})): V3Node => {
-  if (node.type !== 'text' && node.type !== 'value') throw new TypeError('paint() applies to text and value nodes')
+  if (node.type !== 'text' && node.type !== 'value' && node.type !== 'icon') throw new TypeError('paint() applies to text, value and icon nodes')
   return record({ ...node, paint: name })
 }
 /** Mono 11 uppercase, secondary: a tile heading such as "INDOOR · 24 H". */
@@ -254,6 +254,8 @@ export function fitList(source: V3Ref, options: {
   sortBy?: Select
   remainderBy?: Select
   remainderNoun?: NodeOf<'fitList'>['remainderNoun']
+  /** `false` leaves out the "N more" line, for a face too small to spare it. */
+  remainder?: false
   leading?: (today:V3Ref) => V3Node
   emptyDay?: V3Node
   heading?: (key: V3Ref) => V3Node
@@ -266,6 +268,7 @@ export function fitList(source: V3Ref, options: {
     ...(options.where ? { where: options.where(item) } : {}),
     ...(options.sortBy ? { sortBy: options.sortBy(item) } : {}),
     ...(options.remainderNoun ? { remainderNoun:options.remainderNoun } : {}),
+    ...(options.remainder === false ? { remainder:false as const } : {}),
     ...(options.remainderBy ? { remainderBy: options.remainderBy(item) } : {}),
     ...(options.leading ? { leading: options.leading(reference('$list.today')) } : {}),
     ...(options.emptyDay ? { emptyDay:options.emptyDay } : {}),

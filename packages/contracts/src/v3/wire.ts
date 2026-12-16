@@ -93,14 +93,14 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     seek:z.strictObject({ action, arg:name, when:conditions.optional() }).optional() }),
   z.strictObject({ ...common, type:z.literal('grid'), columns:tracks, rows:tracks, gap:length,
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
-  z.strictObject({ ...common, type: z.literal('icon'), name: z.union([iconNameSchema, ref, z.strictObject({ ref: z.literal('$complication.icon') }), z.strictObject({ ref: ref.shape.ref, map: z.literal('weather') })]), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), spin:expr.optional(), transition }),
+  z.strictObject({ ...common, type: z.literal('icon'), name: z.union([iconNameSchema, ref, z.strictObject({ ref: z.literal('$complication.icon') }), z.strictObject({ ref: ref.shape.ref, map: z.literal('weather') })]), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), spin:expr.optional(), transition, level: z.enum(['primary','secondary','tertiary']).optional(), paint: name.optional() }),
   z.strictObject({ ...common, typography: typography.extend({lines:z.number().int().min(1).max(8).optional()}).optional(), type: z.literal('text'), text: z.union([expr, z.strictObject({ join:z.string().max(8), parts:z.array(expr).min(2).max(4) })]), overflow:z.literal('marquee').optional(), role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition, paint: name.optional() }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({
     ...common, transition, paint: name.optional(), typography:typography.optional(), type: z.literal('value'), level: z.enum(['primary','secondary','tertiary']).optional(), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
     unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(),
     words:z.strictObject({on:z.string().optional(),off:z.string().optional(),zero:z.string().optional()}).optional(),
-    format: z.enum(['number','day','time','relativeDay','relativeTime','elapsed']).optional(), allDay: expr.optional(), unit: expr.optional(),
+    format: z.enum(['number','day','time','relativeDay','relativeTime','elapsed','minutes']).optional(), allDay: expr.optional(), unit: expr.optional(),
   }),
   z.strictObject({ ...control, type: z.literal('button'), value:ref.optional(), arg:name.optional(), sendValue:z.boolean().optional(),
     args:z.record(name,scalar).optional(), ...buttonFace,
@@ -134,7 +134,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({
     ...common, type: z.literal('fitList'), source: ref, limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
-    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(),
+    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainder:z.literal(false).optional(),
   }),
 ]))
 /** The drawer's limits (ADR-039): its own budget, apart from any layout's. A pair counts as two rows. */

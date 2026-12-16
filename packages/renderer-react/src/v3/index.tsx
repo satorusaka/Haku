@@ -24,7 +24,7 @@ import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
 import { Marquee, Progress, artworkSurface, artworkUrl, useArtworkColor } from './media.tsx'
-import { countdownText, environment, layoutFor, motionLevel, formatValue, read, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
+import { countdownText, environment, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { chosenBy, isLine, drawsOwnLoading, readsInputs, redacts, useLoadingPhase, type Redaction } from './skeleton.ts'
 import { previewData } from '@haku/contracts/v3'
@@ -60,7 +60,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       : node.type === 'text' ? 'proportional' : node.type === 'countdown' ? 'tabular' : undefined),
   }
   // A painted text or value takes the key colour at full strength or a palette colour (HAK-273).
-  const paint = (node.type === 'text' || node.type === 'value') ? node.paint : undefined
+  const paint = (node.type === 'text' || node.type === 'value' || node.type === 'icon') ? node.paint : undefined
+  // An icon standing in for a word takes the word's ink level.
+  if (node.type === 'icon' && node.level) Object.assign(common, {'data-icon-level':node.level})
   if (paint !== undefined) Object.assign(common, {'data-paint':paint,
     style:{...common.style, color:paint === 'accent' ? 'var(--hv3-color)' : context.scenePaints[paint]}})
   switch (node.type) {
@@ -175,7 +177,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     }
     case 'value': {
       const unit = node.unitStyle === 'compact' && read(node.unit,scope)
-      const actual = read(node.value,scope)
+      const actual = valueOf(node,scope,context.env)
       const smallUnit = typeof unit === 'string' && unit && typeof actual === 'number' && !(actual===0 && node.words?.zero!==undefined)
       const formatted = formatValue(smallUnit ? {...node,unit:undefined} : node,scope,context.env)
       const contentLength = formatted.length+(smallUnit ? unit.length : 0)

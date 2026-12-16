@@ -252,8 +252,20 @@ function relativeDay(value:string, env:V3Environment) {
     : new Intl.DateTimeFormat(env.locale,{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'}).format(Date.parse(date))
 }
 
-export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope, env: V3Environment) {
+/** Whole minutes from `now` until an instant, rounded down and never below 0, as a departure board counts. */
+export function minutesUntil(value: unknown, now: number) {
+  const instant = typeof value === 'string' ? Date.parse(value) : NaN
+  return Number.isFinite(instant) ? Math.max(0, Math.floor((instant - now) / 60000)) : undefined
+}
+
+/** A value node's reading: its bound value, or for `minutes` the whole minutes until it. */
+export function valueOf(node: Extract<V3Node,{ type:'value' }>, scope: Scope, env: V3Environment) {
   const value = read(node.value, scope)
+  return node.format === 'minutes' ? minutesUntil(value, env.now) : value
+}
+
+export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope, env: V3Environment) {
+  const value = valueOf(node, scope, env)
   const fallback = node.fallback ?? '—'
   if (value == null) return fallback
   if (typeof value==='boolean') return (value ? node.words?.on : node.words?.off) ?? String(value)
@@ -282,7 +294,7 @@ export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope
     const relative = relativeDay(stamp,env)
     return relative ? relative[0]!.toLocaleUpperCase(env.locale)+relative.slice(1)+' '+clock : fallback
   }
-  const requested = read(node.digits, scope)
+  const requested = node.format === 'minutes' ? 0 : read(node.digits, scope)
   const precision = read(node.fallbackDigits, scope)
   const digits = requested === -1 ? precision ?? 1 : requested ?? precision
   const format = typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 20
