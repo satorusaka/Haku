@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { marqueeCycle, marqueeKeyframes, marqueePause, marqueeTravelTime } from '../src/v3/marquee-math.ts'
+import { marqueeCycle, marqueeKeyframes, marqueeOverflows, marqueePause, marqueeTravelTime } from '../src/v3/marquee-math.ts'
 
 test('a trip takes its text and gap at 30 units a second', () => {
   assert.equal(marqueeTravelTime(300, 1), 10)
@@ -32,4 +32,11 @@ test('a shorter line finishes its trip and waits at its start for the longest', 
 
 test('right-to-left lines scroll the other way', () => {
   assert.equal(marqueeKeyframes(80, 3, 5, 12, true).motion.at(-1).transform, 'translateX(80px)')
+})
+
+test('a line overflows only by more than half a pixel, so a box sized to its own text stays still', () => {
+  assert.equal(marqueeOverflows(90.4, 90), false)
+  assert.equal(marqueeOverflows(90, 90), false)
+  assert.equal(marqueeOverflows(91, 90), true)
+  assert.equal(marqueeOverflows(272, 139), true)
 })
