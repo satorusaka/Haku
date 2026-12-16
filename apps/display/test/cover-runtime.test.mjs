@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { close, emptyCovers, navigated, raise, republished, restoreTarget, tick, wake } from '../src/cover-runtime.ts'
+import { close, emptyCovers, eventSignal, navigated, raise, republished, restoreTarget, smartRotateSignal, tick, wake } from '../src/cover-runtime.ts'
 
 const publication = { pages: ['home', 'kitchen', 'music'], home: 'home' }
 const saver = { id: 'saver', rank: 'screenSaver', at: 0 }
@@ -86,4 +86,26 @@ test('a publication change keeps a showing screen saver unless it was removed', 
   const gone = republished(asleep, false, 1, { pages: ['home'], home: 'home' })
   assert.equal(showing(gone), undefined)
   assert.equal(gone.navigate, 'home')
+})
+
+test('smart rotate and events feed the same precedence (HAK-264)', () => {
+  const pub = { pages: ['home', 'music', 'agenda'], home: 'home' }
+  const smart = smartRotateSignal({ navigationId: 'n1', pageId: 'music', expiresAt: new Date(60_000).toISOString(), signal: 'mediaPlaying' }, 0)
+  let effect = raise(emptyCovers, smart, 'home', 0)
+  assert.equal(effect.navigate, 'music')
+  // An alarm outranks a showing cover, which waits; the alarm's plain cover has no rotate page.
+  const cover = eventSignal({ id: 'e1', at: new Date(1000).toISOString(), dedupe: 'media.playing:a', reaction: 'cover', urgency: 'normal' })
+  effect = raise(effect.state, cover, 'music', 1000)
+  assert.equal(effect.state.showing.id, 'e1')
+  const alarm = eventSignal({ id: 'e2', at: new Date(2000).toISOString(), dedupe: 'safety.smoke:hall', reaction: 'cover', urgency: 'critical', page: 'agenda' })
+  assert.equal(alarm.rank, 'critical')
+  assert.equal(alarm.page, undefined)
+  effect = raise(effect.state, alarm, 'music', 2000)
+  assert.equal(effect.state.showing.id, 'e2')
+  assert.equal(effect.state.waiting[0].id, 'e1')
+  effect = close(effect.state, 'e2', 3000, pub)
+  assert.equal(effect.state.showing.id, 'e1', 'the cover shows again once the alarm ends')
+  // A rotate reaction is a rotate to the page that shows the resource.
+  const rotate = eventSignal({ id: 'e3', at: new Date(0).toISOString(), dedupe: 'media.playing:b', reaction: 'rotate', urgency: 'normal', page: 'music' })
+  assert.deepEqual([rotate.rank, rotate.page], ['rotate', 'music'])
 })

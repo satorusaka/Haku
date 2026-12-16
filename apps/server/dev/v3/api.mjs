@@ -3,9 +3,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import Fastify from 'fastify'
 import { z } from 'zod'
 import { v2ReportValidator, v2ValueValidator } from '@haku/contracts'
-import { conditionMatches, drawerControls, rangeLimits, readBinding, stepDomain, canonicalJson, guidelineHints, isEventKind, isWidget, parseManifest, v3EventKinds, validateManifest, validateSettings } from '@haku/contracts/v3'
+import { conditionMatches, drawerControls, rangeLimits, readBinding, stepDomain, canonicalJson, guidelineHints, effectiveReaction, isEventKind, isWidget, reactionChangeIssue, v3Reactions, parseManifest, v3EventKinds, validateManifest, validateSettings } from '@haku/contracts/v3'
 import { measure } from './measurement.mjs'
-import { clock, fixtures, registry, sun, zone } from './fixtures.mjs'
+import { clock, fixtures, labDisplays, registry, spaceOf, spaces, sun, zone } from './fixtures.mjs'
+import { readFileSync } from 'node:fs'
+import { startRunner } from '../../src/v1/modules/integrations/runtime/host.ts'
+import { runtimeDeclarationSchema } from '../../src/v1/modules/integrations/runtime/registry.ts'
 
 const digestOf = data => createHash('sha256').update(canonicalJson(data)).digest('hex')
 const profile = 'development'
@@ -32,6 +35,9 @@ const placement = z.strictObject({
 })
 const raisedEvent = z.strictObject({
   kind: z.string().max(64), resourceId: z.string().max(128), phase: z.enum(['raise', 'resolve']).default('raise'),
+})
+const reactionChange = z.strictObject({
+  kind: z.string().max(64), scope: z.string().max(32), reaction: z.enum(v3Reactions),
 })
 const command = z.strictObject({
   revisionId: z.uuid(), input: z.string(), action: z.string(), args: z.record(z.string(), z.unknown()),
@@ -277,30 +283,92 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
     await transaction(pool, db => db.query('DELETE FROM demo.screen_saver'))
     return reply.code(204).send()
   })
-  // HAK-263: simulated events. One occurrence per kind and resource: raising it again extends it, resolving starts the
-  // kind's linger. The lab keeps them in memory; HAK-264 moves raising into the extension runtime.
+  // HAK-263/264: events. One occurrence per dedupe value: raising it again extends it, resolving starts the kind's
+  // linger. The lab keeps them in memory. They come from Send test, or from the lab extension's ctx.events.
   const events = new Map()
   const liveEvents = now => [...events.values()].filter(item => !item.resolvedAt || Date.parse(item.resolvedAt) + v3EventKinds[item.kind].lingerMs > now)
-  app.post('/api/v3/events', async request => {
-    const body = parse(raisedEvent, request.body)
-    if (!isEventKind(body.kind)) throw new Problem(422, 'EVENT_UNKNOWN', 'Raise a host event kind, such as media.playing.')
-    const resource = (await transaction(pool, db => resources(db, catalog))).find(item => item.id === body.resourceId)
-    if (!resource || resource.capability !== v3EventKinds[body.kind].capability)
+  async function raiseEvent({ kind, resourceId, phase = 'raise', id, dedupe = kind + ':' + resourceId }) {
+    if (!isEventKind(kind)) throw new Problem(422, 'EVENT_UNKNOWN', 'Raise a host event kind, such as media.playing.')
+    const resource = (await resources(pool, catalog)).find(item => item.id === resourceId)
+    if (!resource || resource.capability !== v3EventKinds[kind].capability)
       throw new Problem(422, 'EVENT_RESOURCE', 'Choose a resource of the event kind’s capability.')
-    const dedupe = body.kind + ':' + body.resourceId
     const now = new Date().toISOString()
     const previous = events.get(dedupe)
-    if (body.phase === 'resolve') {
+    if (phase === 'resolve') {
       if (!previous) throw new Problem(404, 'NO_EVENT', 'Nothing to resolve.')
       previous.resolvedAt = now
       return previous
     }
-    const next = { id: previous && !previous.resolvedAt ? previous.id : randomUUID(), kind: body.kind, title: v3EventKinds[body.kind].title,
-      at: now, resourceId: resource.id, source: resource.label, dedupe, resolvedAt: null, lingerMs: v3EventKinds[body.kind].lingerMs }
+    const spec = v3EventKinds[kind]
+    const next = { id: previous && !previous.resolvedAt ? previous.id : id ?? randomUUID(), kind, title: spec.title, urgency: spec.urgency,
+      at: now, resourceId: resource.id, source: resource.label, space: spaceOf(resource.id), dedupe, resolvedAt: null, lingerMs: spec.lingerMs }
     events.set(dedupe, next)
     return next
+  }
+  app.post('/api/v3/events', async request => {
+    const body = parse(raisedEvent, request.body)
+    return raiseEvent(body)
   })
-  app.get('/api/v3/events', () => liveEvents(Date.now()))
+
+  // HAK-264: reactions. The integration's choice per kind caps every display's; each display has its own per kind.
+  const reactions = { integration: new Map(), displays: new Map() }
+  const displayReaction = (display, kind) => reactions.displays.get(display + '|' + kind)
+  app.get('/api/v3/reactions', () => ({
+    spaces,
+    displays: labDisplays,
+    kinds: Object.entries(v3EventKinds).map(([kind, spec]) => ({
+      kind, title: spec.title, urgency: spec.urgency, suggests: spec.suggests,
+      integration: reactions.integration.get(kind) ?? spec.suggests,
+      displays: Object.fromEntries(labDisplays.map(display => [display.id, displayReaction(display.id, kind) ?? reactions.integration.get(kind) ?? spec.suggests])),
+    })),
+  }))
+  app.put('/api/v3/reactions', async request => {
+    const body = parse(reactionChange, request.body)
+    // The lab has no sign-in: the client says who it acts as. Production takes the role from the session.
+    const role = request.headers['x-haku-role'] === 'editor' ? 'editor' : 'owner'
+    const issue = reactionChangeIssue(body.kind, body.reaction, role)
+    if (issue) throw new Problem(issue.code === 'OWNER_ONLY' ? 403 : 422, issue.code, issue.message)
+    if (body.scope === 'integration') reactions.integration.set(body.kind, body.reaction)
+    else if (labDisplays.some(display => display.id === body.scope)) reactions.displays.set(body.scope + '|' + body.kind, body.reaction)
+    else throw new Problem(404, 'NO_DISPLAY', 'Choose a display or the integration.')
+    return { ok: true }
+  })
+  // Without a display, every live event; with one, only those it reacts to, each with its reaction.
+  app.get('/api/v3/events', async request => {
+    const live = liveEvents(Date.now())
+    const display = labDisplays.find(item => item.id === request.query?.display)
+    if (!display) return live
+    const { rows: covered } = await pool.query('SELECT event FROM demo.covers')
+    const { rows: [page] } = await pool.query('SELECT r.instance FROM demo.active a JOIN demo.revisions r ON a.revision = r.id')
+    const shown = new Set(Object.values(page?.instance.bindings ?? {}))
+    return live.flatMap(item => {
+      const reaction = effectiveReaction({
+        kind: item.kind, integration: reactions.integration.get(item.kind), display: displayReaction(display.id, item.kind),
+        sameSpace: item.space === display.space, hasCover: covered.some(row => row.event === item.kind), pageShowsResource: shown.has(item.resourceId),
+      })
+      return reaction === 'off' ? [] : [{ ...item, reaction, page: reaction === 'rotate' ? 'page' : undefined }]
+    })
+  })
+
+  // The lab extension runs in the production sandbox and raises media.playing when a player it owns starts.
+  let extension
+  const labExtension = () => extension ??= startRunner({
+    code: readFileSync(new URL('./lab-extension.js', import.meta.url), 'utf8'),
+    runtime: runtimeDeclarationSchema.parse({ actions: true, events: [{ kind: 'media.playing', suggests: 'cover' }] }),
+    values: {}, household: null,
+    onLog: (level, message) => app.log[level === 'debug' ? 'debug' : 'info'](message),
+    events: {
+      raise: async event => {
+        try { await raiseEvent({ kind: event.kind, resourceId: event.key, id: event.id, dedupe: event.dedupe }) }
+        catch (error) { return error instanceof Problem ? error.body.message : 'The event was refused.' }
+      },
+      resolve: async id => {
+        const item = [...events.values()].find(entry => entry.id === id)
+        if (item) await raiseEvent({ kind: item.kind, resourceId: item.resourceId, phase: 'resolve', dedupe: item.dedupe })
+      },
+    },
+  })
+  app.addHook('onClose', async () => { if (extension) (await extension.catch(() => undefined))?.stop() })
   // A cover's presenting input is filled with the newest live event's resource for its kind.
   async function cover(db, revisionId) {
     const { rows: [row] } = await db.query(`
@@ -322,6 +390,16 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
   }))
   app.post('/api/v3/intents', async request => {
     const body = parse(command, request.body)
+    const outcome = await intent(body)
+    const { resource } = outcome
+    if (resource.capability === 'media.playback.v1' && ['play', 'pause'].includes(body.action) && ['media', 'media-art'].includes(resource.id)) {
+      const runner = await labExtension()
+      const result = await runner.call('invoke', [{ key: resource.id, capability: resource.capability, action: body.action, args: body.args }])
+      if (result.error) app.log.warn(result.error)
+    }
+    return outcome
+  })
+  const intent = body => {
     return transaction(pool, async db => {
       const page = await active(db)
       const current = page.revisionId === body.revisionId ? page : await cover(db, body.revisionId)
@@ -367,6 +445,6 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       await db.query('INSERT INTO demo.reports VALUES ($1,$2) ON CONFLICT (id) DO UPDATE SET report=excluded.report', [resource.id, report])
       return { ...body, resource: { ...resource, report } }
     })
-  })
+  }
   return app
 }

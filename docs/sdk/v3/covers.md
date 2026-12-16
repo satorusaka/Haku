@@ -42,8 +42,29 @@ left if that page is still published and nobody navigated since, otherwise Home.
 The screen saver is the lowest cover: idle opens it, and the first touch only wakes the display. When no package
 presents an event kind, a plain built-in cover shows the event's title and source.
 
+## Events
+
+Integrations raise events through `ctx.events` (see [runtime modules](../runtime-modules.md#events)) or the built-in
+adapters. The host owns the kinds in `v3EventKinds`: each names its resource's capability, how long it lingers after it
+resolves, its urgency and the reaction it suggests. `safety.smoke` is the first critical kind.
+
+Each display has a reaction per kind: **Cover**, **Rotate** or **Off**. The integration's reaction caps every display's,
+so turning a kind off on the integration turns it off everywhere (`effectiveReaction` in the contracts). A display only
+reacts to resources in its own Space; critical kinds reach every display. A normal cover with no published cover widget
+rotates to a page that shows the resource, else uses the plain cover. A critical kind shows as a cover or not at all,
+and only the Owner can choose Off (`reactionChangeIssue`). A critical cover outranks every other cover, which waits
+underneath, and has no handle bar: it stays until the integration resolves it. Smart rotate's media and calendar
+signals enter the same precedence as rotates (`smartRotateSignal`).
+
+In production Studio the display's **Events** row and the integration's **Events** tab show disabled until the cutover.
+
 ## In the lab
 
 - Publish a Full Page placement with **Set as screen saver** or **Set as cover for media.playing**.
 - **Send test** raises the event for the chosen resource and **Stop** resolves it.
-- Open the Display with `?idle=SECONDS` to shorten the screen saver delay.
+- Open the Display with `?idle=SECONDS` to shorten the screen saver delay, and `?display=living` or `?display=kitchen`
+  to choose which lab display it is. The Kitchen player is **Media artwork**; the smoke alarm is in the Hall.
+- Pressing Play on a page or cover bound to **Media playing** or **Media artwork** runs the lab extension
+  (`apps/server/dev/v3/lab-extension.js`) in the production sandbox, which raises `media.playing` with `ctx.events`.
+- The **Events** panel sets the integration's and each display's reaction. **Acting as** switches between Owner and
+  Editor, since the lab has no sign-in.

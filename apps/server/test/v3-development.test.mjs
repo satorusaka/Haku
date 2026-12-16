@@ -131,6 +131,41 @@ test('isolated package import, development publication, grants and recovery', { 
   const resolved = await send('events', { kind: 'media.playing', resourceId: 'media-art', phase: 'resolve' })
   assert.ok(resolved.resolvedAt)
   assert.equal((await send('events')).length, 1, 'a resolved event lingers')
+  // HAK-264: a display reacts only to events about resources in its own Space. The Kitchen player is media-art.
+  const forDisplay = id => send('events?display=' + id)
+  assert.deepEqual((await forDisplay('kitchen')).map(item => item.reaction), ['cover'])
+  assert.deepEqual(await forDisplay('living'), [])
+  // The lab extension runs in the production sandbox and raises media.playing with ctx.events when its player starts.
+  const played = await send('intents', { revisionId: coverRevision.revisionId, input: 'player', action: 'play', args: {} })
+  assert.equal(played.resource.report.state, 'playing')
+  const fromExtension = (await send('events')).find(item => item.resourceId === 'media-art')
+  assert.equal(fromExtension.resolvedAt, null, 'the extension raised it again')
+  assert.notEqual(fromExtension.id, raised.id)
+  const react = async (kind, scope, reaction, role = 'owner', status = 200) => {
+    const result = await app.inject({ method: 'PUT', url: '/api/v3/reactions', headers: { ...headers, 'x-haku-role': role }, payload: { kind, scope, reaction } })
+    assert.equal(result.statusCode, status, result.payload)
+    return result.json()
+  }
+  // Turning the kind off on the integration turns it off on every display.
+  await react('media.playing', 'integration', 'off')
+  assert.deepEqual(await forDisplay('kitchen'), [])
+  assert.equal((await send('reactions')).kinds.find(item => item.kind === 'media.playing').displays.kitchen, 'off')
+  await react('media.playing', 'integration', 'cover')
+  await react('media.playing', 'kitchen', 'off')
+  assert.deepEqual(await forDisplay('kitchen'), [])
+  await react('media.playing', 'kitchen', 'cover')
+  // An alarm reaches every display whatever its Space, outranks covers, and only the Owner can turn it off.
+  await send('events', { kind: 'safety.smoke', resourceId: 'smoke-hall' })
+  for (const display of ['living', 'kitchen']) {
+    const smoke = (await forDisplay(display)).find(item => item.kind === 'safety.smoke')
+    assert.deepEqual([smoke.reaction, smoke.urgency], ['cover', 'critical'])
+  }
+  assert.equal((await react('safety.smoke', 'kitchen', 'off', 'editor', 403)).code, 'OWNER_ONLY')
+  assert.equal((await react('safety.smoke', 'kitchen', 'rotate', 'owner', 422)).code, 'CRITICAL_COVER_ONLY')
+  await react('safety.smoke', 'kitchen', 'off')
+  assert.equal((await forDisplay('kitchen')).some(item => item.kind === 'safety.smoke'), false)
+  await send('events', { kind: 'safety.smoke', resourceId: 'smoke-hall', phase: 'resolve' })
+  assert.equal((await forDisplay('living')).some(item => item.kind === 'safety.smoke'), false, 'an alarm has no linger')
   await send('revisions', { key: readout.key, release: readout.release, footprint: '2x1', bindings: { sensor: 'temp' }, settings: {} }, 422)
   const publish = (pkg, footprint, bindings, more = {}, status) => {
     const { digest } = packages.find(item => item.manifest.key === pkg.key)

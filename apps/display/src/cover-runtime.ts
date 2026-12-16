@@ -53,8 +53,12 @@ function next(state: CoverState, now: number, publication: Publication): CoverEf
 export function raise(state: CoverState, signal: CoverSignal, page: string, now: number): CoverEffect {
   const current = state.showing && live(state.showing, now) ? state.showing : undefined
   const waiting = state.waiting.filter(item => live(item, now))
-  if (current && sameOccurrence(current, signal))
+  if (current && sameOccurrence(current, signal)) {
+    // A repeat poll of the showing occurrence changes nothing unless its times moved; keep the same state then.
+    if (current === state.showing && waiting.length === state.waiting.length && current.expiresAt === signal.expiresAt && current.at === signal.at)
+      return { state, changed: false }
     return { state: { ...state, showing: { ...current, expiresAt: signal.expiresAt, at: signal.at }, waiting }, changed: false }
+  }
   if (signal.rank === 'rotate') {
     if (!current || current.rank === 'screenSaver') return { state: { waiting }, changed: !!current, navigate: signal.page }
     return { state: { ...state, waiting, returnTo: signal.page ?? state.returnTo }, changed: false }
@@ -105,4 +109,19 @@ export function navigated(state: CoverState, page: string): CoverState {
 export function republished(state: CoverState, screenSaver: boolean, now: number, publication: Publication): CoverEffect {
   if (state.showing?.rank === 'screenSaver' && !screenSaver) return close(state, state.showing.id, now, publication)
   return { state, changed: false }
+}
+
+/**
+ * Smart rotate (ADR-026) as a cover-layer signal (HAK-264): media starting or a calendar event beginning moves the pages
+ * like any rotate, so a cover or an alarm outranks it, it ends the screen saver, and repeats of the same navigation only
+ * extend it.
+ */
+export function smartRotateSignal(navigation: { navigationId: string; pageId: string; expiresAt: string; signal?: string }, now: number): CoverSignal {
+  return { id: navigation.navigationId, rank: 'rotate', at: now, dedupe: `smart:${navigation.signal ?? 'rotate'}`, expiresAt: Date.parse(navigation.expiresAt), page: navigation.pageId }
+}
+
+/** An event the display reacts to, as a signal: a critical kind outranks every cover; a rotate moves to a page that shows its resource. */
+export function eventSignal(event: { id: string; at: string; dedupe: string; reaction: 'cover' | 'rotate'; urgency: 'normal' | 'critical'; expiresAt?: number; page?: string }): CoverSignal {
+  const rank: CoverRank = event.reaction === 'rotate' ? 'rotate' : event.urgency === 'critical' ? 'critical' : 'cover'
+  return { id: event.id, rank, at: Date.parse(event.at), dedupe: event.dedupe, expiresAt: event.expiresAt, ...(rank === 'rotate' ? { page: event.page } : {}) }
 }

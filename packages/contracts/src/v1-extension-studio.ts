@@ -49,7 +49,7 @@ export const v1ExtensionPreviewSchema = releasePin.extend({
    * Non-empty means installing or updating needs allowRuntime; empty means it applies without asking again.
    */
   runtimeWidening: z.array(z.object({
-    kind: z.enum(['code', 'host', 'device', 'location', 'secret', 'actions', 'storage']), text: z.string().max(400),
+    kind: z.enum(['code', 'host', 'device', 'location', 'secret', 'actions', 'storage', 'signin', 'events']), text: z.string().max(400),
   })).max(64).default([]),
 }).refine(release => release.version === release.manifest.version && release.repository === release.manifest.repository)
 

@@ -40,6 +40,6 @@ export type RunnerReply =
   | { type: 'loaded' }
   | { type: 'fatal'; message: string }
   | { type: 'log'; level: 'debug' | 'info' | 'warn' | 'error'; message: string }
-  | { type: 'fetch' | 'store' | 'connection'; id: number; payload: string }
+  | { type: 'fetch' | 'store' | 'connection' | 'event'; id: number; payload: string }
   | { type: 'result'; id: string; cpuMs: number; wallMs: number; value?: unknown; error?: string }
   | { type: 'memory'; rss: number; engineBytes: number }
