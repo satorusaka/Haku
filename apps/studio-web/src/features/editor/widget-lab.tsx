@@ -186,11 +186,19 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
   const placement = { footprint, bindings, settings, complications: slotChoices, environment: { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } }
   const stamp = JSON.stringify(placement)
 
-  async function publish() {
+  // HAK-262: a Full Page placement can be published as the display's screen saver instead of its page. The real
+  // Studio puts this on the Screen saver entry at the end of the page strip.
+  const [saverStamp, setSaverStamp] = useState("")
+  async function publish(target: "page" | "screenSaver" = "page") {
     setBusy(true)
     setError("")
     try {
-      const revision = await session.publish(manifest, placement)
+      const revision = await session.publish(manifest, { ...placement, target })
+      if (target === "screenSaver") {
+        if (revision.digest !== digest) throw Error("Published artifact changed. Reload the catalog.")
+        setSaverStamp(stamp)
+        return
+      }
       if (revision.digest !== digest) throw Error("Published artifact changed. Reload the catalog.")
       setSimulated(revision.resources)
       setTrace("")
@@ -274,7 +282,9 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
           {hints.map((h, i) => <p key={i} data-code={h.code}><span className="font-mono">{h.path.replace(/^\/layouts\/\d+/, "")}</span> · {h.hint}</p>)}
         </section>
       })()}
-      <Button variant="jade" className="w-full" disabled={!ready} loading={busy} onClick={publish}>Publish to development</Button>
+      <Button variant="jade" className="w-full" disabled={!ready} loading={busy} onClick={() => publish()}>Publish to development</Button>
+      {page && <Button variant="outline" className="w-full" disabled={!ready || busy} onClick={() => publish("screenSaver")}>
+        {saverStamp === stamp ? "Screen saver set" : "Set as screen saver"}</Button>}
       {error && <p role="alert" className="break-words text-destructive">{error}</p>}
       {published === stamp && <a className="block text-center underline" href={"http://127.0.0.1:46332/?" + options}
         target="_blank" rel="noopener noreferrer">Open Display</a>}

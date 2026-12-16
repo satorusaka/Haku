@@ -12,7 +12,13 @@ CREATE TABLE demo.active (
   singleton boolean PRIMARY KEY CHECK (singleton),
   revision uuid NOT NULL REFERENCES demo.revisions(id)
 );
+-- Doc 29 (HAK-262): the published screen saver, one Full Page revision shown on the Display's cover layer when idle.
+CREATE TABLE demo.screen_saver (
+  singleton boolean PRIMARY KEY CHECK (singleton),
+  revision uuid NOT NULL REFERENCES demo.revisions(id)
+);
 CREATE TABLE demo.reports (id text PRIMARY KEY, report jsonb NOT NULL);
 GRANT USAGE ON SCHEMA demo TO haku_app;
 GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA demo TO haku_app;
-GRANT UPDATE ON demo.active, demo.reports TO haku_app;
+GRANT UPDATE ON demo.active, demo.screen_saver, demo.reports TO haku_app;
+GRANT DELETE ON demo.screen_saver TO haku_app;
