@@ -2,7 +2,7 @@ import { assetSource } from '@haku/browser/v3'
 // Only imported in the isolated v3 development mode. No pairing or live device adapter.
 import { memo, useCallback, useEffect, useState, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connect, offlineSnapshot, remember, fixtureEnvironment, documentClock, slotContent, type Connection, type LabEvent, type Resource, type Revision } from '@haku/browser/v3'
+import { connect, offlineSnapshot, remember, rememberReports, withCache, fixtureEnvironment, documentClock, slotContent, type Connection, type LabEvent, type Resource, type Revision } from '@haku/browser/v3'
 import { WidgetV3, inspectLayout, motionLevel, sceneClockDemand } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
 import { CoverLayer, HandleBar } from './cover-layer.tsx'
@@ -33,6 +33,8 @@ const same = <T,>(previous: T, next: T) => JSON.stringify(previous) === JSON.str
 
 function DevelopmentDisplay() {
   const [current, setCurrent] = useState<{ session: Connection; revision: Revision }>()
+  /** Whether `current` was drawn from the display's cache (starting or offline) rather than the server (HAK-283). */
+  const cached = useRef(false)
   const [saver, setSaver] = useState<Revision | null>(null)
   const [covers, setCovers] = useState<CoverState>(emptyCovers)
   // HAK-263: published covers by event kind, live simulated events, and the resources events point at.
@@ -43,26 +45,43 @@ function DevelopmentDisplay() {
   const [error, setError] = useState('')
   useEffect(() => {
     let generation = 0
+    let starting = true
     function offline() {
       generation++
       setError('Offline · Last confirmed report')
     }
     async function refresh() {
       const ticket = ++generation
+      let live = false
+      // A display that restarts draws its last data straight away, faded as stale, while it connects (HAK-283).
+      if (starting) void offlineSnapshot().catch(() => undefined).then(last => {
+        if (last && !live && ticket === generation) {
+          cached.current = true
+          setCurrent(previous => previous ?? last)
+          setError(previous => previous || 'Connecting · Last confirmed report')
+        }
+      })
+      starting = false
       try {
         const session = await connect()
-        const [revision, screenSaver, published] = await Promise.all([session.active(), session.screenSaver(), session.covers()])
+        const [revision, screenSaver, published] = await Promise.all([session.active().then(withCache), session.screenSaver(), session.covers()])
+        live = true
         if (ticket === generation) {
           setCoverRevisions(previous => previous.map(item => item.revisionId).join() === published.map(item => item.revisionId).join() ? previous : published)
-          // Keep the same objects when nothing was republished, so the face and the cover don't remount.
-          setCurrent(previous => previous?.revision.revisionId === revision.revisionId ? previous : { session, revision })
+          // Keep the same objects when nothing was republished, so the face and the cover don't remount. A revision drawn
+          // from the cache while starting is always replaced by the live one.
+          const fromCache = cached.current
+          cached.current = false
+          setCurrent(previous => !fromCache && previous?.revision.revisionId === revision.revisionId ? previous : { session, revision })
           setSaver(previous => previous?.revisionId === screenSaver?.revisionId ? previous : screenSaver)
           setError('')
         }
       } catch (e) {
+        live = true
         if (ticket !== generation) return
         const last = e instanceof TypeError ? await offlineSnapshot().catch(() => undefined) : undefined
         if (ticket !== generation) return
+        cached.current = !!last
         setCurrent(last)
         setError(last ? 'Offline · Last confirmed report' : String(e))
       }
@@ -81,7 +100,7 @@ function DevelopmentDisplay() {
   }, [])
 
   useEffect(() => {
-    if (current && !error) remember(current.session, current.revision)
+    if (current && !error) void remember(current.session, current.revision).catch(() => undefined)
   }, [current, error])
 
   // Idle opens the screen saver as the lowest cover; any touch or key restarts the wait (HAK-262).
@@ -144,7 +163,8 @@ function DevelopmentDisplay() {
   const [failed, setFailed] = useState<Revision>()
   useEffect(() => {
     const article = host.current?.querySelector<HTMLElement>('.hv3')
-    if (!current || !article) return
+    // A skeleton draws bars, not content, so fit is checked once the data is there (doc 30).
+    if (!current || !article || Object.values(current.revision.resources).some(resource => resource.availability === 'loading')) return
     let live = true
     let frame = 0
     void document.fonts.ready.then(() => {
@@ -163,10 +183,12 @@ function DevelopmentDisplay() {
   const clock = documentClock(document, live ? demand : undefined, shown?.timeZone ?? 'UTC')
   const sceneNow = useSyncExternalStore(clock.subscribe,clock.getSnapshot)
   // A command's answer replaces its input's resource; stable, so the memoized page skips cover and poll updates.
-  const updateResource = useCallback((session: Connection, revisionId: string, input: string, resource: Resource) =>
+  const updateResource = useCallback((session: Connection, revisionId: string, input: string, resource: Resource) => {
+    void rememberReports({ [input]: resource }).catch(() => undefined)
     setCurrent(previous => previous?.session === session && previous.revision.revisionId === revisionId ? {
       session, revision: { ...previous.revision, resources: { ...previous.revision.resources, [input]: resource } },
-    } : previous), [])
+    } : previous)
+  }, [])
 
   // A live clock has no time until it is subscribed; drawing before that would show the fixture time, then jump.
   const clockPending = live && demand !== undefined && !sceneNow
