@@ -1,3 +1,4 @@
+import { standardRegistry } from '@haku/contracts/v3'
 import { createHash } from 'node:crypto'
 import { v2StandardCapabilities, v2WidgetPackageSchemaFor, fieldIssues } from '@haku/contracts'
 import type { FieldIssue, V2CapabilityDefinition, V2CapabilityRegistry, V2WidgetPackage } from '@haku/contracts'
@@ -116,7 +117,7 @@ export async function requireCapabilitiesUnused(db: PoolClient, removed: string[
  * defines. Only such a connection can supply resources for an extension's capabilities.
  */
 export async function connectionCapabilities(db: Pool | PoolClient, extensionId: string | null): Promise<V2CapabilityRegistry> {
-  if (!extensionId) return v2StandardCapabilities
+  if (!extensionId) return standardRegistry
   const { rows } = await db.query<{ definition: V2CapabilityDefinition }>(`
     SELECT definition FROM haku_v1.extensions AS extension
     JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
@@ -124,5 +125,5 @@ export async function connectionCapabilities(db: Pool | PoolClient, extensionId:
     WHERE extension.id = $1
   `, [extensionId])
   const own = rows.map(({ definition: { name, ...contract } }) => [name, contract] as const)
-  return { ...Object.fromEntries(own), ...v2StandardCapabilities }
+  return { ...Object.fromEntries(own), ...standardRegistry }
 }
