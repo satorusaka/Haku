@@ -4,6 +4,8 @@ import { dayPeriod, palette, weekColumn } from './clock-date.ts'
 // Stacked (HAK-273): tall StandBy-style numerals in Google Sans Flex at roundness 40, minutes in the key colour, no
 // colon at any size. The week runs down the right side with today lit; its date glides to the new day at midnight.
 // Changed digits roll. The 2x1 and 4x2 cut is lighter and narrower so the digits fill the tile's height.
+// Sizes fit the real tile (cols × 80 − 8 units, about 3 less at 75% zoom), not the mock's 80-unit cells: the digits' cap
+// height fills the inside of the tile and the week column's capitals line up with the digits' top and baseline.
 
 const regular = { family: 'sans', roundness: 40, width: 30, weight: 650, numerals: 'tabular', trim: 'cap' } as const
 const light = { ...regular, width: 25, weight: 520 } as const
@@ -22,8 +24,10 @@ const face = (digits: V3Node, week: V3Node) =>
 
 export default widget('haku.stacked', '1.0.0', 'Stacked clock', [], {
   '1x1': face(stack({ axis: 'vertical', gap: 5 }, hours(32), minutes(32)), weekColumn(52, 6.5, 2, 2)),
-  '2x1': face(line(60, 5, light), weekColumn(52, 6.5, 3, 2)),
-  '2x2': face(stack({ axis: 'vertical', justify: 'center', gap: 9 },
-    hours(84), modify(minutes(84), dayPeriod(13, 4.2))), weekColumn(132, 9, 3, 3)),
-  '4x2': face(line(168, 8, light), weekColumn(132, 11, 3, 5)),
+  // A 2x1 is only 44 units inside the regular inset, so the digits take a shallower one top and bottom: their ink then
+  // sits as far from the top and bottom edges as from the sides.
+  '2x1': { padding: { vertical: 8, start: 14, end: 14 }, root: face(line(60, 5, light), weekColumn(46, 6.5, 3, 2)) },
+  '2x2': face(stack({ axis: 'vertical', justify: 'center', gap: 8 },
+    hours(78), modify(minutes(78), dayPeriod(13, 3.9))), weekColumn(124, 9, 3, 3)),
+  '4x2': face(line(168, 8, light), weekColumn(126, 11, 3, 5)),
 }, { label: textSetting('Name', 'Stacked clock'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette)
