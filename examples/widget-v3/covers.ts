@@ -1,6 +1,6 @@
 // Shared pieces of the cover widgets (ADR-033 amendment, covers; HAK-310): Blind, Cover and Garage door all bind one
 // input, `cover`, to cover.position.v1, and read its state the same way. Haku DS "Catalog · Controls · HA proposal".
-import { button, disc, icon, input, setting, stack, text, value } from '@haku/sdk/v3'
+import { button, disc, icon, input, stack, text, value } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 
 type Field = Extract<V3Predicate, { field: unknown }>
@@ -51,5 +51,3 @@ export function coverButton(action: 'open' | 'close' | 'stop', shape: Shape, lab
     when,
   }
 }
-
-export const label = (settings: { label: unknown }) => setting(settings as never, 'label')
