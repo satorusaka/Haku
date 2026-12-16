@@ -116,13 +116,15 @@ export type V3Node = V3Common & (
   /** `name` is a Material Symbols name, or a ref to one such as an icon setting; a ref to anything else draws an empty box. */
   | { type: 'icon'; name: IconName | V3Ref; label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
   | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines, then end with an ellipsis. */ lines?: 1 | 2 | 3 | 4 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
-  | { type: 'value'; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
+  | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued' } & Omit<Control,'value'|'arg'>)
   | { type:'image'; source:V3Ref; fallback:V3Node; label?:string }
   | ({ type: 'stepper'; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref } | { choices: V3Ref }; decrement?: V3Node; increment?: V3Node } & Control)
   | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued' } & Control)
-  | ({ type: 'range'; track?:'bar'|'none'; limits?:{min?:V3Ref;max?:V3Ref;step?:V3Ref}; min: number; max: number; step: number; axis?: 'horizontal'|'vertical'; drag?: 'absolute'|'relative'; tapStyle?: V3Node;
+  | ({ type: 'range'; track?:'bar'|'none';
+      /** `warmth` paints the whole tile warm to cool across the range (kelvin), with a white edge at the value (v2's Warmth). */
+      gradient?: 'warmth'; limits?:{min?:V3Ref;max?:V3Ref;step?:V3Ref}; min: number; max: number; step: number; axis?: 'horizontal'|'vertical'; drag?: 'absolute'|'relative'; tapStyle?: V3Node;
       /** A button the host places in the control's top-trailing corner, outside the drag surface. */
       chip?: V3Node;
       /** While every condition holds the device is travelling; when they stop holding, an outstanding target clears. */

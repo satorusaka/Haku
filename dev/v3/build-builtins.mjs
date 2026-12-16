@@ -19,6 +19,8 @@ export const builtinSources = {
   'haku.switch': 'examples/widget-v3/switch.ts',
   'haku.icon-switch': 'examples/widget-v3/icon-switch.ts',
   'haku.lamp': 'examples/widget-v3/lamp.ts',
+  'haku.slider': 'examples/widget-v3/slider.ts',
+  'haku.warmth': 'examples/widget-v3/warmth.ts',
   'haku.up-next': 'examples/widget-v3/calendar.ts',
   'haku.up-next-month': 'examples/widget-v3/up-next-month.ts',
   'haku.month': 'examples/widget-v3/month.ts',

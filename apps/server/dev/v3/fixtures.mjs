@@ -121,6 +121,11 @@ export const fixtures = [
     actions: ['setPower', 'setLevel', 'setWarmth', 'setEffect'], policies: { setLevel: policies }, minIntervalMs: 150,
     report: { isOn: true, level: 64, warmth: { kelvin: 3000, min: 2202, max: 6535 }, effect: 'None', effects: ['None', 'Candle', 'Party'],
       supports: { level: true, warmth: true, effect: true } } },
+  // Slider and Warmth (HAK-292): a fan whose 0-100 speed also switches it, and a light's warmth on its own range.
+  { id: 'fan-level', label: 'Ceiling fan', capability: 'control.level.v1', availability: 'ready', actions: ['setLevel', 'setPower'],
+    policies: { setLevel: policies }, minIntervalMs: 150, report: { level: 64, isOn: true } },
+  { id: 'warmth', label: 'Living room', capability: 'light.warmth.v1', availability: 'ready', actions: ['setWarmth'],
+    policies: { setWarmth: policies }, minIntervalMs: 150, report: { isOn: true, kelvin: 3000, min: 2202, max: 6535 } },
   dimmer('light', 'Desk light', 'light.power.v1', { isOn: true, level: 64 }),
   dimmer('locked', 'Read only', 'light.power.v1', { isOn: true, level: 64 }, false),
   dimmer('dimmer', 'Panel brightness', 'demo.dimmer.v1', { isOn: true, level: 64 }),
