@@ -27,7 +27,7 @@ const typography = z.strictObject({
   size: z.number().min(8).max(200).optional(),
   transform:z.literal('uppercase').optional(),
   tracking: z.enum(['tight','normal','wide','wider']).optional(),
-  leading: z.enum(['normal','relaxed']).optional(),
+  leading: z.enum(['tight','normal','relaxed']).optional(),
   trim: z.literal('cap').optional(),
 })
 const length = z.number().min(0).max(65535)
@@ -100,7 +100,8 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     ...common, transition, paint: name.optional(), typography:typography.optional(), type: z.literal('value'), level: z.enum(['primary','secondary','tertiary']).optional(), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
     unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(),
     words:z.strictObject({on:z.string().optional(),off:z.string().optional(),zero:z.string().optional()}).optional(),
-    format: z.enum(['number','day','time','relativeDay','relativeTime','elapsed','minutes']).optional(), allDay: expr.optional(), unit: expr.optional(),
+    format: z.enum(['number','day','time','relativeDay','relativeTime','elapsed','hour','hourOfDay','weekday','minutes']).optional(), allDay: expr.optional(), unit: expr.optional(),
+    pad: z.literal(2).optional(),
   }),
   z.strictObject({ ...control, type: z.literal('button'), value:ref.optional(), arg:name.optional(), sendValue:z.boolean().optional(),
     args:z.record(name,scalar).optional(), ...buttonFace,
@@ -131,6 +132,13 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     ...common, type: z.literal('columns'), source: ref, limit: z.int().min(1).max(24),
     minWidth: z.number().min(16).max(400), gap: z.number().min(0).max(40).optional(), item: node,
   }),
+  z.strictObject({
+    ...common, type: z.literal('repeat'), source: ref, limit: z.int().min(1).max(24), axis: z.enum(['vertical','horizontal']).optional(),
+    gap: z.number().min(0).max(40).optional(), justify: z.enum(['start','between']).optional(), fill: z.boolean().optional(),
+    ahead: z.boolean().optional(), scale: z.strictObject({ low: name, high: name }).optional(), item: node,
+    leading: node.optional(), empty: node.optional(),
+  }),
+  z.strictObject({ ...common, type: z.literal('span'), from: ref, to: ref, min: ref, max: ref }),
   z.strictObject({
     ...common, type: z.literal('fitList'), source: ref, limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
@@ -205,6 +213,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
     lit: z.strictObject({ when: conditions.min(1), mixed: conditions.optional(), tint: ref.optional() }).optional(),
     attention: conditions.min(1).optional(),
     artwork: z.strictObject({ image:ref, when:conditions.min(1).optional(), fill:z.enum(['tint','image']).optional() }).optional(),
+    tint: z.strictObject({ map: z.literal('weather'), value: ref }).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
   })).min(1),
 })

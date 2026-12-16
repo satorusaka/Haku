@@ -9,8 +9,10 @@ import { useConcentric } from './concentric.ts'
 import { typeAttributes } from './typography.ts'
 import type { V3Node } from '@haku/contracts/v3'
 import { isIconName } from '@haku/contracts'
-import { mappedIcon, standardRegistry } from '@haku/contracts/v3'
+import { mappedIcon, mappedTint, standardRegistry } from '@haku/contracts/v3'
+import { clampBackground } from '../v2/style.ts'
 import { Columns } from './columns.tsx'
+import { Repeat, Span } from './repeat.tsx'
 import { iconData, iconsVersion, subscribeIcons, transportIconViewBoxes } from '../v2/icons.ts'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { themedKey } from '../oklch.ts'
@@ -64,7 +66,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
   // An icon standing in for a word takes the word's ink level.
   if (node.type === 'icon' && node.level) Object.assign(common, {'data-icon-level':node.level})
   if (paint !== undefined) Object.assign(common, {'data-paint':paint,
-    style:{...common.style, color:paint === 'accent' ? 'var(--hv3-color)' : context.scenePaints[paint]}})
+    style:{...common.style, color:paint === 'accent' ? 'var(--hv3-accent-ink, var(--hv3-color))' : context.scenePaints[paint]}})
   switch (node.type) {
     // With no rows to show the More button hides and takes no space (ADR-039).
     case 'more':
@@ -219,6 +221,11 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     case 'columns':
       return <Columns key={key} {...{node,scope,path}} env={context.env}
         render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
+    case 'repeat':
+      return <Repeat key={key} {...{node,scope,path}} env={context.env}
+        render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
+    case 'span':
+      return <Span key={key} node={node} scope={scope} common={common}/>
     case 'fitList': {
       const alias = node.source.ref.split('.')[0]!
       const resource = context.resources[alias]
@@ -475,7 +482,10 @@ export function WidgetV3(props: V3WidgetProps) {
   const art = artworkSurface(layout.artwork, scope, sampled, props.resolveAsset)
   // v2's artwork surface (HAK-312): the brand paint in the artwork's colour, or the artwork itself under the edge scrim.
   if (art?.brand) (style as Record<string,string>)['--hv3-brand'] = art.brand
-  const paint = art ? art.image ? 'artwork' : 'brand' : layout.surface
+  // v2's condition tint (HAK-313): the host's colour for the value, such as the weather now, else the map's slate.
+  const tinted = layout.tint ? clampBackground(mappedTint(layout.tint.map, read(layout.tint.value, scope))) : undefined
+  if (tinted && !art) (style as Record<string,string>)['--hv3-brand'] = tinted
+  const paint = art ? art.image ? 'artwork' : 'brand' : tinted ? 'brand' : layout.surface
   return <>
   {/* The clip would cut the tile's shadow and focus ring, so this pill under the tile draws them (ADR-032). */}
   {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}

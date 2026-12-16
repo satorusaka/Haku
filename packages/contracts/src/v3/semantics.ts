@@ -85,7 +85,7 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
   return issues
 }
 
-type Scope = { dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean }
+type Scope = { dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema }
 const boolean: Schema = {type:'boolean'}
 const string: Schema = {type:'string',maxLength:4096}
 const instantField: Schema = {type:'string',maxLength:64}
@@ -223,7 +223,13 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             else if (key === 'unavailable') field = boolean
             break
           }
-          case '$list': available = !!scope.list; if (parts.shift() === 'today') field = string; break
+          case '$list': {
+            available = !!scope.list
+            const key = parts.shift()
+            if (key === 'today') field = string
+            else if ((key === 'low' || key === 'high') && scope.scale) field = scope.scale
+            break
+          }
           case '$group': available = !!scope.group; if (parts.shift() === 'key') field = scope.group; break
           case '$control': {
             available = !!scope.control
@@ -393,6 +399,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           if (n.type === 'countdown' && n.typography) checkFont(n.typography,path+'/typography',fail)
           if (n.type === 'coverAction' && n.style) visit(n.style,path+'/style',{...scope,decoration:true},copies,depth+1)
           break
+        case 'span':
+          for (const key of ['from','to','min','max'] as const) read(n[key],key,numeric)
+          break
         case 'progress':
           read(n.value,'value',numeric)
           read(n.total,'total',numeric)
@@ -485,7 +494,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           break
         case 'strip': read(n.index,'index',['integer']); break
         case 'value': {
-          const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime' || n.format === 'elapsed' || n.format === 'minutes'
+          const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime' || n.format === 'elapsed'
+            || n.format === 'hour' || n.format === 'hourOfDay' || n.format === 'weekday' || n.format === 'minutes'
           if (n.typography) checkFont(n.typography,path+'/typography',fail)
           if (n.unitTypography) checkFont(n.unitTypography,path+'/unitTypography',fail)
           read(n.value,'value',time ? ['string'] : n.format === 'number' || n.digits !== undefined ? numeric : scalar)
@@ -599,6 +609,25 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           visit(n.item,path+'/item',{...scope,list:true,item:source.items},copies * Math.min(source.maxItems,n.limit),depth+1)
           break
         }
+        case 'repeat': {
+          if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone list',n.type,'Move the list outside repeated or styled content.')
+          const source = read(n.source,'source',['array'])
+          if (source?.type !== 'array') break
+          const items = source.items as Schema & { properties?: Record<string, Schema> }
+          // A scale reads two numeric fields of the items; ahead needs each item's time.
+          let scale: Schema | undefined
+          if (n.scale) for (const key of [n.scale.low, n.scale.high]) {
+            const field = items.properties && Object.hasOwn(items.properties, key) ? items.properties[key] : undefined
+            if (!field || !['number','integer'].includes(String(field.type))) fail('SCALE_FIELD',path+'/scale','numeric item field',key,'Name two numeric fields of the list items.')
+            else scale = {...field, nullable:true} as Schema
+          }
+          if (n.ahead && !(items.properties && Object.hasOwn(items.properties,'time')))
+            fail('AHEAD_TIME',path+'/ahead','items with a time','no time field','Only lists whose items carry a time can keep the days ahead.')
+          visit(n.item,path+'/item',{...scope,list:true,item:source.items,scale},copies * Math.min(source.maxItems,n.limit),depth+1)
+          if (n.leading) visit(n.leading,path+'/leading',scope,copies,depth+1)
+          if (n.empty) visit(n.empty,path+'/empty',scope,copies,depth+1)
+          break
+        }
         case 'fitList': {
           if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone list',n.type,'Move the list outside repeated or styled content.')
           const source = read(n.source,'source',['array'])
@@ -653,6 +682,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       for (const item of issues.slice(from)) item.path = item.path.replace(base+'/attention/when/',base+'/attention/')
     }
     // The artwork surface (HAK-312): an image ref and its conditions, checked as an image node's at the layout's artwork path.
+    // The condition tint (HAK-313): a string the host maps to a colour, checked as a mapped icon's name.
+    if (layout.tint) visit({ type:'icon', name:{ ...layout.tint.value, map:layout.tint.map } },base+'/tint',{decoration:true})
     if (layout.artwork) {
       const from = issues.length
       visit({ type:'image', source:layout.artwork.image, fallback:{ type:'rule', axis:'horizontal' }, ...(layout.artwork.when ? { when:layout.artwork.when } : {}) },base+'/artwork',{decoration:true})

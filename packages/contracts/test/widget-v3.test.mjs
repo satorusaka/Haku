@@ -43,7 +43,7 @@ test('v3 checks format and raw JSON before any expansion', () => {
 })
 
 test('closed structure and every variant are checked before rendering', () => {
-  assert.equal(validateManifest(withRoot(readout,{type:'repeat'}))[0].code,'UNSUPPORTED_FEATURE')
+  assert.equal(validateManifest(withRoot(readout,{type:'carousel'}))[0].code,'UNSUPPORTED_FEATURE')
   // Slots are supported since HAK-260 (doc 29), so a slot without its name is a shape error.
   assert.equal(validateManifest(withRoot(readout,{type:'slot'}))[0].code,'INVALID_SHAPE')
   // Charts are a supported node since HAK-228, so an empty one is a shape error, not an unknown feature.
