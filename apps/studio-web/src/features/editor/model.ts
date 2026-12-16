@@ -1,5 +1,6 @@
 import { pageProfile, pageZoomAvailable, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
-import { orderedPages } from "@/features/displays/page-order"
+import { v3EventKinds, type V3EventKind } from "@haku/contracts/v3"
+import { orderedPages, rotationPages } from "@/features/displays/page-order"
 
 export type EditorPage = V1Configuration["pages"][number]
 export type DraftWidget = EditorPage["widgets"][number]
@@ -29,7 +30,7 @@ export function addPage(configuration: V1Configuration, id: string, name: string
   return {
     ...configuration,
     pages: [...configuration.pages, { id, name, background: null, widgets: [], layouts }],
-    pageOrder: [...orderedPages(configuration).map(page => page.id), id],
+    pageOrder: [...rotationPages(configuration).map(page => page.id), id],
     homePageId: configuration.homePageId ?? id,
   }
 }
@@ -38,6 +39,19 @@ export function addPage(configuration: V1Configuration, id: string, name: string
 export function addFullPage(configuration: V1Configuration, id: string, name: string, widget: DraftWidget): V1Configuration {
   const next = addPage(configuration, id, name)
   return { ...next, pages: next.pages.map(page => page.id === id ? { ...page, widgets: [widget], fullPage: { instanceId: widget.id } } : page) }
+}
+
+/**
+ * Adds a cover page (doc 29, HAK-326): a Full Page page shown above the pages for `kind`, never in the page order or
+ * Home. A display has one cover per kind, so an existing cover for the kind is replaced.
+ */
+export function addCoverPage(configuration: V1Configuration, id: string, kind: V3EventKind, widget: DraftWidget): V1Configuration {
+  const layouts: EditorPage["layouts"] = {}
+  for (const orientation of ["landscape", "portrait"] as const) {
+    if (configuration.profiles[orientation]) layouts[orientation] = { type: "grid", placements: [] }
+  }
+  const page: EditorPage = { id, name: v3EventKinds[kind].title, background: null, widgets: [widget], layouts, fullPage: { instanceId: widget.id }, cover: kind }
+  return { ...configuration, pages: [...configuration.pages.filter(item => item.cover !== kind), page] }
 }
 
 /** A page holds at most this many widgets (v1ConfigurationSchema). */
@@ -51,8 +65,10 @@ const pageWidgetLimit = 100
  */
 export function removePage(draft: EditorDraft, id: string, spots: ParkedPosition[] = []): EditorDraft {
   const { configuration } = draft
-  const order = orderedPages(configuration).map(page => page.id)
   const page = configuration.pages.find(item => item.id === id)
+  // A cover page is in no order and holds only its cover: it just goes.
+  if (page?.cover) return { ...draft, configuration: { ...configuration, pages: configuration.pages.filter(item => item.id !== id) } }
+  const order = rotationPages(configuration).map(page => page.id)
   if (!page || order.length < 2) return draft
   const remaining = order.filter(item => item !== id)
   const index = order.indexOf(id)
@@ -82,7 +98,7 @@ export function removePage(draft: EditorDraft, id: string, spots: ParkedPosition
 }
 
 export function reorderPage(configuration: V1Configuration, id: string, offset: -1 | 1): V1Configuration {
-  const order = orderedPages(configuration).map(page => page.id)
+  const order = rotationPages(configuration).map(page => page.id)
   const index = order.indexOf(id)
   const destination = index + offset
   if (index < 0 || destination < 0 || destination >= order.length) return configuration
@@ -112,9 +128,11 @@ export function copyPageInto(destination: V1Configuration, page: EditorPage, new
       .map(item => ({ ...item, instanceId: ids.get(item.instanceId)! }))
     layouts[orientation] = { type: "grid", placements }
   }
-  const { zoom: _, ...rest } = structuredClone(page)
+  const { zoom: _, cover, ...rest } = structuredClone(page)
+  // A cover stays a cover where the destination has none for its event; otherwise it arrives as a Full Page page.
+  const keepsCover = cover !== undefined && !destination.pages.some(item => item.cover === cover)
   const copy: EditorPage = {
-    ...rest, ...(zoom === undefined ? {} : { zoom }), id: pageId, name: `${page.name.slice(0, 113)} (copy)`,
+    ...rest, ...(keepsCover ? { cover } : {}), ...(zoom === undefined ? {} : { zoom }), id: pageId, name: `${page.name.slice(0, 113)} (copy)`,
     widgets: page.widgets.map(widget => ({ ...structuredClone(widget), id: ids.get(widget.id)!,
       ...(widget.complications ? { complications: Object.fromEntries(Object.entries(widget.complications)
         .map(([slot, item]) => [slot, { ...structuredClone(item), id: newId() }])) } : {}) })), layouts,
@@ -125,8 +143,8 @@ export function copyPageInto(destination: V1Configuration, page: EditorPage, new
     configuration: {
       ...destination,
       pages: [...destination.pages, copy],
-      pageOrder: [...orderedPages(destination).map(item => item.id), pageId],
-      homePageId: destination.homePageId ?? pageId,
+      pageOrder: keepsCover ? destination.pageOrder : [...rotationPages(destination).map(item => item.id), pageId],
+      homePageId: keepsCover ? destination.homePageId : destination.homePageId ?? pageId,
     },
   }
 }

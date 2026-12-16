@@ -84,8 +84,10 @@ export function unplacedSpots(configuration: V1Configuration, parking: ParkedPos
  * capability. Resources Studio doesn't know about are left to the publish review. Studio shows this in its own chrome,
  * never on the tile (HAK-248).
  */
-export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[]) {
+export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined, resources: readonly BindableLight[], presented?: string) {
   return Object.entries(entry?.manifest.inputs ?? {}).some(([key, { capability }]) => {
+    // A cover's presenting input is filled by its event on the display (HAK-326).
+    if (key === presented) return false
     const bound = v1BoundResourceIds(widget.bindings[key])
     if (!bound.length) return true
     return bound.some(id => {
@@ -99,6 +101,12 @@ export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined,
 export function controlInputs(manifest: V3Manifest) {
   const actions = layoutActions([manifest.layouts.map(layout => [layout.backdrop, layout.root, layout.ambient, layout.interactive]), manifest.drawer])
   return new Set(actions.map(action => action.input).filter(input => Object.hasOwn(manifest.inputs, input)))
+}
+
+/** The input a cover page's widget fills from its event's resource (HAK-326), when the widget is that page's cover. */
+export function presentedInput(page: { cover?: string; fullPage?: { instanceId: string } } | undefined, widget: { id: string }, entry?: CatalogEntry) {
+  if (!page?.cover || page.fullPage?.instanceId !== widget.id) return undefined
+  return entry?.manifest.presents?.find(item => item.event === page.cover)?.input
 }
 
 /** A widget that only fills a page (doc 29): adding it adds a Full Page page. */

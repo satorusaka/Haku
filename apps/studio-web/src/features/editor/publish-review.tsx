@@ -1,11 +1,12 @@
 import { v1BoundResourceIds, v1PublicationIssues, type FieldIssue, type Orientation, type V1Configuration } from "@haku/contracts"
 import { Upload04Icon } from "@hugeicons/core-free-icons"
+import { v3EventKinds } from "@haku/contracts/v3"
 import { orderedPages } from "@/features/displays/page-order"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Alert } from "@/components/ui/alert"
-import { controlInputs, footprintsFor, type WidgetCatalog } from "./catalog"
+import { controlInputs, footprintsFor, presentedInput, type WidgetCatalog } from "./catalog"
 import { orientationLabel } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
@@ -165,8 +166,11 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
   })
   for (const [pageIndex, page] of config.pages.entries()) {
     for (const [index, widget] of page.widgets.entries()) {
-      const inputs = catalog.get(widget.definitionId)?.manifest.inputs ?? {}
+      const entry = catalog.get(widget.definitionId)
+      const inputs = entry?.manifest.inputs ?? {}
+      const presented = presentedInput(page, widget, entry)
       for (const [key, { capability, optional }] of Object.entries(inputs)) {
+        if (key === presented) continue
         // Every resource of the input must be usable; a multi-resource input needs at least one. An optional input may stay empty.
         const ids = v1BoundResourceIds(widget.bindings[key])
         const usable = (id: string) => available.get(id)?.capabilities.includes(capability) || (!available.has(id) && kept.has(id))
@@ -199,6 +203,8 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
   error: string; busy: boolean; blocked: boolean; onClose: () => void; onPublish: () => void; onGoTo: (target: ReviewTarget) => void;
 }) {
   const pages = orderedPages(configuration)
+  const rotating = pages.filter(page => !page.cover)
+  const covers = pages.filter(page => page.cover && page.widgets[0])
   const home = pages.find(page => page.id === configuration.homePageId)
   const changed = publicationChanges(configuration, live)
   const known = new Map(resources.filter(item => item.availability !== "retired").map(item => [item.id, item]))
@@ -207,7 +213,9 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
     for (const widget of page.widgets) {
       // Only inputs the widget sends commands to count here; read-only widgets such as sensors have nothing to allow.
       const manifest = catalog?.get(widget.definitionId)?.manifest
+      const presented = presentedInput(page, widget, catalog?.get(widget.definitionId))
       for (const input of manifest ? controlInputs(manifest) : []) {
+        if (input === presented) continue
         const ids = v1BoundResourceIds(widget.bindings[input])
         if (!ids.length) {
           if (!manifest!.inputs[input]!.optional) controls.unbound++
@@ -237,7 +245,8 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
       </DialogHeader>
       <DialogPanel className="px-0">
         <dl className="divide-y border-y border-haku-divider-subtle text-sm">
-          <ReviewRow label="Pages">{pages.length} · {pages.map(page => page.name).join(", ")}</ReviewRow>
+          <ReviewRow label="Pages">{rotating.length} · {rotating.map(page => page.name).join(", ")}</ReviewRow>
+          {covers.length > 0 && <ReviewRow label="Covers">{covers.map(page => `${v3EventKinds[page.cover!].title}: ${widgetName(page.widgets[0]!)}`).join(", ")}</ReviewRow>}
           <ReviewRow label="Home">{home?.name ?? "Choose a Home page"}
             {home && live?.homePageId === home.id && <span className="ms-2 text-haku-secondary">Unchanged</span>}
           </ReviewRow>

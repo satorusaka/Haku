@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button"
 import { EditorWorkspace } from "@/features/editor/workspace"
 import { editorSample, sampleCatalog, sampleComplications, sampleLightId, sampleResources } from "@/features/editor/sample"
 import { ComplicationCatalogContext } from "@/features/editor/catalog"
-import { addFullPage } from "@/features/editor/model"
+import { addCoverPage, addFullPage } from "@/features/editor/model"
 import { PublishReview, reviewIssues } from "@/features/editor/publish-review"
 
 export default function EditorFixture() {
@@ -19,6 +19,13 @@ export default function EditorFixture() {
     return <ComplicationCatalogContext.Provider value={sampleComplications}>
       <EditorWorkspace name="Kitchen panel" initial={{ ...initial, configuration }} catalog={sampleCatalog} resources={sampleResources} />
     </ComplicationCatalogContext.Provider>
+  }
+  if (params.has("cover")) {
+    // A cover page (HAK-326): Now playing shows over the pages while media plays, its player filled by the event.
+    const nowPlaying = [...sampleCatalog.values()].find(entry => entry.key === "haku.now-playing")!
+    const widget = { id: "00000000-0000-4000-8000-0000000003b0", definitionId: nowPlaying.id, bindings: {}, settings: {} }
+    const configuration = addCoverPage(initial.configuration, "now-playing", "media.playing", widget)
+    return <EditorWorkspace name="Kitchen panel" initial={{ ...initial, configuration }} catalog={sampleCatalog} resources={sampleResources} />
   }
   if (params.has("review")) {
     // The publish review as the server refuses it: the first light measured too small at 2×2 in landscape.

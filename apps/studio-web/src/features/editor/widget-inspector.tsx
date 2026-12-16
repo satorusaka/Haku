@@ -4,12 +4,13 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { LockIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { v1BoundResourceIds, type GridProfile, type V1Binding } from "@haku/contracts"
+import { v3EventKinds } from "@haku/contracts/v3"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
 import { fieldDeclaration, fieldValue, settingDefaults, settingValue } from "./settings/v3-setting"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
-import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, type CatalogEntry } from "./catalog"
+import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, type CatalogEntry } from "./catalog"
 import { useContext } from "react"
 import { coverSuggestion } from "./cover-suggestion"
 import { fanSuggestion, lightSuggestion } from "./light-suggestion"
@@ -92,10 +93,11 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, res
   const kind = entry?.manifest.title ?? "Widget"
   // A Full Page widget fills its page (doc 29): no size or position, and its slots take complications.
   const fullPage = page.fullPage?.instanceId === widget.id
+  const presented = presentedInput(page, widget, entry)
   return <InspectorSections>
     <div>
       <h2 className="min-w-0 wrap-anywhere text-xl font-normal">{typeof widget.settings.label === "string" && widget.settings.label.trim() ? widget.settings.label : kind}</h2>
-      <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {fullPage ? `${kind} · Full Page` : placement ? `${kind} ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
+      <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {fullPage ? `${kind} · ${page.cover ? "Cover" : "Full Page"}` : placement ? `${kind} ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
       {selectedCount > 1 && <p className="mt-1 text-xs text-haku-secondary">{selectedCount} widgets selected. Edits here apply to this one.</p>}
     </div>
     {fullPage && entry?.manifest.slots && <SlotsSection widget={widget} slots={entry.manifest.slots} resources={resources} onEdit={onEdit} />}
@@ -129,6 +131,12 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, res
       const items = resources.filter(item => item.capabilities.includes(capability) && item.availability !== "retired")
       const labelId = `editor-resource-${key}`
       const optional = declaredInputs[key]?.optional
+      // On a cover page the presenting input takes the event's resource each time the cover shows (HAK-326).
+      if (key === presented && page.cover) return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
+        <FieldLabel className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
+        <p className="text-sm">Filled by the event</p>
+        <p className="text-xs text-haku-secondary" role="note">Shows the {capabilityLabel[capability] ?? "resource"} that {v3EventKinds[page.cover].title.toLowerCase()} came from.</p>
+      </Field>
       return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
         <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}
           {optional && <span className="ms-1 font-normal text-haku-secondary">Optional</span>}</FieldLabel>

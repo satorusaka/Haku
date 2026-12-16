@@ -10,12 +10,14 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { defaultFootprint, footprintKey, footprintsFor, isFullPageWidget, isTimeWidget, lightKey, placementSizes, tileEnvironment, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { isEventKind, v3EventKinds, type V3EventKind } from "@haku/contracts/v3"
+import { defaultFootprint, footprintKey, footprintsFor, fullPageFootprint, isFullPageWidget, isTimeWidget, lightKey, placementSizes, tileEnvironment, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import type { Footprint } from "./placement"
 
-/** One widget at one size, as the picker offers it. */
-export type WidgetChoice = { entry: CatalogEntry; size: Footprint }
-const choiceId = (entry: CatalogEntry, size: Footprint) => `${entry.id}:${size.cols}x${size.rows}`
+/** One widget at one size, as the picker offers it; `cover` adds it as the display's cover for that event (HAK-326). */
+export type WidgetChoice = { entry: CatalogEntry; size: Footprint; cover?: V3EventKind }
+const choiceId = (entry: CatalogEntry, size: Footprint, cover?: string) => `${entry.id}:${size.cols}x${size.rows}${cover ? ":" + cover : ""}`
+const choiceLabel = (size: Footprint, cover?: V3EventKind) => cover ? `Cover · ${v3EventKinds[cover].title}` : size.cols ? `${size.cols}×${size.rows}` : "Full Page · adds a page"
 
 type Category = { id: string; label: string; icon: IconSvgElement }
 const categories: Category[] = [
@@ -99,7 +101,12 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
     ...extensionCategories.map(item => ({ id: item.id, label: item.section, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
     ...categories.map(item => ({ ...item, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
   ].filter(section => section.entries.length)
-  const choices = (entry: CatalogEntry) => placementSizes(entry).map(size => ({ entry, size, id: choiceId(entry, size) }))
+  // A widget that presents events can also be added as the cover for each (doc 29).
+  const choices = (entry: CatalogEntry): (WidgetChoice & { id: string })[] => [
+    ...placementSizes(entry).map(size => ({ entry, size, id: choiceId(entry, size) })),
+    ...(entry.manifest.presents ?? []).flatMap(({ event }) => isEventKind(event)
+      ? [{ entry, size: fullPageFootprint, cover: event, id: choiceId(entry, fullPageFootprint, event) }] : []),
+  ]
   const selection = entries.flatMap(choices).filter(choice => chosen.includes(choice.id))
 
   function close(next: boolean) {
@@ -145,7 +152,7 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
                 {section.entries.map(entry => <div key={entry.id} role="group" aria-label={entry.title} className="grid gap-2">
                   <h4 className="text-sm">{entry.title}</h4>
                   <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
-                    {choices(entry).map(({ size, id }) => {
+                    {choices(entry).map(({ size, id, cover }) => {
                       const picked = chosen.includes(id)
                       return <div key={id} className="grid justify-items-start gap-2">
                         {/* The checkbox is the control; the drawing is a pointer target only, and holds the widget's own buttons. */}
@@ -155,8 +162,8 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
                           <WidgetThumbnail entry={entry} footprint={size} />
                         </div>
                         <label className="flex items-center gap-2 font-mono text-xs text-haku-secondary">
-                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${size.cols ? `${size.cols}×${size.rows}` : "Full Page"}`} />
-                          {size.cols ? `${size.cols}×${size.rows}` : "Full Page · adds a page"}
+                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${cover ? `cover for ${v3EventKinds[cover].title}` : size.cols ? `${size.cols}×${size.rows}` : "Full Page"}`} />
+                          {choiceLabel(size, cover)}
                         </label>
                       </div>
                     })}
@@ -167,7 +174,8 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
             <p role="status" className="text-sm text-haku-secondary">{selection.length
-              ? selection.every(choice => !choice.size.cols) ? `${selection.length} selected · Each Full Page widget gets a page of its own.`
+              ? selection.every(choice => choice.cover) ? `${selection.length} selected · Each shows above the pages while its event lasts.`
+              : selection.every(choice => !choice.size.cols) ? `${selection.length} selected · Each Full Page widget gets a page of its own.`
                 : `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
               : "Choose one or more widgets."}</p>
             <div className="flex gap-2">
