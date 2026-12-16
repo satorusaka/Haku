@@ -1167,6 +1167,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           // Freeze the worker to exercise exact interleavings without racing a polling timer.
           await commands.close()
           const commandStore = createCommandStore(pool, () => true)
+          // Each new command waits out the device's spacing (HAK-349), as a display would.
+          const submitNow = commandStore.submit
+          commandStore.submit = async (...args) => {
+            await sleep(130)
+            return submitNow(...args)
+          }
           const pairedToken = renewed.slice(renewed.indexOf('=') + 1)
           const canceled = commandRequest(false)
           assert.equal((await policy(true)).statusCode, 200)
