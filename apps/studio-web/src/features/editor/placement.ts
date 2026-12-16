@@ -18,6 +18,8 @@ export function findWidget(configuration: V1Configuration, id: string) {
 }
 
 export function findPlacement(page: EditorPage, orientation: Orientation, instanceId: string) {
+  // A Full Page page's widget fills the screen (doc 29): placed at 0×0 in every orientation the page has.
+  if (page.fullPage?.instanceId === instanceId) return page.layouts[orientation] ? { instanceId, col: 0, row: 0, cols: 0, rows: 0 } : undefined
   return page.layouts[orientation]?.placements.find(item => item.instanceId === instanceId)
 }
 
@@ -53,6 +55,7 @@ export function placementIssue(configuration: V1Configuration, orientation: Orie
     // Each page has its own grid when it sets its own zoom.
     const profile = page && pageProfile(configuration, page, orientation)
     if (!page || !profile || !gridFits(profile, target.placement)) return "Outside the page"
+    if (page.fullPage) return "A Full Page page holds only its own widget"
     const occupied = pending.get(page.id) ?? page.layouts[orientation]?.placements.filter(item => !ids.has(item.instanceId)) ?? []
     const blockedBy = occupied.find(item => overlaps(target.placement, item))
     if (blockedBy) {
@@ -97,6 +100,7 @@ export function parkingSpots(configuration: V1Configuration, pageId: string, ori
 
 /** The widgets on a page with no placement in an orientation, in page order. */
 export function unplacedWidgets(page: EditorPage, orientation: Orientation) {
+  if (page.fullPage) return []
   const placed = new Set(page.layouts[orientation]?.placements.map(item => item.instanceId))
   return page.widgets.filter(widget => !placed.has(widget.id))
 }
@@ -167,7 +171,8 @@ export function insertWidget(draft: EditorDraft, pageId: string, widget: DraftWi
   sizeOf: (widget: DraftWidget, orientation: Orientation) => Footprint = () => lightFootprint) {
   const next = structuredClone(draft)
   const page = next.configuration.pages.find(item => item.id === pageId) ?? orderedPages(next.configuration)[0]
-  if (!page || !sizes.length || next.configuration.pages.reduce((sum, item) => sum + item.widgets.length, 0) >= 100) return draft
+  // Nothing else goes on a Full Page page.
+  if (!page || page.fullPage || !sizes.length || next.configuration.pages.reduce((sum, item) => sum + item.widgets.length, 0) >= 100) return draft
   for (const direction of directions) {
     const profile = pageProfile(next.configuration, page, direction)
     if (!profile) continue
@@ -193,6 +198,8 @@ export function removeWidgets(draft: EditorDraft, ids: string[]) {
   const remove = new Set(ids)
   for (const page of next.configuration.pages) {
     page.widgets = page.widgets.filter(widget => !remove.has(widget.id))
+    // Without its widget a Full Page page becomes an empty grid page.
+    if (page.fullPage && remove.has(page.fullPage.instanceId)) delete page.fullPage
     for (const layout of Object.values(page.layouts)) {
       layout.placements = layout.placements.filter(placement => !remove.has(placement.instanceId))
     }

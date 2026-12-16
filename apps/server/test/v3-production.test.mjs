@@ -5,6 +5,8 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { displayZooms, v1RuntimeSettingsSchema, v1RuntimeSnapshotV3Schema } from '@haku/contracts'
 import { sunAt } from '@haku/contracts/v3'
+import dateComplication from '../../../examples/widget-v3/date.ts'
+import sunsetComplication from '../../../examples/widget-v3/sunset.ts'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { activeCatalogIdentities, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
@@ -26,7 +28,7 @@ const password = 'test-widget-format-3-password'
 const browser = process.env.HAKU_V3_BROWSER || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined)
 const measure = createV3Measure(() => startV3Worker(browser))
 
-async function server(t, widgets) {
+async function server(t, widgets, extra = {}) {
   const suffix = randomBytes(8).toString('hex')
   const name = `haku_v3_prod_${suffix}`
   const role = `haku_v3_prod_serve_${suffix}`
@@ -54,7 +56,7 @@ async function server(t, widgets) {
   if (widgets.format === 3) await seedV3Builtins(pool)
   const code = opaqueToken()
   const app = state.app = createV1App(() => true, process.env.HAKU_TEST_LOG === '1', {
-    pool, origin, cursorKey: randomBytes(32), widgets, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
+    pool, origin, cursorKey: randomBytes(32), widgets, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 }, ...extra,
   })
   let ownerCookie
   async function call(method, path, payload, status = 200, format = String(widgets.format)) {
@@ -80,6 +82,7 @@ async function server(t, widgets) {
       { key: 'sensor.kitchen', label: 'Kitchen', capabilities: ['sensor.number.v1'] },
       { key: 'light.desk', label: 'Desk lamp', capabilities: ['light.power.v1'] },
       { key: 'switch.plug', label: 'Coffee machine', capabilities: ['control.power.v1'] },
+      { key: 'media_player.kitchen', label: 'Kitchen speaker', capabilities: ['media.playback.v1'] },
     ])
     return activeCatalogIdentities(db, source.id)
   })
@@ -274,4 +277,128 @@ test('a format 3 display reads v3 packages, loading inputs, grants, $sun and cal
   await device('/runtime/calendar-range/' + resources['sensor.kitchen'] + '?start=2026-12-01&end=2026-12-31&maxItems=80', 404)
   assert.equal((await device('/runtime/calendar-range/' + resources['sensor.kitchen'] + '?start=2026-12-31&end=2026-12-01&maxItems=80', 400)).code, 'INVALID_INPUT')
   await device('/runtime/calendar-range/' + resources['sensor.kitchen'] + '?start=2026-01-01&end=2026-12-31&maxItems=80', 400)
+})
+
+test('a format 3 display publishes a Full Page page and saves a v3 screen saver (HAK-326)', { skip: !database }, async t => {
+  const { pool, call, display, pair } = await server(t, { format: 3, measure })
+  const widgets = await catalog(call)
+  const clock = widgets['haku.typography-clock']
+  const id = randomUUID()
+  const path = '/displays/' + display.id
+  const draft = await call('GET', path + '/draft')
+  const page = draft.configuration.pages[0]
+  page.widgets = [{ id, definitionId: clock.id, bindings: {}, settings: {} }]
+  page.fullPage = { instanceId: id }
+  await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: draft.configuration })
+  const current = await call('GET', path)
+  const revision = await call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, 201)
+  const { rows: [pinned] } = await pool.query('SELECT evidence FROM haku_v1.display_revision_widgets WHERE revision_id = $1', [revision.id])
+  // Measured as a page at each zoom the 800 × 480 screen has a grid for, in layout units, with its size class.
+  assert.ok(pinned.evidence.targets.length > 0 && pinned.evidence.targets.every(target => target.footprint === 'page' && target.zoom === 100))
+  assert.ok(pinned.evidence.reports.every(report => report.status === 'ok'))
+  assert.deepEqual(pinned.evidence.targets.find(target => target.displayZoom === 100 && target.variant === 'ambient'),
+    { orientation: 'landscape', footprint: 'page', variant: 'ambient', displayZoom: 100, pitch: 80, width: 800, height: 480, zoom: 100 })
+
+  // A grid placement on a Full Page page, or a second widget, is refused.
+  const again = await call('GET', path + '/draft')
+  again.configuration.pages[0].layouts.landscape.placements = [{ instanceId: id, col: 0, row: 0, cols: 2, rows: 2 }]
+  await call('PUT', path + '/draft', { expectedVersion: again.version, configuration: again.configuration })
+  const live = await call('GET', path)
+  const refused = await call('POST', path + '/publications', { expectedVersion: again.version + 1, expectedRevisionId: live.activeRevisionId }, 422)
+  assert.ok(refused.issues.some(issue => issue.code === 'INVALID_PLACEMENT'))
+
+  // The screen saver takes a v3 Full Page widget without inputs, and the display reads its v3 package.
+  const settings = await call('GET', path + '/settings')
+  const weather = widgets['haku.weather-station']
+  const saver = (definitionId, enabled = true) => ({ ...settings.settings, screenSaver: { ...settings.settings.screenSaver, enabled, widget: { definitionId, settings: {} } } })
+  assert.equal((await call('PUT', path + '/settings', { expectedVersion: settings.version, settings: saver(weather.id) }, 422)).issues[0].code, 'SCREEN_SAVER_WIDGET')
+  assert.equal((await call('PUT', path + '/settings', { expectedVersion: settings.version, settings: saver(widgets['haku.light'].id) }, 422)).issues[0].code, 'SCREEN_SAVER_WIDGET')
+  await call('PUT', path + '/settings', { expectedVersion: settings.version, settings: saver(clock.id) })
+  const device = await pair()
+  const runtime = v1RuntimeSettingsSchema.parse(await device('/runtime/settings'))
+  assert.equal(runtime.screenSaver.definitionId, clock.id)
+  assert.equal(runtime.screenSaver.package.formatVersion, 3)
+  assert.equal(runtime.screenSaver.package.key, 'haku.typography-clock')
+})
+
+test('a Full Page widget publishes with complications in its slots, each pinned and checked (HAK-326)', { skip: !database }, async t => {
+  const { pool, call, display } = await server(t, { format: 3, measure })
+  const widgets = await catalog(call)
+  const date = await install(call, dateComplication)
+  const sunset = await install(call, sunsetComplication)
+  const path = '/displays/' + display.id
+  const attempt = async (widget, status) => {
+    const draft = await call('GET', path + '/draft')
+    const page = draft.configuration.pages[0]
+    page.widgets = [widget]
+    page.fullPage = { instanceId: widget.id }
+    await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: draft.configuration })
+    const current = await call('GET', path)
+    return call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, status)
+  }
+  const face = { id: randomUUID(), definitionId: widgets['haku.typography-clock'].id, bindings: {}, settings: {} }
+  const slot = (definitionId, id = randomUUID()) => ({ id, definitionId, settings: {}, bindings: {} })
+  // The top slot takes text complications only; a complication can't be placed as a widget.
+  const shape = await attempt({ ...face, complications: { top: slot(sunset.definitionId) } }, 422)
+  assert.deepEqual(shape.issues.map(issue => issue.code), ['SLOT_SHAPE'])
+  const unknown = await attempt({ ...face, complications: { middle: slot(date.definitionId) } }, 422)
+  assert.deepEqual(unknown.issues.map(issue => issue.code), ['SLOT_UNKNOWN'])
+  const misplaced = await attempt({ ...face, definitionId: date.definitionId }, 422)
+  assert.ok(misplaced.issues.some(issue => issue.code === 'NOT_A_WIDGET'))
+
+  const top = slot(date.definitionId)
+  const revision = await attempt({ ...face, complications: { top, bottom: slot(sunset.definitionId) } }, 201)
+  const { rows } = await pool.query('SELECT instance_id, version_id FROM haku_v1.display_revision_widgets WHERE revision_id = $1', [revision.id])
+  // The face and each complication pin their own version.
+  assert.equal(rows.length, 3)
+  assert.ok(rows.some(row => row.instance_id === top.id && row.version_id === date.id))
+})
+
+test('a cover page publishes for its event, stays out of the page order, and presents the event’s resource (HAK-326)', { skip: !database }, async t => {
+  let events = []
+  const displayEvents = { covers: () => events, navigation: () => undefined, subscribe: () => () => {}, invalidate() {}, manual() {}, rotating: 0 }
+  const { call, display, resources, pair } = await server(t, { format: 3, measure }, { displayEvents })
+  const widgets = await catalog(call)
+  // A small cover, so the 800 × 480 screen fits it at every zoom (Now playing doesn't at 200%: HAK-345).
+  const pageRoot = { type: 'column', arrange: { gap: 8, align: 'stretch', fill: true }, children: [
+    { type: 'text', text: { ref: '$event.source' }, role: 'caption', typography: { lines: 1 } },
+    { type: 'text', text: { ref: 'player.title' }, role: 'body', typography: { lines: 1 } },
+    { type: 'countdown' },
+    { type: 'button', action: { input: 'player', name: 'pause' }, label: 'Pause', style: { type: 'icon', name: 'pause' } },
+  ] }
+  widgets['test.cover'] = await install(call, {
+    formatVersion: 3, kind: 'widget', key: 'test.cover', release: '1.0.0', title: 'Cover', inputs: { player: { capability: 'media.playback.v1' } }, settings: {},
+    layouts: ['landscape', 'portrait'].map(orientation => ({ footprint: 'page', size: 'compact', orientation, root: pageRoot })),
+    presents: [{ event: 'media.playing', input: 'player' }],
+  })
+  const path = '/displays/' + display.id
+  const cover = randomUUID()
+  const attempt = async (change, status) => {
+    const draft = await call('GET', path + '/draft')
+    const page = { id: 'playing', name: 'Now playing', background: null, widgets: [{ id: cover, definitionId: widgets['test.cover'].definitionId ?? widgets['test.cover'].id, bindings: {}, settings: {} }],
+      layouts: { landscape: { type: 'grid', placements: [] } }, fullPage: { instanceId: cover }, cover: 'media.playing' }
+    draft.configuration.pages = [...draft.configuration.pages.filter(item => item.id !== 'playing'), change?.(page) ?? page]
+    await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: draft.configuration })
+    const current = await call('GET', path)
+    return call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, status)
+  }
+  const codes = result => result.issues.map(issue => issue.code)
+  assert.ok(codes(await attempt(page => ({ ...page, widgets: [{ ...page.widgets[0], definitionId: widgets['haku.typography-clock'].id }] }), 422)).includes('NOT_A_COVER'))
+  assert.ok(codes(await attempt(page => ({ ...page, widgets: [{ ...page.widgets[0], bindings: { player: resources['media_player.kitchen'] } }] }), 422)).includes('PRESENTED_INPUT'))
+  assert.ok(codes(await attempt(page => ({ ...page, fullPage: undefined, widgets: [] }), 422)).includes('COVER_FULL_PAGE'))
+  const revision = await attempt(undefined, 201)
+
+  const device = await pair()
+  const quiet = v1RuntimeSnapshotV3Schema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
+  assert.equal(quiet.events, undefined)
+  assert.deepEqual(quiet.configuration.pageOrder, [quiet.configuration.pages[0].id], 'a cover page is never in the page order')
+  assert.equal(quiet.widgets.find(widget => widget.instanceId === cover).inputs.player.availability, 'unavailable')
+
+  events = [{ id: randomUUID(), kind: 'media.playing', title: 'Media playing', at: new Date().toISOString(), source: 'Kitchen speaker',
+    resourceId: resources['media_player.kitchen'], urgency: 'normal', pageId: 'playing' }]
+  const showing = v1RuntimeSnapshotV3Schema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
+  assert.equal(showing.events[0].pageId, 'playing')
+  const presented = showing.widgets.find(widget => widget.instanceId === cover)
+  assert.equal(presented.inputs.player.availability, 'loading', 'bound to the speaker, which hasn’t reported yet')
+  assert.deepEqual(presented.availableActions, [], 'controls need a fresh report')
 })

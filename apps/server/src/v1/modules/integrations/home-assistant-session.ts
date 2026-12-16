@@ -1,7 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { adapterV1BatchSize, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceSchema, materialForMdi, v2WeatherConditions } from '@haku/contracts'
 import type { AdapterV1FromAdapter, AdapterV1Invocation, AdapterV1Resource } from '@haku/contracts'
+import { eventDays, overlaps } from '@haku/contracts/v3'
+import type { CalendarIssue, CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
 import { z, ZodError } from 'zod'
+import type { HistoryRequest } from '@haku/contracts/v3'
+import { historyCapabilitiesOf, historyDelta, historyEnvelope, historySample, historyState, homeAssistantHistory } from './home-assistant-history.ts'
+import type { RuntimeHistoryOutcome } from './runtime/history.ts'
 import { HaRejected, HaSocket } from '../../../platform/home-assistant-socket.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts'
@@ -15,9 +20,14 @@ import { lightControl, lightControlReport, lightControlService, lightWarms, ligh
 import { deviceParts, modeIcons, partReport, partService, type ClimateTarget, type DevicePart, type ModeIcons } from './home-assistant-parts.ts'
 import { isSensor, isSensorCapability, sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from './home-assistant-sensors.ts'
 
+/** The same shape as the runtime's CalendarRangeOutcome; a transport doesn't import the runtime. */
+type CalendarRangeOutcome = { report: CalendarRangeReport; issue?: undefined } | { report?: undefined; issue: CalendarIssue }
+
 const light = 'light.power.v1'
 const media = 'media.playback.v1'
 const calendar = 'calendar.events.v1'
+/** Exact civil dates on request (HAK-327, doc 25). Never pushed: a host asks for the dates a placed widget shows. */
+const calendarRange = 'calendar.range.v1'
 const climate = 'climate.control.v1'
 const weather = 'weather.forecast.v1'
 /** The Home Assistant entity domains Haku maps, and the capability each reports. */
@@ -119,6 +129,12 @@ function mapped(id: string) {
  * (control.level.v1 only when it dims).
  */
 function capabilitiesOf(value: HomeAssistantState, previous?: string): string[] {
+  const own = ownCapabilitiesOf(value, previous)
+  // HAK-328: numeric sensors, binary sensors and covers also offer recorder history, read on request.
+  return [...own, ...historyCapabilitiesOf(value, own)]
+}
+
+function ownCapabilitiesOf(value: HomeAssistantState, previous?: string): string[] {
   if (isSensor(value.entity_id)) return sensorCapabilities(value, previous)
   const own = capabilityOf(value.entity_id)
   if (own === light) return [lightControl, light, ...(lightWarms(value) ? [lightWarmth] : []), ...controlCapabilities(value)]
@@ -126,6 +142,7 @@ function capabilitiesOf(value: HomeAssistantState, previous?: string): string[] 
   if (value.entity_id.startsWith('fan.')) return [fanControl, ...controlCapabilities(value)]
   // A cover reports cover.position.v1 first, then the generic controls the Sliders and Switches placed before it bind to.
   if (own === cover) return coverActs(value) ? [cover, ...controlCapabilities(value)] : []
+  if (own === calendar) return [calendar, calendarRange]
   return own ? [own] : controlCapabilities(value)
 }
 
@@ -326,6 +343,41 @@ export function calendarReport(result: unknown, entity: string, label: string, t
   }
 }
 
+const rangeEvent = calendarEvent.extend({ uid: z.unknown().optional(), recurrence_id: z.unknown().optional(), location: z.unknown().optional() })
+const rangeResponse = z.object({ response: z.record(z.string(), z.object({ events: z.array(rangeEvent).max(1000) })) })
+const offsetInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/
+
+/**
+ * A Home Assistant calendar's events for exact civil dates as calendar.range.v1 (HAK-327, doc 25): every event that
+ * touches the range in the household zone, earliest first, at most `maxItems`. Home Assistant answers the whole range,
+ * so coverage is the range; past the cap the report says it was truncated. All-day events keep their civil dates (the
+ * end is exclusive in both). An event's ID is stable across refreshes: its UID and recurrence, or its title and times.
+ */
+export function calendarRangeReport(result: unknown, entity: string, label: string, range: CivilRange, maxItems: number, zone: string, now = Date.now()): CalendarRangeReport {
+  const listed = rangeResponse.parse(result).response[entity]?.events ?? []
+  const events: CalendarRangeEvent[] = []
+  const seen = new Set<string>()
+  for (const item of listed) {
+    const allDay = dateOnly.test(item.start) && dateOnly.test(item.end)
+    if (!allDay && (!offsetInstant.test(item.start) || !offsetInstant.test(item.end))) continue
+    if (allDay ? item.end <= item.start : Date.parse(item.end) < Date.parse(item.start)) continue
+    const title = reportText(item.summary, 80) ?? 'Busy'
+    const source = typeof item.uid === 'string' ? [item.uid, String(item.recurrence_id ?? ''), item.start] : [title, item.start, item.end]
+    const id = createHash('sha256').update(source.join('\u0000')).digest('hex').slice(0, 24)
+    if (seen.has(id)) continue
+    const event = { id, title, start: item.start, end: item.end, allDay, location: reportText(item.location, 48), calendarIndex: 0 }
+    if (!overlaps(eventDays(event, zone), range)) continue
+    seen.add(id)
+    events.push(event)
+  }
+  const first = (event: CalendarRangeEvent) => event.allDay ? midnight(event.start, zone) : Date.parse(event.start)
+  events.sort((left, right) => first(left) - first(right) || left.id.localeCompare(right.id))
+  return {
+    zone, range, coverage: [range], truncated: events.length > maxItems, maxItems, asOf: new Date(now).toISOString(),
+    calendars: [{ name: reportText(label, 64) ?? 'Calendar' }], events: events.slice(0, maxItems),
+  }
+}
+
 const hvacModes = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'] as const
 const hvacActions = ['off', 'heating', 'cooling', 'drying', 'idle', 'fan', 'preheating', 'defrosting'] as const
 const temperature = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= -100 && value <= 200 ? value : null
@@ -487,9 +539,12 @@ function observationOf(key: string, value: HomeAssistantState, unit: string | un
   return { key, capability, reportedAt, availability: 'ready', value: report }
 }
 
+const historyKinds = new Set<string>([historySample, historyEnvelope, historyDelta, historyState])
+
 /** One observation for each capability the resource reports, with a group's members on those that carry them. */
 function observations(key: string, value: HomeAssistantState, capabilities: readonly string[], unit?: string, precision?: number, members?: Members, at?: string) {
-  return capabilities.map(capability => observation(key, value, unit, capability, precision, members, at))
+  // History capabilities are read on request (HAK-328); they have no live report.
+  return capabilities.filter(capability => !historyKinds.has(capability)).map(capability => observation(key, value, unit, capability, precision, members, at))
 }
 
 /**
@@ -1056,7 +1111,8 @@ export async function connectHomeAssistant(
       await emit({
         ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
         providerInstanceId: account.id, ...locationName ? { providerName: locationName } : {},
-        capabilities: [light, lightControl, lightWarmth, fanControl, media, calendar, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
+        capabilities: [historySample, historyEnvelope, historyDelta, historyState,
+          light, lightControl, lightWarmth, fanControl, media, calendar, calendarRange, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
@@ -1322,6 +1378,33 @@ export async function connectHomeAssistant(
     return readHttpImage(url, { limit: artworkLimitBytes, lookup, headers: { Authorization: 'Bearer ' + await tokens.current(signal) }, signal: AbortSignal.any([signal, lifetime.signal]) })
   }
 
+  /** A calendar's events for exact civil dates (HAK-327). Answered live, never cached here: the server shares reports. */
+  async function answerCalendarRange(key: string, range: CivilRange, maxItems: number, zone: string): Promise<CalendarRangeOutcome> {
+    const found = live && !status ? [...known].find(([, resource]) => resource.descriptor.key === key && resource.capability === calendar) : undefined
+    if (!found) return { issue: { code: 'CALENDAR_UNAVAILABLE', path: '', message: 'The calendar is not connected.' } }
+    const [entity, resource] = found
+    try {
+      const result = await channel.request({
+        type: 'call_service', domain: 'calendar', service: 'get_events', target: { entity_id: entity },
+        service_data: { start_date_time: new Date(midnight(range.start, zone)).toISOString(), end_date_time: new Date(midnight(range.end, zone)).toISOString() },
+        return_response: true,
+      }, calendarRequestMs)
+      return { report: calendarRangeReport(result, entity, resource.descriptor.label, range, maxItems, zone) }
+    } catch {
+      return { issue: { code: 'CALENDAR_UNAVAILABLE', path: '', message: 'Home Assistant did not list the events.' } }
+    }
+  }
+
+  /** An entity's bounded history from the recorder (HAK-328). */
+  async function answerHistory(key: string, request: HistoryRequest, zone: string): Promise<RuntimeHistoryOutcome> {
+    const found = live && !status ? [...known].find(([, resource]) => resource.descriptor.key === key) : undefined
+    if (!found) return { issue: { code: 'HISTORY_UNAVAILABLE', path: '', message: 'Home Assistant is not connected.' } }
+    const [entity, resource] = found
+    const unit = typeof resource.state.attributes.unit_of_measurement === 'string' ? resource.state.attributes.unit_of_measurement.trim().slice(0, 16) : ''
+    return homeAssistantHistory(body => channel.request(body, requestDeadlineMs),
+      { id: entity, unit, capabilities: resource.descriptor.capabilities }, request, zone)
+  }
+
   void initialize()
-  return { closed, invoke, fetchArtwork, close: () => close('stopped') }
+  return { closed, invoke, fetchArtwork, calendarRange: answerCalendarRange, history: answerHistory, close: () => close('stopped') }
 }

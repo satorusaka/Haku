@@ -9,10 +9,10 @@ const entry = (title: string, footprints: string[], inputs: Record<string, unkno
 describe("display settings in Studio", () => {
   it("offers only Full Page widgets without resources as screen savers", () => {
     const catalog = new Map([
-      ["Light", entry("Light", ["small", "full"], { light: {} })],
-      ["Clock", entry("Clock", ["small", "full"])],
-      ["Text", entry("Text", ["small"])],
-      ["Art", entry("Art", ["full"])],
+      ["Light", entry("Light", ["2x2", "page"], { light: {} })],
+      ["Clock", entry("Clock", ["2x2", "page"])],
+      ["Text", entry("Text", ["2x2"])],
+      ["Art", entry("Art", ["page"])],
     ])
     expect(screenSaverWidgets(catalog).map(item => item.title)).toEqual(["Art", "Clock"])
     expect(screenSaverWidgets(undefined)).toEqual([])

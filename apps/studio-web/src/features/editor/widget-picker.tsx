@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
-import { gridRect, referenceProfile, type V1RuntimeWidgetState } from "@haku/contracts"
+import { referenceProfile } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
-import { blind, cover, daily, fan, forecast, garage, hourly, lamp, readout, status, warmth, weather } from "@haku/sdk/builtins"
+import { WidgetPreview as PackagePreview } from "@haku/renderer-react/v3"
 import { BulbIcon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, PuzzleIcon, Search01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
@@ -10,13 +10,14 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { defaultFootprint, footprintsFor, lightKey, newWidget, nodesOf, placementSizes, previewState, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
-import { sliderKey } from "./light-migration"
+import { isEventKind, v3EventKinds, type V3EventKind } from "@haku/contracts/v3"
+import { defaultFootprint, footprintKey, footprintsFor, fullPageFootprint, isFullPageWidget, isTimeWidget, lightKey, placementSizes, tileEnvironment, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import type { Footprint } from "./placement"
 
-/** One widget at one size, as the picker offers it. */
-export type WidgetChoice = { entry: CatalogEntry; size: Footprint }
-const choiceId = (entry: CatalogEntry, size: Footprint) => `${entry.id}:${size.cols}x${size.rows}`
+/** One widget at one size, as the picker offers it; `cover` adds it as the display's cover for that event (HAK-326). */
+export type WidgetChoice = { entry: CatalogEntry; size: Footprint; cover?: V3EventKind }
+const choiceId = (entry: CatalogEntry, size: Footprint, cover?: string) => `${entry.id}:${size.cols}x${size.rows}${cover ? ":" + cover : ""}`
+const choiceLabel = (size: Footprint, cover?: V3EventKind) => cover ? `Cover · ${v3EventKinds[cover].title}` : size.cols ? `${size.cols}×${size.rows}` : "Full Page · adds a page"
 
 type Category = { id: string; label: string; icon: IconSvgElement }
 const categories: Category[] = [
@@ -43,34 +44,24 @@ function categoryOf(entry: CatalogEntry) {
   if (capabilities.includes("weather.forecast.v1")) return "weather"
   if (capabilities.some(capability => capability === "sensor.number.v1" || capability === "sensor.state.v1")) return "sensors"
   if (capabilities.includes("media.playback.v1")) return "media"
-  if (capabilities.includes("calendar.events.v1")) return "time"
-  if (nodesOf(entry.manifest).some(node => node.type === "time" || node.type === "date")) return "time"
+  if (capabilities.includes("calendar.events.v1") || capabilities.includes("calendar.range.v1")) return "time"
+  if (isTimeWidget(entry.manifest)) return "time"
   return "other"
 }
 
-/** Built-ins whose thumbnail draws their preview data rather than an empty state. */
-const sampled = new Map([readout, status, blind, cover, garage, lamp, warmth, fan, weather, forecast, hourly, daily].map(widget => [widget.package.key, widget.preview]))
-
-/** A live preview of a catalog widget at a footprint (its default unless given), scaled into a card. */
+/**
+ * A catalog widget at a footprint (its default unless given), drawn from its own preview data (doc 30) on the
+ * reference grid and scaled into a card. Never a Setup or empty tile (HAK-248).
+ */
 export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: CatalogEntry; scale?: number; footprint?: Footprint }) {
-  const size = footprint ?? defaultFootprint(footprintsFor(entry))
-  const { width, height } = gridRect(referenceProfile, { col: 0, row: 0, ...size })
-  const widget = newWidget(entry, `preview-${entry.id}`)
-  const sample = sampled.get(entry.key)
-  let state: V1RuntimeWidgetState | undefined
-  if (sample?.inputs) {
-    Object.assign(widget.settings, sample.settings)
-    const resources = Object.entries(entry.manifest.inputs).map(([key, { capability }]) => {
-      const id = `${widget.id}-${key}`
-      widget.bindings[key] = id
-      return { id, label: entry.title, availability: "ready", allowDeviceControl: false, capabilities: [capability], values: { [capability]: sample.inputs?.[key] } }
-    })
-    state = previewState(widget, entry, resources)
-  }
+  const size = footprint ?? (isFullPageWidget(entry) ? { cols: 0, rows: 0 } : defaultFootprint(footprintsFor(entry)))
+  const env = tileEnvironment(referenceProfile, size.cols, size.rows)
+  // A Full Page widget is drawn as the whole reference screen, smaller.
+  const drawn = size.cols ? scale : scale * 0.4
   // Not clipped: the scaled widget overflows its layout box only by its drop shadow, which must keep its rounded shape.
-  return <div style={{ width: width * scale, height: height * scale, ...(sample ? { textAlign: "start" } : {}) }}>
-    <div className="[&>[data-haku-display-theme]]:size-full" style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
-      <DisplaySurface><WidgetPreview widget={widget} entry={entry} rows={size.rows} cols={size.cols} state={state} /></DisplaySurface>
+  return <div style={{ width: env.width * drawn, height: env.height * drawn, textAlign: "start" }}>
+    <div inert className="[&>[data-haku-display-theme]]:size-full" style={{ width: env.width, height: env.height, transform: `scale(${drawn})`, transformOrigin: "top left" }}>
+      <DisplaySurface><PackagePreview manifest={entry.manifest} footprint={footprintKey(size.cols, size.rows)} env={{ ...env, theme: "dark" }} /></DisplaySurface>
     </div>
   </div>
 }
@@ -93,7 +84,7 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   // The Light widget is retired once the basic controls are installed (ADR-033); placed Lights still render.
   const entries = useMemo(() => {
     const all = [...catalog.values()]
-    const retired = all.some(entry => entry.key === sliderKey) ? new Set([lightKey]) : new Set<string>()
+    const retired = all.some(entry => entry.key === "haku.slider") ? new Set([lightKey]) : new Set<string>()
     return all.filter(entry => !retired.has(entry.key)).sort((a, b) => a.title.localeCompare(b.title))
   }, [catalog])
   const extensionCategories: (Category & { section: string })[] = [...new Map(entries.flatMap(entry => entry.extension ? [[extensionCategory(entry)!, {
@@ -110,7 +101,12 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
     ...extensionCategories.map(item => ({ id: item.id, label: item.section, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
     ...categories.map(item => ({ ...item, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
   ].filter(section => section.entries.length)
-  const choices = (entry: CatalogEntry) => placementSizes(entry).map(size => ({ entry, size, id: choiceId(entry, size) }))
+  // A widget that presents events can also be added as the cover for each (doc 29).
+  const choices = (entry: CatalogEntry): (WidgetChoice & { id: string })[] => [
+    ...placementSizes(entry).map(size => ({ entry, size, id: choiceId(entry, size) })),
+    ...(entry.manifest.presents ?? []).flatMap(({ event }) => isEventKind(event)
+      ? [{ entry, size: fullPageFootprint, cover: event, id: choiceId(entry, fullPageFootprint, event) }] : []),
+  ]
   const selection = entries.flatMap(choices).filter(choice => chosen.includes(choice.id))
 
   function close(next: boolean) {
@@ -156,17 +152,18 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
                 {section.entries.map(entry => <div key={entry.id} role="group" aria-label={entry.title} className="grid gap-2">
                   <h4 className="text-sm">{entry.title}</h4>
                   <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
-                    {choices(entry).map(({ size, id }) => {
+                    {choices(entry).map(({ size, id, cover }) => {
                       const picked = chosen.includes(id)
                       return <div key={id} className="grid justify-items-start gap-2">
-                        <button type="button" tabIndex={-1} aria-hidden onClick={() => toggle(id)}
-                          className={cn("rounded-[18px] p-1 outline-2 outline-offset-0 transition-[outline-color]",
+                        {/* The checkbox is the control; the drawing is a pointer target only, and holds the widget's own buttons. */}
+                        <div aria-hidden onClick={() => toggle(id)}
+                          className={cn("cursor-pointer rounded-[18px] p-1 outline-2 outline-offset-0 transition-[outline-color]",
                             picked ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
                           <WidgetThumbnail entry={entry} footprint={size} />
-                        </button>
+                        </div>
                         <label className="flex items-center gap-2 font-mono text-xs text-haku-secondary">
-                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${size.cols}×${size.rows}`} />
-                          {size.cols}×{size.rows}
+                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${cover ? `cover for ${v3EventKinds[cover].title}` : size.cols ? `${size.cols}×${size.rows}` : "Full Page"}`} />
+                          {choiceLabel(size, cover)}
                         </label>
                       </div>
                     })}
@@ -177,7 +174,9 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
             <p role="status" className="text-sm text-haku-secondary">{selection.length
-              ? `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
+              ? selection.every(choice => choice.cover) ? `${selection.length} selected · Each shows above the pages while its event lasts.`
+              : selection.every(choice => !choice.size.cols) ? `${selection.length} selected · Each Full Page widget gets a page of its own.`
+                : `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
               : "Choose one or more widgets."}</p>
             <div className="flex gap-2">
               <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>

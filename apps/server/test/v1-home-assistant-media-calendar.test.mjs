@@ -4,7 +4,8 @@ import { networkInterfaces } from 'node:os'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
-import { calendarReport, connectHomeAssistant, mediaOptionService, mediaReport, reportText } from '../src/v1/modules/integrations/home-assistant-session.ts'
+import { checkCalendarRange } from '@haku/contracts/v3'
+import { calendarRangeReport, calendarReport, connectHomeAssistant, mediaOptionService, mediaReport, reportText } from '../src/v1/modules/integrations/home-assistant-session.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>
@@ -126,6 +127,48 @@ test('Home Assistant calendar events map to calendar.events.v1 in the household 
   assert.throws(() => calendarReport({}, 'calendar.family', 'Family', 'UTC', now))
 })
 
+test('Home Assistant answers calendar.range.v1 for exact civil dates (HAK-327)', () => {
+  const now = Date.parse('2026-12-17T01:00:00Z')
+  const zone = 'Asia/Singapore'
+  const range = { start: '2026-11-30', end: '2027-01-11' }
+  const response = events => ({ context: {}, response: { 'calendar.family': { events } } })
+  const listed = [
+    { summary: 'Dinner', start: '2026-12-18T19:00:00+08:00', end: '2026-12-18T21:00:00+08:00', uid: 'abc', location: 'Home' },
+    { summary: 'Holiday', start: '2026-12-24', end: '2026-12-27' },
+    // A weekly series: each occurrence keeps its own ID.
+    { summary: 'Swim', start: '2026-12-02T08:00:00+08:00', end: '2026-12-02T09:00:00+08:00', uid: 'swim', recurrence_id: '20261202' },
+    { summary: 'Swim', start: '2026-12-09T08:00:00+08:00', end: '2026-12-09T09:00:00+08:00', uid: 'swim', recurrence_id: '20261209' },
+    // Ends at midnight local on the first day: it doesn't touch the range.
+    { summary: 'Before', start: '2026-11-29T22:00:00+08:00', end: '2026-11-30T00:00:00+08:00' },
+    { summary: 'Broken', start: 'soon', end: 'later' },
+  ]
+  const report = calendarRangeReport(response(listed), 'calendar.family', 'Family', range, 80, zone, now)
+  assert.deepEqual(report.events.map(event => [event.title, event.start, event.allDay]), [
+    ['Swim', '2026-12-02T08:00:00+08:00', false],
+    ['Swim', '2026-12-09T08:00:00+08:00', false],
+    ['Dinner', '2026-12-18T19:00:00+08:00', false],
+    ['Holiday', '2026-12-24', true],
+  ])
+  assert.notEqual(report.events[0].id, report.events[1].id)
+  assert.equal(report.events[2].location, 'Home')
+  assert.deepEqual(report.coverage, [range])
+  assert.equal(report.truncated, false)
+  assert.deepEqual(report.calendars, [{ name: 'Family' }])
+  // The same events give the same IDs on the next refresh.
+  assert.deepEqual(calendarRangeReport(response(listed), 'calendar.family', 'Family', range, 80, zone, now).events.map(event => event.id),
+    report.events.map(event => event.id))
+  // The renderer's own check accepts it as is.
+  const checked = checkCalendarRange(report)
+  assert.deepEqual(checked.issues, [])
+  // Past the cap the report says it was cut short, so a month grid never claims an exact count.
+  const busy = calendarRangeReport(response(Array.from({ length: 12 }, (_, index) => ({
+    summary: 'Event ' + index, start: `2026-12-${String(index + 1).padStart(2, '0')}T09:00:00+08:00`, end: `2026-12-${String(index + 1).padStart(2, '0')}T10:00:00+08:00`,
+  }))), 'calendar.family', 'Family', range, 10, zone, now)
+  assert.equal(busy.events.length, 10)
+  assert.equal(busy.truncated, true)
+  assert.deepEqual(checkCalendarRange(busy).issues, [])
+})
+
 test('Home Assistant serves media players and calendars, reports playback changes and calls only supported actions', { skip: !address, timeout: 12000 }, async t => {
   const fixture = await fakeHomeAssistant(t, address)
   const playerId = randomUUID().replaceAll('-', '')
@@ -152,12 +195,12 @@ test('Home Assistant serves media players and calendars, reports playback change
   t.after(() => session.close())
   await waitFor(() => updates.some(update => update.type === 'baseline.end'))
 
-  assert.deepEqual(updates.find(update => update.type === 'ready').capabilities, ['light.power.v1', 'light.control.v1', 'light.warmth.v1', 'fan.control.v1', 'media.playback.v1', 'calendar.events.v1', 'climate.control.v1', 'weather.forecast.v1',
+  assert.deepEqual(updates.find(update => update.type === 'ready').capabilities, ['history.sample.v1', 'history.envelope.v1', 'history.delta.v1', 'history.state.v1', 'light.power.v1', 'light.control.v1', 'light.warmth.v1', 'fan.control.v1', 'media.playback.v1', 'calendar.events.v1', 'calendar.range.v1', 'climate.control.v1', 'weather.forecast.v1',
     'cover.position.v1', 'control.power.v1', 'control.level.v1', 'control.number.v1', 'control.press.v1', 'control.mode.v1', 'sensor.number.v1', 'sensor.state.v1'])
   const catalog = updates.find(update => update.type === 'catalog.complete').resources
   assert.deepEqual(catalog.map(resource => [resource.label, resource.capabilities]), [
     ['Fixture front light', ['light.control.v1', 'light.power.v1', 'control.power.v1']], ['Kitchen speaker', ['media.playback.v1']],
-    ['Kitchen speaker · Volume', ['control.level.v1']], ['Family', ['calendar.events.v1']], ['Broken', ['calendar.events.v1']],
+    ['Kitchen speaker · Volume', ['control.level.v1']], ['Family', ['calendar.events.v1', 'calendar.range.v1']], ['Broken', ['calendar.events.v1', 'calendar.range.v1']],
   ])
   const baseline = updates.filter(update => update.type === 'observations' && update.baseline).flatMap(update => update.observations)
   const byKey = key => baseline.find(item => item.key === key)

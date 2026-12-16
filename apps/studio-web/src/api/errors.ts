@@ -138,6 +138,8 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "Haku is starting or restarting. Wait a moment, then try again."
     case "PUBLICATION_TOO_LARGE":
       return "This display holds more than Haku can send to it. Remove some widgets or pages, then publish again."
+    case "MEASUREMENT_UNAVAILABLE":
+      return "Haku couldn’t check that every widget fits this display, so nothing was published. Try again in a moment."
     case "INVALID_PUBLICATION":
       return "Some widgets need attention before this display can publish. Fix the issues listed, then publish again."
   }

@@ -11,6 +11,8 @@
 @import "./calendar-views.css";
 @import "./composition.css";
 @import "./drawer.css";
+@import "./media.css";
+@import "./repeat.css";
 
 .hv3, .hv3 * { box-sizing: border-box; margin: 0; padding: 0; letter-spacing: normal; text-transform: none; }
 .hv3 [hidden] { display: none; }
@@ -28,7 +30,9 @@
   --hv3-inset: calc((var(--hv3-inset-base) + var(--hv3-inset-capsule, 0)) * var(--u));
   display: flex; flex-direction: column; align-items: stretch; justify-content: center;
   position: relative; overflow: hidden; isolation: isolate;
-  padding: var(--hv3-inset); text-align: start;
+  /* A layout's `{vertical, start, end}` inset (v2's compact named control) sets the block and end insets apart. */
+  padding-block: var(--hv3-inset-block, var(--hv3-inset)); padding-inline: var(--hv3-inset) var(--hv3-inset-end, var(--hv3-inset));
+  text-align: start;
   /* Body is the default role (doc 24): Google Sans Flex 13. Roles below are :where() rules, so an author's own size, weight or family wins. */
   font: 400 max(11px, calc(13 * var(--u)))/1.2 var(--hv3-font);
   /* Motion tokens (doc 28). Widgets declare what changes; only the host chooses curves and durations.
@@ -48,9 +52,9 @@
 .hv3-text { min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; max-width: 100%; }
 .hv3-text[data-role="label"], .hv3-heading, .hv3-footer { color: var(--hv3-secondary); }
 /* Text levels. Tertiary is mixed from secondary on the element itself, so light, checked and tinted paints derive it too. */
-.hv3 :is(.hv3-text, .hv3-value)[data-level="primary"] { color: var(--hv3-primary); }
-.hv3 :is(.hv3-text, .hv3-value)[data-level="secondary"] { color: var(--hv3-secondary); }
-.hv3 :is(.hv3-text, .hv3-value)[data-level="tertiary"] { color: color-mix(in srgb, var(--hv3-secondary) 58%, transparent); }
+.hv3 :is(.hv3-text, .hv3-value)[data-level="primary"], .hv3 [data-icon-level="primary"] { color: var(--hv3-primary); }
+.hv3 :is(.hv3-text, .hv3-value)[data-level="secondary"], .hv3 [data-icon-level="secondary"] { color: var(--hv3-secondary); }
+.hv3 :is(.hv3-text, .hv3-value)[data-level="tertiary"], .hv3 [data-icon-level="tertiary"] { color: color-mix(in srgb, var(--hv3-secondary) 58%, transparent); }
 .hv3-text[data-role="label"]:not([data-sized]) { font-size: max(11px, calc(13 * var(--u))); }
 .hv3-heading, .hv3-footer { font-size: max(10px, calc(11 * var(--u))); }
 /* The type ramp from ADR-032: caption mono 11 uppercase (10 in dense repeats), name sans 14 or 16 Medium, values Light 24/32/40. */
@@ -81,7 +85,7 @@
   touch-action: none; cursor: pointer; user-select: none; isolation: isolate;
 }
 .hv3-control:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; border-radius: inherit; }
-.hv3-control:is(:disabled,[aria-disabled="true"]) { cursor: default; opacity: .72; }
+.hv3-control[aria-disabled="true"] { cursor: default; }
 .hv3-fill { position: absolute; inset: 0 auto 0 0; z-index: -1; }
 /* Doc 27: the one host state treatment. A stale or unavailable required input fades the tile's content and rim to 45%
    (v2's dim), with no caption, dot or colour change; the surface stays so the tile keeps its place. The status is
@@ -104,6 +108,9 @@
 .hv3 [data-tracking="normal"] { letter-spacing: normal; }
 .hv3 [data-tracking="wide"] { letter-spacing: .04em; }
 .hv3 [data-tracking="wider"] { letter-spacing: .12em; }
+/* Letter spacing also follows the last letter; take it back so spaced text centres and aligns on its ink. */
+.hv3 [data-tracking="wide"] { margin-inline-end: -.04em; }
+.hv3 [data-tracking="wider"] { margin-inline-end: -.12em; }
 /* Italic and slanted glyphs lean past their advance (Flex's 10° slant moves an ascender ~.17em right), and a text box
    clips to it. Widen the clip box on the trailing side and give the room back as margin, so layout is unchanged. */
 .hv3 .hv3-text[data-italic="true"] { padding-inline-end: .2em; margin-inline-end: -.2em; }
@@ -130,7 +137,6 @@
     --hv3-cap-over: .121; --hv3-cap-under: .160; }
   .hv3 [data-trim="cap"][data-family="serif"] { --hv3-cap-over: .158; --hv3-cap-under: .139; }
 }
-.hv3-control[aria-disabled="true"], .hv3-control:disabled { border: 1px dashed currentColor; }
 
 .hv3 .hv3-stepper { display:grid; grid-template-columns: minmax(44px,1fr) auto minmax(44px,1fr); align-items:center; gap:4px; width:100%; }
 .hv3-stepper button, .hv3 :where(.hv3-column,.hv3-row,.hv3-grid,.hv3-chip) .hv3-control {
@@ -138,12 +144,28 @@
   background:color-mix(in srgb,var(--hv3-color) 14%,transparent); border-radius:14px; touch-action:none; user-select:none;
 }
 .hv3-stepper button:focus-visible { outline:2px solid currentColor; outline-offset:-3px; }
-.hv3-stepper button[aria-disabled=true] { opacity:.65; border:1px dashed currentColor; }
-/* The dashed, dimmed look means "this control can't act right now". A tile that takes no input at all (a catalog
-   preview, an ambient face, an editor canvas) draws its controls as a live tile would. */
-.hv3[data-inert] .hv3-control:is(:disabled,[aria-disabled="true"]), .hv3[data-inert] .hv3-stepper button[aria-disabled=true] {
-  opacity: 1; border-color: transparent; cursor: inherit;
+/* A control that can't act on a live tile is dimmed, and a tap says why (Jimmy's option B; the notice is in index.tsx).
+   A faded tile is dimmed already, so its controls aren't dimmed twice. A tile that takes no input at all (a catalog
+   preview, an ambient face, an editor canvas, a skeleton) draws its controls as a live tile would. A stepper end at its
+   limit dims the same way, as platform steppers do. */
+.hv3:not([data-inert]):not([data-faded="true"]) :is(.hv3-control[data-blocked], .hv3-stepper[data-blocked] button,
+  .hv3-stepper button[aria-disabled=true], .hv3-segments[data-blocked] .hv3-segment) { opacity: .45; }
+.hv3[data-inert] :is(.hv3-control, .hv3-segment)[aria-disabled="true"] { cursor: inherit; }
+.hv3:not([data-inert]) [data-blocked] :is(button, .hv3-segment), .hv3:not([data-inert]) .hv3-control[data-blocked] { cursor: help; }
+.hv3-notice {
+  position: fixed; z-index: 2147483000; transform: translate(-50%, 0); pointer-events: none; max-width: min(80vw, 360px);
+  padding: 7px 12px; border-radius: 999px; background: #2a2c31; color: #e9eaee; box-shadow: 0 4px 14px #0008;
+  font: 500 13px/1.25 "Google Sans Flex Variable", system-ui, sans-serif; text-align: center;
+  animation: hv3-notice 2.4s var(--hv3-ease-standard, ease) both;
 }
+.hv3-notice[data-theme="light"] { background: #1d1e22; }
+.hv3-notice[data-above] { transform: translate(-50%, -100%); }
+@keyframes hv3-notice { 0% { opacity: 0 } 8%, 85% { opacity: 1 } 100% { opacity: 0 } }
+.hv3[data-shake] { animation: hv3-shake 260ms ease-out; }
+.hv3[data-shake="0"] { animation-name: hv3-shake-again; }
+@keyframes hv3-shake { 20% { translate: -3px 0 } 45% { translate: 3px 0 } 70% { translate: -2px 0 } 100% { translate: 0 0 } }
+@keyframes hv3-shake-again { 20% { translate: -3px 0 } 45% { translate: 3px 0 } 70% { translate: -2px 0 } 100% { translate: 0 0 } }
+@media (prefers-reduced-motion: reduce) { .hv3-notice { animation-name: none; } }
 .hv3-stepper output { display:flex; align-items:center; justify-content:center; min-width:0; }
 .hv3-stepper[data-pending=true] output { text-decoration:underline dotted; }
 /* Center the trusted hit surface without changing measured track sizes. */
@@ -166,7 +188,7 @@
 .hv3 .hv3-rule { display:block; flex:none; background:color-mix(in srgb,currentColor 13%,transparent) }
 .hv3-rule[data-axis="horizontal"] { height:1px; width:100% }
 .hv3-rule[data-axis="vertical"] { width:1px; height:calc(40 * var(--u)); align-self:center }
-.hv3 .hv3-disc, .hv3 .hv3-control[data-emphasis]:not([data-plain="true"]) {
+.hv3 .hv3-disc, .hv3 .hv3-control[data-emphasis]:not([data-plain="true"],[data-shape]) {
   --disc-size:calc(40 * var(--u));
   display:grid;
   place-items:center;
@@ -179,14 +201,14 @@
   color:var(--hv3-primary);
   background:color-mix(in srgb,currentColor 9%,transparent);
 }
-.hv3 .hv3-control:is([data-emphasis="muted"],[data-emphasis="subdued"]):not([data-plain="true"]) {
+.hv3 .hv3-control:is([data-emphasis="muted"],[data-emphasis="subdued"]):not([data-plain="true"],[data-shape]) {
   min-width:calc(44px - 4 * var(--u));
   min-height:44px;
   color:color-mix(in srgb,var(--hv3-primary) 48%,transparent);
   background:transparent;
 }
 .hv3 .hv3-control[data-plain="true"][data-emphasis="muted"] { color:var(--hv3-secondary) }
-.hv3 .hv3-control[data-emphasis="muted"]:not([data-plain="true"]) {
+.hv3 .hv3-control[data-emphasis="muted"]:not([data-plain="true"],[data-shape]) {
   color:color-mix(in srgb,var(--hv3-primary) 66%,transparent);
   background:radial-gradient(circle closest-side,#0002 99%,transparent) center / var(--disc-size) var(--disc-size) no-repeat;
 }
@@ -329,7 +351,7 @@
 .hv3-segment[data-lit] + .hv3-segment { box-shadow: none; }
 .hv3-segment:active:not([data-lit]):not([aria-disabled]) { background: color-mix(in srgb, currentColor 8%, transparent); }
 .hv3-segment:active:not([aria-disabled]) > * { transform: translateY(1px); }
-.hv3-segment[aria-disabled] { cursor: default; opacity: .72; }
+.hv3-segment[aria-disabled] { cursor: default; }
 .hv3-segments[data-pending] .hv3-segment[data-lit] { opacity: .85; }
 .hv3-segment svg { flex: none; width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
 .hv3-segment[data-show="both"] svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
@@ -371,11 +393,9 @@
 .hv3[data-skeleton] svg.hv3-redact-block { border-radius: 22%; }
 .hv3[data-skeleton] svg.hv3-redact-block path { opacity: 0; }
 .hv3[data-skeleton] .hv3-redact-hide { visibility: hidden; }
-.hv3[data-skeleton] .hv3-control:is(:disabled,[aria-disabled="true"]) { opacity: 1; border-color: transparent; }
 /* A control's level and any colour it paints come from the input too: no fill, no warmth gradient, no lit colour. */
 .hv3[data-skeleton] .hv3-fill { visibility: hidden; }
 .hv3[data-skeleton] .hv3-control[data-gradient] { background: var(--hv3-skeleton); color: inherit; --hv3-primary: inherit; --hv3-secondary: inherit; --hv3-ink: inherit; }
-.hv3[data-skeleton] .hv3-stepper button[aria-disabled=true] { opacity: 1; border-color: transparent; }
 .hv3[data-skeleton]:is([data-motion="off"], [data-motion="reduced"]) :is(.hv3-bar, .hv3-redact-block),
 .hv3[data-skeleton]:is([data-motion="off"], [data-motion="reduced"]) :is(.hv3-bar, .hv3-line-bar)::before { animation: none; }
 .hv3[data-skeleton="waiting"] > :not(.hv3-tile-status) { visibility: hidden; }

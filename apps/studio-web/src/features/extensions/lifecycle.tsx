@@ -12,7 +12,7 @@ import { MenuItem } from "@/components/ui/menu"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import {
-  releaseChanges, useExtensionImpact, useInstalledWidgets, useLatestRelease, useRemove, useRollback, useUpdate,
+  releaseChanges, releaseWidgets, useExtensionImpact, useInstalledWidgets, useLatestRelease, useRemove, useRollback, useUpdate,
   type InstalledExtension,
 } from "./data"
 import { RuntimePermissions } from "./runtime-permissions"
@@ -80,7 +80,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
   const target = action === "update" ? latest.data?.version : extension.previousVersion
   const connections = impact.data?.connections ?? []
   const blocked = action === "remove" && Boolean(impact.data && (impact.data.displayIds.length || connections.length))
-  const changes = action === "update" && latest.data && current ? releaseChanges(current, latest.data.widgets.map(widget => widget.package)) : []
+  const changes = action === "update" && latest.data && current ? releaseChanges(current, releaseWidgets(latest.data.widgets.map(widget => widget.package)).widgets) : []
   const affects = displays.length ? displays.join(", ") : impact.isPending ? "Checking…" : "No published displays"
 
   function confirm() {

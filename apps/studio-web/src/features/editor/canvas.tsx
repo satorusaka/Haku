@@ -1,6 +1,6 @@
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
 import { defaultDisplayStyle, DisplayGrid, DisplaySurface, referenceCellPitch, useBackdropTone, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
-import { gridPitch, gridRect, gridMetrics, pageProfile, v2LayoutShape, v2ShowsBackground, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
+import { gridPitch, gridRect, gridMetrics, pageProfile, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
 import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
 import type { IconSvgElement } from "@hugeicons/react"
@@ -18,7 +18,8 @@ import { backgroundImageUrl } from "@/api/client"
 import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, pageOrigins, pageStyle, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
-import { defaultFootprint, footprintsFor, needsSetup, previewState, unplacedSize, unplacedSpots, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { showsBackground } from "@haku/renderer-react/v3"
+import { defaultFootprint, footprintsFor, needsSetup, presentedInput, unplacedSize, unplacedSpots, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
 
 const pageLabelSpace = 36
@@ -176,7 +177,7 @@ function PageName({ page, index, rename, editName, select }: { page: EditorPage;
     cancelled.current = false
   }
   return <div className="flex min-w-0 items-center gap-1.5">
-    <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(index + 1).padStart(2, "0")}</span>
+    {!page.cover && <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(index + 1).padStart(2, "0")}</span>}
     <Input unstyled nativeInput ref={input} className="editor-page-name nodrag nopan inline-flex min-w-0" aria-label="Page name" maxLength={120}
       value={value} onChange={event => setValue(event.target.value)} onFocus={select} onBlur={save} onKeyDown={event => {
         event.stopPropagation()
@@ -200,10 +201,12 @@ function PageFrame({ data }: NodeProps<PageNode>) {
     <div className="editor-page-label absolute inset-s-0 top-0 flex h-7 items-center gap-2">
       {data.rename ? <PageName page={page} index={data.index} rename={data.rename} editName={data.editName} select={data.select} />
         : <Button className="nodrag nopan h-7 min-w-0 justify-start px-0 font-normal hover:bg-transparent" variant="ghost" onClick={data.select}>
-          <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(data.index + 1).padStart(2, "0")}</span>
+          {!page.cover && <span aria-hidden className="font-mono text-xs text-haku-secondary">{String(data.index + 1).padStart(2, "0")}</span>}
           <span className="truncate">{page.name}</span>
         </Button>}
       {data.home && <StatusBadge tone="positive">Home</StatusBadge>}
+      {/* A cover page (HAK-326) shows above the pages only while its event lasts. */}
+      {page.cover && <StatusBadge tone="info">Cover</StatusBadge>}
       <div className="editor-page-actions nodrag nopan ms-auto">{data.actions}</div>
     </div>
     <div className="relative" style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_BEZEL_SIZE }}>
@@ -225,6 +228,8 @@ function PageFrame({ data }: NodeProps<PageNode>) {
 
 type WidgetNode = Node<{
   widget: DraftWidget; rows: number; cols: number; entry?: CatalogEntry; resources: readonly BindableLight[]
+  /** The page's grid: tiles draw at its real cell size, pitch and zoom (as the display does). */
+  profile: GridProfile
   parked?: boolean; ghost?: boolean; dragging?: boolean
   /** Not ready to publish: an input still needs a resource. */
   attention?: boolean
@@ -265,7 +270,8 @@ const defaultCorner = rectCorner(widgetRadius)
  */
 function widgetCorner(data: WidgetNode["data"], width: number, height: number, footprint = { cols: data.cols, rows: data.rows }): Corner {
   const manifest = data.entry?.manifest
-  if (manifest && v2LayoutShape(manifest, `${footprint.cols}x${footprint.rows}`) === "capsule") return { radius: Math.min(width, height) / 2, shape: "round" }
+  // The widget declares its tile shape per layout (doc 31); a capsule's corner is half its short side.
+  if (manifest?.layouts.find(layout => layout.footprint === `${footprint.cols}x${footprint.rows}`)?.shape === "capsule") return { radius: Math.min(width, height) / 2, shape: "round" }
   const style = data.style
   return rectCorner(style ? widgetRadius * (style.cellPitch / referenceCellPitch) * style.cornerScale : widgetRadius)
 }
@@ -306,7 +312,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
   const corner = widgetCorner(data, width, height)
   const tone = useBackdropTone(data.backdrop, backgroundImageUrl, data.style ?? defaultDisplayStyle)
   const style = data.style && { ...data.style, backdrop: tone }
-  const bare = !!data.entry && !v2ShowsBackground(data.entry.manifest, data.widget.settings)
+  const bare = !!data.entry && !showsBackground(data.entry.manifest, data.widget.settings)
   const start = useRef<Point | null>(null)
   const { zoom } = useViewport()
   const resize = data.resize
@@ -326,7 +332,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
     trigger={<div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
     <DisplaySurface style={style}><WidgetPreview widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols}
-      state={previewState(data.widget, data.entry, data.resources)} /></DisplaySurface>
+      resources={data.resources} profile={data.profile} /></DisplaySurface>
     {resize && showSelection && <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
       onPointerDown={event => {
         event.stopPropagation()
@@ -482,7 +488,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         draggable: false, selectable: false, style: { pointerEvents: "auto" },
         data: { page, profile: grid, index, home: page.id === configuration.homePageId,
           selected: page.id === selected, showGrid: !readOnly && page.id === activePage, select: () => onSelect(page.id),
-          empty: !page.layouts[orientation]?.placements.length,
+          empty: !page.fullPage && !page.layouts[orientation]?.placements.length,
           addWidget: onAddWidget && (() => onAddWidget(page.id)),
           actions: actions(page, index, pages.length), menu: pageMenu?.(page, index, pages.length),
           rename: !readOnly && onRenamePage ? name => onRenamePage(page.id, name) : undefined,
@@ -496,14 +502,16 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
         const footprints = footprintsFor(entry)
         const resizing = !placement && parkedResize?.id === widget.id ? parkedResize.size : undefined
         const size = placement ?? resizing ?? unplacedSize(catalog, parking, orientation, widget)
-        const local = gridRect(grid, { col: 0, row: 0, ...size, ...placement })
+        // A Full Page widget (0×0) fills the page frame; it isn't dragged or resized.
+        const fullPage = page.fullPage?.instanceId === widget.id
+        const local = fullPage ? { x: 0, y: 0, width: profile.widthCssPx, height: profile.heightCssPx } : gridRect(grid, { col: 0, row: 0, ...size, ...placement })
         const position = placement ? { x: point.x + local.x, y: point.y + local.y } : spots.get(widget.id)!
         const node: WidgetNode = {
           id: widget.id, type: "widget", position: transient[widget.id] ?? position,
           width: local.width, height: local.height, measured: { width: local.width, height: local.height },
-          zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly, selectable: !readOnly,
-          data: { widget, rows: size.rows, cols: size.cols,
-            entry, resources, parked: !placement, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources),
+          zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly && !fullPage, selectable: !readOnly,
+          data: { widget, rows: size.rows, cols: size.cols, profile: grid,
+            entry, resources, parked: !placement, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources, presentedInput(page, widget, entry)),
             menu: widgetMenu?.(widget.id), ringOffset: grid.gapCssPx / 2, style: styleFor(page),
             backdrop: placement ? page.background ?? displayBackground : null,
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },

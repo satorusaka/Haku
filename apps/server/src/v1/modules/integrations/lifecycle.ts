@@ -1,6 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { v2StandardCapabilities } from '@haku/contracts'
 import type { AdapterV1Invocation, V2CapabilityRegistry } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
@@ -27,6 +26,7 @@ import {
 import { isRuntimeEndpoint } from './runtime/registry.ts'
 import { connectRuntimeModule } from './runtime/session.ts'
 import type { RuntimeHistoryOutcome, RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
+import { standardRegistry } from '@haku/contracts/v3'
 import type { CivilRange, HistoryRequest } from '@haku/contracts/v3'
 import type { CalendarRangeOutcome } from '../runtime/calendar-range.ts'
 import { createRuntimeStore } from './runtime/store.ts'
@@ -167,7 +167,7 @@ export function createIntegrationLifecycle(
       return { status: 'incompatible', reachedBaseline: false } as const
     }
     observations.begin(id, generation)
-    const capabilities = stored.kind === 'external' ? await connectionCapabilities(pool, stored.extensionId) : v2StandardCapabilities
+    const capabilities = stored.kind === 'external' ? await connectionCapabilities(pool, stored.extensionId) : standardRegistry
     const context = stored.kind === 'external'
       ? await adapterContext(pool, await readAdapterDeclaration(pool, stored.extensionId), stored.settings) : undefined
     const runtimeModule = stored.kind === 'external' ? await readRuntimeModule(pool, stored.endpoint, stored.extensionId) : undefined
@@ -324,7 +324,7 @@ export function createIntegrationLifecycle(
 
   /** The capabilities a new or edited connection may serve; an extension link is only for external adapters. */
   async function enrollmentCapabilities(input: ExternalEnrollment) {
-    if (!input.extensionId) return v2StandardCapabilities
+    if (!input.extensionId) return standardRegistry
     if (input.kind !== 'external') throw new V1Problem(422, 'EXTENSION_LINK_UNSUPPORTED', 'Unprocessable Content')
     await getExtension(pool, input.extensionId)
     return connectionCapabilities(pool, input.extensionId)

@@ -1,6 +1,6 @@
 import {
   add, button, disc, div, group, icon, input, line, mapClamp,
-  bleed, modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget, preview
+  bleed, frame, modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget, preview,
 } from '@haku/sdk/v3'
 import { moment } from './samples.ts'
 
@@ -25,7 +25,19 @@ const stop = when(modify(button(undefined, cover.action('stop'), {
   { field: cover.field('supports.stop'), equals: true },
   ...travelling,
 )
-const title = text(setting(settings, 'label'), 'title', { size: 16, weight: 'medium' })
+// The name wraps to two lines (Jimmy, 16 Dec 2026; v2 kept one). While the Stop chip shows it keeps one line and ends
+// 48 units sooner, so the chip never covers it and no word breaks beside it, as v2.
+const stopShown = [{ field: cover.field('supports.stop'), equals: true }, ...travelling] as const
+const title = stack({ axis: 'vertical', align: 'stretch', gap: 0 },
+  { ...text(setting(settings, 'label'), 'title', { size: 16, weight: 'medium', lines: 2 }), when: [{ any: [
+    { field: cover.field('supports.stop'), equals: true, not: true },
+    { field: state, present: false }, { field: state, equals: 'open' }, { field: state, equals: 'closed' },
+  ] }] },
+  when(stack({ axis: 'horizontal', align: 'start' },
+    text(setting(settings, 'label'), 'title', { size: 16, weight: 'medium', lines: 1 }),
+    modify(text(' ', 'label'), frame({ width: 48 })),
+  ), ...stopShown),
+)
 
 const blindTrack = (() => {
   const height = sceneSize.height

@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { v2StandardCapabilities, v2WidgetPackageSchemaFor, fieldIssues } from '@haku/contracts'
 import type { FieldIssue, V2CapabilityDefinition, V2CapabilityRegistry, V2WidgetPackage } from '@haku/contracts'
+import { standardRegistry, validateManifest } from '@haku/contracts/v3'
+import type { V3Manifest } from '@haku/contracts/v3'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 
@@ -66,10 +68,18 @@ export async function registerCapabilities(db: PoolClient, extensionId: string, 
 }
 
 /** Checks an extension's widgets against the capabilities installed once its release is active. */
-export function checkWidgetCapabilities(widgets: V2WidgetPackage[], registry: V2CapabilityRegistry) {
+export function checkWidgetCapabilities(widgets: (V2WidgetPackage | V3Manifest)[], registry: V2CapabilityRegistry) {
   const schema = v2WidgetPackageSchemaFor(registry)
   const issues: FieldIssue[] = []
   for (const widget of widgets) {
+    if (widget.formatVersion === 3) {
+      for (const diagnostic of validateManifest(widget, { ...registry, ...standardRegistry })) {
+        if (diagnostic.severity === 'error' && issues.length < 100) {
+          issues.push({ path: ('/widgets/' + widget.key + diagnostic.path).slice(0, 512), code: diagnostic.code, message: diagnostic.hint.slice(0, 512) })
+        }
+      }
+      continue
+    }
     const result = schema.safeParse(widget)
     if (result.success) continue
     for (const issue of fieldIssues(result.error)) {
@@ -116,7 +126,7 @@ export async function requireCapabilitiesUnused(db: PoolClient, removed: string[
  * defines. Only such a connection can supply resources for an extension's capabilities.
  */
 export async function connectionCapabilities(db: Pool | PoolClient, extensionId: string | null): Promise<V2CapabilityRegistry> {
-  if (!extensionId) return v2StandardCapabilities
+  if (!extensionId) return standardRegistry
   const { rows } = await db.query<{ definition: V2CapabilityDefinition }>(`
     SELECT definition FROM haku_v1.extensions AS extension
     JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
@@ -124,5 +134,5 @@ export async function connectionCapabilities(db: Pool | PoolClient, extensionId:
     WHERE extension.id = $1
   `, [extensionId])
   const own = rows.map(({ definition: { name, ...contract } }) => [name, contract] as const)
-  return { ...Object.fromEntries(own), ...v2StandardCapabilities }
+  return { ...Object.fromEntries(own), ...standardRegistry }
 }
