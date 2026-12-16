@@ -1,9 +1,9 @@
 // The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
 import type {
-  V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Ref, V3Scalar, V3Setting,
+  V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Ref, V3Setting }
+export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Setting }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
@@ -89,6 +89,14 @@ export function widget(
     ...(drawer ? { drawer } : {}),
   })
 }
+
+/**
+ * Give a widget its preview (doc 30): made-up sample reports for its inputs, setting values, and optionally the moment it
+ * shows (`at` local time in `zone`, default 2026-12-12T10:09:30 in UTC) and per-footprint samples. The catalog, gallery
+ * and `cli.ts preview` draw the widget from it, and the host redacts it into the loading skeleton. Never put the
+ * household's real data here. Without a preview the host generates one from the report schema, with a warning.
+ */
+export const preview = (manifest: V3Manifest, sample: V3Preview): V3Manifest => record({ ...manifest, preview: sample })
 
 type NodeOf<T extends V3Node['type']> = Extract<V3Node, { type: T }>
 /** The More button: the host draws its glyph and opens the widget's drawer with it. Holding the tile opens it too. */

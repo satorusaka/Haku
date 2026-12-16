@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import Fastify from 'fastify'
 import { z } from 'zod'
 import { v2ReportValidator, v2ValueValidator } from '@haku/contracts'
-import { conditionMatches, drawerControls, rangeLimits, readBinding, stepDomain, canonicalJson, guidelineHints, isWidget, parseManifest, validateManifest, validateSettings } from '@haku/contracts/v3'
+import { conditionMatches, drawerControls, rangeLimits, readBinding, stepDomain, canonicalJson, guidelineHints, isWidget, parseManifest, previewHints, validateManifest, validateSettings } from '@haku/contracts/v3'
 import { measure } from './measurement.mjs'
 import { clock, fixtures, registry, sun, zone } from './fixtures.mjs'
 
@@ -148,7 +148,7 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       const { rows: [saved] } = await db.query('SELECT digest,manifest FROM demo.packages WHERE key=$1 AND release=$2', [key, release])
       if (saved.digest !== digest) throw new Problem(409, 'IMMUTABLE_RELEASE', 'Choose a new release for changed package content.')
       // Guideline hints ride along with a successful import; they never block it.
-      return { ...saved, hints: isWidget(manifest) ? guidelineHints(manifest) : [] }
+      return { ...saved, hints: isWidget(manifest) ? [...guidelineHints(manifest), ...previewHints(manifest)] : [] }
     })
   })
 
