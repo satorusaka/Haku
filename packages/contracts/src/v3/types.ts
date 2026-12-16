@@ -164,9 +164,11 @@ export type V3Shape = 'standard'|'capsule'
 export type V3Lit = { when: V3Predicate[]; mixed?: V3Predicate[]; tint?: V3Ref }
 /**
  * A tile footprint such as `4x2`, or `page`: the whole display inside its safe area (doc 29). A package can have both.
- * A page layout may be split by `orientation`; one without an orientation serves both.
+ * A page layout may be split by `orientation`; one without an orientation serves both. It may also be split by `size`,
+ * the display's size class (doc 32): one without a size serves every class it isn't declared for, and a class without
+ * its own layout takes the next smaller declared one.
  */
-export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node;
+export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; size?: 'compact' | 'regular' | 'expanded'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; padding?:number | V3Inset; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node;
   /**
    * v2's lit tile (HAK-291): while `when` holds the host lights the surface in the key colour, or in the warmth of `tint`
    * (kelvin), with dark lit ink; while `mixed` holds instead (a group partly on) it draws v2's half-lit wash and outline.

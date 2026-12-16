@@ -56,7 +56,7 @@ export function setting<S extends V3Manifest['settings']>(_settings: S, key: key
   return reference(`$settings.${key}`)
 }
 
-type Variant = Omit<V3Layout, 'footprint' | 'orientation'>
+type Variant = Omit<V3Layout, 'footprint' | 'orientation' | 'size'>
 /**
  * Declares a capsule tile for one layout: `'4x1': capsule(root)`. Only one-row or one-column footprints can be capsules,
  * and 1x1 is a circle. The renderer never infers the shape from the root, so a layout without this is a standard tile.
@@ -69,8 +69,14 @@ export const capsule = (root: V3Node, options: Omit<Variant, 'root' | 'shape'> =
  */
 export const lit = (layout: V3Node | Variant, options: NonNullable<V3Layout['lit']>): Variant =>
   record({ ...('root' in layout ? layout : { root: layout }), lit: options })
-/** A tile footprint such as `4x2`, or a Full Page layout: `page` for both orientations, or `page/landscape` and `page/portrait`. */
-type Footprint = `${number}x${number}` | 'page' | 'page/landscape' | 'page/portrait'
+type PageSize = 'compact' | 'regular' | 'expanded'
+type Orientation = 'landscape' | 'portrait'
+/**
+ * A tile footprint such as `4x2`, or a Full Page layout: `page`, optionally split by size class and orientation, such as
+ * `page/compact`, `page/landscape` or `page/compact/landscape` (doc 32). Every page needs a compact layout or one without
+ * a size; a class without its own layout takes the one without a size, then the next smaller class.
+ */
+type Footprint = `${number}x${number}` | 'page' | `page/${Orientation}` | `page/${PageSize}` | `page/${PageSize}/${Orientation}`
 export function widget(
   key: string, release: string, title: string,
   inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { history?: V3Manifest['inputs'][string]['history']; range?: V3Manifest['inputs'][string]['range'] })[],
@@ -89,8 +95,10 @@ export function widget(
   return record({
     formatVersion: 3 as const, kind: 'widget' as const, key, release, title, inputs: declarations, settings,
     layouts: Object.entries(layouts).map(([key, entry]) => {
-      const [footprint, orientation] = key.split('/') as [string, 'landscape' | 'portrait' | undefined]
-      const place = { footprint, ...(orientation ? { orientation } : {}) }
+      const [footprint = key, ...parts] = key.split('/')
+      const orientation = parts.find(part => part === 'landscape' || part === 'portrait')
+      const size = parts.find(part => part !== orientation)
+      const place = { footprint, ...(size ? { size: size as PageSize } : {}), ...(orientation ? { orientation } : {}) }
       return 'type' in entry! ? { ...place, root: entry } : { ...entry!, ...place }
     }),
     ...(slots ? { slots } : {}),

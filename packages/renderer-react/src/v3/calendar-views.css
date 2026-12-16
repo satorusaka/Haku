@@ -1,6 +1,6 @@
 /* Month grids and day columns (doc 25). Sizes follow the Calendar Round 3 board at the reference pitch. */
 .hv3 .hv3-cal { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; align-self:stretch; gap:calc(4 * var(--u));
-  font-variant-numeric:tabular-nums; --hv3-holiday:#ff716f; }
+  --hv3-holiday:#ff716f; }
 .hv3[data-theme="light"] .hv3-cal { --hv3-holiday:#a22426; }
 .hv3 .hv3-cal-title { font:600 max(9px, calc(11 * var(--u)))/1.2 var(--hv3-font-mono); text-transform:uppercase; flex:none; }
 .hv3 .hv3-cal-columns > .hv3-cal-title { color:var(--hv3-color); }
