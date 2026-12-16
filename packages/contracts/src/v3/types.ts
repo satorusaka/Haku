@@ -14,7 +14,8 @@ export type V3Typography = V3Font & {
   transform?: 'uppercase'
   /** Letter spacing: tight −0.02 em, normal, wide 0.04 em (captions), wider 0.12 em (spaced capitals). */
   tracking?: 'tight' | 'normal' | 'wide' | 'wider'
-  leading?: 'normal' | 'relaxed'
+  /** Line height: tight 1.1 (big display numbers, as v2's), normal 1.25, relaxed 1.4. */
+  leading?: 'tight' | 'normal' | 'relaxed'
   /**
    * `cap` trims the text box to the top of the capitals and the baseline, so big numerals fill their space and
    * neighbours line up with the ink. Leading does not apply to trimmed text.
@@ -132,7 +133,8 @@ export type V3Node = V3Common & (
     text: V3Expr | V3TextJoin
     /** `marquee` keeps one line and slides a line too long for its box to its end and back, as v2's media titles. */
     overflow?: 'marquee'; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
-  | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; /** `elapsed` reads an instant as the time since it, as v2: "12 min", "3 hr", "2 days". */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number' | 'elapsed'; allDay?: V3Expr }
+  | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; /** `elapsed` reads an instant as the time since it, as v2: "12 min", "3 hr", "2 days". `hour` is the bare hour (08), `hourOfDay` the hour on the household's clock (08:00, 8 AM), `weekday` the short day (Sun), as v2's forecasts (HAK-313). */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number' | 'elapsed' | 'hour' | 'hourOfDay' | 'weekday'; allDay?: V3Expr
+    /** 2 puts a figure space before a one-digit number, so columns line up on the last digit (v2's pad). */ pad?: 2 }
   | { type: 'strip'; index: V3Expr }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued'
     /**
@@ -181,6 +183,17 @@ export type V3Node = V3Common & (
    * sequences where later items matter less, such as hourly forecasts: columns that don't fit are left off, not summarised.
    */
   | { type: 'columns'; source: V3Ref; limit: number; minWidth: number; gap?: number; item: V3Node }
+  /**
+   * The first `limit` items of a list, as v2's Repeat (HAK-313): a column, or a row spread edge to edge with `justify:
+   * 'between'`. `ahead` keeps only items whose day is after today (a daily forecast's days ahead). `scale` names an item's
+   * low and high fields; the shown items' lowest low and highest high are `$list.low` and `$list.high`, for a span bar.
+   * `leading` (such as a rule) sits before the items in the parent stack, and only while there are items; `empty` takes
+   * their place while there are none.
+   */
+  | { type: 'repeat'; source: V3Ref; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'between'; fill?: boolean
+      ahead?: boolean; scale?: { low: string; high: string }; item: V3Node; leading?: V3Node; empty?: V3Node }
+  /** A bar from `from` to `to` on a track running `min` to `max`, as v2's forecast bars (HAK-313). */
+  | { type: 'span'; from: V3Ref; to: V3Ref; min: V3Ref; max: V3Ref }
   | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string} }
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
@@ -215,6 +228,8 @@ export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrai
    * draws the image over the whole tile under v2's edge scrim, and the plain surface while there is none.
    */
   artwork?: { image: V3Ref; when?: V3Predicate[]; fill?: 'tint' | 'image' }
+  /** The tile takes the host's colour for a value, as v2's weather tiles take the condition's (HAK-313); a slate without one. */
+  tint?: { map: 'weather'; value: V3Ref }
   root: V3Node; ambient?: V3Node; interactive?: V3Node }
 /** A complication slot: the shapes it takes, how many lines its text may use, and whether publishing needs it filled. */
 export type V3SlotDeclaration = { accepts: ('inline' | 'text')[]; lines?: 1 | 2; required?: boolean }

@@ -10,6 +10,7 @@
 .hv3 :is(.hv3-text,.hv3-value)[data-leading="normal"] { line-height:1.25; }
 .hv3 [data-case="uppercase"] { text-transform: uppercase; }
 .hv3 .hv3-value[data-sized="true"] { line-height:1.25; }
+.hv3 :is(.hv3-text,.hv3-value)[data-sized][data-leading="tight"] { line-height:1.1; }
 .hv3 .hv3-value[data-unit-style="compact"] { display:flex; align-items:baseline; gap:calc(3 * var(--u)); }
 .hv3 > .hv3-value[data-unit-style="compact"] { justify-content:center; }
 .hv3 .hv3-value[data-value-length="long"] { zoom:.8; }

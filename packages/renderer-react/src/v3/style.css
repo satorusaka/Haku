@@ -12,6 +12,7 @@
 @import "./composition.css";
 @import "./drawer.css";
 @import "./media.css";
+@import "./repeat.css";
 
 .hv3, .hv3 * { box-sizing: border-box; margin: 0; padding: 0; letter-spacing: normal; text-transform: none; }
 .hv3 [hidden] { display: none; }

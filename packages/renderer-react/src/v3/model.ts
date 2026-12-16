@@ -266,6 +266,17 @@ export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope
     const [amount, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 1440 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day']
     return new Intl.NumberFormat(env.locale, { style: 'unit', unit, unitDisplay: unit === 'day' ? 'long' : 'short' }).format(amount)
   }
+  if (node.format === 'hour' || node.format === 'hourOfDay' || node.format === 'weekday') {
+    // v2's forecast formats (HAK-313): the bare hour (08), the hour on the household's clock (08:00 or 8 AM), the short day.
+    const instant = Date.parse(String(value))
+    if (!Number.isFinite(instant)) return fallback
+    if (node.format === 'weekday') return new Intl.DateTimeFormat(env.locale,{timeZone:env.timeZone,weekday:'short'}).format(instant)
+    const hour = Number(new Intl.DateTimeFormat('en-GB',{timeZone:env.timeZone,hour:'2-digit',hourCycle:'h23'}).format(instant)) % 24
+    const twelve = env.hourCycle === 'h12'
+    if (node.format === 'hour') return String(twelve ? hour % 12 || 12 : hour).padStart(2,'0')
+    if (!twelve) return String(hour).padStart(2,'0')+':00'
+    return padded(new Intl.DateTimeFormat(env.locale,{timeZone:env.timeZone,hour:'numeric',hourCycle:env.hourCycle}).format(instant),node.pad)
+  }
   if (node.format === 'day' || node.format === 'relativeDay' || node.format === 'time' || node.format === 'relativeTime') {
     const stamp = String(value)
     if (node.format === 'relativeDay') return relativeDay(stamp,env) ?? fallback
@@ -287,9 +298,14 @@ export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope
   const digits = requested === -1 ? precision ?? 1 : requested ?? precision
   const format = typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 20
     ? { minimumFractionDigits: digits, maximumFractionDigits: digits } : {}
-  const text = typeof value === 'number' ? new Intl.NumberFormat(env.locale, format).format(value) : String(value)
+  const text = padded(typeof value === 'number' ? new Intl.NumberFormat(env.locale, format).format(value) : String(value),node.pad)
   const unit = read(node.unit, scope)
   return typeof unit === 'string' && unit ? text + (unit === '%' || unit === '°' ? '' : ' ') + unit : text
+}
+
+/** pad 2 puts a figure space before a one-digit number at the start of the text (7 → " 7", "8 AM" → " 8 AM"), as v2. */
+function padded(text: string, pad: 2 | undefined) {
+  return pad === 2 && /^\d(?!\d)/.test(text) ? '\u2007'+text : text
 }
 
 /** Heights include their internal spacing. A group starts with its first row. */

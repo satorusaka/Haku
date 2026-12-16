@@ -280,6 +280,22 @@ export function columns(source: V3Ref, options: { limit: number; minWidth: numbe
   return record({ type: 'columns', source, limit: options.limit, minWidth: options.minWidth,
     ...(options.gap !== undefined ? { gap: options.gap } : {}), item: options.item(item) })
 }
+/**
+ * The first `limit` items of a list, as v2's Repeat (HAK-313): down a column, or across a row with `justify: 'between'`
+ * spreading them edge to edge. `ahead` keeps only the days after today; `scale` names the items' low and high fields, and
+ * `list.low` and `list.high` are the lowest low and highest high of the items shown, for a `span` bar.
+ */
+export function repeatList(source: V3Ref, options: { limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'between'
+  fill?: boolean; ahead?: boolean; scale?: { low: string; high: string }; leading?: V3Node; empty?: V3Node; item: (item: Fields, list: { low: V3Ref; high: V3Ref; today: V3Ref }) => V3Node }): V3Node {
+  const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
+  const { item: draw, ...rest } = options
+  return record({ type: 'repeat', source, ...rest, item: draw(item, { low: reference('$list.low'), high: reference('$list.high'), today: reference('$list.today') }) })
+}
+/** A bar from `from` to `to` on a track from `min` to `max`, as v2's forecast bars (HAK-313). */
+export const span = (from: V3Ref, to: V3Ref, min: V3Ref, max: V3Ref): V3Node => record({ type: 'span', from, to, min, max })
+/** v2's condition tint for one layout (HAK-313): the tile takes the host's colour for the weather condition, a slate without one. */
+export const weatherTint = (layout: V3Node | Variant, condition: V3Ref): Variant =>
+  record({ ...('root' in layout ? layout : { root: layout }), tint: { map: 'weather' as const, value: condition } })
 export * from './layout.ts'
 export * from './scene.ts'
 export * from './chart.ts'
