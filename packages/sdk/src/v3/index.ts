@@ -1,6 +1,6 @@
 // The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
 import type {
-  V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
+  V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3MultipleInput, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
 export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Setting }
@@ -17,9 +17,16 @@ type Standard = {
 }
 type Names<C extends string, K extends 'fields' | 'actions'> = C extends keyof Standard ? Standard[C][K] : string
 const reference = <T extends string>(ref: T) => record({ ref })
-export function input<const Alias extends string, const C extends string>(alias: Alias, capability: C, optional = false) {
+/**
+ * An input of `capability`. `optional`: the widget works unbound, so Studio doesn't ask for a resource. Pass
+ * `{ optional, multiple: { max } }` to let the Owner bind several resources, read as one combined report (calendar
+ * ranges only; a combined input has no actions).
+ */
+export function input<const Alias extends string, const C extends string>(alias: Alias, capability: C,
+  options: boolean | { optional?: boolean; multiple?: V3MultipleInput } = false) {
+  const { optional = false, multiple } = typeof options === 'boolean' ? { optional: options } : options
   return {
-    alias, capability, optional,
+    alias, capability, optional, ...(multiple ? { multiple: record({ ...multiple }) } : {}),
     field: <K extends Names<C, 'fields'>>(name: K) => reference(`${alias}.${name}` as const),
     action: (name: Names<C, 'actions'>) => record({ input: alias, name }),
   }
@@ -89,7 +96,7 @@ type Orientation = 'landscape' | 'portrait'
 type Footprint = `${number}x${number}` | 'page' | `page/${Orientation}` | `page/${PageSize}` | `page/${PageSize}/${Orientation}`
 export function widget(
   key: string, release: string, title: string,
-  inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { history?: V3Manifest['inputs'][string]['history']; range?: V3Manifest['inputs'][string]['range'] })[],
+  inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { multiple?: V3MultipleInput; history?: V3Manifest['inputs'][string]['history']; range?: V3Manifest['inputs'][string]['range'] })[],
   layouts: Partial<Record<Footprint, V3Node | Variant>>,
   settings: V3Manifest['settings'] = {}, palette?: V3Manifest['palette'],
   /** The More drawer, shared by every layout (see `drawer()`). */
@@ -99,8 +106,8 @@ export function widget(
   /** Event kinds this Full Page widget presents as a cover, with the input each fills (doc 29). See `presents()`. */
   presents?: V3Manifest['presents'],
 ): V3Manifest {
-  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, history, range }) =>
-    [alias, { capability, ...(optional ? { optional } : {}), ...(history ? { history } : {}), ...(range ? { range } : {}) }]))
+  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, multiple, history, range }) =>
+    [alias, { capability, ...(optional ? { optional } : {}), ...(multiple ? { multiple } : {}), ...(history ? { history } : {}), ...(range ? { range } : {}) }]))
   if (Object.keys(declarations).length !== inputs.length) throw new Error('Duplicate input alias')
   return record({
     formatVersion: 3 as const, kind: 'widget' as const, key, release, title, inputs: declarations, settings,

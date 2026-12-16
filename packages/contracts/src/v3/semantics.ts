@@ -7,7 +7,8 @@ import { clockField } from './clock.ts'
 import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps } from './history.ts'
-import { calendarCaps, calendarRangeCapability } from './calendar-range.ts'
+import { calendarCaps, calendarRangeCapability, v3CombinableCapabilities } from './calendar-range.ts'
+import { layoutActions } from './grants.ts'
 import { developmentEnvelope, error, pointerPart } from './wire.ts'
 import { weatherConditions } from './forecast.ts'
 import { eventScope, isEventKind, v3EventKinds } from './events.ts'
@@ -117,6 +118,20 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       issues.push(issue('CALENDAR_REQUEST',path,'span and maxItems','none','Declare which dates the widget shows and how many events it can take.'))
     else if (input.range && input.range.maxItems > calendarCaps.events)
       issues.push(issue('CALENDAR_CAP',path + '/maxItems','≤ ' + calendarCaps.events,String(input.range.maxItems),'Request fewer events.'))
+  }
+  // HAK-353: several resources combine into one report, so only capabilities with a combine rule take them, and a
+  // combined input has no one device to send commands to or to fill from a cover's event.
+  const commanded = new Set(layoutActions([manifest.layouts, manifest.drawer]).map(action => action.input))
+  const covered = new Set((manifest.presents ?? []).map(item => item.input))
+  for (const [alias,input] of Object.entries(manifest.inputs)) {
+    if (!input.multiple) continue
+    const path = '/inputs/' + pointerPart(alias) + '/multiple'
+    if (!v3CombinableCapabilities.has(input.capability))
+      issues.push(issue('MULTIPLE_INPUT',path,[...v3CombinableCapabilities].join(' or '),input.capability,'Bind one resource: only calendar ranges combine.'))
+    else if (commanded.has(alias))
+      issues.push(issue('MULTIPLE_INPUT',path,'no controls','controls','Send commands to an input that binds one resource.'))
+    else if (covered.has(alias))
+      issues.push(issue('MULTIPLE_INPUT',path,'one resource','a cover input','A cover fills this input from one event. Bind one resource.'))
   }
   const backgrounds = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'background')
   for (const [name] of backgrounds.slice(1)) issues.push(issue('BACKGROUND_SETTING','/settings/' + pointerPart(name),

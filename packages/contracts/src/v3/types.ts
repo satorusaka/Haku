@@ -240,7 +240,16 @@ export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrai
 export type V3SlotDeclaration = { accepts: ('inline' | 'text')[]; lines?: 1 | 2; required?: boolean }
 /** What a package is (doc 29). Required, never inferred. A Full Page widget is a `widget` with a `page` layout. */
 export type V3PackageKind = 'widget' | 'complication'
-export type V3InputDeclaration = { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }
+/**
+ * An input a widget reads. `optional`: the widget works unbound (a calendar draws its dates without events), so Studio
+ * and publish don't ask for a resource. `multiple`: the Owner may bind up to `max` resources, in order, and the host
+ * reads them as one combined report (calendar ranges only, HAK-353). A combined input has no controls.
+ */
+export type V3InputDeclaration = {
+  capability: string; optional?: boolean; multiple?: V3MultipleInput; history?: V3HistoryRequest; range?: V3CalendarRangeRequest
+}
+/** Up to `max` resources (2–8) bound to one input, combined into one report in the order they are bound. */
+export type V3MultipleInput = { max: number }
 export type V3Manifest = {
   formatVersion: 3
   kind: 'widget'

@@ -1,11 +1,18 @@
 // Calendar range inputs (doc 25). The widget declares which dates it shows; the host checks the report against them.
-import type { V3CalendarRangeRequest, V3Node, V3Ref } from '@haku/contracts/v3'
+import type { V3CalendarRangeRequest, V3MultipleInput, V3Node, V3Ref } from '@haku/contracts/v3'
 import { record } from './sources.ts'
 
-export function calendarInput<const Alias extends string>(alias: Alias, range: V3CalendarRangeRequest) {
+/**
+ * A calendar range input (doc 25). It is optional unless `required` (HAK-353): unbound, the widget draws its dates with
+ * no events. `multiple` lets the Owner bind up to `max` calendars, read as one report with each event's `calendarIndex`
+ * naming its calendar in binding order.
+ */
+export function calendarInput<const Alias extends string>(alias: Alias, range: V3CalendarRangeRequest,
+  options: { required?: boolean; multiple?: V3MultipleInput } = {}) {
   const ref = (path: string) => record({ ref: `${alias}.${path}` }) as V3Ref
   return {
-    alias, capability: 'calendar.range.v1' as const, optional: false as const, range: record({ ...range }),
+    alias, capability: 'calendar.range.v1' as const, optional: !options.required, range: record({ ...range }),
+    ...(options.multiple ? { multiple: record({ ...options.multiple }) } : {}),
     events: ref('events'),
     field: (name: 'events' | 'calendars' | 'range' | 'coverage' | 'truncated' | 'zone') => ref(name),
   }

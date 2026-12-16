@@ -10,6 +10,8 @@ export const calendarSpans = ['upcoming', 'days3', 'week', 'month', 'twoMonths']
 /** Events and calendars a report may carry, within the 64 KiB worst-case report limit. */
 export const calendarCaps = { events: 80, calendars: 8, coverage: 8, days: 160 } as const
 export const calendarRangeCapability = 'calendar.range.v1'
+/** Capabilities whose reports combine, so an input of one may bind several resources (`multiple`, HAK-353). */
+export const v3CombinableCapabilities: ReadonlySet<string> = new Set([calendarRangeCapability])
 
 export type CalendarRangeEvent = {
   id: string
@@ -208,4 +210,75 @@ export function calendarRequestRange(manifest: V3Manifest, inputKey: string, set
   }
   walk(manifest.layouts)
   return range
+}
+
+// ---- Unbound and combined inputs (HAK-353) ----
+
+/**
+ * What an unbound optional calendar input shows: every day known and empty, so a month grid draws its dates and today,
+ * and a list its empty state, without a loading or unavailable look.
+ */
+export function emptyCalendarRange(range: CivilRange, zone: string, maxItems: number, asOf: string): CalendarRangeReport {
+  return { zone, range, coverage: [{ ...range }], truncated: false, maxItems, asOf, calendars: [], events: [] }
+}
+
+function intersect(left: readonly CivilRange[], right: readonly CivilRange[]): CivilRange[] {
+  const out: CivilRange[] = []
+  for (const a of left) for (const b of right) {
+    const start = a.start > b.start ? a.start : b.start
+    const end = a.end < b.end ? a.end : b.end
+    if (start < end) out.push({ start, end })
+  }
+  return coalesce(out)
+}
+
+/** One calendar of a combined input, in binding order: its name (the resource's label) and its checked report, if it answered. */
+export type CalendarMergeSource = { name: string; report?: CalendarRangeReport }
+
+/**
+ * Several calendars' checked reports for the same dates as one report (HAK-353, v2's combine for calendar ranges).
+ * Each source is one calendar, in binding order, so `calendarIndex` is its place in the list and widgets colour events by
+ * it; it is a holiday calendar when everything it reported is. Events keep their own IDs, an event two calendars share
+ * shows once (the first calendar's), and a clash of IDs between different events is renamed. A day is covered only when
+ * every calendar covers it, so a calendar that didn't answer leaves its days unknown rather than empty. Past `maxItems`
+ * the earliest events stay and the report is truncated, as it is when any calendar was. Undefined when none answered.
+ */
+export function mergeCalendarRanges(sources: readonly CalendarMergeSource[], query: { range: CivilRange; maxItems: number; zone: string }): CalendarRangeReport | undefined {
+  const answered = sources.filter(source => source.report)
+  if (!answered.length) return
+  if (sources.length === 1) return answered[0]!.report
+  const calendars = sources.slice(0, calendarCaps.calendars).map(({ name, report }) => ({
+    name: name.slice(0, 64) || 'Calendar',
+    ...(report?.calendars.length && report.calendars.every(calendar => calendar.holiday) ? { holiday: true } : {}),
+  }))
+  const byId = new Map<string, { event: CalendarRangeEvent; key: string; days: CivilRange; at: number }>()
+  let coverage: CivilRange[] = [{ ...query.range }]
+  let truncated = false
+  let asOf: string | undefined
+  sources.slice(0, calendarCaps.calendars).forEach(({ report }, calendarIndex) => {
+    coverage = intersect(coverage, report?.coverage ?? [])
+    if (!report) return
+    truncated ||= report.truncated
+    if (asOf === undefined || Date.parse(report.asOf) < Date.parse(asOf)) asOf = report.asOf
+    for (const original of report.events) {
+      const event = { ...original, calendarIndex }
+      const key = JSON.stringify([event.title, event.start, event.end, event.allDay])
+      const seen = byId.get(event.id)
+      if (seen?.key === key) continue
+      if (seen) event.id = `${calendarIndex}.${event.id}`.slice(0, 32)
+      if (byId.has(event.id)) continue
+      const days = eventDays(event, query.zone)
+      byId.set(event.id, { event, key, days, at: event.allDay ? Date.parse(event.start + 'T00:00:00Z') : Date.parse(event.start) })
+    }
+  })
+  const events = [...byId.values()].sort((a, b) =>
+    a.days.start < b.days.start ? -1 : a.days.start > b.days.start ? 1
+      : a.event.allDay !== b.event.allDay ? (a.event.allDay ? -1 : 1)
+      : a.at - b.at || (a.days.end < b.days.end ? -1 : a.days.end > b.days.end ? 1 : 0) || a.event.calendarIndex - b.event.calendarIndex
+      || (a.event.id < b.event.id ? -1 : 1))
+    .map(entry => entry.event)
+  return {
+    zone: query.zone, range: { ...query.range }, coverage, truncated: truncated || events.length > query.maxItems,
+    maxItems: query.maxItems, asOf: asOf!, calendars, events: events.slice(0, query.maxItems),
+  }
 }
