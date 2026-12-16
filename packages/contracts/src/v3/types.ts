@@ -118,7 +118,7 @@ export type V3Node = V3Common & (
   /** `name` is an icon name, `$complication.icon` inside a slot style, or a weather condition drawn through the host's map. */
   | { type: 'icon'; name: IconName | V3Ref | (V3Ref & { map: 'weather' }); label?: string; size?: number; filled?: V3Expr; transition?: V3Transition }
   | { type: 'text'; typography?: V3Typography & { /** Wrap to at most this many lines, then end with an ellipsis. */ lines?: 1 | 2 | 3 | 4 }; text: V3Expr; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
-  | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number'; allDay?: V3Expr }
+  | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; /** `minutes`: whole minutes from now until an instant, rounded down and never below 0, counting down with the host's clock; `words.zero` names 0, such as Arr. */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'minutes' | 'number'; allDay?: V3Expr }
   | { type: 'strip'; index: V3Expr }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued' } & Omit<Control,'value'|'arg'>)
   | { type:'image'; source:V3Ref; fallback:V3Node; label?:string }
@@ -155,7 +155,7 @@ export type V3Node = V3Common & (
    * sequences where later items matter less, such as hourly forecasts: columns that don't fit are left off, not summarised.
    */
   | { type: 'columns'; source: V3Ref; limit: number; minWidth: number; gap?: number; item: V3Node }
-  | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string} }
+  | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string}; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false }
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
 export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number }

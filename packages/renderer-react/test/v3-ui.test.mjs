@@ -106,6 +106,17 @@ test('date-only rows use local civil dates and relative clock labels survive DST
   assert.equal(formatValue({format:'relativeTime',value:ref('$item.start')},result[1].row,zone),'Tomorrow 09:00')
 })
 
+test('minutes count down to an instant, rounded down, and name zero (bus departures)', () => {
+  const at = minutes => new Date(env.now + minutes * 60000).toISOString()
+  const node = { format:'minutes', value:ref('next'), words:{ zero:'Arr' }, fallback:'—' }
+  assert.equal(formatValue(node,{ next:at(6.9) },env),'6')
+  assert.equal(formatValue(node,{ next:at(0.5) },env),'Arr')
+  assert.equal(formatValue(node,{ next:at(-2) },env),'Arr')
+  assert.equal(formatValue({ ...node, unit:'min' },{ next:at(12.2) },env),'12 min')
+  assert.equal(formatValue(node,{ next:null },env),'—')
+  assert.equal(formatValue(node,{ next:'soon' },env),'—')
+})
+
 test('v3 tile status: required stale or unavailable inputs set the widget status, optional ones never do (doc 27)', () => {
   const now = Date.parse('2026-12-15T08:00:00Z')
   const resource = (availability, extra = {}) => ({ id:'r', label:'R', capability:'sensor.number.v1', report:{ value:1 }, actions:[], availability, complete:true, ...extra })

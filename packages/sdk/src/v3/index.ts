@@ -237,6 +237,8 @@ export function fitList(source: V3Ref, options: {
   sortBy?: Select
   remainderBy?: Select
   remainderNoun?: NodeOf<'fitList'>['remainderNoun']
+  /** `false` leaves out the "N more" line, for a face too small to spare it. */
+  remainder?: false
   leading?: (today:V3Ref) => V3Node
   emptyDay?: V3Node
   heading?: (key: V3Ref) => V3Node
@@ -249,6 +251,7 @@ export function fitList(source: V3Ref, options: {
     ...(options.where ? { where: options.where(item) } : {}),
     ...(options.sortBy ? { sortBy: options.sortBy(item) } : {}),
     ...(options.remainderNoun ? { remainderNoun:options.remainderNoun } : {}),
+    ...(options.remainder === false ? { remainder:false as const } : {}),
     ...(options.remainderBy ? { remainderBy: options.remainderBy(item) } : {}),
     ...(options.leading ? { leading: options.leading(reference('$list.today')) } : {}),
     ...(options.emptyDay ? { emptyDay:options.emptyDay } : {}),
