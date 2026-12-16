@@ -56,8 +56,8 @@ const page = (head: V3Node, aside: V3Node, body: V3Node) => stack({ axis: 'verti
 export default widget('haku.year', '1.0.0', 'Year', [], {
   '2x2': page(heading(clock.weekday, clock.monthShort, 18),
     stack({ axis: 'vertical', align: 'end' }, quiet(caption('Week'), caption(clock.weekNumber)), quiet(caption('of'), caption(clock.weeksInYear))),
-    cells(9, 6, 132, 84, 2)),
+    cells(9, 6, 128, 80, 2)),
   '4x2': page(heading(clock.weekdayLong, clock.monthLong, 24),
     stack({ axis: 'vertical', align: 'end', gap: 2 }, percent(24), quiet(caption('of'), caption(clock.year))),
-    bars(292, 56)),
+    bars(288, 56)),
 }, { background: backgroundSetting() }, palette)

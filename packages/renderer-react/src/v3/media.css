@@ -1,0 +1,104 @@
+/* Media on v3 (HAK-312), drawn as v2's. */
+
+/* A line too long for its box loops like iOS's marquee (HAK-342): the track holds the text and, while it moves, a second
+   copy after a gap; media.tsx drives it. Still lines (reduced motion, Low power) end with an ellipsis. The trailing edge
+   fades while the line moves; the leading edge only while it is under way (--hv3-marquee-lead, animated). */
+@property --hv3-marquee-lead { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.hv3 .hv3-text[data-marquee] { display: block; min-width: 0; overflow: hidden; }
+.hv3 .hv3-marquee { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hv3 .hv3-marquee[data-moving] { text-overflow: clip;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-marquee-fade)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-marquee-fade)), transparent); }
+.hv3 .hv3-marquee[data-moving]:dir(rtl) {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-marquee-fade)), transparent);
+  mask-image: linear-gradient(to left, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-marquee-fade)), transparent); }
+.hv3 .hv3-marquee[data-moving] > .hv3-marquee-track { display: inline-flex; will-change: transform; }
+.hv3 .hv3-marquee[data-moving] > .hv3-marquee-track > span { flex: none; padding-inline-end: var(--hv3-marquee-gap); }
+
+/* The track position: a 4-unit bar, the times 4 units under it in the caption size; a 44-unit band scrubs it. */
+.hv3 .hv3-progress-group { display: flex; flex-direction: column; gap: calc(4 * var(--u)); align-self: stretch; min-width: 0; }
+.hv3 .hv3-progress[data-seekable] { position: relative; overflow: visible; touch-action: none; }
+.hv3 .hv3-progress[data-seekable] > span:first-child { border-radius: 9999px; }
+.hv3 .hv3-progress-hit { position: absolute; inset-block: calc(50% - 22px); inset-inline: 0; cursor: pointer; }
+.hv3 .hv3-progress[data-active] { height: calc(10 * var(--u)); margin-block: calc(-3 * var(--u)); }
+.hv3 .hv3-progress-times {
+  display: flex; justify-content: space-between; color: var(--hv3-secondary);
+  font-size: calc(11 * var(--u)); line-height: 1.2; font-variant-numeric: tabular-nums;
+}
+.hv3 .hv3-progress-times [data-scrubbing] { color: var(--hv3-primary); }
+
+/* A square image takes the height its column leaves, as a square centred across it (Media's 4×6 cover); so does the
+   clip around it. */
+.hv3 .hv3-column > :is(.hv3-image[data-aspect="square"], .hv3-modifier:has(> .hv3-image[data-aspect="square"])) {
+  flex: 1 1 0; min-height: 0; align-self: center; aspect-ratio: 1; width: auto; height: auto; max-width: 100%;
+}
+.hv3 .hv3-modifier > .hv3-image[data-aspect="square"] { width: 100%; height: 100%; }
+
+/* v2's groove on a tile (as the drawer's level): a recess, a secondary fill that ends square under a 2-unit edge line. */
+.hv3 :is(.hv3-column,.hv3-row,.hv3-grid,.hv3-range-ends) .hv3-control[data-track="groove"] {
+  flex: 1; min-width: 0; height: calc(44 * var(--u)); background: none; border: 0; border-radius: 0; cursor: pointer; touch-action: none;
+  --hv3-groove-size: calc(14 * var(--u));
+}
+.hv3 :is(.hv3-column,.hv3-row,.hv3-grid,.hv3-range-ends) .hv3-control[data-track="groove"][data-active] { --hv3-groove-size: calc(18 * var(--u)); }
+.hv3 :is(.hv3-column,.hv3-row,.hv3-grid,.hv3-range-ends) .hv3-control[data-track="groove"]::before {
+  content: ""; position: absolute; inset-inline: 0; width: auto; transform: none; top: calc(50% - var(--hv3-groove-size) / 2); height: var(--hv3-groove-size);
+  border-radius: calc(6 * var(--u)); background: var(--hv3-groove, #0000003d); box-shadow: var(--hv3-groove-shadow, inset 0 1px 2px #00000059);
+  transition: top 160ms ease-out, height 160ms ease-out;
+}
+.hv3[data-theme="light"]:not([data-paint="brand"], [data-paint="artwork"]) .hv3-control[data-track="groove"] { --hv3-groove: #10121414; --hv3-groove-shadow: inset 0 1px 2px #1012141f; }
+.hv3 :is(.hv3-column,.hv3-row,.hv3-grid,.hv3-range-ends) .hv3-control[data-track="groove"] > .hv3-fill {
+  top: calc(50% - var(--hv3-groove-size) / 2); bottom: auto; height: var(--hv3-groove-size); z-index: 0; border: 0;
+  border-start-start-radius: calc(6 * var(--u)); border-end-start-radius: calc(6 * var(--u)); border-start-end-radius: 0; border-end-end-radius: 0;
+  background: linear-gradient(color-mix(in srgb, var(--hv3-primary) 8%, transparent), transparent), color-mix(in srgb, var(--hv3-primary) 24%, transparent);
+  transition: top 160ms ease-out, height 160ms ease-out;
+}
+.hv3 :is(.hv3-column,.hv3-row,.hv3-grid,.hv3-range-ends) .hv3-control[data-track="groove"][data-active] > .hv3-fill {
+  background: linear-gradient(color-mix(in srgb, var(--hv3-primary) 8%, transparent), transparent), color-mix(in srgb, var(--hv3-primary) 30%, transparent);
+}
+.hv3 :is(.hv3-column,.hv3-row,.hv3-grid,.hv3-range-ends) .hv3-control[data-track="groove"] > .hv3-fill::after {
+  content: ""; position: absolute; inset-block: -2px; inset-inline: auto -1px; width: 2px; border-radius: 1px;
+  background: color-mix(in srgb, var(--hv3-primary) 92%, transparent); box-shadow: none; mask-image: none;
+}
+/* Glyphs at a groove's ends, 10 units from it in the secondary ink, outside the drag area; the row keeps 16 units of height. */
+.hv3 .hv3-range-ends { display: flex; align-items: center; gap: calc(10 * var(--u)); align-self: stretch; min-width: 0; height: calc(16 * var(--u)); color: var(--hv3-secondary); }
+.hv3 .hv3-range-ends > .hv3-control { margin-block: calc(-14 * var(--u)); }
+
+/* The artwork itself under v2's edge scrim (Media 4×4): white ink, as on the brand paint. */
+.hv3[data-paint="artwork"] {
+  --hv3-primary: #fff; --hv3-secondary: #ffffffa3; --hv3-ink: #fff; color-scheme: dark;
+}
+.hv3 > .hv3-artwork::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0008, #0000 30%, #0000 62%, #0008); }
+.hv3 > .hv3-artwork { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; corner-shape: inherit; pointer-events: none; }
+.hv3 > .hv3-artwork > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* A glyph button that lays out at its glyph (v2's): its 44-unit target is the centred hit surface every control has. */
+.hv3 :is(.hv3-column,.hv3-row,.hv3-grid) .hv3-control[data-outset="true"] { min-width: 0; min-height: 0; border-radius: 0; }
+/* Side by side, glyph buttons and More keep their targets apart: each box is at least 44 px less the row's gap, which
+   only bites at small zooms, where the glyphs shrink but a finger doesn't. A widened box keeps its glyph on the row's
+   outer edge, so a corner More stays on the tile's edge as v2's while its target stays on the tile. */
+.hv3 .hv3-row > :is(.hv3-control[data-outset="true"], .hv3-more):not(:only-child) { min-width: calc(44px - var(--hv3-gap, 0px)); }
+.hv3 .hv3-row > :is(.hv3-control[data-outset="true"], .hv3-more):first-child:not(:only-child) { align-items: flex-start; }
+.hv3 .hv3-row > :is(.hv3-control[data-outset="true"], .hv3-more):last-child:not(:only-child) { align-items: flex-end; }
+/* Plain glyphs: muted in the secondary ink, subdued quieter still (shuffle off), accent in the key colour (shuffle on),
+   white on a tile painted from the artwork, as v2. */
+.hv3 .hv3-control[data-plain="true"][data-emphasis="subdued"] { color: color-mix(in srgb, var(--hv3-primary) 40%, transparent); }
+.hv3 .hv3-control[data-plain="true"][data-emphasis="accent"] { color: var(--hv3-color); }
+.hv3:is([data-paint="brand"], [data-paint="artwork"]) .hv3-control[data-plain="true"][data-emphasis="accent"] { color: #fff; }
+.hv3 .hv3-progress > .hv3-progress-hit { height: auto; background: none; border-radius: 0; }
+/* A fit alternative whose stack fills takes the whole tile, as the stack would on its own. */
+.hv3 > .hv3-choice:not([hidden]):has(> :is(.hv3-row, .hv3-column)[data-fill]) { display: flex; flex-direction: column; flex: 1; align-self: stretch; min-height: 0; }
+.hv3 > .hv3-choice > :is(.hv3-row, .hv3-column)[data-fill] { flex: 1; min-height: 0; }
+/* An outset More (Media's corner) is its glyph's size, as v2's, so it lines up with Power and the tile's edge. */
+.hv3 .hv3-more[data-outset="true"] { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+/* In a row, a square image is as tall as the row and as wide as it is tall, reaching 2 units past the row's top,
+   bottom and leading edge, as v2's cover art (Media 4×1, 4×2 and 6×3). */
+.hv3 .hv3-row > :is(.hv3-image[data-aspect="square"], .hv3-modifier:has(> .hv3-image[data-aspect="square"])) {
+  flex: none; align-self: stretch; aspect-ratio: 1; width: auto; height: auto;
+  margin: calc(-2 * var(--u)); margin-inline-end: 0;
+}
+/* A corner More or Power is at least 26 px tall, its glyph at the top, so at small zooms its 44 px target still stops
+   short of the tile's edges. */
+.hv3 .hv3-row > :is(.hv3-more[data-outset="true"], .hv3-control[role="switch"][data-outset="true"]) { min-width: 26px; min-height: 26px; justify-content: flex-start; }
+.hv3 .hv3-row > .hv3-more[data-outset="true"] { align-items: flex-end; }
+.hv3 .hv3-row > .hv3-control[role="switch"][data-outset="true"] { align-items: flex-start; }
+.hv3 .hv3-row > .hv3-control[role="switch"][data-outset="true"]:has(+ .hv3-more) { align-items: flex-end; }

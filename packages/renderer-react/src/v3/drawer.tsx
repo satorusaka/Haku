@@ -336,8 +336,8 @@ export function MoreDrawer({ title, subtitle, sections, context, open, onOpenCha
 }
 
 /** The More button: the host's glyph, named for the drawer it opens. */
-export function MoreButton({ title, disabled, onOpen }: { title: string; disabled: boolean; onOpen: () => void }) {
-  return <button type="button" className="hv3-control hv3-more" data-plain="true" aria-label={`More settings for ${title}`}
+export function MoreButton({ title, disabled, onOpen, outset }: { title: string; disabled: boolean; onOpen: () => void; outset?: boolean }) {
+  return <button type="button" className="hv3-control hv3-more" data-plain="true" data-outset={outset || undefined} aria-label={`More settings for ${title}`}
     aria-haspopup="dialog" disabled={disabled} onClick={onOpen}>
     <NamedIconSvg width="calc(24 * var(--u))" height="calc(24 * var(--u))" paths={namedIcons.more_horiz.regular} />
   </button>

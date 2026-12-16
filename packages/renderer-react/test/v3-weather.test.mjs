@@ -1,0 +1,31 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { environment, formatValue } from '../src/v3/model.ts'
+import { repeatedItems } from '../src/v3/repeat-model.ts'
+
+const ref = name => ({ ref: name })
+const env = environment('4x4', { timeZone: 'Asia/Singapore', locale: 'en-GB', hourCycle: 'h23', now: Date.parse('2026-12-12T00:40:00Z') })
+const at = { $item: { time: '2026-12-12T00:00:00Z', low: 7, high: 31 } }
+
+test('forecast formats read the household clock, as v2 (HAK-313)', () => {
+  assert.equal(formatValue({ type: 'value', format: 'hour', value: ref('$item.time') }, at, env), '08')
+  assert.equal(formatValue({ type: 'value', format: 'hourOfDay', value: ref('$item.time') }, at, env), '08:00')
+  assert.equal(formatValue({ type: 'value', format: 'weekday', value: ref('$item.time') }, at, env), 'Sat')
+  const twelve = { ...env, hourCycle: 'h12', locale: 'en-US' }
+  assert.equal(formatValue({ type: 'value', format: 'hour', value: ref('$item.time') }, { $item: { time: '2026-12-12T12:00:00Z' } }, twelve), '08')
+  assert.equal(formatValue({ type: 'value', format: 'hourOfDay', value: ref('$item.time'), pad: 2 }, at, twelve), ' 8 AM')
+  // pad 2 puts a figure space before one digit, so a column lines up on its last digit.
+  assert.equal(formatValue({ type: 'value', value: ref('$item.low'), digits: 0, unit: '°', pad: 2 }, at, env), ' 7°')
+  assert.equal(formatValue({ type: 'value', value: ref('$item.high'), digits: 0, unit: '°', pad: 2 }, at, env), '31°')
+})
+
+test('a repeat keeps the days ahead and scales to the items shown', () => {
+  const day = (offset, low, high) => ({ time: new Date(Date.parse('2026-12-12T04:00:00Z') + offset * 86_400_000).toISOString(), low, high })
+  const scope = { weather: { daily: [day(-1, 0, 40), day(0, 20, 35), day(1, 25, 32), day(2, 24, 30), day(3, 22, 33), day(4, 10, 39)] } }
+  const shown = repeatedItems({ type: 'repeat', source: ref('weather.daily'), limit: 3, ahead: true, scale: { low: 'low', high: 'high' }, item: { type: 'rule' } }, scope, env)
+  assert.deepEqual(shown.items.map(item => item.low), [25, 24, 22])
+  assert.equal(shown.list.low, 22)
+  assert.equal(shown.list.high, 33)
+  assert.equal(repeatedItems({ type: 'repeat', source: ref('weather.daily'), limit: 9, item: { type: 'rule' } }, scope, env).items.length, 6)
+  assert.equal(repeatedItems({ type: 'repeat', source: ref('weather.missing'), limit: 9, item: { type: 'rule' } }, scope, env), undefined)
+})
