@@ -324,6 +324,8 @@ try {
   const blocked = () => evaluate('document.querySelector("article.hv3 [role=switch]")?.getAttribute("aria-disabled") === "true"')
   // A light that can't be controlled keeps its switch, dimmed, with its state still shown (HAK-320).
   const readOnly = blocked
+  // A switch on screen that can act: aria-disabled is absent once its input is ready and writes are on.
+  const usable = () => evaluate('(node => Boolean(node) && node.getAttribute("aria-disabled") !== "true")(document.querySelector("article.hv3 [role=switch]"))')
   const lightValue = () => evaluate('[...document.querySelectorAll("article.hv3 [role=switch] *")].filter(node => !node.children.length).map(node => node.textContent.trim()).find(text => text === "On" || text === "Off")')
   await until('the read-only light readout with writes off', readOnly)
   await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id })
@@ -333,7 +335,7 @@ try {
   await until('device control enabled in Studio', () => bodyContains('Turn off device control'))
   assert.deepEqual((await copyWidget()).availableActions, [{ inputKey: 'device', action: 'setLevel' }, { inputKey: 'device', action: 'setPower' }])
   await cdp('Page.navigate', { url: origin + '/display/' + display.id })
-  await until('power control on the existing publication', async () => !(await blocked()))
+  await until('power control on the existing publication', usable)
   assert.equal((await (await api(path)).json()).activeRevisionId, revision.id)
   await power('click()')
   const call = await until('the simulated light invocation', () => provider.serviceCalls[0])
@@ -341,7 +343,7 @@ try {
   const on = { ...provider.states[0], state: 'on', last_updated: '2026-01-01T01:02:03.000002+00:00' }
   provider.stateChange(provider.entityId, on, provider.states[0])
   provider.states = [on, secondLight]
-  await until('confirmed provider state', async () => await bodyContains('On') && !(await blocked()))
+  await until('confirmed provider state', async () => await bodyContains('On') && await usable())
   // The display's edge chevrons are labelled for assistive tech (ADR-029).
   await click('Next page')
   await until('browser navigation', async () => await pageTitle() === 'Second fixture page')
