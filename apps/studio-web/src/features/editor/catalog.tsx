@@ -2,7 +2,7 @@ import "@haku/renderer-react/v3.css"
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, spacePaths, type RuntimeResource } from "@haku/browser/v3-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
-import { civilDateOf, isWidget, previewData, standardRegistry, v3GridScale, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
+import { civilDateOf, isWidget, layoutActions, previewData, standardRegistry, v3GridScale, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
 import { displayFirstWeekday, useDisplayStyle } from "@haku/renderer-react"
 import { WidgetV3, type V3Environment } from "@haku/renderer-react/v3"
 import { useHousehold, useHouseholdFormats } from "@/api/queries"
@@ -80,6 +80,12 @@ export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined,
       return !!resource && (resource.availability === "retired" || !resource.capabilities.includes(capability))
     })
   })
+}
+
+/** Inputs a widget sends commands to from any of its layouts or its More drawer: the inputs that control a device. */
+export function controlInputs(manifest: V3Manifest) {
+  const actions = layoutActions([manifest.layouts.map(layout => [layout.backdrop, layout.root, layout.ambient, layout.interactive]), manifest.drawer])
+  return new Set(actions.map(action => action.input).filter(input => Object.hasOwn(manifest.inputs, input)))
 }
 
 /** Sizes to try when placing, the default first. */

@@ -2,10 +2,26 @@ import { useSearchParams } from "react-router"
 import { Button } from "@/components/ui/button"
 import { EditorWorkspace } from "@/features/editor/workspace"
 import { editorSample, sampleCatalog, sampleLightId, sampleResources } from "@/features/editor/sample"
+import { PublishReview, reviewIssues } from "@/features/editor/publish-review"
 
 export default function EditorFixture() {
   const [params] = useSearchParams()
   const initial = editorSample()
+  if (params.has("review")) {
+    // The publish review as the server refuses it: the first light measured too small at 2×2 in landscape.
+    const { configuration } = initial
+    configuration.pages[0]!.widgets[2]!.bindings = { device: null }
+    configuration.pages[0]!.widgets[2]!.settings.label = "Hall light"
+    const overflow = (zoom: number, variant: string, width: number) => ({ path: "/configuration/pages/0/widgets/0", code: "REQUIRED_OVERFLOW",
+      message: `landscape 2x2 at ${zoom}% ${variant}: needs ${width}×150 px, has 150×150. Choose a larger footprint or a compact alternative.` })
+    return <>
+      <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={sampleResources} />
+      <PublishReview name="Kitchen panel" configuration={configuration} catalog={sampleCatalog} resources={sampleResources}
+        issues={reviewIssues(configuration, sampleResources, sampleCatalog)}
+        serverIssues={[overflow(75, "interactive", 163), overflow(75, "ambient", 158), overflow(100, "interactive", 154)]}
+        error="" busy={false} blocked={false} onClose={() => {}} onPublish={() => {}} onGoTo={() => {}} />
+    </>
+  }
   if (!params.has("long-labels")) {
     // `settings` adds the display's settings entry, as the live editor has: the canvas bar button and the Appearance card.
     const displaySettings = params.has("settings") ? { summary: "Dark · Solid", open: () => {},

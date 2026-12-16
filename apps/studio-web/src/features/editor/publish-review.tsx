@@ -5,7 +5,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Alert } from "@/components/ui/alert"
-import { footprintsFor, type WidgetCatalog } from "./catalog"
+import { controlInputs, footprintsFor, type WidgetCatalog } from "./catalog"
 import { orientationLabel } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
@@ -89,9 +89,52 @@ export function publicationChanges(next: V1Configuration, live?: V1Configuration
   return result
 }
 
-function availableLights(resources: readonly BindableLight[]) {
-  return new Map(resources.filter(item => item.availability !== "retired" && item.capabilities.includes("light.power.v1"))
-    .map(item => [item.id, item]))
+const measured = /^(landscape|portrait) (\d+x\d+) at (\d+)% (\w+): needs (\d+)×(\d+) px, has (\d+)×(\d+)\./
+
+/**
+ * The server's measurement refusals (one per orientation, size, zoom and variant) folded into one line per widget,
+ * orientation and size, naming the zooms that don't fit and the largest shortfall. Other issues pass through.
+ */
+export function measurementIssues(config: V1Configuration, issues: readonly FieldIssue[]): ReviewIssue[] {
+  const groups = new Map<string, { issue: FieldIssue; orientation: Orientation; footprint: string; zooms: Set<number>; needs: [number, number]; has: [number, number] }>()
+  const result: ReviewIssue[] = []
+  for (const issue of issues) {
+    const match = measured.exec(issue.message)
+    const target = targetForIssue(config, issue.path)
+    if (!match) {
+      result.push({ ...issue, target })
+      continue
+    }
+    const [, orientation, footprint, zoom, , needsW, needsH, hasW, hasH] = match
+    const key = `${issue.path} ${orientation} ${footprint}`
+    let group = groups.get(key)
+    if (!group) {
+      group = { issue, orientation: orientation as Orientation, footprint: footprint!, zooms: new Set(), needs: [0, 0], has: [Number(hasW), Number(hasH)] }
+      groups.set(key, group)
+      result.push({ ...issue, target, message: key })
+    }
+    group.zooms.add(Number(zoom))
+    // The worst shortfall: the zoom where the tile is short by the most.
+    const short = (needs: readonly number[], has: readonly number[]) => Math.max(needs[0]! - has[0]!, needs[1]! - has[1]!)
+    const needs = [Number(needsW), Number(needsH)] as const
+    const has = [Number(hasW), Number(hasH)] as const
+    if (short(needs, has) > short(group.needs, group.has)) Object.assign(group, { needs: [...needs], has: [...has] })
+  }
+  return result.map(item => {
+    const group = groups.get(item.message)
+    if (!group) return item
+    const target = item.target
+    const page = config.pages.find(entry => entry.id === target?.pageId)
+    const widget = page?.widgets.find(entry => entry.id === target?.widgetId)
+    const zooms = [...group.zooms].sort((a, b) => a - b).map(zoom => `${zoom}%`)
+    const size = group.footprint.replace("x", "×")
+    const where = page ? ` on ${page.name}` : ""
+    return {
+      ...item, target: target && { ...target, orientation: group.orientation },
+      message: `${widget ? widgetName(widget) : "A widget"}${where} doesn’t fit at ${size} in ${group.orientation} (${zooms.join(", ")} zoom): `
+        + `it needs ${group.needs[0]}×${group.needs[1]} px and has ${group.has[0]}×${group.has[1]}. Choose a larger size.`,
+    }
+  })
 }
 
 function targetForIssue(config: V1Configuration, path: string): ReviewTarget | undefined {
@@ -122,15 +165,15 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
   })
   for (const [pageIndex, page] of config.pages.entries()) {
     for (const [index, widget] of page.widgets.entries()) {
-      const inputs = catalog.get(widget.definitionId)?.manifest.inputs ?? { light: { capability: "light.power.v1" } }
-      for (const [key, { capability }] of Object.entries(inputs)) {
-        // Every resource of the input must be usable; a multi-resource input needs at least one.
+      const inputs = catalog.get(widget.definitionId)?.manifest.inputs ?? {}
+      for (const [key, { capability, optional }] of Object.entries(inputs)) {
+        // Every resource of the input must be usable; a multi-resource input needs at least one. An optional input may stay empty.
         const ids = v1BoundResourceIds(widget.bindings[key])
         const usable = (id: string) => available.get(id)?.capabilities.includes(capability) || (!available.has(id) && kept.has(id))
-        if (ids.length && ids.every(usable)) continue
+        if (ids.length ? ids.every(usable) : optional) continue
         result.push({
           code: "RESOURCE_UNAVAILABLE", path: `/configuration/pages/${pageIndex}/widgets/${index}/bindings/${key}`,
-          message: `Choose ${capability === "light.power.v1" ? "a light" : "a resource"} for ${widgetName(widget)} on ${page.name}.`,
+          message: `Choose ${capability.startsWith("light.") ? "a light" : "a resource"} for ${widgetName(widget)} on ${page.name}.`,
           target: { pageId: page.id, widgetId: widget.id },
         })
       }
@@ -158,16 +201,25 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
   const pages = orderedPages(configuration)
   const home = pages.find(page => page.id === configuration.homePageId)
   const changed = publicationChanges(configuration, live)
-  const lights = availableLights(resources)
+  const known = new Map(resources.filter(item => item.availability !== "retired").map(item => [item.id, item]))
   const controls = { allowed: 0, readOnly: 0, unbound: 0 }
   for (const page of pages) {
     for (const widget of page.widgets) {
-      // Only light controls count here; read-only widgets such as sensors have nothing to allow.
-      if (!("light" in widget.bindings)) continue
-      const resource = typeof widget.bindings.light === "string" ? lights.get(widget.bindings.light) : undefined
-      if (!resource) controls.unbound++
-      else if (resource.allowDeviceControl) controls.allowed++
-      else controls.readOnly++
+      // Only inputs the widget sends commands to count here; read-only widgets such as sensors have nothing to allow.
+      const manifest = catalog?.get(widget.definitionId)?.manifest
+      for (const input of manifest ? controlInputs(manifest) : []) {
+        const ids = v1BoundResourceIds(widget.bindings[input])
+        if (!ids.length) {
+          if (!manifest!.inputs[input]!.optional) controls.unbound++
+          continue
+        }
+        for (const id of ids) {
+          const resource = known.get(id)
+          if (!resource) controls.unbound++
+          else if (resource.allowDeviceControl) controls.allowed++
+          else controls.readOnly++
+        }
+      }
     }
   }
   // Widgets this publication brings in from extensions (K23): publishing isn't blocked, but the source is named.
@@ -175,7 +227,7 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
   const fromExtensions = [...new Map(pages.flatMap(page => page.widgets)
     .filter(widget => !liveIds.has(widget.id))
     .flatMap(widget => { const entry = catalog?.get(widget.definitionId); return entry?.extension ? [[entry.id, entry] as const] : [] })).values()]
-  const allIssues = [...issues, ...serverIssues.map(issue => ({ ...issue, target: targetForIssue(configuration, issue.path) }))]
+  const allIssues = [...issues, ...measurementIssues(configuration, serverIssues)]
   const missingPlacement = allIssues.some(issue => issue.code === "MISSING_PLACEMENT")
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose() }}>
     <DialogPopup showCloseButton={!busy} className="max-w-[35rem]">
