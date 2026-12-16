@@ -108,6 +108,9 @@
 .hv3 [data-tracking="normal"] { letter-spacing: normal; }
 .hv3 [data-tracking="wide"] { letter-spacing: .04em; }
 .hv3 [data-tracking="wider"] { letter-spacing: .12em; }
+/* Letter spacing also follows the last letter; take it back so spaced text centres and aligns on its ink. */
+.hv3 [data-tracking="wide"] { margin-inline-end: -.04em; }
+.hv3 [data-tracking="wider"] { margin-inline-end: -.12em; }
 /* Italic and slanted glyphs lean past their advance (Flex's 10° slant moves an ascender ~.17em right), and a text box
    clips to it. Widen the clip box on the trailing side and give the room back as margin, so layout is unchanged. */
 .hv3 .hv3-text[data-italic="true"] { padding-inline-end: .2em; margin-inline-end: -.2em; }
