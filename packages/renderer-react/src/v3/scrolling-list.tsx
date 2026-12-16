@@ -1,0 +1,95 @@
+// A fitted list that scrolls (HAK-347): rows that don't fit loop as the marquee does, vertically. Pinned rows stay under
+// any leading block; the rest pause at the top, scroll up past the last row and a gap until the first row is back in
+// place, then pause again, in the tile's shared marquee cycle. Nothing inside it marquees. FittedList hands over here
+// only at full motion; reduced motion and Low power fit rows and say "N more" as before.
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { conditionMatches, type V3Node } from '@haku/contracts/v3'
+import type { Scope } from './model.ts'
+import { listGap, listPause, listSpeed, marqueeFade, marqueeKeyframes, marqueeTravelTime } from './marquee-math.ts'
+import { MarqueeGroup, MarqueeStill, useMarqueeGroup } from './media.tsx'
+
+type ListNode = Extract<V3Node, { type: 'fitList' }>
+type Row = { row: Scope; key?: unknown; heading?: boolean }
+type Props = {
+  node: ListNode
+  rows: Row[]
+  path: string
+  leading?: ReactNode
+  empty?: ReactNode
+  entry: (row: Row, index: number) => ReactNode
+}
+
+export function ScrollingList({ node, rows, path, leading, empty, entry }: Props) {
+  const viewport = useRef<HTMLDivElement>(null)
+  const track = useRef<HTMLDivElement>(null)
+  const first = useRef<HTMLDivElement>(null)
+  const shared = useMarqueeGroup()
+  const [own] = useState(() => new MarqueeGroup())
+  const group = shared ?? own
+  const [token] = useState(() => ({}))
+  const shown = rows.slice(0, node.limit)
+  const pinned = node.pin ? shown.filter(({ row }) => conditionMatches(node.pin!, row)).length : 0
+  // The trip in px (the unpinned rows and the gap) and the tile unit, or no trip while every row fits.
+  const [trip, setTrip] = useState<{ travel: number; unit: number }>()
+  const pending = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useLayoutEffect(() => {
+    const clip = viewport.current, copy = first.current
+    if (!clip || !copy) return
+    const measure = () => {
+      const unit = parseFloat(getComputedStyle(clip).getPropertyValue('--u')) || 1
+      const height = copy.getBoundingClientRect().height - (parseFloat(getComputedStyle(copy).paddingBlockEnd) || 0)
+      const next = height - clip.getBoundingClientRect().height > 0.5 ? { travel: Math.round((height + listGap * unit) * 100) / 100, unit } : undefined
+      const apply = () => setTrip(was => was?.travel === next?.travel && was?.unit === next?.unit ? was : next)
+      // New rows mid-scroll wait for the cycle to come round to the top, so the list never jumps while it moves.
+      clearTimeout(pending.current)
+      const wait = group.untilPause()
+      if (wait > 0) pending.current = setTimeout(apply, wait); else apply()
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(clip)
+    observer.observe(copy)
+    return () => { observer.disconnect(); clearTimeout(pending.current) }
+  }, [group])
+  useEffect(() => {
+    const clip = viewport.current, line = track.current
+    if (!trip || !clip || !line || typeof line.animate !== 'function') return
+    const time = marqueeTravelTime(trip.travel, trip.unit, listSpeed)
+    let running: Animation[] = []
+    const start = () => {
+      for (const animation of running) animation.cancel()
+      running = []
+      if (group.cycle <= 0) return
+      const { motion, lead } = marqueeKeyframes(trip.travel, time, group.cycle, marqueeFade * trip.unit, { axis: 'y', pause: group.pause })
+      const timing = { duration: group.cycle * 1000, iterations: Infinity }
+      running = [line.animate(motion, timing), clip.animate(lead, timing)]
+      for (const animation of running) animation.startTime = group.origin
+    }
+    const stop = group.subscribe(start)
+    group.set(token, { time, pause: listPause })
+    start()
+    return () => { stop(); group.set(token); for (const animation of running) animation.cancel() }
+  }, [trip, group, token])
+  const moving = !!trip
+  const style = moving ? { '--hv3-list-fade': `${marqueeFade * trip.unit}px`, '--hv3-list-gap': `${listGap * trip.unit}px` } as CSSProperties : undefined
+  return <MarqueeStill value={true}>
+    <div className="hv3-list" data-path={path} data-scroll={moving ? 'moving' : 'still'} data-total={rows.length} data-visible={shown.length}
+      data-list-leading={!!node.leading}>
+      {leading}
+      {empty ?? <>
+        {shown.slice(0, pinned).map((row, index) => <div className="hv3-entry" key={index} data-pinned-end={moving && index === pinned - 1 || undefined}>{entry(row, index)}</div>)}
+        <div className="hv3-list-scroll" ref={viewport} style={style}>
+          <div className="hv3-list-track" ref={track}>
+            <div className="hv3-list-copy" ref={first}>
+              {shown.slice(pinned).map((row, index) => <div className="hv3-entry" key={index}>{entry(row, pinned + index)}</div>)}
+            </div>
+            {moving && <div className="hv3-list-copy" aria-hidden="true">
+              {shown.slice(pinned).map((row, index) => <div className="hv3-entry" key={index}>{entry(row, pinned + index)}</div>)}
+            </div>}
+          </div>
+        </div>
+      </>}
+    </div>
+  </MarqueeStill>
+}

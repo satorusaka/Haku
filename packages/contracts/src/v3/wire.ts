@@ -143,7 +143,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({
     ...common, type: z.literal('fitList'), source: ref, limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
-    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainder:z.literal(false).optional(), pin:conditions.optional(), filter:conditions.optional(),
+    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainder:z.literal(false).optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.literal('scroll').optional(),
   }),
 ]))
 /** The drawer's limits (ADR-039): its own budget, apart from any layout's. A pair counts as two rows. */

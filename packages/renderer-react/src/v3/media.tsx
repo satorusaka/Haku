@@ -5,46 +5,73 @@ import { conditionMatches, type V3Layout, type V3Node } from '@haku/contracts/v3
 import { artworkTone, clampBackground } from '../v2/style.ts'
 import { useImageColor } from '../v2/widget.tsx'
 import { read, type Scope, type V3Intent, type V3Resource } from './model.ts'
-import { marqueeCycle, marqueeFade, marqueeGap, marqueeKeyframes, marqueeOverflows, marqueeTravelTime } from './marquee-math.ts'
+import { marqueeCycle, marqueeFade, marqueeGap, marqueeKeyframes, marqueeOverflows, marqueePause, marqueeTravelTime, type MarqueeTrip } from './marquee-math.ts'
 import { useMotionHost } from './motion.tsx'
 
 /**
- * The marquee lines of one tile (HAK-342): each reports how long its trip takes, and all of them run one shared cycle
- * from one start time, so they pause and start together.
+ * The marquee lines and scrolling lists of one tile (HAK-342, HAK-347): each reports its trip and pause, and all of them
+ * run one shared cycle from one start time, so they pause and start together.
  */
 export class MarqueeGroup {
-  private lines = new Map<object, number>()
+  private lines = new Map<object, MarqueeTrip>()
   private listeners = new Set<() => void>()
   private queued = false
   /** The cycle's length in seconds; 0 while nothing moves. */
   cycle = 0
+  /** The shared pause at the start of each cycle, in seconds. */
+  pause = 0
   /** When the current cycle started, on the document timeline. */
   origin = 0
-  /** Report a line's trip in seconds (0 when it is still); the cycle restarts from the pause when the longest trip changes. */
-  set(line: object, time: number) {
-    if ((this.lines.get(line) ?? 0) === time) return
-    if (time > 0) this.lines.set(line, time); else this.lines.delete(line)
+  /** Report a trip (nothing while still); the cycle restarts from the pause when the longest trip or pause changes. */
+  set(line: object, trip?: MarqueeTrip) {
+    const was = this.lines.get(line)
+    if (was?.time === trip?.time && was?.pause === trip?.pause) return
+    if (trip && trip.time > 0) this.lines.set(line, trip); else this.lines.delete(line)
     if (this.queued) return
     this.queued = true
     queueMicrotask(() => {
       this.queued = false
-      this.cycle = marqueeCycle(this.lines.values())
-      const now = typeof document !== 'undefined' ? document.timeline?.currentTime : undefined
-      this.origin = typeof now === 'number' ? now : performance.now()
+      ;({ cycle: this.cycle, pause: this.pause } = marqueeCycle(this.lines.values()))
+      this.origin = timelineNow()
       for (const listener of this.listeners) listener()
     })
+  }
+  /** Milliseconds until the current cycle ends, or 0 while the cycle is still in its pause or nothing moves. */
+  untilPause() {
+    if (this.cycle <= 0) return 0
+    const into = ((timelineNow() - this.origin) % (this.cycle * 1000) + this.cycle * 1000) % (this.cycle * 1000)
+    return into < this.pause * 1000 ? 0 : this.cycle * 1000 - into
   }
   subscribe(listener: () => void) {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }
 }
+const timelineNow = () => {
+  const now = typeof document !== 'undefined' ? document.timeline?.currentTime : undefined
+  return typeof now === 'number' ? now : performance.now()
+}
 const MarqueeContext = createContext<MarqueeGroup | undefined>(undefined)
 /** Give every marquee under it one shared cycle: one per tile. */
 export const MarqueeProvider = MarqueeContext.Provider
+export const useMarqueeGroup = () => useContext(MarqueeContext)
+const StillContext = createContext(false)
+/** Keep every marquee under it still, with an ellipsis: the rows of a scrolling list (HAK-347). */
+export const MarqueeStill = StillContext.Provider
 
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
 const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia(reducedMotionQuery).matches
+/** Whether the device asks for reduced motion, following changes. */
+export function usePrefersReducedMotion() {
+  const [reduced, setReduced] = useState(prefersReducedMotion)
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return
+    const query = matchMedia(reducedMotionQuery), change = () => setReduced(query.matches)
+    query.addEventListener?.('change', change)
+    return () => query.removeEventListener?.('change', change)
+  }, [])
+  return reduced
+}
 
 /**
  * One line that loops while it is too long for its box, as iOS does (HAK-342): it pauses with its start showing, scrolls
@@ -82,14 +109,9 @@ export function Marquee({ text }: { text: string }) {
     observer.observe(line)
     return () => observer.disconnect()
   }, [text])
-  const [reduced, setReduced] = useState(prefersReducedMotion)
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return
-    const query = matchMedia(reducedMotionQuery), change = () => setReduced(query.matches)
-    query.addEventListener?.('change', change)
-    return () => query.removeEventListener?.('change', change)
-  }, [])
-  const moving = !!trip && level === 'full' && !reduced
+  const reduced = usePrefersReducedMotion()
+  const still = useContext(StillContext)
+  const moving = !!trip && level === 'full' && !reduced && !still
   useEffect(() => {
     const clip = viewport.current, line = track.current
     if (!moving || !trip || !clip || !line || typeof line.animate !== 'function') return
@@ -99,15 +121,15 @@ export function Marquee({ text }: { text: string }) {
       for (const animation of running) animation.cancel()
       running = []
       if (group.cycle <= 0) return
-      const { motion, lead } = marqueeKeyframes(trip.travel, time, group.cycle, marqueeFade * trip.unit, trip.rtl)
+      const { motion, lead } = marqueeKeyframes(trip.travel, time, group.cycle, marqueeFade * trip.unit, { rtl: trip.rtl, pause: group.pause })
       const timing = { duration: group.cycle * 1000, iterations: Infinity }
       running = [line.animate(motion, timing), clip.animate(lead, timing)]
       for (const animation of running) animation.startTime = group.origin
     }
     const stop = group.subscribe(start)
-    group.set(token, time)
+    group.set(token, { time, pause: marqueePause })
     start()
-    return () => { stop(); group.set(token, 0); for (const animation of running) animation.cancel() }
+    return () => { stop(); group.set(token); for (const animation of running) animation.cancel() }
   }, [moving, trip, group, token])
   return <span className="hv3-marquee" ref={viewport} data-sliding={trip ? true : undefined} data-moving={moving || undefined}
     style={moving ? { '--hv3-marquee-fade': `${marqueeFade * trip!.unit}px`, '--hv3-marquee-gap': `${marqueeGap * trip!.unit}px` } as CSSProperties : undefined}>

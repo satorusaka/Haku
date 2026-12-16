@@ -1,7 +1,8 @@
 // The looping marquee's timing (HAK-342), kept apart from React so it can be tested. A line too long for its box pauses
 // with its start showing, scrolls on past its end with a gap and a second copy of the text until the start is back in
-// place, then pauses again: iOS's marquee. Every marquee line on one tile shares one cycle, so they pause and start
-// together; a shorter line finishes its trip and waits at its start for the longest.
+// place, then pauses again: iOS's marquee. Every marquee on one tile shares one cycle, so they pause and start
+// together; a shorter one finishes its trip and waits at its start for the longest. A list that scrolls (HAK-347) runs
+// the same loop vertically, slower and with a longer pause, and joins the same cycle.
 
 /** Seconds the start of the line shows before it moves. */
 export const marqueePause = 2
@@ -19,27 +20,42 @@ export const marqueeFade = 12
  */
 export const marqueeOverflows = (content: number, box: number) => content - box > 0.5
 
-/** Seconds one line takes to travel its text and gap, `travel` px at `unit` px per tile unit. */
-export const marqueeTravelTime = (travel: number, unit: number) => travel / (marqueeSpeed * Math.max(unit, 0.01))
+/** A scrolling list (HAK-347): its first rows show this long before it moves. */
+export const listPause = 3
+/** A scrolling list's speed, in tile units per second: half the marquee's, so rows can be read as they pass. */
+export const listSpeed = 15
+/** Space between the last row and the first row's next copy, in tile units. */
+export const listGap = 16
 
-/** The tile's cycle: the pause, then the longest line's trip. Zero while nothing on the tile moves. */
-export const marqueeCycle = (travelTimes: Iterable<number>) => {
-  let longest = 0
-  for (const time of travelTimes) longest = Math.max(longest, time)
-  return longest > 0 ? marqueePause + longest : 0
+/** Seconds a trip of `travel` px takes at `speed` tile units per second, `unit` px each. */
+export const marqueeTravelTime = (travel: number, unit: number, speed = marqueeSpeed) => travel / (speed * Math.max(unit, 0.01))
+
+export type MarqueeTrip = { time: number; pause: number }
+
+/**
+ * The tile's cycle: the longest pause of anything moving, then the longest trip. Zero while nothing on the tile moves.
+ * A list's longer pause holds the tile's marquee lines at their start with it.
+ */
+export const marqueeCycle = (trips: Iterable<MarqueeTrip>) => {
+  let time = 0, pause = 0
+  for (const trip of trips) { time = Math.max(time, trip.time); pause = Math.max(pause, trip.pause) }
+  return time > 0 ? { cycle: pause + time, pause } : { cycle: 0, pause: 0 }
 }
 
 type Keyframe = { offset: number; transform?: string; '--hv3-marquee-lead'?: string }
+type Options = { pause?: number; rtl?: boolean; axis?: 'x' | 'y' }
 
 /**
  * Keyframes for one line in a cycle of `cycle` seconds: still for the pause, then `travel` px in `travelTime` seconds
- * (leftwards, or rightwards when `rtl`), then still at its start until the cycle ends. The leading fade eases in over
- * the first moments of the trip and out over its last, so the pause shows a clean first letter.
+ * (leftwards, rightwards when `rtl`, or upwards on the `y` axis), then still at its start until the cycle ends. The
+ * leading fade eases in over the first moments of the trip and out over its last, so the pause shows a clean start.
  */
-export function marqueeKeyframes(travel: number, travelTime: number, cycle: number, fade: number, rtl = false) {
-  const start = marqueePause / cycle, end = Math.min(1, (marqueePause + travelTime) / cycle)
-  const to = `translateX(${rtl ? travel : -travel}px)`
-  const motion: Keyframe[] = [{ offset: 0, transform: 'translateX(0px)' }, { offset: start, transform: 'translateX(0px)' }, { offset: end, transform: to }]
+export function marqueeKeyframes(travel: number, travelTime: number, cycle: number, fade: number, options: Options = {}) {
+  const { pause = marqueePause, rtl = false, axis = 'x' } = options
+  const start = pause / cycle, end = Math.min(1, (pause + travelTime) / cycle)
+  const move = (px: number) => axis === 'y' ? `translateY(${px}px)` : `translateX(${px}px)`
+  const to = move(axis === 'x' && rtl ? travel : -travel)
+  const motion: Keyframe[] = [{ offset: 0, transform: move(0) }, { offset: start, transform: move(0) }, { offset: end, transform: to }]
   if (end < 1) motion.push({ offset: 1, transform: to })
   // The fade takes a fifth of a second, or a quarter of a short trip.
   const ramp = Math.min(0.2 / cycle, (end - start) / 4)
