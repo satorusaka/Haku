@@ -106,6 +106,17 @@ test('date-only rows use local civil dates and relative clock labels survive DST
   assert.equal(formatValue({format:'relativeTime',value:ref('$item.start')},result[1].row,zone),'Tomorrow 09:00')
 })
 
+test('minutes count down to an instant, rounded down, and name zero (bus departures)', () => {
+  const at = minutes => new Date(env.now + minutes * 60000).toISOString()
+  const node = { format:'minutes', value:ref('next'), words:{ zero:'Arr' }, fallback:'—' }
+  assert.equal(formatValue(node,{ next:at(6.9) },env),'6')
+  assert.equal(formatValue(node,{ next:at(0.5) },env),'Arr')
+  assert.equal(formatValue(node,{ next:at(-2) },env),'Arr')
+  assert.equal(formatValue({ ...node, unit:'min' },{ next:at(12.2) },env),'12 min')
+  assert.equal(formatValue(node,{ next:null },env),'—')
+  assert.equal(formatValue(node,{ next:'soon' },env),'—')
+})
+
 test('v3 tile status: required stale or unavailable inputs set the widget status, optional ones never do (doc 27)', () => {
   const now = Date.parse('2026-12-15T08:00:00Z')
   const resource = (availability, extra = {}) => ({ id:'r', label:'R', capability:'sensor.number.v1', report:{ value:1 }, actions:[], availability, complete:true, ...extra })
@@ -154,4 +165,28 @@ test('clock demand follows the fields a layout reads: minute fields tick every m
   assert.equal(sceneClockDemand(tile({ type: 'text', text: { ref: '$sun.untilNext' } }), '2x2'), 'minute')
   assert.equal(sceneClockDemand(tile({ type: 'value', value: { ref: '$sun.riseHour' } }), '2x2'), 'midnight')
   assert.equal(sceneClockDemand(tile({ type: 'text', text: 'Hi' }), '2x2'), undefined)
+})
+
+test('v3 elapsed values read as v2: whole minutes, hours, then days (HAK-310)', () => {
+  const at = Date.parse('2026-12-02T09:41:00Z')
+  const since = minutes => ({ since: new Date(at - minutes * 60_000).toISOString() })
+  const node = { type:'value', value:ref('since'), format:'elapsed' }
+  const local = { ...env, now:at, locale:'en-GB' }
+  const unit = (amount, unit, unitDisplay = 'short') => new Intl.NumberFormat('en-GB', { style:'unit', unit, unitDisplay }).format(amount)
+  assert.equal(formatValue(node, since(12), local), unit(12, 'minute'))
+  assert.equal(formatValue(node, since(185), local), unit(3, 'hour'))
+  assert.equal(formatValue(node, since(2 * 1440 + 5), local), unit(2, 'day', 'long'))
+  assert.equal(formatValue(node, { since:null }, local), '—')
+})
+
+test('a fitted list keeps only matching rows and pins others first, each part in order (HAK-346)', () => {
+  const rows = [{ no:'969' }, { no:'858' }, { no:'811' }, { no:'85' }]
+  const scope = { arrivals:{ later:rows }, $settings:{ favourites:'858, 85' } }
+  const favourite = { field:{ ref:'$item.no' }, among:{ ref:'$settings.favourites' } }
+  const list = { type:'fitList', source:{ ref:'arrivals.later' }, limit:8, row:{ type:'text', text:'x' } }
+  const order = node => entries(node, scope, env).map(entry => entry.row.$item.no)
+  assert.deepEqual(order(list), ['969','858','811','85'])
+  assert.deepEqual(order({ ...list, pin:[favourite] }), ['858','85','969','811'])
+  assert.deepEqual(order({ ...list, filter:[favourite] }), ['858','85'])
+  assert.deepEqual(order({ ...list, filter:[{ ...favourite, not:true }] }), ['969','811'])
 })

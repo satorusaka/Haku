@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { iconNames, isIconName } from '@haku/contracts'
+import { weatherConditionIcons } from '@haku/contracts/v3'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
@@ -20,7 +21,7 @@ test('every Material Symbols Rounded glyph has a name, in Google\'s spelling', (
 })
 
 test('every bundled icon is a catalog name with a Regular and a Fill drawing', () => {
-  assert.deepEqual(Object.keys(namedIcons).sort(), [...new Set([...suggestedIcons, ...chromeIcons])].sort())
+  assert.deepEqual(Object.keys(namedIcons).sort(), [...new Set([...suggestedIcons, ...chromeIcons, ...Object.values(weatherConditionIcons)])].sort())
   for (const [name, icon] of Object.entries(namedIcons)) {
     assert.ok(isIconName(name), `${name} is not a Material Symbols name`)
     assert.ok(icon.regular.length && icon.fill.length, `${name} is missing a weight`)

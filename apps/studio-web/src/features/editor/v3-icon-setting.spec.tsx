@@ -18,7 +18,7 @@ const drawn = (settings: Record<string, unknown>) => {
 describe("v3 icon setting", () => {
   it("draws the picked icon, falls back to the default, and draws nothing for a name that isn't an icon", () => {
     expect(drawn({ icon: "mode_fan" })).toEqual(bundledIcons.mode_fan.regular)
-    expect(drawn({})).toEqual(bundledIcons.device_thermostat.regular)
+    expect(drawn({})).toEqual(bundledIcons.speed.regular)
     expect(drawn({ icon: "not-an-icon" })).toEqual([])
   })
 })

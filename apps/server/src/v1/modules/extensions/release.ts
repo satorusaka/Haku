@@ -3,7 +3,10 @@ import {
   fieldIssues, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry,
   v2StandardCapabilities, v2WidgetPackageMaxBytes, v2WidgetPackageSchemaFor,
 } from '@haku/contracts'
-import type { FieldIssue, V1ExtensionManifest, V2CapabilityDefinition, V2WidgetPackage } from '@haku/contracts'
+import type { FieldIssue, V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
+import { isWidget, parseManifest, standardRegistry } from '@haku/contracts/v3'
+import type { V3Diagnostic } from '@haku/contracts/v3'
+import type { WidgetPackage } from '../widgets/catalog.ts'
 
 export const manifestPath = 'haku-extension.json'
 export const manifestMaxBytes = 32 * 1024
@@ -40,6 +43,11 @@ export function fileIssues(file: string, issues: FieldIssue[]) {
 
 function fileIssue(file: string, message: string, code = 'INVALID') {
   return fileIssues(file, [{ path: '', code, message }])
+}
+
+/** A v3 diagnostic as a field issue, with its JSON pointer, code and remedy. */
+export function diagnosticIssue(diagnostic: V3Diagnostic): FieldIssue {
+  return { path: diagnostic.path, code: diagnostic.code, message: diagnostic.hint }
 }
 
 export function sha256(bytes: Uint8Array) {
@@ -95,14 +103,15 @@ export async function validateExtensionRelease(
   bytes: Uint8Array, repository: string, version: string, read: (path: string, maxBytes: number) => Promise<Uint8Array>,
 ) {
   const manifest = readManifest(bytes, repository, version)
-  async function checked(ref: V1ExtensionManifest['widgets'][number], limit: number) {
+  async function verified(ref: V1ExtensionManifest['widgets'][number], limit: number) {
     const data = await read(ref.path, limit)
     const received = sha256(data)
     if (data.length > limit || received !== ref.sha256) {
       throw new ExtensionReleaseError('EXTENSION_ARTIFACT_MISMATCH', { path: ref.path, expectedSha256: ref.sha256, receivedSha256: received })
     }
-    return json(data)
+    return data
   }
+  const checked = async (ref: V1ExtensionManifest['widgets'][number], limit: number) => json(await verified(ref, limit))
   const capabilities: V2CapabilityDefinition[] = []
   for (const ref of manifest.capabilities ?? []) {
     const result = v2CapabilityDefinitionSchema.safeParse(await checked(ref, capabilityMaxBytes))
@@ -116,16 +125,30 @@ export async function validateExtensionRelease(
     }
     capabilities.push(result.data)
   }
-  // Capabilities of other installed extensions are checked when the release is installed.
+  // Format 2: capabilities of other installed extensions are checked when the release is installed.
   const schema = v2WidgetPackageSchemaFor({ ...v2CapabilityRegistry(capabilities), ...v2StandardCapabilities }, { allowUnknownCapabilities: true })
-  const widgets: V2WidgetPackage[] = []
+  // Format 3 widgets get the shared v3 parser over the standard capabilities and this release's own, so a v3 widget may
+  // read only those (ADR-042). Its layouts are measured when a display publishes it.
+  const registry = { ...v2CapabilityRegistry(capabilities), ...standardRegistry }
+  const widgets: WidgetPackage[] = []
   for (const ref of manifest.widgets) {
-    const widget = schema.safeParse(await checked(ref, v2WidgetPackageMaxBytes))
-    if (!widget.success) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssues(ref.path, fieldIssues(widget.error)))
-    if (!widget.data.key.startsWith(manifest.id + '.') || widgets.some(item => item.key === widget.data.key)) {
+    const data = await verified(ref, v2WidgetPackageMaxBytes)
+    let widget: WidgetPackage
+    if ((json(data) as { formatVersion?: unknown } | undefined)?.formatVersion === 3) {
+      const parsed = parseManifest(new TextDecoder().decode(data), registry)
+      const errors = parsed.diagnostics.filter(diagnostic => diagnostic.severity === 'error')
+      if (errors.length || !parsed.manifest) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssues(ref.path, errors.map(diagnosticIssue)))
+      if (!isWidget(parsed.manifest)) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'An extension ships widgets, not complications.'))
+      widget = parsed.manifest
+    } else {
+      const parsed = schema.safeParse(json(data))
+      if (!parsed.success) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssues(ref.path, fieldIssues(parsed.error)))
+      widget = parsed.data
+    }
+    if (!widget.key.startsWith(manifest.id + '.') || widgets.some(item => item.key === widget.key)) {
       throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, `Give each widget a distinct key that starts with ${manifest.id}.`))
     }
-    widgets.push(widget.data)
+    widgets.push(widget)
   }
   let runtimeModule: string | undefined
   if (manifest.runtime) {

@@ -25,6 +25,10 @@ Requests that carry widget packages, placements or revisions declare the client'
 
 The import keeps the request body as text and hands it to `parseManifest`, so duplicate members, the size envelope and the structural and semantic passes are checked exactly as the CLI and the dev lab check them. The registry is the v3 standard registry (with history and `calendar.range.v1`) plus the capabilities of installed extensions. Keys starting `haku.` are reserved for built-ins. A release is immutable: the same release with other content is refused.
 
+### Extension widgets
+
+An extension release may ship format 3 widgets next to its capabilities ([extension packaging](../extension-packaging.md)). When the release is opened, each widget file whose `formatVersion` is 3 goes through `parseManifest` with the standard registry plus the release's own capabilities, so a v3 extension widget reads only those; its diagnostics come back as the release's issues, with paths inside the file. It must be a `widget` package and its key must start with the extension's id. Installing checks it again against the installed registry. The widget is measured like any other when a display publishes it.
+
 ## Publication
 
 For each placed v3 widget the server checks:

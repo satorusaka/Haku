@@ -2,6 +2,8 @@ import { standardRegistry } from '@haku/contracts/v3'
 import { createHash } from 'node:crypto'
 import { v2StandardCapabilities, v2WidgetPackageSchemaFor, fieldIssues } from '@haku/contracts'
 import type { FieldIssue, V2CapabilityDefinition, V2CapabilityRegistry, V2WidgetPackage } from '@haku/contracts'
+import { standardRegistry, validateManifest } from '@haku/contracts/v3'
+import type { V3Manifest } from '@haku/contracts/v3'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 
@@ -67,10 +69,18 @@ export async function registerCapabilities(db: PoolClient, extensionId: string, 
 }
 
 /** Checks an extension's widgets against the capabilities installed once its release is active. */
-export function checkWidgetCapabilities(widgets: V2WidgetPackage[], registry: V2CapabilityRegistry) {
+export function checkWidgetCapabilities(widgets: (V2WidgetPackage | V3Manifest)[], registry: V2CapabilityRegistry) {
   const schema = v2WidgetPackageSchemaFor(registry)
   const issues: FieldIssue[] = []
   for (const widget of widgets) {
+    if (widget.formatVersion === 3) {
+      for (const diagnostic of validateManifest(widget, { ...registry, ...standardRegistry })) {
+        if (diagnostic.severity === 'error' && issues.length < 100) {
+          issues.push({ path: ('/widgets/' + widget.key + diagnostic.path).slice(0, 512), code: diagnostic.code, message: diagnostic.hint.slice(0, 512) })
+        }
+      }
+      continue
+    }
     const result = schema.safeParse(widget)
     if (result.success) continue
     for (const issue of fieldIssues(result.error)) {

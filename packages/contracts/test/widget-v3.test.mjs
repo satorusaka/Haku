@@ -43,7 +43,7 @@ test('v3 checks format and raw JSON before any expansion', () => {
 })
 
 test('closed structure and every variant are checked before rendering', () => {
-  assert.equal(validateManifest(withRoot(readout,{type:'repeat'}))[0].code,'UNSUPPORTED_FEATURE')
+  assert.equal(validateManifest(withRoot(readout,{type:'carousel'}))[0].code,'UNSUPPORTED_FEATURE')
   // Slots are supported since HAK-260 (doc 29), so a slot without its name is a shape error.
   assert.equal(validateManifest(withRoot(readout,{type:'slot'}))[0].code,'INVALID_SHAPE')
   // Charts are a supported node since HAK-228, so an empty one is a shape error, not an unknown feature.
@@ -152,16 +152,15 @@ test('stepper domains and custom visuals stay inside the control boundary', asyn
 
 test('proof buttons validate command literals and ranges resolve authoritative limits', async () => {
   const { default:media } = await import('../../../examples/widget-v3/media.ts')
-  const { conditionMatches, rangeLimits, drawerRowControl } = await import('@haku/contracts/v3')
+  const { conditionMatches } = await import('@haku/contracts/v3')
   assert.deepEqual(validateManifest(media),[])
   const nodes = Array.from(descendants(media.layouts.find(layout=>layout.footprint==='4x2').root))
   const disclosure = nodes.find(node=>node.type==='more')
-  assert.deepEqual(disclosure,{type:'more'})
-  const position = media.drawer.sections[0].rows.find(row=>row.kind==='level')
-  const seek = drawerRowControl(position)
-  assert.equal(seek.type,'range')
-  assert.deepEqual(rangeLimits(seek,{player:{duration:248}}),{min:0,max:248,step:1})
-  for (const duration of [null,0,-10,604801,'248']) assert.equal(rangeLimits(seek,{player:{duration}}),undefined)
+  assert.deepEqual(disclosure,{type:'more',outset:true})
+  // The larger sizes scrub where the player seeks (HAK-312): the bar sends the position, in seconds, as its one argument.
+  const bar = Array.from(descendants(media.layouts.find(layout=>layout.footprint==='4x4').root)).find(node=>node.type==='progress' && node.seek)
+  assert.deepEqual(bar.seek.action,{input:'player',name:'seek'})
+  assert.equal(validateManifest(withRoot(media,{...bar,seek:{...bar.seek,arg:'volume'}}))[0].code,'ACTION_ARGUMENT')
   const play = nodes.find(node=>node.type==='button' && node.action.name==='play')
   assert.ok(play)
   assert.equal(conditionMatches(play.when,{player:{state:'playing'}}),false)
@@ -409,6 +408,16 @@ test('text and values paint in the key colour or a palette colour (HAK-273)', as
   assert.throws(() => paint(stack({ axis: 'vertical' }, text('a')), 'sage'), TypeError)
 })
 
+test('an icon standing in for a word takes an ink level or a palette paint (HAK-330)', async () => {
+  const { widget, icon, stack, paint, level } = await import('@haku/sdk/v3')
+  const tile = (...nodes) => widget('demo.icons', '1.0.0', 'Icons', [], { '2x2': { root: stack({ axis: 'vertical' }, ...nodes) } }, {},
+    { sage: { light: '#3f7a62', dark: '#619882' } })
+  const loop = icon('repeat', 'Loop', 14)
+  assert.deepEqual(validateManifest(tile(level(loop, 'tertiary'), paint(loop, 'sage'), paint(loop, 'accent'))), [])
+  assert.deepEqual(parseManifest(JSON.stringify(tile(level(loop, 'tertiary')))).diagnostics, [])
+  assert.deepEqual(validateManifest(tile(paint(loop, 'moss'))).map(d => [d.code, d.path]), [['DEFINITION_MISSING', '/layouts/0/root/children/0/paint']])
+})
+
 test('the Clock and Date built-ins validate on every layout (HAK-273)', async () => {
   const { guidelineHints } = await import('@haku/contracts/v3')
   for (const name of ['stacked', 'words', 'day-dial', 'big-date', 'date-page', 'this-week', 'serif-date', 'year']) {
@@ -561,4 +570,25 @@ test('concentric corners: clip takes concentric, scenes take the tile clip, lite
   assert.ok(validateManifest({...readout,layouts:[{footprint:'3x2',root:nested}]}).some(d=>d.code==='INVALID_SHAPE'))
   const turned = {...weeks('tile'),marks:[{...weeks('tile').marks[0],rotate:[10,70,50]}]}
   assert.ok(validateManifest({...readout,layouts:[{footprint:'3x2',root:turned}]}).some(d=>d.code==='INVALID_SHAPE'))
+})
+
+test('a value among the words of a text setting: matching and checks (HAK-346)', async () => {
+  const { isAmong } = await import('../src/v3/bindings.ts')
+  assert.equal(isAmong('858', '858, 85'), true)
+  assert.equal(isAmong('85', '858;85'), true)
+  assert.equal(isAmong('8', '858, 85'), false)
+  assert.equal(isAmong('NR1', 'nr1 nr2'), true)
+  assert.equal(isAmong(85, '858 85'), true)
+  assert.equal(isAmong('', ' , '), false)
+  assert.equal(isAmong('858', undefined), false)
+  const { widget, text, stack, fitList, among, textSetting, setting } = await import('@haku/sdk/v3')
+  const settings = { favourites: textSetting('Favourite services', '') }
+  const tile = (filter) => widget('demo.among', '1.0.0', 'Among', [{ alias:'arrivals', capability:'demo.list.v1' }], { '2x2': { root: stack({ axis:'vertical' },
+    fitList({ ref:'arrivals.items' }, { limit:4, row: item => text(item.no), filter }),
+  ) } }, settings)
+  const registry = { ...standardRegistry, 'demo.list.v1': { report:{ type:'object', required:['items'], properties:{ items:{ type:'array', maxItems:8, items:{ type:'object', required:['no'], properties:{ no:{ type:'string', maxLength:5 }, live:{ type:'boolean' } } } } } }, actions:{} } }
+  assert.deepEqual(validateManifest(tile(item => [among(item.no, setting(settings, 'favourites'))]), registry), [])
+  assert.deepEqual(validateManifest(tile(item => [among(item.live, setting(settings, 'favourites'))]), registry).map(d => [d.code, d.path]),
+    [['FIELD_TYPE', '/layouts/0/root/children/0/filter/0/field']])
+  assert.deepEqual(validateManifest(tile(item => [among(item.no, item.no)]), registry).map(d => d.path), [])
 })
