@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { conditionMatches, rangeLimits, stepDomain, type V3Node } from '@haku/contracts/v3'
 import { read, type Scope, type V3Intent, type V3Resource } from './model.ts'
 import { IntentStream, resolvePolicy } from './stream.ts'
+import { warmthGradient } from './warmth.ts'
 
 type ControlNode = Extract<V3Node,{type:'toggle'|'range'|'stepper'|'button'}>
 type Props = {
@@ -136,7 +137,8 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     if (tap && typeof power === 'boolean') send(!power,tap)
   }
   return <div className="hv3-control" data-track={node.track} data-pending={target !== undefined} tabIndex={ready ? 0 : -1} role="slider" aria-label={node.label} aria-orientation={vertical ? 'vertical' : 'horizontal'}
-    data-axis={vertical ? 'vertical' : 'horizontal'} data-drag-mode={node.drag ?? 'absolute'} data-active={draft !== undefined || undefined}
+    data-axis={vertical ? 'vertical' : 'horizontal'} data-drag-mode={node.drag ?? 'absolute'} data-gradient={node.gradient} data-active={draft !== undefined || undefined}
+    style={node.gradient === 'warmth' ? {'--hv3-range-gradient':warmthGradient(min,max,vertical ? 'to top' : 'to right')} as CSSProperties : undefined}
     aria-disabled={!ready} aria-valuemin={min} aria-valuemax={max} aria-valuenow={typeof value === "number" && rangeLimits(node,scope) ? Math.min(max,Math.max(min,value)) : undefined}
     onKeyDown={e => {
       if (!ready) return
@@ -235,7 +237,7 @@ function Stepper({node,domain,state,send,delivery,visuals,children}:{
       {visuals({...state,disabled},name)}
     </button>
   }
-  return <div role="group" aria-label={node.label} className="hv3-stepper" data-axis={node.axis} data-controls={node.controls} data-pending={!!state.pending}>
+  return <div role="group" aria-label={node.label} className="hv3-stepper" data-axis={node.axis} data-controls={node.controls} data-plain={node.plain || undefined} data-pending={!!state.pending}>
     {part(-1)}
     <output aria-live="polite">{held===undefined ? children : visuals({...state,value:held,draft:held})}</output>
     {part(1)}

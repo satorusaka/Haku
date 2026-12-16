@@ -5,13 +5,21 @@ import { build } from 'vite'
 import switchWidget from '../../../examples/widget-v3/switch.ts'
 import iconSwitch from '../../../examples/widget-v3/icon-switch.ts'
 import lamp from '../../../examples/widget-v3/lamp.ts'
+import slider from '../../../examples/widget-v3/slider.ts'
+import warmth from '../../../examples/widget-v3/warmth.ts'
+import stepperWidget from '../../../examples/widget-v3/stepper.ts'
+import buttonWidget from '../../../examples/widget-v3/button.ts'
 
 const pitch = { x: (800 - 24 + 8) / 10, y: (480 - 24 + 8) / 6 }
 const size = footprint => { const [c, r] = footprint.split('x').map(Number); return { width: c * pitch.x - 8, height: r * pitch.y - 8 } }
 const power = { id: 'p', label: 'Switch', capability: 'control.power.v1', availability: 'ready', complete: true, report: { isOn: true }, actions: ['setPower'] }
 const light = { id: 'l', label: 'Living room', capability: 'light.control.v1', availability: 'ready', complete: true, actions: ['setPower', 'setLevel', 'setWarmth', 'setEffect'],
   report: { isOn: true, level: 64, warmth: { kelvin: 3000, min: 2202, max: 6535 }, effect: 'None', effects: ['None', 'Candle', 'Party'], supports: { level: true, warmth: true, effect: true } } }
-const rows = [[switchWidget, power, 'Switch'], [iconSwitch, power, 'Icon switch'], [lamp, light, 'Light', { label: 'Living room' }]].map(([manifest, resource, title, settings = {}]) => ({
+const level = { id: 'v', label: 'Slider', capability: 'control.level.v1', availability: 'ready', complete: true, report: { level: 64, isOn: true }, actions: ['setLevel', 'setPower'] }
+const kelvin = { id: 'k', label: 'Living room', capability: 'light.warmth.v1', availability: 'ready', complete: true, report: { isOn: true, kelvin: 3000, min: 2202, max: 6535 }, actions: ['setWarmth'] }
+const number = { id: 'n', label: 'Stepper', capability: 'control.number.v1', availability: 'ready', complete: true, report: { value: 45, min: 0, max: 100, step: 5, unit: '%' }, actions: ['setValue'] }
+const press = { id: 'b', label: 'Button', capability: 'control.press.v1', availability: 'ready', complete: true, report: {}, actions: ['press'] }
+const rows = [[switchWidget, power, 'Switch'], [iconSwitch, power, 'Icon switch'], [lamp, light, 'Light', { label: 'Living room' }], [slider, level, 'Slider'], [warmth, kelvin, 'Warmth', { label: 'Living room' }], [stepperWidget, number, 'Stepper'], [buttonWidget, press, 'Button', { label: 'Good night', caption: 'Scene', icon: 'bedtime' }]].map(([manifest, resource, title, settings = {}]) => ({
   name: manifest.key,
   tiles: manifest.layouts.map(layout => ({ caption: `${title} ${layout.footprint.replace('x', '×')}`, props: {
     manifest, settings, footprint: layout.footprint, resources: { [Object.keys(manifest.inputs)[0]]: resource },

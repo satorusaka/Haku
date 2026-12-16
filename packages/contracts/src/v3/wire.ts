@@ -95,7 +95,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, typography: typography.extend({lines:z.union([z.literal(1),z.literal(2),z.literal(3),z.literal(4)]).optional()}).optional(), type: z.literal('text'), text: expr, role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition, paint: name.optional() }),
   z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
   z.strictObject({
-    ...common, transition, paint: name.optional(), typography:typography.optional(), type: z.literal('value'), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
+    ...common, transition, paint: name.optional(), typography:typography.optional(), type: z.literal('value'), level: z.enum(['primary','secondary','tertiary']).optional(), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
     unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(),
     words:z.strictObject({on:z.string().optional(),off:z.string().optional(),zero:z.string().optional()}).optional(),
     format: z.enum(['number','day','time','relativeDay','relativeTime']).optional(), allDay: expr.optional(), unit: expr.optional(),
@@ -104,7 +104,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     args:z.record(name,scalar).optional(), ...buttonFace,
   }).refine(n => n.sendValue === undefined ? n.arg === undefined : n.args === undefined && !!n.arg && !!n.value),
   z.strictObject({ ...common, type:z.literal('image'), source:ref, label:title.optional(), fallback:node }),
-  z.strictObject({ ...control, type: z.literal('stepper'), controls:z.enum(['leading','trailing']).optional(), axis:z.enum(['horizontal','vertical']).optional(), decrement:node.optional(), increment:node.optional(),
+  z.strictObject({ ...control, type: z.literal('stepper'), plain:z.boolean().optional(), controls:z.enum(['leading','trailing']).optional(), axis:z.enum(['horizontal','vertical']).optional(), decrement:node.optional(), increment:node.optional(),
     domain:z.union([z.strictObject({choices:ref}),z.strictObject({
       min:z.union([z.number(),ref]),max:z.union([z.number(),ref]),step:z.union([z.number().positive(),ref]),
     })]) }),
@@ -112,7 +112,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, value: ref, action, arg: name, label: title, policy: control.policy, ...choiceOptions, type: z.literal('choice'),
     limit: z.int().min(1).max(v3ChoiceBudgets.maxOptions), arrangement: z.enum(['row','stack','balanced']).optional(),
     show: z.union([z.enum(['label','icon','both']), ref]).optional() }),
-  z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none']).optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
+  z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none']).optional(), gradient:z.literal('warmth').optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
   z.strictObject({
     ...common, type: z.literal('dateGrid'), source: ref, month: z.union([z.int().min(-12).max(12), ref]).optional(),
     rows: z.enum(['fit','six']).optional(), header: z.boolean().optional(), outside: z.enum(['muted','hidden']).optional(),

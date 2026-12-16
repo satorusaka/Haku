@@ -231,7 +231,7 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       // The simulated dimmer provider handles both aliases identically. No device adapter is configured.
       // A group member and a light's warmth land where their reports keep them (HAK-291); other arguments are fields.
       const report = body.action === 'setMemberPower' ? memberSwitched(resource.report, args)
-        : body.action === 'setWarmth' ? { ...resource.report, warmth: { ...resource.report.warmth, kelvin: args.kelvin } }
+        : body.action === 'setWarmth' && resource.report.warmth ? { ...resource.report, warmth: { ...resource.report.warmth, kelvin: args.kelvin } }
         : { ...resource.report, ...args, ...resource.simulatedEffects?.[body.action] }
       if (Object.hasOwn(args, 'level')) report.isOn = args.level !== 0
       parse(v2ReportValidator(registry[resource.capability]), report)

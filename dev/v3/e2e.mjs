@@ -206,6 +206,32 @@ try {
   assert.equal(await tileOf(display).getAttribute('data-lit'),'on')
   assert.match(await tileOf(display).evaluate(el=>el.style.getPropertyValue('--hv3-lit-key')),/^oklch\(/)
   await display.screenshot({path:evidence+'lamp-lit-display.png'})
+  // Slider and Warmth (HAK-292): the whole tile is the track. Arrow keys step it; Warmth paints its range warm to cool.
+  await check('slider','control','Ceiling fan','4 × 1',/64%/)
+  const level = widget(display).getByRole('slider',{name:'Level'})
+  let sentBefore = intents.length
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),level.press('ArrowRight')])
+  assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['setLevel',{level:65}]])
+  await display.screenshot({path:evidence+'slider-display.png'})
+  await check('warmth','light','Living room','4 × 1',/3,000 K/)
+  const warmthTrack = widget(display).getByRole('slider',{name:'Warmth'})
+  assert.equal(await warmthTrack.getAttribute('data-gradient'),'warmth')
+  assert.match(await warmthTrack.evaluate(el=>el.style.getPropertyValue('--hv3-range-gradient')),/^linear-gradient\(to right, oklch/)
+  sentBefore = intents.length
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),warmthTrack.press('ArrowRight')])
+  // Steps count from the light's own minimum (2202 K), as in v2: 3000 K + 50 snaps to 3052 K.
+  assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['setWarmth',{kelvin:3052}]])
+  await display.screenshot({path:evidence+'warmth-display.png'})
+  // Stepper and Button (HAK-293): v2's surface stepper steps in the number's own step; a button presses once.
+  await check('stepper','control','Target humidity','2 × 2',/45/)
+  sentBefore = intents.length
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),widget(display).getByRole('button',{name:'Increase Stepper'}).click()])
+  assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['setValue',{value:50}]])
+  await display.screenshot({path:evidence+'stepper-display.png'})
+  await check('scene','control','Movie night','2 × 1',/Button/,read('button'))
+  sentBefore = intents.length
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),widget(display).getByRole('button',{name:'Button'}).click()])
+  assert.deepEqual(intents.slice(sentBefore).map(intent=>[intent.action,intent.args]),[['press',{}]])
   // Segmented Control (HAK-294): the first five speeds as segments, named and drawn as the device says; a tap sends that speed and
   // lights it. Every speed is in the drawer, which a long press opens straight on its list.
   await check('segmented-control','control','Fan speed','4 × 1',/Low/)

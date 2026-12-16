@@ -20,7 +20,7 @@ for (const f of readdirSync(source).filter(name=>/\.ts$|^(tsconfig|package)\.jso
 }
 execFileSync(resolve('node_modules/.bin/tsc'),['-p',fresh],{cwd:fresh,stdio:'inherit'})
 buildExamples()
-for(const name of ['readout','light','calendar','climate','capacity','switch','icon-switch','lamp','segmented-control','media','dimmer','tasks','watch','blind','activity','trend','compare','energy','door','contributions','glance','month','two-months','up-next-month','three-days','week','sunset','date']) {
+for(const name of ['readout','light','calendar','climate','capacity','switch','icon-switch','lamp','slider','warmth','stepper','button','segmented-control','media','dimmer','tasks','watch','blind','activity','trend','compare','energy','door','contributions','glance','month','two-months','up-next-month','three-days','week','sunset','date']) {
   const out = name+'.json'
   execFileSync(process.execPath,[bin,'build',name+'.ts','--registry',join(source,'dist/registry.json'),'--out',out],{cwd:fresh})
   assert.deepEqual(readFileSync(join(source,'dist',out)),readFileSync(join(fresh,out)),name)
