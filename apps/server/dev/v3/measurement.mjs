@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { buildMeasurementBundle as buildBundle } from '../../v3-measurement/build.mjs'
-import { canonicalJson } from '@haku/contracts/v3'
+import { canonicalJson, v3PageShapes, v3PageZoom, v3ReferencePage, worstCaseComplication } from '@haku/contracts/v3'
 import { declaredGraphics as declaredFor } from '../../src/v1/modules/widgets/v3-measurement.ts'
 import { clock, zone, registry } from './fixtures.mjs'
 
@@ -12,18 +12,28 @@ export function buildMeasurementBundle() {
   return buildBundle(fileURLToPath(new URL('measurement-entry.jsx', import.meta.url)))
 }
 
+// The lab's reference display for page layouts (doc 29): its safe area in CSS pixels, landscape.
+export const referenceDisplay = v3ReferencePage
+
 export function targetsFor(revision) {
-  const [columns, rows] = revision.footprint.split('x').map(Number)
+  const page = revision.footprint === 'page'
+  const [columns, rows] = page ? [0, 0] : revision.footprint.split('x').map(Number)
   const { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } = revision.environment
   const targets = []
+  const add = (variant, size) => targets.push({ variant, env: {
+    ...size, timeZone: zone, now: Date.parse(clock), locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion,
+  } })
   for (const zoom of [75, 100]) {
     const pitch = 80 * zoom / 100
     for (const orientation of ['portrait', 'landscape']) {
-      for (const variant of ['interactive', 'ambient']) {
-        targets.push({ variant, env: {
-          pitch, width: columns * pitch - 8, height: rows * pitch - 8, orientation, zoom,
-          timeZone: zone, now: Date.parse(clock), locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion,
-        } })
+      // A page lays out at each display shape's real size with type and spacing scaled to it (v3PageZoom): the
+      // reference at both household zooms, 16:9 and 4:3 at 100%.
+      const shapes = page ? (zoom === 100 ? v3PageShapes : [v3ReferencePage]) : [undefined]
+      for (const shape of shapes) {
+        const [width, height] = !shape ? [columns * pitch - 8, rows * pitch - 8]
+          : orientation === 'landscape' ? [shape.width, shape.height] : [shape.height, shape.width]
+        const scale = shape ? v3PageZoom(width, height, zoom) : zoom
+        for (const variant of ['interactive', 'ambient']) add(variant, { pitch, width, height, orientation, zoom: scale })
       }
     }
   }
@@ -46,7 +56,7 @@ export function evaluateEvidence(revision, targets, reports, rendererDigest, bro
       issues.push({
         phase: 'presentation', severity: 'error', code: report.status, path: report.path,
         footprint: revision.footprint, expected: report.available, actual: report.required,
-        hint: env.orientation + ' ' + env.zoom + '% ' + variant + ' · choose a larger footprint or a compact alternative.',
+        hint: env.orientation + (revision.footprint === 'page' ? ' ' + env.width + '×' + env.height : '') + ' ' + env.zoom + '% ' + variant + ' · choose a larger footprint or a compact alternative.',
       })
     }
   }
@@ -76,8 +86,11 @@ export async function measure(revision, testBrowser) {
     await page.addScriptTag({ content: js })
     const targets = targetsFor(revision)
     const { manifest, footprint, settings, resources } = revision
+    // Doc 29: every filled slot is measured with its complication's worst-case text, so a real value never overflows.
+    const complications = Object.fromEntries(Object.entries(revision.complications ?? {}).map(([slot, item]) =>
+      [slot, worstCaseComplication(item.manifest, registry)]))
     const { reports, scenes, renderMs } = await page.evaluate(input => window.measureTargets(input), {
-      props: { manifest, footprint, settings, resources, registry }, targets,
+      props: { manifest, footprint, settings, resources, registry, complications }, targets,
     })
     return evaluateEvidence(revision, targets, reports, rendererDigest, browser.version(), { scenes, renderMs })
   } finally {

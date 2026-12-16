@@ -5,6 +5,7 @@ import {
   Add01Icon,
   ArrowRight01Icon,
   BulbIcon as LightbulbIcon,
+  ComputerIcon,
   DashboardSquare01Icon as SquaresFourIcon,
   GridViewIcon as GridFourIcon,
   Image01Icon as ImageIcon,
@@ -142,6 +143,12 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
     <InspectorSection title="Pages">
       <PageCards pages={pages} homePageId={configuration.homePageId} onReveal={onRevealPage}
         onReorder={!readOnly && onChangeConfiguration ? order => onChangeConfiguration({ ...configuration, pageOrder: order }) : undefined} />
+      {/* Milestone 6 (HAK-261): the screen saver becomes a Full Page entry at the end of the page strip. It needs SDK v3
+          widgets, so production shows it disabled until the v3 cutover; the Behaviour settings still choose it today. */}
+      <div className={inspectorList}>
+        <InspectorCard icon={ComputerIcon} label="Screen saver" disabled
+          trailing={<span className="text-xs text-haku-tertiary">With SDK v3</span>} onClick={() => undefined} />
+      </div>
     </InspectorSection>
   </InspectorSections>
 }

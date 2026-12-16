@@ -1,6 +1,6 @@
 import { assetSource } from '@haku/browser/v3'
 import { useEffect, useState } from "react"
-import { type Connection, fixtureEnvironment, type Revision } from "@haku/browser/v3"
+import { type Connection, fixtureEnvironment, slotContent, type Revision } from "@haku/browser/v3"
 import { WidgetV3 } from "@haku/renderer-react/v3"
 
 export function DevelopmentPreview({ session }: { session: Connection }) {
@@ -18,7 +18,7 @@ export function DevelopmentPreview({ session }: { session: Connection }) {
   return <section className="space-y-3 p-6">
     <h2 className="font-medium">Published development revision</h2>
     <div data-artifact={digest} data-revision={active.revisionId} style={{ width: env.width, height: env.height }}>
-      <WidgetV3 resolveAsset={assetSource} {...{ footprint, settings, resources, manifest, env }} registry={session.registry} />
+      <WidgetV3 resolveAsset={assetSource} {...{ footprint, settings, resources, manifest, env }} complications={slotContent(active, env)} registry={session.registry} />
     </div>
     <p className="text-muted-foreground text-xs">Read only · {evidence.targets.length} measured targets · {evidence.inputDigest.slice(0, 12)}</p>
   </section>
