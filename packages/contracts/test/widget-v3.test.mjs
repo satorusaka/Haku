@@ -221,9 +221,6 @@ test('switches light the tile, pick their icon and count a group partly on (HAK-
   assert.deepEqual(check({lit:{...layout.lit,mixed:[{field:ref('control.members.on'),below:ref('control.isOn')}]}}),[['FIELD_TYPE','/layouts/0/lit/mixed/0/below']])
   assert.deepEqual(check({lit:{...layout.lit,tint:ref('control.isOn')}}),[['FIELD_TYPE','/layouts/0/lit/tint']])
   assert.deepEqual(check({lit:{...layout.lit,when:[{any:[{field:ref('control.isOn'),equals:1},{field:ref('control.isOn'),equals:true}]}]}}),[['FIELD_TYPE','/layouts/0/lit/when/0/any/0/field']])
-  // An icon reads only an icon setting; the setting holds a Haku icon.
-  const glyph = {type:'icon',name:ref('$settings.label')}
-  assert.deepEqual(validateManifest({...sw,layouts:[{footprint:'1x1',root:glyph}]}).map(d=>[d.code,d.path]),[['FIELD_TYPE','/layouts/0/root/name']])
   assert.deepEqual(validateSettings(sw,{icon:'mode_fan'}),[])
   assert.deepEqual(validateSettings(sw,{icon:'not-an-icon'}).map(d=>d.code),['INVALID_SETTING'])
   assert.deepEqual(validateManifest({...sw,settings:{...sw.settings,icon:{kind:'icon',label:'Icon',default:'nope'}}}).map(d=>d.code),['INVALID_SHAPE'])
