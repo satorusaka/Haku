@@ -1,24 +1,21 @@
-import { type V3Ref, caption, icon, iconSetting, input, numberSetting, setting, stack, text, textSetting, value, widget } from '@haku/sdk/v3'
+import { choiceSetting, iconSetting, input, setting, textSetting, value, widget } from '@haku/sdk/v3'
+import { readoutLayouts } from './readouts.ts'
 
+// Readout (ADR-033, HAK-309): a sensor's number, as sensor.number.v1: a temperature, a humidity, a power draw. A Thin
+// value with its unit on the surface, no well: 24 on one-row tiles, 40 at 2×2. The Owner names it, picks its icon and
+// may fix the decimals; Auto takes the sensor's own precision.
 const sensor = input('sensor', 'sensor.number.v1')
 const settings = {
-  label: textSetting('Label', 'Temperature'),
-  icon: iconSetting('Icon', 'device_thermostat'),
-  digits: numberSetting('Decimals (-1 uses sensor precision)', -1, -1, 2),
+  label: textSetting('Name', 'Readout'),
+  icon: iconSetting('Icon', 'speed'),
+  digits: choiceSetting('Decimals', -1, [{ value: -1, label: 'Auto' }, { value: 0, label: '0' }, { value: 1, label: '1' }, { value: 2, label: '2' }]),
 }
-const heading = stack({axis:'horizontal',align:'center',justify:'between',gap:6},
-  caption(setting(settings,'label')),
-  icon(setting(settings,'icon'),undefined,14),
-)
-const reading = (scale:'s'|'l'|number,digits:V3Ref) => value(sensor.field('value'), {
-  unit:sensor.field('unit'),unitStyle:'compact',digits,fallbackDigits:sensor.field('digits'),fallback:'—',
-  ...(typeof scale === 'number' ? {typography:{weight:'thin',size:scale}} : {scale,typography:{weight:'thin'}}),
+const reading = (size: number) => value(sensor.field('value'), {
+  unit: sensor.field('unit'), unitStyle: 'compact', digits: setting(settings, 'digits'), fallbackDigits: sensor.field('digits'), fallback: '—',
+  typography: { size, weight: 'thin' },
 })
-const selectedDigits = setting(settings,'digits')
 
 export default widget('demo.readout', '1.0.0', 'Readout', [sensor], {
-  // A 1×1 reading needs the room: the tight inset, and 20 px so a reading such as −18.3 °C still fits at 75%.
-  '1x1': {padding:'tight',root:reading(20,selectedDigits)},
-  '2x1': stack({axis:'vertical',justify:'center',align:'stretch',gap:4},heading,reading('s',selectedDigits)),
-  '2x2': stack({axis:'vertical',justify:'between',align:'stretch',fill:true},heading,reading('l',selectedDigits)),
+  '1x1': { padding: 'tight', root: reading(24) },
+  ...readoutLayouts(setting(settings, 'label'), setting(settings, 'icon'), size => reading(size === 'large' ? 40 : 24)),
 }, settings)

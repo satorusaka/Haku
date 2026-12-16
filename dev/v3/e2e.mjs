@@ -74,7 +74,7 @@ try {
     else if (alias) await choose(alias,resource)
     await widget(studio).waitFor()
     if (name === 'longname') await studio.getByLabel('Name',{exact:true}).fill('North conservatory upstairs bedroom')
-    if (name === 'readout') await studio.getByLabel('Label',{exact:true}).fill('Hall')
+    if (name === 'readout') await studio.getByLabel('Name',{exact:true}).fill('Hall')
     const [published] = await Promise.all([studio.waitForResponse(r=>r.url().endsWith('/revisions')),publish.click()])
     assert.ok(published.ok(),(await published.text()).slice(0,400))
     const {evidence:proof} = await published.json()

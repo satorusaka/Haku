@@ -39,7 +39,8 @@ export const environment = (key:'zoom'|'dark'):V3Ref => reference(`$env.${key}`)
 export const status = (key:'stale'|'unavailable'|'asOf', input?:string):V3Ref =>
   reference(input === undefined ? `$status.${key}` : `$status.inputs.${input}.${key}`)
 
-export const textSetting = (label: string, initial: string) => record({ kind: 'text' as const, label, default: initial })
+/** Text the Owner types. `multiline` gives a text box that takes line breaks, for a note's body. */
+export const textSetting = (label: string, initial: string, options: { multiline?: true } = {}) => record({ kind: 'text' as const, label, default: initial, ...options })
 export const numberSetting = (label: string, initial: number, min: number, max: number, step = 1) =>
   record({ kind: 'number' as const, label, default: initial, min, max, step })
 export const toggleSetting = (label: string, initial: boolean) => record({ kind: 'toggle' as const, label, default: initial })

@@ -91,6 +91,11 @@ export const fixtures = [
   { ...sensor('stale', 'Stale temperature', { value: 20.5, unit: '°C' }, 'stale'), asOf: new Date(Date.now() - 18 * 60_000).toISOString() },
   sensor('missing', 'Disconnected sensor', null, 'unavailable'),
   sensor('no-unit', 'Count', { value: 12 }),
+  // Status (HAK-309): a door that is active (lit), one that is not, and a state with no on or off, which reads as words.
+  ...[['front-door', 'Front door', { state: 'on', label: 'Open', active: true, deviceClass: 'door' }],
+    ['back-door', 'Back door', { state: 'off', label: 'Closed', active: false, deviceClass: 'door' }],
+    ['water-heater', 'Water heater', { state: 'eco', label: 'Eco', active: null }]]
+    .map(([id, label, report]) => ({ id, label, capability: 'sensor.state.v1', availability: 'ready', report, actions: [] })),
   ...[
     ['climate','Living room','°C',22,16,30,0.5],
     ['climate-reference','Climate reference','°C',24,16,30,0.5],
