@@ -9,6 +9,9 @@ import { listGap, listPause, listSpeed, marqueeFade, marqueeKeyframes, marqueeTr
 import { MarqueeGroup, MarqueeStill, useMarqueeGroup } from './media.tsx'
 import { layoutRect, screenScale } from './measure.ts'
 
+// How long a list's size must hold before it's measured again: longer than a value's roll (--hv3-dur-base, 220 ms).
+const listSettle = 400
+
 type ListNode = Extract<V3Node, { type: 'fitList' }>
 type Row = { row: Scope; key?: unknown; heading?: boolean }
 type Props = {
@@ -51,18 +54,26 @@ export function ScrollingList({ node, rows, path, leading, empty, entry }: Props
   useLayoutEffect(() => {
     const clip = viewport.current, copy = first.current
     if (!clip || !copy) return
-    const measure = () => {
+    const read = () => {
       const unit = parseFloat(getComputedStyle(clip).getPropertyValue('--u')) || 1
       const scale = screenScale(clip)
       const height = layoutRect(copy, scale).height - (parseFloat(getComputedStyle(copy).paddingBlockEnd) || 0)
-      const next = height - layoutRect(clip, scale).height > 0.5 ? { travel: Math.round((height + listGap * unit) * 100) / 100, unit } : undefined
-      const apply = () => setTrip(was => was?.travel === next?.travel && was?.unit === next?.unit ? was : next)
-      // New rows mid-scroll wait for the cycle to come round to the top, so the list never jumps while it moves.
-      clearTimeout(pending.current)
-      const wait = group.untilPause()
-      if (wait > 0) pending.current = setTimeout(apply, wait); else apply()
+      return height - layoutRect(clip, scale).height > 0.5 ? { travel: Math.round((height + listGap * unit) * 100) / 100, unit } : undefined
     }
-    measure()
+    // Sizes are read when they're applied, not when they change: a value rolling to its next digit, or anything else
+    // that moves a row for a moment, has settled by then, so a passing change never restarts the cycle. New rows
+    // mid-scroll also wait for the cycle to come round to the top, so the list never jumps while it moves.
+    const apply = (now = false) => {
+      const next = read()
+      const wait = now ? 0 : group.untilPause()
+      if (wait > 0) { pending.current = setTimeout(apply, wait); return }
+      setTrip(was => was?.travel === next?.travel && was?.unit === next?.unit ? was : next)
+    }
+    const measure = () => {
+      clearTimeout(pending.current)
+      pending.current = setTimeout(apply, listSettle)
+    }
+    apply(true)
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     observer.observe(clip)
