@@ -1,5 +1,5 @@
 import { ChartRenderer } from './chart-renderer.tsx'
-import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
+import { v3AspectRatio, calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
 import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -139,7 +139,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     }
     case 'image': {
       const src = context.resolveAsset?.(read(node.source,scope))
-      return <div key={key} className={redacts(context.redaction,node,node.source) ? 'hv3-image hv3-redact-block' : 'hv3-image'} data-aspect={node.aspect} {...common}>
+      const ratio = v3AspectRatio(node.aspect)
+      return <div key={key} className={redacts(context.redaction,node,node.source) ? 'hv3-image hv3-redact-block' : 'hv3-image'} {...common}
+        {...(ratio ? {'data-aspect':true, style:{...(common as {style?:CSSProperties}).style, '--hv3-aspect':ratio} as CSSProperties} : {})}>
         {src ? <img src={src} alt={node.label ?? ''}/> : child(node.fallback,0,path+'/fallback')}
       </div>
     }

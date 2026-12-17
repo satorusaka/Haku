@@ -14,7 +14,6 @@ import { digestToken, opaqueToken } from '../apps/server/src/v1/modules/identity
 import { createIntegrationLifecycle } from '../apps/server/src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../apps/server/src/v1/modules/runtime/commands.ts'
 import { seedV3Builtins } from '../apps/server/src/v1/modules/widgets/v3-builtins.ts'
-import { createV3Measure, startV3Worker } from '../apps/server/src/v1/modules/widgets/v3-measurement.ts'
 import { migrateV1Schema, readV1Migrations } from '../apps/server/src/v1/schema.ts'
 import { fakeHomeAssistant } from '../apps/server/test-support/fake-ha-v1.mjs'
 
@@ -82,7 +81,7 @@ try {
   const origin = 'https://127.0.0.1:' + server.address().port
   const code = opaqueToken()
   app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), serveDisplay: true, serveStudio: true, integrations, commands,
-    widgets: { format: 3, measure: createV3Measure(() => startV3Worker(process.env.HAKU_CHROMIUM)) },
+    widgets: { format: 3 },
     setup: { digest: digestToken(code), expiresAt: Date.now() + 600000 } })
   await app.listen({ host: '127.0.0.1', port: 0 })
   await commands.start()

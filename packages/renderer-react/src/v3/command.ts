@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { V3Action, V3Policy, V3Scalar } from '@haku/contracts/v3'
 import type { V3Intent, V3Resource } from './model.ts'
-import { IntentStream, resolvePolicy } from './stream.ts'
+import { IntentStream, resolvePolicy, settleMs } from './stream.ts'
 
 export type CommandContext = { resources: Record<string, V3Resource>; onIntent?: (intent: V3Intent) => Promise<void> }
 
@@ -18,17 +18,26 @@ export function useCommand(context: CommandContext, action: V3Action, requested:
   const [error, setError] = useState(false)
   const sink = useRef(context.onIntent)
   const stream = useRef<IntentStream | undefined>(undefined)
+  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useLayoutEffect(() => { sink.current = context.onIntent }, [context.onIntent])
   useLayoutEffect(() => {
-    const queue = new IntentStream(request => sink.current!(request), () => { setTarget(undefined); setError(true) },
-      Math.max(0, resource?.minIntervalMs ?? 500))
+    const queue = new IntentStream(async request => {
+      clearTimeout(settle.current)
+      await sink.current!(request)
+      // Taken but never reported as asked (the device chose otherwise): stop holding the asked-for value.
+      settle.current = setTimeout(() => setTarget(undefined), settleMs)
+    }, () => { setTarget(undefined); setError(true) }, Math.max(0, resource?.minIntervalMs ?? 500))
     stream.current = queue
-    return () => queue.dispose()
+    return () => { queue.dispose(); clearTimeout(settle.current) }
   }, [resource?.minIntervalMs])
-  useLayoutEffect(() => { if (target !== undefined && reported === target) setTarget(undefined) }, [reported, target])
+  useLayoutEffect(() => {
+    if (target !== undefined && reported === target) { setTarget(undefined); clearTimeout(settle.current) }
+  }, [reported, target])
   return {
     ready,
     pending: target !== undefined,
+    /** The value asked for and not yet reported. A dragged thumb rests here, whatever the feedback policy. */
+    requested: target,
     error,
     // Optimistic feedback shows the asked-for value at once; confirmed waits for the device.
     shown: policy?.feedback === 'optimistic' && target !== undefined ? target : reported,

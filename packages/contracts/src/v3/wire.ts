@@ -4,6 +4,7 @@ import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.t
 import { sceneSchema } from './scene-wire.ts'
 import { chartSchema } from './chart-wire.ts'
 import { fontFamilySchema, fontWeightSchema, fontWidthSchema, numeralsSchema, roundnessSchema } from './fonts.ts'
+import { v3AspectRatio } from './aspect.ts'
 import type { V3ComplicationManifest, V3Diagnostic, V3Manifest, V3Node } from './types.ts'
 
 // Defensive parser envelopes inherited from the existing local import path. These
@@ -15,6 +16,10 @@ const ref = z.strictObject({ ref: z.string().max(512).regex(/^\$?[A-Za-z]\w*(?:\
 const expr = z.union([z.string(), z.boolean(), z.number(), ref])
 const action = z.strictObject({ input: name, name: v2ActionNameSchema })
 const title = z.string().max(120).refine(value => value.trim().length > 0)
+/** An image's width-to-height ratio, a number or "16:9", between 1:10 and 10:1 (HAK-356). */
+const aspect = z.union([z.number(), z.custom<`${number}:${number}`>(value => typeof value === 'string' && value.length <= 24)])
+  .refine(value => v3AspectRatio(value) !== undefined,
+  { message: 'aspect must be a width-to-height ratio between 1:10 and 10:1, such as 1, 16 / 9 or "16:9"' })
 // Curated resources resolve by stable ID only. No URL or CSS input.
 const typography = z.strictObject({
   family: fontFamilySchema.optional(),
@@ -109,7 +114,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...control, type: z.literal('button'), value:ref.optional(), arg:name.optional(), sendValue:z.boolean().optional(),
     args:z.record(name,scalar).optional(), ...buttonFace,
   }).refine(n => n.sendValue === undefined ? n.arg === undefined : n.args === undefined && !!n.arg && !!n.value),
-  z.strictObject({ ...common, type:z.literal('image'), source:ref, label:title.optional(), fallback:node, aspect:z.literal('square').optional() }),
+  z.strictObject({ ...common, type:z.literal('image'), source:ref, label:title.optional(), fallback:node, aspect:aspect.optional() }),
   z.strictObject({ ...control, type: z.literal('stepper'), plain:z.boolean().optional(), controls:z.enum(['leading','trailing']).optional(), axis:z.enum(['horizontal','vertical']).optional(), decrement:node.optional(), increment:node.optional(),
     domain:z.union([z.strictObject({choices:ref}),z.strictObject({
       min:z.union([z.number(),ref]),max:z.union([z.number(),ref]),step:z.union([z.number().positive(),ref]),

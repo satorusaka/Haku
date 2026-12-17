@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { V3Node } from '@haku/contracts/v3'
 import { columnCount, read, type Scope, type V3Environment } from './model.ts'
+import { layoutRect } from './measure.ts'
 
 type ColumnsNode = Extract<V3Node,{type:'columns'}>
 type Props = { node:ColumnsNode; scope:Scope; env:V3Environment; path:string; render:(node:V3Node, scope:Scope, path:string)=>ReactNode }
@@ -19,7 +20,7 @@ export function Columns({node,scope,env,path,render}:Props) {
   useLayoutEffect(() => {
     const box = root.current
     if (!box) return
-    const measure = () => setWidth(box.getBoundingClientRect().width)
+    const measure = () => setWidth(layoutRect(box).width)
     measure()
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : undefined
     observer?.observe(box)
