@@ -1,8 +1,11 @@
 // Builds the v3 built-in widgets a format 3 server seeds when it starts (HAK-295) into
 // apps/server/src/v1/modules/widgets/v3-builtins.json. Run it after changing a built-in's source, and commit the result.
 // Each built-in's release carries a digest of its content, so a changed widget is a new release, never a rewrite.
+// It then checks every built-in's fit (packages/sdk/src/v3/fit): a finding that isn't in dev/v3/fit-baseline.json fails
+// the build, and CI runs the same check (apps/server/test/v3-builtins.test.mjs). A household's publish never checks fit.
+// `--accept-fit` writes the current findings as the new baseline; only do that for findings you've looked at.
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { canonicalJson, validateManifest } from '@haku/contracts/v3'
 
@@ -72,4 +75,41 @@ export async function buildBuiltins() {
 
 export const builtinsCurrent = async () => readFileSync(builtinsFile, 'utf8') === await buildBuiltins()
 
-if (import.meta.main) writeFileSync(builtinsFile, await buildBuiltins())
+export const fitBaselineFile = root + 'dev/v3/fit-baseline.json'
+
+/** One baseline line per finding, without the display shape and variant: those repeat the same layout problem. */
+export const fitFindingId = finding => [finding.key, finding.footprint === 'page' ? 'page ' + finding.screen : finding.footprint,
+  finding.orientation, finding.displayZoom + '%', finding.data, finding.path || '/'].join(' · ')
+
+/**
+ * Checks every built-in in `file` against the fit baseline. `fresh` are findings the baseline doesn't list (they fail),
+ * `fixed` are baseline lines that no longer turn up (remove them with --accept-fit).
+ */
+export async function checkBuiltinsFit(file = builtinsFile) {
+  const { startFitChecker, describeFinding } = await import('../../packages/sdk/src/v3/fit/fit.ts')
+  const checker = await startFitChecker()
+  const findings = []
+  try {
+    for (const manifest of JSON.parse(readFileSync(file, 'utf8'))) findings.push(...await checker.check(manifest))
+  } finally { await checker.close() }
+  const baseline = new Set(existsSync(fitBaselineFile) ? JSON.parse(readFileSync(fitBaselineFile, 'utf8')) : [])
+  const ids = new Set(findings.map(fitFindingId))
+  const fresh = findings.filter(finding => !baseline.has(fitFindingId(finding)))
+  return { findings, ids: [...ids].sort(), fresh, fixed: [...baseline].filter(id => !ids.has(id)), describe: describeFinding }
+}
+
+if (import.meta.main) {
+  writeFileSync(builtinsFile, await buildBuiltins())
+  const { ids, fresh, fixed, describe } = await checkBuiltinsFit()
+  if (process.argv.includes('--accept-fit')) {
+    writeFileSync(fitBaselineFile, JSON.stringify(ids, null, 2) + '\n')
+    console.log(`Fit baseline: ${ids.length} known findings.`)
+  } else {
+    for (const finding of fresh.slice(0, 50)) console.error('Does not fit: ' + describe(finding))
+    if (fixed.length) console.log(`${fixed.length} baseline findings no longer turn up. Run with --accept-fit to drop them.`)
+    if (fresh.length) {
+      console.error(`${fresh.length} new fit findings. Fix the layouts, or run with --accept-fit once you've looked at them.`)
+      process.exitCode = 1
+    }
+  }
+}

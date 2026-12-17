@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { environment, entries, fitPrefix, formatValue, read, tileStatus } from '../src/v3/model.ts'
-import { IntentStream, resolvePolicy } from '../src/v3/stream.ts'
+import { IntentStream, confirms, resolvePolicy } from '../src/v3/stream.ts'
 
 test('v3 list fit preserves complete groups and reserves measured footer (document 14)', () => {
   for (const [height, one, four] of [[120,4,2],[90,2,1]]) {
@@ -217,4 +217,15 @@ test('a fitted list with days keeps only rows in the next N days, ongoing ones a
   assert.deepEqual(shown(ref('$settings.days'), { days:7 }), [0,1,2,3,4])
   assert.deepEqual(shown(ref('$settings.days'), { days:0 }), [0,1,2,3,4])
   assert.deepEqual(shown(undefined), [0,1,2,3,4])
+})
+
+test('v3 a report confirms an asked-for number within one device step, anything else exactly (HAK-348)', () => {
+  assert.equal(confirms(true,true),true)
+  assert.equal(confirms('low','high'),false)
+  // A Home Assistant fan with three speeds keeps 40% as 33.33%.
+  assert.equal(confirms(33.33,40,33.33),true)
+  assert.equal(confirms(66.67,20,33.33),false)
+  assert.equal(confirms(41,40),false)
+  assert.equal(confirms(41,40,0),false)
+  assert.equal(confirms(null,40,1),false)
 })

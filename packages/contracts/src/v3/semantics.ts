@@ -30,8 +30,21 @@ export function validSetting(s: V3Setting, value: unknown) {
     case 'number': return typeof value === 'number' && s.min <= value && value <= s.max && isStep(value, s.min, s.step)
     case 'choice': return s.options.some(option => option.value === value)
     case 'icon': return isIconName(value)
+    case 'list': {
+      // Null follows the device, so only a list of an input's options can hold it.
+      if (value === null) return !Array.isArray(s.options)
+      if (!Array.isArray(value) || value.length > s.max || !value.every(optionValue) || new Set(value).size !== value.length) return false
+      const fixed = Array.isArray(s.options) ? s.options.map(option => option.value) : undefined
+      return !fixed || value.every(item => fixed.includes(item))
+    }
+    case 'optionIcons': {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+      const entries = Object.entries(value)
+      return entries.length <= 16 && entries.every(([option, icon]) => optionValue(option) && isIconName(icon))
+    }
   }
 }
+const optionValue = (value: unknown) => typeof value === 'string' && value.length >= 1 && value.length <= 64 && !/[\p{Cc}\p{Cs}]/u.test(value)
 
 export function validateSettings(manifest: V3Manifest, overrides: unknown): V3Diagnostic[] {
   if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) {
@@ -59,6 +72,11 @@ export function settingType(setting: V3Setting): Schema {
   }
   if (setting.kind === 'icon') return { type: 'string', maxLength: 64 }
   if (setting.kind === 'hourCycle') return { type: 'string', maxLength: 4, enum: ['auto','h23','h12'] }
+  if (setting.kind === 'list') return {
+    type: 'array', maxItems: setting.max, nullable: !Array.isArray(setting.options),
+    items: { type: 'string', maxLength: 64, ...(Array.isArray(setting.options) ? { enum: setting.options.map(option => option.value) } : {}) },
+  }
+  if (setting.kind === 'optionIcons') return { type: 'map', maxEntries: 16, values: { type: 'string', maxLength: 64 } }
   return setting.kind === 'text' ? { type: 'string', maxLength: setting.maxLength ?? v3TextSetting.defaultMax } : { type: 'boolean' }
 }
 
@@ -128,6 +146,18 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     'at most one hour cycle setting',String(cycles.length),'Keep one hour cycle setting; it sets the whole widget\'s clock.'))
   for (const [name, setting] of Object.entries(manifest.settings)) {
     if (!validSetting(setting, setting.default)) issues.push(issue('INVALID_SETTING', '/settings/' + name + '/default',setting.kind,'invalid default','Use a default within the declared domain.'))
+    // HAK-352: a list or optionIcons setting draws its options from a declared input's list of strings.
+    const sources = setting.kind === 'list' || setting.kind === 'optionIcons'
+      ? [['options', Array.isArray(setting.options) ? undefined : setting.options], ['offeredBy', setting.kind === 'list' ? setting.offeredBy : undefined]] as const : []
+    for (const [key, ref] of sources) {
+      if (!ref) continue
+      const [alias = '', ...parts] = ref.ref.split('.')
+      let field: Schema | undefined = alias.startsWith('$') ? undefined : capability(alias)?.report
+      for (const part of parts) field = field?.type === 'object' ? own(field.properties, part) : undefined
+      if (field?.type !== 'array' || field.items.type !== 'string')
+        issues.push(issue('SETTING_OPTIONS','/settings/' + pointerPart(name) + '/' + key,'a declared input\'s list of strings',ref.ref,
+          'Name an input field that reports the options, such as control.modes.'))
+    }
   }
 
   if (manifest.slots && Object.keys(manifest.slots).length && !manifest.layouts.some(layout => layout.footprint === 'page'))
@@ -250,7 +280,10 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           fail('SCOPE_INVALID',path, 'active lexical scope',alias,'Move the reference into its declaring body.')
           return
         }
-        for (const part of parts) field = field?.type === 'object' ? own(field.properties,part) : undefined
+        // A list's item by position, such as `zone.fanModes.0` (HAK-366): absent past the list's end, so it reads as nullable.
+        for (const part of parts) field = field?.type === 'object' ? own(field.properties,part)
+          : field?.type === 'array' && /^\d+$/.test(part) && Number(part) < (field.maxItems ?? Infinity) ? {...field.items,nullable:true} as Schema
+          : undefined
         if (!field) {
           fail('FIELD_MISSING',path,expected.join(' or '),expr.ref,'Select a declared input and field or setting.')
           return
@@ -309,6 +342,15 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         if (!ref) continue
         const map = read(ref,'reported/'+key,['map'])
         if (map?.type==='map' && map.values.type!=='string') fail('FIELD_TYPE',path+'/reported/'+key,'map of strings',map.values.type,'Bind a map of text keyed by option.')
+      }
+      // HAK-352: the Owner's order and icons read a list and an optionIcons setting.
+      for (const [key, kind, type] of [['order','list','array'],['icons','optionIcons','map']] as const) {
+        const ref = n.owner?.[key]
+        if (!ref) continue
+        const [scope, name = ''] = ref.ref.split('.')
+        if (scope !== '$settings' || own(manifest.settings, name)?.kind !== kind || ref.ref.split('.').length !== 2)
+          fail('OWNER_SETTING',path+'/owner/'+key,'a '+kind+' setting',ref.ref,'Read the Owner\'s '+(key === 'order' ? 'options' : 'icons')+' from a '+kind+' setting.')
+        else read(ref,'owner/'+key,[type])
       }
       if (typeof n.show==='object') {
         const show = read(n.show,'show',['string'])

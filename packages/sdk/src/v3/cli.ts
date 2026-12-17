@@ -10,6 +10,7 @@ import {
   type V3Registry,
 } from '@haku/contracts/v3'
 import { captureSources, sourceMap } from './sources.ts'
+import type { FitChecker } from './fit/fit.ts'
 
 async function loadRegistry(file?: string): Promise<V3Registry> {
   if (!file) return standardRegistry
@@ -22,6 +23,16 @@ async function loadRegistry(file?: string): Promise<V3Registry> {
     }
   }
   return { ...standardRegistry, ...registry }
+}
+
+/** The widget's fit findings, one line each, or why the check was skipped. */
+async function checkFit(manifest: Parameters<FitChecker['check']>[0], registry: V3Registry): Promise<string[] | { skipped: string }> {
+  const { startFitChecker, describeFinding } = await import('./fit/fit.ts')
+  let checker: FitChecker
+  try { checker = await startFitChecker() }
+  catch { return { skipped: 'No Chromium found. Install Google Chrome or set HAKU_FIT_BROWSER to check fit.' } }
+  try { return (await checker.check(manifest, registry)).map(describeFinding) }
+  finally { await checker.close() }
 }
 
 async function run([command = '', entry = '', ...options]: string[]) {
@@ -70,6 +81,9 @@ async function run([command = '', entry = '', ...options]: string[]) {
     await writeFile(output,json)
     await writeFile(output + '.sha256',sha256 + '\n')
     await writeFile(output + '.map.json',canonicalJson(pointers))
+    // Fit is checked here, when the author builds, and never when a household publishes. Findings are warnings on
+    // stderr: they never fail the build. Without a Chromium the check is skipped with a note.
+    if (isWidget(manifest)) console.error(JSON.stringify({fit: await checkFit(manifest, registry)}))
   }
   console.log(JSON.stringify({key:manifest.key,release:manifest.release,sha256}))
 }

@@ -128,7 +128,7 @@ export async function validateExtensionRelease(
   // Format 2: capabilities of other installed extensions are checked when the release is installed.
   const schema = v2WidgetPackageSchemaFor({ ...v2CapabilityRegistry(capabilities), ...v2StandardCapabilities }, { allowUnknownCapabilities: true })
   // Format 3 widgets get the shared v3 parser over the standard capabilities and this release's own, so a v3 widget may
-  // read only those (ADR-042). Its layouts are measured when a display publishes it.
+  // read only those (ADR-042). Its fit is checked when its author builds it (SDK CLI), never here.
   const registry = { ...v2CapabilityRegistry(capabilities), ...standardRegistry }
   const widgets: WidgetPackage[] = []
   for (const ref of manifest.widgets) {

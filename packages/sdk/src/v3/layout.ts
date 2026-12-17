@@ -23,7 +23,7 @@ export const padding = (inset:number | {horizontal:number; vertical:number}):V3M
 export const bleed = (sides:Extract<V3Modifier,{op:'bleed'}>['sides']='all'):V3Modifier => ({op:'bleed',sides})
 /**
  * Rounds and clips the node. `clip('concentric')` follows its container: the tile's corner (or the nearest concentric
- * ancestor's) minus the distance to that edge, per corner, floor 4, in the tile's corner shape. Prefer it to a number
+ * ancestor's) minus the node's inset, the same on every corner (per corner where it is flush with an edge), floor 4, in the tile's corner shape. Prefer it to a number
  * for images, wells and chips that sit near the tile edge.
  */
 export const clip = (radius:number | 'concentric'):V3Modifier => ({op:'clip',radius})

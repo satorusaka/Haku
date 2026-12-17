@@ -1,6 +1,6 @@
 // A choice's options (HAK-294), shared by the tile's segmented control and the drawer's choice rows. Pure, so the
 // rules can be tested without a browser.
-import type { V3ChoiceOptions } from '@haku/contracts/v3'
+import type { V3ChoiceOptions, V3Node } from '@haku/contracts/v3'
 import { isIconName } from '@haku/contracts'
 import { read, type Scope } from './model.ts'
 
@@ -21,25 +21,50 @@ function reportedMap(ref: V3ChoiceOptions['options'] | undefined, scope: Scope, 
 }
 
 /**
- * The options in list order, each once, up to `limit`. A label is the device's, else the author's, else the option
- * itself; an icon the device's, else the author's.
+ * The options in list order, each once, up to `limit`, leaving out `exclude`. With the Owner's order (HAK-352) the options
+ * are the ones it names that the list holds, in its order; while it is null (following the device) the list's order.
+ * A label is the device's, else the author's, else the option itself; an icon the Owner's, else the device's, else the
+ * author's.
  */
 export function choiceOptions(choice: V3ChoiceOptions, scope: Scope, limit = 64): ChoiceOption[] {
   const list = read(choice.options, scope)
   if (!Array.isArray(list)) return []
+  const order = choice.owner?.order === undefined ? undefined : read(choice.owner.order, scope)
+  const offered = new Set(list.slice(0, 64).filter(value => typeof value === 'string'))
+  const values = Array.isArray(order) ? order.slice(0, 64).filter(value => offered.has(value)) : list.slice(0, 64)
   const labels = reportedMap(choice.reported?.labels, scope, false)
   const icons = reportedMap(choice.reported?.icons, scope, true)
-  const seen = new Set<string>()
+  const picked = reportedMap(choice.owner?.icons, scope, true)
+  const seen = new Set<string>(choice.exclude)
   const options: ChoiceOption[] = []
-  for (const value of list.slice(0, 64)) {
+  for (const value of values) {
     if (options.length >= limit) break
     if (typeof value !== 'string' || seen.has(value)) continue
     seen.add(value)
     const label = labels.get(value) ?? (choice.labels && Object.hasOwn(choice.labels, value) ? choice.labels[value]! : optionLabel(value))
-    const icon = icons.get(value) ?? (choice.icons && Object.hasOwn(choice.icons, value) ? choice.icons[value] : undefined)
+    const icon = picked.get(value) ?? icons.get(value) ?? (choice.icons && Object.hasOwn(choice.icons, value) ? choice.icons[value] : undefined)
     options.push({ value, label, ...(icon ? { icon } : {}) })
   }
   return options
+}
+
+type ChoiceNode = Extract<V3Node, { type: 'choice' }>
+/**
+ * A chips choice (HAK-352) as the row of v2's mode chips it draws: a round button per option sending it, its glyph (its
+ * name without one), the current option on the selected disc. The current option always shows: past `limit` it takes
+ * the last chip's place. Pure, so the shown chips can be tested without a browser.
+ */
+export function choiceChips(node: ChoiceNode, scope: Scope): V3Node {
+  const current = read(node.value, scope)
+  const all = choiceOptions(node, scope)
+  let shown = all.slice(0, node.limit)
+  const lit = all.find(option => option.value === current)
+  if (lit && !shown.includes(lit)) shown = [...shown.slice(0, Math.max(0, node.limit - 1)), lit]
+  return { type: 'row', arrange: { align: 'center', gap: 4 }, children: shown.map((option): V3Node => ({
+    type: 'button', value: node.value, action: node.action, label: option.label, args: { [node.arg]: option.value },
+    emphasis: option === lit ? 'muted' : 'subdued', ...(node.policy ? { policy: node.policy } : {}),
+    style: option.icon && isIconName(option.icon) ? { type: 'icon', name: option.icon, size: 24 } : { type: 'text', text: option.label, role: 'label' },
+  })) }
 }
 
 /** Segment counts in each row, in display order, as v2 arranged them: one row, one per row, or two balanced rows past 3. */

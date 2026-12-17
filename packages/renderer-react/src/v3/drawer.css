@@ -148,7 +148,6 @@
 /* The shared controls, drawn in the drawer's treatment instead of a tile's. */
 .hv3-drawer .hv3-control { position: relative; inset: auto; border: 0; color: inherit; font: inherit; }
 .hv3-drawer .hv3-control:is(:disabled, [aria-disabled="true"]) { border: 0; opacity: 0.5; }
-.hv3-drawer .hv3-control[data-pending="true"]::after { content: none; }
 
 /* A short choice: the recessed track with one raised thumb that slides to the chosen option. */
 .hv3-drawer-track {
@@ -175,7 +174,6 @@
 .hv3-drawer-segment[data-lit] { color: var(--hv3-primary); }
 .hv3-drawer-segment[aria-disabled] { opacity: 0.5; cursor: default; }
 .hv3-drawer-segment-label { max-width: 100%; overflow: hidden; font: 500 10px/1 var(--hv3-font-mono); letter-spacing: 0.06em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
-.hv3-drawer-track[data-pending] .hv3-drawer-thumb { opacity: 0.7; }
 
 /* A long choice: a raised select row, its caption over its value, the next-page chevron at its end. */
 .hv3-drawer-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -228,9 +226,12 @@
 .hv3-drawer :is(.hv3-control[role="switch"], .hv3-drawer-switch) {
   position: relative; display: block; flex: none; width: 104px; height: 44px; padding: 0; border: 0; border-radius: calc(12px * var(--hv3-boost)); corner-shape: squircle;
   background: var(--hv3-drawer-well); box-shadow: inset 0 2px 5px var(--hv3-drawer-inset); color: var(--hv3-secondary);
-  cursor: pointer; transition: background-color 200ms ease-out; -webkit-tap-highlight-color: transparent;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  /* Timing B (HAK-350): on and off glide over the base duration with the host's ease-out. */
+  transition: background-color 220ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 220ms cubic-bezier(0.23, 1, 0.32, 1), color 220ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.hv3-drawer :is(.hv3-control[role="switch"], .hv3-drawer-switch)[aria-checked="true"] {
+/* Lit by the state the thumb rests on: asked for and not yet reported, or reported. */
+.hv3-drawer :is(.hv3-control[role="switch"], .hv3-drawer-switch)[data-on] {
   background: color-mix(in oklch, var(--hv3-color) 42%, var(--hv3-drawer-well)); box-shadow: inset 0 2px 5px #00000059; color: var(--hv3-color);
 }
 .hv3-drawer :is(.hv3-control[role="switch"], .hv3-drawer-switch):disabled { opacity: 0.5; cursor: default; }
@@ -240,9 +241,15 @@
   background: linear-gradient(var(--hv3-drawer-thumb-top), var(--hv3-drawer-thumb-bottom)); box-shadow: inset 0 1px var(--hv3-drawer-thumb-highlight), 0 2px 4px #00000059;
   transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-[aria-checked="true"] > .hv3-drawer-switch-thumb { transform: translateX(100%); }
+/* The thumb rests where --hv3-thumb-index puts it (the asked-for state, held until the device reports it) and follows a
+   dragging finger at --hv3-thumb-x, as the choice track's thumb does. */
+.hv3-drawer-switch-thumb[data-thumb] { transform: translateX(calc(100% * var(--hv3-thumb-index, 0))); }
 [dir="rtl"] .hv3-drawer-switch-thumb { left: auto; right: 3px; }
-[dir="rtl"] [aria-checked="true"] > .hv3-drawer-switch-thumb { transform: translateX(-100%); }
+[dir="rtl"] .hv3-drawer-switch-thumb[data-thumb] { transform: translateX(calc(-100% * var(--hv3-thumb-index, 0))); }
+[style*="--hv3-thumb-x"] > .hv3-drawer-switch-thumb[data-thumb] { transform: translateX(var(--hv3-thumb-x)); }
+[dir="rtl"] [style*="--hv3-thumb-x"] > .hv3-drawer-switch-thumb[data-thumb] { transform: translateX(calc(-1 * var(--hv3-thumb-x))); }
+[data-dragging] > .hv3-drawer-switch-thumb { transition: none; }
+.hv3-drawer :is(.hv3-control[role="switch"], .hv3-drawer-switch) { touch-action: pan-y; }
 
 /* A level: its label and reading over a groove; a tap sets where the finger is and a drag follows it. */
 .hv3-drawer-row[data-row="level"] { gap: 4px; }

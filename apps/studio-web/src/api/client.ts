@@ -14,7 +14,7 @@ import {
   type V1HouseholdFormats,
   type V1HouseholdLocation,
   v1InstalledWidgetPageSchema,
-  v1WidgetVersionSchema, v1WidgetVersionV3Schema,
+  v1WidgetVersionSchema, v1WidgetVersionV3Schema, v1CapabilityListSchema,
   type V1DraftParking,
   v1DisplayPageSchema,
   v1DisplayRevisionSchema,
@@ -146,6 +146,8 @@ export const studioApi = {
   saveDraft: (displayId: string, expectedVersion: number, configuration: Configuration, parking: V1DraftParking) =>
     apiV1(`/displays/${path(displayId)}/draft`, v1DisplayDraftSchema, { method: "PUT", body: { expectedVersion, configuration, parking } }),
   widgets: (signal?: AbortSignal) => all("/widgets", v1InstalledWidgetPageSchema, signal),
+  /** The capabilities installed extensions define, for drawing their widgets (HAK-362). */
+  capabilities: (signal?: AbortSignal) => apiV1("/capabilities", v1CapabilityListSchema, { signal }),
   widgetVersion: (id: string, version: string, signal?: AbortSignal) =>
     apiV1(`/widgets/${path(id)}/versions/${path(version)}`, v1WidgetVersionSchema, { signal }),
   /** A widget version on a format 3 server (HAK-324): its v3 package. */

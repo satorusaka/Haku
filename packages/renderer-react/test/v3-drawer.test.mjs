@@ -35,6 +35,14 @@ test('the v3 drawer shows rows whose action the device takes, options it offers 
   assert.equal(visibleDrawer(drawer,{zone:{...report,group:false}},resource(all)).length,3)
 })
 
+test('a drawer choice row keeps the Owner\'s order, hidden options and icons (HAK-352)', () => {
+  const owned = {sections:[{rows:[choice('Mode','mode','modes',{exclude:['off'],icons:{heat:'fire'},
+    owner:{order:ref('$settings.options'),icons:ref('$settings.icons')}})]}]}
+  const scope = {zone:{...report,modes:['off','heat','heat_cool','cool']},$settings:{options:['cool','heat','off'],icons:{heat:'bedtime'}}}
+  const [section] = visibleDrawer(owned,scope,resource(all))
+  assert.deepEqual(section.rows[0].options,[{value:'cool',label:'Cool'},{value:'heat',label:'Heat',icon:'bedtime'}])
+})
+
 test('a drawer of one long choice opens on its list, and the title falls back to the device then the widget', () => {
   const long = {sections:[{rows:[choice('Mode','mode','modes')]}]}
   const many = {...report,modes:['a','b','c','d','e','f']}

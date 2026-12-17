@@ -162,8 +162,13 @@ test('extensions register capabilities that any widget can use, and names keep t
   const imported = widget('example.import.graph', '1.0.0')
   assert.equal((await call('POST', '/widgets/imports', imported, 422)).code, 'INVALID_WIDGET_PACKAGE')
 
+  // Studio draws a release's widgets against its own capabilities before it is installed, and installed ones after (HAK-362).
+  assert.deepEqual((await preview(contrib, '1.0.0')).capabilities.map(item => item.name).sort(), [feed.name, graph.name].sort())
+  assert.deepEqual((await preview(third, '1.0.0')).capabilities, [])
+  assert.deepEqual((await call('GET', '/capabilities')).items, [])
   const contribution = (await install(contrib, '1.0.0')).extension
   const thirdParty = (await install(third, '1.0.0')).extension
+  assert.deepEqual((await call('GET', '/capabilities')).items.map(item => item.name), [feed.name, graph.name].sort())
   const stored = await call('POST', '/widgets/imports', imported, 201)
   assert.ok(v1WidgetVersionSchema.safeParse(stored).success, 'clients accept widget versions that use extension capabilities')
   await call('PUT', `/widgets/${stored.definitionId}/active`, { versionId: stored.id, expectedActiveVersionId: null })

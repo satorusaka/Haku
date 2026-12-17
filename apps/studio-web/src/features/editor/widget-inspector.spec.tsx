@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import { afterAll, beforeAll, expect, it, vi } from "vitest"
-import { referenceProfile } from "@haku/contracts"
+import { generateGrid, referenceProfile } from "@haku/contracts"
 import type { DraftWidget } from "./model"
 import { WidgetInspector } from "./widget-inspector"
 import { builtin } from "./sample"
@@ -14,6 +14,59 @@ const resources = [{ id: "fan", label: "Fan", availability: "ready", capabilitie
 
 beforeAll(() => { vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }) })
 afterAll(() => { vi.unstubAllGlobals() })
+
+it("says how many options the size shows, from the choice's limit at each footprint, without changing saved choices", () => {
+  const onEdit = vi.fn()
+  const onMove = vi.fn()
+  const draw = (cols: number, rows: number) => <WidgetInspector widget={widget} page={page}
+    placement={{ ...placement, cols, rows }} profile={referenceProfile} resources={resources}
+    entry={{ id: widget.definitionId, key: manifest.key, title: manifest.title, manifest }}
+    selectedCount={1} onEdit={onEdit} onMove={onMove} />
+  const { rerender } = render(draw(4, 2))
+  expect(screen.getByText("Shows 10 of 11 available options at this size.")).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "1×1" }))
+  expect(onMove).toHaveBeenCalledWith({ pageId: page.id, placement: { ...placement, cols: 1, rows: 1 } })
+  rerender(draw(1, 1))
+  expect(screen.getByText("Shows 1 of 11 available options at this size.")).toBeInTheDocument()
+  rerender(draw(4, 1))
+  expect(screen.getByText("Shows 5 of 11 available options at this size.")).toBeInTheDocument()
+  expect(onEdit).not.toHaveBeenCalled()
+})
+
+it("counts only the options the Owner shows, and says the limit while they all fit or nothing is bound", () => {
+  const draw = (instance: DraftWidget, bound = resources) => <WidgetInspector widget={instance} page={page}
+    placement={placement} profile={referenceProfile} resources={bound}
+    entry={{ id: instance.definitionId, key: manifest.key, title: manifest.title, manifest }}
+    selectedCount={1} onEdit={() => {}} onMove={() => {}} />
+  const { rerender } = render(draw({ ...widget, settings: { ...widget.settings, options: ["Mode 3", "Mode 1", "Gone"] } }))
+  expect(screen.getByText("Shows up to 10 options at this size.")).toBeInTheDocument()
+  rerender(draw({ ...widget, bindings: {} }, []))
+  expect(screen.getByText("Shows up to 10 options at this size.")).toBeInTheDocument()
+})
+
+it("warns when calibrated touch targets are too small at the page's zoom", () => {
+  const draw = (widthCssPx: number, heightCssPx: number) => <WidgetInspector widget={widget} page={page}
+    placement={placement} profile={generateGrid({ widthCssPx, heightCssPx }, 75)!} resources={resources}
+    entry={{ id: widget.definitionId, key: manifest.key, title: manifest.title, manifest }}
+    selectedCount={1} onEdit={() => {}} onMove={() => {}} />
+  const { rerender } = render(draw(240, 320))
+  expect(screen.getByText(/44 px per touch target/)).toBeInTheDocument()
+  rerender(draw(800, 480))
+  expect(screen.queryByText(/44 px per touch target/)).not.toBeInTheDocument()
+})
+
+it("notes the mode chips Climate shows at 4×4 and nothing at sizes without a choice", () => {
+  const climate = builtin("haku.climate")
+  const instance = { id: "climate", definitionId: "climate-definition", settings: {}, bindings: {} }
+  const draw = (cols: number, rows: number) => <WidgetInspector widget={instance} page={{ ...page, widgets: [instance] }}
+    placement={{ instanceId: instance.id, col: 0, row: 0, cols, rows }} profile={referenceProfile} resources={[]}
+    entry={{ id: instance.definitionId, key: climate.key, title: climate.title, manifest: climate }}
+    selectedCount={1} onEdit={() => {}} onMove={() => {}} />
+  const { rerender } = render(draw(4, 4))
+  expect(screen.getByText("Shows up to 4 options at this size.")).toBeInTheDocument()
+  rerender(draw(4, 2))
+  expect(screen.queryByText(/at this size/)).not.toBeInTheDocument()
+})
 
 it("defaults to Icon and label and reloads the saved Show choice", () => {
   const onEdit = vi.fn<(next: DraftWidget) => void>()
@@ -109,4 +162,19 @@ it("shows no Background switch for a widget that keeps its background", () => {
     entry={{ id: widget.definitionId, key: manifest.key, title: manifest.title, manifest }}
     selectedCount={1} onEdit={() => {}} onMove={() => {}} />)
   expect(screen.queryByRole("switch", { name: "Background" })).not.toBeInTheDocument()
+})
+
+it("draws v2's Options and Icons sections from the bound resource's modes (HAK-352)", () => {
+  const onEdit = vi.fn<(next: DraftWidget) => void>()
+  render(<WidgetInspector widget={widget} page={page} placement={placement} profile={referenceProfile} resources={resources}
+    entry={{ id: widget.definitionId, key: manifest.key, title: manifest.title, manifest }}
+    selectedCount={1} onEdit={onEdit} onMove={() => {}} />)
+  const options = within(screen.getByRole("group", { name: "Options" }))
+  expect(options.getByText("Following the device")).toBeInTheDocument()
+  expect(options.getByText("11 of 16")).toBeInTheDocument()
+  expect(options.getByText("Drag here to hide")).toBeInTheDocument()
+  // Hiding an option saves the Owner's list: the rest, in the device's order.
+  fireEvent.click(options.getAllByRole("button", { name: /Hide Mode 1\b/ })[0]!)
+  expect(onEdit.mock.lastCall?.[0].settings.options).toEqual(Array.from({ length: 10 }, (_, index) => `Mode ${index + 2}`))
+  expect(screen.getByRole("group", { name: "Icons" })).toBeInTheDocument()
 })

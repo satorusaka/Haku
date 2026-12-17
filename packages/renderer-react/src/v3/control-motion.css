@@ -1,0 +1,35 @@
+/* Control state motion (HAK-350, Jimmy's timing B): the renderer animates every state change a control shows, so
+   widgets declare nothing. On and off (a tile's lit surface, a switch's face, a segment's highlight, the ink on them)
+   glide over the base duration; an icon's colour over the quick one. Levels and positions glide in JavaScript
+   (control-glide.ts). Low power zeroes the durations, so everything snaps; reduced motion keeps these colour fades,
+   which move nothing, and drops the glides. */
+
+/* Gradients can't transition, their colours can: surfaces and faces are drawn from registered colour stops. */
+@property --hv3-satin-top { syntax: '<color>'; inherits: false; initial-value: #242529; }
+@property --hv3-satin-bottom { syntax: '<color>'; inherits: false; initial-value: #18191c; }
+@property --hv3-rim-start { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --hv3-rim-mid { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --hv3-rim-end { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --hv3-face-top { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --hv3-face-bottom { syntax: '<color>'; inherits: false; initial-value: transparent; }
+/* Inks inherit, so a tile's text and glyphs follow its surface through the change. */
+@property --hv3-primary { syntax: '<color>'; inherits: true; initial-value: #fafafc; }
+@property --hv3-secondary { syntax: '<color>'; inherits: true; initial-value: #bac0c9; }
+@property --hv3-ink { syntax: '<color>'; inherits: true; initial-value: white; }
+
+.hv3 {
+  transition-property: --hv3-satin-top, --hv3-satin-bottom, --hv3-rim-start, --hv3-rim-mid, --hv3-rim-end,
+    --hv3-primary, --hv3-secondary, --hv3-ink, box-shadow;
+  transition-duration: var(--hv3-dur-base);
+  transition-timing-function: var(--hv3-ease-out);
+}
+.hv3 :is(.hv3-control[role="switch"], .hv3-segment) {
+  transition-property: --hv3-face-top, --hv3-face-bottom, --hv3-secondary, --hv3-ink, color, box-shadow;
+  transition-duration: var(--hv3-dur-base);
+  transition-timing-function: var(--hv3-ease-out);
+}
+.hv3 :is(.hv3-disc, .hv3-control[data-emphasis]) {
+  transition: background-color var(--hv3-dur-base) var(--hv3-ease-out), color var(--hv3-dur-base) var(--hv3-ease-out);
+}
+/* A glyph that takes its own lit colour fades to it a little ahead of the surface. */
+.hv3 svg { transition: color var(--hv3-dur-quick) var(--hv3-ease-out); }
