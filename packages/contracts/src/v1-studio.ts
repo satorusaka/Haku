@@ -50,8 +50,9 @@ const resourceSummary = z.object({
 })
 export const v1ResourceColorSchema = z.object({ id, color: z.enum(calendarColors), automaticColor: z.enum(calendarColors), colorChosen: z.boolean() })
 // The Owner catalog reports enablement and usage. Older servers omit them; Studio treats a missing value as enabled.
+// key is the provider's own name for the resource, so Studio can match it to a setting's item (a bus stop's code).
 export const v1ResourcePageSchema = page(resourceSummary.extend({
-  enabled: z.boolean().default(true), disabledAt: date.nullable().optional(), publishedWidgetCount: z.int().nonnegative().optional(),
+  key: z.string().max(128).optional(), enabled: z.boolean().default(true), disabledAt: date.nullable().optional(), publishedWidgetCount: z.int().nonnegative().optional(),
 }))
 // Every enabled resource a Space's Editors can bind (ADR-025).
 // With values=true each row carries its capabilities' current reports, for the editor's live preview.
@@ -93,6 +94,12 @@ export const v1IntegrationConnectionSchema = z.object({
   /** Home Assistant only: whether it uses Sign in with Home Assistant rather than a long-lived access token. */
   signedIn: z.boolean().optional(),
 })
+/** A runtime module's search results for a list setting (doc 12): at most 50, with an optional group heading. */
+export const v1IntegrationSettingOptionsSchema = z.object({ options: z.array(z.object({
+  value: z.string().max(64), label: z.string().max(120), detail: z.string().max(120).optional(),
+  meta: z.string().max(32).optional(), group: z.string().max(40).optional(),
+})).max(50) })
+export type V1IntegrationSettingOption = z.infer<typeof v1IntegrationSettingOptionsSchema>['options'][number]
 /** Owner-only diagnostics for a connection that runs an extension's code on the Haku server (HAK-207). */
 /** What location a runtime module asks for, and whether the Owner lowered it to approximate (about 1 km). */
 export const v1IntegrationRuntimeLocationSchema = z.object({ asked: z.enum(['none', 'coarse', 'precise']), approximate: z.boolean() })

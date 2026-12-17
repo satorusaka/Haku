@@ -77,7 +77,9 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
   const signingIn = homeAssistant && method === "sign-in"
   const signIn = useHomeAssistantSignIn()
   const linked = (useInstalledExtensions().data ?? []).find(item => item.id === integration.extensionId)
-  const declared = linked?.manifest.adapter?.settings ?? []
+  // Settings live on the Settings tab. A new address asks again only for secrets, which Haku never sends elsewhere.
+  const addressMoved = form.endpoint.trim() !== endpoint
+  const declared = addressMoved ? (linked?.manifest.adapter?.settings ?? []).filter(setting => setting.secret) : []
   const [settings, setSettings] = useState<Record<string, string> | null>(null)
   const values = settings ?? savedAdapterValues(saved)
   const settingsChanged = settings !== null && declared.some(setting => (settings[setting.key] ?? "").trim() !== (savedAdapterValues(saved)[setting.key] ?? ""))
@@ -147,7 +149,7 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
     onOpenChangeComplete={next => { if (!next) onDismissed() }} finalFocus={finalFocus}
     initialFocus={phone ? undefined : nameInput}
     title="Edit connection"
-    description={runtime ? "Rename this connection or change the extension’s settings." : homeAssistant
+    description={runtime ? "Rename this connection." : homeAssistant
       ? "Point Haku at the same Home Assistant server at a new address. Its widgets keep their devices."
       : "Point Haku at the same adapter at a new address. Its widgets keep their resources."}
     footer={<>

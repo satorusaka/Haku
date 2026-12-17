@@ -33,7 +33,8 @@ import {
   columnLabel, ConnectionStatus, withParts, IntegrationToolbar, useKindLabel, lastContact, resourceCount, ResourceStatus,
   tableBodyClasses, tableClasses, tableHeadClasses,
 } from "./integration-state"
-import { IntegrationAddressRow } from "./integration-connection"
+import { IntegrationAddressRow, useIntegrationConnection } from "./integration-connection"
+import { IntegrationSettings } from "./integration-settings"
 import { IntegrationLifecycle } from "./integration-lifecycle"
 import { RuntimeStatusSection } from "./runtime-status"
 import { clearHomeAssistantSignInDraft, homeAssistantSignInOutcome, withoutSignInOutcome } from "./home-assistant-sign-in"
@@ -81,7 +82,16 @@ function IntegrationContent({ integration, heading, error }: {
   const [policyTarget, setPolicyTarget] = useState<boolean | null>(null)
   const policyButton = useRef<HTMLButtonElement>(null)
   const reconnect = useReconnectIntegration(integration.id)
-  const active = params.get("tab") === "resources" ? "resources" : "overview"
+  // The linked extension's settings get their own tab (doc 12).
+  const linked = useInstalledExtensions().data?.find(item => item.id === integration.extensionId)
+  const declared = integration.kind === "external" ? linked?.manifest.adapter?.settings ?? [] : []
+  const connection = useIntegrationConnection(integration)
+  const tabs = ["overview", ...declared.length ? ["settings"] : [], "resources"]
+  const requested = params.get("tab") ?? "overview"
+  const active = tabs.includes(requested) ? requested : "overview"
+  const openTab = (value: string) => setParams(value === "overview" ? {} : { tab: value }, { replace: true })
+  // A list setting makes the resources (a bus stop per item), so an empty catalog points there.
+  const listSetting = declared.find(setting => setting.type === "choices")
   // Back from Sign in with Home Assistant: say how it went once, then drop it from the address.
   const [signInOutcome] = useState(() => homeAssistantSignInOutcome(params))
   useEffect(() => {
@@ -116,10 +126,11 @@ function IntegrationContent({ integration, heading, error }: {
       {reconnect.isSuccess && <p className="mt-2 text-sm text-haku-secondary" role="status">Reconnect requested. Status updates when the provider responds.</p>}
     </header>
 
-    <Tabs value={active} onValueChange={value => setParams(value === "resources" ? { tab: "resources" } : {}, { replace: true })}>
+    <Tabs value={active} onValueChange={value => openTab(String(value))}>
       <div className="mx-4 border-b border-haku-divider-subtle sm:mx-6 lg:mx-10">
         <TabsList variant="underline" aria-label="Integration details">
           <TabsTab value="overview">Overview</TabsTab>
+          {declared.length > 0 && <TabsTab value="settings">Settings</TabsTab>}
           <TabsTab value="resources">Resources</TabsTab>
           {/* HAK-264: the kinds this integration raises, with Send test. Disabled until the v3 cutover. */}
           <TabsTab value="events" disabled title="With SDK v3">Events</TabsTab>
@@ -164,6 +175,13 @@ function IntegrationContent({ integration, heading, error }: {
           </div>
         </div>
       </TabsPanel>
+      {declared.length > 0 && linked && <TabsPanel value="settings">
+        {connection.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading settings…</p>
+          : connection.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load settings" description={problemMessage(connection.error)}
+            action={<Button variant="outline" onClick={() => void connection.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />
+          : <IntegrationSettings integration={integration} extension={linked} saved={connection.data?.settings}
+            resources={catalog.data} phone={phone} />}
+      </TabsPanel>}
       <TabsPanel value="resources">
         <div className="px-4 pb-4 sm:px-6 lg:px-10">
           <IntegrationToolbar label="Search resources" search={resourceSearch} onSearch={setResourceSearch}
@@ -175,7 +193,8 @@ function IntegrationContent({ integration, heading, error }: {
           : catalog.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load resources" description={problemMessage(catalog.error)}
             action={<Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />
           : <ResourceList integration={integration} resources={catalog.data ?? []} search={resourceSearch} phone={phone}
-            clearSearch={() => setResourceSearch("")} />}
+            clearSearch={() => setResourceSearch("")}
+            empty={listSetting ? { title: `No ${listSetting.label.toLowerCase()} yet`, action: "Open Settings", onAction: () => openTab("settings") } : undefined} />}
       </TabsPanel>
     </Tabs>
     {policyTarget !== null && <PolicyDialog integration={integration} enabled={policyTarget} phone={phone}
@@ -187,12 +206,14 @@ const editorReach = "Editors can use every enabled resource on displays in their
 
 const widgetCount = (count: number | undefined) => count === undefined ? "—" : count === 1 ? "1 widget" : `${count} widgets`
 
-export function ResourceList({ integration, resources, search, clearSearch, phone }: {
+export function ResourceList({ integration, resources, search, clearSearch, phone, empty }: {
   integration: Integration
   resources: IntegrationResource[]
   search: string
   clearSearch: () => void
   phone: boolean
+  /** What an empty catalog says when the resources come from a setting. */
+  empty?: { title: string; action: string; onAction: () => void }
 }) {
   const toggle = useSetResourceEnabled(integration.id)
   const recolor = useSetResourceColor()
@@ -209,6 +230,8 @@ export function ResourceList({ integration, resources, search, clearSearch, phon
     const prefix = part && resource.partOf ? `${byId.get(resource.partOf)?.label} · ` : ""
     return prefix && resource.label.startsWith(prefix) ? resource.label.slice(prefix.length) : resource.label
   }
+  if (!resources.filter(resource => resource.availability !== "retired").length && empty) return <EmptyState icon={<StudioIcon icon={PlugIcon} />}
+    title={empty.title} action={<Button variant="outline" onClick={empty.onAction}>{empty.action}</Button>} />
   if (!resources.length) return <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="No resources yet"
     description="Resources will appear when the connection reports its catalog." />
   if (!visible.length) return <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No resources match your search"

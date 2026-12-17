@@ -20,7 +20,7 @@ type ResourceRow = Omit<ResourceSummary, 'availability'> & {
   color: CalendarColor | null; automaticColor: CalendarColor | null; colorChosen: boolean
   servesArtwork: boolean; partOf: string | null; order: number | null; retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
 }
-type CatalogRow = ResourceRow & { disabledAt: Date | null; publishedWidgetCount: number }
+type CatalogRow = ResourceRow & { key: string; disabledAt: Date | null; publishedWidgetCount: number }
 type AvailableRow = ResourceRow & { integrationName: string; icon: string | null; requestedIcon: string | null }
 export type ResourceFilter = { q?: string; capability?: string; values?: boolean }
 
@@ -84,7 +84,7 @@ export async function listIntegrationResources(db: PoolClient, integrationId: st
   const integration = await db.query('SELECT 1 FROM haku_v1.integrations WHERE id = $1 AND retired_at IS NULL', [integrationId])
   if (!integration.rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   const { rows } = await db.query<CatalogRow>(`
-    SELECT ${resourceSummary}, resource.disabled_at AS "disabledAt", ${publishedWidgetCount}
+    SELECT ${resourceSummary}, resource.external_key AS key, resource.disabled_at AS "disabledAt", ${publishedWidgetCount}
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
     WHERE resource.integration_id = $1 AND ($2::uuid IS NULL OR resource.id > $2)

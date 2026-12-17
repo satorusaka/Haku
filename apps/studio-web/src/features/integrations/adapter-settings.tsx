@@ -73,7 +73,7 @@ export function AdapterSettingsFields({ declared, values, onChange, submitted, d
     extensionId={extension && testable(setting, extension.manifest) ? extension.id : undefined} />)
 }
 
-function SettingField({ setting, value, onChange, disabled, kept, problem, extensionId }: {
+export function SettingField({ setting, value, onChange, disabled, kept, problem, extensionId }: {
   setting: AdapterSetting
   value: string
   onChange: (value: string) => void
