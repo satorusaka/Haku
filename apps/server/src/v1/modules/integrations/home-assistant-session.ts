@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { adapterV1BatchSize, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceSchema, materialForMdi, v2WeatherConditions } from '@haku/contracts'
+import { adapterV1BatchSize, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceSchema, homeAssistantKindOf, materialForMdi, readHomeAssistantSettings, v2WeatherConditions } from '@haku/contracts'
 import type { AdapterV1FromAdapter, AdapterV1Invocation, AdapterV1Resource } from '@haku/contracts'
 import { eventDays, overlaps } from '@haku/contracts/v3'
 import type { CalendarIssue, CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
@@ -38,7 +38,7 @@ const startupDeadlineMs = 8000
 const refreshIntervalMs = 20000
 const numericReportIntervalMs = 2000
 const calendarIntervalMs = 5 * 60 * 1000
-const calendarWindowMs = 7 * 24 * 60 * 60 * 1000
+const dayMs = 24 * 60 * 60 * 1000
 const calendarRequestMs = 3000
 const maximumHomeAssistantEntries = 10000
 const maximumInvocations = 8
@@ -51,8 +51,14 @@ const entityId = z.string().max(255).regex(/^[a-z0-9_]+\.[a-z0-9_]+$/)
 const registryEntry = z.object({
   id: haId, entity_id: entityId, disabled_by: z.string().nullable(),
   entity_category: z.string().nullish(), hidden_by: z.string().nullish(),
+  // Where the entity sits, for the Settings tab's areas, labels and names (HAK-390). An entity without its own area takes its device's.
+  area_id: z.string().max(255).nullish().catch(undefined), device_id: z.string().max(255).nullish().catch(undefined),
+  labels: z.array(z.string().max(255)).max(64).nullish().catch(undefined),
 })
 const registrySchema = z.array(registryEntry).max(maximumHomeAssistantEntries)
+const namedSchema = (id: 'area_id' | 'label_id') => z.array(z.object({ [id]: z.string().min(1).max(64), name: z.string().trim().min(1).max(120) })
+  .transform(item => ({ id: item[id] as string, name: item.name }))).max(maximumHomeAssistantEntries)
+const deviceSchema = z.array(z.object({ id: z.string().max(255), area_id: z.string().max(255).nullish() })).max(maximumHomeAssistantEntries)
 const precisionSchema = z.int().nonnegative()
 const displayRegistrySchema = z.object({
   entities: z.array(z.object({ ei: entityId, dp: precisionSchema.optional().catch(undefined) })).max(maximumHomeAssistantEntries),
@@ -325,14 +331,14 @@ const dateOnly = /^\d{4}-\d{2}-\d{2}$/
  * Home Assistant calendar events as calendar.events.v1: those not yet over in the next 7 days, earliest first, at most 40. All-day events
  * arrive as dates and start and end at midnight in the household's Home Assistant time zone.
  */
-export function calendarReport(result: unknown, entity: string, label: string, timeZone: string, now = Date.now()) {
+export function calendarReport(result: unknown, entity: string, label: string, timeZone: string, now = Date.now(), days = 7) {
   const listed = calendarResponse.parse(result).response[entity]?.events ?? []
   const events = []
   for (const item of listed) {
     const allDay = dateOnly.test(item.start) && dateOnly.test(item.end)
     const start = allDay ? midnight(item.start, timeZone) : Date.parse(item.start)
     const end = allDay ? midnight(item.end, timeZone) : Date.parse(item.end)
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= now || end < start || start >= now + calendarWindowMs) continue
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= now || end < start || start >= now + days * dayMs) continue
     events.push({ title: reportText(item.summary, 200) ?? 'Busy', start, end, allDay })
   }
   events.sort((left, right) => left.start - right.start || left.end - right.end)
@@ -558,9 +564,12 @@ function changeEvent(previous: HomeAssistantState | null | undefined, next: Home
   return capability === media && mediaState(previous) !== mediaState(next)
 }
 
-function entityLabel(item: HomeAssistantState) {
+function entityLabel(item: HomeAssistantState, area?: string) {
   const label = adapterV1ResourceSchema.shape.label.safeParse(item.attributes.friendly_name)
-  return label.success ? label.data : item.entity_id.slice(0, 120)
+  const name = label.success ? label.data : item.entity_id.slice(0, 120)
+  if (!area || name.toLowerCase().startsWith(area.toLowerCase())) return name
+  // "Area · name" (HAK-390), cut so the whole fits a label.
+  return [...`${area} · ${name}`].slice(0, 120).join('').trimEnd()
 }
 
 /**
@@ -568,7 +577,7 @@ function entityLabel(item: HomeAssistantState) {
  * (its `icon` attribute, set by the Owner or the integration) wins when it translates to Material Symbols (HAK-301);
  * otherwise Haku suggests one from the domain and device class and keeps the requested one for Studio to name.
  */
-function describe(key: string, item: HomeAssistantState, capabilities: string[]): AdapterV1Resource {
+function describe(key: string, item: HomeAssistantState, capabilities: string[], area?: string): AdapterV1Resource {
   const capability = capabilities[0]
   const requested = item.attributes.icon
   const translated = materialForMdi(requested)
@@ -577,7 +586,7 @@ function describe(key: string, item: HomeAssistantState, capabilities: string[])
   )
   const untranslated = translated ? undefined : adapterV1ResourceSchema.shape.requestedIcon.safeParse(requested)
   return {
-    key, label: entityLabel(item), capabilities, ...(icon.success && icon.data ? { icon: icon.data } : {}),
+    key, label: entityLabel(item, area), capabilities, ...(icon.success && icon.data ? { icon: icon.data } : {}),
     ...(untranslated?.success && untranslated.data ? { requestedIcon: untranslated.data } : {}),
   }
 }
@@ -612,11 +621,17 @@ function partObservations(device: AdapterV1Resource, parts: readonly DevicePart[
 }
 
 export async function connectHomeAssistant(
-  connection: { generation: string; endpoint: string; credential: string },
+  connection: { generation: string; endpoint: string; credential: string; settings?: Record<string, string> },
   onUpdate: (update: AdapterSessionUpdate, signal: AbortSignal) => Promise<void>,
   socketOptions?: Parameters<typeof dialAdapterSocket>[3],
 ) {
   const { endpoint, credential, generation } = connection
+  // The Owner's choices from the Settings tab (HAK-390): what to bring in, names, and how far calendars read ahead.
+  const options = readHomeAssistantSettings(connection.settings)
+  // Each resource's area name, when the Owner names resources "Area · name".
+  const areaLabels = new Map<string, string>()
+  // Areas, labels and entities as Home Assistant last listed them, for the Settings tab's searches.
+  let directory: { areas: { id: string; name: string }[]; labels: { id: string; name: string }[]; entities: { id: string; entity: string; name: string }[] } | undefined
   // A sign-in's refresh token becomes an access token first, at this address only. A refused one throws
   // HomeAssistantSignInRejected, which the caller reports as invalid credentials.
   const tokens = homeAssistantAccessTokens(endpoint, credential, socketOptions)
@@ -769,7 +784,7 @@ export async function connectHomeAssistant(
           if (sensor && (reportedAt < resource.observedAt || (reportedAt === resource.observedAt && !refreshed))) continue
           const capabilities = capabilitiesOf(next, resource.capability)
           if (sensor && !capabilities.length) { close('offline'); return }
-          const described = describe(resource.descriptor.key, next, capabilities.length ? capabilities : resource.descriptor.capabilities)
+          const described = describe(resource.descriptor.key, next, capabilities.length ? capabilities : resource.descriptor.capabilities, areaLabels.get(entity))
           const renamed = described.label !== resource.descriptor.label || described.icon !== resource.descriptor.icon
             || described.requestedIcon !== resource.descriptor.requestedIcon
           if (renamed || described.capabilities.join() !== resource.descriptor.capabilities.join()) {
@@ -974,10 +989,10 @@ export async function connectHomeAssistant(
       const start = Date.now()
       const result = await channel.request({
         type: 'call_service', domain: 'calendar', service: 'get_events', target: { entity_id: entity },
-        service_data: { start_date_time: new Date(start).toISOString(), end_date_time: new Date(start + calendarWindowMs).toISOString() },
+        service_data: { start_date_time: new Date(start).toISOString(), end_date_time: new Date(start + options.calendarDays * dayMs).toISOString() },
         return_response: true,
       }, calendarRequestMs)
-      const value = calendarReport(result, entity, resource.descriptor.label, timeZone)
+      const value = calendarReport(result, entity, resource.descriptor.label, timeZone, Date.now(), options.calendarDays)
       resource.events = { value, json: JSON.stringify(value) }
       resource.observedAt = reportedTime(new Date().toISOString())
       return { key: resource.descriptor.key, capability: calendar, reportedAt: resource.observedAt, availability: 'ready', value }
@@ -1116,11 +1131,15 @@ export async function connectHomeAssistant(
       })
       if (status) return
       await channel.request({ type: 'subscribe_events', event_type: 'state_changed' })
-      const [stateResult, registryResult, iconResult] = await Promise.all([
+      const [stateResult, registryResult, iconResult, areaResult, labelResult, deviceResult] = await Promise.all([
         channel.request({ type: 'get_states' }),
         channel.request({ type: 'config/entity_registry/list' }),
         // Home Assistant's icons for mode options (HAK-301). Optional: an older server without it keeps Haku's own.
         channel.request({ type: 'frontend/get_icons', category: 'entity_component' }, 1500).catch(() => undefined),
+        // Areas, labels and devices for the Settings tab (HAK-390). Optional: without them, area and label choices find nothing.
+        channel.request({ type: 'config/area_registry/list' }, 1500).catch(() => undefined),
+        channel.request({ type: 'config/label_registry/list' }, 1500).catch(() => undefined),
+        channel.request({ type: 'config/device_registry/list' }, 1500).catch(() => undefined),
       ])
       haModeIcons = modeIcons(iconResult)
       const zone = z.object({ time_zone: z.string().max(64) }).safeParse(configResult)
@@ -1129,6 +1148,12 @@ export async function connectHomeAssistant(
       const units = z.object({ unit_system: z.object({ temperature: z.enum(['°C', '°F']) }) }).safeParse(configResult)
       if (units.success) temperatureUnit = units.data.unit_system.temperature
       const registry = new Map(registrySchema.parse(registryResult).map(entry => [entry.entity_id, entry]))
+      const areas = namedSchema('area_id').safeParse(areaResult).data ?? []
+      const labels = namedSchema('label_id').safeParse(labelResult).data ?? []
+      const deviceAreas = new Map((deviceSchema.safeParse(deviceResult).data ?? []).flatMap(device => device.area_id ? [[device.id, device.area_id] as const] : []))
+      const areaNames = new Map(areas.map(area => [area.id, area.name]))
+      const areaOf = (entry: z.infer<typeof registryEntry>) => entry.area_id ?? (entry.device_id ? deviceAreas.get(entry.device_id) : undefined) ?? undefined
+      const entities: NonNullable<typeof directory>['entities'] = []
       const reports: Observation[] = []
       const resourceKeys = new Set<string>()
       const calendars: string[] = []
@@ -1144,17 +1169,31 @@ export async function connectHomeAssistant(
         if (!capability) continue
         const entry = registry.get(item.entity_id)
         if (!entry || entry.disabled_by) continue
-        if (isSensorCapability(capability)) {
-          const battery = item.attributes.device_class === 'battery'
-          if (entry.hidden_by != null || (entry.entity_category != null && !(entry.entity_category === 'diagnostic' && battery))) continue
-          if (resourceKeys.size >= adapterV1MaxResources) { sensorsOmitted += 1; continue }
+        if (entities.length < maximumHomeAssistantEntries) entities.push({ id: entry.id, entity: item.entity_id, name: entityLabel(item) })
+        // What the Owner chose to bring in (HAK-390): leave out wins, also bring in skips the other filters.
+        if (options.exclude.includes(entry.id)) continue
+        const area = areaOf(entry)
+        if (!options.include.includes(entry.id)) {
+          const kind = homeAssistantKindOf(item.entity_id)
+          if (kind && !options.kinds[kind]) continue
+          if (options.bringIn === 'areas' && !(area && options.areas.includes(area))) continue
+          if (options.bringIn === 'labels' && !entry.labels?.some(label => options.labels.includes(label))) continue
+          // Hidden, diagnostic and config sensors come in when the Owner asks; a diagnostic battery always does. Controls
+          // come in either way, as they always have, so no placed widget loses its device.
+          if (isSensorCapability(capability)) {
+            const battery = item.attributes.device_class === 'battery'
+            if (entry.hidden_by != null && !options.hidden) continue
+            if (entry.entity_category != null && !options.diagnostic && !(entry.entity_category === 'diagnostic' && battery)) continue
+          }
         }
+        if (isSensorCapability(capability) && resourceKeys.size >= adapterV1MaxResources) { sensorsOmitted += 1; continue }
+        if (options.names === 'area' && area && areaNames.has(area)) areaLabels.set(item.entity_id, areaNames.get(area)!)
         const key = entry.id
         if (resourceKeys.has(key) || resourceKeys.size >= adapterV1MaxResources) {
           throw new AdapterProtocolError('Home Assistant entity catalog is invalid.')
         }
         resourceKeys.add(key)
-        const descriptor = describe(key, item, capabilities)
+        const descriptor = describe(key, item, capabilities, areaLabels.get(item.entity_id))
         const parts = deviceParts(item)
         for (const part of parts) {
           if (resourceKeys.size >= adapterV1MaxResources) throw new AdapterProtocolError('Home Assistant entity catalog is invalid.')
@@ -1172,6 +1211,7 @@ export async function connectHomeAssistant(
         else reports.push(unavailableFetched(resource))
       }
       resourceCount = resourceKeys.size
+      directory = { areas, labels, entities }
       for (const entity of groups) {
         const resource = known.get(entity)!
         indexGroup(entity, resource.state)
@@ -1405,6 +1445,31 @@ export async function connectHomeAssistant(
       { id: entity, unit, capabilities: resource.descriptor.capabilities }, request, zone)
   }
 
+  /**
+   * Search results for the Settings tab's lists (HAK-390): areas and labels by name, entities by name or entity ID. An
+   * empty search lists every area or label, and no entities.
+   */
+  async function searchOptions(key: string, query: string) {
+    if (!directory) return undefined
+    const text = query.trim().toLowerCase()
+    const rank = (name: string) => name.toLowerCase().startsWith(text) ? 0 : 1
+    const named = (items: { id: string; name: string }[]) => items
+      .filter(item => item.name.toLowerCase().includes(text))
+      .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))
+      .slice(0, 50).map(item => ({ value: item.id, label: item.name }))
+    if (key === 'areas') return named(directory.areas)
+    if (key === 'labels') return named(directory.labels)
+    if (key !== 'include' && key !== 'exclude') return []
+    if (!text) return []
+    return directory.entities
+      .filter(item => item.name.toLowerCase().includes(text) || item.entity.includes(text))
+      .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))
+      .slice(0, 50).map(item => ({ value: item.id, label: item.name.slice(0, 120), detail: item.entity.slice(0, 120) }))
+  }
+
   void initialize()
-  return { closed, invoke, fetchArtwork, calendarRange: answerCalendarRange, history: answerHistory, close: () => close('stopped') }
+  return {
+    closed, invoke, fetchArtwork, calendarRange: answerCalendarRange, history: answerHistory, close: () => close('stopped'),
+    options: (key: string, query: string) => searchOptions(key, query),
+  }
 }

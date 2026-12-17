@@ -89,3 +89,5 @@ export type {
 } from './v1-display-settings.ts'
 export { v1CombineInputs, v1MergeCalendars } from './v1-combine.ts'
 export type { V1CombineSource } from './v1-combine.ts'
+export { homeAssistantKindOf, homeAssistantKinds, homeAssistantSettings, readHomeAssistantSettings } from './v1-home-assistant-settings.ts'
+export type { HomeAssistantSettingValues } from './v1-home-assistant-settings.ts'

@@ -8,7 +8,7 @@ import { auditedChange, recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
-import { adapterContext, readActiveManifest, readAdapterDeclaration, readHouseholdForAdapters, readRuntimeModule, resolveAdapterSettings } from './adapter-context.ts'
+import { adapterContext, readActiveManifest, readAdapterDeclaration, readHouseholdForAdapters, readRuntimeModule, readSettingsDeclaration, resolveAdapterSettings } from './adapter-context.ts'
 import type { AdapterContext } from './external-session.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { AdapterEndpointError, resolveAdapterEndpoint } from './adapter-socket.ts'
@@ -355,7 +355,7 @@ export function createIntegrationLifecycle(
 
   /** The linked extension's adapter settings with the Owner's values checked, stored ones filling in what's left out. */
   async function enrollmentSettings(input: ExternalEnrollment, stored?: Record<string, string>) {
-    const declaration = input.kind === 'external' ? await readAdapterDeclaration(pool, input.extensionId) : undefined
+    const declaration = await readSettingsDeclaration(pool, input.kind, input.extensionId)
     if (!declaration?.settings?.length && !input.settings) return { declaration, settings: undefined }
     return { declaration, settings: resolveAdapterSettings(declaration, input.settings, stored) }
   }
@@ -403,7 +403,8 @@ export function createIntegrationLifecycle(
   ) {
     if (!current.providerInstanceId || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
     // Stored adapter settings, secrets included, only go back to the same endpoint, like the stored credential.
-    const stored = current.settingsEnvelope && input.endpoint === current.endpoint
+    // Home Assistant's settings hold no secrets, so they move with the connection to a new address (HAK-390).
+    const stored = current.settingsEnvelope && (input.endpoint === current.endpoint || current.kind === 'home-assistant')
       ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : undefined
     // The extension link is fixed for the connection's life.
     const { providerInstanceId, settings } = await requireTestedProvider({ ...input, extensionId: current.extensionId }, stored)
@@ -747,7 +748,7 @@ export function createIntegrationLifecycle(
      */
     async updateSettings(id: string, input: Record<string, string>, audit: AuditActor) {
       const current = await readIntegrationConfiguration(pool, id)
-      const declaration = current.kind === 'external' ? await readAdapterDeclaration(pool, current.extensionId) : undefined
+      const declaration = await readSettingsDeclaration(pool, current.kind, current.extensionId)
       if (!declaration?.settings?.length) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}
       const settings = resolveAdapterSettings(declaration, input, stored)
@@ -767,7 +768,7 @@ export function createIntegrationLifecycle(
      */
     async searchSettingOptions(id: string, key: string, query: string, draft: Record<string, string>) {
       const current = await readIntegrationConfiguration(pool, id)
-      const declaration = current.kind === 'external' ? await readAdapterDeclaration(pool, current.extensionId) : undefined
+      const declaration = await readSettingsDeclaration(pool, current.kind, current.extensionId)
       const setting = declaration?.settings?.find(entry => entry.key === key)
       if (!setting || setting.type !== 'choices') throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}

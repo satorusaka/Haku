@@ -8,7 +8,7 @@ import { auditedChange, humanAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { listIntegrationWriteImpact, setIntegrationWritePolicy } from './write-policy.ts'
 import { adapterSettingsInputSchema, integrationConfigurationSchema, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
-import { readAdapterDeclaration } from './adapter-context.ts'
+import { readSettingsDeclaration } from './adapter-context.ts'
 import { isRuntimeEndpoint } from './runtime/registry.ts'
 import type { createIntegrationLifecycle } from './lifecycle.ts'
 import { listIntegrations, readIntegration, readIntegrationConfiguration, readIntegrationImpact } from './lifecycle-store.ts'
@@ -117,7 +117,7 @@ export function registerIntegrationRoutes(
     const { integrationId } = validate(params, request.params)
     const current = await readIntegrationConfiguration(pool, integrationId)
     // The linked extension's adapter settings: plain values to edit, and only whether each secret one is set.
-    const declared = (await readAdapterDeclaration(pool, current.extensionId))?.settings ?? []
+    const declared = (await readSettingsDeclaration(pool, current.kind, current.extensionId))?.settings ?? []
     const stored: Record<string, string> = current.settingsEnvelope ? lifecycle.openSettings(integrationId, current.settingsEnvelope) : {}
     const settings = declared.length ? Object.fromEntries(declared.map(setting =>
       [setting.key, setting.secret ? { set: Boolean(stored[setting.key]) } : { value: stored[setting.key] ?? null }])) : undefined

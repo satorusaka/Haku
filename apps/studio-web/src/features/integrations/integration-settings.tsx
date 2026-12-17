@@ -1,7 +1,7 @@
 // An integration's Settings tab (Linear doc 12, HAK-387): the linked extension's settings as cards, one per section. A
 // list setting gets its own card with a search the extension answers and a reorderable list; a location setting opens
 // a dialog. Every change is a draft until Save, which applies plain changes to the running module without a reconnect.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
@@ -75,15 +75,20 @@ function plainDraft(declared: readonly AdapterSetting[], draft: Draft) {
   return Object.fromEntries(declared.filter(setting => !setting.secret && setting.key in draft).map(setting => [setting.key, draft[setting.key]!]))
 }
 
-export function IntegrationSettings({ integration, extension, saved, resources, phone }: {
+export function IntegrationSettings({ integration, declared, title, extension, saved, resources, phone, children }: {
   integration: Integration
-  extension: { id: string; manifest: V1ExtensionManifest }
+  /** The linked extension's settings, or Home Assistant's own (HAK-390). */
+  declared: readonly AdapterSetting[]
+  /** The card title for settings without a section. */
+  title: string
+  extension?: { id: string; manifest: V1ExtensionManifest }
   saved: SavedAdapterSettings | undefined
   resources: IntegrationResource[] | undefined
   phone: boolean
+  /** Cards after the settings, such as Home Assistant's device control. */
+  children?: ReactNode
 }) {
   const client = useQueryClient()
-  const declared = extension.manifest.adapter?.settings ?? []
   const [draft, setDraft] = useState<Draft>({})
   const [done, setDone] = useState(false)
   const dirty = Object.keys(draft).length > 0
@@ -103,11 +108,13 @@ export function IntegrationSettings({ integration, extension, saved, resources, 
       setDone(true)
     },
   })
-  const blocks = settingBlocks(declared, extension.manifest.title)
+  const blocks = settingBlocks(declared, title)
 
   return <div className="grid max-w-3xl gap-6 px-4 pt-4 pb-8 sm:px-6 lg:px-10">
     {blocks.map(block => {
-      if (block.list) return <ListSettingCard key={block.list.key} integration={integration} setting={block.list} phone={phone}
+      if (block.list && !visible(block.list, declared, draft, saved)) return null
+      // An extension's items lead with their code, such as a bus stop's; Home Assistant's IDs stay out of sight.
+      if (block.list) return <ListSettingCard key={block.list.key} integration={integration} setting={block.list} phone={phone} codes={Boolean(extension)}
         value={currentValue(block.list, draft, saved)} onChange={value => set(block.list!.key, value)}
         search={plainDraft(declared, draft)} resources={resources} />
       const shown = block.settings.filter(setting => visible(setting, declared, draft, saved))
@@ -118,6 +125,7 @@ export function IntegrationSettings({ integration, extension, saved, resources, 
           onChange={value => set(setting.key, value)} />)}
       </SettingsSection>
     })}
+    {children}
     {save.isError && <Alert variant="error" role="alert"><AlertTitle>{problemMessage(save.error)}</AlertTitle></Alert>}
     {issue && <Alert variant="error" role="alert"><AlertTitle>{issue.label}: {adapterSettingValueIssue(issue, draft[issue.key]!.trim())}</AlertTitle></Alert>}
     {(dirty || done) && <div className="flex items-center justify-end gap-2">
@@ -135,7 +143,7 @@ function SettingRow({ setting, value, edited, stored, extension, phone, onChange
   value: string
   edited: boolean
   stored: SavedAdapterSettings[string] | undefined
-  extension: { id: string; manifest: V1ExtensionManifest }
+  extension?: { id: string; manifest: V1ExtensionManifest }
   phone: boolean
   onChange: (value: string) => void
 }) {
@@ -152,7 +160,7 @@ function SettingRow({ setting, value, edited, stored, extension, phone, onChange
   return <SettingsBlock>
     <SettingField setting={setting} value={value} onChange={onChange} disabled={false} kept={false}
       problem={value.trim() ? adapterSettingValueIssue(setting, value.trim()) : undefined}
-      extensionId={type === "address" && extension.manifest.runtime?.local.some(device => device.setting === setting.key) ? extension.id : undefined} />
+      extensionId={type === "address" && extension?.manifest.runtime?.local.some(device => device.setting === setting.key) ? extension.id : undefined} />
   </SettingsBlock>
 }
 
@@ -285,8 +293,9 @@ function useDebounced<T>(value: T, ms: number) {
 const widgetCount = (count: number) => count === 1 ? "Used by 1 widget" : `Used by ${count} widgets`
 
 /** A list setting: the extension answers the search; added items keep their order, which the extension lists them in. */
-function ListSettingCard({ integration, setting, value, onChange, search, resources, phone }: {
+function ListSettingCard({ integration, setting, value, onChange, search, resources, phone, codes }: {
   integration: Integration
+  codes: boolean
   setting: AdapterSetting
   value: string
   onChange: (value: string) => void
@@ -351,7 +360,7 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
       onOpenChange={setOpen} inputValue={query} onInputValueChange={(next, details) => { if (details.reason !== "item-press") setQuery(next) }}
       itemToStringLabel={item => item?.label ?? ""} isItemEqualToValue={(item, other) => item?.value === other?.value}
       onValueChange={item => { if (item) add(item) }}>
-      <ComboboxInput aria-label={`Add ${noun}`} placeholder={full ? `Up to ${max} ${noun}` : setting.placeholder ?? `Add ${noun}`}
+      <ComboboxInput aria-label={setting.placeholder ?? `Add ${noun}`} placeholder={full ? `Up to ${max} ${noun}` : setting.placeholder ?? `Add ${noun}`}
         disabled={full} showTrigger={false} startAddon={<StudioIcon icon={Search01Icon} />} size="lg" />
       <ComboboxPopup className="w-(--anchor-width)">
         {options.isError ? <ComboboxStatus>{problemMessage(options.error)}</ComboboxStatus>
@@ -361,7 +370,7 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
             {group.value && <ComboboxGroupLabel>{group.value}</ComboboxGroupLabel>}
             <ComboboxCollection>
               {(option: V1IntegrationSettingOption) => <ComboboxItem key={option.value} value={option} className="py-2">
-                <OptionLine option={option} />
+                <OptionLine option={option} code={codes} />
               </ComboboxItem>}
             </ComboboxCollection>
           </ComboboxGroup>}
@@ -375,7 +384,7 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
       }}>
       <SortableContext items={items.map(item => item.value)} strategy={verticalListSortingStrategy}>
         <ul aria-label={setting.label} className="overflow-hidden rounded-xl border border-haku-divider-subtle bg-card [&>li+li]:border-t [&>li+li]:border-haku-divider-subtle">
-          {items.map((item, index) => <ChoiceRow key={item.value} item={item} position={`${index + 1} of ${items.length}`}
+          {items.map((item, index) => <ChoiceRow key={item.value} item={item} code={codes} position={`${index + 1} of ${items.length}`}
             used={usage.get(item.value) ?? 0}
             onKey={event => {
               const offset = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0
@@ -400,9 +409,9 @@ function ListSettingCard({ integration, setting, value, onChange, search, resour
   </section>
 }
 
-function OptionLine({ option }: { option: V1IntegrationSettingOption }) {
+function OptionLine({ option, code }: { option: V1IntegrationSettingOption; code: boolean }) {
   return <span className="flex w-full min-w-0 items-center gap-3">
-    <span className="w-14 shrink-0 font-mono text-xs text-haku-secondary">{option.value}</span>
+    {code && <span className="w-14 shrink-0 font-mono text-xs text-haku-secondary">{option.value}</span>}
     <span className="min-w-0 flex-1">
       <span className="block truncate">{option.label}</span>
       {option.detail && <span className="block truncate text-xs text-haku-secondary">{option.detail}</span>}
@@ -411,8 +420,8 @@ function OptionLine({ option }: { option: V1IntegrationSettingOption }) {
   </span>
 }
 
-function ChoiceRow({ item, position, used, onKey, onRemove }: {
-  item: V1SettingChoice; position: string; used: number; onKey: (event: KeyboardEvent) => void; onRemove: () => void
+function ChoiceRow({ item, code, position, used, onKey, onRemove }: {
+  item: V1SettingChoice; code: boolean; position: string; used: number; onKey: (event: KeyboardEvent) => void; onRemove: () => void
 }) {
   const { listeners, attributes, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.value })
   const note = [item.detail, used ? widgetCount(used) : undefined].filter(Boolean).join(" · ")
@@ -425,7 +434,7 @@ function ChoiceRow({ item, position, used, onKey, onRemove }: {
       className="flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-haku-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing">
       <StudioIcon icon={DragDropVerticalIcon} className="size-4" aria-hidden />
     </button>
-    <span className="w-14 shrink-0 font-mono text-sm text-haku-secondary">{item.value}</span>
+    {code && <span className="w-14 shrink-0 font-mono text-sm text-haku-secondary">{item.value}</span>}
     <span className="min-w-0 flex-1">
       <span className="block truncate">{item.label}</span>
       {note && <span className="block truncate text-xs text-haku-secondary">{note}</span>}

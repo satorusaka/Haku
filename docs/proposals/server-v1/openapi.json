@@ -8409,7 +8409,7 @@
     "/api/v1/integrations/{integrationId}/settings": {
       "put": {
         "operationId": "updateIntegrationSettings",
-        "summary": "Save an integration's extension settings",
+        "summary": "Save an integration's settings",
         "tags": [
           "integrations"
         ],
@@ -8469,7 +8469,7 @@
             "$ref": "#/components/responses/Problem422"
           }
         },
-        "description": "Owner only. Saves the linked extension's settings from the integration's Settings tab. Settings left out keep their stored values; secret values are never returned. Plain settings apply to the running module without a reconnect, and its resources update to match; a new secret, or a connection that isn't running, reconnects. 404 when the extension declares no settings; 422 INVALID_ADAPTER_SETTINGS when a value doesn't fit its setting.",
+        "description": "Owner only. Saves the linked extension's settings from the integration's Settings tab. Settings left out keep their stored values; secret values are never returned. Plain settings apply to the running module without a reconnect, and its resources update to match; a new secret, or a connection that isn't running, reconnects. 404 when the extension declares no settings; 422 INVALID_ADAPTER_SETTINGS when a value doesn't fit its setting. A Home Assistant connection has its own settings (HAK-390): what it brings in by area, label, kind and entity, hidden and diagnostic sensors, names, and how far calendars read ahead; saving them reconnects it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -8572,7 +8572,7 @@
             "$ref": "#/components/responses/Problem422"
           }
         },
-        "description": "Owner only. Nothing is saved. Asks the connection's running extension module for up to 50 items matching query for a choices setting, such as bus stops by name or code. settings holds the plain settings as the Owner has them on screen, unsaved, so a search can use a location they just picked; secrets come from what is stored. 404 for a setting that isn't a choices setting; 409 INTEGRATION_NOT_CONNECTED while the module isn't running; 422 SETTING_SEARCH_FAILED, with testMessage, when the module couldn't search; 429 while two searches run.",
+        "description": "Owner only. Nothing is saved. Asks the connection's running extension module for up to 50 items matching query for a choices setting, such as bus stops by name or code. settings holds the plain settings as the Owner has them on screen, unsaved, so a search can use a location they just picked; secrets come from what is stored. 404 for a setting that isn't a choices setting; 409 INTEGRATION_NOT_CONNECTED while the module isn't running; 422 SETTING_SEARCH_FAILED, with testMessage, when the module couldn't search; 429 while two searches run. A Home Assistant connection answers for areas, labels and entities (include, exclude) from what it last read.",
         "requestBody": {
           "required": true,
           "content": {

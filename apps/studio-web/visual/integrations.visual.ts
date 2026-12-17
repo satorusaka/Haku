@@ -173,6 +173,8 @@ for (const theme of ["dark", "light"] as const) {
     await expect(page.getByRole("heading", { name: "Home Assistant · Home", level: 1 })).toBeFocused()
     await expect(page.getByText("Every Space", { exact: true })).toBeVisible()
     await expect(page).toHaveScreenshot(`I6-${theme}.png`, { scale: "css" })
+    // Home Assistant's device control sits on its Settings tab (HAK-390).
+    await page.getByRole("tab", { name: "Settings" }).click()
     await page.getByRole("button", { name: "Review device controls" }).click()
     const confirmation = page.getByRole("dialog", { name: "Allow device control for Home Assistant · Home?" })
     await expect(confirmation.getByText("Hallway clock", { exact: false })).toBeVisible()
@@ -645,7 +647,7 @@ test("an extension's Settings tab adds bus stops from a search and saves without
   await capture(page, info, "K14b-settings-empty")
 
   // No location: search by name or code.
-  const search = page.getByRole("combobox", { name: "Add bus stops" })
+  const search = page.getByRole("combobox", { name: "Add a bus stop by name or code" })
   await search.fill("yishun int")
   await expect(page.getByRole("option", { name: /59009/ })).toBeVisible()
   await capture(page, info, "K14c-search-by-name")
@@ -695,4 +697,78 @@ test("an extension's Settings tab adds bus stops from a search and saves without
   // The Resources tab lists the saved stops.
   await page.getByRole("tab", { name: "Resources" }).click()
   await expect(page.getByLabel("Resources").getByText("Northpoint City").filter({ visible: true })).toBeVisible()
+})
+
+test("Home Assistant's Settings tab chooses what comes in, names and read ahead, and holds device control (HAK-390)", async ({ page }, info) => {
+  await mockIntegrations(page)
+  const saved: Record<string, string | null> = {}
+  const saves: Record<string, string>[] = []
+  const areas = [{ value: "kitchen", label: "Kitchen" }, { value: "living_room", label: "Living room" }, { value: "bedroom", label: "Bedroom" }, { value: "garden", label: "Garden" }]
+  const entities = [
+    { value: "a1b2c3d4e5f60718293a4b5c6d7e8f90", label: "Garden temperature", detail: "sensor.garden_temperature" },
+    { value: "b1b2c3d4e5f60718293a4b5c6d7e8f90", label: "Garden lights", detail: "light.garden" },
+    { value: "c1b2c3d4e5f60718293a4b5c6d7e8f90", label: "Garage door", detail: "cover.garage_door" },
+  ]
+  await page.route(`**/api/v1/integrations/${incumbent}/**`, async route => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
+    const method = route.request().method()
+    if (path.endsWith("/connection")) return route.fulfill({ json: { id: incumbent, name: "Home Assistant · Home", kind: "home-assistant",
+      endpoint: "http://192.168.1.20:8123", signedIn: true, settings: Object.fromEntries(Object.entries(saved).map(([key, value]) => [key, { value }])) } })
+    if (path.endsWith("/settings") && method === "PUT") {
+      const body = route.request().postDataJSON().settings as Record<string, string>
+      saves.push(body)
+      Object.assign(saved, body)
+      return route.fulfill({ json: { id: incumbent, name: "Home Assistant · Home", kind: "home-assistant", enabled: true, status: "connecting", allowDeviceControl: false, lastGoodAt } })
+    }
+    const options = path.match(/\/settings\/(\w+)\/options$/)
+    if (options) {
+      const query = String(route.request().postDataJSON().query).toLowerCase()
+      const pool = options[1] === "areas" ? areas : options[1] === "labels" ? [] : query ? entities : []
+      return route.fulfill({ json: { options: pool.filter(item => item.label.toLowerCase().includes(query) || ("detail" in item && String(item.detail).includes(query))) } })
+    }
+    return route.fallback()
+  })
+
+  await page.goto(`integrations/${incumbent}?tab=settings`)
+  await expect(page.getByRole("button", { name: "Review device controls" })).toBeVisible()
+  await expect(page.getByRole("switch", { name: "Lights", exact: true })).toBeChecked()
+  await expect(page.getByRole("combobox", { name: "Add an area" })).toHaveCount(0)
+  await capture(page, info, "K16a-home-assistant-settings")
+
+  // Chosen areas shows the area list; the search lists every area.
+  await page.getByRole("combobox", { name: "Bring in", exact: true }).click()
+  await page.getByRole("option", { name: "Chosen areas" }).click()
+  const areaSearch = page.getByRole("combobox", { name: "Add an area" })
+  await areaSearch.click()
+  await page.getByRole("option", { name: "Kitchen" }).click()
+  await areaSearch.click()
+  await page.getByRole("option", { name: "Living room" }).click()
+  await page.keyboard.press("Escape")
+  await page.getByRole("switch", { name: "Sensors", exact: true }).click()
+
+  // Entities by name or entity ID, without Home Assistant's IDs on show.
+  const include = page.getByRole("combobox", { name: "Add an entity" })
+  await include.fill("garden")
+  await expect(page.getByRole("option", { name: /Garden temperature/ })).toBeVisible()
+  await expect(page.getByRole("option", { name: /a1b2c3d4/ })).toHaveCount(0)
+  await capture(page, info, "K16b-home-assistant-entity-search")
+  await page.getByRole("option", { name: /Garden temperature/ }).click()
+  await page.keyboard.press("Escape")
+
+  await page.getByRole("combobox", { name: "Names", exact: true }).click()
+  await page.getByRole("option", { name: "Area · name" }).click()
+  await page.getByRole("combobox", { name: "Read ahead" }).click()
+  await page.getByRole("option", { name: "1 month" }).click()
+  await capture(page, info, "K16c-home-assistant-settings-draft")
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible()
+  expect(saves.at(-1)).toEqual({
+    bringIn: "areas", areas: JSON.stringify([{ value: "kitchen", label: "Kitchen" }, { value: "living_room", label: "Living room" }]),
+    kindSensors: "false", include: JSON.stringify([entities[0]]), names: "area", calendarDays: "31",
+  })
+  await capture(page, info, "K16d-home-assistant-settings-saved")
+
+  // The Overview keeps the connection; device control lives on Settings.
+  await page.getByRole("tab", { name: "Overview" }).click()
+  await expect(page.getByRole("button", { name: "Review device controls" })).toHaveCount(0)
 })
