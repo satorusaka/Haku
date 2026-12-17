@@ -52,10 +52,10 @@ type ChoiceNode = Extract<V3Node, { type: 'choice' }>
 /**
  * A chips choice (HAK-352) as the row of v2's mode chips it draws: a round button per option sending it, its glyph (its
  * name without one), the current option on the selected disc. The current option always shows: past `limit` it takes
- * the last chip's place. Pure, so the shown chips can be tested without a browser.
+ * the last chip's place. `current` is the option to light, the reported one unless the row holds an asked-for option
+ * (optimistic feedback). Pure, so the shown chips can be tested without a browser.
  */
-export function choiceChips(node: ChoiceNode, scope: Scope): V3Node {
-  const current = read(node.value, scope)
+export function choiceChips(node: ChoiceNode, scope: Scope, current: unknown = read(node.value, scope)): V3Node {
   const all = choiceOptions(node, scope)
   let shown = all.slice(0, node.limit)
   const lit = all.find(option => option.value === current)

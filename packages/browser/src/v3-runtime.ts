@@ -54,14 +54,16 @@ export const defaultCommandIntervalMs = 500
 const safe: V3Policy = { send: 'release', feedback: 'confirmed' }
 const all: V3Policy[] = (['continuous', 'release'] as const).flatMap(send =>
   (['confirmed', 'optimistic'] as const).map(feedback => ({ send, feedback })))
+const discrete: V3Policy[] = [safe, { send: 'release', feedback: 'optimistic' }]
 /**
- * Actions that take one value along a range (a slider or dial): the host may stream them while dragging and show the
- * asked-for value until the device reports it. Every other action sends once on release and waits for the device.
+ * Actions that take one value along a range (a slider or dial): the host may stream them while dragging. Every other
+ * action sends once on release. Either may show the asked-for value until the device reports it (optimistic), when the
+ * widget asks; a refusal, or no matching report after the device took it, shows the reported value again.
  */
 const rangeActions = new Set(['setLevel', 'setPosition', 'setTarget', 'setWarmth', 'setVolume', 'setValue', 'seek', 'setTilt'])
 /** The policies the host allows for each granted action of a binding. */
 export function policiesFor(actions: readonly string[]): Record<string, V3Policy[]> {
-  return Object.fromEntries(actions.map(action => [action, rangeActions.has(action) ? all : [safe]]))
+  return Object.fromEntries(actions.map(action => [action, rangeActions.has(action) ? all : discrete]))
 }
 
 /** The registry a revision's packages validate against: the v3 standard capabilities and the extension ones it uses. */

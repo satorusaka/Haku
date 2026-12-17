@@ -192,7 +192,9 @@ export type V3Node = V3Common & (
      * `chips` draws each option as v2's round chip in a row instead (HAK-352): its glyph (its name without one), the
      * current option on the selected disc. The current option always shows, taking the last chip's place past `limit`.
      */
-    appearance?: 'segments'|'chips' })
+    appearance?: 'segments'|'chips'
+    /** The current option is lit only while every condition holds, as v2's mode chips while the unit is on (HAK-376). An option just tapped stays lit. */
+    selected?: V3Predicate[] })
   /**
    * `track: 'groove'` draws v2's groove, as the drawer's level (HAK-312); `ends` puts a glyph at each end of it, outside
    * the drag area (Media's volume).
