@@ -16,6 +16,7 @@ import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
 import { invalidateV1RestoredAccess } from '../src/v1/restore.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { githubRawFromContents } from '../test-support/fake-github-extensions.mjs'
 
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
@@ -107,7 +108,7 @@ async function githubFixture() {
   release(moduleRepository, '1.0.0', undefined, sourceModule, { id: 'example.module' })
   // A release from before HAK-235 that still ships a JSON connector.
   release(moduleRepository, '0.9.0', undefined, undefined, { id: 'example.module', connector: true })
-  files.set(curatedRepository + '/haku-catalog.json?ref=main', fromFile(await sampleFile('haku-catalog.json')))
+  files.set(curatedRepository + '/haku-catalog.json?ref=HEAD', fromFile(await sampleFile('haku-catalog.json')))
 
   return {
     set available(value) { available = value },
@@ -173,7 +174,7 @@ test('extensions verify GitHub releases and retain published bindings through up
   const github = await githubFixture()
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: key, integrations: lifecycle, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
-    extensions: { curatedRepository, githubRead: github.read },
+    extensions: { curatedRepository, githubRead: github.read, githubRaw: githubRawFromContents(github.read) },
   })
   await lifecycle.start()
   let ownerCookie

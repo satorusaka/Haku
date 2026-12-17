@@ -74,6 +74,13 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "PROVIDER_CHANGED":
       if (context === "edit-connection") return "This address or token reaches a different account or server. Use the original one, or add a new connection."
       return "This token identifies a different provider. Use a token for the original connection."
+    case "GITHUB_RATE_LIMITED": {
+      const at = error.problem.retryAt ? new Date(error.problem.retryAt) : undefined
+      const time = at && !Number.isNaN(at.getTime()) ? at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : undefined
+      return time
+        ? `GitHub has had too many requests from your network. Installed extensions keep working; try again after ${time}.`
+        : "GitHub has had too many requests from your network. Installed extensions keep working; try again later."
+    }
     case "EXTENSION_CATALOG_UNAVAILABLE":
       return "Haku can’t reach GitHub right now. Installed extensions keep working; try again in a moment."
     case "INVALID_EXTENSION_SOURCE":
