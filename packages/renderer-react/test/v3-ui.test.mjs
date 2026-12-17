@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { environment, entries, fitPrefix, formatValue, read, tileStatus } from '../src/v3/model.ts'
-import { IntentStream, resolvePolicy } from '../src/v3/stream.ts'
+import { IntentStream, confirms, resolvePolicy } from '../src/v3/stream.ts'
 
 test('v3 list fit preserves complete groups and reserves measured footer (document 14)', () => {
   for (const [height, one, four] of [[120,4,2],[90,2,1]]) {
@@ -189,4 +189,15 @@ test('a fitted list keeps only matching rows and pins others first, each part in
   assert.deepEqual(order({ ...list, pin:[favourite] }), ['858','85','969','811'])
   assert.deepEqual(order({ ...list, filter:[favourite] }), ['858','85'])
   assert.deepEqual(order({ ...list, filter:[{ ...favourite, not:true }] }), ['969','811'])
+})
+
+test('v3 a report confirms an asked-for number within one device step, anything else exactly (HAK-348)', () => {
+  assert.equal(confirms(true,true),true)
+  assert.equal(confirms('low','high'),false)
+  // A Home Assistant fan with three speeds keeps 40% as 33.33%.
+  assert.equal(confirms(33.33,40,33.33),true)
+  assert.equal(confirms(66.67,20,33.33),false)
+  assert.equal(confirms(41,40),false)
+  assert.equal(confirms(41,40,0),false)
+  assert.equal(confirms(null,40,1),false)
 })

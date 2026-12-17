@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { easeInOutCurve, moveDuration, revealDuration } from '../src/v3/motion-tokens.ts'
+import { easeInOutCurve, moveDuration, revealDuration, travelDuration } from '../src/v3/motion-tokens.ts'
 import { glideDuration } from '../src/v3/glide-math.ts'
 
 // Motion timing lives in the host tokens in style.css. Motion computed in JavaScript copies them in motion-tokens.ts;
@@ -27,4 +27,8 @@ test('the reveal duration matches --hv3-dur-reveal', () => {
 
 test('the ease-in-out curve matches --hv3-ease-in-out', () => {
   assert.deepEqual([...easeInOutCurve], bezier(token('--hv3-ease-in-out')), 'update easeInOutCurve in motion-tokens.ts to match the token')
+})
+
+test('the travel duration matches --hv3-dur-travel (HAK-350)', () => {
+  assert.equal(travelDuration, ms(token('--hv3-dur-travel')), 'update travelDuration in motion-tokens.ts to match the token')
 })
