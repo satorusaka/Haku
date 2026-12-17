@@ -11,7 +11,7 @@ import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { createGitHubExtensions, parseRepositoryUrl } from './github.ts'
-import type { GitHubReader, StagedExtension } from './github.ts'
+import type { GitHubRawReader, GitHubReader, StagedExtension } from './github.ts'
 import {
   addExtensionSource, extensionImpact, getExtension, getExtensionRelease, installExtension, listExtensionSources,
   listInstalledExtensions, removeExtension, removeExtensionSource, rollbackExtension, updateExtension,
@@ -35,7 +35,11 @@ const installRequest = approval.extend({ repository: extensionRepositorySchema }
 const expected = z.strictObject({ expectedVersion: extensionVersionSchema })
 const updateRequest = approval.extend(expected.shape)
 
-export type ExtensionOptions = { curatedRepository?: string; githubRead?: GitHubReader }
+export type ExtensionOptions = {
+  curatedRepository?: string; githubRead?: GitHubReader; githubRaw?: GitHubRawReader
+  /** The token of a GitHub account connected in Studio, if any (HAK-375). */
+  githubToken?: () => string | undefined | Promise<string | undefined>
+}
 
 function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSeen: boolean, widening: V1RuntimeWidening[]) {
   const { manifest, manifestDigest, commit, source, widgets, capabilities } = staged
@@ -50,7 +54,9 @@ export function registerExtensionRoutes(
   app: FastifyInstance, pool: Pool, changes: RuntimeChanges, options: ExtensionOptions = {},
   integrations?: ReturnType<typeof createIntegrationLifecycle>,
 ) {
-  const github = createGitHubExtensions(options.curatedRepository, options.githubRead)
+  const github = createGitHubExtensions({
+    curatedRepository: options.curatedRepository, read: options.githubRead, raw: options.githubRaw, token: options.githubToken,
+  })
   const conflict = () => new V1Problem(409, 'EXTENSION_SOURCE_CHANGED', 'Conflict')
 
   async function sourceFor(repository: string) {

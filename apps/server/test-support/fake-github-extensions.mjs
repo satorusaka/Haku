@@ -45,7 +45,7 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
   }
   if (catalog) {
     register(catalog.repository)
-    files.set(catalog.repository + '/haku-catalog.json?ref=main',
+    files.set(catalog.repository + '/haku-catalog.json?ref=HEAD',
       file(Buffer.from(JSON.stringify({ formatVersion: 1, repositories: catalog.entries }))))
   }
   const state = { available: true }
@@ -64,3 +64,19 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
     },
   }
 }
+
+/**
+ * A raw.githubusercontent.com reader over a fake that answers GitHub's contents API, so fixtures keep one file table:
+ * the server reads files raw (HAK-374), while the fake stores them as `/repos/<repo>/contents/<path>?ref=<ref>`.
+ */
+export function githubRawFromContents(read) {
+  return async (repository, ref, path, limit, signal) => {
+    const file = await read('/repos/' + repository + '/contents/' + path + '?ref=' + ref, limit, signal)
+    const bytes = Buffer.from(file.content, 'base64')
+    if (bytes.length > limit) throw new HttpReadError('incompatible')
+    return bytes
+  }
+}
+
+/** Extension options for a fake GitHub contents reader: the API reads and the raw file reads it also answers. */
+export const githubExtensions = read => ({ githubRead: read, githubRaw: githubRawFromContents(read) })

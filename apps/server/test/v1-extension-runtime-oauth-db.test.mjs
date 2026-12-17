@@ -20,6 +20,7 @@ import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifec
 import { runtimeDeclarationSchema } from '../src/v1/modules/integrations/runtime/registry.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
+import { githubExtensions } from '../test-support/fake-github-extensions.mjs'
 
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
@@ -129,7 +130,7 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
   const setupCode = opaqueToken()
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600_000 },
-    extensions: { githubRead: githubFixture('example-public/profile') },
+    extensions: githubExtensions(githubFixture('example-public/profile')),
   })
   await lifecycle.start()
   const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })

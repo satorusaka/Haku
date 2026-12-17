@@ -9,6 +9,8 @@ export type ProblemDetails = {
   testMessage?: string
   /** With CLIENT_UPDATE_REQUIRED: the widget format this server runs. */
   widgetFormat?: 2 | 3
+  /** With GITHUB_RATE_LIMITED: when GitHub takes requests from this server again (HAK-374). */
+  retryAt?: string
 }
 
 export class V1Problem extends Error {

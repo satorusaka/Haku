@@ -10,6 +10,7 @@ import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
+import { githubRawFromContents } from '../test-support/fake-github-extensions.mjs'
 
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
@@ -127,7 +128,7 @@ test('extensions register capabilities that any widget can use, and names keep t
   const key = randomBytes(32)
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: key, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
-    extensions: { githubRead: github.read },
+    extensions: { githubRead: github.read, githubRaw: githubRawFromContents(github.read) },
   })
   let ownerCookie
   async function call(method, path, payload, status = 200) {

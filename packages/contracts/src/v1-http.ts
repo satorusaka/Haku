@@ -20,6 +20,8 @@ export const v1HttpProblemSchema = z.object({
   testResult: z.enum(['unreachable', 'invalidCredentials', 'incompatible', 'restrictedEndpoint']).optional(),
   /** An extension module's own words for why it stopped, such as a setting it needs (HAK-363). */
   testMessage: z.string().max(500).optional(),
+  /** With GITHUB_RATE_LIMITED: when GitHub takes requests from this server again (HAK-374). */
+  retryAt: z.iso.datetime().optional(),
   /** With EXTENSION_ARTIFACT_MISMATCH: the release file that failed and its digests (K10). Older servers omit it. */
   artifact: z.object({
     path: z.string().min(1).max(256),
