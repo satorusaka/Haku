@@ -23,6 +23,7 @@ describe("problemMessage", () => {
       `GitHub has had too many requests from your network. Installed extensions keep working; try again after ${time}.`
     )
     expect(problemMessage(problem(429, "GITHUB_RATE_LIMITED"))).toMatch(/try again later\.$/)
+    expect(problemMessage(problem(429, "GITHUB_RATE_LIMITED", { githubConnected: false }))).toMatch(/Connecting a GitHub account under Sources raises the limit\.$/)
   })
 
   it("explains a display too large to publish", () => {

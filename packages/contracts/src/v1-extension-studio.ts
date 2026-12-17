@@ -37,6 +37,29 @@ export const v1ExtensionReleaseListSchema = z.object({
 export const v1ExtensionSourceSchema = z.object({ id: z.uuid(), repository, githubId })
 export const v1ExtensionSourceListSchema = z.object({ items: z.array(v1ExtensionSourceSchema).max(32) })
 
+/**
+ * The GitHub account the Owner connected (HAK-375). `configured` is false when this server has no GitHub OAuth client,
+ * so Studio can't offer to connect. `rejected` means GitHub refused the stored token: Haku reads anonymously again.
+ */
+export const v1GitHubAccountSchema = z.object({
+  configured: z.boolean(),
+  account: z.object({ login: z.string().min(1).max(39), connectedAt: z.iso.datetime({ offset: true }) }).nullable(),
+  rejected: z.boolean(),
+})
+/** A device sign-in under way: the code to enter at `verificationUri`, and how often to ask whether it was approved. */
+export const v1GitHubDeviceFlowSchema = z.object({
+  flowId: z.uuid(),
+  userCode: z.string().min(1).max(32),
+  verificationUri: z.url(),
+  expiresAt: z.iso.datetime({ offset: true }),
+  interval: z.int().min(1).max(60),
+})
+export const v1GitHubDeviceStatusSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('pending'), interval: z.int().min(1).max(60) }),
+  z.object({ status: z.literal('connected'), account: z.object({ login: z.string().min(1).max(39), connectedAt: z.iso.datetime({ offset: true }) }) }),
+  z.object({ status: z.enum(['expired', 'denied']) }),
+])
+
 export const v1ExtensionPreviewSchema = releasePin.extend({
   repository,
   curated: z.boolean(),

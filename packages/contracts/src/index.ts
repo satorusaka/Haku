@@ -78,7 +78,7 @@ export { remapPlacements, withProfile } from './recalibration.ts'
 export { pageProfile, pageZoomAvailable, remapPages, setPageZoom } from './page-grid.ts'
 export {
   v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema,
-  v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema,
+  v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema,
 } from './v1-extension-studio.ts'
 export type { V1ExtensionPreview, V1ExtensionReleaseList } from './v1-extension-studio.ts'
 

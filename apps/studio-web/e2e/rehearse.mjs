@@ -20,7 +20,7 @@ import { digestToken, opaqueToken } from '../../../apps/server/src/v1/modules/id
 import { createIntegrationLifecycle } from '../../../apps/server/src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../../../apps/server/src/v1/modules/runtime/commands.ts'
 import { migrateV1Schema, readV1Migrations } from '../../../apps/server/src/v1/schema.ts'
-import { fakeGitHubExtensions, githubRawFromContents } from '../../../apps/server/test-support/fake-github-extensions.mjs'
+import { fakeGitHubDevice, fakeGitHubExtensions, githubRawFromContents } from '../../../apps/server/test-support/fake-github-extensions.mjs'
 import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.mjs'
 import { createTemperatureFixture } from '../../../examples/sample-temperature/provider.mjs'
 import { startAdapter as startMediaFixture } from '../../../examples/media-calendar/adapter.mjs'
@@ -36,7 +36,7 @@ const accounts = {
 const database = new URL(process.env.HAKU_REHEARSAL_DATABASE)
 const admin = new pg.Client({ connectionString: database.href })
 const rolePassword = randomBytes(18).toString('hex')
-let pool, app, front, issuerServer, commands, integrations, smartRotate, mediaFixture, closeHomeAssistant, closeMediaHomeAssistant, sensorHomeAssistant, closeSensorHomeAssistant, thermometer, github
+let pool, app, front, issuerServer, commands, integrations, smartRotate, mediaFixture, closeHomeAssistant, closeMediaHomeAssistant, sensorHomeAssistant, closeSensorHomeAssistant, thermometer, github, displayEvents
 try {
   await admin.connect()
   await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
@@ -199,7 +199,11 @@ try {
     overviewSampleMs: 5000,
     // The sample temperature extension (examples/sample-temperature), served as if from GitHub and listed in a
     // curated catalog. 1.0.1 fails its digest check and 2.0.0 needs another server, for the release error states.
-    extensions: { curatedRepository: 'example-public/haku-catalog', githubRead: github.read, githubRaw: githubRawFromContents(github.read) },
+    extensions: {
+      curatedRepository: 'example-public/haku-catalog', githubRead: github.read, githubRaw: githubRawFromContents(github.read),
+      // "Connect GitHub" (HAK-375) against a fake device flow: the code is approved on the second check.
+      githubClientId: 'haku-rehearsal', githubDevice: fakeGitHubDevice(),
+    },
     setup: { digest: digestToken(code), expiresAt: Date.now() + 600000 },
   })
   await app.listen({ host: '127.0.0.1', port: 0 })
