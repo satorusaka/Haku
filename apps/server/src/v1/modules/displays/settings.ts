@@ -1,8 +1,8 @@
 import {
-  defaultDisplaySettings, v1DisplaySettingsSchema, v1HouseholdFormatsSchema, v1StoredPackageSchema,
+  defaultDisplaySettings, v1DisplaySettingsSchema, v1HouseholdFormatsSchema,
   type V1DisplaySettings, type V1DisplaySettingsDocument, type V1Household, type V1HouseholdFormats, type V1HouseholdLocation, type V1RuntimeSettings,
 } from '@haku/contracts'
-import { isWidget, reactionChangeIssue, validateSettings, type V3Role } from '@haku/contracts/v3'
+import { reactionChangeIssue, type V3Role } from '@haku/contracts/v3'
 import { pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import type { PoolClient } from 'pg'
@@ -87,45 +87,6 @@ export async function readDisplaySettings(db: PoolClient, accountId: string, dis
   return documentFor(db, displayId, await readSettingsRow(db, displayId))
 }
 
-/** The screen saver widget's active package, when it is a widget. */
-async function activePackage(db: PoolClient, definitionId: string) {
-  const { rows: [active] } = await db.query<{ artifact: unknown }>(`
-    SELECT version.artifact FROM haku_v1.widget_definitions AS definition
-    JOIN haku_v1.widget_versions AS version ON version.definition_id = definition.id AND version.id = definition.active_version_id
-    WHERE definition.id = $1
-  `, [definitionId])
-  if (!active) return null
-  const parsed = v1StoredPackageSchema.safeParse(active.artifact)
-  return parsed.success && isWidget(parsed.data) ? parsed.data : null
-}
-
-/**
- * A screen saver shows a Full Page widget with no resource inputs (ADR-030, ADR-031), from the active catalog: a
- * widget with a `page` layout (doc 29).
- */
-async function checkScreenSaver(db: PoolClient, settings: V1DisplaySettings) {
-  const widget = settings.screenSaver.widget
-  if (!widget) {
-    if (settings.screenSaver.enabled) throw invalid('/settings/screenSaver/widget', 'SCREEN_SAVER_WIDGET', 'Choose a Full Page widget for the screen saver.')
-    return
-  }
-  const found = await activePackage(db, widget.definitionId)
-  const usable = found && found.layouts.some(layout => layout.footprint === 'page') && Object.keys(found.inputs ?? {}).length === 0
-  if (!found || !usable) throw invalid('/settings/screenSaver/widget/definitionId', 'SCREEN_SAVER_WIDGET', 'Choose an installed Full Page widget that needs no resources.')
-  // Saved settings fit what the widget declares, as a published widget's do (ADR-035).
-  const issues = validateSettings(found, widget.settings).map(diagnostic => ({
-    path: '/settings/screenSaver/widget/settings' + diagnostic.path.replace(/^\/settings/, ''), code: 'INVALID_WIDGET_SETTING',
-    message: 'Use a declared setting with a compatible value.' }))
-  if (issues.length) throw new V1Problem(422, 'INVALID_SETTINGS', 'Unprocessable Content', undefined, { issues })
-}
-
-/** The screen saver widget's active package, or null when there's none or it's no longer usable. */
-async function screenSaverPackage(db: PoolClient, settings: V1DisplaySettings) {
-  const widget = settings.screenSaver.widget
-  const found = widget && await activePackage(db, widget.definitionId)
-  return widget && found ? { definitionId: widget.definitionId, package: found } : null
-}
-
 function invalid(path: string, code: string, message: string) {
   return new V1Problem(422, 'INVALID_SETTINGS', 'Unprocessable Content', undefined, { issues: [{ path, code, message }] })
 }
@@ -141,7 +102,6 @@ async function writeSettings(db: PoolClient, displayId: string, expectedVersion:
     const issue = reactionChangeIssue(kind, reaction, role)
     if (issue) throw issue.code === 'OWNER_ONLY' ? new V1Problem(403, 'OWNER_REQUIRED', 'Forbidden') : invalid(`/settings/reactions/${kind}`, issue.code, issue.message)
   }
-  await checkScreenSaver(db, settings)
   const background = settings.background
   if (background?.type === 'image' && (await missingImages(db, [background.imageId])).length) {
     throw invalid('/settings/background/imageId', 'IMAGE_MISSING', 'Choose a background image that is still in the library.')
@@ -190,7 +150,6 @@ export async function readRuntimeSettings(db: PoolClient, displayId: string): Pr
   return {
     version: row.version, householdVersion: household.version, settings: row.settings, pin: row.pin,
     schedule: scheduleFor(household, row.settings, new Date()),
-    screenSaver: await screenSaverPackage(db, row.settings),
     household: {
       timeZone: household.timeZone, formats: household.formats,
       ...(household.location ? { sun: sunTable(household.location.latitude, household.location.longitude, household.location.timeZone, new Date()) } : {}),

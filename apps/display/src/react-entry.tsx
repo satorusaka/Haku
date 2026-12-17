@@ -11,7 +11,7 @@ import { createV1DisplayController } from './v1-controller.ts'
 import { createV1SettingsStore } from './v1-settings.ts'
 import { clearV1Display } from './v1Cache.ts'
 import { V3Tile, type TileHost } from './v3-tile.tsx'
-import { ScreenSaver, useScreenSaver } from './screen-saver.tsx'
+import { useResting } from './resting.ts'
 import { CoverLayer } from './cover-layer.tsx'
 import { EventCover, useEventCovers } from './event-covers.tsx'
 import { Pager, usePaging } from './pager.tsx'
@@ -172,18 +172,20 @@ function ReactDisplay() {
       body: `The Owner retired ${state.displayName ?? 'this display'} in Studio, and its saved pages were cleared from this browser.`,
       note: 'Ask the Owner for a new pairing link' },
   }[state.mode]
-  // Idle return, Smart rotate and the screen saver never land on Settings; idle return leaves it for Home.
+  // Idle return and Smart rotate never land on Settings; idle return leaves it for Home.
   const idle = useIdleReturn({
     seconds: idleSeconds,
     active: idleSeconds > 0 && state.mode === 'live' && !state.ruleActive
       && Boolean(onSettings || (page && config?.homePageId && page.id !== config.homePageId)),
     onReturn: goHome,
   })
-  const [saverOn, wake] = useScreenSaver(Boolean(settings.screenSaver.enabled && runtime?.screenSaver && live && !calibrating), settings.screenSaver.idleMinutes)
-  useEffect(() => { if (saverOn) setOnSettings(false) }, [saverOn])
-  // Events this display shows as covers (HAK-326). A cover ends the screen saver.
+  // A Full Page Home is the screen saver (doc 35): after the idle time on Home the display rests, drawing the widget's
+  // ambient variant, and the first touch only wakes it and shows the controls.
+  // Events this display shows as covers (HAK-326).
   const { showing: coverEvent, dismiss: dismissCover } = useEventCovers(state.snapshot?.events ?? [], config)
-  useEffect(() => { if (coverEvent && saverOn) wake() }, [coverEvent?.id, saverOn])
+  const homeIsFullPage = Boolean(page?.fullPage && page.id === config?.homePageId && !onSettings)
+  // A cover above Home takes touches itself, so the display doesn't rest under it.
+  const resting = useResting(homeIsFullPage && live && !calibrating && !coverEvent, idleSeconds, showControls)
   useEffect(() => { if (state.ruleActive) setOnSettings(false) }, [state.ruleActive, state.pageId])
   const mismatch = useMismatch(profile, bounds)
   const rotationShown = useRotationLabel(state.ruleActive, state.pageId, state.rotationSignal)
@@ -206,12 +208,11 @@ function ReactDisplay() {
       units: runtime?.household?.formats.units ?? 'auto', sun: runtime?.household?.sun, now, reducedMotion,
     }
   }, [formats, runtime?.household, now, reducedMotion])
-  // Page overrides apply to the page on screen; light and dark stay per display (ADR-027). Behind the screen saver
-  // shaders hold still.
+  // Page overrides apply to the page on screen; light and dark stay per display (ADR-027).
   // Night dimming lowers brightness and shows widgets' Ambient variants (ADR-030), and lit tiles take their night tint
   // with no glows (ADR-032).
   const { brightness, dimmed } = screenBrightness(settings, night)
-  const style = { ...displayStyle(settings, night, onSettings ? undefined : page, reducedMotion || saverOn), cellPitch: referenceCellPitch, night: dimmed }
+  const style = { ...displayStyle(settings, night, onSettings ? undefined : page, reducedMotion), cellPitch: referenceCellPitch, night: dimmed }
   // The settings page's coss controls and their portals take the display's appearance and key colour from <html>.
   useEffect(() => {
     document.documentElement.dataset.hdUi = style.appearance
@@ -222,7 +223,7 @@ function ReactDisplay() {
   const fixedBackground = Boolean(settings.background && profile)
   // A page's own image or shader background (not a solid colour) is drawn behind the pager instead, where it stays in
   // place and fades in as its page comes in rather than sliding in from the side.
-  const paneStyle = (shown: typeof page) => ({ ...displayStyle(settings, night, shown, reducedMotion || saverOn), cellPitch: referenceCellPitch, night: dimmed })
+  const paneStyle = (shown: typeof page) => ({ ...displayStyle(settings, night, shown, reducedMotion), cellPitch: referenceCellPitch, night: dimmed })
   /** A page's own background for the stack behind the pager, the size, crop, focus and dim its grid would draw it at. */
   function viewBackground(view: string, current: boolean) {
     // Settings sits on a see-through scrim over the display's background, fading in as the page comes in.
@@ -273,7 +274,7 @@ function ReactDisplay() {
             // Commands go through the server, which checks each action and its arguments against the capability.
             if (manifest && registry) {
               return <V3Tile widget={widget} manifest={manifest} registry={registry} profile={pageProfile(config!, shown, orientation) ?? profile!}
-                cols={cols} rows={rows} state={data} host={host} ambient={dimmed} live={state.ready}
+                cols={cols} rows={rows} state={data} host={host} ambient={dimmed || (resting && shown.id === page?.id)} live={state.ready}
                 slots={widget.complications && Object.fromEntries(Object.entries(widget.complications).flatMap(([slot, item]) => {
                   const slotManifest = slotPackages.get(item.definitionId)
                   return slotManifest ? [[slot, { manifest: slotManifest, settings: item.settings,
@@ -287,7 +288,7 @@ function ReactDisplay() {
         </Viewport>
   }
   return <DisplaySurface style={style}>
-    <main className="react-display" data-dimmed={dimmed || undefined} style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined}
+    <main className="react-display" data-dimmed={dimmed || undefined} data-resting={resting || undefined} style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined}
       {...paging.handlers}>
       {live && fixedBackground && <div className="react-display-fixed-background" aria-hidden>
         <Viewport profile={profile!} bounds={bounds} mismatch={false}>
@@ -329,8 +330,6 @@ function ReactDisplay() {
       </nav>
       {calibrating && <Calibration profile={profile} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
-      {saverOn && runtime?.screenSaver && profile && <ScreenSaver saver={runtime.screenSaver}
-        settings={settings.screenSaver.widget?.settings ?? {}} profile={profile} host={host} onWake={wake} />}
       {config && profile && <CoverLayer id={coverEvent?.id} motion={settings.lowPower ? 'off' : reducedMotion ? 'reduced' : 'full'}
         cover={coverEvent ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}
           profile={profile} host={host} returnTo={page?.name ?? 'Home'} onDismiss={() => dismissCover(coverEvent.id)}

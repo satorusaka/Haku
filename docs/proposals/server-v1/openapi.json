@@ -12595,101 +12595,6 @@
             ],
             "additionalProperties": false
           },
-          "screenSaver": {
-            "default": {
-              "enabled": false,
-              "idleMinutes": 10,
-              "widget": null
-            },
-            "type": "object",
-            "properties": {
-              "enabled": {
-                "default": false,
-                "type": "boolean"
-              },
-              "idleMinutes": {
-                "default": 10,
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 120
-              },
-              "widget": {
-                "default": null,
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "definitionId": {
-                        "type": "string",
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                      },
-                      "settings": {
-                        "default": {},
-                        "type": "object",
-                        "propertyNames": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
-                        },
-                        "additionalProperties": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "maxLength": 512
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "boolean"
-                            },
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "type": "array",
-                              "maxItems": 16,
-                              "items": {
-                                "type": "string",
-                                "maxLength": 64
-                              }
-                            },
-                            {
-                              "type": "object",
-                              "maxProperties": 16,
-                              "propertyNames": {
-                                "minLength": 1,
-                                "maxLength": 64
-                              },
-                              "additionalProperties": {
-                                "type": "string",
-                                "maxLength": 64
-                              },
-                              "description": "Icons picked per option (optionIcons, HAK-151): option to Material Symbols name."
-                            }
-                          ]
-                        }
-                      }
-                    },
-                    "required": [
-                      "definitionId",
-                      "settings"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            },
-            "required": [
-              "enabled",
-              "idleMinutes",
-              "widget"
-            ],
-            "additionalProperties": false
-          },
           "background": {
             "default": null,
             "oneOf": [
@@ -12770,7 +12675,6 @@
           "cornerScale",
           "brightness",
           "nightDimming",
-          "screenSaver",
           "background",
           "orientation",
           "idleReturnSeconds",
@@ -12871,95 +12775,6 @@
                     "minimum": 10,
                     "maximum": 100,
                     "multipleOf": 5
-                  }
-                },
-                "additionalProperties": false
-              },
-              "screenSaver": {
-                "default": {
-                  "enabled": false,
-                  "idleMinutes": 10,
-                  "widget": null
-                },
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "default": false,
-                    "type": "boolean"
-                  },
-                  "idleMinutes": {
-                    "default": 10,
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 120
-                  },
-                  "widget": {
-                    "default": null,
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "definitionId": {
-                            "type": "string",
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                          },
-                          "settings": {
-                            "default": {},
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string",
-                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
-                            },
-                            "additionalProperties": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "maxLength": 512
-                                },
-                                {
-                                  "type": "number"
-                                },
-                                {
-                                  "type": "boolean"
-                                },
-                                {
-                                  "type": "null"
-                                },
-                                {
-                                  "type": "array",
-                                  "maxItems": 16,
-                                  "items": {
-                                    "type": "string",
-                                    "maxLength": 64
-                                  }
-                                },
-                                {
-                                  "type": "object",
-                                  "maxProperties": 16,
-                                  "propertyNames": {
-                                    "minLength": 1,
-                                    "maxLength": 64
-                                  },
-                                  "additionalProperties": {
-                                    "type": "string",
-                                    "maxLength": 64
-                                  },
-                                  "description": "Icons picked per option (optionIcons, HAK-151): option to Material Symbols name."
-                                }
-                              ]
-                            }
-                          }
-                        },
-                        "required": [
-                          "definitionId"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
                   }
                 },
                 "additionalProperties": false
@@ -13117,101 +12932,6 @@
                 ],
                 "additionalProperties": false
               },
-              "screenSaver": {
-                "default": {
-                  "enabled": false,
-                  "idleMinutes": 10,
-                  "widget": null
-                },
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "default": false,
-                    "type": "boolean"
-                  },
-                  "idleMinutes": {
-                    "default": 10,
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 120
-                  },
-                  "widget": {
-                    "default": null,
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "definitionId": {
-                            "type": "string",
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                          },
-                          "settings": {
-                            "default": {},
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string",
-                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
-                            },
-                            "additionalProperties": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "maxLength": 512
-                                },
-                                {
-                                  "type": "number"
-                                },
-                                {
-                                  "type": "boolean"
-                                },
-                                {
-                                  "type": "null"
-                                },
-                                {
-                                  "type": "array",
-                                  "maxItems": 16,
-                                  "items": {
-                                    "type": "string",
-                                    "maxLength": 64
-                                  }
-                                },
-                                {
-                                  "type": "object",
-                                  "maxProperties": 16,
-                                  "propertyNames": {
-                                    "minLength": 1,
-                                    "maxLength": 64
-                                  },
-                                  "additionalProperties": {
-                                    "type": "string",
-                                    "maxLength": 64
-                                  },
-                                  "description": "Icons picked per option (optionIcons, HAK-151): option to Material Symbols name."
-                                }
-                              ]
-                            }
-                          }
-                        },
-                        "required": [
-                          "definitionId",
-                          "settings"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "enabled",
-                  "idleMinutes",
-                  "widget"
-                ],
-                "additionalProperties": false
-              },
               "background": {
                 "default": null,
                 "oneOf": [
@@ -13260,7 +12980,6 @@
               "cornerScale",
               "brightness",
               "nightDimming",
-              "screenSaver",
               "background",
               "orientation",
               "idleReturnSeconds",
@@ -13518,101 +13237,6 @@
                 ],
                 "additionalProperties": false
               },
-              "screenSaver": {
-                "default": {
-                  "enabled": false,
-                  "idleMinutes": 10,
-                  "widget": null
-                },
-                "type": "object",
-                "properties": {
-                  "enabled": {
-                    "default": false,
-                    "type": "boolean"
-                  },
-                  "idleMinutes": {
-                    "default": 10,
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 120
-                  },
-                  "widget": {
-                    "default": null,
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "definitionId": {
-                            "type": "string",
-                            "format": "uuid",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                          },
-                          "settings": {
-                            "default": {},
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string",
-                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
-                            },
-                            "additionalProperties": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "maxLength": 512
-                                },
-                                {
-                                  "type": "number"
-                                },
-                                {
-                                  "type": "boolean"
-                                },
-                                {
-                                  "type": "null"
-                                },
-                                {
-                                  "type": "array",
-                                  "maxItems": 16,
-                                  "items": {
-                                    "type": "string",
-                                    "maxLength": 64
-                                  }
-                                },
-                                {
-                                  "type": "object",
-                                  "maxProperties": 16,
-                                  "propertyNames": {
-                                    "minLength": 1,
-                                    "maxLength": 64
-                                  },
-                                  "additionalProperties": {
-                                    "type": "string",
-                                    "maxLength": 64
-                                  },
-                                  "description": "Icons picked per option (optionIcons, HAK-151): option to Material Symbols name."
-                                }
-                              ]
-                            }
-                          }
-                        },
-                        "required": [
-                          "definitionId",
-                          "settings"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "enabled",
-                  "idleMinutes",
-                  "widget"
-                ],
-                "additionalProperties": false
-              },
               "background": {
                 "default": null,
                 "oneOf": [
@@ -13661,7 +13285,6 @@
               "cornerScale",
               "brightness",
               "nightDimming",
-              "screenSaver",
               "background",
               "orientation",
               "idleReturnSeconds",
@@ -13790,27 +13413,6 @@
             ],
             "additionalProperties": false
           },
-          "screenSaver": {
-            "description": "The screen saver widget's active package, so the display can show it offline; null without one.",
-            "type": [
-              "object",
-              "null"
-            ],
-            "additionalProperties": false,
-            "required": [
-              "definitionId",
-              "package"
-            ],
-            "properties": {
-              "definitionId": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "package": {
-                "$ref": "#/components/schemas/WidgetPackage"
-              }
-            }
-          },
           "household": {
             "type": "object",
             "properties": {
@@ -13879,8 +13481,7 @@
           "householdVersion",
           "settings",
           "pin",
-          "schedule",
-          "screenSaver"
+          "schedule"
         ],
         "additionalProperties": false
       },

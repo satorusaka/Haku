@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { v1StoredPackageSchema } from './v1-runtime.ts'
 import { gridProfileSchema } from './display.ts'
 import { v1BackgroundSchema } from './v1-publication.ts'
 import { v3DisplayReactionsSchema } from './v3/events.ts'
@@ -7,13 +6,8 @@ import { v3DisplayReactionsSchema } from './v3/events.ts'
 // Display settings stored on the server for each display (ADR-030), with the appearance settings of ADR-027.
 // Each field has a default, so settings saved by an older server gain new fields without a migration.
 
-const id = z.uuid()
 const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time such as 07:00.')
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/).transform(value => value.toLowerCase())
-const mapKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
-const setting = z.union([z.string().max(512).refine(value => !/[\p{Cs}\0]/u.test(value)), z.number(), z.boolean(), z.null(), z.array(z.string().max(64)).max(16),
-  // Icons picked per option (HAK-151): up to 16 options, each named by up to 64 characters.
-  z.record(z.string().min(1).max(64), z.string().max(64)).refine(value => Object.keys(value).length <= 16)])
 
 export const v1AppearanceSchema = z.strictObject({
   mode: z.enum(['light', 'dark', 'automatic']).default('dark'),
@@ -22,18 +16,8 @@ export const v1AppearanceSchema = z.strictObject({
   darkAt: clock.default('19:00'),
 })
 
-export const v1ScreenSaverSchema = z.strictObject({
-  enabled: z.boolean().default(false),
-  idleMinutes: z.int().min(1).max(120).default(10),
-  /** A Full Page widget with no resource inputs (ADR-030, ADR-031). */
-  widget: z.strictObject({
-    definitionId: id.toLowerCase(),
-    settings: z.record(mapKey, setting).refine(value => Object.keys(value).length <= 32).default({}),
-  }).nullable().default(null),
-})
-
 /** Settings a server or display may still hold from before they were retired, dropped when read. */
-const retiredSettings = ['fill'] as const
+const retiredSettings = ['fill', 'screenSaver'] as const
 const withoutRetired = (value: unknown) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value
   const kept: Record<string, unknown> = { ...value }
@@ -52,11 +36,13 @@ export const v1DisplaySettingsSchema = z.preprocess(withoutRetired, z.strictObje
     enabled: z.boolean().default(false),
     level: z.int().min(10).max(100).multipleOf(5).default(40),
   }).default({ enabled: false, level: 40 }),
-  screenSaver: v1ScreenSaverSchema.default(v1ScreenSaverSchema.parse({})),
   /** The display-wide background, behind pages that don't choose their own. Changes live, without publishing. */
   background: v1BackgroundSchema.nullable().default(null),
   orientation: z.enum(['auto', 'landscape', 'portrait']).default('auto'),
-  /** Seconds without a touch before returning Home, or 0 for never. */
+  /**
+   * Seconds without a touch before returning Home, or 0 for never. A Full Page Home is the screen saver: the display
+   * rests there, and the first touch only wakes it (doc 35, HAK-379).
+   */
   idleReturnSeconds: z.union([z.literal(0), z.int().min(15).max(3600)]).default(60),
   lowPower: z.boolean().default(false),
   /**
@@ -127,8 +113,6 @@ export const v1RuntimeSettingsSchema = z.strictObject({
   settings: v1DisplaySettingsSchema,
   pin: v1PinVerifierSchema.nullable(),
   schedule: v1AppearanceScheduleSchema,
-  /** The screen saver widget's active package, so the display can show it offline; null without one. */
-  screenSaver: z.strictObject({ definitionId: id, package: v1StoredPackageSchema }).nullable(),
   /** Absent from settings a display cached before ADR-040; it then keeps its own zone and formats. */
   household: z.lazy(() => v1RuntimeHouseholdSchema).optional(),
 })

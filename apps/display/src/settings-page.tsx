@@ -183,10 +183,6 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, rev
         <Row icon={Leaf01Icon} label="Low power" note="For older tablets">
           <Switch aria-label="Low power" checked={settings.lowPower} onCheckedChange={lowPower => save({ lowPower })} />
         </Row>
-        {runtime?.screenSaver && <Row icon={ComputerIcon} label="Screen saver">
-          <Switch aria-label="Screen saver" checked={settings.screenSaver.enabled}
-            onCheckedChange={enabled => save({ screenSaver: { ...settings.screenSaver, enabled } })} />
-        </Row>}
         <Row icon={Wifi01Icon} label="Connection status" note="This device only">
           <Switch aria-label="Connection status" checked={banners} onCheckedChange={onBanners} />
         </Row>

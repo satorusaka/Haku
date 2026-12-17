@@ -1,5 +1,4 @@
 import type { V1AppearanceSchedule, V1DisplaySettings, V1DisplaySettingsDocument } from "@haku/contracts"
-import type { CatalogEntry, WidgetCatalog } from "@/features/editor/catalog"
 
 // Display settings in Studio (ADR-027, ADR-029, ADR-030). Settings save straight to the server and reach the display
 // over its settings stream; they don't wait for publishing. Pure helpers, so they're testable without a browser.
@@ -25,22 +24,12 @@ export function appearanceSummary(settings: V1DisplaySettings) {
   return `${appearanceLabels[settings.appearance.mode]} · ${surfaceLabels[settings.surface]}`
 }
 
-/** Full Page widgets that need no resources: the only ones a screen saver can show (ADR-030). */
-export function screenSaverWidgets(catalog: WidgetCatalog | undefined): CatalogEntry[] {
-  if (!catalog) return []
-  return [...catalog.values()]
-    .filter(entry => entry.manifest.layouts.some(layout => layout.footprint === "page") && Object.keys(entry.manifest.inputs ?? {}).length === 0)
-    .sort((a, b) => a.title.localeCompare(b.title))
-}
-
 export const idleReturnOptions = [
   { value: 60, label: "After 1 minute" },
   { value: 300, label: "After 5 minutes" },
   { value: 900, label: "After 15 minutes" },
   { value: 0, label: "Never" },
 ] as const
-
-export const screenSaverDelays = [1, 5, 10, 15, 30, 60] as const
 
 /** The choices for Return to Home, keeping a value saved elsewhere (such as on the display) that isn't in the list. */
 export function idleChoices(current: number) {

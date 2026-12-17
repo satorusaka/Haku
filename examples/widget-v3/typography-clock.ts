@@ -1,7 +1,7 @@
 import { clock, hourCycleSetting, icon, level, row, scene, sceneText, slot, slotDeclaration, stack, text, textSetting, widget } from '@haku/sdk/v3'
 
 // Typography clock (Milestone 6, doc 29, round 1 option B): hours in primary ink and minutes in the key colour, set in
-// Google Sans Flex Heavy at a condensed width, large enough to read across a room. A Full Page widget that also serves
+// Google Sans Flex Heavy at a condensed width, large enough to read across a room. A Full Page widget that, set as Home, also serves
 // as the screen saver. No seconds, so the face redraws once a minute. Portrait stacks hours over minutes.
 //
 // The numerals are scene text: the scene scales to the page, so the type grows with the display instead of stopping at

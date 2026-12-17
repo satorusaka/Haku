@@ -307,8 +307,8 @@ test('each calendar has one colour: automatic, its provider\'s, or the Owner\'s 
     [['Club', null, null, 'green'], ['School', null, 'blue', 'green']])
 })
 
-test('a format 3 display publishes a Full Page page and saves a v3 screen saver (HAK-326)', { skip: !database }, async t => {
-  const { pool, call, display, pair } = await server(t, { format: 3 })
+test('a format 3 display publishes a Full Page page (HAK-326)', { skip: !database }, async t => {
+  const { pool, call, display } = await server(t, { format: 3 })
   const widgets = await catalog(call)
   const clock = widgets['haku.typography-clock']
   const id = randomUUID()
@@ -331,18 +331,6 @@ test('a format 3 display publishes a Full Page page and saves a v3 screen saver 
   const refused = await call('POST', path + '/publications', { expectedVersion: again.version + 1, expectedRevisionId: live.activeRevisionId }, 422)
   assert.ok(refused.issues.some(issue => issue.code === 'INVALID_PLACEMENT'))
 
-  // The screen saver takes a v3 Full Page widget without inputs, and the display reads its v3 package.
-  const settings = await call('GET', path + '/settings')
-  const weather = widgets['haku.weather-station']
-  const saver = (definitionId, enabled = true) => ({ ...settings.settings, screenSaver: { ...settings.settings.screenSaver, enabled, widget: { definitionId, settings: {} } } })
-  assert.equal((await call('PUT', path + '/settings', { expectedVersion: settings.version, settings: saver(weather.id) }, 422)).issues[0].code, 'SCREEN_SAVER_WIDGET')
-  assert.equal((await call('PUT', path + '/settings', { expectedVersion: settings.version, settings: saver(widgets['haku.light'].id) }, 422)).issues[0].code, 'SCREEN_SAVER_WIDGET')
-  await call('PUT', path + '/settings', { expectedVersion: settings.version, settings: saver(clock.id) })
-  const device = await pair()
-  const runtime = v1RuntimeSettingsSchema.parse(await device('/runtime/settings'))
-  assert.equal(runtime.screenSaver.definitionId, clock.id)
-  assert.equal(runtime.screenSaver.package.formatVersion, 3)
-  assert.equal(runtime.screenSaver.package.key, 'haku.typography-clock')
 })
 
 test('a Full Page widget publishes with complications in its slots, each pinned and checked (HAK-326)', { skip: !database }, async t => {

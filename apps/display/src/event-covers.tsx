@@ -1,7 +1,7 @@
 // Covers for events on the production display (doc 29, HAK-326). The server says which events this display shows as
 // covers now (snapshot `events`); the cover layer's rules (cover-runtime.ts) decide which one shows, critical first,
 // and a person's dismissal is remembered here so the next snapshot doesn't bring the same occurrence back. Rotates
-// arrive as navigation and never enter this layer. The screen saver stays its own layer underneath.
+// arrive as navigation and never enter this layer.
 import { useEffect, useRef, useState } from 'react'
 import type { V1Configuration, V1DisplayEvent, V1RuntimeWidgetState, GridProfile } from '@haku/contracts'
 import type { V3Manifest, V3Registry } from '@haku/contracts/v3'

@@ -243,20 +243,16 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
   const placement = { footprint, bindings, settings, complications: slotChoices, environment: { locale, theme, tinted, keyColor, font, hourCycle, firstWeekday, lowPower, reducedMotion } }
   const stamp = JSON.stringify(placement)
 
-  // HAK-262: a Full Page placement can be published as the display's screen saver instead of its page. The real
-  // Studio puts this on the Screen saver entry at the end of the page strip.
-  const [saverStamp, setSaverStamp] = useState("")
   // HAK-263: a widget that presents an event kind can be published as that kind's cover.
   const [coverStamp, setCoverStamp] = useState("")
-  async function publish(target: "page" | "screenSaver" | "cover" = "page", event?: string) {
+  async function publish(target: "page" | "cover" = "page", event?: string) {
     setBusy(true)
     setError("")
     try {
       const revision = await session.publish(manifest, { ...placement, target, ...(event ? { event } : {}) })
       if (target !== "page") {
         if (revision.digest !== digest) throw Error("Published artifact changed. Reload the catalog.")
-        if (target === "cover") setCoverStamp(stamp + event)
-        else setSaverStamp(stamp)
+        setCoverStamp(stamp + event)
         return
       }
       if (revision.digest !== digest) throw Error("Published artifact changed. Reload the catalog.")
@@ -355,8 +351,6 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
         </section>
       })()}
       <Button variant="jade" className="w-full" disabled={!ready} loading={busy} onClick={() => publish()}>Publish to development</Button>
-      {page && <Button variant="outline" className="w-full" disabled={!ready || busy} onClick={() => publish("screenSaver")}>
-        {saverStamp === stamp ? "Screen saver set" : "Set as screen saver"}</Button>}
       {page && manifest.presents?.map(({ event }) => <Button key={event} variant="outline" className="w-full" disabled={!ready || busy}
         onClick={() => publish("cover", event)}>{coverStamp === stamp + event ? `Cover for ${event} set` : `Set as cover for ${event}`}</Button>)}
       {error && <p role="alert" className="break-words text-destructive">{error}</p>}

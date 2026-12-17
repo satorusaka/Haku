@@ -98,16 +98,6 @@ test('isolated package import, development publication, grants and recovery', { 
   const stationPage = await send('revisions', { key: weatherStation.key, release: weatherStation.release, digest: station.digest,
     registryDigest, footprint: 'page', bindings: { weather: 'weather' }, settings: {}, complications: { top: pick(date), bottom: pick(sunset) } })
   assert.equal(stationPage.resources.weather.report.hourly.length, 12)
-  // HAK-262: the same Full Page widget published as the screen saver, kept apart from the page.
-  assert.equal((await send('revisions/screen-saver', undefined, 404)).code, 'NO_SCREEN_SAVER')
-  const saverBody = { key: weatherStation.key, release: weatherStation.release, digest: station.digest, registryDigest,
-    footprint: 'page', bindings: { weather: 'weather' }, settings: {}, complications: { top: pick(date) }, target: 'screenSaver' }
-  const saver = await send('revisions', saverBody)
-  assert.equal((await send('revisions/screen-saver')).revisionId, saver.revisionId)
-  assert.equal((await send('revisions/active')).revisionId, stationPage.revisionId)
-  assert.equal((await send('revisions', { ...saverBody, footprint: '4x4' }, 422)).code, 'SCREEN_SAVER_PAGE_ONLY')
-  assert.equal((await app.inject({ method: 'DELETE', url: '/api/v3/revisions/screen-saver', headers: { 'x-haku-format': '3' } })).statusCode, 204)
-  await send('revisions/screen-saver', undefined, 404)
   // HAK-263: Now playing published as the media.playing cover; events fill its player from their resource.
   await send('packages', nowPlaying)
   const playingPackage = (await send('packages')).find(item => item.manifest.key === nowPlaying.key)
