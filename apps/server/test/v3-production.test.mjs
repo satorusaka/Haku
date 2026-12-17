@@ -286,7 +286,7 @@ test('calendars are optional and an input with multiple takes an ordered list (H
 })
 
 test('each calendar has one colour: automatic, its provider\'s, or the Owner\'s (HAK-371)', { skip: !database }, async t => {
-  const { pool, call, resources } = await server(t, { format: 3, measure })
+  const { pool, call, resources } = await server(t, { format: 3 })
   const { rows: [integration] } = await pool.query('SELECT integration_id AS id FROM haku_v1.resources WHERE id = $1', [resources['calendar.work']])
   const colors = async () => Object.fromEntries((await call('GET', '/integrations/' + integration.id + '/resources')).items
     .filter(item => item.color).map(item => [item.label, [item.color, item.automaticColor, item.colorChosen]]))
