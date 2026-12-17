@@ -126,3 +126,12 @@ test('only pages choose a background, and only an own background draws a backdro
   assert.deepEqual(layouts({ surface: 'brand' }), ['PAGE_SURFACE /layouts/0/surface'])
   assert.deepEqual(codes({ ...bare, layouts: [{ footprint: '4x2', background: 'theme', root: text }] }), ['BACKGROUND_PAGE_ONLY /layouts/0/background'])
 })
+
+test('a shader is only a page layout\'s whole backdrop (HAK-382)', () => {
+  const { slots: _unused, ...bare } = face(placed)
+  const shader = { type: 'shader', preset: 'meshGradient', colors: ['#112233', '#445566'] }
+  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: 'page', background: 'own', backdrop: shader, root: text }] }), [])
+  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: 'page', background: 'own', backdrop: { type: 'column', children: [shader, text] }, root: text }] }),
+    ['SHADER_BACKDROP_ONLY /layouts/0/backdrop/children/0'])
+  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: 'page', root: { type: 'column', children: [shader, text] } }] }), ['SHADER_BACKDROP_ONLY /layouts/0/root/children/0'])
+})

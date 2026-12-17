@@ -239,6 +239,15 @@ export const slot = (name: string, style?: (complication: ComplicationScope) => 
   record({ type: 'slot', slot: name, ...(style ? { style: style(complicationScope) } : {}) })
 export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3Node =>
   record({...node,when:[...(node.when ?? []),...conditions]})
+/**
+ * Doc 35 (HAK-382): a page's own shader background, as the whole `backdrop` of a page layout with `background: 'own'`.
+ * `colors` are up to four hex colours or `artworkColors(ref)`; without them the key colour's ramp. The page's content
+ * draws in the dark theme on it.
+ */
+export const shader = (preset: 'meshGradient' | 'grainGradient' | 'warp' | 'dotOrbit', options: { colors?: string[] | { artwork: V3Ref }; speed?: number } = {}): V3Node =>
+  record({ type: 'shader', preset, ...(options.colors ? { colors: options.colors } : {}), ...(options.speed !== undefined ? { speed: options.speed } : {}) })
+/** A shader's colours sampled from an image, tuned for white text, cross-fading when it changes (HAK-382). */
+export const artworkColors = (image: V3Ref) => ({ artwork: image })
 /** An image; `aspect` (a number such as `1` or `16 / 9`, or `"16:9"`) keeps it at that ratio, as large as its box allows. */
 export const image = (source:V3Ref,fallback:V3Node,label?:string,aspect?:V3Aspect):V3Node =>
   record({type:'image',source,fallback,...(label ? {label} : {}),...(aspect ? {aspect} : {})})

@@ -76,6 +76,8 @@ A page never draws a tile surface. Each page layout says what fills the screen b
 - `theme`: the plain theme canvas, near-black in dark and near-white in light. For alarms, the doorbell and other covers that must read at a glance.
 - `own`: the layout's `backdrop` node fills the screen. Now playing draws its artwork shader this way.
 
+`shader(preset, { colors, speed })` draws one of the wallpaper's Paper shaders (`meshGradient`, `grainGradient`, `warp`, `dotOrbit`), and is allowed only as a page layout's whole backdrop (`SHADER_BACKDROP_ONLY`). `colors` are two to four hex colours, or `artworkColors(ref)`: the host samples the image's four most prominent hues and tunes them to 22–42% lightness and at most 75% saturation, so white text always reads, and fades over 0.8 s when the artwork changes. Without colours, or until the image loads, it uses the key colour's ramp tuned the same way. Content on a shader draws in the dark theme. The shader holds still under reduced motion and Low power.
+
 Studio shows the page's wallpaper picker only for `page`. For `theme` and `own` it shows who sets the background instead.
 
 ## Fitting pages to any display
@@ -107,4 +109,5 @@ The lab measures each layout a page shows at the smallest shapes of its class, 4
 | `PAGE_SURFACE` | A page layout asks for a tile surface. Pages show the wallpaper, the theme canvas or their own backdrop (doc 35). |
 | `BACKGROUND_OWN_BACKDROP` | `background: 'own'` without a backdrop. |
 | `PAGE_BACKDROP` | A page layout draws a backdrop without `background: 'own'`. |
+| `SHADER_BACKDROP_ONLY` | A shader is nested, or used outside a page layout's backdrop. |
 | `SCENE_TEXT_SMALL` | Measured: a page's scene draws text under 12 px at the smallest shape of a class. |

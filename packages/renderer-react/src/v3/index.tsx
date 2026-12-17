@@ -15,6 +15,9 @@ import { Columns } from './columns.tsx'
 import { Repeat, Span } from './repeat.tsx'
 import { iconData, iconsVersion, subscribeIcons, transportIconViewBoxes } from '../display/icons.ts'
 import { NamedIconSvg } from '../display/haku-icon.tsx'
+import { DisplayBackground } from '../display/background.tsx'
+import { keyRamp } from '../display/background.ts'
+import { tuneForWhite, useImagePalette } from '../display/image-color.ts'
 import { themedKey } from '../oklch.ts'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { warmthColor } from './warmth.ts'
@@ -60,6 +63,27 @@ class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
 }
 
 /** An image's picture, or its fallback while there is no source or the source fails to load (a broken artwork URL). */
+/**
+ * Doc 35 (HAK-382): a page's own shader background. Colours come from the node, the artwork's palette, or the key
+ * colour's ramp, all tuned for white text. A new palette fades in over the old one.
+ */
+function ShaderBackdrop({ node, src, keyColor }: { node: Extract<V3Node,{type:'shader'}>; src: string | undefined; keyColor: string }) {
+  const palette = useImagePalette(src)
+  const colors = Array.isArray(node.colors) ? node.colors : palette ?? tuneForWhite(keyRamp(keyColor, 'dark'))
+  const id = colors.join(',')
+  const [layers, setLayers] = useState([{ id, colors }])
+  useEffect(() => {
+    setLayers(current => current[current.length - 1]?.id === id ? current : [...current.slice(-1), { id, colors }])
+    const timer = setTimeout(() => setLayers(current => current.length > 1 ? current.slice(-1) : current), 900)
+    return () => clearTimeout(timer)
+  }, [id])
+  return <div className="hv3-shader" data-colors={id}>
+    {layers.map(layer => <div key={layer.id} className="hv3-shader-layer">
+      <DisplayBackground background={{ type: 'shader', preset: node.preset, colors: layer.colors, speed: node.speed ?? 1 }} sizeCssPx={0} />
+    </div>)}
+  </div>
+}
+
 function ImageOrFallback({ src, alt, fallback }: { src: string | undefined; alt: string; fallback: ReactNode }) {
   const [failed, setFailed] = useState<string>()
   return src && failed !== src ? <img src={src} alt={alt} onError={() => setFailed(src)}/> : <>{fallback}</>
@@ -151,6 +175,11 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         style={node.arrange?.gap===undefined ? undefined : {gap:'calc('+node.arrange.gap+' * var(--u))','--hv3-gap':'calc('+node.arrange.gap+' * var(--u))'} as CSSProperties}>
         {node.children.map((child,i) => render(child,scope,inner,i,path+'/children/'+i))}
       </div>
+    }
+    case 'shader': {
+      const source = node.colors && !Array.isArray(node.colors) ? read(node.colors.artwork,scope) : undefined
+      const src = typeof source === 'string' && source ? context.resolveAsset?.(source) : undefined
+      return <ShaderBackdrop key={key} node={node} src={src} keyColor={context.env.keyColor} />
     }
     case 'image': {
       const src = context.resolveAsset?.(read(node.source,scope))
@@ -478,7 +507,9 @@ export function WidgetV3(props: V3WidgetProps) {
       return resource ? [[alias, { ...resource, report: reports[alias] ?? null, availability: 'loading' as const, actions: [] }]] : []
     })) }
   }
-  const placed = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? {...supplied,theme:supplied.backdrop} : supplied
+  // Doc 35 (HAK-382): a shader backdrop is tuned for white text, so the page's content draws in the dark theme on it.
+  const onShader = pageBackground === 'own' && layout?.backdrop?.type === 'shader'
+  const placed = onShader ? {...supplied,theme:'dark' as const} : bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? {...supplied,theme:supplied.backdrop} : supplied
   // The key colour follows the theme the tile is drawn in: light themes darken a bright key so it stays readable.
   const toned = Object.freeze({...placed,keyColor:themedKey(placed.keyColor,placed.theme)})
   // A skeleton is inert, draws every state colour neutral and stands at the preview's moment, so its sample lines up.

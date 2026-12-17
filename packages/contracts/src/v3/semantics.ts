@@ -561,6 +561,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         case 'column': case 'row':
           n.children.forEach((child,i) => visit(child,path+'/children/'+i,scope,copies,depth+1))
           break
+        // Doc 35: a shader is a page's own background, the whole backdrop and nothing else.
+        case 'shader':
+          if (!/^\/layouts\/\d+\/backdrop$/.test(path) || manifest.layouts[Number(path.split('/')[2])]?.footprint !== 'page')
+            fail('SHADER_BACKDROP_ONLY',path,'a page layout\'s backdrop','nested or tile shader','Use a shader as the whole backdrop of a page layout with background: \'own\'.')
+          if (n.colors && !Array.isArray(n.colors)) read(n.colors.artwork,'colors/artwork',['string'])
+          break
         case 'image':
           read(n.source,'source',['string'])
           visit(n.fallback,path+'/fallback',{...scope,decoration:true},copies,depth+1)

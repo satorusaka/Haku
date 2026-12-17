@@ -461,3 +461,9 @@
 .hv3 .hv3-spin svg { animation: hv3-ring-spin 2.4s linear infinite; }
 .hv3[data-quiet="true"] .hv3-spin svg { animation: none; }
 @media (prefers-reduced-motion: reduce) { .hv3 .hv3-spin svg { animation: none; } }
+
+/* Doc 35 (HAK-382): a page's own shader background fills the page; a new palette fades in over the old one. */
+.hv3-shader { position:absolute; inset:0; overflow:hidden; }
+.hv3-shader-layer { position:absolute; inset:0; animation: hv3-shader-in 800ms linear both; }
+.hv3-shader-layer:only-child { animation:none; }
+@keyframes hv3-shader-in { from { opacity:0; } }
