@@ -48,6 +48,9 @@ export type RuntimeResource = {
   minIntervalMs?: number
 }
 
+/** The command spacing for an input whose snapshot gives none: the server's own default (HAK-349). */
+export const defaultCommandIntervalMs = 500
+
 const safe: V3Policy = { send: 'release', feedback: 'confirmed' }
 const all: V3Policy[] = (['continuous', 'release'] as const).flatMap(send =>
   (['confirmed', 'optimistic'] as const).map(feedback => ({ send, feedback })))
@@ -116,7 +119,8 @@ export function widgetResources(manifest: V3Manifest, state: V1RuntimeWidgetStat
     return [inputKey, {
       id: bound ?? inputKey, label: '', capability: input.capability,
       report: live.value, availability: live.availability, ...(live.receivedAt ? { asOf: live.receivedAt } : {}),
-      actions, complete: live.availability === 'ready', policies: policiesFor(actions), minIntervalMs: 250,
+      actions, complete: live.availability === 'ready', policies: policiesFor(actions),
+      minIntervalMs: state?.commandIntervals?.[inputKey] ?? defaultCommandIntervalMs,
     } satisfies RuntimeResource]
   }))
 }

@@ -31,6 +31,11 @@ const widgetState = z.strictObject({
   instanceId: id,
   inputs: z.record(key, inputState).refine(inputs => Object.keys(inputs).length <= 32),
   availableActions: z.array(z.strictObject({ inputKey: key, action: v2ActionNameSchema })).max(16),
+  /**
+   * The least time between two commands to each controllable input's device, in ms (HAK-349): set by the integration
+   * and capability, and enforced on the command route. Absent when no input takes commands.
+   */
+  commandIntervals: z.record(key, z.number().int().min(0).max(10000)).refine(entries => Object.keys(entries).length <= 32).optional(),
 })
 const widgetStateV3 = widgetState.extend({ inputs: z.record(key, inputStateV3).refine(inputs => Object.keys(inputs).length <= 32) })
 export const v1WidgetVersionSchema = z.strictObject({
