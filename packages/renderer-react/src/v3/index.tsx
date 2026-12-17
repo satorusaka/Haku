@@ -21,6 +21,7 @@ import { warmthColor } from './warmth.ts'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
 import { drawerTitle, visibleDrawer } from './drawer-model.ts'
 import { Choice } from './choice.tsx'
+import { choiceChips } from './choice-model.ts'
 import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
@@ -272,6 +273,8 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       </Control>
     }
     case 'choice':
+      // Chips (HAK-352) are v2's mode chips: a row of the host's round buttons, one per shown option.
+      if (node.appearance === 'chips') return render(choiceChips(node,scope),scope,context,key,path)
       return <Choice key={key} node={node} scope={scope} path={path} redacted={context.redaction?.inputs.has(node.action.input)}
         context={{resources:context.resources,onIntent:context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}}/>
     default: return <span key={key} role="status">Unavailable</span>

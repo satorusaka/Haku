@@ -16,7 +16,8 @@ export function drawerRowControl(row: Exclude<V3DrawerRow, { kind: 'pair' | 'tog
   const common = { label, value, action, arg, ...(policy ? { policy } : {}), ...(when ? { when } : {}) }
   switch (row.kind) {
     case 'choice': return { type: 'choice', ...common, options: row.options, limit: v3ChoiceBudgets.maxOptions,
-      ...(row.labels ? { labels: row.labels } : {}), ...(row.icons ? { icons: row.icons } : {}), ...(row.reported ? { reported: row.reported } : {}) }
+      ...(row.labels ? { labels: row.labels } : {}), ...(row.icons ? { icons: row.icons } : {}), ...(row.reported ? { reported: row.reported } : {}),
+      ...(row.owner ? { owner: row.owner } : {}), ...(row.exclude ? { exclude: row.exclude } : {}) }
     case 'toggle': return { type: 'toggle', ...common }
     case 'stepper': return { type: 'stepper', ...common, domain: row.domain }
     case 'level': return { type: 'range', ...common, min: row.min, max: row.max, step: row.step, track: 'bar',

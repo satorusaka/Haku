@@ -7,7 +7,7 @@ import { v1BoundResourceIds, type GridProfile, type V1Binding } from "@haku/cont
 import { v3EventKinds } from "@haku/contracts/v3"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
-import { fieldDeclaration, fieldValue, settingDefaults, settingValue } from "./settings/v3-setting"
+import { builtInIcons, fieldDeclaration, fieldValue, settingDefaults, settingInput, settingValue } from "./settings/v3-setting"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, type CatalogEntry } from "./catalog"
@@ -84,6 +84,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, res
   // An icon the integration asked for that Haku can't draw, so icon settings can say which one to replace.
   const untranslated = inputs.map(([key]) => resources.find(item => item.id === widget.bindings[key])).find(item => item?.requestedIcon)
   const context: SettingContext = { boundValues: reports.length ? Object.fromEntries(reports) : null, boundInputs,
+    builtInIcons: entry ? builtInIcons(entry.manifest) : undefined,
     ...(untranslated?.requestedIcon ? { requestedIcon: { name: untranslated.requestedIcon, integration: untranslated.integrationName } } : {}) }
   // A bound control whose integration doesn't allow device control only shows state; the note under Resource says so.
   const readOnlyControl = inputs.filter(([key]) => controls.has(key))
@@ -255,10 +256,14 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
     const next = after?.icon && isIconName(after.icon) ? after.icon : defaults[setting]
     return single && untouched && next !== current ? [[setting, next]] : []
   }))
+  // Another resource's options mean nothing to the new one, so lists and icons drawn from this input go back to defaults.
+  const changed = JSON.stringify(widget.bindings[key] ?? null) !== JSON.stringify(binding)
+  const fromThisInput = Object.fromEntries(Object.entries(entry?.manifest.settings ?? {}).flatMap(([name, declaration]) =>
+    changed && settingInput(declaration) === key && Object.hasOwn(widget.settings, name) ? [[name, declaration.default]] : []))
   // An undeclared label an earlier Studio added is dropped, so binding again fixes the widget.
   const { label: _undeclared, ...kept } = widget.settings
   return { ...widget, bindings: { ...widget.bindings, [key]: binding },
-    settings: { ...(hasLabel ? widget.settings : kept), ...(follows ? { label: after.label } : {}), ...icons } }
+    settings: { ...(hasLabel ? widget.settings : kept), ...(follows ? { label: after.label } : {}), ...icons, ...fromThisInput } }
 }
 
 type ResourceGroup = { value: string; items: BindableLight[] }

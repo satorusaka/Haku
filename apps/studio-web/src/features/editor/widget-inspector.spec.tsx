@@ -78,3 +78,18 @@ it("shows no Background switch for a widget that keeps its background", () => {
     selectedCount={1} onEdit={() => {}} onMove={() => {}} />)
   expect(screen.queryByRole("switch", { name: "Background" })).not.toBeInTheDocument()
 })
+
+it("draws v2's Options and Icons sections from the bound resource's modes (HAK-352)", () => {
+  const onEdit = vi.fn<(next: DraftWidget) => void>()
+  render(<WidgetInspector widget={widget} page={page} placement={placement} profile={referenceProfile} resources={resources}
+    entry={{ id: widget.definitionId, key: manifest.key, title: manifest.title, manifest }}
+    selectedCount={1} onEdit={onEdit} onMove={() => {}} />)
+  const options = within(screen.getByRole("group", { name: "Options" }))
+  expect(options.getByText("Following the device")).toBeInTheDocument()
+  expect(options.getByText("11 of 16")).toBeInTheDocument()
+  expect(options.getByText("Drag here to hide")).toBeInTheDocument()
+  // Hiding an option saves the Owner's list: the rest, in the device's order.
+  fireEvent.click(options.getAllByRole("button", { name: /Hide Mode 1\b/ })[0]!)
+  expect(onEdit.mock.lastCall?.[0].settings.options).toEqual(Array.from({ length: 10 }, (_, index) => `Mode ${index + 2}`))
+  expect(screen.getByRole("group", { name: "Icons" })).toBeInTheDocument()
+})
