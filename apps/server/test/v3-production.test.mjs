@@ -256,7 +256,7 @@ test('a format 3 display reads v3 packages, loading inputs, grants, $sun and cal
 })
 
 test('calendars are optional and an input with multiple takes an ordered list (HAK-353)', { skip: !database }, async t => {
-  const { pool, call, display, resources, pair } = await server(t, { format: 3, measure })
+  const { pool, call, display, resources, pair } = await server(t, { format: 3 })
   const widgets = await catalog(call)
   const month = widgets['haku.month'], upNext = widgets['haku.up-next']
   const at = { col: 0, row: 0, cols: 4, rows: 4 }
