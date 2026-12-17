@@ -58,6 +58,7 @@ export function refreshExtensions(client: QueryClient) {
   return Promise.all([
     client.invalidateQueries({ queryKey: extensionKeys.all }),
     client.invalidateQueries({ queryKey: ["editor", "widgets"] }),
+    client.invalidateQueries({ queryKey: ["editor", "capabilities"] }),
   ])
 }
 

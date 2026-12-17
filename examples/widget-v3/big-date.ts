@@ -18,8 +18,9 @@ const beside = (gap: number, ...children: V3Node[]) =>
   stack({ axis: 'horizontal', align: 'center', justify: 'center', gap, fill: true }, ...children)
 
 export default widget('haku.big-date', '1.0.0', 'Big date', [], {
-  '1x1': stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 8, fill: true },
-    text(clock.weekday, 'body', { size: 14, weight: 550, trim: 'cap' }), numeral(40)),
+  // A 1x1 tile is only about 53 units inside the regular inset at 75% zoom, so it takes the tight one.
+  '1x1': { padding: 'tight', root: stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 7, fill: true },
+    text(clock.weekday, 'body', { size: 14, weight: 550, trim: 'cap' }), numeral(40)) },
   // Sized for the longest short month ("Sept") inside a 2x1 at 75% zoom, about 121 units wide.
   '2x1': beside(10, numeral(54), pair(clock.weekday, clock.monthShort, 21)),
   // The header is trimmed to its capitals like the numeral, so the pair's ink is centred in the tile (the gap is the

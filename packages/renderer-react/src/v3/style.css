@@ -13,6 +13,7 @@
 @import "./drawer.css";
 @import "./media.css";
 @import "./repeat.css";
+@import "./control-motion.css";
 
 .hv3, .hv3 * { box-sizing: border-box; margin: 0; padding: 0; letter-spacing: normal; text-transform: none; }
 .hv3 [hidden] { display: none; }
@@ -42,9 +43,11 @@
   --hv3-dur-quick: 150ms;
   --hv3-dur-base: 220ms;
   --hv3-dur-move: 280ms;
+  /* A travelling device (a moving blind) glides this long between reports (HAK-350). */
+  --hv3-dur-travel: 1000ms;
 }
 /* Low power: every change is instant. Reduced motion keeps durations, and each motion rule drops movement for opacity. */
-.hv3[data-motion="off"] { --hv3-dur-quick: 0ms; --hv3-dur-base: 0ms; --hv3-dur-move: 0ms; }
+.hv3[data-motion="off"] { --hv3-dur-quick: 0ms; --hv3-dur-base: 0ms; --hv3-dur-move: 0ms; --hv3-dur-travel: 0ms; }
 .hv3[data-font="mono"] { --hv3-font: var(--hv3-font-mono); }
 .hv3-row, .hv3-column { display: flex; align-items: center; justify-content: space-between; gap: calc(5 * var(--u)); min-width: 0; }
 .hv3-column { flex-direction: column; align-items: start; }
@@ -95,7 +98,6 @@
 .hv3-fallback { align-self: center; text-align: center; color: var(--hv3-secondary); font-size: max(11px, calc(13 * var(--u))); }
 .hv3 > .hv3-fallback { opacity: 0.45; }
 .hv3-tile-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
-.hv3-control[data-pending="true"]::after { content: '…'; position: absolute; top: 0; inset-inline-end: 10px; }
 /* Families are designs of three variable fonts. Weight and width arrive as inline font-weight and font-stretch, and
    optical size follows the font size, so none of them is set here. Axis changes snap: nothing transitions a font. */
 .hv3 [data-family="sans"] { font-family: var(--hv3-font-sans); font-variation-settings: normal; }
@@ -167,7 +169,6 @@
 @keyframes hv3-shake-again { 20% { translate: -3px 0 } 45% { translate: 3px 0 } 70% { translate: -2px 0 } 100% { translate: 0 0 } }
 @media (prefers-reduced-motion: reduce) { .hv3-notice { animation-name: none; } }
 .hv3-stepper output { display:flex; align-items:center; justify-content:center; min-width:0; }
-.hv3-stepper[data-pending=true] output { text-decoration:underline dotted; }
 /* Center the trusted hit surface without changing measured track sizes. */
 .hv3-stepper button::before, .hv3 :is(.hv3-column,.hv3-row,.hv3-grid,.hv3-chip) .hv3-control::before {
   content:""; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
@@ -220,7 +221,7 @@
   --hv3-primary:#fff;
   --hv3-secondary:#ffffffbf;
   --hv3-ink:#fff;
-  --hv3-rim:linear-gradient(to bottom right,#ffffff73,#ffffff14 45%,#ffffff33);
+  --hv3-rim-start: #ffffff73; --hv3-rim-mid: #ffffff14; --hv3-rim-end: #ffffff33;
   --hv3-highlight:#ffffff40;
   --hv3-brand:#3f4b58;
   --hv3-surface:linear-gradient(#ffffff1f,transparent 50%,#0000001f),var(--hv3-brand);
@@ -346,19 +347,22 @@
 .hv3-segment + .hv3-segment:not([data-lit]) { box-shadow: inset 1px 0 var(--hv3-segments-hairline); }
 [dir="rtl"] .hv3-segment + .hv3-segment:not([data-lit]) { box-shadow: inset -1px 0 var(--hv3-segments-hairline); }
 .hv3 .hv3-segment[data-lit] {
-  background: linear-gradient(var(--hv3-segments-lit-top), var(--hv3-segments-lit-bottom)); color: var(--hv3-segments-lit-ink); font-weight: 500;
+  --hv3-face-top: var(--hv3-segments-lit-top); --hv3-face-bottom: var(--hv3-segments-lit-bottom);
+  background: linear-gradient(var(--hv3-face-top), var(--hv3-face-bottom)); color: var(--hv3-segments-lit-ink); font-weight: 500;
 }
 .hv3-segment[data-lit] + .hv3-segment { box-shadow: none; }
 .hv3-segment:active:not([data-lit]):not([aria-disabled]) { background: color-mix(in srgb, currentColor 8%, transparent); }
 .hv3-segment:active:not([aria-disabled]) > * { transform: translateY(1px); }
 .hv3-segment[aria-disabled] { cursor: default; }
-.hv3-segments[data-pending] .hv3-segment[data-lit] { opacity: .85; }
 .hv3-segment svg { flex: none; width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
 .hv3-segment[data-show="both"] svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
+/* Words stay whole (HAK-366): a label too long for its segment narrows and shrinks to fit (SegmentLabel), and breaks
+   inside a word only when it still can't. */
 .hv3-segment-label {
-  display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; text-align: center; text-wrap: balance;
+  display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: normal; text-align: center; text-wrap: balance;
   -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
+.hv3-segment-label[data-break] { overflow-wrap: anywhere; }
 .hv3-segment[data-show="both"] .hv3-segment-label {
   font: 400 max(10px, calc(11 * var(--u)))/calc(14 / 11) var(--hv3-font-mono); text-transform: uppercase; letter-spacing: .04em;
 }

@@ -1,5 +1,5 @@
 import { ChartRenderer } from './chart-renderer.tsx'
-import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
+import { v3AspectRatio, calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
 import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -21,6 +21,7 @@ import { warmthColor } from './warmth.ts'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
 import { drawerTitle, visibleDrawer } from './drawer-model.ts'
 import { Choice } from './choice.tsx'
+import { choiceChips } from './choice-model.ts'
 import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
@@ -35,6 +36,8 @@ import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from
 
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps, V3CoverContext } from './model.ts'
 export { sceneClockDemand, motionLevel, showsBackground, tileStatus, widgetHourCycle, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
+// Studio's size note counts a choice's options as the tile draws them (HAK-366).
+export { choiceOptions, type ChoiceOption } from './choice-model.ts'
 
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
   /** The More drawer, when the widget has one with rows to show now. */
@@ -136,7 +139,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     }
     case 'image': {
       const src = context.resolveAsset?.(read(node.source,scope))
-      return <div key={key} className={redacts(context.redaction,node,node.source) ? 'hv3-image hv3-redact-block' : 'hv3-image'} data-aspect={node.aspect} {...common}>
+      const ratio = v3AspectRatio(node.aspect)
+      return <div key={key} className={redacts(context.redaction,node,node.source) ? 'hv3-image hv3-redact-block' : 'hv3-image'} {...common}
+        {...(ratio ? {'data-aspect':true, style:{...(common as {style?:CSSProperties}).style, '--hv3-aspect':ratio} as CSSProperties} : {})}>
         {src ? <img src={src} alt={node.label ?? ''}/> : child(node.fallback,0,path+'/fallback')}
       </div>
     }
@@ -270,6 +275,8 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       </Control>
     }
     case 'choice':
+      // Chips (HAK-352) are v2's mode chips: a row of the host's round buttons, one per shown option.
+      if (node.appearance === 'chips') return render(choiceChips(node,scope),scope,context,key,path)
       return <Choice key={key} node={node} scope={scope} path={path} redacted={context.redaction?.inputs.has(node.action.input)}
         context={{resources:context.resources,onIntent:context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}}/>
     default: return <span key={key} role="status">Unavailable</span>

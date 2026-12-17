@@ -2,7 +2,7 @@
 // the current one lit, each a target. A tap sends the option as the action's one text argument; with optimistic
 // feedback the tapped segment lights at once and stays lit until the device reports it. The first `limit` options
 // show, in list order; the rest are in the drawer.
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { V3Node } from '@haku/contracts/v3'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { iconData } from '../v2/icons.ts'
@@ -77,6 +77,40 @@ function Segment({ option, show, lit, ready, tabIndex, buttonRef, onChoose, onKe
     onKeyDown={onKeyDown} onFocus={onFocus} onClick={() => { if (ready) onChoose() }}>
     {/* Lit, the glyph fills (ADR-034's selected state). */}
     {paths && <NamedIconSvg width={24} height={24} paths={lit ? paths.fill ?? paths.regular : paths.regular} />}
-    {label && <span className="hv3-segment-label">{option.label}</span>}
+    {label && <SegmentLabel text={option.label} />}
   </button>
+}
+
+// The narrower widths, then the smaller sizes, a label steps through until every word fits its segment (HAK-366). v2's
+// Geist set "Medium" whole in a fifth of a 4×1; Google Sans Flex is wider, so a long word narrows on its width axis
+// before it shrinks, and breaks inside itself only when nothing else fits.
+const fitSteps = [[92, 1], [84, 1], [76, 1], [76, .92], [76, .85]] as const
+
+/** A segment's label that never breaks inside a word while a narrower or smaller setting of it fits. */
+function SegmentLabel({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const label = ref.current
+    const segment = label?.parentElement
+    if (!label || !segment) return
+    const fit = () => {
+      label.style.fontStretch = ''
+      label.style.fontSize = ''
+      delete label.dataset.break
+      const size = parseFloat(getComputedStyle(label).fontSize)
+      const overflows = () => label.scrollWidth > label.clientWidth + .5
+      for (const [stretch, scale] of fitSteps) {
+        if (!overflows()) return
+        label.style.fontStretch = `${stretch}%`
+        if (scale !== 1 && size) label.style.fontSize = `${size * scale}px`
+      }
+      if (overflows()) label.dataset.break = ''
+    }
+    fit()
+    // The segment's width comes from the tile, not its label, so fitting never feeds back into what it watches.
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : undefined
+    observer?.observe(segment)
+    return () => observer?.disconnect()
+  }, [text])
+  return <span ref={ref} className="hv3-segment-label">{text}</span>
 }

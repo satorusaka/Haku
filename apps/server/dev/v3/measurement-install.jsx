@@ -1,4 +1,4 @@
-// Bundled from trusted source into a measurement worker. No author code is evaluated.
+// Bundled from trusted source into the development lab's measurement worker. No author code is evaluated.
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'

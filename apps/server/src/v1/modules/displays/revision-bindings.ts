@@ -1,5 +1,5 @@
 import type { V2WidgetPackage } from '@haku/contracts'
-import { firstWeekday, v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
+import { v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, Orientation, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
 import { isWidget, placedGrants, v3EventKinds, standardRegistry, validateSettings, type V3ComplicationManifest, type V3Manifest } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
@@ -9,13 +9,10 @@ import type { WidgetPackage, WidgetVersion } from '../widgets/catalog.ts'
 import { readCapabilityRegistry } from '../extensions/capabilities.ts'
 import { readV3Registry, v2Publishing } from '../widgets/format.ts'
 import type { WidgetPublishing } from '../widgets/format.ts'
-import type { V3MeasureRequest, V3Profile } from '../widgets/v3-measurement.ts'
 import { declaredActions } from './control-contract.ts'
-import { readHousehold, readSettingsRow } from './settings.ts'
-import { convertReport, readHouseholdUnits } from '../runtime/units.ts'
 import { presentingInput } from '../runtime/covers.ts'
 
-type WidgetReference = { instance_id: string; definition_id: string; version_id: string; evidence?: Record<string, unknown> }
+type WidgetReference = { instance_id: string; definition_id: string; version_id: string }
 type ResourceBinding = { instance_id: string; input_key: string; position: number; resource_id: string; capability: string; actions: string[] }
 type RevisionBindings = { widgets: WidgetReference[]; resources: ResourceBinding[] }
 const sampleId = '00000000-0000-4000-8000-000000000000'
@@ -64,9 +61,6 @@ export async function prepareRevisionBindings(
   // A format 3 server binds against the v3 standard capabilities (history, calendar ranges) and extension capabilities.
   const capabilities = v3 ? await readV3Registry(db) : await readCapabilityRegistry(db)
   const standard: Record<string, unknown> = v3 ? standardRegistry : v2StandardCapabilities
-  const measurements: V3MeasureRequest[] = []
-  // Reports reach the display in the household's Units (ADR-040), so they are measured that way too.
-  const units = v3 ? await readHouseholdUnits(db) : undefined
   // Only a connection linked to the extension that defines a capability can supply resources for it.
   const owners = new Map((await db.query<{ name: string; extensionId: string }>(
     'SELECT name, extension_id AS "extensionId" FROM haku_v1.extension_capabilities',
@@ -81,8 +75,6 @@ export async function prepareRevisionBindings(
   function issue(path: string, code: string, message: string) {
     if (issues.length < 100) issues.push({ path, code, message })
   }
-  // A cover's countdown names the page it returns to: measure it with the longest.
-  const returnName = configuration.pages.filter(page => !page.cover).map(page => page.name).sort((a, b) => b.length - a.length)[0] ?? 'Home'
   for (const [pageIndex, page] of configuration.pages.entries()) {
     const positions = new Map<string, Array<{ path: string; cols: number; rows: number; orientation: Orientation }>>()
     for (const [direction, layout] of Object.entries(page.layouts)) {
@@ -154,7 +146,6 @@ export async function prepareRevisionBindings(
       // v3 grants are the actions the placed footprints send (ADR-042, V5); a footprint that isn't placed grants nothing.
       const grants = manifest.formatVersion === 3
         ? placedGrants(manifest, placed.map(footprintOf), capabilities) : undefined
-      const measured: V3MeasureRequest['resources'] = {}
       for (const [key, input] of Object.entries(manifest.inputs)) {
         const { capability } = input
         const multiple = 'multiple' in input ? input.multiple : undefined
@@ -178,11 +169,6 @@ export async function prepareRevisionBindings(
         const bindingPath = path + '/bindings/' + key
         if (key === presenting) {
           if (ids.length) issue(bindingPath, 'PRESENTED_INPUT', 'The event fills this input. Leave it unbound.')
-          // Measured with the largest report, as the event's resource could send it, and the page's controls.
-          else if (worst) measured[key] = {
-            id: sampleId, label: 'X'.repeat(120), capability, actions: grants?.[key] ?? [], complete: true, availability: 'ready',
-            report: units ? convertReport(capability, worst, units) as Record<string, unknown> : worst,
-          }
           continue
         }
         if (Array.isArray(bound) && !multiple) {
@@ -209,19 +195,12 @@ export async function prepareRevisionBindings(
             const actions = multiple ? [] : grants ? grants[key] ?? [] : declaredActions(manifest as V2WidgetPackage, key, capabilities)
             bindings.push({ instance_id: widget.id, input_key: key, position, resource_id: id, capability, actions })
             for (const action of actions) availableActions.push({ inputKey: key, action })
-            const state = publishing.format === 3 ? publishing.read?.(id, capability) : undefined
-            measured[key] = {
-              id, label: available.label, capability, actions, complete: true,
-              availability: state?.availability ?? 'unavailable',
-              report: state?.value && units ? convertReport(capability, state.value, units) as Record<string, unknown> : null,
-            }
           }
         }
       }
       if (availableActions.length > 16) issue(path, 'TOO_MANY_CONTROLS', 'A widget can expose up to 16 controls.')
       projectedStates.push({ instanceId: widget.id, inputs: Object.fromEntries(inputs), availableActions })
-      // Doc 29: each slot's complication binds and is granted on its own; the face is measured with its worst-case text.
-      const slotted: Record<string, V3ComplicationManifest> = {}
+      // Doc 29: each slot's complication binds and is granted on its own.
       if (manifest.formatVersion === 3) {
         const slots = manifest.slots ?? {}
         const chosen = widget.complications ?? {}
@@ -263,23 +242,12 @@ export async function prepareRevisionBindings(
             }
           }
           projectedStates.push({ instanceId: item.id, inputs: Object.fromEntries(slotInputs), availableActions: slotActions })
-          slotted[slot] = complication
         }
         if (placed.some(placement => !placement.cols)) {
           for (const [slot, declared] of Object.entries(slots)) {
             if (declared.required && !chosen[slot]) issue(`${path}/complications/${slot}`, 'SLOT_REQUIRED', 'Choose a complication for this required slot.')
           }
         }
-      }
-      if (manifest.formatVersion === 3) {
-        const settings = Object.fromEntries(Object.entries(widget.settings).filter(([, value]) => value !== null))
-        measurements.push({
-          instanceId: widget.id, path, manifest, digest: version.digest, settings, resources: measured, complications: slotted, ...(cover ? { cover: { kind: cover, returnTo: returnName } } : {}),
-          placements: placed.flatMap(({ orientation, cols, rows }) => {
-            const profile = configuration.profiles[orientation]
-            return profile ? [{ orientation, footprint: footprintOf({ cols, rows }), screen: profile }] : []
-          }),
-        })
       }
     }
   }
@@ -299,57 +267,11 @@ export async function prepareRevisionBindings(
   if (Buffer.byteLength(JSON.stringify(snapshot)) > v1SnapshotMaxBytes) {
     throw new V1Problem(422, 'PUBLICATION_TOO_LARGE', 'Unprocessable Content')
   }
-  if (publishing.format === 3 && measurements.length) {
-    // Measured inside the publication's transaction, so what was measured is what gets published.
-    const profile = await measurementProfile(db, displayId)
-    let results
-    try {
-      results = await publishing.measure(measurements, profile, capabilities)
-    } catch {
-      throw new V1Problem(503, 'MEASUREMENT_UNAVAILABLE', 'Service Unavailable')
-    }
-    const evidence = new Map(results.map(result => [result.instanceId, result.evidence]))
-    const overflow = results.flatMap(result => result.issues).slice(0, 100)
-    if (overflow.length) throw new V1Problem(422, 'INVALID_PUBLICATION', 'Unprocessable Content', undefined, { issues: overflow })
-    for (const widget of widgets) {
-      const found = evidence.get(widget.instance_id)
-      if (found) widget.evidence = found
-    }
-    if (measurements.some(item => !evidence.has(item.instanceId))) {
-      throw new V1Problem(503, 'MEASUREMENT_UNAVAILABLE', 'Service Unavailable')
-    }
-  }
   return { widgets, resources: bindings }
 }
 
-/**
- * The display as it will look when the revision goes live: its appearance settings and the household's formats.
- * Automatic appearance is measured dark (light and dark lay out the same). A household that leaves the language to
- * each display is measured in British English, and an automatic hour cycle and week start follow that language.
- */
-async function measurementProfile(db: PoolClient, displayId: string): Promise<V3Profile> {
-  const { settings } = await readSettingsRow(db, displayId)
-  const { timeZone, formats } = await readHousehold(db)
-  const locale = formats.locale ?? 'en-GB'
-  const resolved = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions().hourCycle
-  const hourCycle = formats.hourCycle === 'auto' ? (resolved === 'h11' || resolved === 'h12' ? 'h12' : 'h23') : formats.hourCycle
-  return {
-    locale, hourCycle, firstWeekday: firstWeekday(formats.weekStart, locale), timeZone, now: Date.now(),
-    theme: settings.appearance.mode === 'light' ? 'light' : 'dark', tinted: settings.rendering === 'tinted',
-    keyColor: settings.keyColor, surface: settings.surface, cornerScale: settings.cornerScale,
-    font: 'sans', lowPower: settings.lowPower, reducedMotion: false,
-  }
-}
-
 export async function writeRevisionBindings(db: PoolClient, displayId: string, revisionId: string, bindings: RevisionBindings) {
-  // Only v3 widgets carry measurement evidence; v2 revisions leave the column out (tests publish on older schemas too).
-  if (bindings.widgets.some(widget => widget.evidence)) {
-    await db.query(`
-      INSERT INTO haku_v1.display_revision_widgets (display_id, revision_id, instance_id, definition_id, version_id, evidence)
-      SELECT $1, $2, item.instance_id, item.definition_id, item.version_id, item.evidence
-      FROM jsonb_to_recordset($3::jsonb) AS item(instance_id uuid, definition_id uuid, version_id uuid, evidence jsonb)
-    `, [displayId, revisionId, JSON.stringify(bindings.widgets)])
-  } else if (bindings.widgets.length) {
+  if (bindings.widgets.length) {
     await db.query(`
       INSERT INTO haku_v1.display_revision_widgets (display_id, revision_id, instance_id, definition_id, version_id)
       SELECT $1, $2, item.instance_id, item.definition_id, item.version_id

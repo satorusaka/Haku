@@ -23,7 +23,8 @@ const face = (digits: V3Node, week: V3Node) =>
   stack({ axis: 'horizontal', align: 'center', justify: 'between', fill: true }, digits, week)
 
 export default widget('haku.stacked', '1.0.0', 'Stacked clock', [], {
-  '1x1': face(stack({ axis: 'vertical', gap: 5 }, hours(32), minutes(32)), weekColumn(52, 6.5, 2, 2)),
+  // A 1x1 tile is only about 53 units inside the regular inset at 75% zoom, so it takes the tight one.
+  '1x1': { padding: 'tight', root: face(stack({ axis: 'vertical', gap: 5 }, hours(32), minutes(32)), weekColumn(50, 6.5, 2, 2)) },
   // A 2x1 is only 44 units inside the regular inset, so the digits take a shallower one top and bottom: their ink then
   // sits as far from the top and bottom edges as from the sides.
   '2x1': { padding: { vertical: 8, start: 14, end: 14 }, root: face(line(60, 5, light), weekColumn(46, 6.5, 3, 2)) },

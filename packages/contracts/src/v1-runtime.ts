@@ -31,6 +31,11 @@ const widgetState = z.strictObject({
   instanceId: id,
   inputs: z.record(key, inputState).refine(inputs => Object.keys(inputs).length <= 32),
   availableActions: z.array(z.strictObject({ inputKey: key, action: v2ActionNameSchema })).max(16),
+  /**
+   * The least time between two commands to each controllable input's device, in ms (HAK-349): set by the integration
+   * and capability, and enforced on the command route. Absent when no input takes commands.
+   */
+  commandIntervals: z.record(key, z.number().int().min(0).max(10000)).refine(entries => Object.keys(entries).length <= 32).optional(),
 })
 const widgetStateV3 = widgetState.extend({ inputs: z.record(key, inputStateV3).refine(inputs => Object.keys(inputs).length <= 32) })
 export const v1WidgetVersionSchema = z.strictObject({
@@ -49,6 +54,12 @@ export const v1StoredV3PackageSchema = z.looseObject({
 }).transform(value => value as unknown as V3Package)
 export const v1WidgetVersionV3Schema = v1WidgetVersionSchema.extend({ package: v1StoredV3PackageSchema })
 export type V1WidgetVersionV3 = z.infer<typeof v1WidgetVersionV3Schema>
+/**
+ * The capabilities installed extensions define (ADR-031), for Studio to draw and check their widgets as displays do:
+ * with these beside the standard registry. 8 capabilities for each of up to 32 extensions.
+ */
+export const v1CapabilityListSchema = z.object({ items: z.array(v2CapabilityDefinitionSchema).max(256) })
+export type V1CapabilityList = z.infer<typeof v1CapabilityListSchema>
 /** Smart rotate signals (ADR-026): something started playing, or a calendar event is starting. */
 export const v1SmartRotateSignals = ['mediaPlaying', 'calendarEvent'] as const
 /** A page Smart rotate chose for the display, until the signal ends or someone navigates (ADR-026, R11). */

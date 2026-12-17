@@ -433,7 +433,8 @@ try {
     else await slider.and(display.locator('[data-pending=true]')).waitFor()
     await display.mouse.up()
     await display.locator('[data-pending=true]').waitFor()
-    assert.equal(Number(await slider.getAttribute('aria-valuenow')),feedback==='optimistic' ? next : initial)
+    // A dropped slider holds where it was let go until the device reports, whatever the feedback (HAK-348).
+    assert.equal(Number(await slider.getAttribute('aria-valuenow')),next)
     await (await held.promise).continue()
     await display.locator('[data-pending=false][aria-valuenow="'+next+'"]').waitFor()
     assert.equal(intents.length,before+1)

@@ -18,6 +18,8 @@ export const v1HttpProblemSchema = z.object({
   affectedRuleIds: z.array(uuid).max(256).optional(),
   /** With INTEGRATION_TEST_FAILED or CONNECTOR_TEST_FAILED: why the connection couldn't be verified. Older servers omit it. */
   testResult: z.enum(['unreachable', 'invalidCredentials', 'incompatible', 'restrictedEndpoint']).optional(),
+  /** An extension module's own words for why it stopped, such as a setting it needs (HAK-363). */
+  testMessage: z.string().max(500).optional(),
   /** With EXTENSION_ARTIFACT_MISMATCH: the release file that failed and its digests (K10). Older servers omit it. */
   artifact: z.object({
     path: z.string().min(1).max(256),
