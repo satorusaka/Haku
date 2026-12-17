@@ -12,6 +12,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { ListSetting } from "./list-setting"
 import { OptionIconsSetting } from "./option-icons"
 
+/** The longest choice label a three-way segmented control shows whole in the inspector. */
+export const segmentLabelMax = 10
+
 /**
  * What a setting may need beyond its own value: the bound resources' live reports per input key (null when none has
  * reported), and which inputs are bound at all. A bound input with no report yet is waiting; an unbound one needs a resource.
@@ -95,7 +98,8 @@ export function SettingField({ name, declaration, value, onChange, context }: {
     case "choice": {
       const options = choicesOf(declaration.choices, context)
       const current = typeof value === "string" ? value : null
-      if (Array.isArray(declaration.choices) && options.length <= 3) return <div className="grid grid-cols-1 gap-1">
+      // Segments only while every label fits a third of the inspector; longer labels get the menu, never truncated segments.
+      if (Array.isArray(declaration.choices) && options.length <= 3 && options.every(option => option.label.length <= segmentLabelMax)) return <div className="grid grid-cols-1 gap-1">
         <span id={labelId} className={`${fieldLabel} wrap-anywhere`}>{declaration.label}</span>
         <SegmentedControl role="group" aria-labelledby={labelId} className="w-full">
           {options.map(option => <SegmentedControlItem key={option.value} className="min-w-0 flex-1" aria-pressed={current === option.value}

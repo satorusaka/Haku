@@ -58,7 +58,7 @@ export function agenda(events:V3Ref,noun:{one:string; other:string},limit:number
 export function upcoming(key:string,title:string,capability:'calendar.range.v1'|'demo.tasks.v1',noun:{one:string; other:string}) {
   // Calendars ask for the month ahead as a range, so remainders are exact only when the provider covers it (doc 25).
   const source = capability === 'calendar.range.v1'
-    ? calendarInput('schedule',{span:'upcoming',maxItems:80})
+    ? calendarInput('schedule',{span:'upcoming',maxItems:80},{multiple:{max:8}})
     : input('schedule',capability)
   const events = source.field('events')
   // v2's Calendar agenda listed the next 1, 3 or 7 days (default 1). Up Next's Round 3 design rolls on through the

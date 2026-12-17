@@ -2,7 +2,8 @@
 // minutes; a failed refresh keeps the last good report; a report for other dates is refused, never repaired.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calendarRangeQuery, createCalendarRangeCache } from '../src/v1/modules/runtime/calendar-range.ts'
+import { V1Problem } from '../src/v1/problem.ts'
+import { calendarIds, calendarRangeQuery, createCalendarRangeCache, readCalendarRanges } from '../src/v1/modules/runtime/calendar-range.ts'
 
 const query = { start: '2026-11-30', end: '2027-01-11', maxItems: 80 }
 const report = (extra = {}) => ({
@@ -52,4 +53,36 @@ test('the query asks for 1 to 160 days and at most 80 events', () => {
   assert.ok(!calendarRangeQuery.safeParse({ ...query, maxItems: '81' }).success)
   assert.ok(!calendarRangeQuery.safeParse({ ...query, start: query.end, end: query.start }).success)
   assert.ok(!calendarRangeQuery.safeParse({ start: '2026-01-01', end: '2026-12-31', maxItems: 10 }).success)
+})
+
+// HAK-353: an input bound to several calendars reads each (cached on its own) and merges them in binding order.
+test('several calendars merge into one report, coloured by their place in the binding', async () => {
+  const cache = createCalendarRangeCache()
+  const family = report()
+  const work = report({ calendars: [{ name: 'Provider name' }], events: [
+    { id: 'w1', title: 'Stand-up', start: '2026-12-18T09:00:00+08:00', end: '2026-12-18T09:15:00+08:00', allDay: false, calendarIndex: 0 },
+    { id: 'e1', title: 'Dinner', start: '2026-12-18T11:00:00+08:00', end: '2026-12-18T13:00:00+08:00', allDay: false, calendarIndex: 0 },
+  ] })
+  const read = (id, value) => () => cache.get(id, query, async () => ({ report: value }))
+  const merged = await readCalendarRanges([{ name: 'Family', read: read('a', family) }, { name: 'Work', read: read('b', work) }], query, 'Asia/Singapore')
+  assert.deepEqual(merged.calendars, [{ name: 'Family' }, { name: 'Work' }])
+  // The shared dinner shows once, as Family's; the stand-up is Work's.
+  assert.deepEqual(merged.events.map(event => [event.id, event.calendarIndex]), [['w1', 1], ['e1', 0]])
+  // One that fails leaves its days unknown; when every one fails the read fails.
+  const down = () => Promise.reject(new V1Problem(503, 'CALENDAR_UNAVAILABLE', 'The calendar is not connected.'))
+  const partial = await readCalendarRanges([{ name: 'Family', read: read('a', family) }, { name: 'Work', read: down }], query, 'Asia/Singapore')
+  assert.deepEqual(partial.coverage, [])
+  assert.equal(partial.events.length, 1)
+  await assert.rejects(readCalendarRanges([{ name: 'A', read: down }, { name: 'B', read: down }], query, 'Asia/Singapore'), { code: 'CALENDAR_UNAVAILABLE' })
+  // One calendar answers as it is.
+  assert.equal(await readCalendarRanges([{ name: 'Family', read: read('a', family) }], query, 'Asia/Singapore'), await read('a', family)())
+})
+
+test('the path names 1 to 8 calendars, each once', () => {
+  const id = n => `00000000-0000-4000-8000-00000000000${n}`
+  assert.deepEqual(calendarIds.parse(id(1)), [id(1)])
+  assert.deepEqual(calendarIds.parse([1, 2, 3].map(id).join(',')), [1, 2, 3].map(id))
+  assert.ok(!calendarIds.safeParse([1, 1].map(id).join(',')).success)
+  assert.ok(!calendarIds.safeParse([1, 2, 3, 4, 5, 6, 7, 8, 9].map(id).join(',')).success)
+  assert.ok(!calendarIds.safeParse(id(1) + ',nope').success)
 })

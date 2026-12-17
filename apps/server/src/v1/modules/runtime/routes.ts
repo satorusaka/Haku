@@ -15,7 +15,7 @@ import { artworkVersion, createArtworkCache } from './artwork.ts'
 import { readHousehold } from '../displays/settings.ts'
 import { createHistoryCache, historyQuery } from './history.ts'
 import type { HistorySource } from './history.ts'
-import { calendarRangeQuery, createCalendarRangeCache } from './calendar-range.ts'
+import { calendarIds, calendarRangeQuery, createCalendarRangeCache, readCalendarRanges } from './calendar-range.ts'
 import type { CalendarRangeSource } from './calendar-range.ts'
 import type { RuntimeChanges } from './changes.ts'
 import type { createRuntimeCommands } from './commands.ts'
@@ -26,6 +26,8 @@ const snapshotQuery = z.strictObject({ revisionId: z.uuid().toLowerCase() })
 const commandParams = z.strictObject({ commandId: z.uuid().toLowerCase() })
 const artworkParams = z.strictObject({ resourceId: z.uuid().toLowerCase() })
 const spaceArtworkParams = z.strictObject({ spaceId: z.uuid().toLowerCase(), resourceId: z.uuid().toLowerCase() })
+const calendarParams = z.strictObject({ resourceIds: calendarIds })
+const spaceCalendarParams = z.strictObject({ spaceId: z.uuid().toLowerCase(), resourceIds: calendarIds })
 const artworkQuery = z.strictObject({ v: z.string().regex(/^[0-9a-f]{16}$/) })
 
 /** Fetches a media resource's cover art from its connection (HAK-132). */
@@ -174,52 +176,61 @@ export function registerRuntimeRoutes(
     return sendHistory(resourceId, request.query, source)
   })
 
-  type CalendarResource = { key: string; integrationId: string; generation: string | null }
-  /** An enabled resource of an enabled connection that offers calendar ranges (HAK-322). */
-  const calendarResource = `
-    SELECT resource.external_key AS key, integration.id AS "integrationId", integration.connection_generation AS generation
+  type CalendarResource = { id: string; label: string; key: string; integrationId: string; generation: string | null }
+  /** Enabled resources of enabled connections that offer calendar ranges (HAK-322). */
+  const calendarResources = `
+    SELECT resource.id, resource.label, resource.external_key AS key, integration.id AS "integrationId",
+      integration.connection_generation AS generation
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
       AND integration.retired_at IS NULL AND integration.enabled
-    WHERE resource.id = $1 AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL
+    WHERE resource.id = ANY($1::uuid[]) AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL
       AND 'calendar.range.v1' = ANY(resource.capabilities)
   `
-  /** The calendar range a host asks for, in the household's zone, shared by every reader for five minutes. */
-  async function sendCalendarRange(resourceId: string, query: unknown, source: CalendarResource | undefined) {
+  /**
+   * The calendar range a host asks for, in the household's zone, shared by every reader for five minutes. Several
+   * calendars (an input with `multiple`, HAK-353) are read one by one and merged in the order the path names them.
+   */
+  async function sendCalendarRange(resourceIds: string[], query: unknown, rows: CalendarResource[]) {
     const request = validate(calendarRangeQuery, query)
-    if (!source?.generation || !calendarRange) throw notFound()
-    const { generation, integrationId, key } = source
+    const found = new Map(rows.map(row => [row.id, row]))
+    const sources = resourceIds.map(id => found.get(id))
+    if (!calendarRange || sources.some(source => !source) || (sources.length === 1 && !sources[0]!.generation)) throw notFound()
     const { timeZone } = await readHousehold(pool)
-    return calendarCache.get(resourceId, request, () =>
-      calendarRange(integrationId, generation, key, { start: request.start, end: request.end }, request.maxItems, timeZone))
+    return readCalendarRanges(sources.map(source => {
+      const { id, label, generation, integrationId, key } = source!
+      return { name: label, read: () => generation
+        ? calendarCache.get(id, request, () => calendarRange(integrationId, generation, key, { start: request.start, end: request.end }, request.maxItems, timeZone))
+        : Promise.reject(new V1Problem(503, 'CALENDAR_UNAVAILABLE', 'The calendar is not connected.')) }
+    }), request, timeZone)
   }
   // Studio's editor canvas reads ranges with a session that can edit the Space.
-  app.get('/api/v1/spaces/:spaceId/calendar-range/:resourceId', async request => {
+  app.get('/api/v1/spaces/:spaceId/calendar-range/:resourceIds', async request => {
     const actor = await requireSession(pool, request)
-    const { spaceId, resourceId } = validate(spaceArtworkParams, request.params)
-    const source = await inV1Transaction(pool, async db => {
+    const { spaceId, resourceIds } = validate(spaceCalendarParams, request.params)
+    const rows = await inV1Transaction(pool, async db => {
       await requireSpaceAccess(db, actor.id, spaceId)
-      return (await db.query<CalendarResource>(calendarResource, [resourceId])).rows[0]
+      return (await db.query<CalendarResource>(calendarResources, [resourceIds])).rows
     })
-    return sendCalendarRange(resourceId, request.query, source)
+    return sendCalendarRange(resourceIds, request.query, rows)
   })
-  app.get('/api/v1/owner/calendar-range/:resourceId', async request => {
+  app.get('/api/v1/owner/calendar-range/:resourceIds', async request => {
     await requireOwner(pool, request)
-    const { resourceId } = validate(artworkParams, request.params)
-    const { rows: [source] } = await pool.query<CalendarResource>(calendarResource, [resourceId])
-    return sendCalendarRange(resourceId, request.query, source)
+    const { resourceIds } = validate(calendarParams, request.params)
+    const { rows } = await pool.query<CalendarResource>(calendarResources, [resourceIds])
+    return sendCalendarRange(resourceIds, request.query, rows)
   })
-  // A paired display may read the ranges of a resource its active revision binds.
-  app.get('/api/v1/runtime/calendar-range/:resourceId', async request => {
+  // A paired display may read the ranges of resources its active revision binds.
+  app.get('/api/v1/runtime/calendar-range/:resourceIds', async request => {
     const session = await readDisplaySession(pool, request.cookies[displayCookie])
-    const { resourceId } = validate(artworkParams, request.params)
+    const { resourceIds } = validate(calendarParams, request.params)
     if (!session.activeRevisionId) throw notFound()
-    const { rows: [source] } = await pool.query<CalendarResource>(`
-      ${calendarResource}
+    const { rows } = await pool.query<CalendarResource>(`
+      ${calendarResources}
         AND EXISTS (SELECT 1 FROM haku_v1.display_revision_bindings AS binding
           WHERE binding.display_id = $2 AND binding.revision_id = $3 AND binding.resource_id = resource.id)
-    `, [resourceId, session.displayId, session.activeRevisionId])
-    return sendCalendarRange(resourceId, request.query, source)
+    `, [resourceIds, session.displayId, session.activeRevisionId])
+    return sendCalendarRange(resourceIds, request.query, rows)
   })
 
   if (commands) {

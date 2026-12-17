@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  addDays, checkCalendarRange, negotiateCalendarRange, rangeCoverage, standardRegistry, validateManifest, civilDateOf, eventDays, laneCount, monthGrid, packLanes, rowCells, spanRange, startOfWeek,
+  addDays, checkCalendarRange, emptyCalendarRange, mergeCalendarRanges, negotiateCalendarRange, rangeCoverage, standardRegistry, validateManifest, civilDateOf, eventDays, laneCount, monthGrid, packLanes, rowCells, spanRange, startOfWeek,
 } from '@haku/contracts/v3'
 
 const sg = 'Asia/Singapore'
@@ -191,6 +191,62 @@ test('calendar range inputs must declare their dates', () => {
   assert.deepEqual(validateManifest(manifest()).map(d => d.code), ['CALENDAR_REQUEST'])
   const wrong = { ...manifest(), inputs: { t: { capability: 'sensor.number.v1', range: { span: 'week', maxItems: 5 } } } }
   assert.ok(validateManifest(wrong).some(d => d.code === 'CALENDAR_REQUEST'))
+})
+
+test('several calendars combine into one input (HAK-353)', () => {
+  const manifest = (input, extra = {}) => ({ formatVersion: 3, kind: 'widget', key: 'demo.month', release: '1.0.0', title: 'Month', settings: {},
+    inputs: { cal: { capability: 'calendar.range.v1', range: { span: 'month', maxItems: 60 }, ...input } },
+    layouts: [{ footprint: '4x4', root: { type: 'dateGrid', source: { ref: 'cal.events' } } }], ...extra })
+  const errors = raw => validateManifest(raw).filter(d => d.severity === 'error').map(d => d.code)
+  assert.deepEqual(errors(manifest({ optional: true, multiple: { max: 8 } })), [])
+  assert.ok(errors(manifest({ multiple: { max: 9 } })).length > 0)
+  assert.ok(errors(manifest({ multiple: { max: 1 } })).length > 0)
+  assert.ok(errors(manifest({ multiple: { max: 2, mode: 'combine' } })).length > 0)
+  // Only calendar ranges combine, and a combined input has no controls.
+  const light = { formatVersion: 3, kind: 'widget', key: 'demo.light', release: '1.0.0', title: 'Light', settings: {},
+    inputs: { light: { capability: 'light.power.v1', multiple: { max: 2 } } },
+    layouts: [{ footprint: '2x2', root: { type: 'toggle', value: { ref: 'light.isOn' }, action: { input: 'light', name: 'setPower' }, arg: 'isOn', label: 'Power' } }] }
+  assert.deepEqual(errors(light), ['MULTIPLE_INPUT'])
+})
+
+test('combined calendars keep each calendar\'s place, share coverage and cap events', () => {
+  const range = { start: '2026-11-29', end: '2027-01-10' }
+  const report = (events, extra = {}) => checkCalendarRange({ ...base, range, coverage: [range], maxItems: 60,
+    calendars: [{ name: 'Provider name' }], events: events.map(event => ({ calendarIndex: 0, title: event.id, ...event })), ...extra }).report
+  const family = report([allDay('trip', '2026-12-20', '2026-12-23'), timed('shared', '2026-12-12T09:00:00+08:00', '2026-12-12T10:00:00+08:00')])
+  const work = report([timed('standup', '2026-12-12T08:00:00+08:00', '2026-12-12T08:15:00+08:00'),
+    timed('shared', '2026-12-12T09:00:00+08:00', '2026-12-12T10:00:00+08:00'),
+    { ...timed('trip', '2026-12-14T09:00:00+08:00', '2026-12-14T10:00:00+08:00'), title: 'Review' }], { asOf: '2026-12-12T01:00:00Z' })
+  const holidays = report([allDay('xmas', '2026-12-25', '2026-12-26')], { calendars: [{ name: 'Holidays', holiday: true }], truncated: true })
+  const query = { range, maxItems: 60, zone: base.zone }
+  const merged = mergeCalendarRanges([{ name: 'Family', report: family }, { name: 'Work', report: work }, { name: 'Holidays', report: holidays }], query)
+  assert.deepEqual(checkCalendarRange(merged).issues, [])
+  assert.deepEqual(merged.calendars, [{ name: 'Family' }, { name: 'Work' }, { name: 'Holidays', holiday: true }])
+  // Sorted by start; the shared event shows once, as the first calendar's; a clashing ID is renamed.
+  assert.deepEqual(merged.events.map(event => [event.id, event.calendarIndex]),
+    [['standup', 1], ['shared', 0], ['1.trip', 1], ['trip', 0], ['xmas', 2]])
+  assert.equal(merged.truncated, true)
+  assert.equal(merged.asOf, '2026-12-12T01:00:00Z')
+  // A calendar that didn't answer keeps its colour and leaves the days unknown, not empty.
+  const missing = mergeCalendarRanges([{ name: 'Family', report: family }, { name: 'Work' }], query)
+  assert.deepEqual(missing.calendars.map(calendar => calendar.name), ['Family', 'Work'])
+  assert.deepEqual(missing.coverage, [])
+  assert.equal(mergeCalendarRanges([{ name: 'Work' }], query), undefined)
+  // One calendar passes through; past maxItems the earliest stay and the report says it was cut.
+  assert.equal(mergeCalendarRanges([{ name: 'Family', report: family }], query), family)
+  const capped = mergeCalendarRanges([{ name: 'Family', report: family }, { name: 'Work', report: work }], { ...query, maxItems: 2 })
+  assert.deepEqual(capped.events.map(event => event.id), ['standup', 'shared'])
+  assert.equal(capped.truncated, true)
+  // Partial coverage intersects.
+  const early = report([], { coverage: [{ start: '2026-11-29', end: '2026-12-20' }] })
+  assert.deepEqual(mergeCalendarRanges([{ name: 'A', report: family }, { name: 'B', report: early }], query).coverage, [{ start: '2026-11-29', end: '2026-12-20' }])
+})
+
+test('an unbound optional calendar is known and empty', () => {
+  const range = { start: '2026-11-29', end: '2027-01-10' }
+  const { report, issues } = checkCalendarRange(emptyCalendarRange(range, base.zone, 60, '2026-12-12T02:00:00Z'))
+  assert.deepEqual(issues, [])
+  assert.deepEqual(rangeCoverage(report, range), { state: 'complete', exact: true, unknown: [] })
 })
 
 test('date grids and day columns read a calendar range of the right span', () => {

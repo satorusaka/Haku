@@ -16,8 +16,8 @@ import { choiceSizeNote } from "./choice-size-note"
 import { coverSuggestion } from "./cover-suggestion"
 import { fanSuggestion, lightSuggestion } from "./light-suggestion"
 import {
-  Combobox, ComboboxCollection, ComboboxEmpty, ComboboxGroup, ComboboxGroupLabel, ComboboxInput, ComboboxItem, ComboboxList, ComboboxPopup,
-  ComboboxStatus,
+  Combobox, ComboboxChip, ComboboxChips, ComboboxChipsInput, ComboboxCollection, ComboboxEmpty, ComboboxGroup, ComboboxGroupLabel, ComboboxInput,
+  ComboboxItem, ComboboxList, ComboboxPopup, ComboboxStatus, ComboboxValue,
 } from "@/components/ui/combobox"
 
 export type BindableLight = {
@@ -39,7 +39,7 @@ export function widgetName(widget: DraftWidget) {
 
 const capabilityLabel: Record<string, string> = {
   "control.power.v1": "switch", "control.level.v1": "dimmer or level", "control.number.v1": "number", "control.press.v1": "button or scene",
-  "control.mode.v1": "mode list", "cover.position.v1": "cover", "fan.control.v1": "fan", "light.control.v1": "light", "light.power.v1": "light", "light.warmth.v1": "light with warmth", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
+  "control.mode.v1": "mode list", "cover.position.v1": "cover", "fan.control.v1": "fan", "light.control.v1": "light", "light.power.v1": "light", "light.warmth.v1": "light with warmth", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "calendar.range.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
 }
 
 export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove }: {
@@ -66,7 +66,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
     return coverSuggestion(entry?.key, bound) ?? lightSuggestion(entry?.key, bound) ?? fanSuggestion(entry?.key, bound)
   }
   const preferred = parked ?? defaultFootprint(footprints)
-  // v3 inputs bind one resource each (doc 33). An optional input may stay empty.
+  // v3 inputs bind one resource each (doc 33), or an ordered list with `multiple` (HAK-353). An optional input may stay empty.
   const declaredInputs = entry?.manifest.inputs ?? {}
   const inputs = Object.entries(declaredInputs).map(([key, input]) => [key, input.capability] as const)
   const controls = entry ? controlInputs(entry.manifest) : new Set<string>()
@@ -140,6 +140,20 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
         <FieldLabel className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}</FieldLabel>
         <p className="text-sm">Filled by the event</p>
         <p className="text-xs text-haku-secondary" role="note">Shows the {capabilityLabel[capability] ?? "resource"} that {v3EventKinds[page.cover].title.toLowerCase()} came from.</p>
+      </Field>
+      const multiple = declaredInputs[key]?.multiple
+      if (multiple) return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
+        <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `${resourcesLabel(capability)} · ${key}` : resourcesLabel(capability)}
+          {optional && <span className="ms-1 font-normal text-haku-secondary">Optional</span>}</FieldLabel>
+        <ResourceListPicker labelId={labelId} items={items} bound={v1BoundResourceIds(widget.bindings[key])} max={multiple.max}
+          placeholder={`Add a ${capabilityLabel[capability] ?? "resource"}`}
+          onChange={ids => onEdit(bindResource(widget, entry, resources, key, ids.length ? ids : null, iconSettings))} />
+        <p className="text-xs text-haku-secondary" role="note">
+          {optional ? "None shows the dates without events. " : ""}Up to {multiple.max}. Each takes the next colour, in this order.
+        </p>
+        {!items.length && <p className="text-xs text-haku-secondary" role="note">
+          No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
+        </p>}
       </Field>
       return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
         <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}
@@ -280,6 +294,73 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
     settings: { ...(hasLabel ? widget.settings : kept), ...(follows ? { label: after.label } : {}), ...icons, ...fromThisInput } }
 }
 
+/** The label over an input that takes several resources: "Calendars" for calendars. */
+const resourcesLabel = (capability: string) => capability.startsWith("calendar.") ? "Calendars" : "Resources"
+
+/**
+ * The resources of an input with `multiple` (HAK-353): chips in binding order, each with Remove, and the same grouped,
+ * searchable list as one resource to add more, up to `max`. Order picks each one's colour on the display; to move one
+ * later, remove it and add it again. Emptied, the input is unbound.
+ */
+function ResourceListPicker({ labelId, items, bound, max, placeholder, onChange }: {
+  labelId: string
+  items: readonly BindableLight[]
+  bound: readonly string[]
+  max: number
+  placeholder: string
+  onChange: (ids: string[]) => void
+}) {
+  const groups = resourceGroups(items)
+  // A binding the list no longer offers (disabled, retired or incompatible) stays as a chip until it is removed.
+  const selected = bound.map(id => items.find(item => item.id === id)
+    ?? { id, label: "Unavailable resource", availability: "unavailable", allowDeviceControl: false, capabilities: [] })
+  const full = selected.length >= max
+  // Names repeat across integrations (two "Family" calendars), so a chip says where it is from when there are several.
+  const several = new Set(items.map(item => item.integrationName)).size > 1
+  const chipLabel = (item: BindableLight) => several && item.integrationName ? `${item.label} · ${item.integrationName}` : item.label
+  return <Combobox<BindableLight, true> multiple items={groups} value={selected} limit={pickerLimit}
+    itemToStringLabel={item => item.label} isItemEqualToValue={(item, value) => item.id === value.id}
+    onValueChange={next => onChange(next.slice(0, max).map(item => item.id))}>
+    <ComboboxChips>
+      <ComboboxValue>
+        {(value: BindableLight[]) => <>
+          {value.map(item => <ComboboxChip key={item.id} aria-label={chipLabel(item)} removeProps={{ "aria-label": `Remove ${chipLabel(item)}` }}>
+            <span className="max-w-48 truncate" title={chipLabel(item)}>{chipLabel(item)}</span>
+          </ComboboxChip>)}
+          <ComboboxChipsInput aria-labelledby={labelId} placeholder={value.length ? (full ? "" : "Add") : placeholder}
+            />
+        </>}
+      </ComboboxValue>
+    </ComboboxChips>
+    <ComboboxPopup>
+      <ComboboxEmpty>No resources match.</ComboboxEmpty>
+      <ComboboxList>
+        {(group: ResourceGroup) => <ComboboxGroup key={group.value} items={group.items}>
+          <ComboboxGroupLabel className="truncate" title={group.value}>{group.value}</ComboboxGroupLabel>
+          <ComboboxCollection>
+            {(item: BindableLight) => <ComboboxItem key={item.id} value={item} disabled={full && !bound.includes(item.id)}>
+              <span className="block truncate" title={item.label}>{item.label}</span>
+            </ComboboxItem>}
+          </ComboboxCollection>
+        </ComboboxGroup>}
+      </ComboboxList>
+      {full && <ComboboxStatus>Up to {max}. Remove one to add another.</ComboboxStatus>}
+      {!full && items.length > pickerLimit && <ComboboxStatus>Showing up to {pickerLimit} of {items.length}. Type to narrow the list.</ComboboxStatus>}
+    </ComboboxPopup>
+  </Combobox>
+}
+
+/** Resources grouped by integration, groups by name and members in catalog order. */
+function resourceGroups(items: readonly BindableLight[]): ResourceGroup[] {
+  const byIntegration = new Map<string, BindableLight[]>()
+  for (const item of items) {
+    const name = item.integrationName ?? "Resources"
+    byIntegration.set(name, [...(byIntegration.get(name) ?? []), item])
+  }
+  return [...byIntegration].sort(([first], [second]) => first.localeCompare(second))
+    .map(([value, members]): ResourceGroup => ({ value, items: [...members].sort(byCatalogOrder) }))
+}
+
 type ResourceGroup = { value: string; items: BindableLight[] }
 /** The adapter's order first, when it gives one, then by label. */
 function byCatalogOrder(a: BindableLight, b: BindableLight) {
@@ -296,13 +377,7 @@ function ResourcePicker({ labelId, items, bound, placeholder, onChange }: {
   placeholder: string
   onChange: (id: string | null) => void
 }) {
-  const byIntegration = new Map<string, BindableLight[]>()
-  for (const item of items) {
-    const name = item.integrationName ?? "Resources"
-    byIntegration.set(name, [...(byIntegration.get(name) ?? []), item])
-  }
-  const groups = [...byIntegration].sort(([first], [second]) => first.localeCompare(second))
-    .map(([value, members]): ResourceGroup => ({ value, items: members.sort(byCatalogOrder) }))
+  const groups = resourceGroups(items)
   // A binding the list no longer offers (disabled, retired or incompatible) stays visible until it is changed.
   const selected = bound ? items.find(item => item.id === bound)
     ?? { id: bound, label: "Unavailable resource", availability: "unavailable", allowDeviceControl: false, capabilities: [] } : null

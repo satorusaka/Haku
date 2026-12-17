@@ -2,7 +2,7 @@ import { useSearchParams } from "react-router"
 import { Button } from "@/components/ui/button"
 import { EditorWorkspace } from "@/features/editor/workspace"
 import { editorSample, sampleCatalog, sampleComplications, sampleLightId, sampleResources } from "@/features/editor/sample"
-import { ComplicationCatalogContext } from "@/features/editor/catalog"
+import { ComplicationCatalogContext, StudioSpaceContext } from "@/features/editor/catalog"
 import { addCoverPage, addFullPage } from "@/features/editor/model"
 import { PublishReview, reviewIssues } from "@/features/editor/publish-review"
 
@@ -19,6 +19,31 @@ export default function EditorFixture() {
     return <ComplicationCatalogContext.Provider value={sampleComplications}>
       <EditorWorkspace name="Kitchen panel" initial={{ ...initial, configuration }} catalog={sampleCatalog} resources={sampleResources} />
     </ComplicationCatalogContext.Provider>
+  }
+  if (params.has("calendars")) {
+    // HAK-353: Month and Up Next bound to calendars from two integrations, and the same widgets with none. The canvas
+    // reads the bound ones from the fixture Space's calendar-range route (visual tests answer it).
+    const id = (n: number) => `00000000-0000-4000-8000-0000000004${String(n).padStart(2, "0")}`
+    const byKey = (key: string) => [...sampleCatalog.values()].find(entry => entry.key === key)!
+    const month = byKey("haku.month"), upNext = byKey("haku.up-next")
+    const calendars = [id(90), id(91), id(92)]
+    const widgets: { id: string; definitionId: string; bindings: Record<string, string[] | null>; settings: Record<string, never>; at: { col: number; row: number; cols: number; rows: number } }[] = [
+      { id: id(1), definitionId: month.id, bindings: { calendar: calendars }, settings: {}, at: { col: 0, row: 0, cols: 4, rows: 4 } },
+      { id: id(2), definitionId: month.id, bindings: { calendar: null }, settings: {}, at: { col: 4, row: 0, cols: 4, rows: 4 } },
+      { id: id(3), definitionId: upNext.id, bindings: { schedule: null }, settings: {}, at: { col: 8, row: 0, cols: 2, rows: 2 } },
+      { id: id(4), definitionId: upNext.id, bindings: { schedule: calendars.slice(0, 2) }, settings: {}, at: { col: 8, row: 2, cols: 2, rows: 2 } },
+    ]
+    const home = initial.configuration.pages[0]!
+    home.widgets = widgets.map(({ at: _at, ...widget }) => widget)
+    home.layouts.landscape!.placements = widgets.map(({ id, at }) => ({ instanceId: id, ...at }))
+    home.layouts.portrait!.placements = []
+    const calendar = (n: number, label: string, integrationName: string) => ({ id: id(n), label, integrationName, availability: "ready",
+      allowDeviceControl: false, capabilities: ["calendar.events.v1", "calendar.range.v1"] })
+    const resources = [...sampleResources, calendar(90, "Family", "Home Assistant"), calendar(91, "Work", "Home Assistant"),
+      calendar(92, "School", "Google Calendar"), calendar(93, "Holidays", "Google Calendar")]
+    return <StudioSpaceContext.Provider value="fixture">
+      <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={resources} />
+    </StudioSpaceContext.Provider>
   }
   if (params.has("cover")) {
     // A cover page (HAK-326): Now playing shows over the pages while media plays, its player filled by the event.
