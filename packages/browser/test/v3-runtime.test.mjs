@@ -32,9 +32,9 @@ test('live inputs become renderer resources with their grants; loading stays loa
   assert.deepEqual(device.actions, ['setPower', 'setLevel'])
   assert.equal(device.availability, 'ready')
   assert.deepEqual(device.report, { isOn: true, level: 40 })
-  // A level can stream while dragging; power switches once and waits for the device.
+  // A level can stream while dragging; power sends once, and shows at once only when the widget asks.
   assert.equal(device.policies.setLevel.length, 4)
-  assert.deepEqual(device.policies.setPower, [{ send: 'release', feedback: 'confirmed' }])
+  assert.deepEqual(device.policies.setPower, [{ send: 'release', feedback: 'confirmed' }, { send: 'release', feedback: 'optimistic' }])
   // The device's command interval comes from the snapshot (HAK-349); without one, the server's default.
   assert.equal(device.minIntervalMs, 500)
   assert.equal(widgetResources(light, { ...state, commandIntervals: { device: 250 } }, { device: 'r1' }).device.minIntervalMs, 250)

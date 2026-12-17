@@ -58,6 +58,10 @@ const settings = {
   swingHorizontalIcons: optionIconsSetting('Swing left/right icons',zone.field('swingHorizontalModes')),
 }
 const name = setting(settings,'label')
+// Every climate control is optimistic: a tap shows the asked-for power, mode, fan mode or target at once and holds it until
+// the unit reports it. It swings back only when the command is refused, or the unit is still reporting something else
+// 5 s after taking it. Units are slow to report (several seconds over IR bridges), so waiting read as an ignored tap.
+const optimistic = {send:'release',feedback:'optimistic'} as const
 
 const labelType = {size:13,weight:'regular',leading:'normal'} as const
 const reading = {field:current,present:true}
@@ -83,7 +87,7 @@ const status = (long:boolean) => stack({axis:'horizontal',gap:3,align:'center',j
 ))
 
 const power = toggle(isOn,zone.action('setPower'),{
-  label:'Power',arg:'isOn',emphasis:'accent',style:()=>icon('power_settings_new',undefined,20),
+  label:'Power',arg:'isOn',emphasis:'accent',policy:optimistic,style:()=>icon('power_settings_new',undefined,20),
 })
 // v2's compact named control: shallow block insets leave room for two name lines and the state.
 const namedInset = { padding: { vertical: 6, start: 16, end: 12 } }
@@ -94,7 +98,7 @@ const named = (long:boolean,compact=false) => stack({
   status(long),
 )
 const compact = toggle(isOn,zone.action('setPower'),{
-  label:'Power',arg:'isOn',plain:true,
+  label:'Power',arg:'isOn',plain:true,policy:optimistic,
   style:()=>stack({axis:'horizontal',align:'center',justify:'start',fill:true,gap:12},
     when(disc(icon('power_settings_new',undefined,20)),{field:isOn,equals:false}),
     when(disc(icon('power_settings_new',undefined,20)),powered,...unknownMode),
@@ -103,13 +107,13 @@ const compact = toggle(isOn,zone.action('setPower'),{
   ),
 })
 
-const target = numericAdjustment(zone,'°')
+const target = numericAdjustment(zone,'°',32,optimistic)
 const fanLabels = [['auto','Auto'],['low','Low'],['medium','Mid'],['high','High'],['on','On'],['off','Off'],['quiet','Quiet']] as const
 // v2 hid the fan stepper while the unit offers no fan modes, an empty list as much as a missing one, so the target keeps
 // the right half on its own.
 const firstFanMode = {ref:`${fanModes.ref}.0`}
 const fan = when(stepper(fanMode,zone.action('setFanMode'),{
-  label:'Fan mode',arg:'fanMode',axis:'vertical',controls:'leading',domain:{choices:fanModes},
+  label:'Fan mode',arg:'fanMode',axis:'vertical',policy:optimistic,controls:'leading',domain:{choices:fanModes},
   decrement:icon('keyboard_arrow_down',undefined,24),increment:icon('keyboard_arrow_up',undefined,24),
   style:s=>stack({axis:'vertical',align:'end',justify:'center',gap:0},
     caption('Fan mode'),
@@ -121,24 +125,24 @@ const fan = when(stepper(fanMode,zone.action('setFanMode'),{
 // The More drawer (ADR-039) lists every setting the widget has: power and target, then mode, fan and swing.
 const settingsDrawer = drawer([
   section(undefined,
-    toggleRow('Power',isOn,zone.action('setPower'),{arg:'isOn'}),
+    toggleRow('Power',isOn,zone.action('setPower'),{arg:'isOn',policy:optimistic}),
     stepperRow('Target',zone.field('target'),zone.action('setTarget'),{
-      arg:'target',unit:'°',domain:{min:zone.field('min'),max:zone.field('max'),step:zone.field('step')},
+      arg:'target',unit:'°',policy:optimistic,domain:{min:zone.field('min'),max:zone.field('max'),step:zone.field('step')},
     }),
   ),
   // Every mode the unit offers but off, which Power covers; mode, fan and swing options show the Owner's icons first.
   section('Mode',choiceRow('Mode',mode,zone.action('setMode'),{
-    arg:'mode',options:offeredModes,exclude:['off'],labels:modeLabels,icons:modeIcons,owner:{icons:setting(settings,'modeIcons')},
+    arg:'mode',policy:optimistic,options:offeredModes,exclude:['off'],labels:modeLabels,icons:modeIcons,owner:{icons:setting(settings,'modeIcons')},
   })),
   section('Fan',choiceRow('Fan',fanMode,zone.action('setFanMode'),{
-    arg:'fanMode',options:fanModes,labels:{medium:'Mid'},icons:fanIcons,owner:{icons:setting(settings,'fanIcons')},
+    arg:'fanMode',policy:optimistic,options:fanModes,labels:{medium:'Mid'},icons:fanIcons,owner:{icons:setting(settings,'fanIcons')},
   })),
   section('Swing',pairRow(
     choiceRow('Up and down',zone.field('swing'),zone.action('setSwing'),{
-      arg:'swing',options:zone.field('swingModes'),labels:swingLabels,icons:swingIcons,owner:{icons:setting(settings,'swingIcons')},
+      arg:'swing',policy:optimistic,options:zone.field('swingModes'),labels:swingLabels,icons:swingIcons,owner:{icons:setting(settings,'swingIcons')},
     }),
     choiceRow('Left and right',zone.field('swingHorizontal'),zone.action('setSwingHorizontal'),{
-      arg:'swingHorizontal',options:zone.field('swingHorizontalModes'),labels:swingHorizontalLabels,icons:swingHorizontalIcons,
+      arg:'swingHorizontal',policy:optimistic,options:zone.field('swingHorizontalModes'),labels:swingHorizontalLabels,icons:swingHorizontalIcons,
       owner:{icons:setting(settings,'swingHorizontalIcons')},
     }),
   )),
@@ -148,7 +152,7 @@ const compactZoom = {field:environment('zoom'),equals:75}
 // The mode chips (HAK-352): the Owner's modes the unit offers, in their order, as v2's round chips with the current one
 // on the selected disc; icons are the Owner's, else the mode's glyph. At 75% zoom three fit, the current mode among them.
 const chips = (limit:number) => choice(mode,zone.action('setMode'),{
-  label:'Mode',arg:'mode',options:offeredModes,labels:modeLabels,icons:modeIcons,appearance:'chips',limit,
+  label:'Mode',arg:'mode',policy:optimistic,options:offeredModes,labels:modeLabels,icons:modeIcons,appearance:'chips',limit,
   owner:{order:setting(settings,'modes'),icons:setting(settings,'modeIcons')},
 })
 const modeChips = [when(chips(4),{...compactZoom,not:true}),when(chips(3),compactZoom)]

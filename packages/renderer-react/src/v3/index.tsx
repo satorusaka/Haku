@@ -22,6 +22,7 @@ import { commandFailure, type V3CommandFailure } from './failure.ts'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
 import { drawerTitle, visibleDrawer } from './drawer-model.ts'
 import { Choice } from './choice.tsx'
+import { useCommand } from './command.ts'
 import { choiceChips } from './choice-model.ts'
 import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
@@ -289,11 +290,29 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     }
     case 'choice':
       // Chips (HAK-352) are v2's mode chips: a row of the host's round buttons, one per shown option.
-      if (node.appearance === 'chips') return render(choiceChips(node,scope),scope,context,key,path)
+      if (node.appearance === 'chips') return <ChoiceChips key={key} node={node} scope={scope} context={context} path={path}/>
       return <Choice key={key} node={node} scope={scope} path={path} redacted={context.redaction?.inputs.has(node.action.input)}
         context={{resources:context.resources,onIntent:context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}}/>
     default: return <span key={key} role="status">Unavailable</span>
   }
+}
+
+/**
+ * A chips choice (HAK-352): one command for the whole row, as the segmented choice has, so the policy decides which chip is
+ * lit. With optimistic feedback the tapped chip lights at once and stays lit until the device reports it; a refusal (or
+ * no matching report 5 s after the device took it) lights the reported one again. Each chip's tap goes through that
+ * command rather than straight to the device.
+ */
+function ChoiceChips({node,scope,context,path}:{node:Extract<V3Node,{type:'choice'}>; scope:Scope; context:Context; path:string}) {
+  const onIntent = context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined
+  const command = useCommand({resources:context.resources,onIntent},node.action,node.policy,read(node.value,scope))
+  const send = command.send
+  const routed = useCallback(async (intent:V3Intent) => {
+    const option = intent.args[node.arg]
+    if (typeof option === 'string') send(intent.args,option)
+  },[send,node.arg])
+  const chips = choiceChips(node,scope,context.redaction?.inputs.has(node.action.input) ? undefined : command.shown)
+  return render(chips,scope,{...context,onIntent:onIntent ? routed : undefined},0,path)
 }
 
 /** Rows of a list whose source is being redacted draw every data field as a bar (doc 30). */
