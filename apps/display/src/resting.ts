@@ -56,3 +56,26 @@ export function useResting(enabled: boolean, seconds: number, onWake?: () => voi
   }, [enabled, seconds])
   return resting
 }
+
+/**
+ * True while someone has touched the display within `seconds` (doc 35, HAK-383): a normal event then shows as a pill
+ * rather than taking over the screen. Input passes through untouched.
+ */
+export function useInUse(seconds: number) {
+  const [inUse, setInUse] = useState(false)
+  useEffect(() => {
+    if (seconds <= 0) return
+    let timer = 0
+    const input = () => {
+      setInUse(true)
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setInUse(false), seconds * 1000)
+    }
+    inputs.forEach(name => window.addEventListener(name, input, { capture: true, passive: true }))
+    return () => {
+      inputs.forEach(name => window.removeEventListener(name, input, { capture: true }))
+      window.clearTimeout(timer)
+    }
+  }, [seconds])
+  return inUse
+}

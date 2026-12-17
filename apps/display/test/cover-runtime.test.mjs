@@ -85,3 +85,12 @@ test('smart rotate and events feed the same precedence (HAK-264)', () => {
   const rotate = eventSignal({ id: 'e3', at: new Date(0).toISOString(), dedupe: 'media.playing:b', reaction: 'rotate', urgency: 'normal', page: 'music' })
   assert.deepEqual([rotate.rank, rotate.page], ['rotate', 'music'])
 })
+
+test('a cover swipe closes past a quarter of the height or on an upward flick (doc 35)', async () => {
+  const { swipeCloses } = await import('../src/cover-runtime.ts')
+  assert.equal(swipeCloses(-130, 480, -0.1), true)
+  assert.equal(swipeCloses(-100, 480, -0.1), false)
+  assert.equal(swipeCloses(-40, 480, -0.9), true)
+  assert.equal(swipeCloses(-8, 480, -0.9), false)
+  assert.equal(swipeCloses(60, 480, 0.4), false)
+})

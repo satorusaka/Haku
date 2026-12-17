@@ -11,8 +11,8 @@ import { createV1DisplayController } from './v1-controller.ts'
 import { createV1SettingsStore } from './v1-settings.ts'
 import { clearV1Display } from './v1Cache.ts'
 import { V3Tile, type TileHost } from './v3-tile.tsx'
-import { useResting } from './resting.ts'
-import { CoverLayer } from './cover-layer.tsx'
+import { useInUse, useResting } from './resting.ts'
+import { CoverLayer, CoverPill } from './cover-layer.tsx'
 import { EventCover, useEventCovers } from './event-covers.tsx'
 import { Pager, usePaging } from './pager.tsx'
 import { blends } from './background-fade.ts'
@@ -186,6 +186,14 @@ function ReactDisplay() {
   const homeIsFullPage = Boolean(page?.fullPage && page.id === config?.homePageId && !onSettings)
   // A cover above Home takes touches itself, so the display doesn't rest under it.
   const resting = useResting(homeIsFullPage && live && !calibrating && !coverEvent, idleSeconds, showControls)
+  const coverMotion = settings.lowPower ? 'off' as const : reducedMotion ? 'reduced' as const : 'full' as const
+  // Doc 35 (HAK-383): while someone uses the display, a normal event shows as a pill at the top. Tapping it, or the
+  // display going idle, opens the full cover, which then stays until closed. Critical events always take over.
+  const inUse = useInUse(idleSeconds > 0 ? idleSeconds : 30)
+  const coverKey = coverEvent && coverEvent.id + coverEvent.at
+  const [opened, setOpened] = useState<string>()
+  useEffect(() => { if (coverKey && !inUse) setOpened(coverKey) }, [coverKey, inUse])
+  const pill = Boolean(coverEvent && coverEvent.urgency !== 'critical' && inUse && opened !== coverKey)
   useEffect(() => { if (state.ruleActive) setOnSettings(false) }, [state.ruleActive, state.pageId])
   const mismatch = useMismatch(profile, bounds)
   const rotationShown = useRotationLabel(state.ruleActive, state.pageId, state.rotationSignal)
@@ -330,10 +338,12 @@ function ReactDisplay() {
       </nav>
       {calibrating && <Calibration profile={profile} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
-      {config && profile && <CoverLayer id={coverEvent?.id} motion={settings.lowPower ? 'off' : reducedMotion ? 'reduced' : 'full'}
-        cover={coverEvent ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}
+      {config && profile && <CoverLayer id={pill ? undefined : coverEvent?.id} motion={coverMotion}
+        cover={coverEvent && !pill ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}
           profile={profile} host={host} returnTo={page?.name ?? 'Home'} background={settings.background} imageUrl={displayV1.imageUrl} onDismiss={() => dismissCover(coverEvent.id)}
           onIntent={state.ready ? (instanceId, intent) => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined} /> : null} />}
+      {pill && coverEvent && <CoverPill key={coverKey} kind={coverEvent.kind} title={coverEvent.title} source={coverEvent.source} motion={coverMotion}
+        onOpen={() => setOpened(coverKey)} onDismiss={() => dismissCover(coverEvent.id)} />}
     </main>
   </DisplaySurface>
 }

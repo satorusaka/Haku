@@ -1,6 +1,8 @@
 // The cover layer's React side (doc 29, HAK-262): draws the showing cover above the pages with the cover transition,
 // and keeps a leaving cover until its fade ends.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { HakuIcon } from '@haku/renderer-react'
+import { swipeCloses } from './cover-runtime.ts'
 
 export type CoverMotion = 'full' | 'reduced' | 'off'
 
@@ -13,9 +15,26 @@ const css = `
 .cover-layer[data-motion="reduced"][data-phase="entering"] { opacity:0; }
 .cover-layer[data-phase="leaving"] { opacity:0; pointer-events:none; transition-duration: var(--hv3-dur-base,220ms); }
 .cover-layer[data-motion="off"] { transition:none; }
-.cover-handle { all:unset; position:absolute; left:50%; bottom:0; transform:translateX(-50%); width:200px; height:44px; display:grid; place-items:center; cursor:pointer; touch-action:none; }
-.cover-handle::before { content:""; width:134px; height:5px; border-radius:3px; background:currentColor; opacity:.55; }
-.cover-handle:focus-visible::before { opacity:1; outline:2px solid currentColor; outline-offset:4px; }
+/* The swipe zone (doc 35, HAK-383): the full width of the bottom 48 px. Its bar sits on a small scrim so it shows over
+   any background. */
+.cover-handle { all:unset; position:absolute; left:0; right:0; bottom:0; height:48px; display:grid; place-items:center; cursor:grab; touch-action:none; z-index:2; }
+.cover-handle::before { content:""; width:148px; height:22px; border-radius:11px; background:#0000002e; position:absolute; }
+.cover-handle::after { content:""; position:relative; width:134px; height:5px; border-radius:3px; background:#fff; opacity:.8; }
+.cover-handle:focus-visible::after { opacity:1; outline:2px solid currentColor; outline-offset:4px; }
+/* The in-use pill (doc 35): a normal event while someone is using the display, at the top centre over the pages. */
+.cover-pill { all:unset; box-sizing:border-box; position:absolute; top:12px; left:50%; z-index:11; transform:translateX(-50%); max-width:min(560px,calc(100% - 32px));
+  display:flex; align-items:center; gap:12px; padding:10px 20px 10px 12px; border-radius:999px; background:#16181cf2; color:#fff; cursor:pointer; touch-action:none;
+  box-shadow:0 8px 24px #0006; font-family:'Google Sans Flex Variable',system-ui,sans-serif; }
+.cover-pill[data-motion="full"] { animation: cover-pill-in var(--hv3-dur-move,280ms) var(--hv3-ease-out,cubic-bezier(.23,1,.32,1)); }
+.cover-pill[data-motion="reduced"] { animation: cover-pill-fade var(--hv3-dur-move,280ms) linear; }
+@keyframes cover-pill-in { from { opacity:0; transform:translate(-50%,-16px) scale(.96); } }
+@keyframes cover-pill-fade { from { opacity:0; } }
+.cover-pill-dot { flex:none; width:28px; height:28px; border-radius:50%; background:var(--hd-key,#4fd1c5); display:grid; place-items:center; color:#0b0c0e; }
+.cover-pill-dot svg { fill:currentColor; }
+.cover-pill-text { display:grid; min-width:0; }
+.cover-pill-title { font-size:16px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cover-pill-source { font-size:13px; line-height:1.25; color:#ffffffa3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cover-pill:focus-visible { outline:2px solid #fff; outline-offset:3px; }
 /* The plain built-in cover lies on the theme canvas in the display's type (doc 35). */
 .plain-cover { display:grid; gap:12px; justify-items:center; text-align:center; color:var(--hd-text,#fff); font-family:'Google Sans Flex Variable',system-ui,sans-serif; }
 .plain-cover h1 { margin:0; font-weight:300; font-size:48px; line-height:1.1; }
@@ -61,18 +80,87 @@ export function CoverLayer({ id, cover, motion }: { id: string | undefined; cove
 }
 
 /**
- * The system handle bar every dismissible cover gets (doc 29): tap it or swipe up from it to close. Screen readers and
- * keyboards get a Close button. Critical covers don't show it.
+ * The system swipe zone every dismissible cover gets (doc 29, doc 35): the full width of the bottom 48 px. The cover
+ * follows the finger up; past a quarter of its height, or a flick, it closes, else it springs back. A tap closes too.
+ * Reduced motion and low power don't follow the finger: the release decides and the cover fades. Horizontal swipes do
+ * nothing. Screen readers and keyboards get a Close button.
  */
 export function HandleBar({ onClose }: { onClose: () => void }) {
-  const start = useRef<number | undefined>(undefined)
+  const drag = useRef<{ x: number; y: number; at: number; dy: number; velocity: number; layer: HTMLElement | null; follow: boolean; vertical?: boolean } | undefined>(undefined)
+  function move(dy: number) {
+    const current = drag.current
+    if (!current?.layer || !current.follow) return
+    current.layer.style.transition = 'none'
+    current.layer.style.transform = dy < 0 ? `translateY(${dy}px)` : ''
+  }
   return <button type="button" className="cover-handle" aria-label="Close"
-    onPointerDown={event => { start.current = event.clientY; event.currentTarget.setPointerCapture(event.pointerId) }}
+    onPointerDown={event => {
+      const layer = event.currentTarget.closest<HTMLElement>('.cover-layer')
+      drag.current = { x: event.clientX, y: event.clientY, at: event.timeStamp, dy: 0, velocity: 0, layer, follow: layer?.dataset.motion === 'full' }
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }}
+    onPointerMove={event => {
+      const current = drag.current
+      if (!current) return
+      const dx = event.clientX - current.x, dy = event.clientY - current.y
+      if (current.vertical === undefined && Math.hypot(dx, dy) > 8) current.vertical = Math.abs(dy) >= Math.abs(dx)
+      if (!current.vertical) return
+      const elapsed = Math.max(1, event.timeStamp - current.at)
+      current.velocity = (dy - current.dy) / elapsed
+      current.at = event.timeStamp
+      current.dy = dy
+      move(Math.min(0, dy))
+    }}
+    onPointerCancel={() => { move(0); drag.current = undefined }}
+    onPointerUp={event => {
+      const current = drag.current
+      drag.current = undefined
+      if (!current) return
+      const dy = event.clientY - current.y, dx = event.clientX - current.x
+      const tap = Math.hypot(dx, dy) < 8
+      const height = current.layer?.clientHeight || window.innerHeight
+      const closes = tap || (current.vertical === true && swipeCloses(dy, height, current.velocity))
+      if (current.layer && current.follow) {
+        // Carry on up off the screen, or spring back to rest.
+        const layer = current.layer
+        layer.style.transition = 'transform var(--hv3-dur-move,280ms) var(--hv3-ease-out,cubic-bezier(.23,1,.32,1)), opacity var(--hv3-dur-base,220ms) linear'
+        layer.style.transform = closes && !tap ? 'translateY(-100%)' : ''
+        // After springing back, hand the layer's transitions back to its stylesheet.
+        if (!closes) setTimeout(() => { layer.style.transition = '' }, 320)
+      }
+      if (closes) onClose()
+    }}
+    onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClose() } }} />
+}
+
+/**
+ * A normal event while someone is using the display (doc 35, HAK-383): a pill at the top centre instead of the full
+ * cover. Tap it to open the cover; swipe it up to dismiss the occurrence.
+ */
+/** The pill's glyph per event kind; other kinds get a bell. */
+const pillIcons: Record<string, string> = { 'media.playing': 'music_note', 'calendar.starting': 'calendar_today', 'safety.smoke': 'local_fire_department' }
+
+export function CoverPill({ kind, title, source, motion, onOpen, onDismiss }: { kind: string; title: string; source: string; motion: CoverMotion; onOpen: () => void; onDismiss: () => void }) {
+  const start = useRef<{ x: number; y: number } | undefined>(undefined)
+  return <button type="button" className="cover-pill" data-motion={motion} aria-label={`${title}, ${source}. Open`}
+    onPointerDown={event => { start.current = { x: event.clientX, y: event.clientY }; event.currentTarget.setPointerCapture(event.pointerId) }}
+    onPointerMove={event => {
+      const from = start.current
+      if (!from || motion !== 'full') return
+      const dy = Math.min(0, event.clientY - from.y)
+      event.currentTarget.style.transform = `translate(-50%, ${dy}px)`
+    }}
     onPointerUp={event => {
       const from = start.current
       start.current = undefined
-      // A tap or an upward swipe closes; a drag down does nothing.
-      if (from === undefined || event.clientY - from < 12) onClose()
+      event.currentTarget.style.transform = ''
+      if (!from) return
+      const dx = event.clientX - from.x, dy = event.clientY - from.y
+      if (Math.hypot(dx, dy) < 8) onOpen()
+      else if (dy < -24 && Math.abs(dy) > Math.abs(dx)) onDismiss()
     }}
-    onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClose() } }} />
+    onPointerCancel={event => { start.current = undefined; event.currentTarget.style.transform = '' }}>
+    <span className="cover-pill-dot" aria-hidden><HakuIcon name={pillIcons[kind] ?? 'notifications'} width={18} height={18} /></span>
+    <span className="cover-pill-text"><span className="cover-pill-title">{title}</span><span className="cover-pill-source">{source}</span></span>
+  </button>
 }

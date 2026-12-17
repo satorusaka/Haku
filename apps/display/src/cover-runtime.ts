@@ -106,3 +106,8 @@ export function eventSignal(event: { id: string; at: string; dedupe: string; rea
   const rank: CoverRank = event.reaction === 'rotate' ? 'rotate' : event.urgency === 'critical' ? 'critical' : 'cover'
   return { id: event.id, rank, at: Date.parse(event.at), dedupe: event.dedupe, expiresAt: event.expiresAt, ...(rank === 'rotate' ? { page: event.page } : {}) }
 }
+
+/** How a release ends a cover swipe (doc 35): past a quarter of the height, or an upward flick (px/ms), closes it. */
+export function swipeCloses(dy: number, height: number, velocity: number) {
+  return -dy > height * 0.25 || (velocity < -0.5 && dy < -12)
+}

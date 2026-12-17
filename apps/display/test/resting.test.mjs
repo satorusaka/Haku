@@ -53,3 +53,30 @@ test('the display rests after the idle time and the waking touch never reaches t
   assert.equal(resting, false)
   await act(async () => root.unmount())
 })
+
+// A normal event shows as a pill while the display is in use, and becomes the full cover once it goes idle (doc 35, HAK-383).
+test('the display is in use for the idle time after any touch, and the touch still reaches the page', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const dom = new JSDOM('<!doctype html><div id="root"></div><button id="control"></button>', { pretendToBeVisual: true })
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true })
+  const React = await import('react')
+  const { createRoot } = await import('react-dom/client')
+  const { act } = React
+  const { useInUse } = await import('../src/resting.ts')
+  let inUse = true
+  function Probe() { inUse = useInUse(30); return null }
+  const root = createRoot(document.getElementById('root'))
+  await act(async () => root.render(React.createElement(Probe)))
+  assert.equal(inUse, false)
+  let downs = 0
+  const control = document.getElementById('control')
+  control.addEventListener('pointerdown', () => downs++)
+  await act(async () => { control.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true })) })
+  assert.equal(inUse, true)
+  assert.equal(downs, 1)
+  await act(async () => t.mock.timers.tick(29_000))
+  assert.equal(inUse, true)
+  await act(async () => t.mock.timers.tick(1_000))
+  assert.equal(inUse, false)
+  await act(async () => root.unmount())
+})
