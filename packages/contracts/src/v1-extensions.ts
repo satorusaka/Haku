@@ -9,7 +9,7 @@ export const extensionDigestSchema = z.string().regex(/^[a-f0-9]{64}$/)
 export const extensionIdSchema = z.string().max(80).regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/)
 export const extensionLabelSchema = z.string().min(1).max(120).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
 /** What a setting holds, and so how Studio asks for it and the server checks it (HAK-233). */
-export const v1ExtensionAdapterSettingTypes = ['text', 'choice', 'number', 'toggle', 'address'] as const
+export const v1ExtensionAdapterSettingTypes = ['text', 'choice', 'number', 'toggle', 'address', 'choices', 'location'] as const
 export type V1ExtensionAdapterSettingType = typeof v1ExtensionAdapterSettingTypes[number]
 const settingOptionSchema = z.strictObject({
   value: z.string().min(1).max(64).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value) && value.trim() === value),
@@ -26,6 +26,19 @@ function v1ExtensionAdapterSettingSchema() {
     type: z.enum(v1ExtensionAdapterSettingTypes).default('text'),
     /** One line under the field, such as where to find the value. */
     help: extensionLabelSchema.max(200).optional(),
+    /**
+     * The card the field sits in on the integration's Settings tab (doc 12), such as "Bus stops". Fields with the same
+     * section share a card, in the order declared. Without one, a field sits in a card with no title.
+     */
+    section: extensionLabelSchema.max(40).optional(),
+    /** Shows the field only while another setting holds this value, such as a list of areas only for "Chosen areas". */
+    visibleWhen: z.strictObject({ key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), equals: z.union([z.string().max(64), z.boolean()]) }).optional(),
+    /** For `choices`: the most items the Owner may add, 1 to 50. */
+    maxItems: z.int().min(1).max(choicesMaxItems).optional(),
+    /** For `choices`: the search box's placeholder, such as "Add a bus stop by name or code". */
+    placeholder: extensionLabelSchema.max(64).optional(),
+    /** For `location`: whether the Owner may choose None. On by default. */
+    allowNone: z.boolean().optional(),
     /** Stored encrypted and never returned: a password field in Studio. Only for `text`. */
     secret: z.boolean().default(false),
     required: z.boolean().default(true),
@@ -41,6 +54,9 @@ function v1ExtensionAdapterSettingSchema() {
     const issue = (path: string, message: string) => context.addIssue({ code: 'custom', path: [path], message })
     const type = setting.type
     if (setting.secret && type !== 'text') issue('secret', 'Only a text setting can be secret.')
+    if ((setting.maxItems !== undefined || setting.placeholder !== undefined) && type !== 'choices') issue('maxItems', 'Only a choices setting has maxItems and a placeholder.')
+    if (type === 'choices' && setting.maxItems === undefined) issue('maxItems', 'Say how many items the Owner may add.')
+    if (setting.allowNone !== undefined && type !== 'location') issue('allowNone', 'Only a location setting has allowNone.')
     if ((setting.options !== undefined) !== (type === 'choice')) issue('options', type === 'choice' ? 'A choice lists its options.' : 'Only a choice has options.')
     if (type !== 'number') {
       for (const key of ['min', 'max', 'step', 'unit'] as const) if (setting[key] !== undefined) issue(key, `Only a number has ${key}.`)
@@ -49,12 +65,16 @@ function v1ExtensionAdapterSettingSchema() {
     if (setting.default !== undefined) {
       const fits = type === 'choice' ? setting.options?.some(option => option.value === setting.default)
         : type === 'number' ? typeof setting.default === 'number' && numberIssue(setting, setting.default) === undefined
-          : type === 'toggle' ? typeof setting.default === 'boolean' : false
-      if (!fits) issue('default', type === 'text' || type === 'address' ? 'Only a choice, number or toggle has a default.' : `The default isn't a valid ${type} value.`)
+          : type === 'toggle' ? typeof setting.default === 'boolean'
+            : type === 'location' ? setting.default === 'household' || (setting.default === 'none' && setting.allowNone !== false) : false
+      if (!fits) issue('default', ['text', 'address', 'choices'].includes(type) ? 'Only a choice, number, toggle or location has a default.' : `The default isn't a valid ${type} value.`)
     }
   })
 }
-type SettingRules = { type?: V1ExtensionAdapterSettingType; label: string; maxLength?: number; options?: { value: string }[]; min?: number; max?: number; step?: number; default?: string | number | boolean }
+type SettingRules = {
+  type?: V1ExtensionAdapterSettingType; label: string; maxLength?: number; options?: { value: string }[]; min?: number; max?: number; step?: number
+  default?: string | number | boolean; maxItems?: number; allowNone?: boolean
+}
 /** A setting's type. Manifests stored before HAK-233 have none, and mean `text`. */
 export const adapterSettingType = (setting: { type?: V1ExtensionAdapterSettingType }): V1ExtensionAdapterSettingType => setting.type ?? 'text'
 function numberIssue(setting: SettingRules, value: number) {
@@ -77,6 +97,7 @@ export function readSettingAddress(value: string) {
 /** The value Studio starts a setting with, as text, or an empty string. */
 export function adapterSettingDefault(setting: SettingRules) {
   if (adapterSettingType(setting) === 'toggle') return String(setting.default ?? false)
+  if (adapterSettingType(setting) === 'location') return JSON.stringify({ mode: setting.default ?? (setting.allowNone === false ? 'household' : 'none') })
   return setting.default === undefined ? '' : String(setting.default)
 }
 /**
@@ -84,10 +105,24 @@ export function adapterSettingDefault(setting: SettingRules) {
  * text: a number as decimal digits, a toggle as `true` or `false`.
  */
 export function adapterSettingValueIssue(setting: SettingRules, value: string) {
-  if (value.length > (setting.maxLength ?? 256) || !v1ExtensionAdapterSettingValueSchema.safeParse(value).success) {
+  const type = adapterSettingType(setting)
+  const longest = type === 'choices' ? choicesValueBytes : type === 'location' ? 128 : setting.maxLength ?? 256
+  if (value.length > longest || !v1ExtensionAdapterSettingValueSchema.safeParse(value).success) {
     return `${setting.label} is too long or has characters Haku can’t store.`
   }
-  switch (adapterSettingType(setting)) {
+  switch (type) {
+    case 'choices': {
+      const items = readChoices(value)
+      if (!items) return `${setting.label} is a list of items.`
+      if (items.length > (setting.maxItems ?? choicesMaxItems)) return `${setting.label} has at most ${setting.maxItems ?? choicesMaxItems} items.`
+      return undefined
+    }
+    case 'location': {
+      const place = readLocation(value)
+      if (!place) return `${setting.label} is None, the household location, or a latitude and longitude.`
+      if (place.mode === 'none' && setting.allowNone === false) return `Choose a location for ${setting.label}.`
+      return undefined
+    }
     case 'choice': return setting.options?.some(option => option.value === value) ? undefined : `Choose one of the options for ${setting.label}.`
     case 'number': return /^-?\d+(\.\d+)?$/.test(value) ? numberIssue(setting, Number(value)) : `${setting.label} is a number.`
     case 'toggle': return value === 'true' || value === 'false' ? undefined : `${setting.label} is on or off.`
@@ -95,14 +130,44 @@ export function adapterSettingValueIssue(setting: SettingRules, value: string) {
     default: return undefined
   }
 }
-/** A checked value as a runtime module sees it: a number for `number`, a boolean for `toggle`, text otherwise. */
+/**
+ * A checked value as a runtime module sees it: a number for `number`, a boolean for `toggle`, a list of items for
+ * `choices`, and text otherwise. A `location` is read with `readLocation`, because the host applies the location grant.
+ */
 export function parseAdapterSettingValue(setting: { type?: V1ExtensionAdapterSettingType }, value: string) {
   const type = adapterSettingType(setting)
-  return type === 'number' ? Number(value) : type === 'toggle' ? value === 'true' : value
+  return type === 'number' ? Number(value) : type === 'toggle' ? value === 'true' : type === 'choices' ? readChoices(value) ?? [] : value
 }
+/** The most items a `choices` setting holds, and the most characters its stored value takes. */
+export const choicesMaxItems = 50
+const choicesValueBytes = 16_384
+const choiceText = (max: number) => z.string().min(1).max(max).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text) && text.trim() === text)
+/** One item of a `choices` setting: the value the module gets, and the label and detail Studio shows. */
+export const settingChoiceSchema = z.strictObject({ value: choiceText(64), label: choiceText(120), detail: choiceText(120).optional() })
+export type V1SettingChoice = z.infer<typeof settingChoiceSchema>
+/** A `choices` value, a JSON list of items with distinct values, or undefined when it isn't one. */
+export function readChoices(value: string): V1SettingChoice[] | undefined {
+  let parsed: unknown
+  try { parsed = JSON.parse(value) } catch { return undefined }
+  const list = z.array(settingChoiceSchema).max(choicesMaxItems).safeParse(parsed)
+  if (!list.success || new Set(list.data.map(item => item.value)).size !== list.data.length) return undefined
+  return list.data
+}
+const locationValueSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('none') }),
+  z.strictObject({ mode: z.literal('household') }),
+  z.strictObject({ mode: z.literal('custom'), latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }),
+])
+export type V1LocationSettingValue = z.infer<typeof locationValueSchema>
+/** A `location` value: `{"mode":"none"}`, `{"mode":"household"}` or `{"mode":"custom","latitude":…,"longitude":…}`. */
+export function readLocation(value: string): V1LocationSettingValue | undefined {
+  try { return locationValueSchema.safeParse(JSON.parse(value)).data } catch { return undefined }
+}
+/** The most settings an extension declares. */
+export const adapterSettingsMax = 24
 const distinctKeys = (settings: { key: string }[]) => new Set(settings.map(setting => setting.key)).size === settings.length
 /** One value an Owner enters for a linked adapter, as the manifest's `adapter.settings` declares it. */
-export const v1ExtensionAdapterSettingValueSchema = z.string().max(512).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
+export const v1ExtensionAdapterSettingValueSchema = z.string().max(choicesValueBytes).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 export type V1ExtensionAdapterSetting = z.infer<ReturnType<typeof v1ExtensionAdapterSettingSchema>>
 const artifact = z.strictObject({
   path: z.string().max(180).regex(/^(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_.-]*\.json$/),
@@ -125,12 +190,26 @@ export const v1ExtensionManifestSchema = z.strictObject({
    */
   adapter: z.strictObject({
     household: z.boolean().optional(),
-    settings: z.array(v1ExtensionAdapterSettingSchema()).max(8).optional(),
+    settings: z.array(v1ExtensionAdapterSettingSchema()).max(adapterSettingsMax).optional(),
   }).refine(adapter => distinctKeys(adapter.settings ?? []), { path: ['settings'], message: 'Give each setting a distinct key.' }).optional(),
   /** A module Haku runs in its sandbox (ADR-041) instead of an external adapter, and what it may reach. */
   runtime: v1ExtensionRuntimeSchema.optional(),
 }).superRefine((manifest, context) => {
   const { runtime } = manifest
+  const declaredSettings = manifest.adapter?.settings ?? []
+  declaredSettings.forEach((setting, index) => {
+    const path = ['adapter', 'settings', index]
+    if (setting.visibleWhen && !declaredSettings.some(other => other.key === setting.visibleWhen!.key && other !== setting)) {
+      context.addIssue({ code: 'custom', path: [...path, 'visibleWhen'], message: `Declare ${setting.visibleWhen.key} to show this field only for its value.` })
+    }
+    // A list from search and a location need extension code: the module answers searches and reads the location.
+    if ((setting.type === 'choices' || setting.type === 'location') && !runtime) {
+      context.addIssue({ code: 'custom', path: [...path, 'type'], message: `A ${setting.type} setting needs a runtime module.` })
+    }
+    if (setting.type === 'location' && runtime && !runtime.location) {
+      context.addIssue({ code: 'custom', path: [...path, 'type'], message: 'A location setting is location data: declare runtime.location and adapter.household.' })
+    }
+  })
   if (!runtime) return
   const settings = new Map((manifest.adapter?.settings ?? []).map(setting => [setting.key, setting]))
   const issue = (path: (string | number)[], message: string) => context.addIssue({ code: 'custom', path: ['runtime', ...path], message })

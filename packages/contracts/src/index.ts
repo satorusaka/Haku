@@ -54,8 +54,9 @@ export {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema,
   v1ExtensionAdapterSettingValueSchema, v1ExtensionCatalogSchema, v1ExtensionManifestSchema,
   v1ExtensionAdapterSettingTypes, adapterSettingType, adapterSettingDefault, adapterSettingValueIssue, parseAdapterSettingValue, readSettingAddress,
+  adapterSettingsMax, choicesMaxItems, readChoices, readLocation, settingChoiceSchema,
 } from './v1-extensions.ts'
-export type { V1ExtensionAdapterSetting, V1ExtensionAdapterSettingType, V1ExtensionManifest } from './v1-extensions.ts'
+export type { V1ExtensionAdapterSetting, V1ExtensionAdapterSettingType, V1ExtensionManifest, V1LocationSettingValue, V1SettingChoice } from './v1-extensions.ts'
 export {
   runtimeHistorySchema,
   runtimeHostSchema, runtimeIssues, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimeRefreshSecondsSchema,

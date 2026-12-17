@@ -8405,6 +8405,207 @@
           }
         }
       }
+    },
+    "/api/v1/integrations/{integrationId}/settings": {
+      "put": {
+        "operationId": "updateIntegrationSettings",
+        "summary": "Save an integration's extension settings",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Integration"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          }
+        },
+        "description": "Owner only. Saves the linked extension's settings from the integration's Settings tab. Settings left out keep their stored values; secret values are never returned. Plain settings apply to the running module without a reconnect, and its resources update to match; a new secret, or a connection that isn't running, reconnects. 404 when the extension declares no settings; 422 INVALID_ADAPTER_SETTINGS when a value doesn't fit its setting.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "settings"
+                ],
+                "properties": {
+                  "settings": {
+                    "type": "object",
+                    "maxProperties": 24,
+                    "propertyNames": {
+                      "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 16384
+                    },
+                    "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integrations/{integrationId}/settings/{key}/options": {
+      "post": {
+        "operationId": "searchIntegrationSettingOptions",
+        "summary": "Search the options of an integration's list setting",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationSettingOptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          }
+        },
+        "description": "Owner only. Nothing is saved. Asks the connection's running extension module for up to 50 items matching query for a choices setting, such as bus stops by name or code. settings holds the plain settings as the Owner has them on screen, unsaved, so a search can use a location they just picked; secrets come from what is stored. 404 for a setting that isn't a choices setting; 409 INTEGRATION_NOT_CONNECTED while the module isn't running; 422 SETTING_SEARCH_FAILED, with testMessage, when the module couldn't search; 429 while two searches run.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "query"
+                ],
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "settings": {
+                    "type": "object",
+                    "maxProperties": 24,
+                    "propertyNames": {
+                      "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 16384
+                    },
+                    "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10127,13 +10328,13 @@
               },
               "settings": {
                 "type": "object",
-                "maxProperties": 8,
+                "maxProperties": 24,
                 "propertyNames": {
                   "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
                 },
                 "additionalProperties": {
                   "type": "string",
-                  "maxLength": 512
+                  "maxLength": 16384
                 },
                 "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
               }
@@ -11654,13 +11855,13 @@
               },
               "settings": {
                 "type": "object",
-                "maxProperties": 8,
+                "maxProperties": 24,
                 "propertyNames": {
                   "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
                 },
                 "additionalProperties": {
                   "type": "string",
-                  "maxLength": 512
+                  "maxLength": 16384
                 },
                 "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
               }
@@ -14481,13 +14682,13 @@
               },
               "settings": {
                 "type": "object",
-                "maxProperties": 8,
+                "maxProperties": 24,
                 "propertyNames": {
                   "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
                 },
                 "additionalProperties": {
                   "type": "string",
-                  "maxLength": 512
+                  "maxLength": 16384
                 },
                 "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
               }
@@ -14551,7 +14752,7 @@
                         "string",
                         "null"
                       ],
-                      "maxLength": 512
+                      "maxLength": 16384
                     }
                   },
                   "required": [
@@ -15343,6 +15544,51 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          }
+        }
+      },
+      "IntegrationSettingOptions": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "options"
+        ],
+        "properties": {
+          "options": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "label"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "detail": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "meta": {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                "group": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              }
+            }
           }
         }
       }

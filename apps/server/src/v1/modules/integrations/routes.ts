@@ -17,6 +17,10 @@ const params = z.strictObject({ integrationId: z.uuid().toLowerCase() })
 const writePolicyInput = z.strictObject({ allowDeviceControl: z.boolean() })
 const enabledInput = z.strictObject({ enabled: z.boolean() })
 const runtimeLocationInput = z.strictObject({ approximate: z.boolean() })
+// The integration's Settings tab (doc 12): settings to save, and a search for a list setting with the unsaved plain values.
+const settingsInput = z.strictObject({ settings: adapterSettingsInputSchema })
+const settingParams = params.extend({ key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/) })
+const settingSearchInput = z.strictObject({ query: z.string().max(100), settings: adapterSettingsInputSchema.default({}) })
 // An origin is https://host:port exactly, as Studio shows it for a refused certificate.
 const runtimeCertificateInput = z.strictObject({
   origin: z.string().max(300).refine(value => {
@@ -210,6 +214,20 @@ export function registerIntegrationRoutes(
     if (!await lifecycle.runtimeLocation(integrationId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     await lifecycle.setRuntimeLocation(integrationId, approximate, humanAudit(owner, request.id))
     return lifecycle.runtimeLocation(integrationId)
+  })
+
+  app.put('/api/v1/integrations/:integrationId/settings', { bodyLimit: 131072 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    const { settings } = validate(settingsInput, request.body)
+    return lifecycle.updateSettings(integrationId, settings, humanAudit(owner, request.id))
+  })
+
+  app.post('/api/v1/integrations/:integrationId/settings/:key/options', { bodyLimit: 131072 }, async request => {
+    await requireOwner(pool, request)
+    const { integrationId, key } = validate(settingParams, request.params)
+    const { query, settings } = validate(settingSearchInput, request.body)
+    return lifecycle.searchSettingOptions(integrationId, key, query.trim(), settings)
   })
 
   app.put('/api/v1/integrations/:integrationId/credential', { bodyLimit: 32768 }, async request => {
