@@ -89,6 +89,14 @@ function trimmedBox(el:HTMLElement, scale:number) {
 
 /** Browser text metrics and placement are read together, after fonts and layout settle. */
 export function inspectLayout(root:HTMLElement) {
+  // Tight text keeps room for its ink past its line box without taking space (composition.css). Scroll extents would
+  // count it, so it is taken away while the tile is read: overflow is judged on the line boxes, as the layout is.
+  const inspecting = root.hasAttribute('data-inspecting')
+  root.setAttribute('data-inspecting','')
+  try { return inspect(root) } finally { if (!inspecting) root.removeAttribute('data-inspecting') }
+}
+
+function inspect(root:HTMLElement) {
   // Boxes are read in the tile's own px, so a tile scaled on screen (Studio's canvas zoom) fits as it does on a display.
   const scale = screenScale(root)
   const box = layoutRect(root,scale)
