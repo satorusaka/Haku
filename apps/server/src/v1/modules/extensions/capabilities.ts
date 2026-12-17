@@ -31,6 +31,12 @@ async function activeDefinitions(db: Pool | PoolClient) {
   return rows.map(row => row.definition)
 }
 
+/** The capabilities installed extensions define, by name, without any that reuse a standard name. */
+export async function readExtensionCapabilities(db: Pool | PoolClient): Promise<V2CapabilityDefinition[]> {
+  return (await activeDefinitions(db)).filter(({ name }) => !Object.hasOwn(v2StandardCapabilities, name))
+    .sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+}
+
 /** Standard capabilities plus those the installed extensions define. A standard name always keeps its standard contract. */
 export async function readCapabilityRegistry(db: Pool | PoolClient): Promise<V2CapabilityRegistry> {
   const definitions = (await activeDefinitions(db)).map(({ name, ...contract }) => [name, contract] as const)

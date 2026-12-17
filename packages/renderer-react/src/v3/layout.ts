@@ -1,4 +1,5 @@
 import type { V3Track } from '@haku/contracts/v3'
+import { layoutRect, screenScale } from './measure.ts'
 
 type Need = { start:number; span:number; minimum:number; preferred:number }
 
@@ -48,15 +49,16 @@ const tileElements = (root:Element, selector:string) => Array.from(root.querySel
 
 /** Check against the tile bounds even for targets below the current viewport.
  * In the browser additionally verify the centre reaches the intended control. */
-function hitBounds(el:HTMLElement) {
-  const r = el.getBoundingClientRect()
+function hitBounds(el:HTMLElement, scale:number) {
+  const r = layoutRect(el,scale)
   const width = Math.max(r.width,44), height = Math.max(r.height,44)
   return new DOMRect(r.x+(r.width-width)/2,r.y+(r.height-height)/2,width,height)
 }
-function unreachable(el:HTMLElement, box:DOMRect) {
-  const r = hitBounds(el)
-  const x = r.x + r.width/2
-  const y = r.y + r.height/2
+function unreachable(el:HTMLElement, box:DOMRect, scale:number) {
+  const r = hitBounds(el,scale)
+  // The hit test runs on screen, so it asks for the control's centre in screen px.
+  const x = r.x*scale + r.width*scale/2
+  const y = r.y*scale + r.height*scale/2
   // As with overflow, a shortfall under one pixel is the fractional zoom rounding, not a crowded target: two 44 px
   // targets laid out 44 px apart can come out 43.9 px apart at 75% (HAK-295 follow-up).
   if (Math.min(box.right,r.right)-Math.max(box.left,r.left) < 43 ||
@@ -69,7 +71,7 @@ function unreachable(el:HTMLElement, box:DOMRect) {
     if (!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) || !visible(other)) return false
     // A range's corner chip sits above its own drag surface by design; the rest of the surface stays reachable.
     if (other.closest('.hv3-chip')?.parentElement === el.parentElement && el.parentElement?.classList.contains('hv3-control-frame')) return false
-    const next = hitBounds(other)
+    const next = hitBounds(other,scale)
     const overlapX = Math.min(r.right,next.right)-Math.max(r.left,next.left)
     const overlapY = Math.min(r.bottom,next.bottom)-Math.max(r.top,next.top)
     return overlapX>1 && overlapY>1 && r.width-overlapX<43 && r.height-overlapY<43
@@ -78,8 +80,8 @@ function unreachable(el:HTMLElement, box:DOMRect) {
 
 /** Trimmed text pads its box so ink past the cap height is not clipped; the padding hangs into its neighbours by a
  * matching negative margin, so the cap box without the padding is what takes space. */
-function trimmedBox(el:HTMLElement) {
-  const r = el.getBoundingClientRect()
+function trimmedBox(el:HTMLElement, scale:number) {
+  const r = layoutRect(el,scale)
   const style = el.ownerDocument.defaultView?.getComputedStyle(el)
   const top = parseFloat(style?.paddingTop ?? '0') || 0, bottom = parseFloat(style?.paddingBottom ?? '0') || 0
   return new DOMRect(r.x,r.y+top,r.width,Math.max(0,r.height-top-bottom))
@@ -87,7 +89,9 @@ function trimmedBox(el:HTMLElement) {
 
 /** Browser text metrics and placement are read together, after fonts and layout settle. */
 export function inspectLayout(root:HTMLElement) {
-  const box = root.getBoundingClientRect()
+  // Boxes are read in the tile's own px, so a tile scaled on screen (Studio's canvas zoom) fits as it does on a display.
+  const scale = screenScale(root)
+  const box = layoutRect(root,scale)
   const available = {width:box.width,height:box.height}
   const required = {...available}
   let path = root.dataset.path ?? ''
@@ -100,7 +104,7 @@ export function inspectLayout(root:HTMLElement) {
     // Rows of a list that loops (HAK-347) scroll through its clipped viewport on purpose: they are not overflow.
     if (child.closest('.hv3-list-scroll')) continue
     const control = child.matches('.hv3-control,.hv3-stepper button')
-    const r = control ? hitBounds(child) : child.matches('[data-trim]') ? trimmedBox(child) : child.getBoundingClientRect()
+    const r = control ? hitBounds(child,scale) : child.matches('[data-trim]') ? trimmedBox(child,scale) : layoutRect(child,scale)
     // Expanded pseudo-elements contribute scroll extent even when the visual box fits.
     // Their true bounds are checked independently against the widget and neighbouring targets.
     // A bled descendant overflows its containers on purpose (doc 24); it is still checked against the tile itself.
@@ -110,7 +114,7 @@ export function inspectLayout(root:HTMLElement) {
       !!child.querySelector('.hv3-stepper button,.hv3-control,.hv3-modifier[data-op="bleed"],[data-trim],.hv3-decoration[data-outside]')
     const dx = Math.max(0,box.left-r.left,r.right-box.right,containsHit ? 0 : child.scrollWidth-child.clientWidth)
     const dy = Math.max(0,box.top-r.top,r.bottom-box.bottom,containsHit ? 0 : child.scrollHeight-child.clientHeight)
-    if (dx > 1 || dy > 1 || (control && unreachable(child,box)) || child.dataset.overflow === 'true' || child.dataset.impossible === 'true') {
+    if (dx > 1 || dy > 1 || (control && unreachable(child,box,scale)) || child.dataset.overflow === 'true' || child.dataset.impossible === 'true') {
       if (status === 'ok') {
         status = 'REQUIRED_OVERFLOW'
         path = child.closest<HTMLElement>('[data-path]')?.dataset.path ?? path

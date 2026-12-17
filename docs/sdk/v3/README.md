@@ -81,8 +81,9 @@ It is a soft guideline: nothing here blocks validation or publishing.
   the page's tone (`env.backdrop`, default the theme) with a soft halo. Read `$surface.bare` (SDK: `surface('bare')`) to
   adjust the face. A brand surface or backdrop on such a package gets the hint `GUIDE_BARE_HIDDEN`; a second background
   setting fails with `BACKGROUND_SETTING`.
-- Concentric corners: `clip('concentric')` rounds a node to its container's corner minus its distance to that
-  container's edge, per corner, floor 4, in the tile's corner shape (squircle, or fully round inside a capsule, following
+- Concentric corners: `clip('concentric')` rounds a node to its container's corner minus its inset (its distance to
+  the container's nearest edge), the same on every corner, so a cover inset from three edges is rounded alike on all
+  four; a node flush with an edge (bled) follows the container per corner instead. Floor 4, in the tile's corner shape (squircle, or fully round inside a capsule, following
   the continuous outline). The container is the nearest concentric ancestor, else the tile, so a well with padding
   passes a smaller corner to the chip inside it. Put the clip before a `bleed` so the bled box is what gets rounded: a
   band bled to the bottom gets the tile's own corner there. On a bare tile every concentric corner is the floor. A

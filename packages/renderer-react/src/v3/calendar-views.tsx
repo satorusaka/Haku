@@ -8,6 +8,7 @@ import {
   type V3Node,
 } from '@haku/contracts/v3'
 import { read, type Scope, type V3Environment } from './model.ts'
+import { layoutRect } from './measure.ts'
 
 type GridNode = Extract<V3Node, { type: 'dateGrid' }>
 type ColumnsNode = Extract<V3Node, { type: 'dayColumns' }>
@@ -46,7 +47,7 @@ function useSize<T extends HTMLElement>() {
     const element = ref.current
     if (!element) return
     const measure = () => {
-      const box = element.getBoundingClientRect()
+      const box = layoutRect(element)
       setSize(old => old.width === box.width && old.height === box.height ? old : { width: box.width, height: box.height })
     }
     measure()
