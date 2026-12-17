@@ -1,6 +1,6 @@
 import {
   v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema,
-  v1ExtensionSourceListSchema, v1ExtensionSourceSchema,
+  v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema,
 } from '@haku/contracts'
 import type { V1ExtensionPreview } from '@haku/contracts'
 import { api, apiV1 } from './index.ts'
@@ -15,6 +15,14 @@ export const extensionsV1 = {
     apiV1(base + '/sources', v1ExtensionSourceSchema, { method: 'POST', body: { url }, signal }),
   removeSource: (sourceId: string, signal?: AbortSignal) =>
     api<void>(base + '/sources/' + encodeURIComponent(sourceId), { method: 'DELETE', signal }),
+  /** The connected GitHub account, if any (HAK-375). */
+  github: (signal?: AbortSignal) => apiV1(base + '/github', v1GitHubAccountSchema, { signal }),
+  /** Starts a GitHub device sign-in: a code for the Owner to enter on github.com. */
+  connectGitHub: (signal?: AbortSignal) => apiV1(base + '/github/device', v1GitHubDeviceFlowSchema, { method: 'POST', signal }),
+  /** Whether the code was approved yet; ask again after `interval` seconds while pending. */
+  pollGitHub: (flowId: string, signal?: AbortSignal) =>
+    apiV1(base + '/github/device/' + encodeURIComponent(flowId), v1GitHubDeviceStatusSchema, { method: 'POST', signal }),
+  disconnectGitHub: (signal?: AbortSignal) => api<void>(base + '/github', { method: 'DELETE', signal }),
   preview(repository: string, version?: string, signal?: AbortSignal) {
     const query = new URLSearchParams({ repository })
     if (version !== undefined) query.set('version', version)

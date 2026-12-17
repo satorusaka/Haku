@@ -149,7 +149,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     try { curatedRepository = catalogUrl ? parseRepositoryUrl(catalogUrl) : undefined }
     catch { throw new V1StartupError('HAKU_V1_EXTENSION_CATALOG must be a public GitHub repository URL.') }
     app = createV1App(() => ready, true, {
-      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, extensions: { curatedRepository }, widgets,
+      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, extensions: { curatedRepository, githubClientId: env.HAKU_V1_GITHUB_CLIENT_ID?.trim() || undefined }, widgets,
       serveDisplay: env.HAKU_REFERENCE_V1 === '1', serveStudio: env.HAKU_REFERENCE_V1 === '1',
       setup: code ? { digest: digestToken(code), expiresAt: Date.now() + 600000 } : undefined,
     })

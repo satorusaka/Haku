@@ -76,6 +76,8 @@ export const actionLabels: Record<string, string> = {
   "integration.write.disable": "Device control disabled",
   "extension.source.add": "Extension source added",
   "extension.source.remove": "Extension source removed",
+  "extension.github.connect": "GitHub account connected",
+  "extension.github.disconnect": "GitHub account disconnected",
   "extension.install": "Extension installed",
   "extension.update": "Extension updated",
   "extension.rollback": "Extension rolled back",

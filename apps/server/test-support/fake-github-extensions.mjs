@@ -80,3 +80,21 @@ export function githubRawFromContents(read) {
 
 /** Extension options for a fake GitHub contents reader: the API reads and the raw file reads it also answers. */
 export const githubExtensions = read => ({ githubRead: read, githubRaw: githubRawFromContents(read) })
+
+/** A GitHub device sign-in (HAK-375) that approves each code on its second check, as the account `rehearsal-owner`. */
+export function fakeGitHubDevice({ login = 'rehearsal-owner' } = {}) {
+  const polls = new Map()
+  return {
+    async requestCode() {
+      const deviceCode = randomBytes(8).toString('hex')
+      polls.set(deviceCode, 0)
+      return { device_code: deviceCode, user_code: 'HAKU-' + randomBytes(2).toString('hex').toUpperCase(), verification_uri: 'https://github.com/login/device', expires_in: 900, interval: 2 }
+    },
+    async pollToken(_clientId, deviceCode) {
+      const count = (polls.get(deviceCode) ?? 0) + 1
+      polls.set(deviceCode, count)
+      return count < 2 ? { error: 'authorization_pending' } : { access_token: 'gho_rehearsal_' + deviceCode }
+    },
+    async user() { return { login } },
+  }
+}
