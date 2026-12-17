@@ -70,6 +70,14 @@ export function registryOf(snapshot: Pick<V1RuntimeSnapshotV3, 'capabilities'>):
   return { ...extensions, ...standardRegistry } as V3Registry
 }
 
+/**
+ * The picture a report names, when it is a path on this Haku server, such as a media resource's artwork (HAK-132):
+ * the server rewrites the provider's reference to one, so hosts load nothing from anywhere else. Pass as resolveAsset.
+ */
+export function serverAsset(source: unknown): string | undefined {
+  return typeof source === 'string' && /^\/api\/v1\/[\w\-./?=&%]+$/.test(source) && !source.includes('..') ? source : undefined
+}
+
 /** Each placed widget's package, checked. A package that fails validation is left out, and its tile shows unavailable. */
 export function packagesOf(snapshot: V1RuntimeSnapshotV3, registry = registryOf(snapshot)) {
   const packages = new Map<string, V3Manifest>()

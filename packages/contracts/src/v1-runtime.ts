@@ -54,6 +54,12 @@ export const v1StoredV3PackageSchema = z.looseObject({
 }).transform(value => value as unknown as V3Package)
 export const v1WidgetVersionV3Schema = v1WidgetVersionSchema.extend({ package: v1StoredV3PackageSchema })
 export type V1WidgetVersionV3 = z.infer<typeof v1WidgetVersionV3Schema>
+/**
+ * The capabilities installed extensions define (ADR-031), for Studio to draw and check their widgets as displays do:
+ * with these beside the standard registry. 8 capabilities for each of up to 32 extensions.
+ */
+export const v1CapabilityListSchema = z.object({ items: z.array(v2CapabilityDefinitionSchema).max(256) })
+export type V1CapabilityList = z.infer<typeof v1CapabilityListSchema>
 /** Smart rotate signals (ADR-026): something started playing, or a calendar event is starting. */
 export const v1SmartRotateSignals = ['mediaPlaying', 'calendarEvent'] as const
 /** A page Smart rotate chose for the display, until the signal ends or someone navigates (ADR-026, R11). */

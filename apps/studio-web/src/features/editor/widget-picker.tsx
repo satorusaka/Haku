@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
 import { isEventKind, v3EventKinds, type V3EventKind } from "@haku/contracts/v3"
 import { defaultFootprint, footprintKey, footprintsFor, fullPageFootprint, isFullPageWidget, isTimeWidget, lightKey, placementSizes, tileEnvironment, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import type { Footprint } from "./placement"
+import { useWidgetRegistry } from "./registry"
 
 /** One widget at one size, as the picker offers it; `cover` adds it as the display's cover for that event (HAK-326). */
 export type WidgetChoice = { entry: CatalogEntry; size: Footprint; cover?: V3EventKind }
@@ -54,6 +55,8 @@ function categoryOf(entry: CatalogEntry) {
  * reference grid and scaled into a card. Never a Setup or empty tile (HAK-248).
  */
 export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: CatalogEntry; scale?: number; footprint?: Footprint }) {
+  // With the extension capabilities displays have, so an extension's widget draws, not "Incompatible binding" (HAK-362).
+  const registry = useWidgetRegistry()
   const size = footprint ?? (isFullPageWidget(entry) ? { cols: 0, rows: 0 } : defaultFootprint(footprintsFor(entry)))
   const env = tileEnvironment(referenceProfile, size.cols, size.rows)
   // A Full Page widget is drawn as the whole reference screen, smaller.
@@ -61,7 +64,7 @@ export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: Cat
   // Not clipped: the scaled widget overflows its layout box only by its drop shadow, which must keep its rounded shape.
   return <div style={{ width: env.width * drawn, height: env.height * drawn, textAlign: "start" }}>
     <div inert className="[&>[data-haku-display-theme]]:size-full" style={{ width: env.width, height: env.height, transform: `scale(${drawn})`, transformOrigin: "top left" }}>
-      <DisplaySurface><PackagePreview manifest={entry.manifest} footprint={footprintKey(size.cols, size.rows)} env={{ ...env, theme: "dark" }} /></DisplaySurface>
+      <DisplaySurface><PackagePreview manifest={entry.manifest} footprint={footprintKey(size.cols, size.rows)} registry={registry} env={{ ...env, theme: "dark" }} /></DisplaySurface>
     </div>
   </div>
 }

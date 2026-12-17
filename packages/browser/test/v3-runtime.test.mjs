@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'
-import { connectV3, isFormatMismatch, policiesFor, readCalendarRange, registryOf, spacePaths, widgetResources, WidgetFormatMismatch } from '../src/v3-runtime.ts'
+import { connectV3, isFormatMismatch, policiesFor, readCalendarRange, registryOf, serverAsset, spacePaths, widgetResources, WidgetFormatMismatch } from '../src/v3-runtime.ts'
 
 const builtins = JSON.parse(readFileSync(new URL('../../../apps/server/src/v1/modules/widgets/v3-builtins.json', import.meta.url), 'utf8'))
 const builtin = key => builtins.find(item => item.key === key)
@@ -61,4 +61,13 @@ test('calendar inputs are read on request and loading until then', async () => {
 test('the registry adds the extension capabilities a snapshot carries, never overriding a standard one', () => {
   const registry = registryOf({ capabilities: [{ name: 'test.bus.v1', report: { type: 'object', properties: {} }, actions: {} }] })
   assert.ok(registry['test.bus.v1'] && registry['calendar.range.v1'] && registry['history.sample.v1'])
+})
+
+test('hosts load pictures from this server only, such as media artwork (HAK-362)', () => {
+  const artwork = '/api/v1/spaces/00000000-0000-4000-8000-000000000001/media-artwork/00000000-0000-4000-8000-000000000002?v=0123456789abcdef'
+  assert.equal(serverAsset(artwork), artwork)
+  assert.equal(serverAsset('/api/v1/runtime/media-artwork/x?v=1'), '/api/v1/runtime/media-artwork/x?v=1')
+  for (const source of ['https://cdn.example/a.jpg', '//evil.example/a.jpg', '/api/v1/../../etc', 'javascript:alert(1)', '/studio/a.png', 42, null]) {
+    assert.equal(serverAsset(source), undefined, String(source))
+  }
 })
