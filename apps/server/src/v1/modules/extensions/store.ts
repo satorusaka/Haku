@@ -2,6 +2,7 @@ import type { V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contract
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
+import type { WidgetPublishing } from '../widgets/format.ts'
 import { stageWidgetVersion } from '../widgets/catalog.ts'
 import type { WidgetPackage } from '../widgets/catalog.ts'
 import { checkWidgetCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused } from './capabilities.ts'
@@ -113,7 +114,9 @@ export async function extensionImpact(db: PoolClient, extension: Installed) {
   return { connections: attached.map(({ id, name }) => ({ id, name })), displayIds: [...new Set([...used.flat(), ...rows.map(row => row.id)])].sort().slice(0, 500) }
 }
 
-async function activateRelease(db: PoolClient, extension: Installed, next: string | null, previous: string | null) {
+async function activateRelease(
+  db: PoolClient, extension: Installed, next: string | null, previous: string | null, publishing: WidgetPublishing,
+) {
   const id = extension.id
   const release = await getExtensionRelease(db, id, next)
   const attached = await connections(db, id)
@@ -129,7 +132,7 @@ async function activateRelease(db: PoolClient, extension: Installed, next: strin
   `, [id, next, previous])
   const registry = await readCapabilityRegistry(db)
   checkWidgetCapabilities(await widgetPackages(db, id, next), registry)
-  const affectedDisplayIds = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback))
+  const affectedDisplayIds = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback), publishing)
   await requireCapabilitiesUnused(db, installed.filter(name => !Object.hasOwn(registry, name)))
 
   if (attached.length) {
@@ -169,7 +172,7 @@ async function knownOrStageRelease(db: PoolClient, extension: Installed, staged:
   }
 }
 
-export async function installExtension(db: PoolClient, staged: StagedExtension, sourceId?: string) {
+export async function installExtension(db: PoolClient, publishing: WidgetPublishing, staged: StagedExtension, sourceId?: string) {
   await lockExtensions(db)
   if (sourceId) {
     const sources = await listExtensionSources(db)
@@ -191,10 +194,12 @@ export async function installExtension(db: PoolClient, staged: StagedExtension, 
   await lockExtensionWidgets(db, extension.id)
   await knownOrStageRelease(db, extension, staged)
   const version = staged.manifest.version
-  return activateRelease(db, extension, version, version === extension.previousVersion ? null : extension.previousVersion)
+  return activateRelease(db, extension, version, version === extension.previousVersion ? null : extension.previousVersion, publishing)
 }
 
-export async function updateExtension(db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension) {
+export async function updateExtension(
+  db: PoolClient, publishing: WidgetPublishing, id: string, expectedVersion: string, staged: StagedExtension,
+) {
   await lockExtensions(db)
   const extension = await getExtension(db, id)
   if (extension.activeVersion !== expectedVersion) throw conflict('EXTENSION_VERSION_CHANGED')
@@ -207,19 +212,19 @@ export async function updateExtension(db: PoolClient, id: string, expectedVersio
   if (next === expectedVersion) return {
     extension, release: await getExtensionRelease(db, id, next), affectedDisplayIds: [], integrationIds: [],
   }
-  return activateRelease(db, extension, next, expectedVersion)
+  return activateRelease(db, extension, next, expectedVersion, publishing)
 }
 
-export async function rollbackExtension(db: PoolClient, id: string, expectedVersion: string) {
+export async function rollbackExtension(db: PoolClient, publishing: WidgetPublishing, id: string, expectedVersion: string) {
   await lockExtensions(db)
   const extension = await getExtension(db, id)
   if (extension.activeVersion !== expectedVersion) throw conflict('EXTENSION_VERSION_CHANGED')
   if (!extension.previousVersion) throw conflict('EXTENSION_NO_ROLLBACK')
   await lockExtensionWidgets(db, id)
-  return activateRelease(db, extension, extension.previousVersion, expectedVersion)
+  return activateRelease(db, extension, extension.previousVersion, expectedVersion, publishing)
 }
 
-export async function removeExtension(db: PoolClient, id: string) {
+export async function removeExtension(db: PoolClient, publishing: WidgetPublishing, id: string) {
   await lockExtensions(db)
   const extension = await getExtension(db, id)
   await lockExtensionWidgets(db, id)
@@ -227,5 +232,5 @@ export async function removeExtension(db: PoolClient, id: string) {
   if (impact.connections.length || impact.displayIds.length) {
     throw new V1Problem(409, 'EXTENSION_IN_USE', 'Conflict', undefined, { affectedDisplayIds: impact.displayIds })
   }
-  await activateRelease(db, extension, null, extension.activeVersion)
+  await activateRelease(db, extension, null, extension.activeVersion, publishing)
 }

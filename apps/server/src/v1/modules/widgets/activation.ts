@@ -118,8 +118,13 @@ async function loadVersion(db: PoolClient, id: string, versionId: string) {
   return target
 }
 
+/**
+ * Switches an extension's widgets to another release. Displays that use a changed widget are republished in the
+ * server's own widget format, so a format 3 server checks them with the v3 rules.
+ */
 export async function activateExtensionWidgets(
   db: PoolClient, extensionId: string, current: Map<string, string>, next: Map<string, string>, rollback: Map<string, string>,
+  publishing: WidgetPublishing,
 ) {
   const changes: WidgetVersion<WidgetPackage>[] = []
   for (const [id, versionId] of next) {
@@ -128,7 +133,7 @@ export async function activateExtensionWidgets(
   for (const id of current.keys()) {
     if (!next.has(id)) await requireUnreferencedDefinition(db, id)
   }
-  const affectedDisplayIds = await republishAffectedDisplays(db, changes)
+  const affectedDisplayIds = await republishAffectedDisplays(db, changes, publishing)
   const ids = new Set([...current.keys(), ...next.keys(), ...rollback.keys()])
   await db.query(`
     UPDATE haku_v1.widget_definitions SET active_version_id = NULL, previous_version_id = NULL
