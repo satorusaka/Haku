@@ -1,5 +1,5 @@
 import {
-  artworkColors, shader, button, clip, countdown, event, icon, image, input, level, marquee, modify, more, presents, stack, text, textSetting, when, widget,
+  alternatives, artworkColors, shader, button, clip, countdown, event, icon, image, input, level, marquee, modify, more, presents, stack, text, textSetting, when, widget,
   preview,
 } from '@haku/sdk/v3'
 import type { V3Node } from '@haku/sdk/v3'
@@ -47,7 +47,8 @@ const titleRow = (size: number) => stack({ axis: 'horizontal', align: 'center', 
 const backdrop = shader('meshGradient', { colors: artworkColors(player.field('artwork')), speed: 0.6 })
 
 const coverLine = level(text(event.source, 'caption', { family: 'mono', size: 13, transform: 'uppercase', tracking: 'wide' }), 'tertiary')
-const heading = stack({ axis: 'horizontal', justify: 'between', align: 'center' }, coverLine, countdown({ size: 13 }))
+// Only on a cover: a page has no event, so the line takes no room and the artwork sits centred.
+const heading = when(stack({ axis: 'horizontal', justify: 'between', align: 'center' }, coverLine, countdown({ size: 13 })), { field: event.source, present: true })
 
 // Doc 35, layout A: the artwork large at the left; beside it the title and artist, the bar with its times, the transport
 // and Media's volume groove, spread over the artwork's height. While the display rests (layout D) only the artwork and
@@ -56,17 +57,21 @@ const ambient = (title: number) => stack({ axis: 'vertical', gap: 20, align: 'st
   centredArtwork(title * 8), words(title, 'center'))
 const page = (root: V3Node, title: number, inset: 'loose' | { vertical: number; start: number; end: number } = 'loose') =>
   ({ padding: inset, background: 'own' as const, backdrop, root, ambient: ambient(title) })
-// `inset` gives the artwork room around it as Apple Music's. On a compact page the artwork is as tall as the row and the
-// controls spread over its height; on larger pages it is the largest square of its half, so it never crowds the words,
-// and the controls sit centred beside it `spacing` apart.
+// `inset` gives the artwork room around it as Apple Music's. Where the column beside it has room, the artwork is as
+// tall as the row and the column spreads over its height: the words and bar at the top, the volume at the bottom and the
+// transport centred in the height between. Where it hasn't (a narrow or zoomed page), the artwork is the largest square
+// of its half and the column sits centred beside it, `spacing` apart, with the transport a size smaller.
 type Inset = { vertical: number; start: number; end: number }
-const landscape = (title: number, control: number, gap: number, inset: Inset, spacing?: number) => page(stack({ axis: 'vertical', gap: 16, align: 'stretch', fill: true },
-  heading,
-  stack({ axis: 'horizontal', gap, align: spacing ? 'center' : 'stretch', fill: true },
-    spacing ? centredArtwork(title * 8) : rowArtwork(title * 8),
-    stack({ axis: 'vertical', gap: spacing ?? 12, align: 'stretch', justify: spacing ? 'center' : 'between', fill: true },
-      titleRow(title), position(true), controls(control, true), volume),
-  ),
+const column = (title: number, control: number, spacing?: number) => stack({ axis: 'vertical', gap: spacing ?? 0, align: 'stretch', justify: spacing ? 'center' : 'between', fill: true },
+  stack({ axis: 'vertical', gap: title * 0.6, align: 'stretch' }, titleRow(title), position(true)),
+  controls(control, true),
+  volume,
+)
+const landscape = (title: number, control: number, gap: number, inset: Inset, spacing: number, rowSpacing: number) => page(alternatives(
+  stack({ axis: 'vertical', gap: 16, align: 'stretch', justify: 'center', fill: true }, heading,
+    stack({ axis: 'horizontal', gap, align: 'stretch' }, rowArtwork(title * 8), column(title, control, rowSpacing))),
+  stack({ axis: 'vertical', gap: 16, align: 'stretch', fill: true }, heading,
+    stack({ axis: 'horizontal', gap, align: 'center', fill: true }, centredArtwork(title * 8), column(title, control * 0.8, spacing))),
 ), title, inset)
 const portrait = (title: number, control: number, inset: Inset) => page(stack({ axis: 'vertical', gap: 24, align: 'stretch', fill: true },
   heading,
@@ -76,11 +81,11 @@ const portrait = (title: number, control: number, inset: Inset) => page(stack({ 
 
 // Doc 32: the artwork and type step with the size class; type never shrinks below what reads across a room.
 const base = widget('demo.now-playing', '1.0.0', 'Now playing', [player], {
-  'page/compact/landscape': landscape(22, 52, 28, { vertical: 24, start: 32, end: 32 }, 12),
+  'page/compact/landscape': landscape(22, 68, 28, { vertical: 24, start: 32, end: 32 }, 12, 64),
   'page/compact/portrait': portrait(22, 52, { vertical: 28, start: 24, end: 24 }),
-  'page/regular/landscape': landscape(30, 68, 48, { vertical: 48, start: 64, end: 64 }, 32),
+  'page/regular/landscape': landscape(30, 88, 48, { vertical: 48, start: 64, end: 64 }, 32, 150),
   'page/regular/portrait': portrait(30, 68, { vertical: 56, start: 48, end: 48 }),
-  'page/expanded/landscape': landscape(44, 84, 72, { vertical: 80, start: 96, end: 96 }, 48),
+  'page/expanded/landscape': landscape(44, 96, 72, { vertical: 80, start: 96, end: 96 }, 48, 230),
   'page/expanded/portrait': portrait(40, 84, { vertical: 96, start: 80, end: 80 }),
 }, { label: textSetting('Name', 'Now playing') }, { accent: { light: '#3f4b58', dark: '#3f4b58', tinted: 'key' } }, settingsDrawer, undefined, [presents('media.playing', player)])
 
