@@ -3,7 +3,7 @@
 // lights its icon chip instead, for things that don't suit a lit tile, such as a lock. The Owner names it and picks its
 // icon. Bound to a group (ADR-033 amendment, groups) a tap switches the whole group, a group partly on is half lit and
 // reads "2 of 4 on", and a long press opens a drawer with each member as a switch. Other switches have no drawer.
-import { capsule, disc, drawer, icon, iconSetting, input, lit, section, setting, stack, text, textSetting, toggle, togglesRow, value, widget } from '@haku/sdk/v3'
+import { capsule, disc, drawer, icon, iconSetting, input, lit, section, setting, stack, status, text, textSetting, toggle, togglesRow, value, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 
 // v2's compact named control: shallow block insets leave room for two name lines and the state.
@@ -15,6 +15,15 @@ type Fields = { field: (name: string) => V3Ref }
 /** Text in the secondary ink, as v2's state labels. */
 export const secondary = (copy: string | V3Ref, size = 13): V3Node =>
   ({ ...text(copy, 'label', { size, weight: 'regular' }), level: 'secondary' }) as V3Node
+
+/** The tile's last failed command in the host's words ("No reply"); the host leads it with a dot in its tone. */
+export const failed = status('message')
+export const noFailure: V3Predicate = { field: failed, present: false }
+/** A state line's texts with a failed command in their place while there is one, as v2's (doc 27). */
+export const withFailure = (...lines: V3Node[]): V3Node[] => [
+  { ...secondary(failed), when: [{ field: failed, present: true }] },
+  ...lines.map(line => ({ ...line, when: [noFailure, ...((line as { when?: V3Predicate[] }).when ?? [])] }) as V3Node),
+]
 
 /**
  * A group's state from its members report: `mixed` while some but not all are on, `whole` otherwise (also for a single
@@ -34,9 +43,11 @@ export function nameBlock(name: V3Ref, isOn: V3Ref, group: ReturnType<typeof gro
   // v2 sets the name at 1.25 and its state at 16/13 leading; v3's tighter lines take the 2 units back as a gap.
   return stack({ axis: 'vertical', align: 'start', gap: 2 },
     text(name, 'title', { size, weight: 'medium', lines: 2 }),
-    { ...group.count, when: [{ field: isOn, equals: true }, ...group.mixed] },
-    { ...secondary(words.on), when: [{ field: isOn, equals: true }, ...group.whole] },
-    { ...secondary(words.off), when: [{ field: isOn, equals: false }] },
+    ...withFailure(
+      { ...group.count, when: [{ field: isOn, equals: true }, ...group.mixed] },
+      { ...secondary(words.on), when: [{ field: isOn, equals: true }, ...group.whole] },
+      { ...secondary(words.off), when: [{ field: isOn, equals: false }] },
+    ),
   )
 }
 
@@ -68,5 +79,5 @@ export function switchWidget(key: string, title: string, glyph: IconName, chip: 
       glyph24(), nameBlock(name, isOn, group, 14))), true, true),
     '2x2': tile(face(stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true },
       glyph24(), nameBlock(name, isOn, group, 16))), false),
-  }, settings, undefined, drawer([membersSection(fields)]))
+  }, settings, undefined, drawer([membersSection(fields)], name))
 }

@@ -79,6 +79,8 @@ async function server(t, widgets, extra = {}) {
       { key: 'light.desk', label: 'Desk lamp', capabilities: ['light.power.v1'] },
       { key: 'switch.plug', label: 'Coffee machine', capabilities: ['control.power.v1'] },
       { key: 'media_player.kitchen', label: 'Kitchen speaker', capabilities: ['media.playback.v1'] },
+      { key: 'calendar.family', label: 'Family', capabilities: ['calendar.events.v1', 'calendar.range.v1'] },
+      { key: 'calendar.work', label: 'Work', capabilities: ['calendar.events.v1', 'calendar.range.v1'] },
     ])
     return activeCatalogIdentities(db, source.id)
   })
@@ -251,6 +253,77 @@ test('a format 3 display reads v3 packages, loading inputs, grants, $sun and cal
   await device('/runtime/calendar-range/' + resources['sensor.kitchen'] + '?start=2026-12-01&end=2026-12-31&maxItems=80', 404)
   assert.equal((await device('/runtime/calendar-range/' + resources['sensor.kitchen'] + '?start=2026-12-31&end=2026-12-01&maxItems=80', 400)).code, 'INVALID_INPUT')
   await device('/runtime/calendar-range/' + resources['sensor.kitchen'] + '?start=2026-01-01&end=2026-12-31&maxItems=80', 400)
+})
+
+test('calendars are optional and an input with multiple takes an ordered list (HAK-353)', { skip: !database }, async t => {
+  const { pool, call, display, resources, pair } = await server(t, { format: 3 })
+  const widgets = await catalog(call)
+  const month = widgets['haku.month'], upNext = widgets['haku.up-next']
+  const at = { col: 0, row: 0, cols: 4, rows: 4 }
+  const calendars = [resources['calendar.work'], resources['calendar.family']]
+  // Placed without a calendar, Month and Up Next publish.
+  await publish(call, display, [
+    { id: randomUUID(), definitionId: month.id, bindings: { calendar: null }, at },
+    { id: randomUUID(), definitionId: upNext.id, bindings: {}, at: { col: 4, row: 0, cols: 4, rows: 2 } },
+  ])
+  // Bound to two calendars, in order, each its own binding row with no actions.
+  const id = randomUUID()
+  const revision = await publish(call, display, [{ id, definitionId: month.id, bindings: { calendar: calendars }, at }])
+  const { rows } = await pool.query('SELECT resource_id, position, actions FROM haku_v1.display_revision_bindings WHERE revision_id = $1 ORDER BY position', [revision.id])
+  assert.deepEqual(rows.map(row => [row.resource_id, row.position, row.actions]), [[calendars[0], 0, []], [calendars[1], 1, []]])
+  // Each calendar must offer ranges; a list on a single-resource input is refused.
+  const wrong = await publish(call, display, [{ id, definitionId: month.id, bindings: { calendar: [calendars[0], resources['sensor.kitchen']] }, at }], 422)
+  assert.deepEqual(wrong.issues.map(issue => [issue.code, issue.path.replace(/^.*bindings/, '')]), [['INCOMPATIBLE_RESOURCE', '/calendar/1']])
+  const single = await publish(call, display, [{ id: randomUUID(), definitionId: widgets['haku.readout'].id, bindings: { sensor: [resources['sensor.kitchen']] }, at: { col: 0, row: 0, cols: 2, rows: 2 } }], 422)
+  assert.equal(single.issues[0].code, 'TOO_MANY_RESOURCES')
+  // The display's snapshot carries the list in order; its range route reads only calendars the revision binds.
+  const device = await pair()
+  const snapshot = v1RuntimeSnapshotV3Schema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
+  assert.deepEqual(snapshot.configuration.pages[0].widgets[0].bindings.calendar, calendars)
+  const query = '?start=2026-11-30&end=2027-01-11&maxItems=80'
+  await device('/runtime/calendar-range/' + calendars.join(',') + ',' + resources['sensor.kitchen'] + query, 404)
+  assert.equal((await device('/runtime/calendar-range/' + [calendars[0], calendars[0]].join(',') + query, 400)).code, 'INVALID_INPUT')
+})
+
+test('each calendar has one colour: automatic, its provider\'s, or the Owner\'s (HAK-371)', { skip: !database }, async t => {
+  const { pool, call, resources } = await server(t, { format: 3 })
+  const { rows: [integration] } = await pool.query('SELECT integration_id AS id FROM haku_v1.resources WHERE id = $1', [resources['calendar.work']])
+  const colors = async () => Object.fromEntries((await call('GET', '/integrations/' + integration.id + '/resources')).items
+    .filter(item => item.color).map(item => [item.label, [item.color, item.automaticColor, item.colorChosen]]))
+  // Calendars start apart, in catalog order; nothing else has a colour.
+  assert.deepEqual(await colors(), { Family: ['amber', 'amber', false], Work: ['blue', 'blue', false] })
+  // The Owner picks Work's colour once; the editor's list and the catalog both say it.
+  const path = '/integrations/' + integration.id + '/resources/' + resources['calendar.work'] + '/color'
+  assert.deepEqual(await call('PUT', path, { color: 'green' }), { id: resources['calendar.work'], color: 'green', automaticColor: 'blue', colorChosen: true })
+  assert.deepEqual((await colors()).Work, ['green', 'blue', true])
+  const spaceId = (await call('GET', '/spaces')).items[0].id
+  const listed = (await call('GET', '/spaces/' + spaceId + '/resources?capability=calendar.range.v1')).items
+  assert.deepEqual(listed.map(item => [item.label, item.color]).sort(), [['Family', 'amber'], ['Work', 'green']])
+  const { rows: audit } = await pool.query("SELECT target_ids FROM haku_v1.audit_history WHERE action = 'resource.color'")
+  assert.deepEqual(audit.map(row => row.target_ids), [[integration.id, resources['calendar.work']]])
+  // Null leaves it automatic again; anything off the palette, or a resource that isn't a calendar, is refused.
+  assert.equal((await call('PUT', path, { color: null })).color, 'blue')
+  assert.equal((await call('PUT', path, { color: '#00ff00' }, 400)).code, 'INVALID_INPUT')
+  const sensor = '/integrations/' + integration.id + '/resources/' + resources['sensor.kitchen'] + '/color'
+  assert.equal((await call('PUT', sensor, { color: 'red' }, 409)).code, 'NOT_A_CALENDAR')
+  // A resource that starts offering ranges takes the colour fewest calendars have.
+  await pool.query("UPDATE haku_v1.resources SET color = 'red' WHERE id = $1", [resources['calendar.family']])
+  await pool.query("UPDATE haku_v1.resources SET capabilities = capabilities || '{calendar.range.v1}' WHERE id = $1", [resources['sensor.kitchen']])
+  assert.deepEqual((await colors()).Kitchen, ['amber', 'amber', false])
+  // A provider's own colour maps onto the palette and leads until the Owner picks one.
+  const cipher = integrationCredentialCipher(randomBytes(32))
+  const google = await inV1Transaction(pool, db => registerIntegration(db, cipher,
+    { name: 'Calendars', kind: 'home-assistant', endpoint: 'http://127.0.0.1:9', credential: 'token' }, randomUUID()))
+  const connection = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, google.id))
+  await inV1Transaction(pool, db => replaceResourceCatalog(db, google.id, connection.generation, 1, [
+    { key: 'calendar.school', label: 'School', capabilities: ['calendar.events.v1', 'calendar.range.v1'], color: '#039be5' },
+    { key: 'calendar.club', label: 'Club', capabilities: ['calendar.events.v1', 'calendar.range.v1'] },
+  ]))
+  const { rows } = await pool.query(`SELECT label, color, reported_color, auto_color FROM haku_v1.resources
+    WHERE integration_id = $1 ORDER BY label`, [google.id])
+  // Club takes a colour no calendar has yet: Family red, Work blue, Kitchen amber, School blue (its provider's).
+  assert.deepEqual(rows.map(row => [row.label, row.color, row.reported_color, row.auto_color]),
+    [['Club', null, null, 'green'], ['School', null, 'blue', 'green']])
 })
 
 test('a format 3 display publishes a Full Page page and saves a v3 screen saver (HAK-326)', { skip: !database }, async t => {

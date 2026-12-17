@@ -1,0 +1,21 @@
+// Categorical tones: a slot, or a calendar's colour by name (HAK-371), in the current appearance.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { calendarColors } from '@haku/contracts/v3'
+import { itemTone } from '../src/v3/tones.ts'
+
+const env = theme => ({ theme, tinted: false, keyColor: '#123456' })
+
+test('a calendar colour paints as its slot, in light and dark', () => {
+  for (const theme of ['light', 'dark']) {
+    calendarColors.forEach((color, slot) => assert.equal(itemTone(color, env(theme)), itemTone(slot, env(theme)), `${theme} ${color}`))
+  }
+  assert.equal(itemTone('blue', env('dark')), '#5ebcfd')
+  assert.equal(itemTone('blue', env('light')), '#005e94')
+  assert.notEqual(itemTone('blue', env('dark')), itemTone('red', env('dark')))
+  // Anything else falls back to the ink; tinted and skeleton tiles keep one paint.
+  assert.equal(itemTone('violet', env('dark')), 'var(--hv3-color)')
+  assert.equal(itemTone(undefined, env('dark')), 'var(--hv3-color)')
+  assert.equal(itemTone('blue', { ...env('dark'), tinted: true }), '#123456')
+  assert.equal(itemTone('blue', { ...env('dark'), skeleton: true }), 'var(--hv3-skeleton)')
+})

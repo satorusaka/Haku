@@ -1,8 +1,8 @@
 // Calendar range reports for widget format 3 (HAK-322, Widget Framework docs 14 and 25). A host asks for the civil dates a
 // placed widget shows (calendarRequestRange); the server asks the resource's connection once per resource, range and
 // cap, checks the report, and shares it with every reader for five minutes. A failed refresh keeps the last good report.
-import { calendarCaps, checkCalendarRange, daysBetween, isCivilDate } from '@haku/contracts/v3'
-import type { CalendarIssue, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
+import { calendarCaps, checkCalendarRange, daysBetween, isCivilDate, mergeCalendarRanges, paintCalendarRange } from '@haku/contracts/v3'
+import type { CalendarColor, CalendarIssue, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
 import { z } from 'zod'
 import { V1Problem } from '../../problem.ts'
 
@@ -15,6 +15,11 @@ export const calendarRangeQuery = z.strictObject({
   message: `Ask for 1 to ${calendarCaps.days} days.`, path: ['end'],
 })
 export type CalendarRangeQuery = z.infer<typeof calendarRangeQuery>
+
+/** An input's bound calendars in binding order, as the path names them: up to 8 resource IDs joined by commas (HAK-353). */
+export const calendarIds = z.string().max(8 * 37).transform(value => value.split(','))
+  .pipe(z.array(z.uuid().toLowerCase()).min(1).max(calendarCaps.calendars))
+  .refine(ids => new Set(ids).size === ids.length, 'Name each calendar once.')
 
 export type CalendarRangeOutcome = { report: CalendarRangeReport; issue?: undefined } | { report?: undefined; issue: CalendarIssue }
 /** Asks a resource's live connection for a range. Undefined when the connection can't be reached at that generation. */
@@ -63,4 +68,22 @@ export function createCalendarRangeCache(now = () => Date.now()) {
       throw problem(outcome)
     },
   }
+}
+
+/**
+ * One input's calendars read as one report (HAK-353). One calendar answers as it is, failures included. Several are
+ * each read on their own (and cached on their own) and merged by `mergeCalendarRanges` in binding order, each named by
+ * its resource's label: one that fails leaves its days unknown, and only when every one fails does the read fail.
+ * Either way each calendar takes its resource's colour (HAK-371), applied after the cache so a new colour shows at once.
+ */
+export async function readCalendarRanges(calendars: readonly { name: string; color?: CalendarColor; read: () => Promise<CalendarRangeReport> }[],
+  query: CalendarRangeQuery, zone: string): Promise<CalendarRangeReport> {
+  if (calendars.length === 1) return paintCalendarRange(await calendars[0]!.read(), [calendars[0]!.color])
+  const outcomes = await Promise.all(calendars.map(calendar => calendar.read().then(report => ({ report }), (error: unknown) => ({ error }))))
+  const merged = mergeCalendarRanges(calendars.map((calendar, index) => {
+    const outcome = outcomes[index]!
+    return { name: calendar.name, color: calendar.color, ...('report' in outcome ? { report: outcome.report } : {}) }
+  }), { range: { start: query.start, end: query.end }, maxItems: query.maxItems, zone })
+  if (merged) return merged
+  throw (outcomes[0] as { error: unknown }).error
 }

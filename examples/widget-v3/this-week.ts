@@ -1,5 +1,5 @@
 import {
-  type V3Node, background, backgroundSetting, caption, cell, clip, clock, clockWeekDay, flex, frame, grid, intrinsic, level, modify,
+  type V3Node, background, backgroundSetting, textSetting, caption, cell, clip, clock, clockWeekDay, flex, frame, grid, intrinsic, level, modify,
   paint, stack, text, value, when, widget,
 } from '@haku/sdk/v3'
 import { palette } from './clock-date.ts'
@@ -47,4 +47,4 @@ export default widget('haku.this-week', '1.0.0', 'This week', [], {
         paint(name(clock.monthLong, 24), 'sage')),
       stack({ axis: 'horizontal', gap: 4 }, level(caption('Week'), 'tertiary'), level(caption(clock.weekNumber), 'tertiary'))),
     strip(true)),
-}, { background: backgroundSetting() }, palette)
+}, { label: textSetting('Name', 'This week'), background: backgroundSetting() }, palette)

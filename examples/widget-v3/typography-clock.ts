@@ -1,4 +1,4 @@
-import { clock, icon, level, row, scene, sceneText, slot, slotDeclaration, stack, text, widget } from '@haku/sdk/v3'
+import { clock, hourCycleSetting, icon, level, row, scene, sceneText, slot, slotDeclaration, stack, text, textSetting, widget } from '@haku/sdk/v3'
 
 // Typography clock (Milestone 6, doc 29, round 1 option B): hours in primary ink and minutes in the key colour, set in
 // Google Sans Flex Heavy at a condensed width, large enough to read across a room. A Full Page widget that also serves
@@ -34,7 +34,7 @@ const page = (face: ReturnType<typeof time>) =>
 export default widget('demo.typography-clock', '1.0.0', 'Typography clock', [], {
   'page/landscape': { padding: 'loose', root: page(landscape) },
   'page/portrait': { padding: 'loose', root: page(portrait) },
-}, {}, {
+}, { label: textSetting('Name', 'Typography clock'), hourCycle: hourCycleSetting() }, {
   // Hours stay white on dark and ink on light, whatever the key colour; minutes take the key colour.
   ink: { light: '#16171a', dark: '#f5f5f3' },
 }, undefined, {

@@ -1,10 +1,23 @@
+import type { ReactNode } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useSearchParams } from "react-router"
+import type { CalendarColor } from "@haku/contracts/v3"
+import { SessionProvider } from "@/session/session"
+import type { BindableLight } from "@/features/editor/widget-inspector"
 import { Button } from "@/components/ui/button"
 import { EditorWorkspace } from "@/features/editor/workspace"
 import { editorSample, sampleCatalog, sampleComplications, sampleLightId, sampleResources } from "@/features/editor/sample"
-import { ComplicationCatalogContext } from "@/features/editor/catalog"
+import { ComplicationCatalogContext, StudioSpaceContext } from "@/features/editor/catalog"
 import { addCoverPage, addFullPage } from "@/features/editor/model"
 import { PublishReview, reviewIssues } from "@/features/editor/publish-review"
+
+/** The Space's resources from the query cache, as the live editor has them, so a colour set from a chip shows at once. */
+function CachedResources({ initial, children }: { initial: BindableLight[]; children: (resources: BindableLight[]) => ReactNode }) {
+  const client = useQueryClient()
+  const key = ["spaces", "fixture", "resources", "values"]
+  const query = useQuery({ queryKey: key, queryFn: () => client.getQueryData<BindableLight[]>(key) ?? initial, initialData: initial, staleTime: Infinity })
+  return children(query.data)
+}
 
 export default function EditorFixture() {
   const [params] = useSearchParams()
@@ -19,6 +32,38 @@ export default function EditorFixture() {
     return <ComplicationCatalogContext.Provider value={sampleComplications}>
       <EditorWorkspace name="Kitchen panel" initial={{ ...initial, configuration }} catalog={sampleCatalog} resources={sampleResources} />
     </ComplicationCatalogContext.Provider>
+  }
+  if (params.has("calendars")) {
+    // HAK-353: Month and Up Next bound to calendars from two integrations, and the same widgets with none. The canvas
+    // reads the bound ones from the fixture Space's calendar-range route (visual tests answer it).
+    const id = (n: number) => `00000000-0000-4000-8000-0000000004${String(n).padStart(2, "0")}`
+    const byKey = (key: string) => [...sampleCatalog.values()].find(entry => entry.key === key)!
+    const month = byKey("haku.month"), upNext = byKey("haku.up-next")
+    const calendars = [id(90), id(91), id(92)]
+    const widgets: { id: string; definitionId: string; bindings: Record<string, string[] | null>; settings: Record<string, never>; at: { col: number; row: number; cols: number; rows: number } }[] = [
+      { id: id(1), definitionId: month.id, bindings: { calendar: calendars }, settings: {}, at: { col: 0, row: 0, cols: 4, rows: 4 } },
+      // The same calendars in another order on Up Next keep their colours (HAK-371).
+      { id: id(4), definitionId: upNext.id, bindings: { schedule: [calendars[1]!, calendars[0]!] }, settings: {}, at: { col: 4, row: 0, cols: 4, rows: 4 } },
+      { id: id(3), definitionId: upNext.id, bindings: { schedule: null }, settings: {}, at: { col: 8, row: 0, cols: 2, rows: 2 } },
+      { id: id(2), definitionId: month.id, bindings: { calendar: null }, settings: {}, at: { col: 8, row: 2, cols: 2, rows: 2 } },
+    ]
+    const home = initial.configuration.pages[0]!
+    home.widgets = widgets.map(({ at: _at, ...widget }) => widget)
+    home.layouts.landscape!.placements = widgets.map(({ id, at }) => ({ instanceId: id, ...at }))
+    home.layouts.portrait!.placements = []
+    // Each calendar has its own colour (HAK-371), which the Owner changes from a chip's swatch for every widget.
+    const calendar = (n: number, label: string, integrationName: string, color: CalendarColor, automaticColor: CalendarColor = color) => ({
+      id: id(n), label, integrationName, integrationId: id(integrationName === "Home Assistant" ? 80 : 81), availability: "ready",
+      allowDeviceControl: false, capabilities: ["calendar.events.v1", "calendar.range.v1"], color, automaticColor, colorChosen: color !== automaticColor })
+    const resources = [...sampleResources, calendar(90, "Family", "Home Assistant", "blue", "amber"), calendar(91, "Work", "Home Assistant", "red", "blue"),
+      calendar(92, "School", "Google Calendar", "green"), calendar(93, "Holidays", "Google Calendar", "purple")]
+    return <SessionProvider value={{ account: { id: id(99), username: "kai", role: params.get("role") === "editor" ? "editor" : "owner" }, signOut: () => {} }}>
+      <StudioSpaceContext.Provider value="fixture">
+        <CachedResources initial={resources}>
+          {cached => <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={cached} />}
+        </CachedResources>
+      </StudioSpaceContext.Provider>
+    </SessionProvider>
   }
   if (params.has("cover")) {
     // A cover page (HAK-326): Now playing shows over the pages while media plays, its player filled by the event.

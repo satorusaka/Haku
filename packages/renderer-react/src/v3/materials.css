@@ -303,7 +303,9 @@
   border-radius: inherit; corner-shape: inherit;
   --hv3-primary: #ffffff; --hv3-secondary: #ffffffcc; --hv3-ink: #ffffff; color: #ffffff;
 }
-.hv3 .hv3-control[data-gradient="warmth"] > .hv3-fill { background: none; }
+/* No fill, whatever the drag mode or direction paints (composition.css): the gradient is the track. Its level is the
+   H1 hairline and ruler below, in white. */
+:is(.hv3, .hv3[dir]) .hv3-control[data-gradient="warmth"][data-axis][data-drag-mode] > .hv3-fill { background: none; }
 
 /* A tile slider's level (HAK-360, Jimmy's pick "H1" after a scrubber mock): the wash, a 1 px hairline across the tile at
    its end, and a tick ruler along the bottom (the trailing edge when vertical), like a camera or photo editor's dial:

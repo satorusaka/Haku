@@ -3,6 +3,7 @@ import { gridProfileSchema } from './display.ts'
 import { v2ActionNameSchema } from './v2-capabilities.ts'
 import { adapterV1CapabilityNameSchema } from './v1-adapter.ts'
 import { iconNameSchema } from './icons.ts'
+import { calendarColors } from './v3/calendar-range.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
 import { v1RuntimeSnapshotSchema, v1RuntimeSnapshotV3Schema } from './v1-runtime.ts'
 
@@ -39,7 +40,15 @@ const resourceSummary = z.object({
   partOf: id.optional(),
   /** The resource's place in pickers when its adapter gives one, lowest first; others follow by label. */
   order: z.int().min(0).max(1999).optional(),
+  /**
+   * A calendar's colour in every widget (HAK-371): the Owner's choice when colorChosen, else automaticColor (its
+   * provider's, or the one it was given). Only calendars have one.
+   */
+  color: z.enum(calendarColors).optional(),
+  automaticColor: z.enum(calendarColors).optional(),
+  colorChosen: z.boolean().optional(),
 })
+export const v1ResourceColorSchema = z.object({ id, color: z.enum(calendarColors), automaticColor: z.enum(calendarColors), colorChosen: z.boolean() })
 // The Owner catalog reports enablement and usage. Older servers omit them; Studio treats a missing value as enabled.
 export const v1ResourcePageSchema = page(resourceSummary.extend({
   enabled: z.boolean().default(true), disabledAt: date.nullable().optional(), publishedWidgetCount: z.int().nonnegative().optional(),

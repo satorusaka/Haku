@@ -29,6 +29,7 @@ export const bleed = (sides:Extract<V3Modifier,{op:'bleed'}>['sides']='all'):V3M
 export const clip = (radius:number | 'concentric'):V3Modifier => ({op:'clip',radius})
 export const frame = (size:{width?:number;height?:number}):V3Modifier => ({op:'frame',...size})
 export const background = (paint:'primary'|'accent'|'surface'|'accentWash'):V3Modifier => ({op:'background',paint})
+/** A categorical paint: a slot 0–7, or a calendar's colour, `tone(item.color)` (HAK-371). */
 export const tone = (index:V3Expr):V3Modifier => ({op:'tone',index})
 /**
  * Draw content over a node at a corner, or beside it with `trailingTop`/`trailingBottom` (for AM/PM next to a time).

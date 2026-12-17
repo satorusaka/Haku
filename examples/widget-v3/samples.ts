@@ -126,8 +126,10 @@ export function contributions(at = clock): Report {
 }
 
 // Calendar: made-up events that follow the day pattern and title lengths of the Calendar Round 3 board.
-// Slots follow the renderer's categorical tones: Home orange, Family blue, Work red, holidays green, Friends violet.
-export const calendars = [{ name: 'Home' }, { name: 'Family' }, { name: 'Work' }, { name: 'Public holidays', holiday: true }, { name: 'Friends' }]
+// Each calendar has its own colour, as the Owner sets it in Studio (HAK-371): Home amber, Family blue, Work red, holidays
+// green, Friends purple. The host gives every event its calendar's colour.
+export const calendars = [{ name: 'Home', color: 'amber' }, { name: 'Family', color: 'blue' }, { name: 'Work', color: 'red' },
+  { name: 'Public holidays', holiday: true, color: 'green' }, { name: 'Friends', color: 'purple' }]
 /** The range every calendar sample spans: each month view a widget can show from the preview moment, and either side. */
 export const wide = { start: '2026-10-25', end: '2027-03-14' }
 const timed = (id: number, title: string, date: string, start: string, end: string, calendarIndex: number, location: string | null = null) =>

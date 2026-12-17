@@ -1,6 +1,6 @@
 import { pageProfile, type V1OwnerOverview, type V1RuntimeSnapshotV3 } from "@haku/contracts"
 import { packagesOf, widgetResources } from "@haku/browser/v3-runtime"
-import { DisplayGrid, DisplaySurface, registerIcons } from "@haku/renderer-react"
+import { DisplayGrid, DisplaySurface, displayFirstWeekday, registerIcons } from "@haku/renderer-react"
 import "@haku/renderer-react/style.css"
 import {
   Add01Icon,
@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { studioApi, type Display, type Integration } from "@/api/client"
+import { useHousehold, useHouseholdFormats } from "@/api/queries"
 import { problemMessage } from "@/api/errors"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
@@ -350,8 +351,11 @@ function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshotV3 }) {
   const page = configuration.pages.find(item => item.id === configuration.homePageId) ?? configuration.pages[0]
   const layout = page?.layouts[orientation]
   const states = new Map(snapshot.widgets.map(widget => [widget.instanceId, widget]))
-  // Histories and calendar ranges are read on request; the wall leaves those inputs loading.
+  // Histories and calendar ranges are read on request; the wall leaves those inputs loading. An unbound optional
+  // calendar draws its dates (HAK-353).
   const packages = useMemo(() => packagesOf(snapshot), [snapshot])
+  const timeZone = useHousehold().data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  const firstWeekday = displayFirstWeekday(useHouseholdFormats())
   const [width, setWidth] = useState(0)
   // The snapshot carries the drawings its icons need, as the display gets them.
   useEffect(() => { if (snapshot.icons) registerIcons(snapshot.icons) }, [snapshot.icons])
@@ -366,7 +370,8 @@ function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshotV3 }) {
           const manifest = packages.get(widget.definitionId)
           const grid = pageProfile(configuration, page, orientation) ?? profile
           return manifest ? <HouseholdTile manifest={manifest} settings={widget.settings} cols={cols} rows={rows} profile={grid}
-            resources={widgetResources(manifest, states.get(widget.id), widget.bindings)} /> : null
+            resources={widgetResources(manifest, states.get(widget.id), widget.bindings, {},
+              { settings: widget.settings, now: Date.now(), timeZone, firstWeekday })} /> : null
         }} />
       </DisplaySurface>
     </div>}

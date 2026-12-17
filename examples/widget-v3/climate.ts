@@ -1,6 +1,7 @@
 import { bleed, capsule, cell, choice, choiceRow, disc, drawer, environment, fixed, flex, grid, icon, input, listSetting, modify, more, optionIconsSetting, padding, pairRow, preferred, rule, section, setting, stack, stepper, stepperRow, text, toggle, toggleRow, value, when, widget, preview } from '@haku/sdk/v3'
 import { moment } from './samples.ts'
 import { adjustmentSettings, numericAdjustment } from './adjustment.ts'
+import { withFailure } from './switches.ts'
 
 const zone = input('zone','climate.control.v1')
 const isOn = zone.field('isOn')
@@ -70,7 +71,8 @@ const temperature = (typography:NonNullable<Parameters<typeof value>[1]>['typogr
     when(value(current,{unit:'°F',unitStyle:'compact',digits:1,typography}),reading,{field:unit,equals:'°F'}),
   ]
 }
-const status = (long:boolean) => stack({axis:'horizontal',gap:3,align:'center',justify:'start'},
+// A failed command takes the state line's place while there is one, as v2's.
+const status = (long:boolean) => stack({axis:'horizontal',gap:3,align:'center',justify:'start'},...withFailure(
   when(caption('Off'),{field:isOn,equals:false}),
   ...modes.map(([id,short,full])=>when(caption(long ? full : short),powered,{field:mode,equals:id})),
   when(caption('On'),powered,...unknownMode),
@@ -78,7 +80,7 @@ const status = (long:boolean) => stack({axis:'horizontal',gap:3,align:'center',j
     when(caption('· now'),reading),
     ...temperature(labelType),
   ] : []),
-)
+))
 
 const power = toggle(isOn,zone.action('setPower'),{
   label:'Power',arg:'isOn',emphasis:'accent',style:()=>icon('power_settings_new',undefined,20),
@@ -140,7 +142,7 @@ const settingsDrawer = drawer([
       owner:{icons:setting(settings,'swingHorizontalIcons')},
     }),
   )),
-])
+],name)
 const disclosure = modify(more(),padding(4))
 const compactZoom = {field:environment('zoom'),equals:75}
 // The mode chips (HAK-352): the Owner's modes the unit offers, in their order, as v2's round chips with the current one

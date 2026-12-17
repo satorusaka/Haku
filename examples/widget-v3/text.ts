@@ -7,7 +7,7 @@ import type { V3Node } from '@haku/sdk/v3'
 const settings = {
   label: textSetting('Name', 'Text'),
   title: textSetting('Title', 'Note'),
-  body: textSetting('Body', 'A short message for everyone who uses this display.', { multiline: true }),
+  body: textSetting('Body', 'A short message for everyone who uses this display.', { multiline: true, maxLength: 512 }),
 }
 const title = (size = 16): V3Node => ({ ...text(setting(settings, 'title'), 'title', { size, weight: 'medium', lines: 1, leading: 'normal' }), level: 'primary' }) as V3Node
 // The body wraps to six lines, what a two-row tile holds under the title; a longer note ends with an ellipsis.
