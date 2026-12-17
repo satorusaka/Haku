@@ -32,6 +32,7 @@ import {
   contentsLabel, extensionKeys, extensionPath, useAddSource, useCatalog, useExtensionImpact, useInstalledExtensions, useRemoveSource, useSources,
   type CatalogItem, type CuratedStatus, type InstalledExtension,
 } from "./data"
+import { GitHubAccount } from "./github-account"
 import { ExtensionActions, UpdateStatus } from "./lifecycle"
 
 type Origin = "all" | "curated" | "custom"
@@ -223,6 +224,7 @@ function Sources({ query, addButton }: { query: ReturnType<typeof useSources>; a
       action={<Button variant="outline" onClick={() => void query.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
   }
   return <div className="grid gap-4 pt-6">
+    <GitHubAccount />
     <Alert variant="info"><StudioIcon icon={InformationCircleIcon} aria-hidden />
       <AlertTitle>Repositories you add aren’t reviewed by Haku</AlertTitle>
       <AlertDescription>Haku still checks every release’s files against its manifest before installing. Extensions never run code on the server.</AlertDescription>

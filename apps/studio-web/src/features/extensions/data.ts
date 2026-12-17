@@ -24,6 +24,7 @@ export const extensionKeys = {
   releases: (repository: string) => ["extensions", "releases", repository] as const,
   preview: (repository: string, version: string | undefined) => ["extensions", "preview", repository, version ?? "latest"] as const,
   latest: (id: string) => ["extensions", "installed", id, "latest"] as const,
+  github: ["extensions", "github"] as const,
 }
 
 /** The route for a repository's extension page, such as /extensions/example-public/haku-sample-temperature. */
@@ -75,6 +76,17 @@ export function useRemoveSource() {
   return useMutation({
     mutationFn: (id: string) => extensionsV1.removeSource(id),
     onSuccess: () => refreshExtensions(client),
+  })
+}
+
+/** The GitHub account the Owner connected for extension reads, if any (HAK-375). */
+export const useGitHubAccount = () => useQuery({ queryKey: extensionKeys.github, queryFn: ({ signal }) => extensionsV1.github(signal) })
+
+export function useDisconnectGitHub() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => extensionsV1.disconnectGitHub(),
+    onSuccess: () => client.invalidateQueries({ queryKey: extensionKeys.github }),
   })
 }
 

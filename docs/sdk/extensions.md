@@ -10,6 +10,8 @@ GitHub resolves the tag to a commit before Haku reads artifacts. The preview inc
 
 Optionally set `HAKU_V1_EXTENSION_CATALOG` to a public GitHub repository URL. Haku reads `haku-catalog.json` from its default branch and caches discovery results. The catalog lists recommended public repositories and versions. Owners can add sources through the API with or without a curated catalog. A custom repository can publish a GitHub release to make its latest version discoverable. Owners can also inspect a specific tagged version.
 
+Haku reads file contents (the catalog, manifests and release files) from `raw.githubusercontent.com` and uses GitHub's API only for a repository's id, its release list and a tag's commit, each cached. Without an account GitHub allows 60 API calls an hour for the whole network; when they run out, Studio says when to try again. With `HAKU_V1_GITHUB_CLIENT_ID` set to a GitHub OAuth app that has device flow enabled, the Owner can connect a GitHub account under Extensions › Sources. Its token, sealed with the server's key, goes only with API calls, and Haku drops it if GitHub refuses it.
+
 For the Studio acceptance flow, set `HAKU_V1_EXTENSION_CATALOG=https://github.com/satorusaka/haku-extension-catalog` on a test instance. The catalog recommends `v1.1.0` of the sample storage metrics bundle. Use the tagged `v1.0.0` release to exercise an update to `v1.1.0` and rollback. [Public catalog](https://github.com/satorusaka/haku-extension-catalog) · [Metrics sample and provider](https://github.com/satorusaka/haku-sample-metrics)
 
 ## Capabilities

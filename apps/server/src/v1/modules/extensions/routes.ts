@@ -10,6 +10,8 @@ import { requireOwner } from '../identity/http.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
+import { createGitHubAccount } from './github-account.ts'
+import type { GitHubDeviceTransport } from './github-account.ts'
 import { createGitHubExtensions, parseRepositoryUrl } from './github.ts'
 import type { GitHubRawReader, GitHubReader, StagedExtension } from './github.ts'
 import {
@@ -37,8 +39,9 @@ const updateRequest = approval.extend(expected.shape)
 
 export type ExtensionOptions = {
   curatedRepository?: string; githubRead?: GitHubReader; githubRaw?: GitHubRawReader
-  /** The token of a GitHub account connected in Studio, if any (HAK-375). */
-  githubToken?: () => string | undefined | Promise<string | undefined>
+  /** The client id of the GitHub OAuth app Studio's "Connect GitHub" signs in with (HAK-375); without one it's off. */
+  githubClientId?: string
+  githubDevice?: GitHubDeviceTransport
 }
 
 function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSeen: boolean, widening: V1RuntimeWidening[]) {
@@ -51,11 +54,14 @@ function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSee
 }
 
 export function registerExtensionRoutes(
-  app: FastifyInstance, pool: Pool, changes: RuntimeChanges, options: ExtensionOptions = {},
+  app: FastifyInstance, pool: Pool, changes: RuntimeChanges, primaryKey: Buffer, options: ExtensionOptions = {},
   integrations?: ReturnType<typeof createIntegrationLifecycle>,
 ) {
+  const account = createGitHubAccount(pool, primaryKey, options.githubClientId, options.githubDevice)
+  account.register(app, base + '/github')
   const github = createGitHubExtensions({
-    curatedRepository: options.curatedRepository, read: options.githubRead, raw: options.githubRaw, token: options.githubToken,
+    curatedRepository: options.curatedRepository, read: options.githubRead, raw: options.githubRaw,
+    token: account.token, tokenRejected: account.tokenRejected,
   })
   const conflict = () => new V1Problem(409, 'EXTENSION_SOURCE_CHANGED', 'Conflict')
 

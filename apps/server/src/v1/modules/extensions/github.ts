@@ -66,8 +66,8 @@ export function parseRepositoryUrl(input: string) {
 const invalidSource = () => new V1Problem(422, 'INVALID_EXTENSION_SOURCE', 'Unprocessable Content')
 const unavailable = () => new V1Problem(503, 'EXTENSION_CATALOG_UNAVAILABLE', 'Service Unavailable')
 /** GitHub's limit for this server's address is used up until `retryAt` (HAK-374): not an outage, and not for long. */
-const rateLimited = (retryAt: number) => new V1Problem(429, 'GITHUB_RATE_LIMITED', 'Too Many Requests',
-  Math.max(1, Math.ceil((retryAt - Date.now()) / 1000)), { retryAt: new Date(retryAt).toISOString() })
+const rateLimited = (retryAt: number, githubConnected: boolean) => new V1Problem(429, 'GITHUB_RATE_LIMITED', 'Too Many Requests',
+  Math.max(1, Math.ceil((retryAt - Date.now()) / 1000)), { retryAt: new Date(retryAt).toISOString(), githubConnected })
 
 export type GitHubExtensionOptions = {
   curatedRepository?: string
@@ -75,6 +75,8 @@ export type GitHubExtensionOptions = {
   raw?: GitHubRawReader
   /** The token of a GitHub account the Owner connected, if any, sent only to api.github.com. */
   token?: () => string | undefined | Promise<string | undefined>
+  /** GitHub refused `token` (401): Haku forgets it and reads anonymously from then on. */
+  tokenRejected?: (token: string) => void | Promise<void>
 }
 
 /**
@@ -82,7 +84,7 @@ export type GitHubExtensionOptions = {
  * raw.githubusercontent.com; only what has no other source uses the rate-limited API: a repository's id, its release
  * list and a tag's commit, each cached. While the API is rate-limited no further API call is made until it resets.
  */
-export function createGitHubExtensions({ curatedRepository, read = readGitHub, raw = readRaw, token }: GitHubExtensionOptions = {}) {
+export function createGitHubExtensions({ curatedRepository, read = readGitHub, raw = readRaw, token, tokenRejected }: GitHubExtensionOptions = {}) {
   let cache: { time: number; value: Awaited<ReturnType<typeof curated>> } | undefined
   let nextRefresh = 0
   let refresh: Promise<Awaited<ReturnType<typeof curated>> | undefined> | undefined
@@ -92,7 +94,8 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
   const repositories = new Map<string, { time: number; value: { repository: string; githubId: string; branch: string } }>()
   const latestVersions = new Map<string, { time: number; value: string }>()
   const tagCommits = new Map<string, { time: number; value: string }>()
-  let limitedUntil = 0
+  // When GitHub takes requests again, separately for anonymous reads and a connected account's: they have their own limits.
+  const limitedUntil = { anonymous: 0, account: 0 }
 
   async function bounded<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
     if (active >= 2) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 2)
@@ -101,19 +104,26 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
     finally { active-- }
   }
 
-  function failure(error: unknown) {
-    if (error instanceof HttpReadError && error.retryAt) return rateLimited(error.retryAt)
+  function failure(error: unknown, githubConnected = false) {
+    if (error instanceof HttpReadError && error.retryAt) return rateLimited(error.retryAt, githubConnected)
     if (error instanceof HttpReadError && [301, 302, 307, 308, 404].includes(error.status ?? 0)) return invalidSource()
     return unavailable()
   }
 
-  async function get(path: string, limit: number, signal: AbortSignal) {
-    if (Date.now() < limitedUntil) throw rateLimited(limitedUntil)
+  async function get(path: string, limit: number, signal: AbortSignal, useToken = true): Promise<unknown> {
+    const current = useToken ? await token?.() || undefined : undefined
+    const scope = current ? 'account' : 'anonymous'
+    if (Date.now() < limitedUntil[scope]) throw rateLimited(limitedUntil[scope], Boolean(current))
     if (signal.aborted) throw unavailable()
-    try { return await read(path, limit, signal, await token?.() || undefined) }
+    try { return await read(path, limit, signal, current) }
     catch (error) {
-      if (error instanceof HttpReadError && error.retryAt) limitedUntil = error.retryAt
-      throw failure(error)
+      if (current && error instanceof HttpReadError && error.status === 401) {
+        // A revoked or expired token: forget it and read as before it was connected.
+        await tokenRejected?.(current)
+        return get(path, limit, signal, false)
+      }
+      if (error instanceof HttpReadError && error.retryAt) limitedUntil[scope] = error.retryAt
+      throw failure(error, Boolean(current))
     }
   }
 

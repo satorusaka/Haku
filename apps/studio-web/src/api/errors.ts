@@ -77,10 +77,15 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "GITHUB_RATE_LIMITED": {
       const at = error.problem.retryAt ? new Date(error.problem.retryAt) : undefined
       const time = at && !Number.isNaN(at.getTime()) ? at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : undefined
-      return time
+      const wait = time
         ? `GitHub has had too many requests from your network. Installed extensions keep working; try again after ${time}.`
         : "GitHub has had too many requests from your network. Installed extensions keep working; try again later."
+      return error.problem.githubConnected === false ? `${wait} Connecting a GitHub account under Sources raises the limit.` : wait
     }
+    case "GITHUB_SIGN_IN_UNAVAILABLE":
+      return "This Haku server isn’t set up to connect a GitHub account. Set HAKU_V1_GITHUB_CLIENT_ID and restart it."
+    case "GITHUB_UNREACHABLE":
+      return "Haku couldn’t reach GitHub to connect your account. Try again in a moment."
     case "EXTENSION_CATALOG_UNAVAILABLE":
       return "Haku can’t reach GitHub right now. Installed extensions keep working; try again in a moment."
     case "INVALID_EXTENSION_SOURCE":
