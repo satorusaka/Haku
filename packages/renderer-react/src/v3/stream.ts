@@ -82,3 +82,16 @@ export class IntentStream {
     }
   }
 }
+
+/**
+ * Whether a report confirms the value a control asked for. A number counts within one device step, since devices round
+ * what they're sent (a Home Assistant fan keeps its percentage to its speed steps); anything else must match exactly.
+ */
+export function confirms(reported: unknown, target: unknown, step?: number) {
+  if (reported === target) return true
+  if (typeof reported !== 'number' || typeof target !== 'number' || !step || !(step > 0)) return false
+  return Math.abs(reported - target) <= step + 1e-9
+}
+
+/** How long a control holds an asked-for value after the device took the command without reporting it, in ms. */
+export const settleMs = 5000
