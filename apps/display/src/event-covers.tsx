@@ -52,7 +52,7 @@ export function useEventCovers(events: readonly V1DisplayEvent[], configuration:
  * event's resource, or the plain built-in cover when no cover page presents the kind. A critical cover has no handle
  * bar: it stays until its integration resolves it.
  */
-export function EventCover({ event, configuration, packages, registry, frames, profile, host, returnTo, background, imageUrl, onDismiss, onIntent }: {
+export function EventCover({ event, configuration, packages, registry, frames, profile, host, returnTo, background, imageUrl, resting = false, onDismiss, onIntent }: {
   event: V1DisplayEvent
   configuration: V1Configuration
   packages: Map<string, V3Manifest>
@@ -64,6 +64,8 @@ export function EventCover({ event, configuration, packages, registry, frames, p
   /** The display's background, shown under a cover page without its own (doc 35). */
   background: V1Background | null
   imageUrl?: BackgroundImageUrl
+  /** Nobody is using the display: the cover draws its widget's ambient variant until the first touch (doc 35). */
+  resting?: boolean
   onDismiss: () => void
   onIntent?: (instanceId: string, intent: V3Intent) => Promise<void>
 }) {
@@ -88,7 +90,7 @@ export function EventCover({ event, configuration, packages, registry, frames, p
     <div className="react-display-cover" data-cover-page={page!.id}>
       <DisplayGrid page={page!} layout={undefined} profile={profile} background={page!.background ?? background} imageUrl={imageUrl}
         renderWidget={() => <V3Tile widget={widget} manifest={manifest} registry={registry} profile={profile} cols={0} rows={0} state={frames.get(widget.id)}
-          host={host} ambient={false} live onIntent={onIntent && (intent => onIntent(widget.id, intent))}
+          host={host} ambient={resting && !critical} live onIntent={onIntent && (intent => onIntent(widget.id, intent))}
           cover={{ event: { kind: event.kind, title: event.title, at: event.at, source: event.source }, endsAt, returnTo, onDismiss }} />} />
     </div>
     {handle}

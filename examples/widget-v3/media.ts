@@ -108,11 +108,12 @@ const power: V3Node = {
 const corner = stack({ axis: 'horizontal', align: 'center', gap: 20 }, power, more({ outset: true }))
 
 /** The position bar; with times it scrubs where the player seeks. */
-const position = (times = false) => progress(field('position'), field('duration'), {
+export const position = (times = false) => progress(field('position'), field('duration'), {
   at: field('positionAt'), running: playing,
   ...(times ? { times: true, seek: { action: player.action('seek'), arg: 'position', when: [supports('seek')] } } : {}),
 })
-const volume: V3Node = {
+/** The volume groove; Now playing's page layouts use it too. */
+export const volume: V3Node = {
   ...range(field('volume'), player.action('setVolume'), { arg: 'volume', label: 'Volume', min: 0, max: 100, step: 1, track: 'groove', ends: { low: 'volume_down', high: 'volume_up' } }),
   when: [supports('setVolume')],
 }
@@ -126,7 +127,7 @@ const tallCover = (note: number): V3Node => modify(image(field('artwork'), icon(
 const tinted = (root: V3Node, extra: Record<string, unknown> = {}) => artwork({ root, ...extra }, { image: field('artwork'), when: [isnt('state', 'idle')] })
 
 // The More drawer (Haku DS Media drawer): power and volume, the input (only when the player lists inputs), shuffle and repeat.
-const settingsDrawer = drawer([
+export const settingsDrawer = drawer([
   section(undefined,
     { ...toggleRow('Power', field('isOn'), player.action('setPower'), { arg: 'isOn' }), when: [supports('setPower')] },
     { ...levelRow('Volume', field('volume'), player.action('setVolume'), { arg: 'volume', min: 0, max: 100, unit: '%' }), when: [supports('setVolume')] },

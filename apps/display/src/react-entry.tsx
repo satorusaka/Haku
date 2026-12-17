@@ -340,7 +340,7 @@ function ReactDisplay() {
         onClose={() => setCalibrating(false)} />}
       {config && profile && <CoverLayer id={pill ? undefined : coverEvent?.id} motion={coverMotion}
         cover={coverEvent && !pill ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}
-          profile={profile} host={host} returnTo={page?.name ?? 'Home'} background={settings.background} imageUrl={displayV1.imageUrl} onDismiss={() => dismissCover(coverEvent.id)}
+          profile={profile} host={host} returnTo={page?.name ?? 'Home'} background={settings.background} imageUrl={displayV1.imageUrl} resting={!inUse} onDismiss={() => dismissCover(coverEvent.id)}
           onIntent={state.ready ? (instanceId, intent) => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined} /> : null} />}
       {pill && coverEvent && <CoverPill key={coverKey} kind={coverEvent.kind} title={coverEvent.title} source={coverEvent.source} motion={coverMotion}
         onOpen={() => setOpened(coverKey)} onDismiss={() => dismissCover(coverEvent.id)} />}

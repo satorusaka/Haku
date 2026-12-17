@@ -36,7 +36,8 @@ nothing. Screen readers and keyboards get a Close button. Critical covers show n
 While someone is using the display (touched within the idle time), a normal event shows as a pill at the top centre
 instead (doc 35): its icon, title and source. Tap it to open the full cover, or swipe it up to dismiss the occurrence.
 When the display goes idle the pill becomes the full cover, which then stays until closed. Critical events always take
-over. Try it at `/display/fixture?covers`.
+over. While nobody is using the display, a normal cover draws its widget's `ambient` variant (Now playing: the
+artwork and title, centred), and the first touch brings back the controls. Try it at `/display/fixture?covers`.
 
 ## On the Display
 
