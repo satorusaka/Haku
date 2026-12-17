@@ -9,6 +9,7 @@ import pg from 'pg'
 import { v1RuntimeSnapshotSchema } from '@haku/contracts'
 import { createMetricsFixture } from '../../../examples/sample-metrics/provider.mjs'
 import { createV1App } from '../src/v1/app.ts'
+import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { sha256 } from '../src/v1/modules/extensions/release.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
@@ -166,6 +167,7 @@ test('extensions verify GitHub releases and retain published bindings through up
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
+  await seedV3Builtins(pool)
   const key = randomBytes(32)
   // The module refreshes every 300 ms here instead of every 15 s, so an outage shows quickly.
   const socketOptions = { runtimeTesting: { refreshMs: 300 } }
@@ -181,7 +183,7 @@ test('extensions verify GitHub releases and retain published bindings through up
   async function call(method, path, payload, status = 200, cookie = ownerCookie) {
     const response = await app.inject({
       method, url: '/api/v1' + path, payload,
-      headers: { origin, ...(cookie ? { cookie } : {}) },
+      headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) },
     })
     assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
     return response

@@ -4,7 +4,7 @@
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { documentClock } from '@haku/browser/v3'
 import { boundIds, calendarRangeFor, displayPaths, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, widgetResources, type RuntimeResource, type SlotFill } from '@haku/browser/v3-runtime'
-import { gridPitch, gridRect, type GridProfile, type V1RuntimeWidgetStateV3 } from '@haku/contracts'
+import { gridPitch, gridRect, type GridProfile, type V1RuntimeWidgetState } from '@haku/contracts'
 import { civilDateOf, sunAt, v3GridScale, v3PageSize, type V3Manifest, type V3Registry, type V3SunDay } from '@haku/contracts/v3'
 import { useDisplayStyle, type DisplayWidget } from '@haku/renderer-react'
 import { WidgetV3, sceneClockDemand, type V3CoverContext, type V3Environment, type V3Intent } from '@haku/renderer-react/v3'
@@ -82,7 +82,7 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
   profile: GridProfile
   cols: number
   rows: number
-  state: V1RuntimeWidgetStateV3 | undefined
+  state: V1RuntimeWidgetState | undefined
   host: TileHost
   ambient: boolean
   /** Connected: history and calendar ranges are read only then. */

@@ -1,44 +1,5 @@
 import { v2StandardCapabilities, v2ValueValidator } from '@haku/contracts'
-import type { V2CapabilityRegistry, V2WidgetNode, V2WidgetPackage } from '@haku/contracts'
-
-/** Every node in a layout, including repeat templates and variants. */
-function nodes(node: V2WidgetNode): V2WidgetNode[] {
-  const children = 'children' in node ? node.children : node.type === 'repeat' ? [node.template] : node.type === 'gridRepeat' ? [node.cell] : []
-  return [node, ...children.flatMap(nodes)]
-}
-
-/** The actions that the package's controls send to an input, limited to those its capability declares, in name order. */
-export function declaredActions(manifest: V2WidgetPackage, inputKey: string, capabilities: V2CapabilityRegistry = v2StandardCapabilities) {
-  const capability = manifest.inputs[inputKey]?.capability
-  const contract = capability && Object.hasOwn(capabilities, capability) ? capabilities[capability] : undefined
-  if (!contract) return []
-  const actions = new Set<string>()
-  for (const layout of manifest.layouts) {
-    for (const root of [layout.root, layout.ambient, layout.interactive]) {
-      if (!root) continue
-      for (const node of nodes(root)) {
-        if ('input' in node && 'action' in node && node.input === inputKey && Object.hasOwn(contract.actions, node.action)) actions.add(node.action)
-        if ('input' in node && node.input === inputKey) {
-          // A slider's tap (power) and Stop chip, and a button's action cases, send actions of their own.
-          const more = node.type === 'slider' ? [node.tap?.action, node.stop?.action]
-            : node.type === 'button' && node.actionCases ? Object.values(node.actionCases.cases) : []
-          for (const action of more) if (action !== undefined && Object.hasOwn(contract.actions, action)) actions.add(action)
-        }
-        // A seekable progress declares its seek action too (HAK-161).
-        if (node.type === 'progress' && node.input === inputKey && node.seek && Object.hasOwn(contract.actions, node.seek)) actions.add(node.seek)
-      }
-    }
-  }
-  // The More drawer's rows send too (HAK-143), some with actions no tile layout uses, such as swing.
-  for (const section of manifest.drawer?.sections ?? []) {
-    for (const row of section.rows) {
-      for (const each of row.kind === 'pair' ? row.rows : [row]) {
-        if (each.input === inputKey && Object.hasOwn(contract.actions, each.action)) actions.add(each.action)
-      }
-    }
-  }
-  return [...actions].sort()
-}
+import type { V2CapabilityRegistry } from '@haku/contracts'
 
 /** Validates a command's arguments against the capability's argument schema; undefined when the action is not declared. */
 export function argumentsValidator(capability: string, action: string, capabilities: V2CapabilityRegistry = v2StandardCapabilities) {

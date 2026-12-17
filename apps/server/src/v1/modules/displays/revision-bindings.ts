@@ -1,15 +1,10 @@
-import type { V2WidgetPackage } from '@haku/contracts'
-import { v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2SettingValueIssue, v2StandardCapabilities, v2WorstCaseValue } from '@haku/contracts'
+import { v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, Orientation, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
 import { isWidget, placedGrants, v3EventKinds, standardRegistry, validateSettings, type V3ComplicationManifest, type V3Manifest } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
-import { isV3Version } from '../widgets/catalog.ts'
 import type { WidgetPackage, WidgetVersion } from '../widgets/catalog.ts'
-import { readCapabilityRegistry } from '../extensions/capabilities.ts'
-import { readV3Registry, v2Publishing } from '../widgets/format.ts'
-import type { WidgetPublishing } from '../widgets/format.ts'
-import { declaredActions } from './control-contract.ts'
+import { readV3Registry } from '../widgets/format.ts'
 import { presentingInput } from '../runtime/covers.ts'
 
 type WidgetReference = { instance_id: string; definition_id: string; version_id: string }
@@ -20,9 +15,7 @@ const sampleTime = '2026-01-01T00:00:00.000Z'
 
 export async function prepareRevisionBindings(
   db: PoolClient, displayId: string, configuration: V1Configuration, versions: WidgetVersion<WidgetPackage>[],
-  publishing: WidgetPublishing = v2Publishing,
 ): Promise<RevisionBindings> {
-  const v3 = publishing.format === 3
   const resourceIds = new Set<string>()
   for (const page of configuration.pages) {
     for (const widget of page.widgets) {
@@ -58,9 +51,9 @@ export async function prepareRevisionBindings(
     for (const { id, ...resource } of rows) resources.set(id, resource)
   }
 
-  // A format 3 server binds against the v3 standard capabilities (history, calendar ranges) and extension capabilities.
-  const capabilities = v3 ? await readV3Registry(db) : await readCapabilityRegistry(db)
-  const standard: Record<string, unknown> = v3 ? standardRegistry : v2StandardCapabilities
+  // Bindings check against the v3 standard capabilities (history, calendar ranges) and extension capabilities.
+  const capabilities = await readV3Registry(db)
+  const standard: Record<string, unknown> = standardRegistry
   // Only a connection linked to the extension that defines a capability can supply resources for it.
   const owners = new Map((await db.query<{ name: string; extensionId: string }>(
     'SELECT name, extension_id AS "extensionId" FROM haku_v1.extension_capabilities',
@@ -101,13 +94,8 @@ export async function prepareRevisionBindings(
         issue(path + '/definitionId', 'WIDGET_UNAVAILABLE', 'Choose an active widget definition.')
         continue
       }
-      // A server publishes its own widget format only; the other format's clients can't render it.
-      if (isV3Version(version) !== v3) {
-        issue(path + '/definitionId', 'WIDGET_FORMAT_UNSUPPORTED', `Choose a widget built for widget format ${publishing.format}.`)
-        continue
-      }
       const manifest = version.package
-      if (manifest.formatVersion === 3 && !isWidget(manifest)) {
+      if (!isWidget(manifest)) {
         issue(path + '/definitionId', 'NOT_A_WIDGET', 'Place a widget. Complications are chosen for a Full Page widget’s slots.')
         continue
       }
@@ -128,24 +116,14 @@ export async function prepareRevisionBindings(
           issue(placement.path, 'UNSUPPORTED_FOOTPRINT', placement.cols ? 'Choose a footprint supported by this widget.' : 'Choose a Full Page widget for this page.')
         }
       }
-      if (manifest.formatVersion === 3) {
-        for (const diagnostic of validateSettings(manifest, widget.settings)) {
-          issue(path + '/settings' + diagnostic.path.replace(/^\/settings/, ''), 'INVALID_WIDGET_SETTING', 'Use a declared setting with a compatible value.')
-        }
-      } else {
-        for (const [key, value] of Object.entries(widget.settings)) {
-          const declaration = Object.hasOwn(manifest.settings, key) ? manifest.settings[key] : undefined
-          if (!declaration || v2SettingValueIssue(declaration, value) !== null) {
-            issue(path + '/settings/' + key, 'INVALID_WIDGET_SETTING', 'Use a declared setting with a compatible value.')
-          }
-        }
+      for (const diagnostic of validateSettings(manifest, widget.settings)) {
+        issue(path + '/settings' + diagnostic.path.replace(/^\/settings/, ''), 'INVALID_WIDGET_SETTING', 'Use a declared setting with a compatible value.')
       }
       for (const key of Object.keys(widget.bindings)) {
         if (!Object.hasOwn(manifest.inputs, key)) issue(path + '/bindings/' + key, 'UNKNOWN_WIDGET_INPUT', 'Choose an input declared by this widget.')
       }
       // v3 grants are the actions the placed footprints send (ADR-042, V5); a footprint that isn't placed grants nothing.
-      const grants = manifest.formatVersion === 3
-        ? placedGrants(manifest, placed.map(footprintOf), capabilities) : undefined
+      const grants = placedGrants(manifest, placed.map(footprintOf), capabilities)
       for (const [key, input] of Object.entries(manifest.inputs)) {
         const { capability } = input
         const multiple = 'multiple' in input ? input.multiple : undefined
@@ -192,7 +170,7 @@ export async function prepareRevisionBindings(
             issue(at, 'INCOMPATIBLE_RESOURCE', 'Choose a resource from a connection linked to the extension that defines this capability.')
           } else {
             // Controls act on one resource, so a combined input has none (the package validator refuses them).
-            const actions = multiple ? [] : grants ? grants[key] ?? [] : declaredActions(manifest as V2WidgetPackage, key, capabilities)
+            const actions = multiple ? [] : grants[key] ?? []
             bindings.push({ instance_id: widget.id, input_key: key, position, resource_id: id, capability, actions })
             for (const action of actions) availableActions.push({ inputKey: key, action })
           }
@@ -201,7 +179,7 @@ export async function prepareRevisionBindings(
       if (availableActions.length > 16) issue(path, 'TOO_MANY_CONTROLS', 'A widget can expose up to 16 controls.')
       projectedStates.push({ instanceId: widget.id, inputs: Object.fromEntries(inputs), availableActions })
       // Doc 29: each slot's complication binds and is granted on its own.
-      if (manifest.formatVersion === 3) {
+      {
         const slots = manifest.slots ?? {}
         const chosen = widget.complications ?? {}
         for (const [slot, item] of Object.entries(chosen)) {

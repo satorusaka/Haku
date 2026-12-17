@@ -3,7 +3,7 @@
 // and a person's dismissal is remembered here so the next snapshot doesn't bring the same occurrence back. Rotates
 // arrive as navigation and never enter this layer. The screen saver stays its own layer underneath.
 import { useEffect, useRef, useState } from 'react'
-import type { V1Configuration, V1DisplayEvent, V1RuntimeWidgetStateV3, GridProfile } from '@haku/contracts'
+import type { V1Configuration, V1DisplayEvent, V1RuntimeWidgetState, GridProfile } from '@haku/contracts'
 import type { V3Manifest, V3Registry } from '@haku/contracts/v3'
 import type { V3Intent } from '@haku/renderer-react/v3'
 import { close, emptyCovers, eventSignal, raise, tick, type CoverState } from './cover-runtime.ts'
@@ -56,7 +56,7 @@ export function EventCover({ event, configuration, packages, registry, frames, p
   configuration: V1Configuration
   packages: Map<string, V3Manifest>
   registry: V3Registry | undefined
-  frames: Map<string, V1RuntimeWidgetStateV3>
+  frames: Map<string, V1RuntimeWidgetState>
   profile: GridProfile
   host: TileHost
   returnTo: string

@@ -2,8 +2,8 @@
 // times and a scrub, and the tile painted from the album artwork.
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { conditionMatches, type V3Layout, type V3Node } from '@haku/contracts/v3'
-import { artworkTone, clampBackground } from '../v2/style.ts'
-import { useImageColor } from '../v2/widget.tsx'
+import { artworkTone, clampBackground } from '../display/style.ts'
+import { useImageColor } from '../display/image-color.ts'
 import { read, type Scope, type V3Intent, type V3Resource } from './model.ts'
 import { marqueeCycle, marqueeFade, marqueeGap, marqueeKeyframes, marqueeOverflows, marqueePause, marqueeTravelTime, type MarqueeTrip } from './marquee-math.ts'
 import { useMotionHost } from './motion.tsx'

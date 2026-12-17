@@ -1,25 +1,16 @@
 # Widget format 3 in the production server
 
-**Status** · Built for [HAK-295](https://linear.app/haku-displays/issue/HAK-295), the server part of [HAK-275](https://linear.app/haku-displays/issue/HAK-275) in the Milestone 8 production cutover (Linear doc 31, §5), and [HAK-322](https://linear.app/haku-displays/issue/HAK-322), the runtime client Studio and the Display share (Linear doc 33, §A). Studio, Display and the Home Assistant adapter move to format 3 in HAK-323 to HAK-328, replacing v2 in place (no two-format clients). Format 2 is deleted in HAK-329.
+**Status** · Built for [HAK-295](https://linear.app/haku-displays/issue/HAK-295), the server part of [HAK-275](https://linear.app/haku-displays/issue/HAK-275) in the Milestone 8 production cutover (Linear doc 31, §5), and [HAK-322](https://linear.app/haku-displays/issue/HAK-322), the runtime client Studio and the Display share (Linear doc 33, §A). Studio, Display and the Home Assistant adapter moved to format 3 in HAK-323 to HAK-328, replacing v2 in place (no two-format clients). Format 2 was deleted in HAK-329.
 
-## One format per server
+## Format 3 only
 
-A server runs one widget format, chosen with `HAKU_WIDGET_FORMAT` (`2` by default). The cutover is a fresh, empty installation started with `HAKU_WIDGET_FORMAT=3`. There is no conversion of format 2 packages, drafts or revisions.
-
-| | Format 2 server | Format 3 server |
-| --- | --- | --- |
-| Catalog (`GET /api/v1/widgets`) | Format 2 definitions | Format 3 definitions |
-| Imports | `formatVersion: 2` packages | `formatVersion: 3` packages, through the shared v3 parser |
-| Publication | v2 checks | v3 checks and grants (fit is checked at build time) |
-| Built-ins | Seeded by migrations | Seeded by the server when it starts |
-
-A definition belongs to one format (`widget_definitions.format_version`), so a v3 built-in can share its key with the v2 one until v2 is removed.
+Haku runs widget format 3 only (HAK-329). The server seeds the v3 built-ins when it starts and accepts only v3 packages and clients. Format 2 is gone: there is no conversion of format 2 packages, drafts or revisions, and migration `0103_widget_format_3_only` stops, untouched, on a database that still publishes format 2 widgets or holds an extension release that ships them. Such an installation is replaced by a fresh one (HAK-276). `HAKU_WIDGET_FORMAT` is no longer read; a value other than `3` stops the server with a message to remove it.
 
 ## Handshake
 
 `GET /api/v1/handshake` answers `{ widgetFormat, registryDigest, serverVersion }` without a session. Clients check it before loading anything else, and reload their capability registry when the digest changes.
 
-Requests that carry widget packages, placements or revisions declare the client's format in the `X-Haku-Widget-Format` header, or in the `widgetFormat` query parameter where a browser can't set headers (the runtime stream). That covers `/api/v1/widgets/**`, display drafts and publications, the runtime snapshot, stream and commands, and the Owner's live display view. A client for another format gets `409 CLIENT_UPDATE_REQUIRED` with the server's `widgetFormat`, before any widget data. Format 2 clients predate the header, so a format 2 server treats an undeclared client as format 2. A format 3 server requires it.
+Requests that carry widget packages, placements or revisions declare the client's format in the `X-Haku-Widget-Format` header, or in the `widgetFormat` query parameter where a browser can't set headers (the runtime stream). That covers `/api/v1/widgets/**`, display drafts and publications, the runtime snapshot, stream and commands, and the Owner's live display view. A client for another format gets `409 CLIENT_UPDATE_REQUIRED` with the server's `widgetFormat`, before any widget data. Every client must send it; old format 2 clients never did, so they get the 409.
 
 ## Imports
 
@@ -27,7 +18,7 @@ The import keeps the request body as text and hands it to `parseManifest`, so du
 
 ### Extension widgets
 
-An extension release may ship format 3 widgets next to its capabilities ([extension packaging](../extension-packaging.md)). When the release is opened, each widget file whose `formatVersion` is 3 goes through `parseManifest` with the standard registry plus the release's own capabilities, so a v3 extension widget reads only those; its diagnostics come back as the release's issues, with paths inside the file. It must be a `widget` package and its key must start with the extension's id. Installing checks it again against the installed registry. Its author checks its fit when they build it (below); Haku doesn't measure it.
+An extension release may ship format 3 widgets next to its capabilities ([extension packaging](../extension-packaging.md)). When the release is opened, each widget file goes through `parseManifest` with the standard registry plus the release's own capabilities, so an extension widget reads only those (a file with another `formatVersion` is refused); its diagnostics come back as the release's issues, with paths inside the file. It must be a `widget` package and its key must start with the extension's id. Installing checks it again against the installed registry. Its author checks its fit when they build it (below); Haku doesn't measure it.
 
 ## Publication
 
@@ -37,8 +28,6 @@ For each placed v3 widget the server checks:
 - the settings with `validateSettings`;
 - each binding: an enabled resource with the input's capability; an extension capability only from a connection linked to its extension; an optional input may stay unbound; an input with `multiple` takes an ordered list of up to `max` resources (`TOO_MANY_RESOURCES` past it, or for a list on an input without `multiple`), each checked on its own and granted no actions;
 - **grants**: the actions the placed footprints' layouts send (`placedGrants`), limited to what the capability declares. A footprint that isn't placed grants nothing, so a 2×1 Light that only switches power can't be sent a level. Grants are stored per binding, and the command path already refuses anything else.
-
-A display only holds widgets of the server's format (`WIDGET_FORMAT_UNSUPPORTED`).
 
 ## Fit is checked at build time
 
@@ -54,7 +43,7 @@ Not yet covered: the command path checks v3 grants and argument schemas, but not
 
 ## Built-ins
 
-`dev/v3/build-builtins.mjs` builds the v3 built-ins from their SDK sources into `apps/server/src/v1/modules/widgets/v3-builtins.json`. Each release carries a digest of its content (`1.0.0-<12 hex>`), so a changed widget is a new version, never a rewrite. A format 3 server seeds them when it starts and makes the current one active; revisions keep the version they pinned until they are published again. Add a built-in to `builtinSources`, run the script and commit the JSON. `apps/server/test/v3-builtins.test.mjs` fails when the JSON is out of date.
+`dev/v3/build-builtins.mjs` builds the v3 built-ins from their SDK sources into `apps/server/src/v1/modules/widgets/v3-builtins.json`. Each release carries a digest of its content (`1.0.0-<12 hex>`), so a changed widget is a new version, never a rewrite. The server seeds them when it starts and makes the current one active; revisions keep the version they pinned until they are published again. Add a built-in to `builtinSources`, run the script and commit the JSON. `apps/server/test/v3-builtins.test.mjs` fails when the JSON is out of date.
 
 The first set is the v3 widgets that exist today: Readout, Light, Climate, Blind, Media, and the Calendar family (Up Next, Up Next + Month, Month, Two Months, Week, 3 Days). Clock, Date, the controls family and the rest join as their HAK-273 and HAK-274 work lands.
 
@@ -63,7 +52,7 @@ The first set is the v3 widgets that exist today: Readout, Light, Climate, Blind
 `@haku/browser/v3-runtime` is what Studio and the Display use to talk to a format 3 server. The lab transport (`@haku/browser/v3`) stays for the development host.
 
 - **Handshake.** `connectV3()` reads `GET /api/v1/handshake` and refuses a server of another format (`WidgetFormatMismatch`). From then on every request carries `X-Haku-Widget-Format: 3`.
-- **Snapshot.** `GET /api/v1/runtime/snapshot` parses with `v1RuntimeSnapshotV3Schema`: v3 packages, and an input may be `loading` (bound to a usable resource of a connected integration that hasn't reported yet), so the display draws a skeleton (doc 30). `availableActions` are the binding's grants while the report is fresh and control is allowed. `widgetResources` turns an input state into the renderer's resource, with the policies the host allows: actions along a range (`setLevel`, `setPosition`, `setTarget`, `setWarmth`, `setVolume`, `setValue`, `seek`, `setTilt`) may stream and show the asked-for value; everything else sends once and waits for the device.
+- **Snapshot.** `GET /api/v1/runtime/snapshot` parses with `v1RuntimeSnapshotSchema`: v3 packages, and an input may be `loading` (bound to a usable resource of a connected integration that hasn't reported yet), so the display draws a skeleton (doc 30). `availableActions` are the binding's grants while the report is fresh and control is allowed. `widgetResources` turns an input state into the renderer's resource, with the policies the host allows: actions along a range (`setLevel`, `setPosition`, `setTarget`, `setWarmth`, `setVolume`, `setValue`, `seek`, `setTilt`) may stream and show the asked-for value; everything else sends once and waits for the device.
 - **Registry.** The v3 standard capabilities plus the extension capabilities the snapshot carries (`registryOf`). Packages are validated with it before they render.
 - **History and calendar ranges** are read on request, not pushed in the snapshot. A history input reads `GET …/resource-history/:resourceId` with its declared window, resolution and cap. A calendar range input reads `GET …/calendar-range/:resourceIds?start&end&maxItems` for exactly the civil dates the placed widget shows (`calendarRequestRange`: the input's span from today, widened to every month a `dateGrid` on it can show with the widget's settings). `:resourceIds` is the input's bound calendars in binding order, joined by commas (one for most inputs, up to 8 for an input with `multiple`); the server reads each and merges them with `mergeCalendarRanges` (HAK-353), and paints every calendar in its resource's colour (HAK-371: the Owner's choice, else the provider's, else the one the server gave it; see [calendar colours](calendar.md#calendar-colours)). An unbound optional range input reads nothing: the host draws it with `emptyCalendarRange`, all days known and empty. Both have a display route (`/runtime/…`, bound resources only), a Studio route (`/spaces/:spaceId/…`) and an Owner route (`/owner/…`). The server checks each range report (`checkCalendarRange`), refuses one for other dates, and shares it for five minutes; a failed refresh keeps the last good report. A connection answers ranges through its session's `calendarRange`.
 - **Home Assistant** answers calendar ranges from `calendar.get_events` for the exact dates asked, with a stable ID per occurrence (HAK-327). Every numeric sensor offers sample and envelope history, a meter (`state_class` total or total_increasing) also delta history, and binary sensors and covers state history, with no opt-in (HAK-328). Samples, envelopes and states come from the recorder's state rows (`history/history_during_period`); deltas from its long-term statistics (`recorder/statistics_during_period`), which handle meter resets.
@@ -71,7 +60,7 @@ The first set is the v3 widgets that exist today: Readout, Light, Climate, Blind
 
 ## Display
 
-The production Display (`apps/display`) runs format 3 only (HAK-323; Jimmy, 17 December 2026: no two-format path). It calls `connectV3()` before its session check, so a format 2 server shows "Update this display" instead of an empty page, and its runtime stream declares `?widgetFormat=3`. Snapshots and state frames use the V3 schemas, and the offline copy in IndexedDB keeps only format 3 snapshots (an input still loading when saved restores as unavailable).
+The production Display (`apps/display`) runs format 3 only (HAK-323; Jimmy, 17 December 2026: no two-format path). It calls `connectV3()` before its session check, so a server of another format shows "Update this display" instead of an empty page, and its runtime stream declares `?widgetFormat=3`. Snapshots and state frames use the format 3 schemas, and the offline copy in IndexedDB keeps only format 3 snapshots (an input still loading when saved restores as unavailable).
 
 Paging, backgrounds, settings, Smart rotate and calibration are unchanged. Each grid cell draws a `WidgetV3` (`v3-tile.tsx`) at the cell's real size: pitch from the grid (`gridPitch`), zoom from `v3GridScale`, the household's zone, language, clock, week start and units, the display's appearance, key colour, surface and Low power, and `$sun` from the week's sun table (`sunAt`). Night dimming draws the ambient variant. History and calendar range inputs are read from the display routes and refreshed (history at its `freshUntil`, ranges every five minutes and after midnight); a failed refresh keeps the last report as stale.
 

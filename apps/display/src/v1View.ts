@@ -1,5 +1,5 @@
 import { v1PublicationIssues } from '@haku/contracts'
-import type { V1Binding, V1RuntimeSnapshotV3 as V1RuntimeSnapshot } from '@haku/contracts'
+import type { V1Binding, V1RuntimeSnapshot as V1RuntimeSnapshot } from '@haku/contracts'
 
 /** What the controller tracks for the published revision: its pages, and which actions each instance may send now. */
 export type V1DisplayView = {

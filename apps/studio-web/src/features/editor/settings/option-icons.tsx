@@ -1,7 +1,7 @@
 // Icons picked per option (HAK-151): one icon picker per option the bound device reports. An option without a pick
 // shows the icon drawn for it by default: the device's (ADR-036), then the layout's, or none. Clearing a pick goes back
 // to that default.
-import type { V2SettingDeclaration, V2SettingValue, V2WidgetPackage } from "@haku/contracts"
+import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
 import { optionLabel, reportedAt, reportedOptionNames, type SettingContext } from "./setting-field"
 import { IconPicker } from "./icon-picker"
 import { SettingSection } from "./setting-section"
@@ -53,18 +53,3 @@ export function OptionIconsSetting({ name, declaration, value, onChange, context
 
 const strings = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
 
-/** Per optionIcons setting, the icons its segmented controls draw by default: what the picker shows before a pick. */
-export function builtInIcons(manifest: Pick<V2WidgetPackage, "layouts">): Record<string, Record<string, string>> {
-  const found: Record<string, Record<string, string>> = {}
-  const visit = (node: unknown): void => {
-    if (Array.isArray(node)) return node.forEach(visit)
-    if (!node || typeof node !== "object") return
-    const record = node as Record<string, unknown>
-    if (record.type === "segmented" && typeof record.iconSetting === "string" && record.icons && typeof record.icons === "object") {
-      found[record.iconSetting] = { ...found[record.iconSetting], ...(record.icons as Record<string, string>) }
-    }
-    for (const key of ["children", "template", "cell", "content"]) visit(record[key])
-  }
-  manifest.layouts.forEach(layout => visit(layout.root))
-  return found
-}

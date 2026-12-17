@@ -1,4 +1,4 @@
-import { pageProfile, type V1OwnerOverview, type V1RuntimeSnapshotV3 } from "@haku/contracts"
+import { pageProfile, type V1OwnerOverview, type V1RuntimeSnapshot } from "@haku/contracts"
 import { packagesOf, widgetResources } from "@haku/browser/v3-runtime"
 import { DisplayGrid, DisplaySurface, displayFirstWeekday, registerIcons } from "@haku/renderer-react"
 import "@haku/renderer-react/style.css"
@@ -344,7 +344,7 @@ function WallTile({ display, space }: { display: Display; space?: string }) {
 }
 
 /** Renders a display's Home page at its profile size, scaled into the tile. */
-function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshotV3 }) {
+function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshot }) {
   const { configuration } = snapshot
   const orientation = configuration.defaultOrientation
   const profile = configuration.profiles[orientation]

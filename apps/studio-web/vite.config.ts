@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => ({
   }],
   build: mode === 'visual' ? {
     outDir: 'dist-visual',
-    rolldownOptions: { input: ['index.html', '__kit/preview.html'] },
+    rolldownOptions: { input: ['index.html'] },
   } : {},
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {

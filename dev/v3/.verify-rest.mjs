@@ -15,5 +15,4 @@ function run(command, args, env = process.env) {
 
 const node = process.execPath
 run(node, ['dev/v3/e2e.mjs'])
-run(node, ['dev/v3/review.mjs'])
 run(node, ['dev/v3/gallery.mjs'])

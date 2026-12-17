@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
-import { argumentsValidator, confirmationFor, declaredActions } from '../src/v1/modules/displays/control-contract.ts'
+import { argumentsValidator, confirmationFor } from '../src/v1/modules/displays/control-contract.ts'
 
 const counter = {
   name: 'example.counter.v1',
@@ -12,24 +12,6 @@ const counter = {
   },
 }
 const registry = { ...v2StandardCapabilities, ...v2CapabilityRegistry([counter]) }
-
-test('bindings record the actions a widget declares for each input, limited to its capability', () => {
-  const manifest = {
-    inputs: { light: { capability: 'light.power.v1' }, counter: { capability: 'example.counter.v1' }, sensor: { capability: 'sensor.number.v1' } },
-    layouts: [
-      { footprint: '2x2', root: { type: 'stack', children: [
-        { type: 'toggle', input: 'light', action: 'setPower', value: true },
-        { type: 'repeat', items: { bind: 'counter.items' }, limit: 2, template: { type: 'button', input: 'counter', action: 'reset' } },
-      ] }, interactive: { type: 'stepper', input: 'counter', action: 'add', value: 1, min: 1, max: 10, step: 1 } },
-      { footprint: '1x1', root: { type: 'button', input: 'counter', action: 'reset' } },
-    ],
-  }
-  assert.deepEqual(declaredActions(manifest, 'light'), ['setPower'])
-  assert.deepEqual(declaredActions(manifest, 'counter'), [], 'unknown capabilities declare nothing')
-  assert.deepEqual(declaredActions(manifest, 'counter', registry), ['add', 'reset'])
-  assert.deepEqual(declaredActions(manifest, 'sensor'), [])
-  assert.deepEqual(declaredActions(manifest, 'missing'), [])
-})
 
 test('command arguments are checked against the action schema', () => {
   const setPower = argumentsValidator('light.power.v1', 'setPower')
@@ -105,27 +87,4 @@ test('media play, pause and volume confirm against the report; skipping tracks s
   assert.equal(argumentsValidator('media.playback.v1', 'setVolume').safeParse({ volume: 101 }).success, false)
   assert.ok(argumentsValidator('media.playback.v1', 'next').safeParse({}).success)
   assert.equal(argumentsValidator('calendar.events.v1', 'refresh'), undefined)
-})
-
-test('the More drawer declares its rows\' actions, including ones no tile layout uses (HAK-143)', () => {
-  const choice = (action, field) => ({ kind: 'choice', label: field, input: 'climate', action, value: { bind: `climate.${field}` }, options: { bind: `climate.${field}s` } })
-  const manifest = {
-    inputs: { climate: { capability: 'climate.control.v1' } },
-    layouts: [{ footprint: '4x2', root: { type: 'stack', children: [{ type: 'toggle', input: 'climate', action: 'setPower', value: true }, { type: 'more' }] } }],
-    drawer: { sections: [
-      { rows: [choice('setFanMode', 'fanMode')] },
-      { rows: [{ kind: 'pair', rows: [choice('setSwing', 'swing'), choice('setSwingHorizontal', 'swingHorizontal')] }] },
-      { rows: [{ kind: 'toggle', label: 'Nope', input: 'climate', action: 'explode', value: true }] },
-    ] },
-  }
-  assert.deepEqual(declaredActions(manifest, 'climate'), ['setFanMode', 'setPower', 'setSwing', 'setSwingHorizontal'])
-})
-
-test('a slider tap and Stop chip, and a button\'s action cases, declare their actions (covers)', async () => {
-  const { default: builtins } = await import('@haku/sdk/builtins')
-  assert.deepEqual(declaredActions(builtins.blind.package, 'cover'), ['setPosition', 'stop'])
-  assert.deepEqual(declaredActions(builtins.cover.package, 'cover'), ['close', 'open', 'stop'])
-  assert.deepEqual(declaredActions(builtins.garage.package, 'cover'), ['close', 'open', 'stop'])
-  // The Slider's tap toggles power, so its setPower reaches the display; its members drawer sends setMemberPower.
-  assert.deepEqual(declaredActions(builtins.slider.package, 'control'), ['setLevel', 'setMemberPower', 'setPower'])
 })

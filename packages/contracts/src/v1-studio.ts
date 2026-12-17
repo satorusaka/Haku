@@ -5,7 +5,7 @@ import { adapterV1CapabilityNameSchema } from './v1-adapter.ts'
 import { iconNameSchema } from './icons.ts'
 import { calendarColors } from './v3/calendar-range.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
-import { v1RuntimeSnapshotSchema, v1RuntimeSnapshotV3Schema } from './v1-runtime.ts'
+import { v1RuntimeSnapshotSchema } from './v1-runtime.ts'
 
 const id = z.uuid()
 const date = z.iso.datetime()
@@ -168,8 +168,6 @@ export type V1OwnerOverview = z.infer<typeof v1OwnerOverviewSchema>
 
 /** One display's active revision with live widget states, for the Overview display wall. Null before its first publication. */
 export const v1OwnerDisplayLiveSchema = z.object({ displayId: id, snapshot: v1RuntimeSnapshotSchema.nullable() })
-/** The display wall on a format 3 server (HAK-324): v3 packages. */
-export const v1OwnerDisplayLiveV3Schema = z.object({ displayId: id, snapshot: v1RuntimeSnapshotV3Schema.nullable() })
 
 /** An uploaded background image (HAK-126). Renditions are WebP widths the server made. */
 export const v1BackgroundImageSchema = z.object({

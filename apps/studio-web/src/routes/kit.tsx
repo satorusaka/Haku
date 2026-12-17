@@ -30,10 +30,8 @@ function ThemeMenu() {
 export default function Kit() {
   const [params] = useSearchParams()
   const [tool, setTool] = useState("Select")
-  const [revision, setRevision] = useState(0)
-  function resetPreview() {
-    setRevision(value => value + 1)
-    toastManager.add({ title: "Preview reset", description: "Kitchen light is off." })
+  function resetSample() {
+    toastManager.add({ title: "Sample reset" })
   }
 
   return (
@@ -57,22 +55,22 @@ export default function Kit() {
                   <StudioIcon icon={icon} />{label}
                 </ToolbarButton>)}
             </Toolbar>}
-            <div className="mt-8 grid gap-5 md:grid-cols-[3fr_2fr]">
+            <div className="mt-8 grid gap-5">
               <section className="rounded-xl border bg-card text-card-foreground">
                 <h2 className="border-b px-5 py-4 font-semibold">Actions and feedback</h2>
                 <div className="space-y-5 p-5">
                   <div>
                     <h3 className="mb-2 text-sm text-muted-foreground">Primary action</h3>
                     <Dialog>
-                      <DialogTrigger render={<Button variant="jade" />}>Reset preview</DialogTrigger>
+                      <DialogTrigger render={<Button variant="jade" />}>Reset sample</DialogTrigger>
                       <DialogPopup className="sm:max-w-sm">
                         <DialogHeader>
-                          <DialogTitle>Reset the widget preview?</DialogTitle>
-                          <DialogDescription>This restores the fixture with the kitchen light switched off.</DialogDescription>
+                          <DialogTitle>Reset the sample?</DialogTitle>
+                          <DialogDescription>This shows a toast, so the dialog and toast can be checked together.</DialogDescription>
                         </DialogHeader>
                         <DialogFooter>
                           <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-                          <DialogClose render={<Button variant="jade" />} onClick={resetPreview}>Reset</DialogClose>
+                          <DialogClose render={<Button variant="jade" />} onClick={resetSample}>Reset</DialogClose>
                         </DialogFooter>
                       </DialogPopup>
                     </Dialog>
@@ -85,16 +83,6 @@ export default function Kit() {
                       <Button variant="outline" loading>Loading</Button>
                     </div>
                   </div>
-                </div>
-              </section>
-              <section className="rounded-xl border bg-card text-card-foreground">
-                <h2 className="border-b px-5 py-4 font-semibold">Widget preview</h2>
-                <div className="p-5">
-                  {/* Square corners: a rounded iframe is composited through a mask, which antialiases the widget's curves
-                      differently from Display Runtime, and visual/kit.visual.ts compares the two pixel for pixel. */}
-                  <iframe key={revision} title="Kitchen light widget" src={import.meta.env.BASE_URL + "__kit/preview.html"}
-                    className="h-44 w-44 border" />
-                  <p className="mt-3 text-sm text-muted-foreground">Toggle the light to test the preview.</p>
                 </div>
               </section>
             </div>

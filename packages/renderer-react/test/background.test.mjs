@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { keyRamp, oklchToHex, renditionWidth, shaderAnimates, shaderColors, shaderFrame, stillFrame } from '../src/v2/background.ts'
-import { hexToOklch } from '../src/v2/style.ts'
+import { keyRamp, oklchToHex, renditionWidth, shaderAnimates, shaderColors, shaderFrame, stillFrame } from '../src/display/background.ts'
+import { hexToOklch } from '../src/display/style.ts'
 
 test('a display loads the smallest rendition that covers its screen, and 640 in Low power', () => {
   assert.equal(renditionWidth(800, 1, false), 1280)
@@ -48,7 +48,7 @@ test('animated shaders advance in 30 fps steps at the background speed', () => {
 })
 
 test('a bare tile reads the page behind it as light or dark (ADR-032 amendment, bare tiles)', async () => {
-  const { backdropTone } = await import('../src/v2/background.ts')
+  const { backdropTone } = await import('../src/display/background.ts')
   const image = dim => ({ type: 'image', imageId: '00000000-0000-4000-8000-000000000000', fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim })
   assert.equal(backdropTone(null, 'dark', '#54d8f4'), 'dark')
   assert.equal(backdropTone(undefined, 'light', '#54d8f4'), 'light')

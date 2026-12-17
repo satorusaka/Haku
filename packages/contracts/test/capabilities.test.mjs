@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2CapabilityReportMaxBytes, v2ReportValidator, v2StandardCapabilities,
-  v2ValueValidator, v2WidgetPackageSchemaFor, v2WorstCaseValue,
+  v2ValueValidator, v2WorstCaseValue,
 } from '@haku/contracts'
 
 const messages = result => result.error?.issues.map(issue => issue.message)
@@ -160,91 +160,6 @@ test('calendar events are a bounded, read-only list', () => {
   assert.ok(worst <= 64 * 1024, `the largest calendar report is ${worst} bytes`)
 })
 
-const registry = { ...v2StandardCapabilities, ...v2CapabilityRegistry([contributions]) }
-const schema = v2WidgetPackageSchemaFor(registry)
-const widget = root => ({
-  formatVersion: 2, key: 'example.graph', release: '1.0.0', title: 'Graph',
-  inputs: { contrib: { capability: 'github.contributions.v1' }, light: { capability: 'light.power.v1' } },
-  settings: {}, layouts: [{ footprint: '4x2', root }],
-})
-const stack = (...children) => ({ type: 'stack', children })
-
-test('binds follow nested fields and repeated items through the report schema', () => {
-  const good = widget(stack(
-    { type: 'text', role: 'title', text: { bind: 'contrib.login' } },
-    { type: 'text', role: 'body', text: { bind: 'contrib.days.0.date' } },
-    { type: 'repeat', items: { bind: 'contrib.days' }, limit: 7, template: { type: 'value', value: { bind: 'item.count' } } },
-    { type: 'sparkline', points: { bind: 'contrib.days' }, limit: 30 },
-  ))
-  assert.ok(schema.safeParse(good).success, JSON.stringify(schema.safeParse(good).error?.issues))
-
-  const bad = widget(stack(
-    { type: 'text', role: 'body', text: { bind: 'contrib.days.date' } },
-    { type: 'text', role: 'body', text: { bind: 'contrib.total.value' } },
-    { type: 'repeat', items: { bind: 'contrib.days' }, limit: 7, template: { type: 'value', value: { bind: 'item.weight' } } },
-    { type: 'repeat', items: { bind: 'contrib.total' }, limit: 7, template: { type: 'spacer' } },
-    { type: 'chart', kind: 'bar', series: { bind: 'contrib' }, limit: 7 },
-  ))
-  assert.deepEqual(messages(schema.safeParse(bad)), [
-    'github.contributions.v1 has no field days.date.',
-    'github.contributions.v1 has no field total.value.',
-    'The repeated item has no field weight.',
-    'contrib.total is not a list.',
-    'contrib is not a list.',
-  ])
-})
-
-test('controls send arguments that match the action', () => {
-  const good = widget(stack(
-    { type: 'button', input: 'contrib', action: 'refresh', label: 'Refresh' },
-    { type: 'button', input: 'contrib', action: 'setRange', args: { weeks: 12, scope: 'public' } },
-    { type: 'button', input: 'contrib', action: 'setRange', args: { weeks: { bind: 'contrib.total' } } },
-    { type: 'toggle', input: 'contrib', action: 'setPrivate', value: false },
-    { type: 'stepper', input: 'contrib', action: 'setRange', value: 4, min: 1, max: 53, step: 1 },
-  ))
-  assert.ok(schema.safeParse(good).success, JSON.stringify(schema.safeParse(good).error?.issues))
-
-  const bad = widget(stack(
-    { type: 'button', input: 'contrib', action: 'setRange', args: { scope: 'secret', colour: 'red' } },
-    { type: 'button', input: 'contrib', action: 'setRange', args: { weeks: 2.5 } },
-    { type: 'toggle', input: 'contrib', action: 'setRange', value: true },
-    { type: 'slider', input: 'light', action: 'setPower', value: 1, min: 0, max: 1, step: 1 },
-    { type: 'stepper', input: 'contrib', action: 'setRange', value: 4, min: 0, max: 60, step: 0.5 },
-  ))
-  assert.deepEqual(messages(schema.safeParse(bad)), [
-    'setRange argument scope must be one of public, all.',
-    'setRange takes no argument colour.',
-    'setRange needs argument weeks.',
-    'setRange argument weeks must be a whole number.',
-    'A toggle sends a true or false value, so setRange must take one required argument of that type.',
-    'A slider sends a number value, so setPower must take one required argument of that type.',
-    'setRange takes weeks from 1.',
-    'setRange takes weeks up to 53.',
-    'setRange takes a whole number, so min and step must be whole numbers.',
-  ])
-})
-
-test('stored widget versions may use capabilities the client does not know', async () => {
-  const { v2StoredWidgetPackageSchema, v2WidgetPackageSchema, v1ExtensionManifestSchema } = await import('@haku/contracts')
-  const stored = widget(stack(
-    { type: 'text', role: 'title', text: { bind: 'contrib.login' } },
-    { type: 'button', input: 'contrib', action: 'refresh', label: 'Refresh' },
-    { type: 'toggle', input: 'light', action: 'setPower', value: true },
-  ))
-  assert.deepEqual(messages(v2WidgetPackageSchema.safeParse(stored)), ['Unknown capability github.contributions.v1.'])
-  assert.ok(v2StoredWidgetPackageSchema.safeParse(stored).success)
-  const badStandard = widget(stack({ type: 'text', role: 'title', text: { bind: 'light.brightness' } }))
-  assert.deepEqual(messages(v2StoredWidgetPackageSchema.safeParse(badStandard)), ['light.power.v1 has no field brightness.'],
-    'standard capabilities are still checked')
-
-  const manifest = {
-    formatVersion: 1, id: 'example.github', title: 'GitHub', repository: 'example/haku-github', version: '1.0.0',
-    compatibility: { serverMajor: 1 }, widgets: [], capabilities: [{ path: 'contributions.capability.json', sha256: 'a'.repeat(64) }],
-  }
-  assert.ok(v1ExtensionManifestSchema.safeParse(manifest).success)
-  const many = { ...manifest, capabilities: Array.from({ length: 9 }, (_, index) => ({ path: `c${index}.json`, sha256: 'a'.repeat(64) })) }
-  assert.equal(v1ExtensionManifestSchema.safeParse(many).success, false)
-})
 
 test('a map holds values under text keys, bounded in number and key length', () => {
   const tags = { name: 'example.tags.v1', actions: {}, report: { type: 'object', properties: {

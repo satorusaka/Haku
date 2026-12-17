@@ -69,7 +69,7 @@ test('background images are shared by the household and shown only through publi
 
   let ownerCookie
   async function call(method, path, payload, status = 200, cookie = ownerCookie) {
-    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
+    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
     assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
     return response
   }
@@ -81,7 +81,7 @@ test('background images are shared by the household and shown only through publi
   const editor = cookie(await call('POST', '/auth/invitations/redeem', { code: invite.code, username: 'Editor', password }, 201, ''))
   const upload = (buffer, type, label = 'Garden', status = 201, session = editor) => app.inject({
     method: 'POST', url: '/api/v1/background-images?label=' + encodeURIComponent(label), payload: buffer,
-    headers: { origin, cookie: session, 'content-type': type },
+    headers: { origin, 'x-haku-widget-format': '3', cookie: session, 'content-type': type },
   }).then(response => { assert.equal(response.statusCode, status, response.body); return response.json() })
 
   const image = await upload(await photo(), 'image/jpeg')

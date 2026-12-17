@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { v1ConfigurationSchema, v1PageIdSchema } from './v1-publication.ts'
 import { v2ActionNameSchema, v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
-import { v2StoredWidgetPackageSchema } from './v2-widgets.ts'
 import { isIconName } from './icons.ts'
 import type { V3Package } from './v3/types.ts'
 import { v3EventKindNames, type V3EventKind } from './v3/events.ts'
@@ -16,13 +15,10 @@ const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/)
 const receivedAt = z.iso.datetime().nullable()
 // A capability report. The server checks it against the capability's report schema before it reaches a display.
 const value = z.record(z.string().max(64), z.json())
+/** `loading` (doc 30, HAK-322): bound to a usable resource that hasn't reported yet; the display draws a skeleton. */
 const inputState = z.discriminatedUnion('availability', [
   z.strictObject({ availability: z.enum(['ready', 'stale']), value, receivedAt: z.iso.datetime() }),
   z.strictObject({ availability: z.literal('unavailable'), value: z.null(), receivedAt }),
-])
-/** Format 3 adds `loading` (doc 30, HAK-322): bound to a usable resource that hasn't reported yet; the display draws a skeleton. */
-const inputStateV3 = z.discriminatedUnion('availability', [
-  ...inputState.options,
   z.strictObject({ availability: z.literal('loading'), value: z.null(), receivedAt: z.null() }),
 ])
 /** Each group's members once, by resource ID; the widget inputs bound to the group leave them out (see v1-group-members.ts). */
@@ -37,23 +33,21 @@ const widgetState = z.strictObject({
    */
   commandIntervals: z.record(key, z.number().int().min(0).max(10000)).refine(entries => Object.keys(entries).length <= 32).optional(),
 })
-const widgetStateV3 = widgetState.extend({ inputs: z.record(key, inputStateV3).refine(inputs => Object.keys(inputs).length <= 32) })
+/**
+ * A widget package as the server stores it (HAK-322). Only its shape is checked here: a client validates it
+ * with `validateManifest` against the registry from the handshake, which also holds the extension capabilities.
+ */
+export const v1StoredPackageSchema = z.looseObject({
+  formatVersion: z.literal(3), kind: z.enum(['widget', 'complication']), key: z.string().min(1).max(128), release: z.string().min(1).max(64),
+}).transform(value => value as unknown as V3Package)
 export const v1WidgetVersionSchema = z.strictObject({
   id,
   definitionId: id,
   digest: z.string().regex(/^[a-f0-9]{64}$/),
-  package: v2StoredWidgetPackageSchema,
+  package: v1StoredPackageSchema,
   createdAt: z.iso.datetime(),
 })
-/**
- * A widget format 3 package as the server stores it (HAK-322). Only its shape is checked here: a client validates it
- * with `validateManifest` against the registry from the handshake, which also holds the extension capabilities.
- */
-export const v1StoredV3PackageSchema = z.looseObject({
-  formatVersion: z.literal(3), kind: z.enum(['widget', 'complication']), key: z.string().min(1).max(128), release: z.string().min(1).max(64),
-}).transform(value => value as unknown as V3Package)
-export const v1WidgetVersionV3Schema = v1WidgetVersionSchema.extend({ package: v1StoredV3PackageSchema })
-export type V1WidgetVersionV3 = z.infer<typeof v1WidgetVersionV3Schema>
+export type V1WidgetVersion = z.infer<typeof v1WidgetVersionSchema>
 /**
  * The capabilities installed extensions define (ADR-031), for Studio to draw and check their widgets as displays do:
  * with these beside the standard registry. 8 capabilities for each of up to 32 extensions.
@@ -129,11 +123,6 @@ const otherFrames = [
   }),
 ] as const
 export const v1DisplayStreamSchema = z.discriminatedUnion('type', [stateFrame, ...otherFrames])
-/** The stream of a format 3 server: state frames carry v3 input states (HAK-322). */
-export const v1DisplayStreamV3Schema = z.discriminatedUnion('type', [
-  stateFrame.extend({ widgets: z.array(widgetStateV3).max(100) }), ...otherFrames,
-])
-export type V1DisplayStreamFrameV3 = z.infer<typeof v1DisplayStreamV3Schema>
 
 export const v1RuntimeSnapshotSchema = z.strictObject({
   revisionId: id,
@@ -150,18 +139,11 @@ export const v1RuntimeSnapshotSchema = z.strictObject({
   /** Drawings for the icons the configuration, widgets and reports use. Absent when there are none. */
   icons: v1IconDrawingsSchema.optional(),
 })
-export type V1RuntimeSnapshot = z.infer<typeof v1RuntimeSnapshotSchema>
 /**
- * The runtime snapshot of a format 3 server (HAK-322): v3 packages, and inputs that may be loading. `availableActions`
- * are the binding's grants (the actions its placed footprints send) while the report is fresh and control is allowed.
+ * `availableActions` are the binding's grants (the actions its placed footprints send) while the report is fresh and
+ * control is allowed (HAK-322).
  */
-export const v1RuntimeSnapshotV3Schema = v1RuntimeSnapshotSchema.extend({
-  definitions: z.array(v1WidgetVersionV3Schema).max(100),
-  widgets: z.array(widgetStateV3).max(100),
-})
-export type V1RuntimeWidgetStateV3 = z.infer<typeof widgetStateV3>
-export type V1RuntimeInputStateV3 = z.infer<typeof inputStateV3>
-export type V1RuntimeSnapshotV3 = z.infer<typeof v1RuntimeSnapshotV3Schema>
+export type V1RuntimeSnapshot = z.infer<typeof v1RuntimeSnapshotSchema>
 
 export type V1RuntimeWidgetState = z.infer<typeof widgetState>
 export type V1Navigation = z.infer<typeof navigation>

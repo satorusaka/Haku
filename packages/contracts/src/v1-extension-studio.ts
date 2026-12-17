@@ -3,9 +3,8 @@ import {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema,
   extensionVersionSchema, v1ExtensionManifestSchema,
 } from './v1-extensions.ts'
-import { v2StoredWidgetPackageSchema } from './v2-widgets.ts'
 import { v2CapabilityDefinitionSchema } from './v2-capabilities.ts'
-import { v1StoredV3PackageSchema } from './v1-runtime.ts'
+import { v1StoredPackageSchema } from './v1-runtime.ts'
 
 const repository = extensionRepositorySchema
 const version = extensionVersionSchema
@@ -66,8 +65,8 @@ export const v1ExtensionPreviewSchema = releasePin.extend({
   manifest: v1ExtensionManifestSchema,
   widgets: z.array(z.object({
     key: z.string().min(1).max(128), title: extensionLabelSchema, release: z.string().min(1).max(64),
-    /** A v3 package (HAK-330); an older release may still ship format 2, which Studio lists but doesn't draw. */
-    package: z.union([v1StoredV3PackageSchema, v2StoredWidgetPackageSchema]),
+    /** A widget format 3 package (HAK-330). */
+    package: v1StoredPackageSchema,
   })).max(8),
   /** The capabilities this release defines (ADR-031), so Studio draws its widgets' previews before it is installed. */
   capabilities: z.array(v2CapabilityDefinitionSchema).max(8).default([]),

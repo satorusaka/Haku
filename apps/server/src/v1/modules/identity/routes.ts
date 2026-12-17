@@ -28,7 +28,6 @@ import { registerResourceRoutes } from '../spaces/resource-routes.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
 import { registerWidgetRoutes } from '../widgets/routes.ts'
 import { registerWidgetFormat } from '../widgets/format.ts'
-import type { WidgetPublishing } from '../widgets/format.ts'
 import { disableEditor, enableEditor, listAccounts } from './accounts.ts'
 import { requireOwner, requireSession, sessionCookie } from './http.ts'
 import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
@@ -69,8 +68,6 @@ export type LocalIdentityOptions = {
   commands?: ReturnType<typeof createRuntimeCommands>
   displayEvents?: DisplayEvents
   extensions?: ExtensionOptions
-  /** The widget format this server runs (HAK-295). */
-  widgets?: WidgetPublishing
 }
 
 function setCookie(reply: FastifyReply, token: string) {
@@ -347,16 +344,14 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     return reply.code(204).send()
   })
 
-  const widgets = options.widgets ?? { format: 2 as const }
-  const publishing: WidgetPublishing = widgets
-  registerWidgetFormat(app, pool, widgets.format, options.serverVersion ?? 'dev')
-  registerDisplayRoutes(app, pool, cursorKey, changes, publishing)
+  registerWidgetFormat(app, pool, options.serverVersion ?? 'dev')
+  registerDisplayRoutes(app, pool, cursorKey, changes)
   registerDisplaySettingsRoutes(app, pool, changes)
   registerBackgroundRoutes(app, pool, cursorKey)
   registerPairingRoutes(app, pool, origin, cursorKey, changes)
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)
-  registerWidgetRoutes(app, pool, cursorKey, changes, publishing)
-  registerExtensionRoutes(app, pool, changes, publishing, cursorKey, options.extensions, options.integrations)
+  registerWidgetRoutes(app, pool, cursorKey, changes)
+  registerExtensionRoutes(app, pool, changes, cursorKey, options.extensions, options.integrations)
   registerOwnerAudit(app, pool, cursorKey)
   const integrations = options.integrations
   const socketCount = registerRuntimeRoutes(app, pool, origin, changes, integrations?.observations, options.commands,

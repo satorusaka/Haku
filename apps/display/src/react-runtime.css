@@ -93,7 +93,6 @@ body { margin: 0; background: #0b0c0e; }
 [data-hd-ui="dark"] .react-display-settings-page { --settings-card: color-mix(in srgb, color-mix(in srgb, var(--hd-canvas) 93%, white) 88%, transparent); }
 /* Screen saver (ADR-030): a Full Page widget over everything; the first touch only wakes the display. */
 .react-display-saver { position: fixed; inset: 0; z-index: 10; display: grid; background: var(--hd-canvas); outline: none; }
-.react-display-saver > .hd2 { border-radius: 0; border: 0; }
 /* The toolbar (ADR-029) floats at the bottom for 3 seconds after a tap at an edge, while the mouse is near the bottom,
    during a drag, or while it has focus: previous, Home, page dots, Settings, next. */
 .react-display-toolbar { position: fixed; left: 50%; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 4px;

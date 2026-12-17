@@ -5,7 +5,7 @@ export type CatalogResourceIdentity = { id: string; key: string; capabilities: s
 type Report = { value: ProviderObservation['value']; generation: string; sourceTime: string; receivedAt: string; acceptedAt: number; version: number }
 type Source = { generation: string; connected: boolean; byKey: Map<string, CatalogResourceIdentity>; reports: Map<string, Map<string, Report>> }
 const freshnessMs = 60000
-export const unavailableObservation: V1RuntimeInputState = { availability: 'unavailable', receivedAt: null, value: null }
+export const unavailableObservation = { availability: 'unavailable', receivedAt: null, value: null } as const satisfies V1RuntimeInputState
 
 function chronologicalTime(value: string) {
   const utc = new Date(value).toISOString().slice(0, -1)
@@ -28,7 +28,7 @@ export function createObservationCache(monotonic = () => performance.now(), wall
   function read(integrationId: string, generation: string | null, resourceId: string, capability: string, connected: boolean): V1RuntimeInputState {
     const { report, fresh } = current(integrationId, generation, resourceId, capability, connected)
     if (!report) return unavailableObservation
-    if (report.value === null) return { ...unavailableObservation, receivedAt: report.receivedAt }
+    if (report.value === null) return { availability: 'unavailable', value: null, receivedAt: report.receivedAt }
     return { availability: fresh ? 'ready' : 'stale', value: report.value, receivedAt: report.receivedAt }
   }
 

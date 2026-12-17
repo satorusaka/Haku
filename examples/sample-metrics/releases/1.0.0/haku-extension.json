@@ -10,7 +10,7 @@
   "widgets": [
     {
       "path": "storage.widget.json",
-      "sha256": "39e068cfd185f1711f120db73ad33ef129fcf43969296f065c1c814514b0b2a8"
+      "sha256": "f20aa0d8aeaeeeb6d6d1912dd63ec4f37fbb4f4ed58b520a44eebfbf41742b15"
     }
   ],
   "adapter": {

@@ -6,8 +6,8 @@ import { weatherConditionIcons } from '@haku/contracts/v3'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { alwaysFilled, chromeIcons, suggestedIcons } from '../src/v2/icon-sources.ts'
-import { iconData, namedIcons } from '../src/v2/icons.ts'
+import { alwaysFilled, chromeIcons, suggestedIcons } from '../src/display/icon-sources.ts'
+import { iconData, namedIcons } from '../src/display/icons.ts'
 
 test('the generated icon files match icon-sources.ts and the pinned Material Symbols release', () => {
   execFileSync(process.execPath, [new URL('../scripts/build-icons.ts', import.meta.url).pathname, '--check'], { stdio: 'pipe' })

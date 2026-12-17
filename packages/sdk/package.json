@@ -4,13 +4,10 @@
   "type": "module",
   "exports": {
     "./v3": "./src/v3/index.ts",
-    ".": "./src/index.ts",
-    "./builtins": "./builtins/index.ts",
     "./runtime": "./src/runtime-module.ts"
   },
-  "bin": { "haku-widget": "./src/cli.ts" },
-  "scripts": {
-    "build:builtins": "node src/cli.ts build builtins/index.ts --out builtins/dist"
+  "bin": {
+    "haku-widget": "./src/v3/cli.ts"
   },
   "dependencies": {
     "@haku/contracts": "*",

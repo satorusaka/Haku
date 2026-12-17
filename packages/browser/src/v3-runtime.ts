@@ -1,7 +1,7 @@
 // The production widget format 3 client (HAK-322, doc 33 §A): what Studio and the Display share to talk to a format 3
 // server. The lab transport (`./v3.ts`) stays for the development host and never reaches the live API.
-import { v1BoundResourceIds, v1RuntimeSnapshotV3Schema } from '@haku/contracts'
-import type { V1Configuration, V1RuntimeInputStateV3, V1RuntimeSnapshotV3, V1RuntimeWidgetStateV3 } from '@haku/contracts'
+import { v1BoundResourceIds, v1RuntimeSnapshotSchema } from '@haku/contracts'
+import type { V1Configuration, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import {
   calendarRequestRange, civilDateOf, emptyCalendarRange, historyCapabilityKind, isWidget, resolveComplication, standardRegistry, validateManifest,
 } from '@haku/contracts/v3'
@@ -65,7 +65,7 @@ export function policiesFor(actions: readonly string[]): Record<string, V3Policy
 }
 
 /** The registry a revision's packages validate against: the v3 standard capabilities and the extension ones it uses. */
-export function registryOf(snapshot: Pick<V1RuntimeSnapshotV3, 'capabilities'>): V3Registry {
+export function registryOf(snapshot: Pick<V1RuntimeSnapshot, 'capabilities'>): V3Registry {
   const extensions = Object.fromEntries((snapshot.capabilities ?? []).map(({ name, ...contract }) => [name, contract]))
   return { ...extensions, ...standardRegistry } as V3Registry
 }
@@ -79,7 +79,7 @@ export function serverAsset(source: unknown): string | undefined {
 }
 
 /** Each placed widget's package, checked. A package that fails validation is left out, and its tile shows unavailable. */
-export function packagesOf(snapshot: V1RuntimeSnapshotV3, registry = registryOf(snapshot)) {
+export function packagesOf(snapshot: V1RuntimeSnapshot, registry = registryOf(snapshot)) {
   const packages = new Map<string, V3Manifest>()
   for (const version of snapshot.definitions) {
     const manifest = version.package
@@ -91,7 +91,7 @@ export function packagesOf(snapshot: V1RuntimeSnapshotV3, registry = registryOf(
 }
 
 /** Each complication's v3 package by definition id (doc 29), for the slots of the revision's Full Page widgets. */
-export function complicationPackagesOf(snapshot: V1RuntimeSnapshotV3) {
+export function complicationPackagesOf(snapshot: V1RuntimeSnapshot) {
   const packages = new Map<string, V3ComplicationManifest>()
   for (const version of snapshot.definitions) {
     const manifest = version.package
@@ -102,7 +102,7 @@ export function complicationPackagesOf(snapshot: V1RuntimeSnapshotV3) {
 
 /** Read the active revision's snapshot from a format 3 server. */
 export function readSnapshot(revisionId: string, signal?: AbortSignal) {
-  return apiV1('/runtime/snapshot?revisionId=' + encodeURIComponent(revisionId), v1RuntimeSnapshotV3Schema, { signal })
+  return apiV1('/runtime/snapshot?revisionId=' + encodeURIComponent(revisionId), v1RuntimeSnapshotSchema, { signal })
 }
 
 /** True for an input that a host reads with its own request: history and calendar ranges (doc 16, doc 25). */
@@ -134,7 +134,7 @@ export function unboundCalendar(manifest: V3Manifest, inputKey: string, context:
  * from `requested` (their own reads); until a read answers they are loading. With `calendar`, an unbound optional
  * calendar range input is known and empty (`unboundCalendar`).
  */
-export function widgetResources(manifest: V3Manifest, state: V1RuntimeWidgetStateV3 | undefined, bindings: Record<string, unknown>,
+export function widgetResources(manifest: V3Manifest, state: V1RuntimeWidgetState | undefined, bindings: Record<string, unknown>,
   requested: Record<string, RuntimeResource | undefined> = {}, calendar?: CalendarContext): Record<string, RuntimeResource> {
   const granted = new Map<string, string[]>()
   for (const { inputKey, action } of state?.availableActions ?? []) granted.set(inputKey, [...granted.get(inputKey) ?? [], action])
@@ -146,7 +146,7 @@ export function widgetResources(manifest: V3Manifest, state: V1RuntimeWidgetStat
     }
     const empty = !bound && calendar ? unboundCalendar(manifest, inputKey, calendar) : undefined
     if (empty) return [inputKey, empty]
-    const live: V1RuntimeInputStateV3 = state?.inputs[inputKey] ?? { availability: 'unavailable', value: null, receivedAt: null }
+    const live: V1RuntimeInputState = state?.inputs[inputKey] ?? { availability: 'unavailable', value: null, receivedAt: null }
     const actions = granted.get(inputKey) ?? []
     return [inputKey, {
       id: ids.join(',') || inputKey, label: '', capability: input.capability,
