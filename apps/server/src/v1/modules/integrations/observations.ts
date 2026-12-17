@@ -81,13 +81,6 @@ export function createObservationCache(monotonic = () => performance.now(), wall
       return recorded
     },
     read,
-    /** The report of one capability on a resource, from whichever connection supplies it (v3 publish measurement). */
-    readResource(resourceId: string, capability: string): V1RuntimeInputState {
-      for (const [integrationId, source] of sources) {
-        if (source.reports.has(resourceId)) return read(integrationId, source.generation, resourceId, capability, source.connected)
-      }
-      return unavailableObservation
-    },
     /** The fresh report of one capability on a connected resource, for command checks; undefined when stale or absent. */
     readFresh(integrationId: string, generation: string, resourceId: string, capability: string) {
       const { fresh, report } = current(integrationId, generation, resourceId, capability, true)
