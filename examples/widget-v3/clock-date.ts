@@ -6,11 +6,10 @@ import {
 // Shared parts of the Clock and Date widgets (HAK-273, approved mock round 12).
 
 /**
- * Palette: `sage` names the month on the date faces, `warm` is the sun, `ink` and `quiet` are the primary and secondary
+ * Palette (the month on the date faces paints `accentSecondary`, the key in a secondary tone): `warm` is the sun, `ink` and `quiet` are the primary and secondary
  * text colours for scenes (a scene's own `primary` is the key colour), and `onKey` is text on a key-colour band.
  */
 export const palette = {
-  sage: { light: '#3f7a62', dark: '#619882', tinted: 'key' as const },
   warm: { light: '#c9771a', dark: '#f2b45a' },
   ink: { light: '#101214', dark: '#fafafc' },
   quiet: { light: '#44464e', dark: '#bac0c9' },

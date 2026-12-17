@@ -130,7 +130,8 @@ It is a soft guideline: nothing here blocks validation or publishing.
   quieter than secondary, for notes such as "No more events", and is derived from secondary in every paint. Icons take
   a level too, so an icon standing in for a word (a loop arrow for "Loop") sits in the same ink as the words beside it.
 - `paint(node, name)` colours a text, value or icon instead of its level: `'accent'` is the key colour at full strength (the
-  `accent` flag mixes it towards the ink for small labels), any other name is a palette colour, such as a sage month.
+  `accent` flag mixes it towards the ink for small labels), `accentSecondary` is the key in a secondary tone (the key mixed with the secondary ink,
+  such as a month beside its weekday), any other name is a palette colour.
 - In light themes the host darkens a bright key colour to OKLCH lightness 0.48 with the same hue (as v2 does for accent
   text), so key-coloured text and marks stay readable on light tiles. `$env.keyColor` is that themed colour.
 - Type roles fill in what an author leaves out: text is `body` (sans 13) unless given a role; `caption` is mono 11
@@ -174,6 +175,9 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
   leading (`TYPE_TRIM`). Lowercase letters, descenders and accents draw past the trimmed box, so a literal with them gets
   `GUIDE_TRIM_INK`. Rolling digits in trimmed text still roll inside their full line height, so nothing is cut mid-roll.
   Text and value sizes go up to 200.
+- `leading: 'tight'` sets sized text on a 1.1 line height. Its box still keeps 0.1 em above and below for ink, so a
+  descender on the last line or an accent on the first is drawn whole; that room hangs into the neighbours and does not
+  take layout space.
 - `tracking` is `tight` (−0.02 em, for big numerals), `normal`, `wide` (0.04 em) or `wider` (0.12 em, for spaced
   capitals such as a month header).
 - `italic: true` draws Fraunces and Google Sans Code in their true italics and slants Google Sans Flex by 10° on its

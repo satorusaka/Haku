@@ -41,6 +41,8 @@ export { sceneClockDemand, motionLevel, showsBackground, tileStatus, widgetHourC
 export { choiceOptions, type ChoiceOption } from './choice-model.ts'
 export { commandFailure, type V3CommandFailure, type V3StatusTone } from './failure.ts'
 
+/** `accentSecondary` text: the key in a secondary tone, mixed with the secondary ink where the text sits. */
+const accentSecondaryInk = 'color-mix(in oklch, var(--hv3-color) 62%, var(--hv3-secondary, currentColor))'
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
   /** The More drawer, when the widget has one with rows to show now. */
   drawer?: { title:string; open?:()=>void }
@@ -77,7 +79,8 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
   // An icon standing in for a word takes the word's ink level.
   if (node.type === 'icon' && node.level) Object.assign(common, {'data-icon-level':node.level})
   if (paint !== undefined) Object.assign(common, {'data-paint':paint,
-    style:{...common.style, color:paint === 'accent' ? 'var(--hv3-accent-ink, var(--hv3-color))' : context.scenePaints[paint]}})
+    style:{...common.style, color:paint === 'accent' ? 'var(--hv3-accent-ink, var(--hv3-color))'
+      : paint === 'accentSecondary' ? accentSecondaryInk : context.scenePaints[paint]}})
   switch (node.type) {
     // With no rows to show the More button hides and takes no space (ADR-039).
     case 'more':

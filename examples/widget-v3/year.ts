@@ -6,6 +6,7 @@ import { frameScene, palette } from './clock-date.ts'
 
 // Year (HAK-273): the year in ISO weeks. 2x2 is a grid of rounded squares, 4x2 an uptime-style row of bars. Weeks gone
 // are a faded key colour, this week the full key colour, weeks to come faint. A 52-week year leaves the last cell out.
+// The grid and bars fit the real tile's inside (cols × 80 − 8 − 28 units, a little less at 75% zoom).
 
 const round = (n: number) => Math.round(n * 100) / 100
 /** Week `n` (1–53): its key-colour mark for gone and current weeks and its faint mark for weeks to come. */
@@ -48,7 +49,7 @@ function percent(size: number): V3Node {
 
 const name = (field: typeof clock.weekday, size: number) => text(field, 'body', { size, weight: 550 })
 const heading = (weekday: typeof clock.weekday, month: typeof clock.month, size: number) => stack({ axis: 'vertical', gap: 1 },
-  stack({ axis: 'horizontal', gap: size * 0.28 }, name(weekday, size), name(clock.day, size)), paint(name(month, size), 'sage'))
+  stack({ axis: 'horizontal', gap: size * 0.28 }, name(weekday, size), name(clock.day, size)), paint(name(month, size), 'accentSecondary'))
 const quiet = (...children: V3Node[]) => stack({ axis: 'horizontal', gap: 4 }, ...children.map(child => level(child, 'tertiary')))
 const page = (head: V3Node, aside: V3Node, body: V3Node) => stack({ axis: 'vertical', justify: 'between', fill: true },
   stack({ axis: 'horizontal', justify: 'between', align: 'start' }, head, aside), body)
@@ -56,8 +57,8 @@ const page = (head: V3Node, aside: V3Node, body: V3Node) => stack({ axis: 'verti
 export default widget('haku.year', '1.0.0', 'Year', [], {
   '2x2': page(heading(clock.weekday, clock.monthShort, 18),
     stack({ axis: 'vertical', align: 'end' }, quiet(caption('Week'), caption(clock.weekNumber)), quiet(caption('of'), caption(clock.weeksInYear))),
-    cells(9, 6, 128, 80, 2)),
+    cells(9, 6, 120, 74, 2)),
   '4x2': page(heading(clock.weekdayLong, clock.monthLong, 24),
     stack({ axis: 'vertical', align: 'end', gap: 2 }, percent(24), quiet(caption('of'), caption(clock.year))),
-    bars(288, 56)),
+    bars(280, 56)),
 }, { label: textSetting('Name', 'Year'), background: backgroundSetting() }, palette)

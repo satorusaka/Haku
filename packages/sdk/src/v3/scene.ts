@@ -100,7 +100,7 @@ export function glide(mark:V3SceneMark):V3SceneMark {
 }
 export const transform = (kind:'translate',x:V3SceneNumber,y:V3SceneNumber):V3SceneTransform => ['translate',x,y]
 export const rotation = (angle:V3SceneNumber,x:V3SceneNumber,y:V3SceneNumber):V3SceneTransform => ['rotate',num(angle),x,y] as V3SceneTransform
-export const scale = (factor:number):V3SceneTransform => ['scale',factor] as V3SceneTransform
+export const scale = (factor:V3SceneNumber):V3SceneTransform => ['scale',factor] as V3SceneTransform
 /**
  * Repeat a body with `$index`. Pass a literal count, or `{ count, max }` where count is an expression (for example
  * `div(sceneSize.height, 8)` for a fixed pitch) and max is the literal bound charged against the budget.

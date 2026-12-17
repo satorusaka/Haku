@@ -23,6 +23,9 @@ function isStep(value: number, min: number, step: number) {
   const index = (value - min) / step
   return Number.isSafeInteger(Math.round(index)) && Math.abs(index - Math.round(index)) < 1e-8
 }
+/** Text paints that follow the key colour, beside the package's palette names. */
+const textKeyPaints: readonly string[] = ['accent', 'accentSecondary']
+
 export function validSetting(s: V3Setting, value: unknown) {
   switch (s.kind) {
     case 'text': return typeof value === 'string' && value.length <= (s.maxLength ?? v3TextSetting.defaultMax)
@@ -429,8 +432,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         } else resolve(condition.field,at,scope,[...scalar,'array','object','map'])
       }
       conditions(n.when,'when')
-      if ((n.type === 'text' || n.type === 'value' || n.type === 'icon') && n.paint !== undefined && n.paint !== 'accent' && !palette.includes(n.paint))
-        fail('DEFINITION_MISSING',path+'/paint','accent or a palette colour',n.paint,'Use accent or add the colour to the palette.')
+      if ((n.type === 'text' || n.type === 'value' || n.type === 'icon') && n.paint !== undefined && !textKeyPaints.includes(n.paint) && !palette.includes(n.paint))
+        fail('DEFINITION_MISSING',path+'/paint','accent, accentSecondary or a palette colour',n.paint,'Use accent, accentSecondary or add the colour to the palette.')
       if (n.type === 'range') conditions(n.travel,'travel')
       switch (n.type) {
         case 'scene':
