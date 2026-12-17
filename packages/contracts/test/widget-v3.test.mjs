@@ -602,6 +602,28 @@ test('a value among the words of a text setting: matching and checks (HAK-346)',
   assert.deepEqual(validateManifest(tile(item => [among(item.no, item.no)]), registry).map(d => d.path), [])
 })
 
+test('favourites from a list setting: among a list, pinned in its order, named cards (HAK-388)', async () => {
+  const { amongIndex, pinRank, isAmong } = await import('../src/v3/bindings.ts')
+  assert.equal(isAmong('85', ['858', '85']), true)
+  assert.equal(isAmong('8', ['858', '85']), false)
+  assert.equal(amongIndex('nr2', ['NR1', 'NR2']), 1)
+  assert.equal(isAmong('85', []), false)
+  const pin = [{ field: { ref: '$item.no' }, among: { ref: '$settings.favourites' } }]
+  assert.equal(pinRank(pin, { $item: { no: '85' }, $settings: { favourites: ['858', '85'] } }), 1)
+  assert.equal(pinRank(pin, { $item: { no: '1' }, $settings: { favourites: ['858'] } }), Number.MAX_SAFE_INTEGER)
+  const { widget, text, stack, fitList, among, listSetting, setting } = await import('@haku/sdk/v3')
+  const settings = { favourites: listSetting('Favourites', { ref: 'arrivals.numbers' }, { max: 12, initial: [], cards: ['Favourites', 'Other services'] }) }
+  assert.deepEqual(settings.favourites.names, { shown: 'Favourites', hidden: 'Other services' })
+  assert.deepEqual(settings.favourites.default, [])
+  const tile = widget('demo.favourites', '1.0.0', 'Favourites', [{ alias:'arrivals', capability:'demo.list.v1' }], { '2x2': { root: stack({ axis:'vertical' },
+    fitList({ ref:'arrivals.items' }, { limit:4, row: item => text(item.no), pin: item => [among(item.no, setting(settings, 'favourites'))] }),
+  ) } }, settings)
+  const registry = { ...standardRegistry, 'demo.list.v1': { report:{ type:'object', required:['items', 'numbers'], properties:{
+    numbers:{ type:'array', maxItems:12, items:{ type:'string', maxLength:5 } },
+    items:{ type:'array', maxItems:8, items:{ type:'object', required:['no'], properties:{ no:{ type:'string', maxLength:5 } } } } } }, actions:{} } }
+  assert.deepEqual(validateManifest(tile, registry), [])
+})
+
 test('a list that scrolls: fitList overflow scroll is accepted, and nothing else (HAK-347)', async () => {
   const { widget, text, stack, fitList } = await import('@haku/sdk/v3')
   const tile = (overflow) => widget('demo.scroll', '1.0.0', 'Scroll', [{ alias:'arrivals', capability:'demo.list.v1' }], { '2x2': { root: stack({ axis:'vertical' },

@@ -197,6 +197,8 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
     move(index, index + offset, true)
   }
   const noun = declaration.label.toLowerCase()
+  // A widget can name the cards, such as Favourites and Other services (HAK-388).
+  const names = declaration.names ?? { shown: "Shown", hidden: "Hidden" }
   const shownCount = current.shown.length
   const draftAtMax = shownCount >= declaration.max
   const draftAtMin = min > 0 && shownCount <= min
@@ -233,16 +235,16 @@ export function ListSetting({ name, declaration, value, onChange, context }: {
           // Every move is announced through the status below.
           announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
         }}>
-        <ListCard card="shown" label="Shown" refused={refusedOver === "shown"} empty="Nothing shown">
+        <ListCard card="shown" label={names.shown} refused={refusedOver === "shown"} empty={declaration.names ? "None yet" : "Nothing shown"}>
           <SortableContext items={current.shown} strategy={verticalListSortingStrategy}>
             {current.shown.map((value, index) => renderRow(value, "shown", index))}
           </SortableContext>
         </ListCard>
         <div className="flex items-baseline justify-between gap-2 pt-1.5">
-          <span className={fieldLabel}>Hidden</span>
+          <span className={fieldLabel}>{names.hidden}</span>
           <span className="font-mono text-xs text-haku-secondary">{current.hidden.length}</span>
         </div>
-        <ListCard card="hidden" label="Hidden" refused={refusedOver === "hidden"} empty="Drag here to hide">
+        <ListCard card="hidden" label={names.hidden} refused={refusedOver === "hidden"} empty={declaration.names ? "Drag here to remove" : "Drag here to hide"}>
           <SortableContext items={current.hidden.filter(value => rowFor.get(value)?.offered)} strategy={verticalListSortingStrategy}>
             {current.hidden.map((value, index) => renderRow(value, "hidden", index))}
           </SortableContext>

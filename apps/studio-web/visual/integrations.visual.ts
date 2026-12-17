@@ -578,7 +578,7 @@ test("an extension's Settings tab adds bus stops from a search and saves without
     { key: "accountKey", label: "Account key", section: "LTA DataMall", secret: true, required: true, maxLength: 256 },
     { key: "place", label: "Location", type: "location", section: "Location", secret: false, required: false, maxLength: 128 },
     { key: "stops", label: "Bus stops", type: "choices", maxItems: 30, placeholder: "Add a bus stop by name or code", secret: false, required: false, maxLength: 256 },
-  ] } as typeof stopsExtension.manifest.adapter
+  ] } as unknown as typeof stopsExtension.manifest.adapter
   state.installed = [stopsExtension]
   const stops = [
     { value: "59009", label: "Yishun Int", detail: "Yishun Ave 2", latitude: 1.4280, longitude: 103.8360 },

@@ -27,11 +27,37 @@ function fieldMatches(condition: V3FieldPredicate, scope: Record<string, unknown
   return condition.not ? actual !== condition.equals : actual === condition.equals
 }
 
-/** Whether a value is one of the words in a text: split on commas, semicolons and spaces, compared without case. */
+/**
+ * Whether a value is one of the words in a text (split on commas, semicolons and spaces) or one of a list setting's
+ * items (HAK-388), compared without case.
+ */
 export function isAmong(value: unknown, words: unknown): boolean {
-  if (typeof value !== 'string' && typeof value !== 'number' || typeof words !== 'string') return false
+  return amongIndex(value, words) >= 0
+}
+
+/** Where the value sits among the words or items, or -1. */
+export function amongIndex(value: unknown, words: unknown): number {
+  if (typeof value !== 'string' && typeof value !== 'number') return -1
+  const list = typeof words === 'string' ? words.split(/[\s,;]+/) : Array.isArray(words) ? words.filter(word => typeof word === 'string') : undefined
   const wanted = String(value).trim().toLowerCase()
-  return wanted !== '' && words.split(/[\s,;]+/).some(word => word.toLowerCase() === wanted)
+  if (!list || wanted === '') return -1
+  return list.findIndex(word => word.toLowerCase() === wanted)
+}
+
+/**
+ * Where a pinned row goes among the pinned ones: by its place in the first `among` list or text it matched (HAK-388),
+ * so favourites keep the Owner's order. Rows with no such place keep theirs.
+ */
+export function pinRank(conditions: V3Predicate[] | undefined, scope: Record<string, unknown>): number {
+  for (const condition of conditions ?? []) {
+    const items = 'any' in condition ? condition.any : [condition]
+    for (const item of items) {
+      if (!('among' in item) || item.not) continue
+      const index = amongIndex(readBinding(item.field, scope), readBinding(item.among, scope))
+      if (index >= 0) return index
+    }
+  }
+  return Number.MAX_SAFE_INTEGER
 }
 
 export function conditionMatches(conditions: V3Predicate[] | undefined, scope: Record<string, unknown>) {

@@ -1,4 +1,4 @@
-import { addDays, clockField, conditionMatches, sunField, v3DefaultPage, v3LayoutFor, v3PageSize, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+import { addDays, clockField, conditionMatches, pinRank, sunField, v3DefaultPage, v3LayoutFor, v3PageSize, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
 
 export interface V3Environment {
   surface?: 'solid' | 'glass'
@@ -396,7 +396,10 @@ export function entries(node: Extract<V3Node,{type:'fitList'}>, scope: Scope, en
     rows.sort((a,b)=>(a.sortDay ?? '').localeCompare(b.sortDay ?? '') || a.time-b.time)
   }
   // Pinned rows (HAK-346) come first, each part keeping its order.
-  const ordered = node.pin ? [...rows.filter(item => conditionMatches(node.pin, item.row)), ...rows.filter(item => !conditionMatches(node.pin, item.row))] : rows
+  // Pinned by an `among` list, they follow the list's order (HAK-388).
+  const pinned = node.pin ? rows.filter(item => conditionMatches(node.pin, item.row))
+    .map((item, index) => ({ item, index, rank: pinRank(node.pin, item.row) })).sort((a, b) => a.rank - b.rank || a.index - b.index).map(entry => entry.item) : []
+  const ordered = node.pin ? [...pinned, ...rows.filter(item => !conditionMatches(node.pin, item.row))] : rows
   return ordered.map(({row,key},i)=>({
     row,key,heading:node.groupBy !== undefined && (i===0 || ordered[i-1]?.key!==key),
   }))

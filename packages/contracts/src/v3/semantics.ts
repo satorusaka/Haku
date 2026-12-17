@@ -425,7 +425,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           if (typeof bound === 'object') resolve(bound,path+'/'+key+('above' in condition ? '/above' : '/below'),scope,numeric)
         } else if ('among' in condition) {
           resolve(condition.field,at,scope,['string',...numeric])
-          resolve(condition.among,path+'/'+key+'/among',scope,['string'])
+          // A text of words, or a list setting's items (HAK-388).
+          resolve(condition.among,path+'/'+key+'/among',scope,['string','array'])
         } else if ('equals' in condition) {
           const type = typeof condition.equals
           resolve(condition.field,at,scope,type === 'number' ? numeric : [type])
