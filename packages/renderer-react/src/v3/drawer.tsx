@@ -51,7 +51,7 @@ const Rejected = ({ shown }: { shown: boolean }) => shown ? <span className="hv3
 /** A short choice: a recessed track whose raised thumb slides to the chosen option, each option its icon over its label. */
 function ChoiceTrack({ choice, context }: { choice: VisibleChoice; context: DrawerContext }) {
   const { row, options } = choice
-  const command = useCommand(context, row.action, row.policy, read(row.value, context.scope))
+  const command = useCommand(context, row.action, row.policy, read(row.value, context.scope), row.value.ref)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const selected = options.findIndex(option => option.value === command.shown)
   // The thumb rests on the option asked for until the device reports it, so a dropped thumb never slides back first.
@@ -115,7 +115,7 @@ function SelectRow({ choice, context, onOpen, half }: { choice: VisibleChoice; c
 function OptionList({ choice, context, onChosen }: { choice: VisibleChoice; context: DrawerContext; onChosen: () => void }) {
   const { row, options } = choice
   const reported = read(row.value, context.scope)
-  const command = useCommand(context, row.action, row.policy, reported)
+  const command = useCommand(context, row.action, row.policy, reported, row.value.ref)
   const well = useRef<HTMLDivElement>(null)
   const [fade, setFade] = useState({ top: false, bottom: false })
   const measure = () => setFade(scrollFade(well.current))

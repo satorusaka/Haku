@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { V3Action, V3Policy, V3Scalar } from '@haku/contracts/v3'
 import type { V3Intent, V3Resource } from './model.ts'
 import { IntentStream, resolvePolicy, settleMs } from './stream.ts'
+import { useHold } from './held.ts'
 
 export type CommandContext = { resources: Record<string, V3Resource>; onIntent?: (intent: V3Intent) => Promise<void> }
 
@@ -10,7 +11,7 @@ export type CommandContext = { resources: Record<string, V3Resource>; onIntent?:
  * Commands for a control the shared Control can't draw (a choice, one switch of a drawer's toggles row): one stream per row, the
  * policy the device allows, the asked-for value held until the device reports it, and a rejection mark.
  */
-export function useCommand(context: CommandContext, action: V3Action, requested: V3Policy | undefined, reported: unknown) {
+export function useCommand(context: CommandContext, action: V3Action, requested: V3Policy | undefined, reported: unknown, field?: string) {
   const resource = context.resources[action.input]
   const policy = resolvePolicy(requested, resource?.policies?.[action.name])
   const ready = !!(resource?.availability === 'ready' && context.onIntent && policy && resource.actions.includes(action.name))
@@ -33,6 +34,9 @@ export function useCommand(context: CommandContext, action: V3Action, requested:
   useLayoutEffect(() => {
     if (target !== undefined && reported === target) { setTarget(undefined); clearTimeout(settle.current) }
   }, [reported, target])
+  const optimistic = policy?.feedback === 'optimistic' && target !== undefined
+  // Optimistic, the tile reads the asked-for value at `field` too (its state line, its glyphs).
+  useHold(field, optimistic ? target : undefined)
   return {
     ready,
     pending: target !== undefined,
@@ -40,7 +44,7 @@ export function useCommand(context: CommandContext, action: V3Action, requested:
     requested: target,
     error,
     // Optimistic feedback shows the asked-for value at once; confirmed waits for the device.
-    shown: policy?.feedback === 'optimistic' && target !== undefined ? target : reported,
+    shown: optimistic ? target : reported,
     send(args: Record<string, V3Scalar>, value: V3Scalar) {
       if (!ready) return
       setError(false)

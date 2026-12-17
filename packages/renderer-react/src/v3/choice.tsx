@@ -16,7 +16,7 @@ type Show = 'label' | 'icon' | 'both'
 /** `redacted`: in a loading skeleton the current option is sample data, so no segment is lit (doc 30). */
 export function Choice({ node, scope, context, path, redacted }: { node: Node; scope: Scope; context: CommandContext; path: string; redacted?: boolean }) {
   const reported = read(node.value, scope)
-  const command = useCommand(context, node.action, node.policy, reported)
+  const command = useCommand(context, node.action, node.policy, reported, node.value.ref)
   const options = choiceOptions(node, scope, node.limit)
   const rows = choiceRows(options.length, node.arrangement)
   const selected = redacted ? -1 : options.findIndex(option => option.value === command.shown)
