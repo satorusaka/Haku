@@ -1,9 +1,10 @@
 // The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
 import type {
-  V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
+  V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
+  V3SettingOption,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-export type { V3Action, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Setting }
+export type { V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Setting, V3SettingOption }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
@@ -40,13 +41,39 @@ export const environment = (key:'zoom'|'dark'):V3Ref => reference(`$env.${key}`)
 export const status = (key:'stale'|'unavailable'|'loading'|'asOf'|'message'|'tone', input?:string):V3Ref =>
   reference(input === undefined ? `$status.${key}` : `$status.inputs.${input}.${key}`)
 
-/** Text the Owner types. `multiline` gives a text box that takes line breaks, for a note's body. */
-export const textSetting = (label: string, initial: string, options: { multiline?: true } = {}) => record({ kind: 'text' as const, label, default: initial, ...options })
+/**
+ * Text the Owner types. `multiline` gives a text box that takes line breaks, for a note's body; `maxLength` caps it in
+ * characters, 1–4096 (default 512, as v2).
+ */
+export const textSetting = (label: string, initial: string, options: { multiline?: true; maxLength?: number } = {}) => record({ kind: 'text' as const, label, default: initial, ...options })
+/**
+ * The widget's own clock (ADR-040): `auto` follows the household's Time format, `h23` and `h12` set a 24-hour or 12-hour
+ * clock for this widget. The host applies it to `$clock`, `$sun` and time values, so a face needs no other change. Studio
+ * shows Household, 24-hour and 12-hour. At most one per package.
+ */
+export const hourCycleSetting = (label = 'Clock', initial: 'auto' | 'h23' | 'h12' = 'auto') => record({ kind: 'hourCycle' as const, label, default: initial })
 export const numberSetting = (label: string, initial: number, min: number, max: number, step = 1) =>
   record({ kind: 'number' as const, label, default: initial, min, max, step })
 export const toggleSetting = (label: string, initial: boolean) => record({ kind: 'toggle' as const, label, default: initial })
 /** Any Material Symbols Rounded name the Owner picks (HAK-305). Draw it with `icon(setting(settings, key))`. */
 export const iconSetting = (label: string, initial: Extract<NodeOf<'icon'>['name'], string>) => record({ kind: 'icon' as const, label, default: initial })
+/**
+ * The options the Owner shows, in their order (HAK-352), for a choice's `owner.order`: Studio draws Shown and Hidden lists
+ * to drag between. `options` is an input's list of strings, such as `control.field('modes')`, or fixed options, which
+ * `offeredBy` (an input's list) narrows to what the device offers. `initial` defaults to null for a list from an input:
+ * follow the device's options and order until the Owner changes them. Fixed options need an `initial` list.
+ */
+export function listSetting(label: string, options: V3Ref | readonly V3SettingOption[], { max, initial = null, offeredBy }:
+  { max: number; initial?: readonly string[] | null; offeredBy?: V3Ref }) {
+  return record({ kind: 'list' as const, label, default: initial === null ? null : [...initial], max,
+    options: Array.isArray(options) ? options.map(option => ({ ...option })) : options as V3Ref, ...(offeredBy ? { offeredBy } : {}) })
+}
+/**
+ * An icon the Owner picks for each option of an input's list of strings (HAK-352), for a choice's `owner.icons`: Studio
+ * draws an icon picker per option the device reports, showing the icon the widget draws by default.
+ */
+export const optionIconsSetting = (label: string, options: V3Ref, initial: Record<string, Extract<NodeOf<'icon'>['name'], string>> = {}) =>
+  record({ kind: 'optionIcons' as const, label, default: { ...initial }, options })
 /**
  * Lets an Owner turn the tile surface off (doc 31 §3). Off: no fill, rim, blur, shadow or capsule clip; the content keeps
  * its inset and its text follows the page behind it. Read `surface('bare')` to adjust the face. At most one per package.
@@ -198,7 +225,8 @@ export const slot = (name: string, style?: (complication: ComplicationScope) => 
   record({ type: 'slot', slot: name, ...(style ? { style: style(complicationScope) } : {}) })
 export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3Node =>
   record({...node,when:[...(node.when ?? []),...conditions]})
-export const image = (source:V3Ref,fallback:V3Node,label?:string,aspect?:'square'):V3Node =>
+/** An image; `aspect` (a number such as `1` or `16 / 9`, or `"16:9"`) keeps it at that ratio, as large as its box allows. */
+export const image = (source:V3Ref,fallback:V3Node,label?:string,aspect?:V3Aspect):V3Node =>
   record({type:'image',source,fallback,...(label ? {label} : {}),...(aspect ? {aspect} : {})})
 /** Parts of one text joined by a separator; missing and empty parts drop out (HAK-312). */
 export const joined = (separator: string, ...parts: V3Expr[]) => ({ join: separator, parts })
@@ -238,7 +266,9 @@ export function toggle(value: V3Ref, action: V3Action, { style, ...options }: Co
 /**
  * One option from a list of strings (HAK-294): flush segments with the current one lit, the first `limit` options in
  * list order. Labels and icons come from `reported` (the device's names, maps keyed by option), then `labels`/`icons`.
- * `show` is 'label' (default), 'icon', 'both', or a choice setting holding one of them.
+ * `show` is 'label' (default), 'icon', 'both', or a choice setting holding one of them. `owner` reads what the Owner
+ * picked in Studio (HAK-352): `order`, a `listSetting` (shown options, in order), and `icons`, an `optionIconsSetting`,
+ * which comes first. `exclude` leaves options out. `appearance: 'chips'` draws v2's round mode chips instead of segments.
  */
 export function choice(value: V3Ref, action: V3Action, options: Omit<NodeOf<'choice'>, 'type' | 'value' | 'action'>): V3Node {
   return record({ type: 'choice', value, action, ...options })
@@ -263,6 +293,11 @@ export function fitList(source: V3Ref, options: {
   remainder?: false
   /** `scroll` loops rows that don't fit, as the marquee does, in place of the "N more" line (HAK-347). */
   overflow?: 'scroll'
+  /**
+   * Only rows whose day (of `sortBy`, else `groupBy`) falls in the next `days` days, today first; a row under way counts
+   * as today's. 1–31, or a setting such as a Days choice, where 0 keeps every day (HAK-354).
+   */
+  days?: number | V3Ref
   leading?: (today:V3Ref) => V3Node
   emptyDay?: V3Node
   heading?: (key: V3Ref) => V3Node
@@ -279,6 +314,7 @@ export function fitList(source: V3Ref, options: {
     ...(options.remainderNoun ? { remainderNoun:options.remainderNoun } : {}),
     ...(options.remainder === false ? { remainder:false as const } : {}),
     ...(options.overflow === 'scroll' ? { overflow:'scroll' as const } : {}),
+    ...(options.days !== undefined ? { days:options.days } : {}),
     ...(options.remainderBy ? { remainderBy: options.remainderBy(item) } : {}),
     ...(options.leading ? { leading: options.leading(reference('$list.today')) } : {}),
     ...(options.emptyDay ? { emptyDay:options.emptyDay } : {}),
@@ -326,6 +362,7 @@ export const section = (label: string | undefined, ...rows: V3DrawerRow[]): V3Dr
 /** One option from a list of strings: a track of up to five options, else a select row with a list page. */
 export const choiceRow = (label: string, value: V3Ref, action: V3Action, options: RowOptions & {
   arg: string; options: V3Ref; labels?: V3DrawerChoice['labels']; icons?: V3DrawerChoice['icons']; reported?: V3DrawerChoice['reported']
+  owner?: V3DrawerChoice['owner']; exclude?: V3DrawerChoice['exclude']
 }): V3DrawerChoice => record({ kind: 'choice' as const, label, value, action, ...options })
 /** Two choices side by side; with one hidden, the other takes the full width. */
 export const pairRow = (first: V3DrawerChoice, second: V3DrawerChoice, when?: V3Predicate[]): V3DrawerRow =>

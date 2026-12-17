@@ -54,15 +54,20 @@ function ChoiceTrack({ choice, context }: { choice: VisibleChoice; context: Draw
   const command = useCommand(context, row.action, row.policy, read(row.value, context.scope))
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const selected = options.findIndex(option => option.value === command.shown)
-  const choose = (option: DrawerOption | undefined) => { if (option && option.value !== command.shown) command.send({ [row.arg]: option.value }, option.value) }
+  // The thumb rests on the option asked for until the device reports it, so a dropped thumb never slides back first.
+  const resting = command.requested === undefined ? selected : options.findIndex(option => option.value === command.requested)
+  const choose = (option: DrawerOption | undefined) => {
+    const current = command.requested ?? command.shown
+    if (option && option.value !== current) command.send({ [row.arg]: option.value }, option.value)
+  }
   // The thumb can be dragged along the track, as in v2: while dragged, the option under it is the one lit.
   const drag = useThumbDrag(options.length, index => choose(options[index]))
-  const lit = drag.index ?? selected
+  const lit = drag.index ?? resting
   return <div className="hv3-drawer-row" data-row="choice">
     {row.label !== choice.section && <span className="hv3-drawer-caption" aria-hidden>{row.label}</span>}
     <div className="hv3-drawer-track" role="radiogroup" aria-label={row.label} data-pending={command.pending || undefined}
       {...(command.ready ? drag.handlers : {})}
-      style={{ '--hv3-thumb-count': options.length, '--hv3-thumb-index': Math.max(0, selected),
+      style={{ '--hv3-thumb-count': options.length, '--hv3-thumb-index': Math.max(0, resting),
         ...(drag.x === undefined ? {} : { '--hv3-thumb-x': `${drag.x}px` }) } as CSSProperties}>
       <span className="hv3-drawer-thumb" data-thumb aria-hidden data-empty={lit < 0 || undefined} data-dragging={drag.x !== undefined || undefined} />
       {options.map((option, index) => {
@@ -160,10 +165,10 @@ function ControlRow({ item, context }: { item: Extract<VisibleRow, { kind: 'step
   return <div className="hv3-drawer-row" data-row={row.kind} style={gradient ? { '--hv3-drawer-gradient': gradient } as CSSProperties : undefined}
     data-gradient={gradient ? 'warmth' : undefined}>
     <span className="hv3-drawer-label">{row.label}</span>
-    <Control node={node} scope={context.scope} resource={resource} onIntent={onIntent}>
+    <Control node={node} scope={context.scope} resource={resource} onIntent={onIntent} thumb={row.kind === 'toggle'}>
       {(state, part) => {
         if (part) return <Glyph name={part === 'increment' ? 'add' : 'remove'} />
-        if (row.kind === 'toggle') return <span className="hv3-drawer-switch-thumb" aria-hidden>
+        if (row.kind === 'toggle') return <span className="hv3-drawer-switch-thumb" data-thumb aria-hidden>
           <Glyph name={row.icon ?? 'power_settings_new'} fill={state.value === true} size={22} />
         </span>
         const text = rowNumberText(row, state.value, context.scope, context.env.locale)
@@ -184,15 +189,26 @@ function MemberToggle({ toggles, item, context }: { toggles: VisibleToggles; ite
   const { row } = toggles
   const command = useCommand(context, row.action, row.policy, item.isOn)
   const isOn = command.shown === true
+  const set = (on: boolean) => { if (on !== (command.requested ?? command.shown === true)) command.send({ ...item.args, [row.arg]: on }, on) }
+  // The thumb can be dragged across: let go past the middle and it switches, short of it and it springs back.
+  const drag = useThumbDrag(2, index => set(index === 1))
+  const resting = typeof command.requested === 'boolean' ? command.requested : isOn
   return <div className="hv3-drawer-row" data-row="toggle">
     <span className="hv3-drawer-label">{item.label}</span>
     <button type="button" role="switch" className="hv3-drawer-switch" aria-label={item.label} aria-checked={isOn}
-      disabled={!command.ready} data-pending={command.pending || undefined}
-      onClick={() => command.send({ ...item.args, [row.arg]: !isOn }, !isOn)}>
-      <span className="hv3-drawer-switch-thumb" aria-hidden><Glyph name="power_settings_new" fill={isOn} size={22} /></span>
+      disabled={!command.ready} data-pending={command.pending || undefined} {...(command.ready ? drag.handlers : {})}
+      style={switchThumb(resting, drag.x)} data-dragging={drag.x !== undefined || undefined} data-on={resting || undefined} onClick={() => set(!resting)}>
+      <span className="hv3-drawer-switch-thumb" data-thumb aria-hidden>
+        <Glyph name="power_settings_new" fill={resting} size={22} />
+      </span>
     </button>
     <Rejected shown={command.error} />
   </div>
+}
+
+/** Where a drawer switch's thumb sits: at the end when on, or wherever a finger has dragged it. */
+export function switchThumb(on: boolean, x: number | undefined) {
+  return { '--hv3-thumb-index': on ? 1 : 0, ...(x === undefined ? {} : { '--hv3-thumb-x': `${x}px` }) } as CSSProperties
 }
 
 /** A switch for each item, the first eight in place and the rest behind Show all. */

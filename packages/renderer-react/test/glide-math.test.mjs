@@ -63,3 +63,23 @@ test('clock angles take the short way round', () => {
   assert.equal(glideTarget('$clock.minuteAngle', 354, 0), 360)
   assert.equal(glideTarget('$settings.n', 354, 0), 0)
 })
+
+test('a glide can take its own duration and keeps it when retargeted from rest or reversed (HAK-350)', () => {
+  const travel = retarget(undefined, 20, 35, 35, 0, 1000)
+  assert.equal(glideEnd(travel), 1000)
+  assert.ok(glideValue(travel, 500) > 20 && glideValue(travel, 500) < 35)
+  // The next report lands mid-glide: the blind keeps moving at its speed rather than stopping at 35 first.
+  const next = retarget(travel, glideValue(travel, 900), 50, 50, 900, 1000)
+  assert.ok(next.speed > 0)
+  assert.ok(glideValue(next, 950) > glideValue(travel, 900))
+  assert.equal(retarget(undefined, 0, 10, 10, 0).duration, undefined)
+})
+
+test('a gliding read-out counts in the precision of the value it is heading to', async () => {
+  const { readout } = await import('../src/v3/glide-math.ts')
+  assert.equal(readout(50.568, 50), 51)
+  assert.equal(readout(40.44, 60), 40)
+  assert.equal(readout(20.47, 22.5), 20.5)
+  assert.equal(readout(true, 1), true)
+  assert.equal(readout(3.3, null), 3.3)
+})

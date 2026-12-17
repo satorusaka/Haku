@@ -5,6 +5,7 @@ import { itemTone } from './tones.ts'
 import { usePrefersReducedMotion } from './media.tsx'
 import { useMotionHost } from './motion.tsx'
 import { ScrollingList } from './scrolling-list.tsx'
+import { layoutRect, screenScale } from './measure.ts'
 
 type ListNode = Extract<V3Node,{type:'fitList'}>
 type Props = {
@@ -57,13 +58,16 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
       const items = Array.from(box.querySelectorAll<HTMLElement>(':scope > .hv3-entry'))
       for (const item of items) item.hidden = false
       foot.hidden = false
-      const reserved = node.remainder === false ? 0 : foot.getBoundingClientRect().height
+      // In the tile's own px, so a tile scaled on screen fits as many rows as it would on a display.
+      const scale = screenScale(box)
+      const tall = (element: Element | null | undefined) => element ? layoutRect(element, scale).height : 0
+      const reserved = node.remainder === false ? 0 : tall(foot)
       // The compact version also drops the empty-day note under the leading heading, so measure that heading per version.
       let height = 0
       const measureVariant = (compact:boolean) => {
         box.dataset.compact = String(compact)
-        height = box.getBoundingClientRect().height - (heading.current?.getBoundingClientRect().height ?? 0)
-        return {...fitPrefix(items.map(x=>x.getBoundingClientRect().height),
+        height = tall(box) - tall(heading.current)
+        return {...fitPrefix(items.map(tall),
           height,reserved,rows.length,complete),compact}
       }
       const rich = measureVariant(false)
@@ -71,7 +75,7 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
       const selected = minimal.count > rich.count ? minimal : rich
       box.dataset.compact = String(selected.compact)
       Object.assign(box.dataset,{
-        compact:String(selected.compact),available:String(box.getBoundingClientRect().height - (heading.current?.getBoundingClientRect().height ?? 0)),
+        compact:String(selected.compact),available:String(tall(box) - tall(heading.current)),
         footer:String(reserved),richCount:String(rich.count),minimalCount:String(minimal.count),
         remaining:String(selected.remaining ?? 'unknown'),
       })

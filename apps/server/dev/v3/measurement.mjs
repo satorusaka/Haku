@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { buildMeasurementBundle as buildBundle } from '../../v3-measurement/build.mjs'
+import { buildMeasurementBundle as buildBundle } from './measurement-build.mjs'
 import { canonicalJson, v3LayoutFor, v3PageShapes, v3PageSizes, worstCaseComplication } from '@haku/contracts/v3'
-import { declaredGraphics as declaredFor } from '../../src/v1/modules/widgets/v3-measurement.ts'
+import { declaredGraphics as declaredFor } from './graphics.ts'
 import { clock, zone, registry } from './fixtures.mjs'
 
 /** The smallest scene text a page may draw, in CSS px at 100% (doc 32). */

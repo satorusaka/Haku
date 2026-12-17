@@ -29,7 +29,6 @@ import { listAccessibleSpaces } from '../spaces/store.ts'
 import { registerWidgetRoutes } from '../widgets/routes.ts'
 import { registerWidgetFormat } from '../widgets/format.ts'
 import type { WidgetPublishing } from '../widgets/format.ts'
-import type { V3Measure } from '../widgets/v3-measurement.ts'
 import { disableEditor, enableEditor, listAccounts } from './accounts.ts'
 import { requireOwner, requireSession, sessionCookie } from './http.ts'
 import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
@@ -70,8 +69,8 @@ export type LocalIdentityOptions = {
   commands?: ReturnType<typeof createRuntimeCommands>
   displayEvents?: DisplayEvents
   extensions?: ExtensionOptions
-  /** The widget format this server runs and, for format 3, how it measures placed widgets (HAK-295). */
-  widgets?: { format: 2 } | { format: 3; measure: V3Measure }
+  /** The widget format this server runs (HAK-295). */
+  widgets?: WidgetPublishing
 }
 
 function setCookie(reply: FastifyReply, token: string) {
@@ -348,16 +347,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     return reply.code(204).send()
   })
 
-  const observations = options.integrations?.observations
   const widgets = options.widgets ?? { format: 2 as const }
-  const publishing: WidgetPublishing = widgets.format === 2 ? widgets : {
-    ...widgets,
-    // Measurement reads the bound resources as they report now, so it sees the values the display will show first.
-    read: observations ? (resourceId, capability) => {
-      const state = observations.readResource(resourceId, capability)
-      return { availability: state.availability, value: state.value as Record<string, unknown> | null }
-    } : undefined,
-  }
+  const publishing: WidgetPublishing = widgets
   registerWidgetFormat(app, pool, widgets.format, options.serverVersion ?? 'dev')
   registerDisplayRoutes(app, pool, cursorKey, changes, publishing)
   registerDisplaySettingsRoutes(app, pool, changes)

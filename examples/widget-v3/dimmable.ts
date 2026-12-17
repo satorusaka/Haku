@@ -1,4 +1,4 @@
-import { capsule, column, icon, input, range, setting, stack, text, textSetting, toggle, value, widget } from '@haku/sdk/v3'
+import { capsule, column, icon, input, range, setting, stack, text, textSetting, toggle, toggleSetting, value, widget } from '@haku/sdk/v3'
 import type { V3Layout, V3Node, V3Ref } from '@haku/sdk/v3'
 
 // The storage-neutral control can be reused independently of the device capability.
@@ -6,8 +6,11 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
   const source = input('device', capability)
   const power = source.field('isOn')
   const switchPower = source.action('setPower')
-  const settings = {label:textSetting('Label',title)}
+  // v2's Light had "Show level meter" (ADR-024): off, the tile keeps its level reading but draws no level (HAK-354).
+  const levelMeter = {showLevelMeter:toggleSetting('Show level meter',true)}
+  const settings = {label:textSetting('Name',title),...(referenceFaces ? levelMeter : {})}
   const name = setting(settings,'label')
+  const meter = referenceFaces ? {meter:setting(levelMeter,'showLevelMeter')} : {}
   const glyph = (state?:V3Ref) => icon('lightbulb',undefined,24,state)
   const labels = (size:number) => text(name,'title',{size,weight:'medium'})
   const switchFace = (state:V3Ref) => stack({axis:'horizontal',align:'center',justify:'start',gap:12,fill:true},
@@ -24,7 +27,7 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
     ...(unit ? {unit} : {}), words:{zero:'Off'}, typography:{size,weight:'thin'},
   })
   const adjust = (footprint:'1x2'|'2x2'|'4x1'|'4x2') => range(source.field('level'),source.action('setLevel'),{
-    label:title,arg:'level',min:0,max:100,step:1,
+    label:title,arg:'level',min:0,max:100,step:1,...meter,
     tap:{action:switchPower,arg:'isOn',value:power},
     policy:{send:'continuous',feedback:'optimistic'},
     axis:footprint==='1x2' || footprint==='2x2' ? 'vertical' : 'horizontal',

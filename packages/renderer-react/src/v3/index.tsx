@@ -1,5 +1,5 @@
 import { ChartRenderer } from './chart-renderer.tsx'
-import { calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
+import { v3AspectRatio, calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
 import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -22,12 +22,13 @@ import { commandFailure, type V3CommandFailure } from './failure.ts'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
 import { drawerTitle, visibleDrawer } from './drawer-model.ts'
 import { Choice } from './choice.tsx'
+import { choiceChips } from './choice-model.ts'
 import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
 import { Marquee, MarqueeGroup, MarqueeProvider, Progress, artworkSurface, artworkUrl, useArtworkColor } from './media.tsx'
-import { countdownText, environment, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, type Scope, type V3Environment, type V3Intent, type V3WidgetProps } from './model.ts'
+import { countdownText, environment, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, widgetHourCycle, type Scope, type V3Environment, type V3Intent, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { chosenBy, isLine, drawsOwnLoading, readsInputs, redacts, useLoadingPhase, type Redaction } from './skeleton.ts'
 import { previewData } from '@haku/contracts/v3'
@@ -35,7 +36,9 @@ import { clockText } from './chart-text.ts'
 import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from './scene-time.ts'
 
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps, V3CoverContext } from './model.ts'
-export { sceneClockDemand, motionLevel, showsBackground, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
+export { sceneClockDemand, motionLevel, showsBackground, tileStatus, widgetHourCycle, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
+// Studio's size note counts a choice's options as the tile draws them (HAK-366).
+export { choiceOptions, type ChoiceOption } from './choice-model.ts'
 export { commandFailure, type V3CommandFailure, type V3StatusTone } from './failure.ts'
 
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
@@ -138,7 +141,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     }
     case 'image': {
       const src = context.resolveAsset?.(read(node.source,scope))
-      return <div key={key} className={redacts(context.redaction,node,node.source) ? 'hv3-image hv3-redact-block' : 'hv3-image'} data-aspect={node.aspect} {...common}>
+      const ratio = v3AspectRatio(node.aspect)
+      return <div key={key} className={redacts(context.redaction,node,node.source) ? 'hv3-image hv3-redact-block' : 'hv3-image'} {...common}
+        {...(ratio ? {'data-aspect':true, style:{...(common as {style?:CSSProperties}).style, '--hv3-aspect':ratio} as CSSProperties} : {})}>
         {src ? <img src={src} alt={node.label ?? ''}/> : child(node.fallback,0,path+'/fallback')}
       </div>
     }
@@ -274,6 +279,8 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       </Control>
     }
     case 'choice':
+      // Chips (HAK-352) are v2's mode chips: a row of the host's round buttons, one per shown option.
+      if (node.appearance === 'chips') return render(choiceChips(node,scope),scope,context,key,path)
       return <Choice key={key} node={node} scope={scope} path={path} redacted={context.redaction?.inputs.has(node.action.input)}
         context={{resources:context.resources,onIntent:context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}}/>
     default: return <span key={key} role="status">Unavailable</span>
@@ -403,7 +410,10 @@ export function WidgetV3(props: V3WidgetProps) {
   const { manifest, footprint, variant, registry = standardRegistry } = props
   // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
   const bare = !showsBackground(manifest, props.settings)
-  const supplied = environment(footprint,props.env)
+  const household = environment(footprint,props.env)
+  // ADR-040: a widget's own Clock setting overrides the household's Time format for its clock, sun and time values.
+  const cycle = widgetHourCycle(manifest, props.settings, household.hourCycle)
+  const supplied = cycle === household.hourCycle ? household : Object.freeze({...household,hourCycle:cycle})
   const layout = layoutFor(manifest,footprint,supplied.orientation,supplied.pageSize)
   // Doc 30: a bound input with no report yet is loading. After 300 ms the host draws the layout from the widget's
   // preview with input data redacted, keeps it at least 300 ms, then fades the data in; after 10 s the input counts as

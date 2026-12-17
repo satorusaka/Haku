@@ -1,4 +1,4 @@
-import { clockField, conditionMatches, sunField, v3DefaultPage, v3LayoutFor, v3PageSize, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+import { addDays, clockField, conditionMatches, sunField, v3DefaultPage, v3LayoutFor, v3PageSize, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
 
 export interface V3Environment {
   surface?: 'solid' | 'glass'
@@ -185,6 +185,17 @@ export function showsBackground(manifest: Pick<V3Manifest,'settings'>, settings:
   return typeof value === 'boolean' ? value : entry[1].default !== false
 }
 
+/**
+ * The hour cycle this widget's clock uses (ADR-040, HAK-354): its `hourCycle` setting when that picks 24-hour or 12-hour,
+ * otherwise the household's.
+ */
+export function widgetHourCycle(manifest: Pick<V3Manifest,'settings'>, settings: Record<string, unknown> = {}, household: 'h12' | 'h23' = 'h23'): 'h12' | 'h23' {
+  const entry = Object.entries(manifest.settings).find(([, setting]) => setting.kind === 'hourCycle')
+  if (!entry) return household
+  const value = Object.hasOwn(settings, entry[0]) ? settings[entry[0]] : entry[1].default
+  return value === 'h12' || value === 'h23' ? value : household
+}
+
 export type Scope = Record<string, unknown>
 
 type ClockScan = { demand: 'minute' | 'midnight' | undefined; caption: boolean }
@@ -352,8 +363,17 @@ export function entries(node: Extract<V3Node,{type:'fitList'}>, scope: Scope, en
   const values = read(node.source, scope)
   if (!Array.isArray(values)) return []
   const today = localDay(env.now,env)!
+  // HAK-354: the next `days` days only, counting a row under way as today's; 0 keeps every day.
+  const days = typeof node.days === 'number' ? node.days : read(node.days,scope)
+  const until = typeof days === 'number' && Number.isInteger(days) && days > 0 ? addDays(today,days) : undefined
   const rows = values.map(($item, $index) => ({ ...scope, $item, $index }))
     .filter(row => !node.where || read(node.where, row) === true)
+    .filter(row => {
+      if (!until) return true
+      const stamp = read(node.sortBy ?? node.groupBy,row)
+      const day = typeof stamp === 'string' ? localDay(stamp,env) : undefined
+      return !day || day < until
+    })
     .filter(row => !node.filter || conditionMatches(node.filter, row))
     .filter(row => {
       if (!node.end) return true
