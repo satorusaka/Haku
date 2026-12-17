@@ -19,3 +19,20 @@ defineRuntimeModule({
   async catalog() { return [{ key: 'nas' }] },
   async refresh() { return [] },
 })
+
+type BusSettings = { place: { latitude: number; longitude: number } | null; stops: readonly { value: string; label: string; detail?: string }[] | null }
+defineRuntimeModule<BusSettings>({
+  async catalog(ctx) { return (ctx.settings.stops ?? []).map(stop => ({ key: stop.value, label: stop.label, capabilities: ['sensor.number.v1'] })) },
+  async refresh() { return [] },
+  async options(ctx, key, { query }) {
+    const near = ctx.settings.place ? 'Nearest first' : undefined
+    return [{ value: '83139', label: `${key} ${query}`, group: near }]
+  },
+})
+
+defineRuntimeModule({
+  async catalog() { return [] },
+  async refresh() { return [] },
+  // @ts-expect-error an option needs a label
+  async options() { return [{ value: '1' }] },
+})

@@ -1,11 +1,12 @@
 // `haku-runtime-dev`: runs an extension's runtime module on an author's machine with the sandbox, request checker and
 // limits Haku uses (HAK-214), then prints the catalog, each report and whether it fits its capability, the requests
 // refused and the module's log. Each --history asks every listed key for that profile (kind:window:resolution:maxItems)
-// and checks the report as Haku would (HAK-211). Nothing is installed and no Haku server is needed.
+// and checks the report as Haku would (HAK-211). Each --search runs the module's `options` for a choices setting.
+// Nothing is installed and no Haku server is needed.
 //
 //   node apps/server/src/v1/modules/integrations/runtime/dev-cli.ts <extension folder> [--settings settings.json]
 //     [--household 1.30,103.83,Asia/Singapore] [--refreshes 2] [--key <resource key>]...
-//     [--history sample:6h:raw:72]...
+//     [--history sample:6h:raw:72]... [--search <choices setting>:<query>]...
 //
 // The folder holds haku-extension.json, the built module and the capability files it names. Settings are a JSON
 // object of the values an Owner would type, secrets included; they stay on this machine.
@@ -30,7 +31,7 @@ type Out = (line: string) => void
 export async function runDev(argv: string[], out: Out = line => console.log(line)) {
   const { values: flags, positionals } = parseArgs({
     args: argv, allowPositionals: true,
-    options: { settings: { type: 'string' }, household: { type: 'string' }, refreshes: { type: 'string', default: '1' }, key: { type: 'string', multiple: true }, history: { type: 'string', multiple: true } },
+    options: { settings: { type: 'string' }, household: { type: 'string' }, refreshes: { type: 'string', default: '1' }, key: { type: 'string', multiple: true }, history: { type: 'string', multiple: true }, search: { type: 'string', multiple: true } },
   })
   const folder = resolve(positionals[0] ?? '.')
   const manifest = v1ExtensionManifestSchema.parse(JSON.parse(readFileSync(join(folder, 'haku-extension.json'), 'utf8')))
@@ -45,8 +46,8 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
     const definition = v2CapabilityDefinitionSchema.parse(JSON.parse(readFileSync(join(folder, file.path), 'utf8')))
     contracts.set(definition.name, definition)
   }
-  const typed = flags.settings ? JSON.parse(readFileSync(resolve(flags.settings), 'utf8')) as Record<string, string> : {}
-  const settings = resolveAdapterSettings(manifest.adapter, Object.fromEntries(Object.entries(typed).map(([key, value]) => [key, String(value)])))
+  const typed = flags.settings ? JSON.parse(readFileSync(resolve(flags.settings), 'utf8')) as Record<string, unknown> : {}
+  const settings = resolveAdapterSettings(manifest.adapter, Object.fromEntries(Object.entries(typed).map(([key, value]) => [key, typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)])))
   const household = flags.household ? readHousehold(flags.household) : null
   if (runtime.household !== 'none' && !household) out('! The module asks for the household location. Pass --household latitude,longitude,timeZone.')
 
@@ -110,6 +111,18 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
         const count = 'samples' in items ? (items.samples as unknown[]).length : 'buckets' in items ? (items.buckets as unknown[]).length : (items.intervals as unknown[]).length
         out(`history ${text} ${key}: ✓ ${count} items, ${outcome.report.gaps.length} gaps${summary.complete ? '' : ', incomplete'} in ${result.cpuMs ?? '?'} ms CPU`)
       }
+    }
+    for (const text of flags.search ?? []) {
+      const split = text.indexOf(':')
+      const key = split < 0 ? text : text.slice(0, split)
+      const query = split < 0 ? '' : text.slice(split + 1)
+      const setting = manifest.adapter?.settings?.find(entry => entry.key === key)
+      if (setting?.type !== 'choices') { problems++; out(`search ${key}: ✗ not a choices setting`); continue }
+      const result = await runner.call('options', [key, { query }])
+      if (result.error) { problems++; out(`search ${text}: failed: ${result.error}`); continue }
+      const options = Array.isArray(result.value) ? result.value : []
+      out(`search ${text}: ${options.length} options in ${result.cpuMs ?? '?'} ms CPU${options.length > 50 ? ' (Haku keeps 50)' : ''}`)
+      for (const option of options.slice(0, 10)) out(`  ${option?.group ? `[${option.group}] ` : ''}${option?.value} · ${option?.label}${option?.detail ? ` · ${option.detail}` : ''}${option?.meta ? ` · ${option.meta}` : ''}`)
     }
     const stats = runner.broker.stats
     out(`requests: ${stats.requests}, refused: ${stats.refused}${Object.keys(stats.refusedBy).length ? ` (${Object.entries(stats.refusedBy).map(([host, count]) => `${host} ×${count}`).join(', ')})` : ''}, ${stats.bytesIn} bytes in`)

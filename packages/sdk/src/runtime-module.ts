@@ -90,8 +90,18 @@ export type RuntimeConnectionEvent = {
   dropped?: number
   data?: string | Uint8Array
 }
-/** A setting's value: text, a number for a `number` setting, a boolean for a `toggle`, or null when unset. Secrets are absent. */
-export type RuntimeSettingValue = string | number | boolean | null
+/** One item of a `choices` setting, as the Owner saved it. */
+export type RuntimeSettingChoice = { value: string; label: string; detail?: string }
+/** A `location` setting at the precision Haku granted. */
+export type RuntimeSettingPlace = { latitude: number; longitude: number }
+/**
+ * A setting's value: text, a number for a `number` setting, a boolean for a `toggle`, the saved items of a `choices`
+ * setting, a place (or null for None) for a `location` setting, or null when unset. Secrets are absent.
+ */
+export type RuntimeSettingValue = string | number | boolean | null | readonly RuntimeSettingChoice[] | RuntimeSettingPlace
+
+/** One search result for a `choices` setting. `group` heads a run of results, such as "Nearest first". At most 50. */
+export type RuntimeSettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string }
 
 export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
   /** Requests a declared host or local device. Redirects come back to the module; they are never followed. */
@@ -161,7 +171,8 @@ export type RuntimeHistory = {
 
 /**
  * The handlers a module's entry exports. `invoke` needs `actions: true`; `message` hears its connections; `history`
- * needs a `runtime.history` offer and returns null for a resource without history.
+ * needs a `runtime.history` offer and returns null for a resource without history; `options` searches a `choices`
+ * setting.
  */
 export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
   catalog(ctx: RuntimeContext<Settings>): RuntimeResource[] | Promise<RuntimeResource[]>
@@ -169,6 +180,8 @@ export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> =
   invoke?(ctx: RuntimeContext<Settings>, request: { key: string; capability: string; action: string; args: Record<string, unknown> }): 'accepted' | 'declined' | Promise<'accepted' | 'declined'>
   message?(ctx: RuntimeContext<Settings>, events: RuntimeConnectionEvent[]): RuntimeReport[] | Promise<RuntimeReport[]>
   history?(ctx: RuntimeContext<Settings>, request: RuntimeHistoryRequest): RuntimeHistory | null | Promise<RuntimeHistory | null>
+  /** Answers the search for a `choices` setting. `ctx.settings` holds the Owner's unsaved values. */
+  options?(ctx: RuntimeContext<Settings>, key: string, request: { query: string }): RuntimeSettingOption[] | Promise<RuntimeSettingOption[]>
 }
 
 /**
