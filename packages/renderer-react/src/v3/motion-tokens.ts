@@ -6,6 +6,8 @@
 
 /** --hv3-dur-move */
 export const moveDuration = 280
+/** --hv3-dur-travel: a travelling device (a moving blind) glides this long between reports (HAK-350). */
+export const travelDuration = 1000
 /** --hv3-dur-reveal */
 export const revealDuration = 600
 /** --hv3-ease-in-out */
