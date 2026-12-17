@@ -40,8 +40,17 @@ export const environment = (key:'zoom'|'dark'):V3Ref => reference(`$env.${key}`)
 export const status = (key:'stale'|'unavailable'|'loading'|'asOf', input?:string):V3Ref =>
   reference(input === undefined ? `$status.${key}` : `$status.inputs.${input}.${key}`)
 
-/** Text the Owner types. `multiline` gives a text box that takes line breaks, for a note's body. */
-export const textSetting = (label: string, initial: string, options: { multiline?: true } = {}) => record({ kind: 'text' as const, label, default: initial, ...options })
+/**
+ * Text the Owner types. `multiline` gives a text box that takes line breaks, for a note's body; `maxLength` caps it in
+ * characters, 1–4096 (default 512, as v2).
+ */
+export const textSetting = (label: string, initial: string, options: { multiline?: true; maxLength?: number } = {}) => record({ kind: 'text' as const, label, default: initial, ...options })
+/**
+ * The widget's own clock (ADR-040): `auto` follows the household's Time format, `h23` and `h12` set a 24-hour or 12-hour
+ * clock for this widget. The host applies it to `$clock`, `$sun` and time values, so a face needs no other change. Studio
+ * shows Household, 24-hour and 12-hour. At most one per package.
+ */
+export const hourCycleSetting = (label = 'Clock', initial: 'auto' | 'h23' | 'h12' = 'auto') => record({ kind: 'hourCycle' as const, label, default: initial })
 export const numberSetting = (label: string, initial: number, min: number, max: number, step = 1) =>
   record({ kind: 'number' as const, label, default: initial, min, max, step })
 export const toggleSetting = (label: string, initial: boolean) => record({ kind: 'toggle' as const, label, default: initial })
@@ -283,6 +292,11 @@ export function fitList(source: V3Ref, options: {
   remainder?: false
   /** `scroll` loops rows that don't fit, as the marquee does, in place of the "N more" line (HAK-347). */
   overflow?: 'scroll'
+  /**
+   * Only rows whose day (of `sortBy`, else `groupBy`) falls in the next `days` days, today first; a row under way counts
+   * as today's. 1–31, or a setting such as a Days choice, where 0 keeps every day (HAK-354).
+   */
+  days?: number | V3Ref
   leading?: (today:V3Ref) => V3Node
   emptyDay?: V3Node
   heading?: (key: V3Ref) => V3Node
@@ -299,6 +313,7 @@ export function fitList(source: V3Ref, options: {
     ...(options.remainderNoun ? { remainderNoun:options.remainderNoun } : {}),
     ...(options.remainder === false ? { remainder:false as const } : {}),
     ...(options.overflow === 'scroll' ? { overflow:'scroll' as const } : {}),
+    ...(options.days !== undefined ? { days:options.days } : {}),
     ...(options.remainderBy ? { remainderBy: options.remainderBy(item) } : {}),
     ...(options.leading ? { leading: options.leading(reference('$list.today')) } : {}),
     ...(options.emptyDay ? { emptyDay:options.emptyDay } : {}),

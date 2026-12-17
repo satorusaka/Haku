@@ -1,4 +1,4 @@
-import { type V3Node, backgroundSetting, caption, clock, paint, stack, text, widget } from '@haku/sdk/v3'
+import { type V3Node, backgroundSetting, textSetting, caption, clock, paint, stack, text, widget } from '@haku/sdk/v3'
 import { palette } from './clock-date.ts'
 
 // Serif date (HAK-273): the date in Fraunces, set like a letterhead, the month in sage. Words only, so the serif's
@@ -16,4 +16,4 @@ export default widget('haku.serif-date', '1.0.0', 'Serif date', [], {
   '2x1': stack({ axis: 'vertical', justify: 'center', fill: true }, serif(clock.weekdayLong, 24, 420, 1), dayMonth(14, 320)),
   '2x2': page(serif(clock.weekdayLong, 24, 400, 1), dayMonth(16, 300)),
   '4x2': page(serif(clock.dateWordsDay, 32, 380, 2), paint(serif(clock.dateWordsMonth, 32, 300, 1), 'sage')),
-}, { background: backgroundSetting() }, palette)
+}, { label: textSetting('Name', 'Serif date'), background: backgroundSetting() }, palette)

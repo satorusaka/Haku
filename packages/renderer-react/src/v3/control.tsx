@@ -212,10 +212,12 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
       }
     }}
     onPointerCancel={cancel} onLostPointerCapture={cancel}>
-    {/* The tick ruler of a tile-sized slider (HAK-360): dim ticks across, bright ones up to the level, drawn by CSS. */}
-    {node.track === undefined && <span className="hv3-ruler" aria-hidden />}
-    <span className="hv3-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || value<max)}
-      style={{[vertical ? 'height' : 'width']: (typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min)*100 : 0)+'%'}} />
+    {/* The tick ruler of a tile-sized slider (HAK-360) and the level wash; both go when the level meter is off (HAK-354). */}
+    {node.meter !== undefined && read(node.meter,scope) === false ? null : <>
+      {node.track === undefined && <span className="hv3-ruler" aria-hidden />}
+      <span className="hv3-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || value<max)}
+        style={{[vertical ? 'height' : 'width']: (typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min)*100 : 0)+'%'}} />
+    </>}
     {content}
   </div>
 }

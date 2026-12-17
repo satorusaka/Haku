@@ -1,5 +1,5 @@
 import {
-  type V3Node, type V3SceneMark, type V3SceneNumber, add, arc, backgroundSetting, caption, circle, clock, coalesce, compare, cosDeg,
+  type V3Node, type V3SceneMark, type V3SceneNumber, add, arc, backgroundSetting, hourCycleSetting, textSetting, caption, circle, clock, coalesce, compare, cosDeg,
   div, glide, group, level, line, modify, mul, paint, path, rect, scene, sceneText, select, stack, sub, sun, text, transform, value,
   when, widget,
 } from '@haku/sdk/v3'
@@ -138,4 +138,4 @@ export default widget('haku.day-dial', '1.0.0', 'Day dial', [], {
   ruler(132, 28)),
   '2x2': { padding: 'tight', root: stack({ axis: 'vertical', align: 'center', justify: 'center', fill: true }, dial(140)) },
   '4x2': column(header(modify(time(52, 350), dayPeriod(11, 5)), sunCaptions), curve(292, 76)),
-}, { background: backgroundSetting() }, palette)
+}, { label: textSetting('Name', 'Day dial'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette)

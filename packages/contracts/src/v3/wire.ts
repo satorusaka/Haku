@@ -123,7 +123,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, value: ref, action, arg: name, label: title, policy: control.policy, ...choiceOptions, type: z.literal('choice'),
     limit: z.int().min(1).max(v3ChoiceBudgets.maxOptions), arrangement: z.enum(['row','stack','balanced']).optional(),
     show: z.union([z.enum(['label','icon','both']), ref]).optional(), appearance: z.enum(['segments','chips']).optional() }),
-  z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none','groove']).optional(), ends:z.strictObject({low:iconNameSchema,high:iconNameSchema}).optional(), gradient:z.literal('warmth').optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
+  z.strictObject({ ...control, ...range, type: z.literal('range'), track:z.enum(['bar','none','groove']).optional(), ends:z.strictObject({low:iconNameSchema,high:iconNameSchema}).optional(), gradient:z.literal('warmth').optional(), meter:expr.optional(), axis:z.enum(['horizontal','vertical']).optional(),drag:z.enum(['absolute','relative']).optional(),tapStyle:node.optional(), chip:node.optional(), travel:conditions.optional(), limits:z.strictObject({min:ref.optional(),max:ref.optional(),step:ref.optional()}).optional(), tap: z.strictObject({ action, arg: name, value: ref }).optional() }),
   z.strictObject({
     ...common, type: z.literal('dateGrid'), source: ref, month: z.union([z.int().min(-12).max(12), ref]).optional(),
     rows: z.enum(['fit','six']).optional(), header: z.boolean().optional(), outside: z.enum(['muted','hidden']).optional(),
@@ -151,6 +151,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     ...common, type: z.literal('fitList'), source: ref, limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
     sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainder:z.literal(false).optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.literal('scroll').optional(),
+    days:z.union([z.int().min(1).max(31),ref]).optional(),
   }),
 ]))
 /** The drawer's limits (ADR-039): its own budget, apart from any layout's. A pair counts as two rows. */
@@ -181,8 +182,12 @@ const drawer = z.strictObject({
 const color = z.string().regex(/^#[a-fA-F0-9]{6}$/)
 const optionValue = z.string().min(1).max(64).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 const token = z.strictObject({ light: color, dark: color, tinted: z.literal('key').optional() })
+/** Text setting caps in characters: the default (v2's 512) and the most `maxLength` may declare. */
+export const v3TextSetting = { defaultMax: 512, max: 4096 } as const
 const setting = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('text'), label: title, default: z.string(), multiline: z.boolean().optional() }),
+  z.strictObject({ kind: z.literal('text'), label: title, default: z.string(), multiline: z.boolean().optional(),
+    maxLength: z.int().min(1).max(v3TextSetting.max).optional() }),
+  z.strictObject({ kind: z.literal('hourCycle'), label: title, default: z.enum(['auto','h23','h12']) }),
   z.strictObject({ kind: z.literal('toggle'), label: title, default: z.boolean() }),
   z.strictObject({ kind: z.literal('background'), label: title, default: z.boolean() }),
   z.strictObject({ kind: z.literal('number'), label: title, default: z.number(), ...range }),
