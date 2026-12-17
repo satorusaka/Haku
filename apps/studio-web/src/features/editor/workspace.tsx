@@ -5,7 +5,7 @@ import { pageProfile, type Orientation, type V1Configuration } from "@haku/contr
 import { useStore } from "zustand"
 import { loadIconCatalog } from "./settings/icon-catalog"
 import { Link } from "react-router"
-import { Add01Icon, ArrowLeft02Icon, ArrowMoveUpRightIcon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, Delete02Icon, Home01Icon, Layers01Icon, MagicWand01Icon, PencilEdit02Icon, Redo02Icon, Settings02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, ArrowLeft02Icon, ArrowMoveUpRightIcon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, DashboardSquareAddIcon, Delete02Icon, Home01Icon, Layers01Icon, MagicWand01Icon, PencilEdit02Icon, Redo02Icon, Settings02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { ActionMenu } from "@/components/haku/action-menu"
@@ -32,6 +32,8 @@ import { findPlacement, findWidget, firstFree, generateMissingLayouts, insertWid
 import { WidgetInspector, type BindableLight } from "./widget-inspector"
 import { footprintsFor, needsSetup, presentedInput, newWidget, placementSizes, unplacedSize, unplacedSpots, type WidgetCatalog } from "./catalog"
 import { WidgetPicker, type WidgetChoice } from "./widget-picker"
+import { PagePicker, type PageChoice } from "./page-picker"
+import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
 import { ScreenNeeded } from "./screen-inspector"
 import { needsScreen } from "./screen"
 import { DisplayInspector, PageInspector, type DisplaySettingsEntry } from "./inspectors"
@@ -83,6 +85,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const orientation = configuration.profiles[requestedOrientation] ? requestedOrientation : configuration.defaultOrientation
   const [widgetIds, setWidgetIds] = useState<string[]>([])
   const [picker, setPicker] = useState(false)
+  const [pagePicker, setPagePicker] = useState(false)
   const [editName, setEditName] = useState<{ id: string; token: number }>()
   const [copying, setCopying] = useState<{ page: EditorPage; targetId: string | null; busy: boolean; error?: string } | null>(null)
   const [chromeRef, chrome] = useElementHeight<HTMLDivElement>()
@@ -143,28 +146,34 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     if (!pageId || !choices.length) return
     let next = draft
     const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
-    let lastPage: string | undefined
-    const widgets = choices.slice(0, room).map(({ entry, size, cover }) => {
+    const widgets = choices.slice(0, room).map(({ entry, size }) => {
       const widget = newWidget(entry)
-      // A cover gets a cover page of its own, replacing the display's cover for that event (HAK-326).
-      if (cover) {
-        const replaced = next.configuration.pages.some(page => page.cover === cover)
-        if (replaced || next.configuration.pages.length < 32) {
-          lastPage = crypto.randomUUID()
-          next = { ...next, configuration: addCoverPage(next.configuration, lastPage, cover, widget) }
-        }
-      // A Full Page widget gets a page of its own, named after it, after the others (doc 29).
-      } else if (!size.cols && next.configuration.pages.length < 32) {
-        lastPage = crypto.randomUUID()
-        next = { ...next, configuration: addFullPage(next.configuration, lastPage, entry.title, widget) }
-      } else if (size.cols) next = insertWidget(next, pageId, widget, placementSizes(entry), { landscape: size, portrait: size }, sizeOf)
+      next = insertWidget(next, pageId, widget, placementSizes(entry), { landscape: size, portrait: size }, sizeOf)
       return widget
     })
     if (next === draft) return
     commit(next)
     setWidgetIds(widgets.map(widget => widget.id))
-    if (lastPage) setFocusPage({ id: lastPage })
     setPicker(false)
+  }
+
+  /**
+   * Adds the page picker's choice (doc 35): a grid page or a Full Page page straight after the selected page, or the
+   * cover for an event, replacing the display's cover for it. The new page is selected, so its inspector opens.
+   */
+  function addPageChoice(choice: PageChoice) {
+    if (choice.type === "grid") return addPageNow()
+    const id = crypto.randomUUID()
+    const after = selected && !selected.cover ? selected.id : undefined
+    const widget = newWidget(choice.entry)
+    if (choice.type === "cover") {
+      if (!configuration.pages.some(page => page.cover === choice.kind) && configuration.pages.length >= 32) return
+      change(addCoverPage(configuration, id, choice.kind, widget))
+    } else {
+      if (configuration.pages.length >= 32) return
+      change(addFullPage(configuration, id, choice.entry.title, widget, after))
+    }
+    revealPage(id)
   }
 
   /** Copies a widget onto its page with the same footprint in each orientation as the original. */
@@ -366,7 +375,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   /** Right-click actions for empty canvas; the canvas adds its zoom actions after these. */
   const canvasMenu: EditorMenuEntry[] = readOnly ? [] : [
     ...(catalog.size > 0 ? [{ label: "Add widget", icon: Add01Icon, disabled: full || !pages.length, onSelect: () => setPicker(true) }] : []),
-    { label: "Add page", icon: Layers01Icon, disabled: configuration.pages.length >= 32, onSelect: addPageNow },
+    { label: "Add page from picker…", icon: Layers01Icon, disabled: configuration.pages.length >= 32 && !catalog.size, onSelect: () => setPagePicker(true) },
+    { label: "Add grid page", icon: DashboardSquareAddIcon, disabled: configuration.pages.length >= 32, onSelect: addPageNow },
     { label: pasteLabel, icon: ClipboardPasteIcon, disabled: !copied.length || full || !pages.length, shortcut: "V", onSelect: () => paste() },
     { label: unplaced > 1 ? `Auto arrange ${unplaced} widgets` : "Auto arrange", icon: MagicWand01Icon, disabled: unplaced === 0,
       separatorBefore: true, onSelect: autoArrange },
@@ -406,7 +416,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     let number = configuration.pages.length + 1
     while (names.has(`Page ${number}`)) number++
     const id = crypto.randomUUID()
-    change(addPage(configuration, id, `Page ${number}`))
+    change(addPage(configuration, id, `Page ${number}`, selected && !selected.cover ? selected.id : undefined))
     revealPage(id)
     setEditName({ id, token: Date.now() })
   }
@@ -507,8 +517,18 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
               {!readOnly && <ToolbarGroup>
                 {catalog.size > 0 && <ToolbarButton disabled={full || !pages.length} onClick={() => setPicker(true)}
                   render={<Button variant="jade" size="sm" />}><StudioIcon icon={Add01Icon} />Add widget</ToolbarButton>}
-                <ToolbarButton disabled={configuration.pages.length >= 32} onClick={addPageNow}
-                  render={<Button variant="outline" size="sm" />}><StudioIcon icon={Layers01Icon} />Add page</ToolbarButton>
+                {/* Doc 35: Add page opens the page picker; the icon button beside it adds an empty grid page at once. */}
+                <div role="group" aria-label="Add page" className="flex">
+                  <ToolbarButton disabled={configuration.pages.length >= 32 && !catalog.size} onClick={() => setPagePicker(true)}
+                    render={<Button variant="outline" size="sm" className="rounded-e-none" />}><StudioIcon icon={Layers01Icon} />Add page</ToolbarButton>
+                  <Tooltip>
+                    <TooltipTrigger render={<ToolbarButton disabled={configuration.pages.length >= 32} onClick={addPageNow} aria-label="Add grid page"
+                      render={<Button variant="outline" size="icon-sm" className="rounded-s-none border-s-0" />} />}>
+                      <StudioIcon icon={DashboardSquareAddIcon} />
+                    </TooltipTrigger>
+                    <TooltipPopup>Add grid page</TooltipPopup>
+                  </Tooltip>
+                </div>
               </ToolbarGroup>}
               {!readOnly && <ToolbarSeparator orientation="vertical" />}
               <ToolbarGroup aria-label="History" className="gap-0 rounded-md bg-shell p-0.5">
@@ -547,6 +567,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             onChangeConfiguration={viewConfiguration ? undefined : next => commit({ ...draft, configuration: next })} />}
       </aside>
     </div> : narrowContent}
+    <PagePicker open={pagePicker} onOpenChange={setPagePicker} catalog={catalog}
+      covers={new Set(configuration.pages.flatMap(page => page.cover ? [page.cover] : []))} onAdd={addPageChoice} />
     <WidgetPicker open={picker} onOpenChange={setPicker} catalog={catalog} pageName={selected?.name ?? pages[0]?.name}
       onAdd={choices => addChoices(choices)} />
     <Dialog open={Boolean(copying)} onOpenChange={open => { if (!open && !copying?.busy) setCopying(null) }}>

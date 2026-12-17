@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { referenceProfile, type V1Configuration } from "@haku/contracts"
 import { editorSample } from "./sample"
-import { copyPageInto, removePage } from "./model"
+import { addFullPage, addPage, copyPageInto, removePage } from "./model"
 
 describe("copying a page to another display", () => {
   it("gives the copy new ids, keeps bindings and settings, and appends it to the destination", () => {
@@ -90,5 +90,18 @@ describe("deleting a page", () => {
       { instanceId: loose.id, orientation: "landscape", x: 40, y: 900 },
       { instanceId: drawn.id, orientation: "landscape", x: 300, y: 900, cols: 2, rows: 2 },
     ])
+  })
+})
+
+describe("adding pages from the page picker (doc 35)", () => {
+  it("puts a new page straight after the selected one, or last", () => {
+    const { configuration } = editorSample()
+    const [first, second] = configuration.pageOrder
+    expect(addPage(configuration, "new", "Page 9", first).pageOrder.slice(0, 3)).toEqual([first, "new", second])
+    expect(addPage(configuration, "new", "Page 9").pageOrder.at(-1)).toBe("new")
+    const widget = { id: "w", definitionId: "d", bindings: {}, settings: {} }
+    const full = addFullPage(configuration, "clock", "Clock", widget, first)
+    expect(full.pageOrder.indexOf("clock")).toBe(1)
+    expect(full.pages.find(page => page.id === "clock")?.fullPage).toEqual({ instanceId: "w" })
   })
 })
