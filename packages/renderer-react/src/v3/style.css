@@ -94,6 +94,16 @@
    (v2's dim), with no caption, dot or colour change; the surface stays so the tile keeps its place. The status is
    spoken, not drawn. */
 .hv3[data-faded="true"] > :not(.hv3-tile-status), .hv3[data-faded="true"]::before { opacity: 0.45; }
+/* A failed command (doc 27, as v2): the host's words ("No reply") take the state line's place, led by a dot in their
+   tone so they never rest on colour alone. A layout with no state line for them marks the corner instead. */
+.hv3 .hv3-text:is([data-status-tone="warning"], [data-status-tone="danger"])::before {
+  content: ""; display: inline-block; width: calc(6 * var(--u)); height: calc(6 * var(--u)); margin-inline-end: calc(6 * var(--u));
+  border-radius: 50%; vertical-align: .1em; background: #e8a33d;
+}
+.hv3 .hv3-text[data-status-tone="danger"]::before { background: #f0647a; }
+.hv3-failure-mark { position: absolute; z-index: 2; top: calc(8 * var(--u)); inset-inline-end: calc(8 * var(--u)); display: grid; color: #e8a33d; pointer-events: none; }
+.hv3-failure-mark[data-tone="danger"] { color: #f0647a; }
+.hv3[data-shape="capsule"] > .hv3-failure-mark { top: 50%; translate: 0 -50%; inset-inline-end: calc(6 * var(--u)); }
 /* Host fallbacks (render failed, incompatible binding, unsupported size) share the fade: centred secondary text. */
 .hv3-fallback { align-self: center; text-align: center; color: var(--hv3-secondary); font-size: max(11px, calc(13 * var(--u))); }
 .hv3 > .hv3-fallback { opacity: 0.45; }
@@ -367,7 +377,6 @@
   font: 400 max(10px, calc(11 * var(--u)))/calc(14 / 11) var(--hv3-font-mono); text-transform: uppercase; letter-spacing: .04em;
 }
 .hv3 .hv3-segment:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
-.hv3-segments-status { position: absolute; inset-block-start: 2px; inset-inline-end: 6px; font-size: 11px; color: var(--hv3-secondary); pointer-events: none; }
 /* Doc 30: loading skeletons, in the WidgetKit placeholder style. While a bound input waits for its first report the tile
    draws its own layout from the widget's preview. Input text and values become flat bars, a little shorter than the
    text and as wide as the sample, with small corners; images, device icons, charts and fixed-size scenes become

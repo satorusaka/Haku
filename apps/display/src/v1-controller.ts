@@ -11,8 +11,21 @@ import type { V1DisplayView } from './v1View.ts'
 
 /** A widget's command: which placed widget, and the input, action and arguments its control asked for. */
 export type DisplayCommand = { instanceId: string; inputKey: string; action: string; args: Record<string, number | boolean | string> }
-/** A command the device did not carry out as asked. The widget drops what it showed and marks the control. */
-export class CommandRefused extends Error {}
+/**
+ * A command the device did not carry out as asked. The widget drops what it showed and its state line shows the message
+ * in the tone (doc 27), as v2's command outcome tags: FAILED is a danger, NO REPLY and MISMATCH warn, CANCELED is neutral.
+ */
+export class CommandRefused extends Error {
+  readonly tone: 'warning' | 'danger' | 'neutral'
+  constructor(message: string, tone: 'warning' | 'danger' | 'neutral') {
+    super(message)
+    this.name = 'CommandRefused'
+    this.tone = tone
+  }
+}
+const outcome = {
+  different: ['Mismatch', 'warning'], failed: ['Failed', 'danger'], unknown: ['No reply', 'warning'], canceled: ['Canceled', 'neutral'],
+} as const
 
 // update: the server needs a newer display (R16). retired: the Owner retired this display (R17).
 type Mode = 'starting' | 'pairing' | 'waiting' | 'live' | 'offline' | 'update' | 'retired'
@@ -365,18 +378,18 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     const { instanceId } = intent
     const current = view.value
     if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action))) {
-      return Promise.reject(new CommandRefused('Not allowed now'))
+      return Promise.reject(new CommandRefused('Not allowed', 'danger'))
     }
     const id = crypto.randomUUID()
     const revisionId = current.revisionId
     return new Promise<void>((resolve, reject) => {
-      const settle = (result: Settled) => {
+      const settle = (result: Settled | CommandRefused) => {
         const pending = timers.get(id)
         if (!pending) return
         window.clearTimeout(pending.deadline)
         timers.delete(id)
         if (result === 'confirmed') resolve()
-        else reject(new CommandRefused(result))
+        else reject(result instanceof CommandRefused ? result : new CommandRefused(outcome[result][0], outcome[result][1]))
       }
       // No result frame in 8 s: ask once, then count it as no reply.
       const deadline = window.setTimeout(async () => {
@@ -388,7 +401,11 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
         if (settledStatuses.has(accepted.status)) settle(accepted.status as Settled)
       }, error => {
         if (!timers.has(id)) return
-        settle('failed')
+        // The server's refusal in v2's words: not allowed, busy, or rejected; anything else failed.
+        const refused = !(error instanceof RequestError) || error.status >= 500 ? 'failed'
+          : error.problem.code === 'CONTROL_NOT_ALLOWED' ? new CommandRefused('Not allowed', 'danger')
+            : error.status === 429 ? new CommandRefused('Busy', 'warning') : new CommandRefused('Rejected', 'danger')
+        settle(refused)
         if (!(error instanceof RequestError)) return
         if (error.status === 410) void ended(error)
         else if (error.problem.code === 'REVISION_CHANGED') reconnect()

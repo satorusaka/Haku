@@ -7,7 +7,8 @@ import { clockField } from './clock.ts'
 import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps } from './history.ts'
-import { calendarCaps, calendarRangeCapability } from './calendar-range.ts'
+import { calendarCaps, calendarColors, calendarRangeCapability, isCalendarColor, v3CombinableCapabilities } from './calendar-range.ts'
+import { layoutActions } from './grants.ts'
 import { developmentEnvelope, error, pointerPart, v3TextSetting } from './wire.ts'
 import { weatherConditions } from './forecast.ts'
 import { eventScope, isEventKind, v3EventKinds } from './events.ts'
@@ -141,6 +142,20 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     else if (input.range && input.range.maxItems > calendarCaps.events)
       issues.push(issue('CALENDAR_CAP',path + '/maxItems','≤ ' + calendarCaps.events,String(input.range.maxItems),'Request fewer events.'))
   }
+  // HAK-353: several resources combine into one report, so only capabilities with a combine rule take them, and a
+  // combined input has no one device to send commands to or to fill from a cover's event.
+  const commanded = new Set(layoutActions([manifest.layouts, manifest.drawer]).map(action => action.input))
+  const covered = new Set((manifest.presents ?? []).map(item => item.input))
+  for (const [alias,input] of Object.entries(manifest.inputs)) {
+    if (!input.multiple) continue
+    const path = '/inputs/' + pointerPart(alias) + '/multiple'
+    if (!v3CombinableCapabilities.has(input.capability))
+      issues.push(issue('MULTIPLE_INPUT',path,[...v3CombinableCapabilities].join(' or '),input.capability,'Bind one resource: only calendar ranges combine.'))
+    else if (commanded.has(alias))
+      issues.push(issue('MULTIPLE_INPUT',path,'no controls','controls','Send commands to an input that binds one resource.'))
+    else if (covered.has(alias))
+      issues.push(issue('MULTIPLE_INPUT',path,'one resource','a cover input','A cover fills this input from one event. Bind one resource.'))
+  }
   const backgrounds = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'background')
   for (const [name] of backgrounds.slice(1)) issues.push(issue('BACKGROUND_SETTING','/settings/' + pointerPart(name),
     'at most one background setting',String(backgrounds.length),'Keep one background setting; it switches the whole tile surface.'))
@@ -204,6 +219,16 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     // Every declared slot is placed exactly once in each page layout, and only there.
     const placed = new Map<string, number>()
 
+    /** A categorical paint (tone, strip, remainderBy): a slot 0–7, or a calendar colour (HAK-371), named or from a field. */
+    function resolvePaint(expr: V3Expr, path: string, scope: Scope): Schema | undefined {
+      if (typeof expr === 'string' && !isCalendarColor(expr))
+        return void fail('FIELD_TYPE',path,'integer or calendar colour',JSON.stringify(expr),`Use a slot 0–7 or a calendar colour: ${calendarColors.join(', ')}.`)
+      const field = resolve(expr,path,scope,['integer','string'])
+      // A string field paints only when it can hold nothing but calendar colours, such as a calendar event's `color`.
+      if (field?.type === 'string' && typeof expr === 'object' && !(field.enum?.length && field.enum.every(isCalendarColor)))
+        return void fail('FIELD_TYPE',path,'integer or calendar colour','string',`Paint by a slot 0–7 or a calendar colour field such as $item.color.`)
+      return field
+    }
     function resolve(expr: V3Expr, path: string, scope: Scope, expected: string[]): Schema | undefined {
       let field: Schema | undefined
       if (typeof expr === 'object') {
@@ -228,6 +253,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             if (key === 'inputs') key = own(manifest.inputs,parts.shift()!) ? parts.shift() : undefined
             if (key === 'stale' || key === 'unavailable' || key === 'loading') field = boolean
             else if (key === 'asOf') field = instantField
+            // A failed command, for the whole tile only: the host's words ("No reply") and their tone (as v2's state line).
+            else if (key === 'message' && parts.length === 0 && !expr.ref.startsWith('$status.inputs.')) field = {type:'string',maxLength:32,nullable:true} as Schema
+            else if (key === 'tone' && parts.length === 0 && !expr.ref.startsWith('$status.inputs.')) field = {type:'string',enum:['warning','danger','neutral'],nullable:true} as Schema
             break
           }
           // Doc 31 §3: whether the Owner turned the tile surface off. Always false without a background setting.
@@ -376,7 +404,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       }
       const read = (expr: V3Expr, key: string, expected: string[]) => resolve(expr,path+'/'+key,scope,expected)
       n.modifiers?.forEach((m,i) => {
-        if (m.op === 'tone') resolve(m.index,path+'/modifiers/'+i+'/index',scope,['integer'])
+        if (m.op === 'tone') resolvePaint(m.index,path+'/modifiers/'+i+'/index',scope)
         if (m.op === 'overlay') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true},copies,depth+1)
       })
       const conditions = (list: V3Predicate[] | undefined, key: string, within = scope) => { for (const [index, item] of (list ?? []).entries()) {
@@ -545,7 +573,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           if (n.spin !== undefined) read(n.spin,'spin',['boolean'])
           if (n.filled !== undefined) read(n.filled,'filled',['boolean'])
           break
-        case 'strip': read(n.index,'index',['integer']); break
+        case 'strip': resolvePaint(n.index,path+'/index',scope); break
         case 'value': {
           const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime' || n.format === 'elapsed'
             || n.format === 'hour' || n.format === 'hourOfDay' || n.format === 'weekday' || n.format === 'minutes'
@@ -689,7 +717,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           const inner = {...scope,list:true,item:source.items}
           const repetitions = copies * Math.min(source.maxItems,n.limit)
           if (n.sortBy) resolve(n.sortBy,path+'/sortBy',inner,['string'])
-          if (n.remainderBy) resolve(n.remainderBy,path+'/remainderBy',inner,['integer'])
+          if (n.remainderBy) resolvePaint(n.remainderBy,path+'/remainderBy',inner)
           if (n.emptyDay && (!n.leading || !n.groupBy)) fail('GROUP_HEADING',path+'/emptyDay','leading and groupBy','missing field','Provide a date heading and group key.')
           if (n.leading) visit(n.leading,path+'/leading',{...scope,list:true},copies,depth+1)
           if (n.emptyDay) visit(n.emptyDay,path+'/emptyDay',{...scope,list:true},copies,depth+1)

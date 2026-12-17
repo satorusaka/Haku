@@ -30,6 +30,11 @@ export const adapterV1ResourceSchema = z.strictObject({
    * (HAK-301). `icon` then holds Haku's suggestion; Studio can name the one the provider shows.
    */
   requestedIcon: z.string().regex(/^[a-z0-9]+:[a-z0-9]+(?:[-_][a-z0-9]+)*$/).max(128).optional(),
+  /**
+   * The provider's own colour for a calendar, as `#rrggbb`, such as a Google calendar's background colour (HAK-371).
+   * Haku shows the nearest calendar colour until the Owner picks one in Studio. Ignored for other resources.
+   */
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   /** The device this resource is a part of, by the device's key: a climate unit's fan mode, a player's volume (ADR-036). */
   partOf: adapterV1ResourceKeySchema.optional(),
   /**

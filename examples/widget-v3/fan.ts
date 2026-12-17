@@ -6,7 +6,7 @@
 import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget, preview } from '@haku/sdk/v3'
 import { moment } from './samples.ts'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
-import { groupState, membersSection, secondary } from './switches.ts'
+import { groupState, membersSection, secondary, withFailure } from './switches.ts'
 
 // v2's compact named control: shallow block insets leave room for two name lines and the state.
 const named = { padding: { vertical: 6, start: 16, end: 12 } }
@@ -27,7 +27,7 @@ const speeds: V3Predicate = { field: field('supports.speed'), equals: true }
 const noSpeeds: V3Predicate = { field: field('supports.speed'), equals: false }
 
 /** "50% · Sleep" (or "75%" with no preset), the preset or "On" for a fan without speeds, a group's count, or "Off". */
-const stateLine = (shown: V3Ref): V3Node => stack({ axis: 'vertical', align: 'start', gap: 0 },
+const stateLine = (shown: V3Ref): V3Node => stack({ axis: 'vertical', align: 'start', gap: 0 }, ...withFailure(
   { ...group.count, when: [on, ...group.mixed] },
   { ...stack({ axis: 'horizontal', align: 'baseline', gap: 0 },
     value(shown, { unit: '%', typography: { size: 13, weight: 'regular' } }),
@@ -37,7 +37,7 @@ const stateLine = (shown: V3Ref): V3Node => stack({ axis: 'vertical', align: 'st
   { ...secondary(preset), when: [on, noSpeeds, { field: preset, present: true }, ...group.whole] },
   { ...secondary('On'), when: [on, noSpeeds, { field: preset, present: false }, ...group.whole] },
   { ...secondary('Off'), when: [{ field: isOn, equals: false }] },
-)
+))
 const nameBlock = (shown: V3Ref, size: number, lines: 1 | 2 = 2) =>
   stack({ axis: 'vertical', align: 'start', gap: 2 }, text(name, 'title', { size, weight: 'medium', lines }), stateLine(shown))
 
@@ -71,7 +71,7 @@ const base = widget('demo.fan', '1.0.0', 'Fan', [fan], {
     arg: 'direction', options: field('directions'), labels: { forward: 'Forward', reverse: 'Reverse' }, icons: { forward: 'arrow_forward', reverse: 'arrow_back' },
   })), when: [{ field: field('supports.direction'), equals: true }] },
   membersSection(fields, 'Fans'),
-]))
+], name))
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
 export default preview(base, { ...moment, settings: { label: 'Ceiling fan' }, reports: { fan: { isOn: true, speed: 50, speedStep: 25, preset: 'Sleep', presets: ['Normal', 'Sleep', 'Breeze'], oscillating: false, direction: 'forward', directions: ['forward', 'reverse'], supports: { speed: true, preset: true, oscillate: true, direction: true } } } })

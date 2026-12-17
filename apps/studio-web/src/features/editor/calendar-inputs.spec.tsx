@@ -1,0 +1,141 @@
+// HAK-353: calendars are optional, and a calendar input takes up to 8 calendars in order.
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { studioApi } from "@/api/client"
+import { SessionProvider } from "@/session/session"
+import { referenceProfile } from "@haku/contracts"
+import { rangeCoverage } from "@haku/contracts/v3"
+import type { DraftWidget } from "./model"
+import { needsSetup, newWidget, studioResources, type CatalogEntry } from "./catalog"
+import { WidgetInspector, type BindableLight } from "./widget-inspector"
+import { builtin } from "./sample"
+
+// Base UI animates the popup; jsdom has no Web Animations.
+Element.prototype.getAnimations ??= () => []
+
+const entry = (key: string): CatalogEntry => ({ id: key + "-definition", key, title: builtin(key).title, manifest: builtin(key) })
+const month = entry("haku.month")
+const calendar = (id: string, label: string, integrationName: string): BindableLight =>
+  ({ id, label, integrationName, availability: "ready", allowDeviceControl: false, capabilities: ["calendar.events.v1", "calendar.range.v1"] })
+const calendars = [calendar("family", "Family", "Home Assistant"), calendar("work", "Work", "Home Assistant"), calendar("school", "School", "Google")]
+const context = { settings: {}, now: Date.parse("2026-12-16T02:00:00Z"), timeZone: "Asia/Singapore", firstWeekday: 1 }
+
+beforeAll(() => { vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }) })
+afterAll(() => { vi.unstubAllGlobals() })
+
+it("doesn't ask for a calendar: an unbound calendar widget is ready, a required input still isn't", () => {
+  for (const key of ["haku.up-next", "haku.up-next-month", "haku.month", "haku.two-months", "haku.week", "haku.three-days"]) {
+    expect(Object.values(builtin(key).inputs).map(input => [input.optional, input.multiple])).toEqual([[true, { max: 8 }]])
+    expect(needsSetup(newWidget(entry(key)), entry(key), [])).toBe(false)
+  }
+  const readout = entry("haku.readout")
+  expect(needsSetup(newWidget(readout), readout, [])).toBe(true)
+  // A bound calendar that has gone away still needs attention.
+  const widget = { ...newWidget(month), bindings: { calendar: ["family", "work"] } }
+  expect(needsSetup(widget, month, calendars)).toBe(false)
+  expect(needsSetup(widget, month, [calendars[0]!, { ...calendars[1]!, availability: "retired" }])).toBe(true)
+})
+
+it("draws an unbound calendar as the display does: its dates, known and empty, never sample events", () => {
+  const drawn = studioResources(newWidget(month), month, [], "4x4", undefined, {}, context)
+  const resource = drawn.calendar!
+  expect(resource.availability).toBe("ready")
+  const report = resource.report as Parameters<typeof rangeCoverage>[0]
+  expect(report.events).toEqual([])
+  expect(rangeCoverage(report, report.range).state).toBe("complete")
+  // Without the household's clock (the catalog gallery) it keeps the preview sample.
+  expect((studioResources(newWidget(month), month, [], "4x4").calendar!.report as { events: unknown[] }).events.length).toBeGreaterThan(0)
+  // Bound to several calendars it waits for their one merged read.
+  const bound = studioResources({ ...newWidget(month), bindings: { calendar: ["family", "work"] } }, month, calendars, "4x4", undefined, {}, context)
+  expect(bound.calendar).toMatchObject({ id: "family,work", availability: "loading" })
+})
+
+it("picks calendars as ordered chips, removes one, and adds in order", async () => {
+  const onEdit = vi.fn<(next: DraftWidget) => void>()
+  const draw = (widget: DraftWidget) => <WidgetInspector widget={widget} page={{ id: "page", name: "Home", background: null, widgets: [widget],
+    layouts: { landscape: { type: "grid", placements: [{ instanceId: widget.id, col: 0, row: 0, cols: 4, rows: 4 }] } } }}
+    placement={{ instanceId: widget.id, col: 0, row: 0, cols: 4, rows: 4 }} profile={referenceProfile} resources={calendars}
+    entry={month} selectedCount={1} onEdit={onEdit} onMove={() => {}} />
+  const widget = { ...newWidget(month, "month"), bindings: { calendar: ["work", "family"] } }
+  const { rerender } = render(draw(widget))
+  expect(screen.getByText("Calendars")).toBeInTheDocument()
+  expect(screen.getByText("Optional")).toBeInTheDocument()
+  // Chips keep the binding's order; names say where they are from when calendars come from several integrations.
+  const chips = screen.getAllByRole("button", { name: /^Remove / }).map(button => button.getAttribute("aria-label"))
+  expect(chips).toEqual(["Remove Work · Home Assistant", "Remove Family · Home Assistant"])
+  fireEvent.click(screen.getByRole("button", { name: "Remove Work · Home Assistant" }))
+  expect(onEdit.mock.lastCall?.[0].bindings.calendar).toEqual(["family"])
+  // Emptied, the input is unbound.
+  rerender(draw({ ...widget, bindings: { calendar: ["family"] } }))
+  fireEvent.click(screen.getByRole("button", { name: "Remove Family · Home Assistant" }))
+  expect(onEdit.mock.lastCall?.[0].bindings.calendar).toBeNull()
+  // Adding appends in order.
+  rerender(draw({ ...widget, bindings: { calendar: ["work"] } }))
+  const input = screen.getByRole("combobox", { name: /^Calendars/ })
+  fireEvent.keyDown(input, { key: "ArrowDown" })
+  fireEvent.click(await screen.findByRole("option", { name: "School" }))
+  expect(onEdit.mock.lastCall?.[0].bindings.calendar).toEqual(["work", "school"])
+})
+
+it("offers no calendar beyond max", async () => {
+  const manifest = { ...month.manifest, inputs: { calendar: { ...month.manifest.inputs.calendar!, multiple: { max: 2 } } } }
+  const widget = { ...newWidget(month, "month"), bindings: { calendar: ["work", "family"] } }
+  render(<WidgetInspector widget={widget} page={{ id: "page", name: "Home", background: null, widgets: [widget],
+    layouts: { landscape: { type: "grid", placements: [] } } }} resources={calendars} parkedAt={{ x: 0, y: 0 }}
+    entry={{ ...month, manifest }} selectedCount={1} onEdit={() => {}} onMove={() => {}} />)
+  const input = screen.getByRole("combobox", { name: /^Calendars/ })
+  fireEvent.keyDown(input, { key: "ArrowDown" })
+  expect(await screen.findByRole("option", { name: "School" })).toHaveAttribute("aria-disabled", "true")
+  expect(await screen.findByText("Up to 2. Remove one to add another.")).toBeInTheDocument()
+})
+
+// HAK-371: each calendar has one colour, set once by the Owner, shown on its chip and changed from it for every widget.
+describe("calendar colours", () => {
+  const coloured = [
+    { ...calendars[0]!, integrationId: "ha", color: "blue" as const, automaticColor: "amber" as const, colorChosen: true },
+    { ...calendars[1]!, integrationId: "ha", color: "red" as const, automaticColor: "red" as const, colorChosen: false },
+  ]
+  const widget = { ...newWidget(month, "month"), bindings: { calendar: ["work", "family"] } }
+  const draw = (role: "owner" | "editor") => {
+    const client = new QueryClient()
+    return render(<QueryClientProvider client={client}>
+      <SessionProvider value={{ account: { id: "a", username: "kai", role }, signOut: () => {} }}>
+        <WidgetInspector widget={widget} page={{ id: "page", name: "Home", background: null, widgets: [widget],
+          layouts: { landscape: { type: "grid", placements: [] } } }} resources={coloured} parkedAt={{ x: 0, y: 0 }}
+          entry={month} selectedCount={1} onEdit={() => {}} onMove={() => {}} />
+      </SessionProvider>
+    </QueryClientProvider>)
+  }
+  afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+  it("shows each chip in its calendar's colour, and the Owner changes it from the chip", async () => {
+    const set = vi.spyOn(studioApi, "setResourceColor").mockResolvedValue({ id: "work", color: "teal", automaticColor: "red", colorChosen: true })
+    draw("owner")
+    const swatches = [...document.querySelectorAll("[data-slot=combobox-chip] [data-calendar-color]")].map(swatch => swatch.getAttribute("data-calendar-color"))
+    expect(swatches).toEqual(["red", "blue"])
+    expect(screen.getByText(/Each calendar keeps its own colour in every widget; its swatch changes it everywhere/)).toBeInTheDocument()
+    expect(screen.queryByText(/Each takes the next colour/)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Colour of Work: Red" }))
+    // Automatic names the colour the calendar has without a choice.
+    expect(await screen.findByRole("menuitemradio", { name: /Automatic\s*Red/ })).toHaveAttribute("aria-checked", "true")
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Teal" }))
+    await waitFor(() => expect(set).toHaveBeenCalledWith("ha", "work", "teal"))
+  })
+
+  it("lets the Owner go back to automatic", async () => {
+    const set = vi.spyOn(studioApi, "setResourceColor").mockResolvedValue({ id: "family", color: "amber", automaticColor: "amber", colorChosen: false })
+    draw("owner")
+    fireEvent.click(screen.getByRole("button", { name: "Colour of Family: Blue" }))
+    expect(await screen.findByRole("menuitemradio", { name: "Blue" })).toHaveAttribute("aria-checked", "true")
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Automatic/ }))
+    await waitFor(() => expect(set).toHaveBeenCalledWith("ha", "family", null))
+  })
+
+  it("shows an Editor the colours without a way to change them", () => {
+    draw("editor")
+    expect(screen.queryByRole("button", { name: /^Colour of/ })).toBeNull()
+    expect([...document.querySelectorAll("[data-slot=combobox-chip] [data-calendar-color]")].length).toBe(2)
+    expect(screen.getByText(/The Owner sets it\./)).toBeInTheDocument()
+  })
+})

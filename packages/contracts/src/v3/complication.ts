@@ -55,6 +55,8 @@ export function checkComplication(manifest: V3ComplicationManifest, registry: V3
     if (!capability(alias)) fail('UNKNOWN_CAPABILITY', path + '/capability', 'registered capability', input.capability, 'Install the capability or select an available one.')
     if (input.history || input.range) fail('COMPLICATION_INPUT', path, 'a current-value input', input.history ? 'history' : 'range',
       'Complications show one current value. Use a widget for history or calendar ranges.')
+    if (input.multiple) fail('COMPLICATION_INPUT', path + '/multiple', 'one resource', 'multiple',
+      'A complication shows one resource. Use a widget to combine several.')
   }
   for (const [key, setting] of Object.entries(manifest.settings)) {
     if (!validSetting(setting, setting.default)) fail('INVALID_SETTING', '/settings/' + pointerPart(key) + '/default', setting.kind, 'invalid default', 'Use a default within the declared domain.')

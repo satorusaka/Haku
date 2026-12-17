@@ -100,6 +100,23 @@ test('backgroundSetting() and surface() spell the bare-tile contract (HAK-272)',
   assert.deepEqual(validateManifest(manifest),[])
 })
 
+test('calendar inputs are optional unless required and may combine several calendars (HAK-353)', async () => {
+  const { calendarInput, monthGrid } = await import('@haku/sdk/v3')
+  const plain = calendarInput('cal', { span: 'month', maxItems: 60 })
+  const several = calendarInput('cal', { span: 'month', maxItems: 60 }, { multiple: { max: 8 } })
+  const needed = calendarInput('cal', { span: 'month', maxItems: 60 }, { required: true })
+  const build = source => widget('demo.month', '1.0.0', 'Month', [source], { '4x4': monthGrid(source.events) })
+  assert.deepEqual(build(plain).inputs.cal, { capability: 'calendar.range.v1', optional: true, range: { span: 'month', maxItems: 60 } })
+  assert.deepEqual(build(several).inputs.cal.multiple, { max: 8 })
+  assert.equal(build(needed).inputs.cal.optional, undefined)
+  assert.deepEqual(validateManifest(build(several)).filter(item => item.severity === 'error'), [])
+  // input() takes the same options for any capability; validation says which ones combine.
+  const temp = input('temp', 'sensor.number.v1', { optional: true, multiple: { max: 2 } })
+  const manifest = widget('demo.temp', '1.0.0', 'Temp', [temp], { '2x2': value(temp.field('value')) })
+  assert.deepEqual(manifest.inputs.temp, { capability: 'sensor.number.v1', optional: true, multiple: { max: 2 } })
+  assert.ok(validateManifest(manifest).some(item => item.code === 'MULTIPLE_INPUT'))
+})
+
 test('list and optionIcons settings declare the Owner\'s options and icons, and a choice reads them (HAK-352)', () => {
   const control = input('control', 'control.mode.v1')
   const settings = {

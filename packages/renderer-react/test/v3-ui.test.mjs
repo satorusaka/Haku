@@ -191,6 +191,19 @@ test('a fitted list keeps only matching rows and pins others first, each part in
   assert.deepEqual(order({ ...list, filter:[{ ...favourite, not:true }] }), ['969','811'])
 })
 
+test('a failed command reads in the host words and tone, else as Failed (doc 27, v2 state line)', async () => {
+  const { commandFailure } = await import('../src/v3/failure.ts')
+  const refused = (message, tone) => Object.assign(new Error(message), { tone })
+  assert.deepEqual(commandFailure(refused('No reply', 'warning')), { message: 'No reply', tone: 'warning' })
+  assert.deepEqual(commandFailure(refused('Canceled', 'neutral')), { message: 'Canceled', tone: 'neutral' })
+  // A stray error's text never reaches the tile.
+  assert.deepEqual(commandFailure(new TypeError('Failed to fetch')), { message: 'Failed', tone: 'danger' })
+  assert.deepEqual(commandFailure(refused('No reply', 'loud')), { message: 'Failed', tone: 'danger' })
+  assert.deepEqual(commandFailure(refused('  ', 'danger')), { message: 'Failed', tone: 'danger' })
+  assert.deepEqual(commandFailure('nope'), { message: 'Failed', tone: 'danger' })
+  assert.equal(commandFailure(refused('x'.repeat(40), 'danger')).message, 'x'.repeat(31) + '…')
+})
+
 test('a widget hour cycle setting overrides the household clock; auto keeps it (ADR-040, HAK-354)', async () => {
   const { widgetHourCycle } = await import('../src/v3/model.ts')
   const hourCycle = { kind:'hourCycle', label:'Clock', default:'auto' }

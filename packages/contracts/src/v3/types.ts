@@ -72,6 +72,7 @@ export type V3Modifier =
    */
   | { op:'clip'; radius:number | 'concentric' }
   | { op:'background'; paint:'primary' | 'surface' | 'accent' | 'accentWash' }
+  /** A categorical paint for the node and its accent text: a slot 0–7, or a calendar colour such as `item.color` (HAK-371). */
   | { op:'tone'; index:V3Expr }
   /**
    * Draw `content` over this node at a corner, `inset` in from it. `trailingTop` and `trailingBottom` place it just past
@@ -164,6 +165,7 @@ export type V3Node = V3Common & (
     overflow?: 'marquee'; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
   | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; /** `elapsed` reads an instant as the time since it, as v2: "12 min", "3 hr", "2 days". `hour` is the bare hour (08), `hourOfDay` the hour on the household's clock (08:00, 8 AM), `weekday` the short day (Sun), as v2's forecasts (HAK-313). `minutes`: whole minutes from now until an instant, rounded down and never below 0, counting down with the host's clock; `words.zero` names 0, such as Arr. */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number' | 'elapsed' | 'hour' | 'hourOfDay' | 'weekday' | 'minutes'; allDay?: V3Expr
     /** 2 puts a figure space before a one-digit number, so columns line up on the last digit (v2's pad). */ pad?: 2 }
+  /** A categorical bar: a slot 0–7, or a calendar colour such as `item.color` (HAK-371). */
   | { type: 'strip'; index: V3Expr }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued'
     /**
@@ -285,7 +287,16 @@ export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrai
 export type V3SlotDeclaration = { accepts: ('inline' | 'text')[]; lines?: 1 | 2; required?: boolean }
 /** What a package is (doc 29). Required, never inferred. A Full Page widget is a `widget` with a `page` layout. */
 export type V3PackageKind = 'widget' | 'complication'
-export type V3InputDeclaration = { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }
+/**
+ * An input a widget reads. `optional`: the widget works unbound (a calendar draws its dates without events), so Studio
+ * and publish don't ask for a resource. `multiple`: the Owner may bind up to `max` resources, in order, and the host
+ * reads them as one combined report (calendar ranges only, HAK-353). A combined input has no controls.
+ */
+export type V3InputDeclaration = {
+  capability: string; optional?: boolean; multiple?: V3MultipleInput; history?: V3HistoryRequest; range?: V3CalendarRangeRequest
+}
+/** Up to `max` resources (2–8) bound to one input, combined into one report in the order they are bound. */
+export type V3MultipleInput = { max: number }
 export type V3Manifest = {
   formatVersion: 3
   kind: 'widget'

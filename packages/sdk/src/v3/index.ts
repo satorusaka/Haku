@@ -1,6 +1,6 @@
 // The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
 import type {
-  V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
+  V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3MultipleInput, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
   V3SettingOption,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
@@ -18,9 +18,16 @@ type Standard = {
 }
 type Names<C extends string, K extends 'fields' | 'actions'> = C extends keyof Standard ? Standard[C][K] : string
 const reference = <T extends string>(ref: T) => record({ ref })
-export function input<const Alias extends string, const C extends string>(alias: Alias, capability: C, optional = false) {
+/**
+ * An input of `capability`. `optional`: the widget works unbound, so Studio doesn't ask for a resource. Pass
+ * `{ optional, multiple: { max } }` to let the Owner bind several resources, read as one combined report (calendar
+ * ranges only; a combined input has no actions).
+ */
+export function input<const Alias extends string, const C extends string>(alias: Alias, capability: C,
+  options: boolean | { optional?: boolean; multiple?: V3MultipleInput } = false) {
+  const { optional = false, multiple } = typeof options === 'boolean' ? { optional: options } : options
   return {
-    alias, capability, optional,
+    alias, capability, optional, ...(multiple ? { multiple: record({ ...multiple }) } : {}),
     field: <K extends Names<C, 'fields'>>(name: K) => reference(`${alias}.${name}` as const),
     action: (name: Names<C, 'actions'>) => record({ input: alias, name }),
   }
@@ -37,7 +44,8 @@ export const environment = (key:'zoom'|'dark'):V3Ref => reference(`$env.${key}`)
  * unknown). Without an input it covers the widget's required inputs; with one, just that input. Use it in `when` or text
  * if the widget wants to say more than the host's fade, for example `status('asOf')` formatted as a time.
  */
-export const status = (key:'stale'|'unavailable'|'loading'|'asOf', input?:string):V3Ref =>
+/** `message` and `tone` are the tile's last failed command in the host's words ("No reply"), never an input's. */
+export const status = (key:'stale'|'unavailable'|'loading'|'asOf'|'message'|'tone', input?:string):V3Ref =>
   reference(input === undefined ? `$status.${key}` : `$status.inputs.${input}.${key}`)
 
 /**
@@ -116,7 +124,7 @@ type Orientation = 'landscape' | 'portrait'
 type Footprint = `${number}x${number}` | 'page' | `page/${Orientation}` | `page/${PageSize}` | `page/${PageSize}/${Orientation}`
 export function widget(
   key: string, release: string, title: string,
-  inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { history?: V3Manifest['inputs'][string]['history']; range?: V3Manifest['inputs'][string]['range'] })[],
+  inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { multiple?: V3MultipleInput; history?: V3Manifest['inputs'][string]['history']; range?: V3Manifest['inputs'][string]['range'] })[],
   layouts: Partial<Record<Footprint, V3Node | Variant>>,
   settings: V3Manifest['settings'] = {}, palette?: V3Manifest['palette'],
   /** The More drawer, shared by every layout (see `drawer()`). */
@@ -126,8 +134,8 @@ export function widget(
   /** Event kinds this Full Page widget presents as a cover, with the input each fills (doc 29). See `presents()`. */
   presents?: V3Manifest['presents'],
 ): V3Manifest {
-  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, history, range }) =>
-    [alias, { capability, ...(optional ? { optional } : {}), ...(history ? { history } : {}), ...(range ? { range } : {}) }]))
+  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, multiple, history, range }) =>
+    [alias, { capability, ...(optional ? { optional } : {}), ...(multiple ? { multiple } : {}), ...(history ? { history } : {}), ...(range ? { range } : {}) }]))
   if (Object.keys(declarations).length !== inputs.length) throw new Error('Duplicate input alias')
   return record({
     formatVersion: 3 as const, kind: 'widget' as const, key, release, title, inputs: declarations, settings,
@@ -191,6 +199,7 @@ export const paint = (node: V3Node, name: 'accent' | 'accentSecondary' | (string
 export const caption = (expr: V3Expr) => text(expr, 'caption')
 export const value = (value: V3Expr, options: Omit<NodeOf<'value'>, 'type' | 'value'> = {}): V3Node =>
   record({ type: 'value', value, ...options })
+/** A categorical bar: a slot 0–7, or a calendar's colour, `strip(item.color)` (HAK-371). */
 export const strip = (index: V3Expr): V3Node => record({ type: 'strip', index })
 /**
  * Make a value, icon or text change instantly instead of using the host's motion. Use it for content that changes every

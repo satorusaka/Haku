@@ -288,6 +288,9 @@ test('grouped list date and tone expressions are scoped and typed', () => {
   const {leading,...incomplete} = list
   assert.equal(validateManifest(withRoot(calendar,incomplete))[0].code,'GROUP_HEADING')
   assert.equal(validateManifest(withRoot(calendar,{type:'text',text:'bad tone',modifiers:[{op:'tone',index:'violet'}]}))[0].code,'FIELD_TYPE')
+  // HAK-371: a calendar colour paints by name, and a string field only when it holds calendar colours.
+  assert.deepEqual(validateManifest(withRoot(calendar,{type:'text',text:'blue tone',modifiers:[{op:'tone',index:'blue'}]})),[])
+  assert.equal(validateManifest(withRoot(calendar,{...list,row:{type:'strip',index:ref('$item.title')}}))[0].code,'FIELD_TYPE')
 })
 
 test('Light declares axes and relative drag in its public artifact', () => {
@@ -478,6 +481,12 @@ test('$status is a read-only scope for the widget and each declared input (doc 2
     assert.equal(validateManifest(withRoot(readout,{type:'value',value:ref(path)}))[0].code,'FIELD_MISSING')
   }
   assert.equal(validateManifest(withRoot(readout,{type:'value',format:'number',value:ref('$status.asOf')}))[0].code,'FIELD_TYPE')
+  // A failed command's words and tone, for the whole tile (v2's state line); an input has none.
+  assert.deepEqual(validateManifest(withRoot(readout,{type:'text',text:ref('$status.message'),when:[{field:ref('$status.message'),present:true}]})),[])
+  assert.deepEqual(validateManifest(withRoot(readout,{type:'text',text:'!',when:[{field:ref('$status.tone'),equals:'danger'}]})),[])
+  for (const path of ['$status.inputs.sensor.message','$status.message.text']) {
+    assert.equal(validateManifest(withRoot(readout,{type:'text',text:ref(path)}))[0].code,'FIELD_MISSING')
+  }
   assert.deepEqual(validateManifest(lastHeard),[])
 })
 
