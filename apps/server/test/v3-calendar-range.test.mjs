@@ -56,7 +56,7 @@ test('the query asks for 1 to 160 days and at most 80 events', () => {
 })
 
 // HAK-353: an input bound to several calendars reads each (cached on its own) and merges them in binding order.
-test('several calendars merge into one report, coloured by their place in the binding', async () => {
+test('several calendars merge into one report, each in its own colour', async () => {
   const cache = createCalendarRangeCache()
   const family = report()
   const work = report({ calendars: [{ name: 'Provider name' }], events: [
@@ -64,18 +64,22 @@ test('several calendars merge into one report, coloured by their place in the bi
     { id: 'e1', title: 'Dinner', start: '2026-12-18T11:00:00+08:00', end: '2026-12-18T13:00:00+08:00', allDay: false, calendarIndex: 0 },
   ] })
   const read = (id, value) => () => cache.get(id, query, async () => ({ report: value }))
-  const merged = await readCalendarRanges([{ name: 'Family', read: read('a', family) }, { name: 'Work', read: read('b', work) }], query, 'Asia/Singapore')
-  assert.deepEqual(merged.calendars, [{ name: 'Family' }, { name: 'Work' }])
-  // The shared dinner shows once, as Family's; the stand-up is Work's.
-  assert.deepEqual(merged.events.map(event => [event.id, event.calendarIndex]), [['w1', 1], ['e1', 0]])
+  const merged = await readCalendarRanges([{ name: 'Family', color: 'pink', read: read('a', family) }, { name: 'Work', color: 'teal', read: read('b', work) }], query, 'Asia/Singapore')
+  assert.deepEqual(merged.calendars, [{ name: 'Family', color: 'pink' }, { name: 'Work', color: 'teal' }])
+  // The shared dinner shows once, as Family's; the stand-up is Work's. Each carries its calendar's colour (HAK-371).
+  assert.deepEqual(merged.events.map(event => [event.id, event.calendarIndex, event.color]), [['w1', 1, 'teal'], ['e1', 0, 'pink']])
   // One that fails leaves its days unknown; when every one fails the read fails.
   const down = () => Promise.reject(new V1Problem(503, 'CALENDAR_UNAVAILABLE', 'The calendar is not connected.'))
   const partial = await readCalendarRanges([{ name: 'Family', read: read('a', family) }, { name: 'Work', read: down }], query, 'Asia/Singapore')
   assert.deepEqual(partial.coverage, [])
   assert.equal(partial.events.length, 1)
   await assert.rejects(readCalendarRanges([{ name: 'A', read: down }, { name: 'B', read: down }], query, 'Asia/Singapore'), { code: 'CALENDAR_UNAVAILABLE' })
-  // One calendar answers as it is.
-  assert.equal(await readCalendarRanges([{ name: 'Family', read: read('a', family) }], query, 'Asia/Singapore'), await read('a', family)())
+  // One calendar answers as it is, in its colour; the cached report keeps none of it, so a new colour shows at once.
+  const alone = await readCalendarRanges([{ name: 'Family', color: 'teal', read: read('a', family) }], query, 'Asia/Singapore')
+  assert.deepEqual(alone, { ...await read('a', family)(), calendars: [{ name: 'Family', color: 'teal' }],
+    events: family.events.map(event => ({ ...event, color: 'teal' })) })
+  const recoloured = await readCalendarRanges([{ name: 'Family', color: 'green', read: read('a', family) }], query, 'Asia/Singapore')
+  assert.deepEqual(recoloured.events.map(event => event.color), ['green'])
 })
 
 test('the path names 1 to 8 calendars, each once', () => {

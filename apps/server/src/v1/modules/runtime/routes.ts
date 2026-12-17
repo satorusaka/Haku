@@ -8,6 +8,8 @@ import { inV1Transaction } from '../../database.ts'
 import { displayCookie, readDisplaySession } from '../displays/pairings.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import { requireSpaceAccess } from '../spaces/store.ts'
+import { calendarColor } from '../spaces/resources.ts'
+import type { CalendarColor } from '@haku/contracts/v3'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { DisplayEvents } from '../display-events/engine.ts'
 import { checkManualNavigation } from '../display-events/manual.ts'
@@ -176,10 +178,10 @@ export function registerRuntimeRoutes(
     return sendHistory(resourceId, request.query, source)
   })
 
-  type CalendarResource = { id: string; label: string; key: string; integrationId: string; generation: string | null }
+  type CalendarResource = { id: string; label: string; color: CalendarColor | null; key: string; integrationId: string; generation: string | null }
   /** Enabled resources of enabled connections that offer calendar ranges (HAK-322). */
   const calendarResources = `
-    SELECT resource.id, resource.label, resource.external_key AS key, integration.id AS "integrationId",
+    SELECT resource.id, resource.label, ${calendarColor} AS color, resource.external_key AS key, integration.id AS "integrationId",
       integration.connection_generation AS generation
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
@@ -198,8 +200,8 @@ export function registerRuntimeRoutes(
     if (!calendarRange || sources.some(source => !source) || (sources.length === 1 && !sources[0]!.generation)) throw notFound()
     const { timeZone } = await readHousehold(pool)
     return readCalendarRanges(sources.map(source => {
-      const { id, label, generation, integrationId, key } = source!
-      return { name: label, read: () => generation
+      const { id, label, color, generation, integrationId, key } = source!
+      return { name: label, color: color ?? undefined, read: () => generation
         ? calendarCache.get(id, request, () => calendarRange(integrationId, generation, key, { start: request.start, end: request.end }, request.maxItems, timeZone))
         : Promise.reject(new V1Problem(503, 'CALENDAR_UNAVAILABLE', 'The calendar is not connected.')) }
     }), request, timeZone)

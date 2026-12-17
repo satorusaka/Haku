@@ -1,8 +1,8 @@
 // Calendar range reports for widget format 3 (HAK-322, Widget Framework docs 14 and 25). A host asks for the civil dates a
 // placed widget shows (calendarRequestRange); the server asks the resource's connection once per resource, range and
 // cap, checks the report, and shares it with every reader for five minutes. A failed refresh keeps the last good report.
-import { calendarCaps, checkCalendarRange, daysBetween, isCivilDate, mergeCalendarRanges } from '@haku/contracts/v3'
-import type { CalendarIssue, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
+import { calendarCaps, checkCalendarRange, daysBetween, isCivilDate, mergeCalendarRanges, paintCalendarRange } from '@haku/contracts/v3'
+import type { CalendarColor, CalendarIssue, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
 import { z } from 'zod'
 import { V1Problem } from '../../problem.ts'
 
@@ -74,14 +74,15 @@ export function createCalendarRangeCache(now = () => Date.now()) {
  * One input's calendars read as one report (HAK-353). One calendar answers as it is, failures included. Several are
  * each read on their own (and cached on their own) and merged by `mergeCalendarRanges` in binding order, each named by
  * its resource's label: one that fails leaves its days unknown, and only when every one fails does the read fail.
+ * Either way each calendar takes its resource's colour (HAK-371), applied after the cache so a new colour shows at once.
  */
-export async function readCalendarRanges(calendars: readonly { name: string; read: () => Promise<CalendarRangeReport> }[],
+export async function readCalendarRanges(calendars: readonly { name: string; color?: CalendarColor; read: () => Promise<CalendarRangeReport> }[],
   query: CalendarRangeQuery, zone: string): Promise<CalendarRangeReport> {
-  if (calendars.length === 1) return calendars[0]!.read()
+  if (calendars.length === 1) return paintCalendarRange(await calendars[0]!.read(), [calendars[0]!.color])
   const outcomes = await Promise.all(calendars.map(calendar => calendar.read().then(report => ({ report }), (error: unknown) => ({ error }))))
   const merged = mergeCalendarRanges(calendars.map((calendar, index) => {
     const outcome = outcomes[index]!
-    return { name: calendar.name, ...('report' in outcome ? { report: outcome.report } : {}) }
+    return { name: calendar.name, color: calendar.color, ...('report' in outcome ? { report: outcome.report } : {}) }
   }), { range: { start: query.start, end: query.end }, maxItems: query.maxItems, zone })
   if (merged) return merged
   throw (outcomes[0] as { error: unknown }).error

@@ -311,6 +311,47 @@ test('calendars are optional and an input with multiple takes an ordered list (H
   assert.equal((await device('/runtime/calendar-range/' + [calendars[0], calendars[0]].join(',') + query, 400)).code, 'INVALID_INPUT')
 })
 
+test('each calendar has one colour: automatic, its provider\'s, or the Owner\'s (HAK-371)', { skip: !database }, async t => {
+  const { pool, call, resources } = await server(t, { format: 3, measure })
+  const { rows: [integration] } = await pool.query('SELECT integration_id AS id FROM haku_v1.resources WHERE id = $1', [resources['calendar.work']])
+  const colors = async () => Object.fromEntries((await call('GET', '/integrations/' + integration.id + '/resources')).items
+    .filter(item => item.color).map(item => [item.label, [item.color, item.automaticColor, item.colorChosen]]))
+  // Calendars start apart, in catalog order; nothing else has a colour.
+  assert.deepEqual(await colors(), { Family: ['amber', 'amber', false], Work: ['blue', 'blue', false] })
+  // The Owner picks Work's colour once; the editor's list and the catalog both say it.
+  const path = '/integrations/' + integration.id + '/resources/' + resources['calendar.work'] + '/color'
+  assert.deepEqual(await call('PUT', path, { color: 'green' }), { id: resources['calendar.work'], color: 'green', automaticColor: 'blue', colorChosen: true })
+  assert.deepEqual((await colors()).Work, ['green', 'blue', true])
+  const spaceId = (await call('GET', '/spaces')).items[0].id
+  const listed = (await call('GET', '/spaces/' + spaceId + '/resources?capability=calendar.range.v1')).items
+  assert.deepEqual(listed.map(item => [item.label, item.color]).sort(), [['Family', 'amber'], ['Work', 'green']])
+  const { rows: audit } = await pool.query("SELECT target_ids FROM haku_v1.audit_history WHERE action = 'resource.color'")
+  assert.deepEqual(audit.map(row => row.target_ids), [[integration.id, resources['calendar.work']]])
+  // Null leaves it automatic again; anything off the palette, or a resource that isn't a calendar, is refused.
+  assert.equal((await call('PUT', path, { color: null })).color, 'blue')
+  assert.equal((await call('PUT', path, { color: '#00ff00' }, 400)).code, 'INVALID_INPUT')
+  const sensor = '/integrations/' + integration.id + '/resources/' + resources['sensor.kitchen'] + '/color'
+  assert.equal((await call('PUT', sensor, { color: 'red' }, 409)).code, 'NOT_A_CALENDAR')
+  // A resource that starts offering ranges takes the colour fewest calendars have.
+  await pool.query("UPDATE haku_v1.resources SET color = 'red' WHERE id = $1", [resources['calendar.family']])
+  await pool.query("UPDATE haku_v1.resources SET capabilities = capabilities || '{calendar.range.v1}' WHERE id = $1", [resources['sensor.kitchen']])
+  assert.deepEqual((await colors()).Kitchen, ['amber', 'amber', false])
+  // A provider's own colour maps onto the palette and leads until the Owner picks one.
+  const cipher = integrationCredentialCipher(randomBytes(32))
+  const google = await inV1Transaction(pool, db => registerIntegration(db, cipher,
+    { name: 'Calendars', kind: 'home-assistant', endpoint: 'http://127.0.0.1:9', credential: 'token' }, randomUUID()))
+  const connection = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, google.id))
+  await inV1Transaction(pool, db => replaceResourceCatalog(db, google.id, connection.generation, 1, [
+    { key: 'calendar.school', label: 'School', capabilities: ['calendar.events.v1', 'calendar.range.v1'], color: '#039be5' },
+    { key: 'calendar.club', label: 'Club', capabilities: ['calendar.events.v1', 'calendar.range.v1'] },
+  ]))
+  const { rows } = await pool.query(`SELECT label, color, reported_color, auto_color FROM haku_v1.resources
+    WHERE integration_id = $1 ORDER BY label`, [google.id])
+  // Club takes a colour no calendar has yet: Family red, Work blue, Kitchen amber, School blue (its provider's).
+  assert.deepEqual(rows.map(row => [row.label, row.color, row.reported_color, row.auto_color]),
+    [['Club', null, null, 'green'], ['School', null, 'blue', 'green']])
+})
+
 test('a format 3 display publishes a Full Page page and saves a v3 screen saver (HAK-326)', { skip: !database }, async t => {
   const { pool, call, display, pair } = await server(t, { format: 3, measure })
   const widgets = await catalog(call)

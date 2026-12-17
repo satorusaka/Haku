@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { adapterV1BatchSize, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema } from '@haku/contracts'
 import type { AdapterV1Resource } from '@haku/contracts'
+import { nearestCalendarColor } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import type { integrationCredentialCipher } from './credentials.ts'
@@ -106,14 +107,20 @@ async function upsertResources(db: PoolClient, integrationId: string, resources:
   // Requested icons (0100) are written whenever the schema has them, so one that now translates is cleared.
   const requested = (await db.query(`SELECT 1 FROM information_schema.columns
     WHERE table_schema = 'haku_v1' AND table_name = 'resources' AND column_name = 'requested_icon'`)).rowCount === 1
+  // A calendar's own colour (0101, HAK-371), mapped onto the palette; Studio's choice (color) stays the Owner's.
+  const colored = (await db.query(`SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'haku_v1' AND table_name = 'resources' AND column_name = 'reported_color'`)).rowCount === 1
   await db.query(`
-    INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities, icon, part_of${ordered ? ', catalog_order' : ''}${requested ? ', requested_icon' : ''})
-    SELECT $1, item.key, item.label, item.capabilities, item.icon, item."partOf"${ordered ? ', item.order' : ''}${requested ? ', item."requestedIcon"' : ''}
-    FROM jsonb_to_recordset($2::jsonb) AS item(key text, label text, capabilities text[], icon text, "partOf" text, "order" integer, "requestedIcon" text)
+    INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities, icon, part_of${ordered ? ', catalog_order' : ''}${requested ? ', requested_icon' : ''}${colored ? ', reported_color' : ''})
+    SELECT $1, item.key, item.label, item.capabilities, item.icon, item."partOf"${ordered ? ', item.order' : ''}${requested ? ', item."requestedIcon"' : ''}${colored ? ', item."reportedColor"' : ''}
+    FROM jsonb_to_recordset($2::jsonb) AS item(key text, label text, capabilities text[], icon text, "partOf" text, "order" integer, "requestedIcon" text, "reportedColor" text)
     ON CONFLICT (integration_id, external_key) WHERE retired_at IS NULL
     DO UPDATE SET label = EXCLUDED.label, capabilities = EXCLUDED.capabilities, icon = EXCLUDED.icon, part_of = EXCLUDED.part_of
       ${ordered ? ', catalog_order = EXCLUDED.catalog_order' : ''}${requested ? ', requested_icon = EXCLUDED.requested_icon' : ''}
-  `, [integrationId, JSON.stringify(resources)])
+      ${colored ? ', reported_color = EXCLUDED.reported_color' : ''}
+  `, [integrationId, JSON.stringify(resources.map(({ color, ...resource }) => ({
+    ...resource, reportedColor: nearestCalendarColor(color) ?? null,
+  })))])
 }
 
 async function recordSequence(db: PoolClient, integrationId: string, sequence: number) {
