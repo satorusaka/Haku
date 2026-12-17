@@ -152,7 +152,7 @@ const compactZoom = {field:environment('zoom'),equals:75}
 // The mode chips (HAK-352): the Owner's modes the unit offers, in their order, as v2's round chips with the current one
 // on the selected disc; icons are the Owner's, else the mode's glyph. At 75% zoom three fit, the current mode among them.
 const chips = (limit:number) => choice(mode,zone.action('setMode'),{
-  label:'Mode',arg:'mode',policy:optimistic,options:offeredModes,labels:modeLabels,icons:modeIcons,appearance:'chips',limit,
+  label:'Mode',arg:'mode',policy:optimistic,options:offeredModes,labels:modeLabels,icons:modeIcons,appearance:'chips',limit,selected:[powered],
   owner:{order:setting(settings,'modes'),icons:setting(settings,'modeIcons')},
 })
 const modeChips = [when(chips(4),{...compactZoom,not:true}),when(chips(3),compactZoom)]

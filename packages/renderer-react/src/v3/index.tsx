@@ -314,7 +314,10 @@ function ChoiceChips({node,scope,context,path}:{node:Extract<V3Node,{type:'choic
     const option = intent.args[node.arg]
     if (typeof option === 'string') send(intent.args,option)
   },[send,node.arg])
-  const chips = choiceChips(node,scope,context.redaction?.inputs.has(node.action.input) ? undefined : command.shown)
+  // v2 lit the unit's mode only while it was on (`selected`); an option just tapped lights whatever the conditions say.
+  const current = command.requested !== undefined && command.shown === command.requested ? command.requested
+    : node.selected && !conditionMatches(node.selected,scope) ? null : command.shown
+  const chips = choiceChips(node,scope,context.redaction?.inputs.has(node.action.input) ? undefined : current)
   return render(chips,scope,{...context,onIntent:onIntent ? routed : undefined},0,path)
 }
 

@@ -75,6 +75,7 @@ try {
   await page.waitForTimeout(100)
   check(await power() === 'false', 'power shows off at once')
   check(await says('Off'), 'the state line reads Off at once')
+  check(await page.locator('[data-action="setMode"][data-emphasis="muted"]').count() === 0, 'no mode chip is lit while off, as v2')
   await snap('power-off')
   await page.waitForTimeout(3200)
   const intents = await page.evaluate(() => window.intents.map(i => `${i.action} ${JSON.stringify(i.args)}`))

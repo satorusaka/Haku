@@ -3,7 +3,7 @@
 // feedback the tapped segment lights at once and stays lit until the device reports it. The first `limit` options
 // show, in list order; the rest are in the drawer.
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import type { V3Node } from '@haku/contracts/v3'
+import { conditionMatches, type V3Node } from '@haku/contracts/v3'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { iconData } from '../v2/icons.ts'
 import { choiceOptions, choiceRows, focusIndex, type ChoiceOption } from './choice-model.ts'
@@ -19,7 +19,10 @@ export function Choice({ node, scope, context, path, redacted }: { node: Node; s
   const command = useCommand(context, node.action, node.policy, reported, node.value.ref)
   const options = choiceOptions(node, scope, node.limit)
   const rows = choiceRows(options.length, node.arrangement)
-  const selected = redacted ? -1 : options.findIndex(option => option.value === command.shown)
+  // `selected`: the reported option is lit only while its conditions hold; an option just tapped lights regardless.
+  const held = command.requested !== undefined && command.shown === command.requested
+  const dark = !held && !!node.selected && !conditionMatches(node.selected, scope)
+  const selected = redacted || dark ? -1 : options.findIndex(option => option.value === command.shown)
   const [focused, setFocused] = useState<string>()
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const resource = context.resources[node.action.input]
