@@ -288,6 +288,9 @@ test('grouped list date and tone expressions are scoped and typed', () => {
   const {leading,...incomplete} = list
   assert.equal(validateManifest(withRoot(calendar,incomplete))[0].code,'GROUP_HEADING')
   assert.equal(validateManifest(withRoot(calendar,{type:'text',text:'bad tone',modifiers:[{op:'tone',index:'violet'}]}))[0].code,'FIELD_TYPE')
+  // HAK-371: a calendar colour paints by name, and a string field only when it holds calendar colours.
+  assert.deepEqual(validateManifest(withRoot(calendar,{type:'text',text:'blue tone',modifiers:[{op:'tone',index:'blue'}]})),[])
+  assert.equal(validateManifest(withRoot(calendar,{...list,row:{type:'strip',index:ref('$item.title')}}))[0].code,'FIELD_TYPE')
 })
 
 test('Light declares axes and relative drag in its public artifact', () => {

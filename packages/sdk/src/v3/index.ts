@@ -170,6 +170,7 @@ export const paint = (node: V3Node, name: 'accent' | (string & {})): V3Node => {
 export const caption = (expr: V3Expr) => text(expr, 'caption')
 export const value = (value: V3Expr, options: Omit<NodeOf<'value'>, 'type' | 'value'> = {}): V3Node =>
   record({ type: 'value', value, ...options })
+/** A categorical bar: a slot 0–7, or a calendar's colour, `strip(item.color)` (HAK-371). */
 export const strip = (index: V3Expr): V3Node => record({ type: 'strip', index })
 /**
  * Make a value, icon or text change instantly instead of using the host's motion. Use it for content that changes every

@@ -7,7 +7,7 @@ import { clockField } from './clock.ts'
 import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps } from './history.ts'
-import { calendarCaps, calendarRangeCapability, v3CombinableCapabilities } from './calendar-range.ts'
+import { calendarCaps, calendarColors, calendarRangeCapability, isCalendarColor, v3CombinableCapabilities } from './calendar-range.ts'
 import { layoutActions } from './grants.ts'
 import { developmentEnvelope, error, pointerPart } from './wire.ts'
 import { weatherConditions } from './forecast.ts'
@@ -181,6 +181,16 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     // Every declared slot is placed exactly once in each page layout, and only there.
     const placed = new Map<string, number>()
 
+    /** A categorical paint (tone, strip, remainderBy): a slot 0–7, or a calendar colour (HAK-371), named or from a field. */
+    function resolvePaint(expr: V3Expr, path: string, scope: Scope): Schema | undefined {
+      if (typeof expr === 'string' && !isCalendarColor(expr))
+        return void fail('FIELD_TYPE',path,'integer or calendar colour',JSON.stringify(expr),`Use a slot 0–7 or a calendar colour: ${calendarColors.join(', ')}.`)
+      const field = resolve(expr,path,scope,['integer','string'])
+      // A string field paints only when it can hold nothing but calendar colours, such as a calendar event's `color`.
+      if (field?.type === 'string' && typeof expr === 'object' && !(field.enum?.length && field.enum.every(isCalendarColor)))
+        return void fail('FIELD_TYPE',path,'integer or calendar colour','string',`Paint by a slot 0–7 or a calendar colour field such as $item.color.`)
+      return field
+    }
     function resolve(expr: V3Expr, path: string, scope: Scope, expected: string[]): Schema | undefined {
       let field: Schema | undefined
       if (typeof expr === 'object') {
@@ -341,7 +351,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       }
       const read = (expr: V3Expr, key: string, expected: string[]) => resolve(expr,path+'/'+key,scope,expected)
       n.modifiers?.forEach((m,i) => {
-        if (m.op === 'tone') resolve(m.index,path+'/modifiers/'+i+'/index',scope,['integer'])
+        if (m.op === 'tone') resolvePaint(m.index,path+'/modifiers/'+i+'/index',scope)
         if (m.op === 'overlay') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true},copies,depth+1)
       })
       const conditions = (list: V3Predicate[] | undefined, key: string, within = scope) => { for (const [index, item] of (list ?? []).entries()) {
@@ -510,7 +520,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           if (n.spin !== undefined) read(n.spin,'spin',['boolean'])
           if (n.filled !== undefined) read(n.filled,'filled',['boolean'])
           break
-        case 'strip': read(n.index,'index',['integer']); break
+        case 'strip': resolvePaint(n.index,path+'/index',scope); break
         case 'value': {
           const time = n.format === 'day' || n.format === 'time' || n.format === 'relativeDay' || n.format === 'relativeTime' || n.format === 'elapsed'
             || n.format === 'hour' || n.format === 'hourOfDay' || n.format === 'weekday' || n.format === 'minutes'
@@ -653,7 +663,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           const inner = {...scope,list:true,item:source.items}
           const repetitions = copies * Math.min(source.maxItems,n.limit)
           if (n.sortBy) resolve(n.sortBy,path+'/sortBy',inner,['string'])
-          if (n.remainderBy) resolve(n.remainderBy,path+'/remainderBy',inner,['integer'])
+          if (n.remainderBy) resolvePaint(n.remainderBy,path+'/remainderBy',inner)
           if (n.emptyDay && (!n.leading || !n.groupBy)) fail('GROUP_HEADING',path+'/emptyDay','leading and groupBy','missing field','Provide a date heading and group key.')
           if (n.leading) visit(n.leading,path+'/leading',{...scope,list:true},copies,depth+1)
           if (n.emptyDay) visit(n.emptyDay,path+'/emptyDay',{...scope,list:true},copies,depth+1)
