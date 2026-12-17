@@ -38,10 +38,10 @@ const updateRequest = approval.extend(expected.shape)
 export type ExtensionOptions = { curatedRepository?: string; githubRead?: GitHubReader }
 
 function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSeen: boolean, widening: V1RuntimeWidening[]) {
-  const { manifest, manifestDigest, commit, source, widgets } = staged
+  const { manifest, manifestDigest, commit, source, widgets, capabilities } = staged
   return {
     manifest, manifestDigest, commit, version: manifest.version, githubId: source.githubId, repository: source.repository, curated,
-    codeNoticeSeen, runtimeWidening: widening,
+    codeNoticeSeen, runtimeWidening: widening, capabilities,
     widgets: widgets.map(widget => ({ key: widget.key, title: widget.title, release: widget.release, package: widget })),
   }
 }

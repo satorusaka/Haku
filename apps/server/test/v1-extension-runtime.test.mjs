@@ -16,7 +16,7 @@ import { createBroker } from '../src/v1/modules/integrations/runtime/broker.ts'
 import { startRunner } from '../src/v1/modules/integrations/runtime/host.ts'
 import { defaultRunnerLimits } from '../src/v1/modules/integrations/runtime/protocol.ts'
 import { loadRuntimeModuleRegistry, runtimeDeclarationSchema } from '../src/v1/modules/integrations/runtime/registry.ts'
-import { connectRuntimeModule, providerInstanceFor } from '../src/v1/modules/integrations/runtime/session.ts'
+import { connectRuntimeModule, moduleProblem, providerInstanceFor } from '../src/v1/modules/integrations/runtime/session.ts'
 
 const sentinel = 'sentinel-secret-7d1f'
 const directory = mkdtempSync(join(tmpdir(), 'haku-runtime-'))
@@ -410,6 +410,21 @@ test('a large module lists the most resources a connection may have and reports 
   assert.equal(status.budgetHits, 0)
   assert.ok(baselineMs < 15_000, `the baseline took ${Math.round(baselineMs)} ms`)
   if (status.memory) assert.ok(status.memory.rss < 256 * 2 ** 20, `the runner used ${status.memory.rss} bytes`)
+})
+
+test('a module that stops while starting gives the Owner its own reason (HAK-363)', async () => {
+  const code = `globalThis.__module = {
+    catalog: async ctx => { if (!ctx.household) throw new Error('Set the household location in Haku first.'); return [] },
+    refresh: async () => [],
+  }`
+  const registry = new Map([['picky', { name: 'picky', code, runtime: runtimeDeclarationSchema.parse({}), trustedCertificates: {} }]])
+  const session = await connectRuntimeModule({
+    integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://picky', capabilities: v2StandardCapabilities, context: { settings: {} },
+  }, async () => {}, { runtimeModules: registry })
+  assert.equal(await session.closed, 'offline')
+  assert.equal(session.problem(), 'Set the household location in Haku first.')
+  assert.equal(moduleProblem(new Error('TypeError: x is not a function')), 'x is not a function')
+  assert.equal(moduleProblem(undefined), undefined)
 })
 
 test('an unregistered module, or the runtime turned off, is refused before anything starts', async () => {

@@ -90,6 +90,12 @@ type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['obse
 
 export class RuntimeModuleError extends Error {}
 
+/** A module's error as the Owner reads it: its message without the error's name, such as "Error: ". */
+export function moduleProblem(error: unknown) {
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  return message.replace(/^(?:[A-Z]\w*)?Error: /, '').trim().slice(0, 300) || undefined
+}
+
 /** The Owner may lower a module's location precision to approximate, never raise it. */
 export function grantedRuntime(runtime: RuntimeModuleDefinition['runtime'], location: 'coarse' | undefined) {
   return location === 'coarse' && runtime.household === 'precise' ? { ...runtime, household: 'coarse' as const } : runtime
@@ -130,6 +136,8 @@ export async function connectRuntimeModule(
   let budgetHits = 0
   let droppedTotal = 0
   const logs: RuntimeStatus['logs'] = []
+  /** Why the module stopped, in its own words where it gave some, for the Owner adding or fixing the connection. */
+  let problem: string | undefined
   function log(level: string, message: string) {
     logs.push({ at: new Date().toISOString(), level, message })
     if (logs.length > logLines) logs.shift()
@@ -285,6 +293,7 @@ export async function connectRuntimeModule(
     } catch (error) {
       if (signal.aborted) return 'stopped'
       if (error instanceof AdapterProtocolError) return 'incompatible'
+      problem = moduleProblem(error)
       return 'offline'
     } finally {
       lifetime.abort()
@@ -294,6 +303,8 @@ export async function connectRuntimeModule(
 
   return {
     closed,
+    /** The module's own message for why it stopped, such as a setting it needs (HAK-363). */
+    problem: () => problem,
     invoke(invocation: AdapterV1Invocation) {
       if (!baseline || signal.aborted || !definition.runtime.actions || Date.parse(invocation.expiresAt) <= Date.now()) return false
       void (async () => {

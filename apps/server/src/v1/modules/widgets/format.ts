@@ -5,19 +5,17 @@ import { canonicalJson, standardRegistry } from '@haku/contracts/v3'
 import type { V3Registry } from '@haku/contracts/v3'
 import { V1Problem } from '../../problem.ts'
 import { readCapabilityRegistry } from '../extensions/capabilities.ts'
-import type { V3Measure } from './v3-measurement.ts'
 
 /**
  * A server runs one widget format (ADR-042, HAK-295). Format 2 is the current production format; a fresh install
  * started with HAKU_WIDGET_FORMAT=3 runs widget format 3 until v2 is removed (HAK-276).
  */
 export type WidgetFormat = 2 | 3
-/** How a revision is published: format 3 measures placed widgets and reads the bound resources' current reports. */
-export type WidgetPublishing =
-  | { format: 2 }
-  | { format: 3; measure: V3Measure; read?: ReadReport }
-export type ReadReport = (resourceId: string, capability: string) =>
-  { availability: 'ready' | 'stale' | 'unavailable'; value: Record<string, unknown> | null } | undefined
+/**
+ * How a revision is published. Neither format measures fit: built-ins are checked when they are built and extension
+ * widgets when their author builds them (packages/sdk/src/v3/fit), so a household's publish never waits on a browser.
+ */
+export type WidgetPublishing = { format: WidgetFormat }
 export const v2Publishing: WidgetPublishing = { format: 2 }
 
 export const widgetFormatHeader = 'x-haku-widget-format'

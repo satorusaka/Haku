@@ -10,7 +10,7 @@ A server runs one widget format, chosen with `HAKU_WIDGET_FORMAT` (`2` by defaul
 | --- | --- | --- |
 | Catalog (`GET /api/v1/widgets`) | Format 2 definitions | Format 3 definitions |
 | Imports | `formatVersion: 2` packages | `formatVersion: 3` packages, through the shared v3 parser |
-| Publication | v2 checks | v3 checks, grants and trusted measurement |
+| Publication | v2 checks | v3 checks and grants (fit is checked at build time) |
 | Built-ins | Seeded by migrations | Seeded by the server when it starts |
 
 A definition belongs to one format (`widget_definitions.format_version`), so a v3 built-in can share its key with the v2 one until v2 is removed.
@@ -27,7 +27,7 @@ The import keeps the request body as text and hands it to `parseManifest`, so du
 
 ### Extension widgets
 
-An extension release may ship format 3 widgets next to its capabilities ([extension packaging](../extension-packaging.md)). When the release is opened, each widget file whose `formatVersion` is 3 goes through `parseManifest` with the standard registry plus the release's own capabilities, so a v3 extension widget reads only those; its diagnostics come back as the release's issues, with paths inside the file. It must be a `widget` package and its key must start with the extension's id. Installing checks it again against the installed registry. The widget is measured like any other when a display publishes it.
+An extension release may ship format 3 widgets next to its capabilities ([extension packaging](../extension-packaging.md)). When the release is opened, each widget file whose `formatVersion` is 3 goes through `parseManifest` with the standard registry plus the release's own capabilities, so a v3 extension widget reads only those; its diagnostics come back as the release's issues, with paths inside the file. It must be a `widget` package and its key must start with the extension's id. Installing checks it again against the installed registry. Its author checks its fit when they build it (below); Haku doesn't measure it.
 
 ## Publication
 
@@ -40,20 +40,17 @@ For each placed v3 widget the server checks:
 
 A display only holds widgets of the server's format (`WIDGET_FORMAT_UNSUPPORTED`).
 
-## Trusted measurement
+## Fit is checked at build time
 
-Every v3 widget a revision places is measured in a server-side headless Chromium, inside the publication's transaction:
+A household's publish never measures fit and never refuses a widget for it (Jimmy, 17 Dec 2026). Fit is the widget author's to check, when the widget is built:
 
-- **Targets**: each orientation the widget is placed on, at every display zoom (75, 100, 125, 150, 200 per ADR-028) whose generated grid can hold the footprint, in both the interactive and ambient variants. Each target uses the grid that zoom generates for the orientation's screen: its real pitch, padding and gap (`v3TileGeometry` in `@haku/contracts/v3`). The renderer scale is the grid pitch over the reference pitch, so 800 × 480 at 100% renders at scale 1.
-- **Profile**: the display's appearance settings (dark for Automatic), key colour, surface, corners and low power, and the household's language, hour cycle and time zone. A household that leaves the language to each display is measured in en-GB.
-- **Data**: the bound resources' current reports, converted to the household's units, with the grants above.
-- **Worker**: the checked-out React renderer, styles and curated fonts built into one script (`apps/server/v3-measurement`, built by `npm run build`). The page blocks every network request and service worker. Authors supply data only; no author code runs.
+- **What is checked** (`packages/sdk/src/v3/fit`): every layout a widget declares, drawn in a headless Chromium with the checked-out renderer, styles and curated fonts. Tiles are drawn on the grid each named display shape (`v3PagePresets`: Raspberry Pi 7″, iPad, 1080p, 4:3) generates at every display zoom (75 to 200, ADR-028), in both orientations; pages at the smallest shapes of each size class (doc 32). Each target is drawn in the interactive and ambient variants, from the widget's preview data and from that data with every text field and text setting at its longest (`fitData`). The renderer's `inspectLayout` decides fit, as the Display does.
+- **Built-ins**: `node dev/v3/build-builtins.mjs` runs the check after building `v3-builtins.json`, and `apps/server/test/v3-builtins.test.mjs` runs it in CI. A finding that isn't in `dev/v3/fit-baseline.json` fails the build. The baseline lists the findings known when the check moved here; clearing it is tracked in Linear. `--accept-fit` rewrites it, only after you've looked at the findings.
+- **Extensions**: `node packages/sdk/src/v3/cli.ts build` prints the findings on stderr as `{"fit": [...]}` after it writes the package. They are warnings: the build still succeeds. Without a Chromium it says the check was skipped (`HAKU_FIT_BROWSER` names one).
 
-A `REQUIRED_OVERFLOW` (or other non-ok status) on any target refuses the publication with `422 INVALID_PUBLICATION`, naming the orientation, footprint, zoom and variant. A browser that can't start, or evidence that doesn't match the targets, gives `503 MEASUREMENT_UNAVAILABLE` and leaves the active revision as it was. A client can never submit its own fit.
+A widget whose live values outgrow its tile on a real display shows clipped or truncated, as any web layout would. `display_revision_widgets.evidence` is no longer written.
 
-The evidence is stored per placed widget in `display_revision_widgets.evidence`: targets, bounds, renderer bundle digest, browser version, profile, declared graphics cost, and an input digest over package, settings, resources, grants, registry, profile and targets.
-
-Not yet covered: a later change to display settings or household formats doesn't re-measure; live values that stop fitting fall back at runtime as in the lab. The command path checks v3 grants and argument schemas, but not yet a range's limits and step.
+Not yet covered: the command path checks v3 grants and argument schemas, but not yet a range's limits and step.
 
 ## Built-ins
 
@@ -82,13 +79,13 @@ Commands go out one at a time per control, as the renderer's intent streams deci
 
 ## Full Page and the screen saver (HAK-326)
 
-- **Full Page pages.** A page with `fullPage: { instanceId }` holds one widget that fills the screen in every orientation, with the widget's `page` layout for the display's size class (doc 32). Its grid layouts stay but hold no placements; a second widget or a placement is refused (`INVALID_FULL_PAGE`, `INVALID_PLACEMENT`). The widget must have a `page` layout. It is measured as a page, in layout units at each display zoom the screen has a grid for (`v3PageGeometry`), so each target names its size class; its grants are what the `page` layouts send. A Full Page widget may carry `complications` by slot (doc 29); only it may (`SLOT_PAGE_ONLY`). Each has its own `id`, pins its own version, binds its own inputs and is granted only its `tap` action. The slot must be declared (`SLOT_UNKNOWN`) and accept the complication's shape (`SLOT_SHAPE`), and a required slot must be filled (`SLOT_REQUIRED`). The face is measured with each slot's worst-case text (`worstCaseComplication`). The import route now takes complication packages; placing one as a widget is refused (`NOT_A_WIDGET`).
+- **Full Page pages.** A page with `fullPage: { instanceId }` holds one widget that fills the screen in every orientation, with the widget's `page` layout for the display's size class (doc 32). Its grid layouts stay but hold no placements; a second widget or a placement is refused (`INVALID_FULL_PAGE`, `INVALID_PLACEMENT`). The widget must have a `page` layout. Its grants are what the `page` layouts send. A Full Page widget may carry `complications` by slot (doc 29); only it may (`SLOT_PAGE_ONLY`). Each has its own `id`, pins its own version, binds its own inputs and is granted only its `tap` action. The slot must be declared (`SLOT_UNKNOWN`) and accept the complication's shape (`SLOT_SHAPE`), and a required slot must be filled (`SLOT_REQUIRED`). The import route now takes complication packages; placing one as a widget is refused (`NOT_A_WIDGET`).
 - **Screen saver.** Display settings keep `screenSaver.widget` (ADR-030). A format 3 server takes a v3 widget with a `page` layout and no inputs, checks its settings with `validateSettings`, and `GET /api/v1/runtime/settings` carries its v3 package. The Display draws it as a page (`V3Tile` at 0×0) in the ambient variant.
-- **Covers.** A cover is published with the pages (Jimmy, 17 Dec 2026): a page with `cover: <event kind>` and `fullPage` holds the widget that `presents` that kind. Cover pages are not in `pageOrder` and can't be Home; one per kind (`DUPLICATE_COVER`), always Full Page (`COVER_FULL_PAGE`), and the widget must present the kind (`NOT_A_COVER`). The presenting input is left unbound (`PRESENTED_INPUT`): the server fills it with each event's resource. It is measured with a worst-case report and the cover's worst-case `$event` title and source.
+- **Covers.** A cover is published with the pages (Jimmy, 17 Dec 2026): a page with `cover: <event kind>` and `fullPage` holds the widget that `presents` that kind. Cover pages are not in `pageOrder` and can't be Home; one per kind (`DUPLICATE_COVER`), always Full Page (`COVER_FULL_PAGE`), and the widget must present the kind (`NOT_A_COVER`). The presenting input is left unbound (`PRESENTED_INPUT`): the server fills it with each event's resource.
 - **Reactions.** Display settings `reactions` (kind → `cover`, `rotate` or `off`) replace the Smart rotate switch ([ADR-026](../../decisions/ADR-026-smart-rotate.md)); an unset kind follows the kind's suggestion. Only the Owner may turn a critical kind off (`OWNER_REQUIRED`). The display events engine (`modules/display-events`) replaces the Smart rotate engine: media playing and calendar starting become events, beside those integrations raise with `ctx.events`. Rotates still reach the display as server navigation; covers reach it as snapshot `events` (newest first, at most 8, each with its cover `pageId` or none for the plain cover), and the cover's widget is granted its presenting input's resource while the event lasts.
 - **Display and Studio.** The Display draws events through the cover layer (`apps/display/src/event-covers.tsx`), above the screen saver, with the handle bar except on critical covers. Studio adds a cover from the widget picker (**Cover · Media playing**), shows the page with a Cover badge outside the page order, says **Filled by the event** for the presented input, and has one Reactions row per kind in display settings.
 - **Not yet:** a per-integration reaction override in production (the kind's suggestion is the cap).
 
 ## Deployment
 
-The server image installs Alpine's Chromium, which the server finds at `/usr/bin/chromium-browser`. A format 3 server launches it once at startup and refuses to start if it can't. `HAKU_V3_BROWSER` names another Chromium; with neither, Playwright's own browser is used.
+The server image has no browser: neither format measures fit when it publishes, so a format 3 server starts without Chromium.
