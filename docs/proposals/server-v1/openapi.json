@@ -3624,6 +3624,61 @@
         }
       }
     },
+    "/api/v1/capabilities": {
+      "get": {
+        "operationId": "listExtensionCapabilities",
+        "summary": "List the capabilities installed extensions define, so Studio draws their widgets as displays do (HAK-362)",
+        "tags": [
+          "widgets"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 256,
+                      "items": {
+                        "type": "object",
+                        "description": "A capability definition (ADR-031): name, report schema and actions."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/widgets/imports": {
       "post": {
         "operationId": "stageWidgetVersion",

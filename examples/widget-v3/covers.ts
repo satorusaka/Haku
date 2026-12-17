@@ -4,7 +4,7 @@ import { button, disc, icon, input, stack, text, value } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 
 type Field = Extract<V3Predicate, { field: unknown }>
-import { secondary } from './switches.ts'
+import { secondary, withFailure } from './switches.ts'
 
 export const cover = input('cover', 'cover.position.v1')
 export const state = cover.field('state')
@@ -32,7 +32,7 @@ export const restLines: V3Node[] = [
 
 /** The name over its state lines: 16 on a 2×2 tile, 14 on a one-row tile, as v2. */
 export const nameBlock = (name: V3Ref, lines: V3Node[], size: 14 | 16): V3Node =>
-  stack({ axis: 'vertical', align: 'start', gap: 2 }, text(name, 'title', { size, weight: 'medium', lines: 1 }), ...lines)
+  stack({ axis: 'vertical', align: 'start', gap: 2 }, text(name, 'title', { size, weight: 'medium', lines: 1 }), ...withFailure(...lines))
 
 /** The Owner's icon on v2's grey chip. */
 export const chip = (glyph: V3Ref): V3Node => disc(icon(glyph, undefined, 20), false)

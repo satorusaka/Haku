@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { environment, entries, fitPrefix, formatValue, read, tileStatus } from '../src/v3/model.ts'
-import { IntentStream, resolvePolicy } from '../src/v3/stream.ts'
+import { IntentStream, confirms, resolvePolicy } from '../src/v3/stream.ts'
 
 test('v3 list fit preserves complete groups and reserves measured footer (document 14)', () => {
   for (const [height, one, four] of [[120,4,2],[90,2,1]]) {
@@ -189,4 +189,56 @@ test('a fitted list keeps only matching rows and pins others first, each part in
   assert.deepEqual(order({ ...list, pin:[favourite] }), ['858','85','969','811'])
   assert.deepEqual(order({ ...list, filter:[favourite] }), ['858','85'])
   assert.deepEqual(order({ ...list, filter:[{ ...favourite, not:true }] }), ['969','811'])
+})
+
+test('a failed command reads in the host words and tone, else as Failed (doc 27, v2 state line)', async () => {
+  const { commandFailure } = await import('../src/v3/failure.ts')
+  const refused = (message, tone) => Object.assign(new Error(message), { tone })
+  assert.deepEqual(commandFailure(refused('No reply', 'warning')), { message: 'No reply', tone: 'warning' })
+  assert.deepEqual(commandFailure(refused('Canceled', 'neutral')), { message: 'Canceled', tone: 'neutral' })
+  // A stray error's text never reaches the tile.
+  assert.deepEqual(commandFailure(new TypeError('Failed to fetch')), { message: 'Failed', tone: 'danger' })
+  assert.deepEqual(commandFailure(refused('No reply', 'loud')), { message: 'Failed', tone: 'danger' })
+  assert.deepEqual(commandFailure(refused('  ', 'danger')), { message: 'Failed', tone: 'danger' })
+  assert.deepEqual(commandFailure('nope'), { message: 'Failed', tone: 'danger' })
+  assert.equal(commandFailure(refused('x'.repeat(40), 'danger')).message, 'x'.repeat(31) + '…')
+})
+
+test('a widget hour cycle setting overrides the household clock; auto keeps it (ADR-040, HAK-354)', async () => {
+  const { widgetHourCycle } = await import('../src/v3/model.ts')
+  const hourCycle = { kind:'hourCycle', label:'Clock', default:'auto' }
+  assert.equal(widgetHourCycle({ settings:{} }, { hourCycle:'h12' }, 'h23'), 'h23')
+  assert.equal(widgetHourCycle({ settings:{ hourCycle } }, {}, 'h12'), 'h12')
+  assert.equal(widgetHourCycle({ settings:{ hourCycle } }, { hourCycle:'h12' }, 'h23'), 'h12')
+  assert.equal(widgetHourCycle({ settings:{ hourCycle } }, { hourCycle:'h23' }, 'h12'), 'h23')
+  assert.equal(widgetHourCycle({ settings:{ hourCycle:{ ...hourCycle, default:'h12' } } }, undefined, 'h23'), 'h12')
+})
+
+test('a fitted list with days keeps only rows in the next N days, ongoing ones as today (HAK-354)', () => {
+  // 16:00 UTC is midnight on Sunday 13 December in Singapore.
+  const items = [
+    { start:'2026-12-12T23:00:00+08:00', end:'2026-12-13T02:00:00+08:00' },
+    { start:'2026-12-13T09:00:00+08:00', end:'2026-12-13T10:00:00+08:00' },
+    { start:'2026-12-14', end:'2026-12-15' },
+    { start:'2026-12-15T09:00:00+08:00', end:'2026-12-15T10:00:00+08:00' },
+    { start:'2026-12-19T09:00:00+08:00', end:'2026-12-19T10:00:00+08:00' },
+  ]
+  const node = days => ({ source:ref('items'), end:ref('$item.end'), sortBy:ref('$item.start'), days })
+  const shown = (days, settings) => entries(node(days), { items, $settings:settings }, env).map(item => item.row.$index)
+  assert.deepEqual(shown(1), [0,1])
+  assert.deepEqual(shown(3), [0,1,2,3])
+  assert.deepEqual(shown(ref('$settings.days'), { days:7 }), [0,1,2,3,4])
+  assert.deepEqual(shown(ref('$settings.days'), { days:0 }), [0,1,2,3,4])
+  assert.deepEqual(shown(undefined), [0,1,2,3,4])
+})
+
+test('v3 a report confirms an asked-for number within one device step, anything else exactly (HAK-348)', () => {
+  assert.equal(confirms(true,true),true)
+  assert.equal(confirms('low','high'),false)
+  // A Home Assistant fan with three speeds keeps 40% as 33.33%.
+  assert.equal(confirms(33.33,40,33.33),true)
+  assert.equal(confirms(66.67,20,33.33),false)
+  assert.equal(confirms(41,40),false)
+  assert.equal(confirms(41,40,0),false)
+  assert.equal(confirms(null,40,1),false)
 })

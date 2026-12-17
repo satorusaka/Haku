@@ -1,6 +1,7 @@
 import { RequestError } from "@haku/browser"
 import type { V1ExtensionManifest } from "@haku/contracts"
-import type { V3Manifest } from "@haku/contracts/v3"
+import type { V3Manifest, V3Registry } from "@haku/contracts/v3"
+import { registryOf } from "@haku/browser/v3-runtime"
 import {
   Add01Icon,
   AlertCircleIcon,
@@ -20,6 +21,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
+import { WidgetRegistryContext } from "@/features/editor/registry"
 import { WidgetThumbnail } from "@/features/editor/widget-picker"
 import { LiveShell } from "@/features/live-shell"
 import { columnLabel, tableBodyClasses, tableClasses, tableHeadClasses } from "@/features/integrations/integration-state"
@@ -45,6 +47,8 @@ type ReleaseView = {
   older: string[]
   widgetCount: number
   manifest: V1ExtensionManifest
+  /** A release that isn't installed draws its widgets against its own capabilities (HAK-362); else the installed ones. */
+  registry?: V3Registry
 }
 
 function runtimeSummary(runtime: NonNullable<V1ExtensionManifest["runtime"]>) {
@@ -58,6 +62,7 @@ function fromPreview(preview: ExtensionPreview): ReleaseView {
     commit: preview.commit, widgets, older,
     widgetCount: preview.widgets.length,
     manifest: preview.manifest,
+    registry: registryOf({ capabilities: preview.capabilities }),
   }
 }
 
@@ -259,7 +264,7 @@ function Overview({ view, repository }: { view: ReleaseView; repository: string 
       </DetailSection>
       {view.widgetCount > 0 && <DetailSection title="Widgets">
         <div className="p-4">
-          {view.widgets ? <WidgetPreviews widgets={view.widgets} /> : <p role="status" className="flex items-center gap-2 text-sm"><Spinner />Loading previews…</p>}
+          {view.widgets ? <WidgetPreviews widgets={view.widgets} registry={view.registry} /> : <p role="status" className="flex items-center gap-2 text-sm"><Spinner />Loading previews…</p>}
           <p className="mt-3 text-sm text-haku-secondary">Previews use the display theme.</p>
         </div>
       </DetailSection>}
@@ -273,13 +278,13 @@ function footprintList(widget: V3Manifest) {
 }
 
 /** Each widget at its default size, drawn from its own preview data, the same as in Add widgets (HAK-332). */
-function WidgetPreviews({ widgets, labelled }: { widgets: V3Manifest[]; labelled?: boolean }) {
-  return <ul aria-label="Widget previews" className="flex flex-wrap items-start gap-4">
+function WidgetPreviews({ widgets, labelled, registry }: { widgets: V3Manifest[]; labelled?: boolean; registry?: V3Registry }) {
+  return <WidgetRegistryContext.Provider value={registry}><ul aria-label="Widget previews" className="flex flex-wrap items-start gap-4">
     {widgets.map(widget => <li key={widget.key} className="grid justify-items-start gap-2">
       <WidgetThumbnail entry={{ id: widget.key, key: widget.key, title: widget.title, manifest: widget }} scale={0.6} />
       {labelled && <span className="text-sm">{widget.title}</span>}
     </li>)}
-  </ul>
+  </ul></WidgetRegistryContext.Provider>
 }
 
 function Contents({ view }: { view: ReleaseView }) {
@@ -292,7 +297,7 @@ function Contents({ view }: { view: ReleaseView }) {
       </dl>
     </DetailSection>}
     {view.widgets && view.widgets.length > 0 && <DetailSection title="Widgets">
-      <div className="p-4"><WidgetPreviews widgets={view.widgets} labelled /></div>
+      <div className="p-4"><WidgetPreviews widgets={view.widgets} registry={view.registry} labelled /></div>
       <dl>
         {view.widgets.map(widget => <DetailRow key={widget.key} label={widget.title} mono
           meta={Object.values(widget.inputs).map(input => input.capability).join(", ") || "No inputs"}>

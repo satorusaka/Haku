@@ -4,6 +4,7 @@ import {
 } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
 import { moment, nowPlaying } from './samples.ts'
+import { failed, noFailure } from './switches.ts'
 
 // Media (ADR-033, HAK-312): v2's player at all six sizes. The tile takes its colour from the album artwork (a slate
 // until there is one, the plain surface with nothing playing); 4×4 draws the artwork itself under an edge scrim.
@@ -35,18 +36,41 @@ const line = (expr: Parameters<typeof text>[0], size: 13 | 14 | 16, when?: V3Pre
 const details = (size: 14 | 16): V3Node => stack({ axis: 'vertical', align: 'stretch', justify: 'center', gap: 0, fill: true },
   line(title, size, [{ field: title, present: true }]),
   line('Nothing playing', size, [{ field: title, present: false }]),
-  line(field('artist'), 13, [isnt('state', 'idle'), { field: field('artist'), present: true }]),
+  // A failed command takes the artist's line while there is one, as v2's.
+  line(failed, 13, [{ field: failed, present: true }]),
+  line(field('artist'), 13, [noFailure, isnt('state', 'idle'), { field: field('artist'), present: true }]),
 )
 const fromOn: Field = { field: setting(settings, 'sourceLabel'), equals: true }
 const powerOn: Field = { field: setting(settings, 'powerButton'), equals: true }
 /** The larger sizes' heading: "Title — Artist", under it the name, and where it plays from while the Owner shows it. */
-const heading = (centred = false): V3Node => stack({ axis: 'vertical', align: centred ? 'center' : 'stretch', justify: 'start', gap: 2, fill: true },
+const heading = (): V3Node => stack({ axis: 'vertical', align: 'stretch', justify: 'start', gap: 2, fill: true },
   line(joined(' — ', title, field('artist')), 16, [{ field: title, present: true }]),
   line('Nothing playing', 16, [{ field: title, present: false }]),
-  line(joined(' · ', name, field('app')), 13, [fromOn, { field: field('app'), present: true }]),
-  line(joined(' · ', name, field('source')), 13, [fromOn, { field: field('app'), present: false }]),
-  line(name, 13, [{ ...fromOn, not: true }]),
+  line(failed, 13, [{ field: failed, present: true }]),
+  line(joined(' · ', name, field('app')), 13, [noFailure, fromOn, { field: field('app'), present: true }]),
+  line(joined(' · ', name, field('source')), 13, [noFailure, fromOn, { field: field('app'), present: false }]),
+  line(name, 13, [noFailure, { ...fromOn, not: true }]),
 )
+
+/** 4×6's heading, as a music app's Now Playing: the title over the artist, start-aligned; the name while nothing is loaded. */
+const songHeading: V3Node = stack({ axis: 'vertical', align: 'stretch', justify: 'start', gap: 2, fill: true },
+  line(title, 16, [{ field: title, present: true }]),
+  line('Nothing playing', 16, [{ field: title, present: false }]),
+  line(field('artist'), 13, [isnt('state', 'idle'), { field: field('artist'), present: true }]),
+  line(name, 13, [{ any: [idle, { field: field('artist'), present: false }] }]),
+)
+
+/** 3×3 and 3×6's heading: the title bold over the artist, start-aligned; "Nothing playing" while there is no title. */
+const titleBlock: V3Node[] = [
+  { ...stack({ axis: 'vertical', align: 'stretch', justify: 'start', gap: 2, fill: true },
+    marquee(text(title, 'title', { size: 16, weight: 'semibold', leading: 'normal', lines: 1 })),
+    line(field('artist'), 13, [isnt('state', 'idle'), { field: field('artist'), present: true }]),
+  ), when: [{ field: title, present: true }] },
+  { ...marquee(text('Nothing playing', 'title', { size: 16, weight: 'semibold', leading: 'normal', lines: 1 })), when: [{ field: title, present: false }] },
+]
+const titleRow = () => stack({ axis: 'horizontal', align: 'start', gap: 8 }, ...titleBlock, more({ outset: true }))
+// The narrow sizes keep only the transport, spread wide; shuffle, repeat and power wait in the drawer.
+const wideTransport = () => stack({ axis: 'horizontal', align: 'center', justify: 'center', gap: 40 }, ...skip('previous'), ...playPause, ...skip('next'))
 
 const glyph = (name: Parameters<typeof icon>[0], when?: V3Predicate[], emphasis?: 'accent' | 'subdued') =>
   (action: MediaAction, label: string, args?: Record<string, string | boolean>): V3Node => ({
@@ -81,8 +105,6 @@ const power: V3Node = {
   ...toggle(field('isOn'), player.action('setPower'), { arg: 'isOn', label: 'Power', plain: true, outset: true, emphasis: 'muted', style: () => icon('power_settings_new', undefined, 24) }),
   when: [powerOn, supports('setPower')],
 }
-// Holds Power's place while it is hidden, so the 4×6 heading stays centred on the tile.
-const powerSpace: V3Node = { ...modify(text(' ', 'label'), frame({ width: 24 })), when: [{ any: [{ ...powerOn, not: true }, { ...supports('setPower'), not: true }] }] }
 const corner = stack({ axis: 'horizontal', align: 'center', gap: 20 }, power, more({ outset: true }))
 
 /** The position bar; with times it scrubs where the player seeks. */
@@ -99,7 +121,7 @@ const volume: V3Node = {
 const cover = (side: number, note: number): V3Node => modify(image(field('artwork'), icon('music_note', undefined, note, true), 'Cover artwork'),
   frame({ width: side, height: side }), clip('concentric'))
 /** The artwork as tall as its row, reaching 2 units past it, as v2's. */
-const tallCover = (note: number): V3Node => modify(image(field('artwork'), icon('music_note', undefined, note, true), 'Cover artwork', 'square'),
+const tallCover = (note: number): V3Node => modify(image(field('artwork'), icon('music_note', undefined, note, true), 'Cover artwork', 1),
   clip('concentric'))
 const tinted = (root: V3Node, extra: Record<string, unknown> = {}) => artwork({ root, ...extra }, { image: field('artwork'), when: [isnt('state', 'idle')] })
 
@@ -113,7 +135,7 @@ const settingsDrawer = drawer([
   { ...section(undefined, toggleRow('Shuffle', field('shuffle'), player.action('setShuffle'), { arg: 'shuffle', icon: 'shuffle' })), when: [supports('shuffle')] },
   { ...section('Repeat', choiceRow('Repeat', field('repeat'), player.action('setRepeat'), { arg: 'repeat', options: field('repeatModes'),
     labels: { off: 'Off', all: 'All', one: 'One' }, icons: { off: 'repeat', all: 'repeat', one: 'repeat_one' } })), when: [supports('repeat')] },
-])
+], name)
 
 const base = widget('haku.media', '1.0.0', 'Media', [player], {
   // Play or pause sits halfway between the artwork and the tile's edge, level with the artwork's top.
@@ -132,6 +154,20 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
       transport,
       position(),
     ))))),
+  // Built as 4×4: the artwork under an edge scrim, the heading on top, the transport over the bar at the bottom.
+  '3x3': artwork({ padding: 16, root: stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
+    titleRow(),
+    stack({ axis: 'vertical', align: 'stretch', gap: 22 }, wideTransport(), position(true)),
+  ) }, { image: field('artwork'), when: [isnt('state', 'idle')], fill: 'image' }),
+  // The square cover, the heading and bar under it, then the transport centred in the spare height over the volume.
+  '3x6': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 20, fill: true },
+    modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 1), clip('concentric')),
+    stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
+      stack({ axis: 'vertical', align: 'stretch', gap: 18 }, titleRow(), position(true)),
+      wideTransport(),
+      volume,
+    ),
+  ), { padding: 16 }),
   '4x4': artwork({ padding: 16, root: stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
     stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner),
     stack({ axis: 'vertical', align: 'stretch', gap: 30 }, controls(), position(true)),
@@ -144,16 +180,20 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
       volume,
     )), { padding: 20 }),
   '4x6': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 14, fill: true },
-    modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 'square'), clip('concentric')),
+    modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 1), clip('concentric')),
     // v2 sets the controls 4 in from the artwork's edges.
     modify(stack({ axis: 'vertical', align: 'stretch', gap: 14 },
       stack({ axis: 'vertical', align: 'stretch', gap: 20 },
-        stack({ axis: 'horizontal', align: 'start', gap: 8 }, power, powerSpace, heading(true), more({ outset: true })),
+        stack({ axis: 'horizontal', align: 'start', gap: 8 }, songHeading, corner),
         position(true)),
       stack({ axis: 'vertical', align: 'stretch', gap: 24 }, controls(), volume),
     ), padding({ horizontal: 4, vertical: 0 })),
   ), { padding: 20 }),
 }, settings, undefined, settingsDrawer)
 
-// Made-up sample data for the catalog and the loading skeleton (doc 30).
-export default preview(base, { ...moment, reports: { player: nowPlaying } })
+// Made-up sample data for the catalog and the loading skeleton (doc 30). As v2's preview, the player reports its source,
+// app and volume and supports every command, so the 6×3 and 4×6 previews show the volume groove and power (HAK-354).
+export default preview(base, { ...moment, reports: { player: {
+  ...nowPlaying, album: 'Coastlines', source: 'Line-in', sources: ['Line-in', 'TV', 'Spotify Connect'], app: 'Spotify', volume: 35,
+  supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true, seek: true, shuffle: true, repeat: true, source: true },
+} } })

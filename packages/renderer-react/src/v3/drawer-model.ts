@@ -98,3 +98,16 @@ export function drawerTitle(manifest: V3Manifest, scope: Scope, resources: Recor
   const title = typeof own === 'string' && own.trim() ? own : device?.trim() ? device : manifest.title
   return { title, ...(title === manifest.title ? {} : { subtitle: manifest.title }) }
 }
+
+const decimals = (step: number) => { const text = String(step); const dot = text.indexOf('.'); return dot < 0 ? 0 : text.length - dot - 1 }
+
+/**
+ * A stepper or level row's value as text: digits follow the row's step, also a step the device reports (a climate's
+ * 0.5° reads 24.0° and 21.5°, as in v2), then the unit. A step that isn't a positive number counts as 1.
+ */
+export function rowNumberText(row: Extract<V3DrawerRow, { kind: 'stepper' | 'level' }>, value: unknown, scope: Scope, locale: string) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+  const step = row.kind === 'level' ? row.step : read(row.domain.step, scope)
+  const digits = typeof step === 'number' && Number.isFinite(step) && step > 0 ? decimals(step) : 0
+  return new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value) + (row.unit ?? '')
+}

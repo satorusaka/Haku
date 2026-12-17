@@ -115,6 +115,12 @@ repeat(12, i => sceneText(at(i), add(i, 1), 9, 'primary', { weight: 'medium' }))
 weekday. Widgets never read the device clock. Hand angles only work inside scenes; every other field also binds in text,
 values and `when` conditions, so a clock or date can be ordinary text. A typo is `FIELD_MISSING` at build.
 
+A widget that shows digital time can let the Owner pick its clock, as v2's Clock did (ADR-040, HAK-354): declare one
+`hourCycle` setting (SDK `hourCycle: hourCycleSetting('Clock')`). Its values are `auto` (the household's Time format,
+the default), `h23` and `h12`; Studio shows them as Household, 24-hour and 12-hour. The host applies it to the whole
+widget: `$clock` (`shortTime`, `hours`, `h12`), `$sun` times and `value` formats `time` and `hourOfDay` all follow it,
+so the face needs no other change. A second `hourCycle` setting fails with `HOUR_CYCLE_SETTING`.
+
 | Field | Type | Example (Tue 15 Dec 2026, 15:42, en-GB) | Changes |
 | --- | --- | --- | --- |
 | `hourAngle`, `minuteAngle`, `secondAngle` | number, scenes only | 30·(h mod 12 + m/60), 6·m | minute |

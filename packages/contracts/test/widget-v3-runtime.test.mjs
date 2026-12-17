@@ -35,6 +35,36 @@ test('a calendar range input asks for its span, widened to the month a setting s
   const month = builtin('haku.month')
   assert.deepEqual(calendarRequestRange(month, 'calendar', {}, today, 1), { start: '2026-11-30', end: '2027-01-11' })
   assert.deepEqual(calendarRequestRange(month, 'calendar', { month: 1 }, today, 1), { start: '2026-11-30', end: '2027-02-08' })
+  // A list's days window widens a shorter span (HAK-354); Up Next's month ahead already covers 1, 3 or 7 days.
+  assert.deepEqual(calendarRequestRange(builtin('haku.up-next'), 'schedule', { days: 7 }, today, 1), { start: '2026-12-17', end: '2027-01-17' })
+  const days3 = { ...builtin('haku.up-next'), inputs: { schedule: { capability: 'calendar.range.v1', range: { span: 'days3', maxItems: 40 } } } }
+  assert.deepEqual(calendarRequestRange(days3, 'schedule', {}, today, 1), { start: '2026-12-17', end: '2026-12-20' })
+  assert.deepEqual(calendarRequestRange(days3, 'schedule', { days: 7 }, today, 1), { start: '2026-12-17', end: '2026-12-24' })
   // An input without a range request, or an unknown input, asks for nothing.
   assert.equal(calendarRequestRange(builtin('haku.readout'), 'sensor', {}, today, 1), undefined)
+})
+
+test('built-ins keep what their v2 versions offered: Name, Days, Clock, level meter, body cap and full previews (HAK-354)', () => {
+  const named = ['haku.up-next', 'haku.up-next-month', 'haku.month', 'haku.two-months', 'haku.week', 'haku.three-days',
+    'haku.stacked', 'haku.words', 'haku.day-dial', 'haku.big-date', 'haku.date-page', 'haku.this-week', 'haku.serif-date', 'haku.year',
+    'haku.weather-station', 'haku.typography-clock', 'haku.now-playing', 'haku.light']
+  for (const key of named) {
+    const { settings, title } = builtin(key)
+    assert.deepEqual(settings.label, { kind: 'text', label: 'Name', default: title }, key)
+  }
+  // Every built-in has a Name.
+  assert.deepEqual(builtins.filter(item => item.settings.label?.kind !== 'text').map(item => item.key), [])
+  for (const key of ['haku.stacked', 'haku.words', 'haku.day-dial', 'haku.typography-clock'])
+    assert.deepEqual(builtin(key).settings.hourCycle, { kind: 'hourCycle', label: 'Clock', default: 'auto' }, key)
+  assert.deepEqual(builtin('haku.light').settings.showLevelMeter, { kind: 'toggle', label: 'Show level meter', default: true })
+  for (const layout of builtin('haku.light').layouts.filter(layout => ['1x2', '2x2', '4x1', '4x2'].includes(layout.footprint)))
+    assert.deepEqual(layout.root.meter, { ref: '$settings.showLevelMeter' }, layout.footprint)
+  assert.equal(builtin('haku.text').settings.body.maxLength, 512)
+  const days = builtin('haku.up-next').settings.days
+  assert.equal(days.default, 0)
+  assert.deepEqual(days.options.map(option => option.value), [1, 3, 7, 0])
+  assert.deepEqual(builtin('haku.up-next').layouts.filter(layout => layout.root.days).map(layout => layout.footprint), ['4x4', '4x6'])
+  const player = builtin('haku.media').preview.reports.player
+  assert.equal(player.volume, 35)
+  assert.equal(player.supports.setVolume && player.supports.setPower && player.supports.source, true)
 })

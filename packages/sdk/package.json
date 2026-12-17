@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "@haku/contracts": "*",
-    "@haku/renderer-react": "*"
+    "@haku/renderer-react": "*",
+    "playwright-core": "1.65.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "6.3.0",

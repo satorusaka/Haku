@@ -3,7 +3,7 @@
 // month grid tell "no events" from "no data" and give exact "+N" counts. Pure checks shared by the dev server,
 // validation and the renderer.
 import type { V2CapabilityContract, V2ValueSchema } from '../v2-capabilities.ts'
-import { daysBetween, eventDays, isCivilDate, overlaps, spanRange, type CalendarSpan, type CivilDate, type CivilRange } from './calendar.ts'
+import { addDays, daysBetween, eventDays, isCivilDate, overlaps, spanRange, type CalendarSpan, type CivilDate, type CivilRange } from './calendar.ts'
 import type { V3Manifest } from './types.ts'
 
 export const calendarSpans = ['upcoming', 'days3', 'week', 'month', 'twoMonths'] as const satisfies readonly CalendarSpan[]
@@ -185,7 +185,8 @@ export function inSpans(date: CivilDate, spans: readonly CivilRange[]): boolean 
 /**
  * The civil dates a host asks a provider for, for one calendar range input of a placed widget (HAK-322): the input's
  * span from today, widened to every month a `dateGrid` on that input can show with the widget's settings (a "Show:
- * next month" choice, say). Hosts fetch exactly this, so a provider never guesses.
+ * next month" choice, say) and to every day a `fitList` with `days` keeps (Up Next's Days, HAK-354). Hosts fetch exactly
+ * this, so a provider never guesses.
  */
 export function calendarRequestRange(manifest: V3Manifest, inputKey: string, settings: Record<string, unknown>,
   today: CivilDate, firstWeekday: number): CivilRange | undefined {
@@ -201,10 +202,16 @@ export function calendarRequestRange(manifest: V3Manifest, inputKey: string, set
   }
   const walk = (value: unknown) => {
     if (!value || typeof value !== 'object') return
-    const node = value as { type?: unknown; source?: { ref?: unknown }; month?: unknown }
-    if (node.type === 'dateGrid' && typeof node.source?.ref === 'string' && node.source.ref.split('.')[0] === inputKey) {
+    const node = value as { type?: unknown; source?: { ref?: unknown }; month?: unknown; days?: unknown }
+    const own = typeof node.source?.ref === 'string' && node.source.ref.split('.')[0] === inputKey
+    if (node.type === 'dateGrid' && own) {
       const month = spanRange('month', today, firstWeekday, offsetOf(node.month))
       range = { start: month.start < range.start ? month.start : range.start, end: month.end > range.end ? month.end : range.end }
+    }
+    if (node.type === 'fitList' && own && node.days !== undefined) {
+      const days = offsetOf(node.days)
+      const end = days > 0 ? addDays(today, Math.min(days, 31)) : range.end
+      if (end > range.end) range = { ...range, end }
     }
     for (const child of Object.values(value)) walk(child)
   }

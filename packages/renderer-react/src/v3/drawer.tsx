@@ -4,12 +4,12 @@
 // Rows that are tile controls (toggle, stepper, level) run through the same trusted Control as the tile, so grants,
 // policies, pending and rejection behave alike in both places.
 import { Dialog } from '@base-ui/react/dialog'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { drawerRowControl, drawerTogglesShown, drawerTrackLimit } from '@haku/contracts/v3'
 import { NamedIconSvg } from '../v2/haku-icon.tsx'
 import { namedIcons } from '../v2/icons.ts'
 import { Control } from './control.tsx'
-import { findPage, onlyChoice, type DrawerOption, type ToggleItem, type VisibleChoice, type VisibleRow, type VisibleSection, type VisibleToggles } from './drawer-model.ts'
+import { findPage, onlyChoice, rowNumberText, type DrawerOption, type ToggleItem, type VisibleChoice, type VisibleRow, type VisibleSection, type VisibleToggles } from './drawer-model.ts'
 import { read, type Scope, type V3Environment, type V3Intent, type V3Resource } from './model.ts'
 import { useCommand } from './command.ts'
 import { useThumbDrag } from './thumb-drag.ts'
@@ -54,15 +54,20 @@ function ChoiceTrack({ choice, context }: { choice: VisibleChoice; context: Draw
   const command = useCommand(context, row.action, row.policy, read(row.value, context.scope))
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const selected = options.findIndex(option => option.value === command.shown)
-  const choose = (option: DrawerOption | undefined) => { if (option && option.value !== command.shown) command.send({ [row.arg]: option.value }, option.value) }
+  // The thumb rests on the option asked for until the device reports it, so a dropped thumb never slides back first.
+  const resting = command.requested === undefined ? selected : options.findIndex(option => option.value === command.requested)
+  const choose = (option: DrawerOption | undefined) => {
+    const current = command.requested ?? command.shown
+    if (option && option.value !== current) command.send({ [row.arg]: option.value }, option.value)
+  }
   // The thumb can be dragged along the track, as in v2: while dragged, the option under it is the one lit.
   const drag = useThumbDrag(options.length, index => choose(options[index]))
-  const lit = drag.index ?? selected
+  const lit = drag.index ?? resting
   return <div className="hv3-drawer-row" data-row="choice">
     {row.label !== choice.section && <span className="hv3-drawer-caption" aria-hidden>{row.label}</span>}
     <div className="hv3-drawer-track" role="radiogroup" aria-label={row.label} data-pending={command.pending || undefined}
       {...(command.ready ? drag.handlers : {})}
-      style={{ '--hv3-thumb-count': options.length, '--hv3-thumb-index': Math.max(0, selected),
+      style={{ '--hv3-thumb-count': options.length, '--hv3-thumb-index': Math.max(0, resting),
         ...(drag.x === undefined ? {} : { '--hv3-thumb-x': `${drag.x}px` }) } as CSSProperties}>
       <span className="hv3-drawer-thumb" data-thumb aria-hidden data-empty={lit < 0 || undefined} data-dragging={drag.x !== undefined || undefined} />
       {options.map((option, index) => {
@@ -101,7 +106,7 @@ function SelectRow({ choice, context, onOpen, half }: { choice: VisibleChoice; c
         {(half || row.label !== choice.section) && <span className="hv3-drawer-caption">{row.label}</span>}
         <span className="hv3-drawer-select-value">{value}</span>
       </span>
-      <span className="hv3-drawer-chevron" aria-hidden><Glyph name="chevron-right" /></span>
+      <span className="hv3-drawer-chevron" aria-hidden><Glyph name="chevron_right" /></span>
     </button>
   </div>
 }
@@ -144,36 +149,35 @@ function OptionList({ choice, context, onChosen }: { choice: VisibleChoice; cont
   </div></div>
 }
 
-const decimals = (step: number) => { const text = String(step); const dot = text.indexOf('.'); return dot < 0 ? 0 : text.length - dot - 1 }
-function numberText(value: unknown, step: number, unit: string | undefined, locale: string) {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? new Intl.NumberFormat(locale, { minimumFractionDigits: decimals(step), maximumFractionDigits: decimals(step) }).format(value) + (unit ?? '')
-    : '—'
-}
-
 /** A control row the shared Control draws: its label beside (or over) the host's own visuals. */
 function ControlRow({ item, context }: { item: Extract<VisibleRow, { kind: 'stepper' | 'toggle' | 'level' }>; context: DrawerContext }) {
   const { row } = item
   const node = drawerRowControl(row) as Parameters<typeof Control>[0]['node']
   const resource = context.resources[row.action.input]
-  const step = row.kind === 'level' ? row.step : row.kind === 'stepper' && typeof row.domain.step === 'number' ? row.domain.step : 1
   const gradient = row.kind === 'level' && row.gradient === 'warmth' ? warmthGradient(row.min, row.max) : undefined
+  // The row marks its own rejection, as the drawer's other rows do; the tile shows the host's words.
+  const [failed, setFailed] = useState(false)
+  const sink = context.onIntent
+  const onIntent = useMemo(() => sink && (async (intent: V3Intent) => {
+    setFailed(false)
+    try { await sink(intent) } catch (error) { setFailed(true); throw error }
+  }), [sink])
   return <div className="hv3-drawer-row" data-row={row.kind} style={gradient ? { '--hv3-drawer-gradient': gradient } as CSSProperties : undefined}
     data-gradient={gradient ? 'warmth' : undefined}>
     <span className="hv3-drawer-label">{row.label}</span>
-    <Control node={node} scope={context.scope} resource={resource} onIntent={context.onIntent}>
+    <Control node={node} scope={context.scope} resource={resource} onIntent={onIntent} thumb={row.kind === 'toggle'}>
       {(state, part) => {
-        if (part) return <Glyph name={part === 'increment' ? 'plus' : 'minus'} />
-        if (row.kind === 'toggle') return <span className="hv3-drawer-switch-thumb" aria-hidden>
+        if (part) return <Glyph name={part === 'increment' ? 'add' : 'remove'} />
+        if (row.kind === 'toggle') return <span className="hv3-drawer-switch-thumb" data-thumb aria-hidden>
           <Glyph name={row.icon ?? 'power_settings_new'} fill={state.value === true} size={22} />
         </span>
-        const unit = row.unit
-        const text = numberText(state.value, step, unit, context.env.locale)
+        const text = rowNumberText(row, state.value, context.scope, context.env.locale)
         return row.kind === 'level'
           ? <span className="hv3-drawer-level-value" aria-hidden>{text}</span>
           : <span className="hv3-drawer-stepper-value">{text}</span>
       }}
     </Control>
+    <Rejected shown={failed} />
   </div>
 }
 
@@ -185,15 +189,26 @@ function MemberToggle({ toggles, item, context }: { toggles: VisibleToggles; ite
   const { row } = toggles
   const command = useCommand(context, row.action, row.policy, item.isOn)
   const isOn = command.shown === true
+  const set = (on: boolean) => { if (on !== (command.requested ?? command.shown === true)) command.send({ ...item.args, [row.arg]: on }, on) }
+  // The thumb can be dragged across: let go past the middle and it switches, short of it and it springs back.
+  const drag = useThumbDrag(2, index => set(index === 1))
+  const resting = typeof command.requested === 'boolean' ? command.requested : isOn
   return <div className="hv3-drawer-row" data-row="toggle">
     <span className="hv3-drawer-label">{item.label}</span>
     <button type="button" role="switch" className="hv3-drawer-switch" aria-label={item.label} aria-checked={isOn}
-      disabled={!command.ready} data-pending={command.pending || undefined}
-      onClick={() => command.send({ ...item.args, [row.arg]: !isOn }, !isOn)}>
-      <span className="hv3-drawer-switch-thumb" aria-hidden><Glyph name="power_settings_new" fill={isOn} size={22} /></span>
+      disabled={!command.ready} data-pending={command.pending || undefined} {...(command.ready ? drag.handlers : {})}
+      style={switchThumb(resting, drag.x)} data-dragging={drag.x !== undefined || undefined} data-on={resting || undefined} onClick={() => set(!resting)}>
+      <span className="hv3-drawer-switch-thumb" data-thumb aria-hidden>
+        <Glyph name="power_settings_new" fill={resting} size={22} />
+      </span>
     </button>
     <Rejected shown={command.error} />
   </div>
+}
+
+/** Where a drawer switch's thumb sits: at the end when on, or wherever a finger has dragged it. */
+export function switchThumb(on: boolean, x: number | undefined) {
+  return { '--hv3-thumb-index': on ? 1 : 0, ...(x === undefined ? {} : { '--hv3-thumb-x': `${x}px` }) } as CSSProperties
 }
 
 /** A switch for each item, the first eight in place and the rest behind Show all. */
@@ -205,7 +220,7 @@ function TogglesRow({ toggles, context, onOpen }: { toggles: VisibleToggles; con
     {items.slice(0, more ? drawerTogglesShown - 1 : drawerTogglesShown).map(item => <MemberToggle key={item.id} toggles={toggles} item={item} context={context} />)}
     {more && <button type="button" className="hv3-drawer-select" data-show-all onClick={() => onOpen(toggles.path)}>
       <span className="hv3-drawer-select-text"><span className="hv3-drawer-select-value">Show all {items.length}</span></span>
-      <span className="hv3-drawer-chevron" aria-hidden><Glyph name="chevron-right" /></span>
+      <span className="hv3-drawer-chevron" aria-hidden><Glyph name="chevron_right" /></span>
     </button>}
   </div>
 }
@@ -305,7 +320,7 @@ export function MoreDrawer({ title, subtitle, sections, context, open, onOpenCha
         <Dialog.Popup ref={popup} className="hv3-drawer">
           <header className="hv3-drawer-header">
             {listed ? <>
-              <button type="button" className="hv3-drawer-key" data-back aria-label="Back" onClick={() => go(null)}><Glyph name="chevron-left" size={32} /></button>
+              <button type="button" className="hv3-drawer-key" data-back aria-label="Back" onClick={() => go(null)}><Glyph name="chevron_left" size={32} /></button>
               <span className="hv3-drawer-heading">
                 <span className="hv3-drawer-eyebrow"><Dialog.Title render={<span />}>{title}</Dialog.Title>{listed.section ? ` · ${listed.section}` : ''}</span>
                 <span className="hv3-drawer-title" aria-hidden>{listed.row.label}</span>

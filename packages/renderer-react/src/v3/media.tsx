@@ -7,6 +7,7 @@ import { useImageColor } from '../v2/widget.tsx'
 import { read, type Scope, type V3Intent, type V3Resource } from './model.ts'
 import { marqueeCycle, marqueeFade, marqueeGap, marqueeKeyframes, marqueeOverflows, marqueePause, marqueeTravelTime, type MarqueeTrip } from './marquee-math.ts'
 import { useMotionHost } from './motion.tsx'
+import { layoutRect, screenScale } from './measure.ts'
 
 /**
  * The marquee lines and scrolling lists of one tile (HAK-342, HAK-347): each reports its trip and pause, and all of them
@@ -95,8 +96,10 @@ export function Marquee({ text }: { text: string }) {
     const measure = () => {
       const style = getComputedStyle(clip)
       const unit = parseFloat(style.getPropertyValue('--u')) || 1
-      const width = line.getBoundingClientRect().width - (parseFloat(getComputedStyle(line).paddingInlineEnd) || 0)
-      const overflow = marqueeOverflows(width, clip.getBoundingClientRect().width)
+      // In the tile's own px, so a tile scaled on screen loops exactly when it would on a display.
+      const scale = screenScale(clip)
+      const width = layoutRect(line, scale).width - (parseFloat(getComputedStyle(line).paddingInlineEnd) || 0)
+      const overflow = marqueeOverflows(width, layoutRect(clip, scale).width)
       setTrip(was => {
         const next = overflow ? { travel: Math.round((width + marqueeGap * unit) * 100) / 100, unit, rtl: style.direction === 'rtl' } : undefined
         return was?.travel === next?.travel && was?.unit === next?.unit && was?.rtl === next?.rtl ? was : next

@@ -3,7 +3,7 @@
 // display's appearance, `$sun` from the week's sun table, and history and calendar ranges read on request.
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { documentClock } from '@haku/browser/v3'
-import { boundIds, calendarRangeFor, displayPaths, readCalendarRange, readHistory, readsOnRequest, slotTexts, widgetResources, type RuntimeResource, type SlotFill } from '@haku/browser/v3-runtime'
+import { boundIds, calendarRangeFor, displayPaths, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, widgetResources, type RuntimeResource, type SlotFill } from '@haku/browser/v3-runtime'
 import { gridPitch, gridRect, type GridProfile, type V1RuntimeWidgetStateV3 } from '@haku/contracts'
 import { civilDateOf, sunAt, v3GridScale, v3PageSize, type V3Manifest, type V3Registry, type V3SunDay } from '@haku/contracts/v3'
 import { useDisplayStyle, type DisplayWidget } from '@haku/renderer-react'
@@ -124,6 +124,7 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
   }
   const complications = slots && Object.keys(slots).length
     ? slotTexts(slots, { now: sceneNow ?? host.now, locale: host.locale, timeZone: host.timeZone, hourCycle: host.hourCycle, ...(sun ? { sun } : {}) }) : undefined
+  // Pictures come from this server only, such as media artwork at its runtime path (HAK-132).
   return <WidgetV3 manifest={manifest} footprint={footprint} resources={resources} registry={registry} settings={widget.settings}
-    env={env} variant={variant} onIntent={onIntent} {...(complications ? { complications } : {})} {...(cover ? { cover } : {})} />
+    resolveAsset={serverAsset} env={env} variant={variant} onIntent={onIntent} {...(complications ? { complications } : {})} {...(cover ? { cover } : {})} />
 })

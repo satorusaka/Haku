@@ -1,6 +1,6 @@
 import {
   chart, columns, fit, fixed, flex, grid, cell, icon, input, itemsTime, level, plot, row, slot, slotDeclaration, stack, text, value,
-  weatherCondition, when, widget,
+  textSetting, weatherCondition, when, widget,
   preview,
 } from '@haku/sdk/v3'
 import { forecast, moment } from './samples.ts'
@@ -81,7 +81,7 @@ const base = widget('demo.weather-station', '1.0.0', 'Weather station', [weather
   'page/landscape': { padding: 'loose', root: page(120, header, stack({ axis: 'horizontal', justify: 'between', align: 'start' }, now(96), details)) },
   'page/portrait': { padding: 'loose', root: page(120, header, now(96), details) },
   'page/expanded/landscape': { padding: 'loose', root: page(320, header, stack({ axis: 'horizontal', justify: 'between', align: 'start' }, now(96), details)) },
-}, {}, undefined, undefined, {
+}, { label: textSetting('Name', 'Weather station') }, undefined, undefined, {
   top: slotDeclaration(['text'], { lines: 1 }),
   bottom: slotDeclaration(['inline', 'text'], { lines: 1 }),
 })

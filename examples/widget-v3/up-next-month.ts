@@ -1,4 +1,4 @@
-import { calendarInput, minical, stack, widget, preview } from '@haku/sdk/v3'
+import { calendarInput, minical, stack, textSetting, widget, preview } from '@haku/sdk/v3'
 import { moment, calendarRange } from './samples.ts'
 import { agenda } from './upcoming.ts'
 
@@ -7,7 +7,7 @@ const calendar = calendarInput('calendar', { span: 'month', maxItems: 80 }, { mu
 const base = widget('demo.up-next-month', '1.0.0', 'Up Next + Month', [calendar], {
   '4x2': stack({ axis: 'horizontal', align: 'stretch', justify: 'between', gap: 14, fill: true },
     agenda(calendar.events, { one: 'event', other: 'events' }, 4, 'inline', 3), minical(calendar.events)),
-})
+}, { label: textSetting('Name', 'Up Next + Month') })
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
 export default preview(base, { ...moment, reports: { calendar: calendarRange() } })

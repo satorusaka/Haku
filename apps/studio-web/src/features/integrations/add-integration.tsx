@@ -26,6 +26,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/c
 import { Switch } from "@/components/ui/switch"
 import { LiveShell } from "@/features/live-shell"
 import { useInstalledExtensions, type InstalledExtension } from "@/features/extensions/data"
+import { useHousehold } from "@/api/queries"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import { integrationKeys, refreshIntegrations } from "./data"
@@ -209,6 +210,11 @@ function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocu
     incompatible: "The provider is incompatible with this version of Haku.",
     restrictedEndpoint: "Haku can’t use this address.",
   }[testResult] : null
+  // An extension module says why it stopped, such as a setting it needs (HAK-363): shown under the failure.
+  const testMessage = testResult && failure instanceof RequestError ? failure.problem.testMessage : undefined
+  // A connection whose extension reads the household location can't work until the Owner sets one (HAK-363).
+  const household = useHousehold()
+  const needsLocation = Boolean(linked?.manifest.adapter?.household) && household.isSuccess && !household.data.location
 
   useEffect(() => { if (added) close.current?.focus() }, [added])
 
@@ -317,8 +323,15 @@ function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocu
           ? "Anyone using a paired display can operate the controls published for this connection. You can turn this off later."
           : "Published widgets show state only. You can turn device control on later from the integration page."}</FieldDescription>
       </Field>}
+      {needsLocation && <Alert variant="warning">
+        <StudioIcon icon={CircleAlertIcon} aria-hidden /><AlertTitle>Set the household location first</AlertTitle>
+        <AlertDescription>{linked!.manifest.title} uses the household location, and it isn’t set yet.</AlertDescription>
+        <AlertAction><Button variant="outline" size="sm" render={<Link to="/settings" />}>Set location</Button></AlertAction>
+      </Alert>}
       {(failure || testFailure || returnedOutcome) && <Alert variant="error" role="alert">
-        <StudioIcon icon={CircleAlertIcon} aria-hidden /><AlertTitle>{testFailure ?? (failure ? problemMessage(failure) : returnedOutcome)}</AlertTitle>
+        <StudioIcon icon={CircleAlertIcon} aria-hidden /><AlertTitle>{testMessage && runtime
+          ? "The extension’s code didn’t start." : testFailure ?? (failure ? problemMessage(failure) : returnedOutcome)}</AlertTitle>
+        {testMessage && <AlertDescription>{testMessage}</AlertDescription>}
       </Alert>}
     </form>}
   </ResponsiveOverlay>
