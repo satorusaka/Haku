@@ -25,3 +25,8 @@
    Clip, background, padding and tone never change size (L3), so filling is a no-op when nothing stretched the clip. */
 .hv3 .hv3-modifier[data-concentric] > *,
 .hv3 [data-concentric] .hv3-modifier:is([data-op="background"],[data-op="padding"],[data-op="tone"]) > * { flex: 1 1 auto; align-self: stretch; }
+
+/* A clip around a framed node keeps the frame's size: a stack that stretches its children would otherwise stretch the
+   clip past the node, rounding empty space and leaving the node's own far corners square (Media 4×2's small cover). */
+.hv3 .hv3-row > .hv3-modifier[data-op="clip"]:has(> .hv3-modifier[data-op="frame"]) { height: max-content; }
+.hv3 .hv3-column > .hv3-modifier[data-op="clip"]:has(> .hv3-modifier[data-op="frame"]) { width: max-content; }

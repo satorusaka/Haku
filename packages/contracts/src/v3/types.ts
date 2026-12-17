@@ -45,7 +45,8 @@ export type V3Modifier =
   | { op:'frame'; width?:number; height?:number }
   /**
    * Round and clip the node. `concentric` (doc 31 §2b) takes the corner of its container (the tile, or the nearest
-   * concentric ancestor) minus its distance to that container's edge, per corner, floor 4, in the tile's corner shape.
+   * concentric ancestor) minus its inset from that container's edges, the same on every corner (a node flush with an
+   * edge, per corner), floor 4, in the tile's corner shape.
    */
   | { op:'clip'; radius:number | 'concentric' }
   | { op:'background'; paint:'primary' | 'surface' | 'accent' | 'accentWash' }
@@ -149,8 +150,11 @@ export type V3Node = V3Common & (
     shape?: 'round' | 'pill' | 'wide'
     /** Lays out at its content's size, a glyph, while its 44-unit target reaches past it, as v2's glyph buttons (HAK-312). */
     outset?: boolean } & Omit<Control,'value'|'arg'>)
-  /** `aspect: 'square'` keeps the image square inside its box (Media's 4×6 cover, HAK-312). */
-  | { type:'image'; source:V3Ref; fallback:V3Node; label?:string; aspect?:'square' }
+  /**
+   * `aspect` keeps the image at that width-to-height ratio inside its box, as large as the box allows: a number (`1`,
+   * `16 / 9`) or a `"16:9"` ratio, between 1:10 and 10:1 (HAK-356). Media's album art is `1`.
+   */
+  | { type:'image'; source:V3Ref; fallback:V3Node; label?:string; aspect?:V3Aspect }
   | ({ type: 'stepper'; /** v2's surface stepper: the tile's halves are the targets, plain glyphs, a hairline between. */ plain?: boolean; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref } | { choices: V3Ref }; decrement?: V3Node; increment?: V3Node } & Control)
   | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued'; /** As a button's. */ outset?: boolean } & Control)
   /**
@@ -216,6 +220,9 @@ export type V3Lit = { when: V3Predicate[]; mixed?: V3Predicate[]; tint?: V3Ref }
  * the display's size class (doc 32): one without a size serves every class it isn't declared for, and a class without
  * its own layout takes the next smaller declared one.
  */
+/** An image's width-to-height ratio: a number such as `1` or `16 / 9`, or a `"16:9"` ratio (HAK-356). */
+export type V3Aspect = number | `${number}:${number}`
+
 export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; size?: 'compact' | 'regular' | 'expanded'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; /** An inset in units, a named one, or v2's compact named control's: shallow block insets and a shorter end (HAK-274). */ padding?:number | V3Inset | { vertical:number; start:number; end:number }; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node;
   /**
    * v2's lit tile (HAK-291): while `when` holds the host lights the surface in the key colour, or in the warmth of `tint`

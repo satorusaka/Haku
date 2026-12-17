@@ -236,6 +236,7 @@
   --hv3-lit-ink: color-mix(in srgb, var(--hv3-lit-key) 20%, black);
   --hv3-lit-icon: color-mix(in srgb, var(--hv3-lit-key) 55%, black);
   --hv3-lit-edge: var(--hv3-lit-key);
+  --hv3-lit-fill: color-mix(in srgb, var(--hv3-lit-key) 55%, black);
   --hv3-chip-off: #ffffff1f;
 }
 .hv3:where([data-theme="light"]) { --hv3-chip-off: #1012140f; }
@@ -246,6 +247,7 @@
     --hv3-lit-ink: oklch(from var(--hv3-lit-key) .2 min(c, .03) h);
     --hv3-lit-icon: oklch(from var(--hv3-lit-key) .425 min(c, .1) h);
     --hv3-lit-chip: oklch(from var(--hv3-lit-key) .894 min(c, .06) h);
+    --hv3-lit-fill: oklch(from var(--hv3-lit-key) .5 min(c, .12) h);
   }
   .hv3:where([data-theme="light"]) {
     --hv3-lit-top: oklch(from var(--hv3-lit-key) .894 min(c, .062) h);
@@ -267,14 +269,16 @@
 /* As v2: a lit tile's glyphs take the lit icon ink, and a range on it is drawn in the lit edge colour (a light's
    warmth), never the display key. */
 .hv3[data-lit="on"] svg[fill="currentColor"]:not(.hv3-disc *) { color: var(--hv3-lit-icon); }
+/* The lit tile is pale, so the level is a darker wash of the light's own hue (--hv3-lit-fill, mid lightness) that is
+   strongest at its end: a light at 5,350 K still shows where its level ends, in every theme and in Low power. The
+   ruler and hairline (below) are drawn in the lit ink. */
 .hv3[data-lit="on"] .hv3-control[role="slider"] {
-  --hv3-track-strong: color-mix(in srgb, var(--hv3-lit-edge) 22%, transparent);
-  --hv3-track-faint: color-mix(in srgb, var(--hv3-lit-edge) 9%, transparent);
+  --hv3-track-strong: color-mix(in srgb, var(--hv3-lit-fill) 34%, transparent);
+  --hv3-track-faint: color-mix(in srgb, var(--hv3-lit-fill) 20%, transparent);
 }
 .hv3[data-lit="on"] .hv3-control[role="slider"] > .hv3-fill {
-  background: linear-gradient(to right, color-mix(in srgb, var(--hv3-lit-edge) 4%, transparent), color-mix(in srgb, var(--hv3-lit-edge) 18%, transparent));
+  background: linear-gradient(to right, var(--hv3-track-faint), var(--hv3-track-strong));
 }
-.hv3[data-lit="on"] .hv3-control[role="slider"] > .hv3-fill::after { background: var(--hv3-lit-edge); mask-image: none; box-shadow: none; }
 .hv3:where([data-theme="light"])[data-lit="on"] {
   box-shadow: 0 4px 18px color-mix(in srgb, var(--hv3-lit-edge) 35%, transparent), 0 1px 2px #0000001f, inset 0 1px var(--hv3-highlight);
 }
@@ -300,9 +304,66 @@
   --hv3-primary: #ffffff; --hv3-secondary: #ffffffcc; --hv3-ink: #ffffff; color: #ffffff;
 }
 .hv3 .hv3-control[data-gradient="warmth"] > .hv3-fill { background: none; }
-.hv3 .hv3-control[data-gradient="warmth"] > .hv3-fill[data-positive="true"]::after {
-  content: ""; width: 3px; background: #ffffff; mask-image: none; box-shadow: 0 0 0 1px #00000040, 0 0 8px #ffffff99;
+
+/* A tile slider's level (HAK-360, Jimmy's pick "H1" after a scrubber mock): the wash, a 1 px hairline across the tile at
+   its end, and a tick ruler along the bottom (the trailing edge when vertical), like a camera or photo editor's dial:
+   dim ticks across, bright ones up to the level, a tall tick at the level. All in the tile's ink, so a lit tile draws
+   them in its lit ink and Warmth in white. The ruler sits clear of the text; the hairline is thin enough to pass under it. */
+.hv3 .hv3-control[role="slider"]:not([data-track]) {
+  --hv3-tick: currentColor; --hv3-tick-gap: calc(7 * var(--u)); --hv3-tick-size: calc(5 * var(--u)); --hv3-tick-inset: calc(4 * var(--u));
 }
+.hv3 .hv3-control[role="slider"][data-axis="vertical"]:not([data-track]) { --hv3-tick-to: to top; }
+.hv3[dir="rtl"] .hv3-control[role="slider"][data-axis="horizontal"]:not([data-track]) { --hv3-tick-to: to left; }
+.hv3 .hv3-control[role="slider"]:not([data-track]) > .hv3-ruler,
+.hv3 .hv3-control[role="slider"]:not([data-track]) > .hv3-fill::before {
+  content: ""; position: absolute; pointer-events: none;
+  background: repeating-linear-gradient(var(--hv3-tick-to, to right), var(--hv3-tick-ink) 0 1px, transparent 1px var(--hv3-tick-gap));
+}
+.hv3 .hv3-control[role="slider"]:not([data-track]) > .hv3-ruler { z-index: -1; --hv3-tick-ink: color-mix(in srgb, var(--hv3-tick) 28%, transparent); }
+.hv3 .hv3-control[role="slider"]:not([data-track]) > .hv3-fill::before { --hv3-tick-ink: color-mix(in srgb, var(--hv3-tick) 75%, transparent); }
+.hv3 .hv3-control[role="slider"][data-axis="horizontal"]:not([data-track]) > .hv3-ruler,
+.hv3 .hv3-control[role="slider"][data-axis="horizontal"]:not([data-track]) > .hv3-fill::before {
+  inset-inline: 0; bottom: var(--hv3-tick-inset); height: var(--hv3-tick-size);
+}
+.hv3 .hv3-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hv3-ruler,
+.hv3 .hv3-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hv3-fill::before {
+  inset-block: 0; inset-inline-end: var(--hv3-tick-inset); width: var(--hv3-tick-size);
+}
+/* The hairline at the level and the tall tick on the ruler, drawn as two layers of one 3 px strip centred on the fill's
+   edge, so both land on the same pixel column however the edge rounds. */
+.hv3 .hv3-control[role="slider"]:not([data-track]) {
+  --hv3-hairline: color-mix(in srgb, var(--hv3-tick) 38%, transparent);
+  --hv3-tick-tall: calc(var(--hv3-tick-size) + 8 * var(--u));
+  --hv3-tick-tall-at: calc(var(--hv3-tick-inset) - 1.5 * var(--u));
+}
+.hv3 .hv3-control[role="slider"]:not([data-track]) > .hv3-fill[data-positive="true"] { box-shadow: none; }
+.hv3 .hv3-control[role="slider"]:not([data-track]) > .hv3-fill[data-positive="true"]::after {
+  content: ""; position: absolute; border-radius: 0; mask-image: none; box-shadow: none; filter: none;
+  background-color: transparent; background-repeat: no-repeat;
+}
+.hv3 .hv3-control[role="slider"][data-axis="horizontal"]:not([data-track]) > .hv3-fill[data-positive="true"]::after {
+  inset: 0 auto; inset-inline-end: -1.5px; width: 3px; height: auto;
+  /* The tall tick is a body with a round cap at each end (a pill), over the hairline. */
+  background-image: radial-gradient(circle closest-side, var(--hv3-tick) 99%, transparent), radial-gradient(circle closest-side, var(--hv3-tick) 99%, transparent), linear-gradient(var(--hv3-tick), var(--hv3-tick)), linear-gradient(var(--hv3-hairline), var(--hv3-hairline));
+  background-size: 3px 3px, 3px 3px, 3px calc(var(--hv3-tick-tall) - 3px), 1px 100%;
+  background-position: center bottom var(--hv3-tick-tall-at), center bottom calc(var(--hv3-tick-tall-at) + var(--hv3-tick-tall) - 3px),
+    center bottom calc(var(--hv3-tick-tall-at) + 1.5px), center;
+}
+.hv3 .hv3-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hv3-fill[data-positive="true"]::after {
+  inset: -1.5px 0 auto; height: 3px; width: auto;
+  background-image: radial-gradient(circle closest-side, var(--hv3-tick) 99%, transparent), radial-gradient(circle closest-side, var(--hv3-tick) 99%, transparent), linear-gradient(var(--hv3-tick), var(--hv3-tick)), linear-gradient(var(--hv3-hairline), var(--hv3-hairline));
+  background-size: 3px 3px, 3px 3px, calc(var(--hv3-tick-tall) - 3px) 3px, 100% 1px;
+  background-position: right var(--hv3-tick-tall-at) center, right calc(var(--hv3-tick-tall-at) + var(--hv3-tick-tall) - 3px) center,
+    right calc(var(--hv3-tick-tall-at) + 1.5px) center, center;
+}
+.hv3[dir="rtl"] .hv3-control[role="slider"][data-axis="vertical"]:not([data-track]) > .hv3-fill[data-positive="true"]::after {
+  background-position: left var(--hv3-tick-tall-at) center, left calc(var(--hv3-tick-tall-at) + var(--hv3-tick-tall) - 3px) center,
+    left calc(var(--hv3-tick-tall-at) + 1.5px) center, center;
+}
+/* Warmth's tile is the scale itself: no wash, a white hairline and tick lifted by a soft glow. */
+.hv3 .hv3-control[data-gradient="warmth"]:not([data-track]) { --hv3-hairline: #ffffff8c; }
+.hv3 .hv3-control[data-gradient="warmth"] > .hv3-fill[data-positive="true"]::after { filter: drop-shadow(0 0 3px #ffffff99); }
+.hv3 .hv3-drawer .hv3-ruler, .hv3-drawer .hv3-ruler { display: none; }
 
 /* v2's attention tone (HAK-310), declared by a layout's `attention`: an amber wash over the finish with an amber rim;
    discs turn amber with a dark glyph. Text keeps the theme's ink, so it reads in every appearance. */
