@@ -48,7 +48,6 @@ const resourceSummary = z.object({
   automaticColor: z.enum(calendarColors).optional(),
   colorChosen: z.boolean().optional(),
 })
-export const v1CalendarColorSchema = z.enum(calendarColors)
 export const v1ResourceColorSchema = z.object({ id, color: z.enum(calendarColors), automaticColor: z.enum(calendarColors), colorChosen: z.boolean() })
 // The Owner catalog reports enablement and usage. Older servers omit them; Studio treats a missing value as enabled.
 export const v1ResourcePageSchema = page(resourceSummary.extend({

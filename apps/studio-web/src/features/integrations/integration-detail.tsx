@@ -27,7 +27,8 @@ import { LiveShell } from "@/features/live-shell"
 import { useInstalledExtensions } from "@/features/extensions/data"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { integrationKeys, refreshIntegrations, supportsControl, useIntegration, useIntegrationResources, useReconnectIntegration, useSetResourceEnabled } from "./data"
+import { integrationKeys, refreshIntegrations, supportsControl, useIntegration, useIntegrationResources, useReconnectIntegration, useSetResourceColor, useSetResourceEnabled } from "./data"
+import { CalendarColorMenu } from "./calendar-color"
 import {
   columnLabel, ConnectionStatus, withParts, IntegrationToolbar, useKindLabel, lastContact, resourceCount, ResourceStatus,
   tableBodyClasses, tableClasses, tableHeadClasses,
@@ -167,7 +168,8 @@ function IntegrationContent({ integration, heading, error }: {
         <div className="px-4 pb-4 sm:px-6 lg:px-10">
           <IntegrationToolbar label="Search resources" search={resourceSearch} onSearch={setResourceSearch}
             refreshing={catalog.isFetching} onRefresh={() => void catalog.refetch()} />
-          <p className="mt-3 text-sm text-haku-secondary">{editorReach} Disable a resource to keep it out of widget pickers and off every display.</p>
+          <p className="mt-3 text-sm text-haku-secondary">{editorReach} Disable a resource to keep it out of widget pickers and off every display.
+            {catalog.data?.some(resource => resource.color) ? " A calendar's swatch sets its colour in every widget." : ""}</p>
         </div>
         {catalog.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading resources…</p>
           : catalog.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load resources" description={problemMessage(catalog.error)}
@@ -185,7 +187,7 @@ const editorReach = "Editors can use every enabled resource on displays in their
 
 const widgetCount = (count: number | undefined) => count === undefined ? "—" : count === 1 ? "1 widget" : `${count} widgets`
 
-function ResourceList({ integration, resources, search, clearSearch, phone }: {
+export function ResourceList({ integration, resources, search, clearSearch, phone }: {
   integration: Integration
   resources: IntegrationResource[]
   search: string
@@ -193,6 +195,7 @@ function ResourceList({ integration, resources, search, clearSearch, phone }: {
   phone: boolean
 }) {
   const toggle = useSetResourceEnabled(integration.id)
+  const recolor = useSetResourceColor()
   const [confirming, setConfirming] = useState<IntegrationResource | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   // The table and the phone list each render a switch; focus returns to the one on screen.
@@ -226,10 +229,22 @@ function ResourceList({ integration, resources, search, clearSearch, phone }: {
         return () => { set.delete(element) }
       }}
       onCheckedChange={enabled => change(resource, enabled)} />
+  // A calendar's colour in every widget (HAK-371): a swatch beside its name opens the palette.
+  const named = (row: { resource: IntegrationResource; part: boolean }) => {
+    const { resource } = row
+    if (!resource.color || resource.availability === "retired") return shown(row)
+    return <span className="-ms-1.5 flex items-center gap-1">
+      <CalendarColorMenu label={resource.label} state={{ color: resource.color, automaticColor: resource.automaticColor, colorChosen: resource.colorChosen }}
+        disabled={recolor.isPending && recolor.variables?.resourceId === resource.id}
+        onChange={color => recolor.mutate({ integrationId: integration.id, resourceId: resource.id, color })} />
+      <span className="min-w-0">{shown(row)}</span>
+    </span>
+  }
   const status = (resource: IntegrationResource) => resource.enabled || resource.availability === "retired"
     ? <ResourceStatus availability={resource.availability} /> : <StatusBadge tone="neutral">Disabled</StatusBadge>
 
   return <>
+    {recolor.isError && <Alert variant="error" className="mx-4 mb-3 sm:mx-6 lg:mx-10">{problemMessage(recolor.error)}</Alert>}
     {toggle.isError && !confirmOpen && <Alert variant="error" className="mx-4 mb-3 sm:mx-6 lg:mx-10">{problemMessage(toggle.error)}</Alert>}
     <Table aria-label="Resources" render={<div className="hidden md:block" />} className={tableClasses}>
       <TableHeader className={tableHeadClasses}>
@@ -243,7 +258,7 @@ function ResourceList({ integration, resources, search, clearSearch, phone }: {
       </TableHeader>
       <TableBody className={tableBodyClasses}>
         {rows.map(row => { const { resource, part } = row; return <TableRow key={resource.id} data-disabled={!resource.enabled || undefined} data-part={part || undefined}>
-          <TableCell className={`wrap-anywhere whitespace-normal ${part ? "ps-10 lg:ps-14" : "ps-6 lg:ps-10"} ${resource.enabled ? "" : "text-haku-secondary"}`}>{shown(row)}</TableCell>
+          <TableCell className={`wrap-anywhere whitespace-normal ${part ? "ps-10 lg:ps-14" : "ps-6 lg:ps-10"} ${resource.enabled ? "" : "text-haku-secondary"}`}>{named(row)}</TableCell>
           <TableCell className="wrap-anywhere font-mono text-xs whitespace-normal text-haku-secondary">{resource.capabilities.join(", ")}</TableCell>
           <TableCell className="text-haku-secondary">{widgetCount(resource.publishedWidgetCount)}</TableCell>
           <TableCell>{status(resource)}</TableCell>
@@ -255,7 +270,7 @@ function ResourceList({ integration, resources, search, clearSearch, phone }: {
       {rows.map(row => { const { resource, part } = row; return <li key={resource.id} data-part={part || undefined}
         className={`flex min-h-16 items-center justify-between gap-3 border-b border-haku-divider-subtle py-2 ${part ? "ps-4" : ""}`}>
         <div className="min-w-0 wrap-anywhere">
-          <p className={resource.enabled ? undefined : "text-haku-secondary"}>{shown(row)}</p>
+          <div className={resource.enabled ? undefined : "text-haku-secondary"}>{named(row)}</div>
           <p className="text-xs text-haku-secondary">{resource.capabilities.join(", ")} · {widgetCount(resource.publishedWidgetCount)}</p>
           <div className="mt-1">{status(resource)}</div>
         </div>

@@ -2,7 +2,7 @@ import "@haku/renderer-react/v3.css"
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
-import { civilDateOf, isWidget, layoutActions, previewData, standardRegistry, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
+import { calendarRangeCapability, civilDateOf, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
 import { displayFirstWeekday, useDisplayStyle } from "@haku/renderer-react"
 import { WidgetV3, type V3Environment } from "@haku/renderer-react/v3"
 import { useHousehold, useHouseholdFormats } from "@/api/queries"
@@ -159,7 +159,12 @@ export function studioResources(widget: DraftWidget, entry: CatalogEntry, resour
       return [key, { ...base, id: "preview." + key, report, availability: report ? "ready" : "unavailable", actions: [], complete: !!report }]
     }
     if (readsOnRequest(manifest, key)) {
-      return [key, requested[key] ?? { ...base, id: ids.join(","), report: null, availability: "loading", actions: [], complete: false }]
+      const read = requested[key]
+      if (!read) return [key, { ...base, id: ids.join(","), report: null, availability: "loading", actions: [], complete: false }]
+      // A calendar shows in the colour Studio has for it now (HAK-371), so a colour just picked shows before the next read.
+      return [key, input.capability === calendarRangeCapability && read.report
+        ? { ...read, report: paintCalendarRange(read.report as unknown as CalendarRangeReport, ids.map(id => resources.find(item => item.id === id)?.color)) }
+        : read]
     }
     const resource = resources.find(item => item.id === resourceId)
     if (!resource || (resource.availability !== "ready" && resource.availability !== "stale")) {

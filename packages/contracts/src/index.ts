@@ -48,7 +48,7 @@ export {
   v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,
   v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationRuntimeOAuthSchema, v1IntegrationRuntimeOAuthStartSchema, v1IntegrationAddressTestSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1PairLinkSchema, v1ResourcePageSchema,
   v1BackgroundImagePageSchema, v1BackgroundImageSchema, v1BackgroundImageUsageSchema,
-  v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema, v1OwnerDisplayLiveV3Schema,
+  v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1ResourceColorSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema, v1OwnerDisplayLiveV3Schema,
 } from './v1-studio.ts'
 export type { V1OwnerOverview, V1IntegrationAddressTest } from './v1-studio.ts'
 
