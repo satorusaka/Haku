@@ -11,11 +11,12 @@ import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { createGitHubExtensions, parseRepositoryUrl } from './github.ts'
-import type { GitHubReader, StagedExtension } from './github.ts'
+import type { GitHubRawReader, GitHubReader, StagedExtension } from './github.ts'
 import {
   addExtensionSource, extensionImpact, getExtension, getExtensionRelease, installExtension, listExtensionSources,
   listInstalledExtensions, removeExtension, removeExtensionSource, rollbackExtension, updateExtension,
 } from './store.ts'
+import type { WidgetPublishing } from '../widgets/format.ts'
 
 const base = '/api/v1/extensions'
 const id = z.uuid().toLowerCase()
@@ -35,7 +36,11 @@ const installRequest = approval.extend({ repository: extensionRepositorySchema }
 const expected = z.strictObject({ expectedVersion: extensionVersionSchema })
 const updateRequest = approval.extend(expected.shape)
 
-export type ExtensionOptions = { curatedRepository?: string; githubRead?: GitHubReader }
+export type ExtensionOptions = {
+  curatedRepository?: string; githubRead?: GitHubReader; githubRaw?: GitHubRawReader
+  /** The token of a GitHub account connected in Studio, if any (HAK-375). */
+  githubToken?: () => string | undefined | Promise<string | undefined>
+}
 
 function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSeen: boolean, widening: V1RuntimeWidening[]) {
   const { manifest, manifestDigest, commit, source, widgets, capabilities } = staged
@@ -47,10 +52,12 @@ function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSee
 }
 
 export function registerExtensionRoutes(
-  app: FastifyInstance, pool: Pool, changes: RuntimeChanges, options: ExtensionOptions = {},
+  app: FastifyInstance, pool: Pool, changes: RuntimeChanges, publishing: WidgetPublishing, options: ExtensionOptions = {},
   integrations?: ReturnType<typeof createIntegrationLifecycle>,
 ) {
-  const github = createGitHubExtensions(options.curatedRepository, options.githubRead)
+  const github = createGitHubExtensions({
+    curatedRepository: options.curatedRepository, read: options.githubRead, raw: options.githubRaw, token: options.githubToken,
+  })
   const conflict = () => new V1Problem(409, 'EXTENSION_SOURCE_CHANGED', 'Conflict')
 
   async function sourceFor(repository: string) {
@@ -170,7 +177,7 @@ export function registerExtensionRoutes(
     if (!source.curated && source.githubId !== staged.source.githubId) throw conflict()
     const result = await inV1Transaction(pool, async db => {
       await recordCodeNotice(db, staged)
-      const installed = await installExtension(db, staged, source.curated ? undefined : source.id)
+      const installed = await installExtension(db, publishing, staged, source.curated ? undefined : source.id)
       await recordAudit(db, humanAudit(owner, request.id), 'extension.install', [installed.extension.id])
       return installed
     })
@@ -207,7 +214,7 @@ export function registerExtensionRoutes(
     const staged = await github.stage(extension.repository, input.version, input.manifestDigest)
     verifyApproval(staged, input, await wideningFor(staged, extension))
     return notify(await auditedChange(pool, humanAudit(owner, request.id), 'extension.update', [packageId],
-      async db => { await recordCodeNotice(db, staged); return updateExtension(db, packageId, input.expectedVersion, staged) }))
+      async db => { await recordCodeNotice(db, staged); return updateExtension(db, publishing, packageId, input.expectedVersion, staged) }))
   })
 
   app.post(base + '/installed/:packageId/rollback', { bodyLimit: 4096 }, async request => {
@@ -215,7 +222,7 @@ export function registerExtensionRoutes(
     const { packageId } = validate(packageParams, request.params)
     const { expectedVersion } = validate(expected, request.body)
     return notify(await auditedChange(pool, humanAudit(owner, request.id), 'extension.rollback', [packageId],
-      db => rollbackExtension(db, packageId, expectedVersion)))
+      db => rollbackExtension(db, publishing, packageId, expectedVersion)))
   })
 
   app.get(base + '/installed/:packageId/impact', async request => {
@@ -227,7 +234,7 @@ export function registerExtensionRoutes(
   app.delete(base + '/installed/:packageId', async (request, reply) => {
     const owner = await requireOwner(pool, request)
     const { packageId } = validate(packageParams, request.params)
-    await auditedChange(pool, humanAudit(owner, request.id), 'extension.remove', [packageId], db => removeExtension(db, packageId))
+    await auditedChange(pool, humanAudit(owner, request.id), 'extension.remove', [packageId], db => removeExtension(db, publishing, packageId))
     return reply.code(204).send()
   })
 }

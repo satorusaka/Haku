@@ -1,14 +1,15 @@
 import { extensionRepositorySchema, extensionVersionSchema, v1ExtensionCatalogSchema } from '@haku/contracts'
 import { z } from 'zod'
 import { V1Problem } from '../../problem.ts'
-import { HttpReadError, readHttpJson } from '../integrations/bounded-http.ts'
+import { HttpReadError, readHttpBytes, readHttpJson } from '../integrations/bounded-http.ts'
 import { ExtensionReleaseError, manifestMaxBytes, manifestPath, releaseCompatibility, sha256, validateExtensionRelease } from './release.ts'
 
 const commitSha = z.string().regex(/^[a-f0-9]{40}$/)
 const gitObject = z.object({ type: z.enum(['tag', 'commit']), sha: commitSha })
 const repositoryResponse = z.object({ id: z.int().positive(), full_name: z.string(), private: z.literal(false), default_branch: z.string().min(1).max(255) })
-const file = z.object({ type: z.literal('file'), encoding: z.literal('base64'), size: z.int().nonnegative(), content: z.string() })
 const refreshAfter = 5 * 60 * 1000
+// A repository's id and default branch rarely change, and each lookup is an API call.
+const repositoryRetainedFor = 60 * 60 * 1000
 const retainCatalogFor = 24 * 60 * 60 * 1000
 const releaseListSize = 10
 const compatibilityRetainedFor = 24 * 60 * 60 * 1000
@@ -36,11 +37,24 @@ function compareVersions(left: string, right: string) {
   return b.pre.localeCompare(a.pre, 'en', { numeric: true })
 }
 
-export type GitHubReader = (path: string, limit: number, signal: AbortSignal) => Promise<unknown>
+/**
+ * Reads GitHub's REST API, which allows 60 unauthenticated requests an hour for each public IP address, shared by
+ * everything on the network (HAK-374). `token`, when there is one, raises that to the signed-in account's limit.
+ */
+export type GitHubReader = (path: string, limit: number, signal: AbortSignal, token?: string) => Promise<unknown>
+/** Reads one file of a public repository at a ref from raw.githubusercontent.com, which the API limit doesn't count. */
+export type GitHubRawReader = (repository: string, ref: string, path: string, limit: number, signal: AbortSignal) => Promise<Buffer>
 
-const readGitHub: GitHubReader = (path, limit, signal) => readHttpJson(new URL('https://api.github.com' + path), {
-  limit, signal, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Haku-Extensions' },
+const readGitHub: GitHubReader = (path, limit, signal, token) => readHttpJson(new URL('https://api.github.com' + path), {
+  limit, signal, headers: {
+    Accept: 'application/vnd.github+json', 'User-Agent': 'Haku-Extensions', ...(token ? { Authorization: 'Bearer ' + token } : {}),
+  },
 })
+
+const readRaw: GitHubRawReader = (repository, ref, path, limit, signal) => readHttpBytes(
+  new URL('https://raw.githubusercontent.com/' + repository + '/' + encodeURIComponent(ref) + '/' + path.split('/').map(encodeURIComponent).join('/')),
+  { limit, signal, headers: { 'User-Agent': 'Haku-Extensions' } },
+)
 
 export function parseRepositoryUrl(input: string) {
   const match = /^https:\/\/github\.com\/([^/?#]+\/[^/?#]+)\/?$/i.exec(input)
@@ -51,15 +65,34 @@ export function parseRepositoryUrl(input: string) {
 
 const invalidSource = () => new V1Problem(422, 'INVALID_EXTENSION_SOURCE', 'Unprocessable Content')
 const unavailable = () => new V1Problem(503, 'EXTENSION_CATALOG_UNAVAILABLE', 'Service Unavailable')
+/** GitHub's limit for this server's address is used up until `retryAt` (HAK-374): not an outage, and not for long. */
+const rateLimited = (retryAt: number) => new V1Problem(429, 'GITHUB_RATE_LIMITED', 'Too Many Requests',
+  Math.max(1, Math.ceil((retryAt - Date.now()) / 1000)), { retryAt: new Date(retryAt).toISOString() })
 
-export function createGitHubExtensions(curatedRepository?: string, read: GitHubReader = readGitHub) {
+export type GitHubExtensionOptions = {
+  curatedRepository?: string
+  read?: GitHubReader
+  raw?: GitHubRawReader
+  /** The token of a GitHub account the Owner connected, if any, sent only to api.github.com. */
+  token?: () => string | undefined | Promise<string | undefined>
+}
+
+/**
+ * Reads extension catalogs and releases from GitHub. File contents (the catalog, manifests and release files) come from
+ * raw.githubusercontent.com; only what has no other source uses the rate-limited API: a repository's id, its release
+ * list and a tag's commit, each cached. While the API is rate-limited no further API call is made until it resets.
+ */
+export function createGitHubExtensions({ curatedRepository, read = readGitHub, raw = readRaw, token }: GitHubExtensionOptions = {}) {
   let cache: { time: number; value: Awaited<ReturnType<typeof curated>> } | undefined
   let nextRefresh = 0
   let refresh: Promise<Awaited<ReturnType<typeof curated>> | undefined> | undefined
   let active = 0
-  // GitHub allows 60 unauthenticated requests an hour, and a cold release list costs up to 11.
   const releaseLists = new Map<string, { time: number; value: ExtensionReleaseSummary[] }>()
   const compatibilities = new Map<string, { time: number; value: ReturnType<typeof releaseCompatibility> }>()
+  const repositories = new Map<string, { time: number; value: { repository: string; githubId: string; branch: string } }>()
+  const latestVersions = new Map<string, { time: number; value: string }>()
+  const tagCommits = new Map<string, { time: number; value: string }>()
+  let limitedUntil = 0
 
   async function bounded<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T> {
     if (active >= 2) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 2)
@@ -68,59 +101,84 @@ export function createGitHubExtensions(curatedRepository?: string, read: GitHubR
     finally { active-- }
   }
 
+  function failure(error: unknown) {
+    if (error instanceof HttpReadError && error.retryAt) return rateLimited(error.retryAt)
+    if (error instanceof HttpReadError && [301, 302, 307, 308, 404].includes(error.status ?? 0)) return invalidSource()
+    return unavailable()
+  }
+
   async function get(path: string, limit: number, signal: AbortSignal) {
+    if (Date.now() < limitedUntil) throw rateLimited(limitedUntil)
     if (signal.aborted) throw unavailable()
-    try { return await read(path, limit, signal) }
+    try { return await read(path, limit, signal, await token?.() || undefined) }
     catch (error) {
-      if (error instanceof HttpReadError && [301, 302, 307, 308, 404].includes(error.status ?? 0)) throw invalidSource()
-      throw unavailable()
+      if (error instanceof HttpReadError && error.retryAt) limitedUntil = error.retryAt
+      throw failure(error)
     }
   }
 
-  async function repo(repository: string, signal: AbortSignal) {
-    const result = repositoryResponse.safeParse(await get('/repos/' + repository, 64 * 1024, signal))
-    if (!result.success || result.data.full_name.toLowerCase() !== repository) throw invalidSource()
-    return { repository, githubId: String(result.data.id), branch: result.data.default_branch }
+  /** A value cached for `retainFor`, read again once it is older or when `fresh`. */
+  async function cached<T>(cache: Map<string, { time: number; value: T }>, key: string, retainFor: number, load: () => Promise<T>, fresh = false) {
+    const known = cache.get(key)
+    if (!fresh && known && Date.now() < known.time + retainFor) return known.value
+    const value = await load()
+    cache.set(key, { time: Date.now(), value })
+    return value
+  }
+
+  function repo(repository: string, signal: AbortSignal, fresh = false) {
+    return cached(repositories, repository, repositoryRetainedFor, async () => {
+      const result = repositoryResponse.safeParse(await get('/repos/' + repository, 64 * 1024, signal))
+      if (!result.success || result.data.full_name.toLowerCase() !== repository) throw invalidSource()
+      return { repository, githubId: String(result.data.id), branch: result.data.default_branch }
+    }, fresh)
   }
 
   async function contents(repository: string, ref: string, path: string, limit: number, signal: AbortSignal) {
-    const result = file.safeParse(await get('/repos/' + repository + '/contents/' + path + '?ref=' + encodeURIComponent(ref),
-      Math.ceil(limit * 1.5) + 8192, signal))
-    if (!result.success || result.data.size > limit) throw invalidSource()
-    const encoded = result.data.content.replace(/\n/g, '')
-    const bytes = Buffer.from(encoded, 'base64')
-    if (encoded !== bytes.toString('base64') || bytes.length !== result.data.size) throw invalidSource()
-    return bytes
+    if (signal.aborted) throw unavailable()
+    try { return await raw(repository, ref, path, limit, signal) }
+    catch (error) {
+      if (error instanceof HttpReadError && error.code === 'incompatible') throw invalidSource()
+      throw failure(error)
+    }
   }
 
   async function curated(repository: string, signal: AbortSignal) {
-    const source = await repo(repository, signal)
-    const data = await contents(repository, source.branch, 'haku-catalog.json', 32 * 1024, signal)
+    // HEAD is the default branch, so reading the catalog makes no API call.
+    const data = await contents(repository, 'HEAD', 'haku-catalog.json', 32 * 1024, signal)
     const result = v1ExtensionCatalogSchema.safeParse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data)))
     if (!result.success || new Set(result.data.repositories.map(item => item.repository)).size !== result.data.repositories.length) throw invalidSource()
     return result.data.repositories
   }
 
   return {
-    lookupRepository: (repository: string) => bounded(signal => repo(repository, signal)),
+    /** Adding a source records the repository's id, so it reads GitHub again rather than a cached lookup. */
+    lookupRepository: (repository: string) => bounded(signal => repo(repository, signal, true)),
     latestVersion(repository: string) {
-      return bounded(async signal => {
+      return bounded(signal => cached(latestVersions, repository, refreshAfter, async () => {
         const response = z.object({ tag_name: z.string().startsWith('v'), draft: z.literal(false) }).safeParse(
           await get('/repos/' + repository + '/releases/latest', 64 * 1024, signal))
         const version = extensionVersionSchema.safeParse(response.success ? response.data.tag_name.slice(1) : undefined)
         if (!version.success) throw invalidSource()
         return version.data
-      })
+      }))
     },
     /**
      * The newest tagged releases with whether each can run on this server (K11). Reads only each manifest; a release
      * GitHub didn't answer for is `unknown` rather than failing the list.
      */
     releases(repository: string) {
-      const cached = releaseLists.get(repository)
-      if (cached && Date.now() < cached.time + refreshAfter) return Promise.resolve(cached.value)
+      const before = releaseLists.get(repository)
+      if (before && Date.now() < before.time + refreshAfter) return Promise.resolve(before.value)
       return bounded(async signal => {
-        const listed = releaseResponse.safeParse(await get('/repos/' + repository + '/releases?per_page=' + releaseListSize, 1024 * 1024, signal))
+        let response
+        try { response = await get('/repos/' + repository + '/releases?per_page=' + releaseListSize, 1024 * 1024, signal) }
+        catch (error) {
+          // A list GitHub won't give now is still worth showing as it was.
+          if (before && error instanceof V1Problem && error.code !== 'INVALID_EXTENSION_SOURCE') return before.value
+          throw error
+        }
+        const listed = releaseResponse.safeParse(response)
         if (!listed.success) throw invalidSource()
         const tagged = listed.data.flatMap(release => {
           const version = extensionVersionSchema.safeParse(release.tag_name.startsWith('v') ? release.tag_name.slice(1) : undefined)
@@ -135,6 +193,7 @@ export function createGitHubExtensions(curatedRepository?: string, read: GitHubR
               const bytes = await contents(repository, 'v' + release.version, manifestPath, manifestMaxBytes, signal)
               known = { time: Date.now(), value: releaseCompatibility(bytes, repository, release.version) }
             } catch (error) {
+              if (error instanceof V1Problem && error.code === 'GITHUB_RATE_LIMITED') throw error
               known = error instanceof V1Problem && error.code === 'INVALID_EXTENSION_SOURCE'
                 ? { time: Date.now(), value: { compatibility: 'invalid', serverMajor: null } } : undefined
             }
@@ -164,19 +223,24 @@ export function createGitHubExtensions(curatedRepository?: string, read: GitHubR
     },
     stage(repository: string, version: string, approvedDigest?: string) {
       return bounded(async signal => {
-        const source = await repo(repository, signal)
+        // Installing (an approved digest) reads the repository and tag again: a repository recreated under the same
+        // name, or a moved tag, must not install from what a preview cached.
+        const fresh = approvedDigest !== undefined
+        const source = await repo(repository, signal, fresh)
         const tag = 'v' + version
-        const ref = z.object({ ref: z.literal('refs/tags/' + tag), object: gitObject }).safeParse(
-          await get('/repos/' + repository + '/git/ref/tags/' + tag, 16 * 1024, signal))
-        if (!ref.success) throw invalidSource()
-        let object = ref.data.object
-        for (let depth = 0; object.type === 'tag' && depth < 4; depth++) {
-          const target = z.object({ object: gitObject }).safeParse(await get('/repos/' + repository + '/git/tags/' + object.sha, 16 * 1024, signal))
-          if (!target.success) throw invalidSource()
-          object = target.data.object
-        }
-        if (object.type !== 'commit') throw invalidSource()
-        const commit = object.sha
+        const commit = await cached(tagCommits, repository + '@' + tag, refreshAfter, async () => {
+          const ref = z.object({ ref: z.literal('refs/tags/' + tag), object: gitObject }).safeParse(
+            await get('/repos/' + repository + '/git/ref/tags/' + tag, 16 * 1024, signal))
+          if (!ref.success) throw invalidSource()
+          let object = ref.data.object
+          for (let depth = 0; object.type === 'tag' && depth < 4; depth++) {
+            const target = z.object({ object: gitObject }).safeParse(await get('/repos/' + repository + '/git/tags/' + object.sha, 16 * 1024, signal))
+            if (!target.success) throw invalidSource()
+            object = target.data.object
+          }
+          if (object.type !== 'commit') throw invalidSource()
+          return object.sha
+        }, fresh)
         const load = (path: string, limit: number) => contents(repository, commit, path, limit, signal)
         const manifest = await load(manifestPath, manifestMaxBytes)
         if (approvedDigest && sha256(manifest) !== approvedDigest) throw new V1Problem(409, 'EXTENSION_RELEASE_CHANGED', 'Conflict')

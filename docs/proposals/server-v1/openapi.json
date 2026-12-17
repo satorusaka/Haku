@@ -8349,6 +8349,11 @@
               "incompatible",
               "restrictedEndpoint"
             ]
+          },
+          "retryAt": {
+            "description": "With GITHUB_RATE_LIMITED: when GitHub takes requests from this server again (HAK-374).",
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [

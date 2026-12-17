@@ -16,6 +16,15 @@ describe("problemMessage", () => {
     expect(problemMessage(problem(426, "INCOMPATIBLE_SERVER"))).toMatch(/Reload the page/)
   })
 
+  it("says when GitHub takes requests again instead of calling it an outage", () => {
+    const retryAt = new Date(2026, 11, 17, 10, 23).toISOString()
+    const time = new Date(retryAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    expect(problemMessage(problem(429, "GITHUB_RATE_LIMITED", { retryAt }))).toBe(
+      `GitHub has had too many requests from your network. Installed extensions keep working; try again after ${time}.`
+    )
+    expect(problemMessage(problem(429, "GITHUB_RATE_LIMITED"))).toMatch(/try again later\.$/)
+  })
+
   it("explains a display too large to publish", () => {
     expect(problemMessage(problem(422, "PUBLICATION_TOO_LARGE", { message: "Unprocessable Content" }))).toBe(
       "This display holds more than Haku can send to it. Remove some widgets or pages, then publish again."

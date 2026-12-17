@@ -14,6 +14,8 @@ type Problem = {
   testResult?: 'unreachable' | 'invalidCredentials' | 'incompatible' | 'restrictedEndpoint'
   /** An extension module's own words for why its connection test failed (HAK-363). */
   testMessage?: string
+  /** With GITHUB_RATE_LIMITED: when GitHub takes this server's requests again (HAK-374). */
+  retryAt?: string
 }
 export type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; /** Sent as is, such as an uploaded image. */ file?: Blob }
 
@@ -49,9 +51,9 @@ async function request(path: string, options: RequestOptions) {
     if (contentType === 'application/problem+json') {
       const parsed = v1HttpProblemSchema.safeParse(failed)
       if (parsed.success && parsed.data.status === response.status) {
-        const { title, detail, code, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, testResult, testMessage } = parsed.data
+        const { title, detail, code, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, testResult, testMessage, retryAt } = parsed.data
         throw new RequestError(response.status, {
-          code, message: detail ?? title, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, testResult, testMessage,
+          code, message: detail ?? title, issues, currentRevisionId, requestId, affectedDisplayIds, affectedRuleIds, artifact, testResult, testMessage, retryAt,
         })
       }
     } else if (failed && typeof failed === 'object' && 'error' in failed) {

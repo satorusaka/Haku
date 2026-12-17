@@ -14,6 +14,7 @@ import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifec
 import { runtimeDeclarationSchema } from '../src/v1/modules/integrations/runtime/registry.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
+import { githubExtensions } from '../test-support/fake-github-extensions.mjs'
 
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
@@ -111,7 +112,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   const setupCode = opaqueToken()
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: randomBytes(32), integrations: lifecycle,
-    setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600_000 }, extensions: { githubRead: githubFixture(repository, installed) },
+    setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600_000 }, extensions: githubExtensions(githubFixture(repository, installed)),
   })
   await lifecycle.start()
   const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
@@ -154,7 +155,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   if (installed) {
     // The kill switch refuses installed modules too.
     const off = createIntegrationLifecycle(pool, key, { runtimeDisabled: true })
-    const appOff = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), integrations: off, extensions: { githubRead: githubFixture(repository, installed) } })
+    const appOff = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), integrations: off, extensions: githubExtensions(githubFixture(repository, installed)) })
     const probe = await appOff.inject({ method: 'POST', url: '/api/v1/integrations/test', payload: config, headers: { origin, cookie: ownerCookie } })
     assert.notEqual(probe.json().result, 'ready', probe.body)
     await off.close()
