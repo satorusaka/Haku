@@ -20,6 +20,16 @@ export default function EditorFixture() {
       <EditorWorkspace name="Kitchen panel" initial={{ ...initial, configuration }} catalog={sampleCatalog} resources={sampleResources} />
     </ComplicationCatalogContext.Provider>
   }
+  if (params.has("media")) {
+    const media = [...sampleCatalog.values()].find(entry => entry.key === "haku.media")!
+    const page = initial.configuration.pages[0]!
+    const spots = [[0, 0, 2, 2], [2, 0, 4, 1], [6, 0, 4, 2], [0, 2, 6, 3], [6, 2, 3, 3], [9, 0, 3, 6]] as const
+    page.widgets = spots.map((_, i) => ({ id: `00000000-0000-4000-8000-0000000004${10 + i}`, definitionId: media.id, bindings: {}, settings: {} }))
+    page.layouts.landscape!.placements = spots.map(([col, row, cols, rows], i) => ({ instanceId: page.widgets[i]!.id, col, row, cols, rows }))
+    page.layouts.portrait!.placements = []
+    initial.configuration.profiles.landscape = { ...initial.configuration.profiles.landscape!, cols: 13, rows: 6, widthCssPx: 1054, heightCssPx: 510 }
+    return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={sampleResources} />
+  }
   if (params.has("cover")) {
     // A cover page (HAK-326): Now playing shows over the pages while media plays, its player filled by the event.
     const nowPlaying = [...sampleCatalog.values()].find(entry => entry.key === "haku.now-playing")!
