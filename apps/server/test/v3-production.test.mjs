@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import pg from 'pg'
-import { displayZooms, v1RuntimeSettingsSchema, v1RuntimeSnapshotV3Schema } from '@haku/contracts'
+import { v1RuntimeSettingsSchema, v1RuntimeSnapshotV3Schema } from '@haku/contracts'
 import { sunAt } from '@haku/contracts/v3'
 import dateComplication from '../../../examples/widget-v3/date.ts'
 import sunsetComplication from '../../../examples/widget-v3/sunset.ts'
@@ -15,18 +15,14 @@ import { recordIntegrationStatus } from '../src/v1/modules/integrations/lifecycl
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { setResourceEnabled } from '../src/v1/modules/spaces/resources.ts'
 import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
-import { createV3Measure, startV3Worker } from '../src/v1/modules/widgets/v3-measurement.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 
-// Widget format 3 in the production server (HAK-295): handshake, import, seeds, grants and trusted measurement at
-// every display zoom on the real grid. Needs PostgreSQL (HAKU_V1_TEST_DATABASE_URL) and Playwright's Chromium.
+// Widget format 3 in the production server (HAK-295): handshake, import, seeds and grants. Publishing never measures
+// fit; built-ins are checked when they are built (v3-builtins.test.mjs). Needs PostgreSQL (HAKU_V1_TEST_DATABASE_URL).
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const origin = 'https://haku.test'
 const password = 'test-widget-format-3-password'
-// CI runners and the lab have Google Chrome; HAKU_V3_BROWSER names another Chromium.
-const browser = process.env.HAKU_V3_BROWSER || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined)
-const measure = createV3Measure(() => startV3Worker(browser))
 
 async function server(t, widgets, extra = {}) {
   const suffix = randomBytes(8).toString('hex')
@@ -137,7 +133,7 @@ const readout = (key, root) => ({
 })
 
 test('a format 3 server shakes hands, seeds v3 built-ins and refuses other clients', { skip: !database }, async t => {
-  const { app, call } = await server(t, { format: 3, measure })
+  const { app, call } = await server(t, { format: 3 })
   const hello = (await app.inject({ method: 'GET', url: '/api/v1/handshake' })).json()
   assert.equal(hello.widgetFormat, 3)
   assert.match(hello.registryDigest, /^[0-9a-f]{64}$/)
@@ -165,7 +161,7 @@ test('a format 3 server shakes hands, seeds v3 built-ins and refuses other clien
 })
 
 test('a format 3 server imports only v3 packages through the shared parser', { skip: !database }, async t => {
-  const { call } = await server(t, { format: 3, measure })
+  const { call } = await server(t, { format: 3 })
   const package_ = readout('test.reading', { type: 'value', value: { ref: 'sensor.value' }, fallback: '—' })
   const staged = await install(call, package_)
   assert.equal(staged.package.formatVersion, 3)
@@ -180,8 +176,8 @@ test('a format 3 server imports only v3 packages through the shared parser', { s
   assert.ok((await catalog(call))['test.reading'])
 })
 
-test('a format 3 publication grants placed actions and measures every zoom on the real grid', { skip: !database }, async t => {
-  const { pool, call, display, resources } = await server(t, { format: 3, measure })
+test('a format 3 publication grants placed actions', { skip: !database }, async t => {
+  const { pool, call, display, resources } = await server(t, { format: 3 })
   const widgets = await catalog(call)
   const ids = { reading: randomUUID(), lamp: randomUUID(), plug: randomUUID() }
   const revision = await publish(call, display, [
@@ -193,40 +189,18 @@ test('a format 3 publication grants placed actions and measures every zoom on th
   // Only what the placed footprint sends is granted: the Light's 2×1 switches power, its larger sizes also dim.
   assert.deepEqual(bindings.map(row => [row.input_key, row.actions]), [['device', ['setPower']], ['sensor', []]])
 
-  const { rows: pinned } = await pool.query(
-    'SELECT instance_id, evidence FROM haku_v1.display_revision_widgets WHERE revision_id = $1', [revision.id])
-  for (const { evidence } of pinned) {
-    assert.match(evidence.inputDigest, /^[0-9a-f]{64}$/)
-    assert.match(evidence.browser, /^Chromium /)
-    // Every display zoom fits a 2×2 and a 2×1 on 800 × 480, each in both variants, all on the grid that zoom generates.
-    assert.deepEqual([...new Set(evidence.targets.map(target => target.displayZoom))], [...displayZooms])
-    assert.equal(evidence.targets.length, displayZooms.length * 2)
-    assert.equal(evidence.reports.length, evidence.targets.length)
-    const reference = evidence.targets.find(target => target.displayZoom === 100)
-    assert.equal(Math.round(reference.zoom), 100)
-    assert.ok(evidence.reports.every(report => report.status === 'ok'))
-  }
-  const reading = pinned.find(row => row.instance_id === ids.reading).evidence
-  assert.deepEqual(reading.targets.find(target => target.displayZoom === 100 && target.variant === 'interactive'),
-    { orientation: 'landscape', footprint: '2x2', variant: 'interactive', displayZoom: 100, pitch: reading.targets[2].pitch, width: 148.8, height: 146.66666666666666, zoom: 100 })
 })
 
-test('a format 3 publication is refused when a widget overflows, measurement fails or a v2 widget is placed', { skip: !database }, async t => {
-  let failing = false
-  const flaky = (...args) => failing ? Promise.reject(Error('no browser')) : measure(...args)
-  const { pool, call, display, resources } = await server(t, { format: 3, measure: flaky })
+test('a format 3 publication goes through when a widget overflows, and refuses a v2 widget', { skip: !database }, async t => {
+  const { pool, call, display, resources } = await server(t, { format: 3 })
   const sensor = resources['sensor.kitchen']
   const wide = readout('test.too-wide', { type: 'text', text: 'Wide', priority: 'required', modifiers: [{ op: 'frame', width: 400, height: 40 }] })
   const staged = await install(call, wide)
-  const refused = await publish(call, display, [{ id: randomUUID(), definitionId: staged.definitionId, bindings: { sensor }, at: { col: 0, row: 0, cols: 1, rows: 1 } }], 422)
-  assert.equal(refused.issues[0].code, 'REQUIRED_OVERFLOW')
-  assert.match(refused.issues[0].message, /landscape 1x1 at 75% interactive/)
+  // Fit is the author's to check when they build the widget (Jimmy, 17 Dec 2026): a household's publish never refuses it.
+  await publish(call, display, [{ id: randomUUID(), definitionId: staged.definitionId, bindings: { sensor }, at: { col: 0, row: 0, cols: 1, rows: 1 } }])
 
   const widgets = await catalog(call)
   const reading = { id: randomUUID(), definitionId: widgets['haku.readout'].id, bindings: { sensor }, at: { col: 0, row: 0, cols: 2, rows: 2 } }
-  failing = true
-  assert.equal((await publish(call, display, [reading], 503)).code, 'MEASUREMENT_UNAVAILABLE')
-  failing = false
 
   // The v2 built-in Light is still in the database until v2 is removed, but a v3 display can't place it.
   const { rows: [v2Light] } = await pool.query("SELECT id FROM haku_v1.widget_definitions WHERE key = 'haku.light' AND format_version = 2")
@@ -248,7 +222,7 @@ test('a format 2 server keeps v2 clients working and refuses v3 ones', { skip: !
 })
 
 test('a format 3 display reads v3 packages, loading inputs, grants, $sun and calendar ranges (HAK-322)', { skip: !database }, async t => {
-  const { call, display, resources, pair } = await server(t, { format: 3, measure })
+  const { call, display, resources, pair } = await server(t, { format: 3 })
   await call('PUT', '/household/location', { label: 'Singapore', latitude: 1.29, longitude: 103.85, timeZone: 'Asia/Singapore' })
   const widgets = await catalog(call)
   const ids = { reading: randomUUID(), lamp: randomUUID(), plug: randomUUID() }
@@ -282,7 +256,7 @@ test('a format 3 display reads v3 packages, loading inputs, grants, $sun and cal
 })
 
 test('calendars are optional and an input with multiple takes an ordered list (HAK-353)', { skip: !database }, async t => {
-  const { pool, call, display, resources, pair } = await server(t, { format: 3, measure })
+  const { pool, call, display, resources, pair } = await server(t, { format: 3 })
   const widgets = await catalog(call)
   const month = widgets['haku.month'], upNext = widgets['haku.up-next']
   const at = { col: 0, row: 0, cols: 4, rows: 4 }
@@ -353,7 +327,7 @@ test('each calendar has one colour: automatic, its provider\'s, or the Owner\'s 
 })
 
 test('a format 3 display publishes a Full Page page and saves a v3 screen saver (HAK-326)', { skip: !database }, async t => {
-  const { pool, call, display, pair } = await server(t, { format: 3, measure })
+  const { pool, call, display, pair } = await server(t, { format: 3 })
   const widgets = await catalog(call)
   const clock = widgets['haku.typography-clock']
   const id = randomUUID()
@@ -365,12 +339,8 @@ test('a format 3 display publishes a Full Page page and saves a v3 screen saver 
   await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: draft.configuration })
   const current = await call('GET', path)
   const revision = await call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, 201)
-  const { rows: [pinned] } = await pool.query('SELECT evidence FROM haku_v1.display_revision_widgets WHERE revision_id = $1', [revision.id])
-  // Measured as a page at each zoom the 800 × 480 screen has a grid for, in layout units, with its size class.
-  assert.ok(pinned.evidence.targets.length > 0 && pinned.evidence.targets.every(target => target.footprint === 'page' && target.zoom === 100))
-  assert.ok(pinned.evidence.reports.every(report => report.status === 'ok'))
-  assert.deepEqual(pinned.evidence.targets.find(target => target.displayZoom === 100 && target.variant === 'ambient'),
-    { orientation: 'landscape', footprint: 'page', variant: 'ambient', displayZoom: 100, pitch: 80, width: 800, height: 480, zoom: 100 })
+  const { rows: pinned } = await pool.query('SELECT instance_id FROM haku_v1.display_revision_widgets WHERE revision_id = $1', [revision.id])
+  assert.deepEqual(pinned.map(row => row.instance_id), [id])
 
   // A grid placement on a Full Page page, or a second widget, is refused.
   const again = await call('GET', path + '/draft')
@@ -395,7 +365,7 @@ test('a format 3 display publishes a Full Page page and saves a v3 screen saver 
 })
 
 test('a Full Page widget publishes with complications in its slots, each pinned and checked (HAK-326)', { skip: !database }, async t => {
-  const { pool, call, display } = await server(t, { format: 3, measure })
+  const { pool, call, display } = await server(t, { format: 3 })
   const widgets = await catalog(call)
   const date = await install(call, dateComplication)
   const sunset = await install(call, sunsetComplication)
@@ -430,7 +400,7 @@ test('a Full Page widget publishes with complications in its slots, each pinned 
 test('a cover page publishes for its event, stays out of the page order, and presents the event’s resource (HAK-326)', { skip: !database }, async t => {
   let events = []
   const displayEvents = { covers: () => events, navigation: () => undefined, subscribe: () => () => {}, invalidate() {}, manual() {}, rotating: 0 }
-  const { call, display, resources, pair } = await server(t, { format: 3, measure }, { displayEvents })
+  const { call, display, resources, pair } = await server(t, { format: 3 }, { displayEvents })
   const widgets = await catalog(call)
   // A small cover, so the 800 × 480 screen fits it at every zoom (Now playing doesn't at 200%: HAK-345).
   const pageRoot = { type: 'column', arrange: { gap: 8, align: 'stretch', fill: true }, children: [

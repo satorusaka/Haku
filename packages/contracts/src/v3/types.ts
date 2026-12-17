@@ -26,9 +26,14 @@ export type V3Registry = V2CapabilityRegistry
 export type V3Ref = { ref: string }
 export type V3Expr = string | number | boolean | V3Ref
 export type V3Action = { input: string; name: string }
+/** A widget's hour cycle setting: the household's, or a 24-hour or 12-hour clock for this widget. */
+export type V3HourCycleSetting = 'auto' | 'h23' | 'h12'
 export type V3Setting =
-  /** `multiline` asks Studio for a text box that takes line breaks, for a note's body. */
-  | { kind: 'text'; default: string; label: string; multiline?: boolean }
+  /**
+   * `multiline` asks Studio for a text box that takes line breaks, for a note's body. `maxLength` caps the value in
+   * characters, 1–4096 (default 512, as v2); Studio's field stops there and the server rejects a longer value.
+   */
+  | { kind: 'text'; default: string; label: string; multiline?: boolean; maxLength?: number }
   | { kind: 'number'; default: number; label: string; min: number; max: number; step: number }
   | { kind: 'toggle'; default: boolean; label: string }
   /** Lets an Owner turn the tile surface off (a bare tile). At most one per package. Off: no fill, rim, blur or shadow. */
@@ -37,6 +42,23 @@ export type V3Setting =
   | { kind: 'choice'; default: string | number; label: string; options: { value: string | number; label: string }[] }
   /** Any Material Symbols Rounded name, picked in Studio's icon picker (HAK-305). An `icon` node draws it by `$settings` ref. */
   | { kind: 'icon'; default: IconName; label: string }
+  /**
+   * The widget's own clock (ADR-040, HAK-354): `auto` follows the household's Time format, `h23` and `h12` override it for
+   * this widget's `$clock`, `$sun` and time values. At most one per package.
+   */
+  | { kind: 'hourCycle'; default: V3HourCycleSetting; label: string }
+  /**
+   * The options the Owner shows, in their order (HAK-352): up to `max` strings, drawn by a choice's `owner.order`. `options`
+   * is an input's list of strings, such as a mode list's `modes`, or fixed options, which `offeredBy` (an input's list)
+   * narrows to the ones the device offers. A list from an input may default to null: follow the device's options and order.
+   */
+  | { kind: 'list'; default: string[] | null; label: string; max: number; options: V3Ref | V3SettingOption[]; offeredBy?: V3Ref }
+  /** An icon the Owner picks for each option of an input's list of strings (HAK-352), drawn by a choice's `owner.icons`. */
+  | { kind: 'optionIcons'; default: Record<string, IconName>; label: string; options: V3Ref }
+/** A fixed option of a list setting: its value, its name in Studio and, optionally, its glyph there. */
+export type V3SettingOption = { value: string; label: string; icon?: IconName }
+/** A setting's value: a list setting holds strings (or null, following the device), an optionIcons setting a map. */
+export type V3SettingValue = V3Scalar | string[] | Record<string, string> | null
 export type V3Track = { kind: 'fixed'; size: number } | { kind:'intrinsic' } | { kind:'flex'; weight:number }
 export type V3Cell = { row:number; column:number; rowSpan:number; columnSpan:number; child:V3Node }
 export type V3Modifier =
@@ -45,7 +67,8 @@ export type V3Modifier =
   | { op:'frame'; width?:number; height?:number }
   /**
    * Round and clip the node. `concentric` (doc 31 §2b) takes the corner of its container (the tile, or the nearest
-   * concentric ancestor) minus its distance to that container's edge, per corner, floor 4, in the tile's corner shape.
+   * concentric ancestor) minus its inset from that container's edges, the same on every corner (a node flush with an
+   * edge, per corner), floor 4, in the tile's corner shape.
    */
   | { op:'clip'; radius:number | 'concentric' }
   | { op:'background'; paint:'primary' | 'surface' | 'accent' | 'accentWash' }
@@ -151,8 +174,11 @@ export type V3Node = V3Common & (
     shape?: 'round' | 'pill' | 'wide'
     /** Lays out at its content's size, a glyph, while its 44-unit target reaches past it, as v2's glyph buttons (HAK-312). */
     outset?: boolean } & Omit<Control,'value'|'arg'>)
-  /** `aspect: 'square'` keeps the image square inside its box (Media's 4×6 cover, HAK-312). */
-  | { type:'image'; source:V3Ref; fallback:V3Node; label?:string; aspect?:'square' }
+  /**
+   * `aspect` keeps the image at that width-to-height ratio inside its box, as large as the box allows: a number (`1`,
+   * `16 / 9`) or a `"16:9"` ratio, between 1:10 and 10:1 (HAK-356). Media's album art is `1`.
+   */
+  | { type:'image'; source:V3Ref; fallback:V3Node; label?:string; aspect?:V3Aspect }
   | ({ type: 'stepper'; /** v2's surface stepper: the tile's halves are the targets, plain glyphs, a hairline between. */ plain?: boolean; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref } | { choices: V3Ref }; decrement?: V3Node; increment?: V3Node } & Control)
   | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued'; /** As a button's. */ outset?: boolean } & Control)
   /**
@@ -160,14 +186,24 @@ export type V3Node = V3Common & (
    * draws it; a tap sends the option as `arg`. It shows the first `limit` options in list order; the rest wait for the
    * drawer. `show` is fixed or a choice setting of 'label' | 'icon' | 'both'.
    */
-  | ({ type: 'choice' } & V3ChoiceOptions & Omit<Control,'style'> & { limit: number; arrangement?: 'row'|'stack'|'balanced'; show?: 'label'|'icon'|'both'|V3Ref })
+  | ({ type: 'choice' } & V3ChoiceOptions & Omit<Control,'style'> & { limit: number; arrangement?: 'row'|'stack'|'balanced'; show?: 'label'|'icon'|'both'|V3Ref
+    /**
+     * `chips` draws each option as v2's round chip in a row instead (HAK-352): its glyph (its name without one), the
+     * current option on the selected disc. The current option always shows, taking the last chip's place past `limit`.
+     */
+    appearance?: 'segments'|'chips' })
   /**
    * `track: 'groove'` draws v2's groove, as the drawer's level (HAK-312); `ends` puts a glyph at each end of it, outside
    * the drag area (Media's volume).
    */
   | ({ type: 'range'; track?:'bar'|'none'|'groove'; ends?:{ low:IconName; high:IconName };
       /** `warmth` paints the whole tile warm to cool across the range (kelvin), with a white edge at the value (v2's Warmth). */
-      gradient?: 'warmth'; limits?:{min?:V3Ref;max?:V3Ref;step?:V3Ref}; min: number; max: number; step: number; axis?: 'horizontal'|'vertical'; drag?: 'absolute'|'relative'; tapStyle?: V3Node;
+      gradient?: 'warmth';
+      /**
+       * While it reads false the host draws no level (the edge-lit fill or the bar's fill); the control still drags and
+       * shows its style. Usually a toggle setting, as v2's Light "Show level meter" (HAK-354). Default: drawn.
+       */
+      meter?: V3Expr; limits?:{min?:V3Ref;max?:V3Ref;step?:V3Ref}; min: number; max: number; step: number; axis?: 'horizontal'|'vertical'; drag?: 'absolute'|'relative'; tapStyle?: V3Node;
       /** A button the host places in the control's top-trailing corner, outside the drag surface. */
       chip?: V3Node;
       /** While every condition holds the device is travelling; when they stop holding, an outstanding target clears. */
@@ -201,7 +237,12 @@ export type V3Node = V3Common & (
       ahead?: boolean; scale?: { low: string; high: string }; item: V3Node; leading?: V3Node; empty?: V3Node }
   /** A bar from `from` to `to` on a track running `min` to `max`, as v2's forecast bars (HAK-313). */
   | { type: 'span'; from: V3Ref; to: V3Ref; min: V3Ref; max: V3Ref }
-  | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string}; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:V3Predicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:V3Predicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false; /** `scroll` loops rows that don't fit like the marquee instead of fitting them (HAK-347): pinned rows stay, the rest pause at the top, scroll up past the end and round to the top again; no "N more" line and no marquee inside. Reduced motion and Low power fit rows as usual. */ overflow?:'scroll' }
+  | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string}; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:V3Predicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:V3Predicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false;
+    /**
+     * Only rows whose day (of `sortBy`, else `groupBy`; one under way counts as today) is within this many days from
+     * today, 1–31, such as v2's Calendar agenda of the next 1, 3 or 7 days (HAK-354). A ref that reads 0 keeps every day.
+     */
+    days?: number | V3Ref; /** `scroll` loops rows that don't fit like the marquee instead of fitting them (HAK-347): pinned rows stay, the rest pause at the top, scroll up past the end and round to the top again; no "N more" line and no marquee inside. Reduced motion and Low power fit rows as usual. */ overflow?:'scroll' }
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
 export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number }
@@ -218,6 +259,9 @@ export type V3Lit = { when: V3Predicate[]; mixed?: V3Predicate[]; tint?: V3Ref }
  * the display's size class (doc 32): one without a size serves every class it isn't declared for, and a class without
  * its own layout takes the next smaller declared one.
  */
+/** An image's width-to-height ratio: a number such as `1` or `16 / 9`, or a `"16:9"` ratio (HAK-356). */
+export type V3Aspect = number | `${number}:${number}`
+
 export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; size?: 'compact' | 'regular' | 'expanded'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; /** An inset in units, a named one, or v2's compact named control's: shallow block insets and a shorter end (HAK-274). */ padding?:number | V3Inset | { vertical:number; start:number; end:number }; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node;
   /**
    * v2's lit tile (HAK-291): while `when` holds the host lights the surface in the key colour, or in the warmth of `tint`
@@ -277,7 +321,7 @@ export type V3Manifest = {
 /** One sample: a report for each input, as its capability reports it, and setting values to show instead of defaults. */
 export type V3PreviewSample = {
   reports?: Record<string, Record<string, unknown>>
-  settings?: Record<string, V3Scalar>
+  settings?: Record<string, V3SettingValue>
 }
 /**
  * A widget's preview (doc 30). It pins its own moment, a local date and time in `zone` (default 2026-12-12T10:09:30 in
@@ -338,6 +382,14 @@ export type V3Package = V3Manifest | V3ComplicationManifest
  */
 export type V3ChoiceOptions = {
   options: V3Ref; labels?: Record<string, string>; icons?: Record<string, IconName>; reported?: { labels?: V3Ref; icons?: V3Ref }
+  /**
+   * What the Owner picked in Studio (HAK-352). `order` reads a list setting: the options it names that `options` holds,
+   * in its order; the rest are hidden. While it is null the choice follows `options`. `icons` reads an optionIcons
+   * setting, whose icons come before the device's and the author's.
+   */
+  owner?: { order?: V3Ref; icons?: V3Ref }
+  /** Options never shown, such as a climate unit's `off`, which its power switch covers. */
+  exclude?: string[]
 }
 type DrawerControl = { label: string; value: V3Ref; action: V3Action; arg: string; policy?: V3Policy; when?: V3Predicate[] }
 /** One option from a list of strings, drawn as a track (up to 5 options) or a select row with a list page. */

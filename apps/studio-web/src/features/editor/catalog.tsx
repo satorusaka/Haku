@@ -1,6 +1,6 @@
 import "@haku/renderer-react/v3.css"
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
-import { boundIds, calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
+import { boundIds, calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { calendarRangeCapability, civilDateOf, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
 import { displayFirstWeekday, useDisplayStyle } from "@haku/renderer-react"
@@ -8,6 +8,7 @@ import { WidgetV3, type V3Environment } from "@haku/renderer-react/v3"
 import { useHousehold, useHouseholdFormats } from "@/api/queries"
 import type { DraftWidget, EditorPage, ParkedPosition, Point } from "./model"
 import { lightFootprint, parkedFootprint, parkingSpots, unplacedWidgets, type Footprint } from "./placement"
+import { useWidgetRegistry } from "./registry"
 import { widgetName, type BindableLight } from "./widget-inspector"
 
 /** An installed widget definition and the v3 package of its active version, and the extension that supplies it, if any. */
@@ -238,12 +239,22 @@ export function WidgetPreview({ widget, entry, rows, cols = 2, resources = [], p
   const firstWeekday = displayFirstWeekday(formats)
   const requested = useRequested(entry, widget, timeZone, firstWeekday)
   const footprint = footprintKey(cols, rows)
+  const registry = useWidgetRegistry()
   const day = civilDateOf(Date.now(), timeZone)
-  const drawn = useMemo(() => entry ? studioResources(widget, entry, resources, footprint, standardRegistry, requested,
+  const drawn = useMemo(() => entry ? studioResources(widget, entry, resources, footprint, registry, requested,
     { settings: widget.settings, now: Date.now(), timeZone, firstWeekday }) : {},
   // The day keeps an unbound calendar on today's dates.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [widget, entry, resources, footprint, requested, timeZone, firstWeekday, day])
+  [widget, entry, resources, footprint, registry, requested, timeZone, firstWeekday, day])
+  // A widget drawn wholly from its preview draws at the preview's moment, as the picker does: its sample forecast,
+  // calendar and history are dated then, so at today's date they would read as past and show one day or none (HAK-364).
+  // An unbound optional calendar isn't drawn from its preview: it shows today's dates, empty, as the Display will (HAK-353).
+  const moment = useMemo(() => {
+    if (!entry || !sampleOnly(widget, entry.manifest)) return undefined
+    if (Object.values(entry.manifest.inputs).some(input => input.optional && input.range)) return undefined
+    const data = previewData(entry.manifest, footprint, registry)
+    return { now: data.now, timeZone: data.timeZone }
+  }, [widget, entry, footprint, registry])
   // A Full Page widget's slots, filled from the complications chosen for them and their resources' current reports.
   const complications = useContext(ComplicationCatalogContext)
   const slots = useMemo(() => Object.fromEntries(Object.entries(widget.complications ?? {}).flatMap(([slot, item]): [string, SlotFill][] => {
@@ -257,19 +268,32 @@ export function WidgetPreview({ widget, entry, rows, cols = 2, resources = [], p
     return [[slot, { manifest: found.manifest, settings: item.settings, resources: bound }]]
   })), [widget.complications, complications, resources])
   if (!entry) return <div className="editor-unsupported">{widgetName(widget)}</div>
-  return <HouseholdTile manifest={entry.manifest} settings={widget.settings} cols={cols} rows={rows} profile={profile} resources={drawn} slots={slots} />
+  return <HouseholdTile manifest={entry.manifest} settings={widget.settings} cols={cols} rows={rows} profile={profile} resources={drawn} slots={slots}
+    {...(moment ? { moment } : {})} />
 }
 
-/** A v3 widget drawn inert with the household's formats and time zone and the surrounding display style. */
-export function HouseholdTile({ manifest, settings, cols, rows, profile, resources, slots }: {
+/** Whether every input of a widget that reads any is unbound, so the canvas draws it from its preview data alone. */
+export function sampleOnly(widget: DraftWidget, manifest: V3Manifest) {
+  const inputs = Object.keys(manifest.inputs)
+  return inputs.length > 0 && inputs.every(key => !v1BoundResourceIds(widget.bindings[key]).length)
+}
+
+/**
+ * A v3 widget drawn inert with the household's formats and time zone and the surrounding display style, against the
+ * registry displays use (with extension capabilities) and with server-served pictures such as media artwork.
+ */
+export function HouseholdTile({ manifest, settings, cols, rows, profile, resources, slots, moment }: {
   manifest: V3Manifest; settings: DraftWidget["settings"]; cols: number; rows: number; profile: GridProfile; resources: Record<string, RuntimeResource>
   /** A Full Page widget's filled slots (doc 29). */
   slots?: Record<string, SlotFill>
+  /** Draw at this moment and zone instead of now in the household's: a widget drawn from its preview data (HAK-364). */
+  moment?: { now: number; timeZone: string }
 }) {
   const formats = useHouseholdFormats()
   const household = useHousehold().data
   const style = useDisplayStyle()
-  const timeZone = household?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  const registry = useWidgetRegistry()
+  const timeZone = moment?.timeZone ?? household?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const locale = formats.locale ?? navigator.language
   const cycle = formats.hourCycle ?? new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle
   const env: Partial<V3Environment> = {
@@ -277,12 +301,12 @@ export function HouseholdTile({ manifest, settings, cols, rows, profile, resourc
     hourCycle: cycle === "h11" || cycle === "h12" ? "h12" : "h23", units: household?.formats.units ?? "auto",
     theme: style.appearance, backdrop: style.backdrop ?? style.appearance, tinted: style.rendering === "tinted",
     surface: style.surface, cornerScale: style.cornerScale, keyColor: style.keyColor, lowPower: style.lowPower,
-    active: false, now: Date.now(),
+    active: false, now: moment?.now ?? Date.now(),
   }
   const complications = slots && Object.keys(slots).length
     ? slotTexts(slots, { now: env.now!, locale, timeZone, hourCycle: env.hourCycle! }) : undefined
   return <WidgetV3 manifest={manifest} footprint={footprintKey(cols, rows)} resources={resources} settings={settings} env={env}
-    {...(complications ? { complications } : {})} />
+    registry={registry} resolveAsset={serverAsset} {...(complications ? { complications } : {})} />
 }
 
 /** Whether the widget draws a clock or a date and nothing else: no inputs (the Time & date family). */

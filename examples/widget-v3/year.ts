@@ -1,5 +1,5 @@
 import {
-  type V3Node, type V3SceneMark, backgroundSetting, caption, clock, compare, div, group, level, mul, paint, rect, scene, sceneText,
+  type V3Node, type V3SceneMark, backgroundSetting, textSetting, caption, clock, compare, div, group, level, mul, paint, rect, scene, sceneText,
   select, stack, text, widget,
 } from '@haku/sdk/v3'
 import { frameScene, palette } from './clock-date.ts'
@@ -60,4 +60,4 @@ export default widget('haku.year', '1.0.0', 'Year', [], {
   '4x2': page(heading(clock.weekdayLong, clock.monthLong, 24),
     stack({ axis: 'vertical', align: 'end', gap: 2 }, percent(24), quiet(caption('of'), caption(clock.year))),
     bars(288, 56)),
-}, { background: backgroundSetting() }, palette)
+}, { label: textSetting('Name', 'Year'), background: backgroundSetting() }, palette)

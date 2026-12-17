@@ -7,6 +7,7 @@ import { conditionMatches, type V3Node } from '@haku/contracts/v3'
 import type { Scope } from './model.ts'
 import { listGap, listPause, listSpeed, marqueeFade, marqueeKeyframes, marqueeTravelTime } from './marquee-math.ts'
 import { MarqueeGroup, MarqueeStill, useMarqueeGroup } from './media.tsx'
+import { layoutRect, screenScale } from './measure.ts'
 
 type ListNode = Extract<V3Node, { type: 'fitList' }>
 type Row = { row: Scope; key?: unknown; heading?: boolean }
@@ -52,8 +53,9 @@ export function ScrollingList({ node, rows, path, leading, empty, entry }: Props
     if (!clip || !copy) return
     const measure = () => {
       const unit = parseFloat(getComputedStyle(clip).getPropertyValue('--u')) || 1
-      const height = copy.getBoundingClientRect().height - (parseFloat(getComputedStyle(copy).paddingBlockEnd) || 0)
-      const next = height - clip.getBoundingClientRect().height > 0.5 ? { travel: Math.round((height + listGap * unit) * 100) / 100, unit } : undefined
+      const scale = screenScale(clip)
+      const height = layoutRect(copy, scale).height - (parseFloat(getComputedStyle(copy).paddingBlockEnd) || 0)
+      const next = height - layoutRect(clip, scale).height > 0.5 ? { travel: Math.round((height + listGap * unit) * 100) / 100, unit } : undefined
       const apply = () => setTrip(was => was?.travel === next?.travel && was?.unit === next?.unit ? was : next)
       // New rows mid-scroll wait for the cycle to come round to the top, so the list never jumps while it moves.
       clearTimeout(pending.current)

@@ -3,11 +3,11 @@ import { Input } from "@/components/ui/input"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { LockIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
-import { v1BoundResourceIds, type GridProfile, type V1Binding } from "@haku/contracts"
+import { targetFloor, v1BoundResourceIds, type GridProfile, type V1Binding } from "@haku/contracts"
 import { v3EventKinds } from "@haku/contracts/v3"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
-import { fieldDeclaration, fieldValue, settingDefaults, settingValue } from "./settings/v3-setting"
+import { builtInIcons, fieldDeclaration, fieldValue, settingDefaults, settingInput, settingValue } from "./settings/v3-setting"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, type CatalogEntry } from "./catalog"
@@ -16,6 +16,7 @@ import type { CalendarColor } from "@haku/contracts/v3"
 import { useSignedInOwner } from "@/session/session"
 import { useSetResourceColor } from "@/features/integrations/data"
 import { CalendarColorMenu, CalendarSwatch, calendarColorNames } from "@/features/integrations/calendar-color"
+import { choiceSizeNote } from "./choice-size-note"
 import { coverSuggestion } from "./cover-suggestion"
 import { fanSuggestion, lightSuggestion } from "./light-suggestion"
 import {
@@ -50,7 +51,7 @@ const capabilityLabel: Record<string, string> = {
   "control.mode.v1": "mode list", "cover.position.v1": "cover", "fan.control.v1": "fan", "light.control.v1": "light", "light.power.v1": "light", "light.warmth.v1": "light with warmth", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "calendar.range.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
 }
 
-export function WidgetInspector({ widget, page, placement, parked, parkedAt, resources, entry, selectedCount, onEdit, onMove }: {
+export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove }: {
   widget: DraftWidget
   page: EditorPage
   placement?: GridPlacement
@@ -94,6 +95,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, res
   // An icon the integration asked for that Haku can't draw, so icon settings can say which one to replace.
   const untranslated = inputs.map(([key]) => resources.find(item => item.id === widget.bindings[key])).find(item => item?.requestedIcon)
   const context: SettingContext = { boundValues: reports.length ? Object.fromEntries(reports) : null, boundInputs,
+    builtInIcons: entry ? builtInIcons(entry.manifest) : undefined,
     ...(untranslated?.requestedIcon ? { requestedIcon: { name: untranslated.requestedIcon, integration: untranslated.integrationName } } : {}) }
   // A bound control whose integration doesn't allow device control only shows state; the note under Resource says so.
   const readOnlyControl = inputs.filter(([key]) => controls.has(key))
@@ -133,6 +135,8 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, res
           </SegmentedControlItem>
         })}
       </SegmentedControl>
+      {entry && <ChoiceSizeNote note={choiceSizeNote({ manifest: entry.manifest, cols: width, rows: height, settings: widget.settings,
+        reports: context.boundValues, profile })} />}
     </div>}
     {background && <SettingField name={background[0]} declaration={fieldDeclaration(background[1])} context={context}
       value={fieldValue(background[1], widget.settings[background[0]])}
@@ -246,6 +250,17 @@ function SlotsSection({ widget, slots, resources, onEdit }: {
   </section>
 }
 
+/** How many of a choice's options this size shows, and whether its segments clear the touch target (HAK-366). */
+function ChoiceSizeNote({ note }: { note: ReturnType<typeof choiceSizeNote> }) {
+  if (!note) return null
+  return <>
+    <p className="text-xs text-haku-secondary" role="status">{note.text}</p>
+    {note.tight && <p className="text-xs text-haku-secondary" role="note">
+      These options need {targetFloor} px per touch target. Increase page zoom or show fewer options.
+    </p>}
+  </>
+}
+
 /** A footprint drawn as its cells, up to 4 × 4. */
 function FootprintShape({ cols, rows, active }: { cols: number; rows: number; active: boolean }) {
   return <span aria-hidden className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${cols}, 6px)` }}>
@@ -280,10 +295,14 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
     const next = after?.icon && isIconName(after.icon) ? after.icon : defaults[setting]
     return single && untouched && next !== current ? [[setting, next]] : []
   }))
+  // Another resource's options mean nothing to the new one, so lists and icons drawn from this input go back to defaults.
+  const changed = JSON.stringify(widget.bindings[key] ?? null) !== JSON.stringify(binding)
+  const fromThisInput = Object.fromEntries(Object.entries(entry?.manifest.settings ?? {}).flatMap(([name, declaration]) =>
+    changed && settingInput(declaration) === key && Object.hasOwn(widget.settings, name) ? [[name, declaration.default]] : []))
   // An undeclared label an earlier Studio added is dropped, so binding again fixes the widget.
   const { label: _undeclared, ...kept } = widget.settings
   return { ...widget, bindings: { ...widget.bindings, [key]: binding },
-    settings: { ...(hasLabel ? widget.settings : kept), ...(follows ? { label: after.label } : {}), ...icons } }
+    settings: { ...(hasLabel ? widget.settings : kept), ...(follows ? { label: after.label } : {}), ...icons, ...fromThisInput } }
 }
 
 /** The label over an input that takes several resources: "Calendars" for calendars. */

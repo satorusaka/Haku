@@ -175,6 +175,7 @@ export const tasks = ['Submit invoices', 'Send proposal', 'Review translations',
 }))
 
 // weather.forecast.v1 at the preview moment (10:09 local): a warm morning with afternoon storms, as Singapore often has.
+// Ten days, so the largest daily layouts (eight days) draw full (HAK-364).
 // The dev fixtures draw from it too.
 const hourAt = (hours: number) => new Date(Date.parse('2026-12-12T03:00:00Z') + hours * 3_600_000).toISOString().replace('.000Z', '+00:00')
 const dayAt = (days: number) => new Date(Date.parse('2026-12-12T04:00:00Z') + days * 86_400_000).toISOString().replace('.000Z', '+00:00')
@@ -185,7 +186,7 @@ export function forecast(): Report {
   ] as const).map(([condition, temperature, precipitation], i) => ({ time: hourAt(i), condition, temperature, precipitation }))
   const daily = ([
     ['lightning-rainy', 31, 25, 80], ['rainy', 30, 25, 70], ['partly-cloudy', 32, 26, 30], ['sunny', 33, 26, 10], ['cloudy', 31, 25, 40],
-    ['rainy', 30, 24, 60], ['partly-cloudy', 31, 25, 20],
+    ['rainy', 30, 24, 60], ['partly-cloudy', 31, 25, 20], ['sunny', 33, 27, 10], ['lightning-rainy', 30, 24, 80], ['cloudy', 31, 25, 30],
   ] as const).map(([condition, high, low, precipitation], i) => ({ time: dayAt(i), condition, high, low, precipitation }))
   return {
     location: 'Singapore', condition: 'partly-cloudy', temperature: 28, unit: '°C', high: 31, low: 25, humidity: 78,

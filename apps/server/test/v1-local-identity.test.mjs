@@ -926,7 +926,24 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const commandRequest = (isOn, overrides = {}) => ({
             commandId: randomUUID(), revisionId, instanceId: widgetId, inputKey: 'light', action: 'setPower', args: { isOn }, ...overrides,
           })
-          const send = (payload, session = cookie, requestOrigin = origin) =>
+          // A display keeps to the device's command interval (HAK-349: half of Home Assistant's 250 ms is refused), so
+          // each new command waits out that spacing here; a retry of the same command goes at once.
+          // The wait counts from the last answer, which comes after the server stored that command.
+          let lastCommand = { id: undefined, done: Promise.resolve(0) }
+          const send = async (payload, session = cookie, requestOrigin = origin) => {
+            if (payload?.commandId === lastCommand.id) return request('POST', '/runtime/commands', { server, payload, session, requestOrigin })
+            const prior = lastCommand.done
+            let answered
+            lastCommand = { id: payload?.commandId, done: new Promise(resolve => { answered = resolve }) }
+            const wait = await prior + 130 - Date.now()
+            if (wait > 0) await sleep(wait)
+            try {
+              return await request('POST', '/runtime/commands', { server, payload, session, requestOrigin })
+            } finally {
+              answered(Date.now())
+            }
+          }
+          const sendNow = (payload, session = cookie, requestOrigin = origin) =>
             request('POST', '/runtime/commands', { server, payload, session, requestOrigin })
           const result = (id, session = cookie) => request('GET', '/runtime/commands/' + id, { server, session })
           assert.equal((await send(commandRequest(true), ownerSession)).statusCode, 401)
@@ -1027,6 +1044,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           reconnected.socket.terminate()
           const noOp = commandRequest(true)
           assert.equal((await send(noOp)).statusCode, 202)
+          // The same action on the same light sooner than half its interval is turned away; the display tries again.
+          const tooSoon = await sendNow(commandRequest(true))
+          assert.deepEqual([tooSoon.statusCode, tooSoon.json().code], [429, 'TRY_LATER'])
           assert.equal((await live.wait(frame => frame.type === 'command.result' && frame.commandId === noOp.commandId)).outcome, 'confirmed')
           assert.equal(fixture.serviceCalls.length, 1)
           fixture.serviceReply = () => ({ success: false, error: { code: 'unauthorized' } })
@@ -1147,6 +1167,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           // Freeze the worker to exercise exact interleavings without racing a polling timer.
           await commands.close()
           const commandStore = createCommandStore(pool, () => true)
+          // Each new command waits out the device's spacing (HAK-349), as a display would.
+          const submitNow = commandStore.submit
+          commandStore.submit = async (...args) => {
+            await sleep(130)
+            return submitNow(...args)
+          }
           const pairedToken = renewed.slice(renewed.indexOf('=') + 1)
           const canceled = commandRequest(false)
           assert.equal((await policy(true)).statusCode, 200)

@@ -1,4 +1,4 @@
-import { type V3Node, backgroundSetting, clock, modify, paint, stack, value, widget } from '@haku/sdk/v3'
+import { type V3Node, backgroundSetting, hourCycleSetting, textSetting, clock, modify, paint, stack, value, widget } from '@haku/sdk/v3'
 import { dayPeriod, palette, weekColumn } from './clock-date.ts'
 
 // Stacked (HAK-273): tall StandBy-style numerals in Google Sans Flex at roundness 40, minutes in the key colour, no
@@ -21,9 +21,10 @@ const face = (digits: V3Node, week: V3Node) =>
   stack({ axis: 'horizontal', align: 'center', justify: 'between', fill: true }, digits, week)
 
 export default widget('haku.stacked', '1.0.0', 'Stacked clock', [], {
-  '1x1': face(stack({ axis: 'vertical', gap: 5 }, hours(32), minutes(32)), weekColumn(52, 6.5, 2, 2)),
+  // A 1x1 tile is only about 53 units inside the regular inset at 75% zoom, so it takes the tight one.
+  '1x1': { padding: 'tight', root: face(stack({ axis: 'vertical', gap: 5 }, hours(32), minutes(32)), weekColumn(50, 6.5, 2, 2)) },
   '2x1': face(line(60, 5, light), weekColumn(52, 6.5, 3, 2)),
   '2x2': face(stack({ axis: 'vertical', justify: 'center', gap: 9 },
     hours(84), modify(minutes(84), dayPeriod(13, 4.2))), weekColumn(132, 9, 3, 3)),
   '4x2': face(line(168, 8, light), weekColumn(132, 11, 3, 5)),
-}, { background: backgroundSetting() }, palette)
+}, { label: textSetting('Name', 'Stacked clock'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette)

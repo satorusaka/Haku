@@ -53,3 +53,19 @@ describe("bindResource without a label setting", () => {
     expect(bindResource(stale, bare, resources, "control", fan.id, icons).settings).not.toHaveProperty("label")
   })
 })
+
+describe("bindResource with option settings (HAK-352)", () => {
+  const segmented = builtin("haku.segmented-control")
+  const modes: CatalogEntry = { id: "00000000-0000-4000-8000-000000000002", key: "haku.segmented-control", title: "Segmented Control", manifest: segmented }
+  const mode = (id: string, label: string): BindableLight => ({ id, label, availability: "ready", allowDeviceControl: true, capabilities: ["control.mode.v1"] })
+  const first = mode("00000000-0000-4000-8000-00000000000e", "Fan speed")
+  const second = mode("00000000-0000-4000-8000-00000000000f", "Scene")
+
+  it("resets the Owner's options and icons when another resource is bound, and keeps them otherwise", () => {
+    const bound = bindResource(newWidget(modes), modes, [first, second], "control", first.id, new Set())
+    const chosen = { ...bound, settings: { ...bound.settings, options: ["high", "low"], icons: { low: "bedtime" }, show: "icon" } }
+    expect(bindResource(chosen, modes, [first, second], "control", first.id, new Set()).settings).toMatchObject({ options: ["high", "low"] })
+    expect(bindResource(chosen, modes, [first, second], "control", second.id, new Set()).settings)
+      .toMatchObject({ options: null, icons: {}, show: "icon" })
+  })
+})

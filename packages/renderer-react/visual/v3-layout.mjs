@@ -6,7 +6,7 @@ import blind from '../../../examples/widget-v3/blind.ts'
 import activity from '../../../examples/widget-v3/activity.ts'
 import { build } from 'vite'
 import { widget, baseline, grid, fixed, flex, cell, frame, padding, clip, background,
-  modify, overlay, label, value, optional, preferred, row, stack, bleed, alternatives, scene, sceneSize, rect, line, sub, repeat, div, mul } from '@haku/sdk/v3'
+  modify, overlay, label, text, value, optional, preferred, row, stack, bleed, alternatives, scene, sceneSize, rect, line, sub, repeat, div, mul } from '@haku/sdk/v3'
 
 const entry = 'packages/renderer-react/visual/v3-layout-entry.mjs'
 const result = await build({
@@ -59,6 +59,13 @@ try {
   assert.equal(bottom.status,'ok')
   const [timeBox,pmBox] = await page.evaluate(()=>[...document.querySelectorAll('[data-op="frame"]')].slice(0,2).map(e=>e.getBoundingClientRect().toJSON()))
   assert.equal(pmBox.bottom,timeBox.bottom)
+  // HAK-354: tracked text beside its node hands its trailing spacing back as margin; it still draws whole, not "P…".
+  for(const size of [10,14,21]) {
+    await mount(modify(label('Time'),frame({width:96,height:40}),
+      overlay(text('PM','caption',{family:'mono',weight:600,size,tracking:'wide'}),'trailingTop',4)))
+    const [scroll,client] = await page.locator('.hv3-decoration .hv3-text').evaluate(e=>[e.scrollWidth,e.clientWidth])
+    assert.ok(scroll <= client, `PM at ${size} clipped: ${scroll} > ${client}`)
+  }
   const outside = await mount(stack({axis:'horizontal',justify:'end'},modify(label('Time'),frame({width:96,height:40}),
     overlay(modify(label('PM'),frame({width:30,height:16})),'trailingTop',4))))
   assert.equal(outside.status,'REQUIRED_OVERFLOW')

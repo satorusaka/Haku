@@ -7,6 +7,9 @@ import type { V3MotionLevel } from './model.ts'
  * from the host tokens in style.css; `data-motion` on the article swaps movement for opacity (reduced) or zeroes it (off).
  */
 
+/** True inside a control whose numbers are gliding (control-glide.ts): its digits count instead of rolling. */
+export const CountingContext = createContext(false)
+
 /** At most this many elements animate at once in one tile; past it changes snap (doc 28 budget). */
 export const motionBudget = 24
 
@@ -104,7 +107,9 @@ function useChange<T>(value: T, same: (a: T, b: T) => boolean = Object.is): [Cha
  */
 export function RollingText({ text, numeric }: { text: string; numeric?: number }) {
   const [change, finish] = useChange<{ text: string; numeric?: number }>({ text, numeric }, (a, b) => a.text === b.text)
-  if (!change) return <>{text}</>
+  // A gliding control's reading counts frame by frame (HAK-350): rolling each step would stutter.
+  const counting = useContext(CountingContext)
+  if (!change || counting) return <>{text}</>
   const previous = change.previous
   const rising = numeric !== undefined && previous.numeric !== undefined ? numeric >= previous.numeric : true
   const width = Math.max(text.length, previous.text.length)

@@ -1,4 +1,4 @@
-import { background, calendarInput, clip, fitList, input, level, modify, optional, padding, paint, stack, strip, text, tone, value, when, widget } from '@haku/sdk/v3'
+import { background, calendarInput, choiceSetting, clip, fitList, input, level, modify, optional, padding, paint, setting, stack, strip, text, textSetting, tone, value, when, widget } from '@haku/sdk/v3'
 import type { V3Ref } from '@haku/sdk/v3'
 
 type V3Typography = NonNullable<Parameters<typeof text>[2]>
@@ -38,10 +38,11 @@ export function eventCard(item:Fields, compact:boolean|'inline', inset=4, paintB
 }
 
 /** The Up Next list over any event source: compact cards at 2×2, day groups with a today header above that. */
-export function agenda(events:V3Ref,noun:{one:string; other:string},limit:number,compact:boolean|'inline' = false,cardInset=4,paintBy:'color'|'calendarIndex'='color') {
+export function agenda(events:V3Ref,noun:{one:string; other:string},limit:number,compact:boolean|'inline' = false,cardInset=4,days?:V3Ref,paintBy:'color'|'calendarIndex'='color') {
   // The list sits at the tile's regular inset (doc 24); it used to add 6 px to the old 8 px default.
   return fitList(events,{
     limit,
+    ...(days ? {days} : {}),
     end:item=>item.end,
     sortBy:item=>item.start,
     // Today's heading is the key colour at full strength, as on the Round 3 board.
@@ -66,10 +67,17 @@ export function upcoming(key:string,title:string,capability:'calendar.range.v1'|
   const events = source.field('events')
   // Deadlines' calendar.events.v1 items have no colour of their own: they keep their place in the list.
   const paintBy = capability === 'calendar.range.v1' ? 'color' : 'calendarIndex'
+  // v2's Calendar agenda listed the next 1, 3 or 7 days (default 1). Up Next's Round 3 design rolls on through the
+  // month ahead, so All (0) is the default here; the two agenda sizes honour the choice (HAK-354).
+  const settings = {
+    label:textSetting('Name',title),
+    days:choiceSetting('Days',0,[{value:1,label:'1 day'},{value:3,label:'3 days'},{value:7,label:'7 days'},{value:0,label:'All'}]),
+  }
+  const days = setting(settings,'days')
   return widget(key,'1.0.0',title,[source],{
-    '2x2':agenda(events,noun,2,true,3,paintBy),
-    '4x2':agenda(events,noun,6,false,2,paintBy),
-    '4x4':agenda(events,noun,12,false,4,paintBy),
-    '4x6':agenda(events,noun,16,false,4,paintBy),
-  })
+    '2x2':agenda(events,noun,2,true,3,undefined,paintBy),
+    '4x2':agenda(events,noun,6,false,2,undefined,paintBy),
+    '4x4':agenda(events,noun,12,false,4,days,paintBy),
+    '4x6':agenda(events,noun,16,false,4,days,paintBy),
+  },settings)
 }

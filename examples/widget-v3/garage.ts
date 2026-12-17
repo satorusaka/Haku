@@ -1,4 +1,4 @@
-import { attention, button, disc, icon, iconSetting, setting, stack, textSetting, value, widget, preview } from '@haku/sdk/v3'
+import { attention, button, optional, disc, icon, iconSetting, setting, stack, textSetting, value, widget, preview } from '@haku/sdk/v3'
 import { moment } from './samples.ts'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
 import { chip, cover, coverButton, is, movingLine, moving, nameBlock, position, supports } from './covers.ts'
@@ -10,8 +10,9 @@ import { secondary } from './switches.ts'
 // shows how far it has gone, or turns when the door reports no position. 4×1 (E): one button that reads Open, Close or Stop.
 const settings = { label: textSetting('Name', 'Garage'), icon: iconSetting('Icon', 'garage_home') }
 const name = setting(settings, 'label'), glyph = setting(settings, 'icon')
-const openFor = stack({ axis: 'horizontal', align: 'baseline', gap: 3 }, secondary('Open'), secondary('·'),
-  value(cover.field('since'), { format: 'elapsed', typography: { size: 13, weight: 'regular' }, level: 'secondary' }))
+// How long it has been open goes first when the line doesn't fit, leaving "Open".
+const openFor = stack({ axis: 'horizontal', align: 'baseline', gap: 3 }, secondary('Open'), optional(stack({ axis: 'horizontal', align: 'baseline', gap: 3 }, secondary('·'),
+  value(cover.field('since'), { format: 'elapsed', typography: { size: 13, weight: 'regular' }, level: 'secondary' }))))
 // Where it is: "Closed", "Open · 12 min" ("Open" when it doesn't say since when), "Opening · 40%".
 const lines: V3Node[] = [
   { ...secondary('Closed'), when: [is('closed')] },
@@ -40,7 +41,8 @@ const base = widget('demo.garage', '1.0.0', 'Garage door', [cover], {
   ), open),
   '4x1': attention(stack({ axis: 'horizontal', align: 'center', gap: 12, fill: true },
     chip(glyph),
-    stack({ axis: 'vertical', align: 'start', justify: 'center', fill: true }, nameBlock(name, lines, 14)),
+    // Stretched, so a long name truncates instead of pushing the buttons off the tile (HAK-295 follow-up).
+    stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, nameBlock(name, lines, 14)),
     coverButton('open', 'pill', 'Open', [is('closed'), supports('open')], 'Open'),
     coverButton('close', 'pill', 'Close', [is('open'), supports('close')], 'Close'),
     coverButton('stop', 'pill', 'Stop', [moving, supports('stop')], 'Stop'),

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { canonicalJson, validateManifest } from '@haku/contracts/v3'
-import { input, label, numberSetting, row, setting, status, textSetting, value, widget } from '@haku/sdk/v3'
+import { choice, input, label, listSetting, numberSetting, optionIconsSetting, row, setting, status, textSetting, value, widget } from '@haku/sdk/v3'
 import readout from '../../../examples/widget-v3/readout.ts'
 
 test('the published SDK surface emits the same JSON as P1 without any author functions', () => {
@@ -115,4 +115,20 @@ test('calendar inputs are optional unless required and may combine several calen
   const manifest = widget('demo.temp', '1.0.0', 'Temp', [temp], { '2x2': value(temp.field('value')) })
   assert.deepEqual(manifest.inputs.temp, { capability: 'sensor.number.v1', optional: true, multiple: { max: 2 } })
   assert.ok(validateManifest(manifest).some(item => item.code === 'MULTIPLE_INPUT'))
+})
+
+test('list and optionIcons settings declare the Owner\'s options and icons, and a choice reads them (HAK-352)', () => {
+  const control = input('control', 'control.mode.v1')
+  const settings = {
+    options: listSetting('Options', control.field('modes'), { max: 16 }),
+    icons: optionIconsSetting('Icons', control.field('modes')),
+    fixed: listSetting('Modes', [{ value: 'a', label: 'A', icon: 'bedtime' }, { value: 'b', label: 'B' }], { max: 2, initial: ['b'], offeredBy: control.field('modes') }),
+  }
+  assert.deepEqual(settings.options, { kind: 'list', label: 'Options', default: null, max: 16, options: { ref: 'control.modes' } })
+  assert.deepEqual(settings.icons, { kind: 'optionIcons', label: 'Icons', default: {}, options: { ref: 'control.modes' } })
+  assert.deepEqual(settings.fixed, { kind: 'list', label: 'Modes', default: ['b'], max: 2,
+    options: [{ value: 'a', label: 'A', icon: 'bedtime' }, { value: 'b', label: 'B' }], offeredBy: { ref: 'control.modes' } })
+  const segments = choice(control.field('mode'), control.action('setMode'), { label: 'Mode', arg: 'mode', options: control.field('modes'), limit: 4,
+    owner: { order: setting(settings, 'options'), icons: setting(settings, 'icons') } })
+  assert.deepEqual(validateManifest(widget('demo.owner-options', '1.0.0', 'Modes', [control], { '4x1': segments }, settings)), [])
 })

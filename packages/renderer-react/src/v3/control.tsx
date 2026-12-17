@@ -1,8 +1,13 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { conditionMatches, rangeLimits, stepDomain, type V3Node } from '@haku/contracts/v3'
 import { read, type Scope, type V3Intent, type V3Resource } from './model.ts'
-import { IntentStream, resolvePolicy } from './stream.ts'
+import { IntentStream, confirms, resolvePolicy, settleMs } from './stream.ts'
+import { useThumbDrag } from './thumb-drag.ts'
 import { warmthGradient } from './warmth.ts'
+import { useNumberGlide } from './control-glide.ts'
+import { readout } from './glide-math.ts'
+import { CountingContext } from './motion.tsx'
+import { moveDuration, travelDuration } from './motion-tokens.ts'
 
 type ControlNode = Extract<V3Node,{type:'toggle'|'range'|'stepper'|'button'}>
 type Props = {
@@ -13,6 +18,8 @@ type Props = {
   children: (state: Scope, part?:'increment'|'decrement') => ReactNode
   /** In a loading skeleton the state is sample data, so a switch draws off rather than lit (doc 30). */
   redacted?: boolean
+  /** A switch whose `[data-thumb]` child can be dragged across, as the drawer's switches. */
+  thumb?: boolean
 }
 
 export function Control(props: Props) {
@@ -25,13 +32,14 @@ export function Control(props: Props) {
   const actual = read(action?.value, scope)
   const ready = !!(resource?.availability === 'ready' && onIntent && action &&
     (node.type==='stepper' ? policy && (stepDomain(node,resource.report)?.index(actual) ?? -1)>=0 :
-      node.type === 'button' ? true : range ? limits && policy && typeof actual === 'number' : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
-  // Invalidate both the command stream and all local state when binding or authority changes.
-  return <Surface {...props} key={JSON.stringify([resource?.id,resource?.actions,resource?.minIntervalMs,node.action,policy,range,ready,limits,node.type==='stepper' ? Object.values(node.domain).map(v=>read(v,scope)) : null])}
+      node.type === 'button' ? true : range ? limits && policy && (typeof actual === 'number' || actual === null) : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
+  // A new binding starts over with fresh local state. Anything a state frame can change (actions, readiness, limits, the
+  // policy) is read on each render instead: remounting on it dropped a drag in progress.
+  return <Surface {...props} key={JSON.stringify([resource?.id,node.action,node.type,range])}
     actual={actual} ready={ready} range={range} />
 }
 
-function Surface({node, resource, onIntent, scope, children, actual, ready, range, redacted}: Props & {
+function Surface({node, resource, onIntent, scope, children, actual, ready, range, redacted, thumb}: Props & {
   actual:unknown; ready:boolean; range:boolean
 }) {
   const policy = resolvePolicy(node.policy,resource?.policies?.[node.action.name])
@@ -43,10 +51,16 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   const drag = useRef<{id:number; start:number; x:number; y:number; initial:number; moved:boolean; sent?:number} | undefined>(undefined)
   const sink = useRef(onIntent)
   const stream = useRef<IntentStream | undefined>(undefined)
+  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useLayoutEffect(() => { sink.current = onIntent },[onIntent])
   useLayoutEffect(() => {
     const queue = new IntentStream(async request => {
-      try { await sink.current!(request) }
+      clearTimeout(settle.current)
+      try {
+        await sink.current!(request)
+        // Taken but never reported as asked (the device chose another value): stop holding the asked-for one.
+        settle.current = setTimeout(() => setTarget(undefined), settleMs)
+      }
       finally {
         if (node.type === 'button') {
           sending.current = false
@@ -60,12 +74,14 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
       setError('rejected')
     }, Math.max(0,resource?.minIntervalMs ?? 500))
     stream.current = queue
-    return () => queue.dispose()
+    return () => { queue.dispose(); clearTimeout(settle.current) }
   }, [resource?.minIntervalMs,node.type])
+  const deviceStep = node.type === 'range' ? rangeLimits(node,scope)?.step : undefined
   useLayoutEffect(() => {
+    if (target === undefined) return
     const reported = typeof target === 'boolean' && node.type === 'range' ? read(node.tap?.value,scope) : actual
-    if (reported === target) setTarget(undefined)
-  },[actual,target,node,scope])
+    if (confirms(reported,target,typeof target === 'number' ? deviceStep : undefined)) { setTarget(undefined); clearTimeout(settle.current) }
+  },[actual,target,node,scope,deviceStep])
   // A travelling device (a moving cover) that stops, from Stop or anywhere else, drops the target it was heading for.
   const travelling = node.type === 'range' && !!node.travel?.length && conditionMatches(node.travel,scope)
   const wasTravelling = useRef(travelling)
@@ -79,13 +95,30 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     setTarget(value)
     stream.current?.queue({input:control.action.input,action:control.action.name,args:{[control.arg]:value}})
   }
-  const shown = draft ?? (policy?.feedback === 'optimistic' && typeof target === typeof actual ? target : actual)
-  const value = shown ?? null
-  const state = {actual:actual ?? null, target:target ?? null, value, draft:draft ?? null, disabled:!ready, pending:target !== undefined || commandPending, error:error ?? null}
-  const content = <>
+  // A dropped slider holds where it was let go until the device reports, whatever the feedback policy, so it never jumps
+  // back to the old value first. Otherwise optimistic feedback shows the asked-for value and confirmed waits. A range with
+  // no value yet (a light's warmth while it shows a colour) shows the value asked for too, as v2's.
+  const held = range && typeof target === 'number'
+  const shown = draft ?? (held ? target : policy?.feedback === 'optimistic' && typeof target === typeof actual ? target : actual)
+  // A switch's thumb rests on the asked-for state until the device reports it, and can be dragged across (`thumb`).
+  const switchAction = node.type === 'toggle' ? node : node.type === 'range' ? node.tap : undefined
+  const switchOn = typeof target === 'boolean' ? target : !!shown
+  // A draggable switch draws the state its thumb rests on, so the track and glyph never disagree with the thumb.
+  const value = (thumb && node.type === 'toggle' ? switchOn : shown) ?? null
+  const thumbDrag = useThumbDrag(2, index => { if (switchAction && (index === 1) !== switchOn) send(index === 1,switchAction) })
+  // The renderer eases what the control draws between values (HAK-350): a travelling device over the travel duration, so
+  // a moving blind's slats and reading move as one; anything else over the move duration. Under a finger, it follows 1:1.
+  // A stepper's values are steps, so they roll rather than count.
+  const glideFor = travelling ? travelDuration : moveDuration
+  const drawnValue = useNumberGlide(value, glideFor, node.type === 'range' && draft === undefined, travelling)
+  const drawnActual = useNumberGlide(actual, glideFor, node.type === 'range', travelling)
+  const drawn = drawnValue.value
+  // Read-outs count in the destination's precision; the fill below uses the unrounded glide.
+  const state = {actual:readout(drawnActual.value, actual) ?? null, target:target ?? null, value:readout(drawn, value) ?? null, draft:draft ?? null, disabled:!ready, pending:target !== undefined || commandPending, error:error ?? null}
+  // A rejection shows on the tile, in the host's words (its state line, else a corner mark), not inside the control.
+  const content = <CountingContext.Provider value={drawnValue.moving || drawnActual.moving}>
     {children(state)}
-    {error && <span role="status">Rejected</span>}
-  </>
+  </CountingContext.Provider>
   if (node.type==='stepper') {
     return <Stepper node={node} domain={stepDomain(node,resource?.report ?? null)}
       state={state} send={send} delivery={policy?.send} visuals={children}>{content}</Stepper>
@@ -102,12 +135,15 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
       stream.current.queue({input:node.action.input,action:node.action.name,args})
     }}>{content}</button>
   if (node.type === 'toggle' || !range) {
-    const action = node.type === 'toggle' ? node : node.tap
+    const action = switchAction
+    const dragging = thumb && thumbDrag.x !== undefined
     return <button className="hv3-control" type="button" role="switch" aria-label={node.label}
+      {...(thumb && ready ? thumbDrag.handlers : {})} data-dragging={dragging || undefined} data-on={thumb ? switchOn || undefined : undefined}
+      style={thumb ? {'--hv3-thumb-index':switchOn ? 1 : 0,...(dragging ? {'--hv3-thumb-x':`${thumbDrag.x}px`} : {})} as CSSProperties : undefined}
       data-input={node.action.input} data-action={action?.action.name} data-blocked={!ready || undefined}
       data-plain={node.type==='toggle' ? node.plain : undefined}
       data-emphasis={node.type==='toggle' ? node.emphasis : undefined} data-outset={node.type==='toggle' ? node.outset : undefined}
-      aria-checked={!redacted && !!shown} aria-disabled={!ready || undefined} data-pending={target !== undefined} onClick={() => action && send(!shown,action)}>{content}</button>
+      aria-checked={!redacted && !!shown} aria-disabled={!ready || undefined} data-pending={target !== undefined} onClick={() => action && send(thumb ? !switchOn : !shown,action)}>{content}</button>
   }
   const { tap } = node
   const { min,max,step } = rangeLimits(node,scope) ?? node
@@ -177,8 +213,13 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
       }
     }}
     onPointerCancel={cancel} onLostPointerCapture={cancel}>
-    <span className="hv3-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || value<max)}
-      style={{[vertical ? 'height' : 'width']: (typeof value==='number' ? (clamp(value)-min)/(max-min)*100 : 0)+'%'}} />
+    {/* The tick ruler of a tile-sized slider (HAK-360) and the level wash; both go when the level meter is off (HAK-354).
+        A relative fill at its top has no edge to show, but a warmth gradient's edge marks the value, at the cool end too (v2). */}
+    {node.meter !== undefined && read(node.meter,scope) === false ? null : <>
+      {node.track === undefined && <span className="hv3-ruler" aria-hidden />}
+      <span className="hv3-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || !!node.gradient || value<max)}
+        style={{[vertical ? 'height' : 'width']: (typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min)*100 : 0)+'%'}} />
+    </>}
     {content}
   </div>
 }

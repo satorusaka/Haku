@@ -15,6 +15,7 @@ import { combineInputs } from './combine.ts'
 import { coverGrants, presentedResources, presentingInput } from './covers.ts'
 import { convertReport, readHouseholdUnits } from './units.ts'
 import { iconDrawings, snapshotIconLimit, usedIconNames } from './icons.ts'
+import { commandIntervalMs } from './command-interval.ts'
 // Format 3 only. Typed as a v1 input state until format 2 is deleted (HAK-329); format 3 clients parse it with the v3 schema.
 const loadingObservation = { availability: 'loading', value: null, receivedAt: null } as unknown as V1RuntimeInputState
 type Projection = {
@@ -40,6 +41,8 @@ type Binding = {
   allowsControl: boolean
   /** Home Assistant and extension code fetch media artwork for displays; other adapters can't (HAK-132, HAK-210). */
   servesArtwork: boolean
+  /** The integration's kind, for its command interval (HAK-349). */
+  integrationKind: string
 }
 
 async function readAuthorizedBindings(db: PoolClient, displayId: string, revisionId: string) {
@@ -50,7 +53,7 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
       (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
       binding.capability, binding.actions, integration.write_policy_id IS NOT NULL AS "allowsControl",
-      (integration.kind = 'home-assistant' OR integration.endpoint LIKE 'haku-runtime://%') AS "servesArtwork"
+      (integration.kind = 'home-assistant' OR integration.endpoint LIKE 'haku-runtime://%') AS "servesArtwork", integration.kind AS "integrationKind"
     FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
@@ -74,7 +77,7 @@ async function readPresentedBinding(db: PoolClient, instanceId: string, inputKey
       (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
       $4::text AS capability, $5::text[] AS actions, integration.write_policy_id IS NOT NULL AS "allowsControl",
-      (integration.kind = 'home-assistant' OR integration.endpoint LIKE 'haku-runtime://%') AS "servesArtwork"
+      (integration.kind = 'home-assistant' OR integration.endpoint LIKE 'haku-runtime://%') AS "servesArtwork", integration.kind AS "integrationKind"
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
     WHERE resource.id = $1 AND resource.retired_at IS NULL
@@ -119,6 +122,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
       const v3 = (manifest as { formatVersion?: number }).formatVersion === 3
       const inputs: Array<[string, V1RuntimeInputState]> = []
       const availableActions: V1RuntimeWidgetState['availableActions'] = []
+      const commandIntervals: Record<string, number> = {}
       for (const [inputKey, { capability, multiple }] of Object.entries(manifest.inputs)) {
         const bound = bindings.get(instance.id + ':' + inputKey) ?? []
         if (multiple) {
@@ -151,9 +155,11 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
         // Controls work only on a fresh report from a resource whose integration allows device control (ADR-025).
         if (state?.availability === 'ready' && binding?.allowsControl && binding.capability === capability) {
           for (const action of binding.actions) availableActions.push({ inputKey, action })
+          if (binding.actions.length) commandIntervals[inputKey] = commandIntervalMs(binding.integrationKind, capability)
         }
       }
-      widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), availableActions })
+      widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), availableActions,
+        ...(Object.keys(commandIntervals).length ? { commandIntervals } : {}) })
     }
   }
   const used = new Set(packageVersions.flatMap(version => Object.values(version.package.inputs).map(input => input.capability)))
@@ -238,7 +244,7 @@ export async function readOwnerDisplaySnapshot(pool: Pool, displayId: string, ob
     const view = {
       // The Overview only looks: it offers no controls.
       revisionId: display.revisionId, projectionVersion: 0, configuration, navigation: null,
-      widgets: widgets.map(widget => ({ ...widget, availableActions: [] })),
+      widgets: widgets.map(({ commandIntervals: _, ...widget }) => ({ ...widget, availableActions: [] })),
       definitions: packageVersions.map(version => ({ ...version, createdAt: version.createdAt.toISOString() })),
       ...(capabilities.length ? { capabilities } : {}),
     }

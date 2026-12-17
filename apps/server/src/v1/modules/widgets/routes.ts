@@ -8,7 +8,7 @@ import { inV1Transaction } from '../../database.ts'
 import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import { createPaging, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
-import { readCapabilityRegistry } from '../extensions/capabilities.ts'
+import { readCapabilityRegistry, readExtensionCapabilities } from '../extensions/capabilities.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { activateWidgetVersion, retireWidgetDefinition } from './activation.ts'
@@ -78,6 +78,13 @@ export function registerWidgetRoutes(
       })
       return reply.code(201).send(version)
     })
+  })
+
+  // The extension capabilities installed widgets may read, so Studio draws their previews against the same registry as
+  // displays (HAK-362). Anyone signed in sees the widgets, so they may see what the widgets read.
+  app.get('/api/v1/capabilities', async request => {
+    await requireSession(pool, request)
+    return { items: await readExtensionCapabilities(pool) }
   })
 
   app.get('/api/v1/widgets/:definitionId/versions', async request => {

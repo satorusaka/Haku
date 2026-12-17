@@ -481,6 +481,12 @@ test('$status is a read-only scope for the widget and each declared input (doc 2
     assert.equal(validateManifest(withRoot(readout,{type:'value',value:ref(path)}))[0].code,'FIELD_MISSING')
   }
   assert.equal(validateManifest(withRoot(readout,{type:'value',format:'number',value:ref('$status.asOf')}))[0].code,'FIELD_TYPE')
+  // A failed command's words and tone, for the whole tile (v2's state line); an input has none.
+  assert.deepEqual(validateManifest(withRoot(readout,{type:'text',text:ref('$status.message'),when:[{field:ref('$status.message'),present:true}]})),[])
+  assert.deepEqual(validateManifest(withRoot(readout,{type:'text',text:'!',when:[{field:ref('$status.tone'),equals:'danger'}]})),[])
+  for (const path of ['$status.inputs.sensor.message','$status.message.text']) {
+    assert.equal(validateManifest(withRoot(readout,{type:'text',text:ref(path)}))[0].code,'FIELD_MISSING')
+  }
   assert.deepEqual(validateManifest(lastHeard),[])
 })
 
@@ -607,4 +613,37 @@ test('a list that scrolls: fitList overflow scroll is accepted, and nothing else
   assert.deepEqual(validateManifest(scrolling, registry), [])
   const bad = structuredClone(scrolling); bad.layouts[0].root.children[0].overflow = 'wrap'
   assert.ok(validateManifest(bad, registry).length > 0)
+})
+
+test('v2 parity settings: text maxLength, one hourCycle setting, a range meter and a list days window (HAK-354)', () => {
+  // Text takes 512 characters unless it declares its own cap, up to 4096, as v2's text settings.
+  const note = {kind:'text',label:'Body',default:'Hi'}
+  const texts = {...readout,settings:{...readout.settings,body:note}}
+  assert.deepEqual(validateSettings(texts,{body:'x'.repeat(512)}),[])
+  assert.equal(validateSettings(texts,{body:'x'.repeat(513)})[0].code,'INVALID_SETTING')
+  const capped = {...readout,settings:{...readout.settings,body:{...note,maxLength:8}}}
+  assert.deepEqual(validateManifest(capped),[])
+  assert.equal(validateSettings(capped,{body:'123456789'})[0].code,'INVALID_SETTING')
+  assert.equal(validateManifest({...capped,settings:{body:{...note,maxLength:4097}}})[0].phase,'structural')
+  assert.equal(validateManifest({...capped,settings:{...readout.settings,body:{...note,default:'x'.repeat(9),maxLength:8}}})[0].code,'INVALID_SETTING')
+  // The widget's own clock: household, 24-hour or 12-hour, one per package.
+  const hourCycle = {kind:'hourCycle',label:'Clock',default:'auto'}
+  const clocked = {...readout,settings:{...readout.settings,hourCycle}}
+  assert.deepEqual(validateManifest(clocked),[])
+  assert.deepEqual(validateSettings(clocked,{hourCycle:'h12'}),[])
+  assert.equal(validateSettings(clocked,{hourCycle:'h11'})[0].code,'INVALID_SETTING')
+  assert.equal(validateManifest({...clocked,settings:{...clocked.settings,again:hourCycle}})[0].code,'HOUR_CYCLE_SETTING')
+  assert.equal(validateManifest({...clocked,settings:{hourCycle:{...hourCycle,default:'h24'}}})[0].phase,'structural')
+  // A range's meter reads a boolean.
+  const meter = light.layouts.find(layout=>layout.footprint==='2x2').root
+  assert.deepEqual(meter.meter,ref('$settings.showLevelMeter'))
+  assert.equal(validateManifest({...light,layouts:[{footprint:'2x2',root:{...meter,meter:ref('$settings.label')}}]})[0].code,'FIELD_TYPE')
+  // A list's days window counts from its sort or group key and reads an integer.
+  const agenda = calendar.layouts.find(layout=>layout.footprint==='4x4').root
+  assert.deepEqual(agenda.days,ref('$settings.days'))
+  assert.deepEqual(validateManifest({...calendar,layouts:[{footprint:'4x4',root:{...agenda,days:3}}]}),[])
+  assert.equal(validateManifest({...calendar,layouts:[{footprint:'4x4',root:{...agenda,days:32}}]})[0].phase,'structural')
+  assert.equal(validateManifest({...calendar,layouts:[{footprint:'4x4',root:{...agenda,days:ref('$settings.label')}}]})[0].code,'FIELD_TYPE')
+  const { sortBy: _s, groupBy: _g, heading: _h, emptyDay: _e, ...unsorted } = agenda
+  assert.equal(validateManifest({...calendar,layouts:[{footprint:'4x4',root:{...unsorted,days:3}}]})[0].code,'LIST_DAYS')
 })

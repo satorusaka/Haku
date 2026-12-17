@@ -1,10 +1,11 @@
 import { useLayoutEffect, type RefObject } from 'react'
 import { capsulePath } from '../capsule.ts'
+import { layoutRect } from './measure.ts'
 
 /**
  * Concentric corners for v3 authors (Linear doc 31 §2b, after SwiftUI's ConcentricRectangle and v2's ADR-032 amendment).
- * A node with `clip('concentric')` takes its container's corner minus its distance to the container's edge, per corner,
- * with a floor of 4 (scaled like every radius). Its container is the nearest concentric ancestor, or the tile. A scene
+ * A node with `clip('concentric')` takes its container's corner minus its inset from the container's edges, the same
+ * on every corner (a bled node, flush with an edge, per corner), with a floor of 4 (scaled like every radius). Its container is the nearest concentric ancestor, or the tile. A scene
  * group with `clip: 'tile'` is clipped to the same shape at the scene's own box. The host does this after layout, from
  * measured boxes, so padding, bleed, grids and fitting all count without the author doing any arithmetic.
  */
@@ -13,12 +14,20 @@ import { capsulePath } from '../capsule.ts'
 export type Corners = [number, number, number, number]
 export interface Box { left: number; top: number; width: number; height: number }
 
-/** The four corners of `child` inside a container with `outer` corners, each its container's minus its distance, floored. */
+/**
+ * The four corners of `child` inside a container with `outer` corners, floored. An inset child takes one even radius:
+ * each container corner minus the child's inset (its distance to the nearest edge), so a cover inset 10 from three edges
+ * of a 4×1 tile is rounded alike on all four corners, not only on the corners facing the tile's edge (HAK-355). A child
+ * flush with an edge (bled) follows the container per corner instead: its corner minus that corner's farther edge.
+ */
 export function concentricCorners(child: Box, container: Box, outer: Corners, floor: number): Corners {
   const left = Math.max(0, child.left - container.left), top = Math.max(0, child.top - container.top)
   const right = Math.max(0, container.left + container.width - child.left - child.width)
   const bottom = Math.max(0, container.top + container.height - child.top - child.height)
-  const corner = (radius: number, a: number, b: number) => Math.max(floor, radius - Math.max(a, b))
+  const inset = Math.min(left, top, right, bottom)
+  const corner = inset >= 0.5
+    ? (radius: number) => Math.max(floor, radius - inset)
+    : (radius: number, a: number, b: number) => Math.max(floor, radius - Math.max(a, b))
   const radii: Corners = [corner(outer[0], left, top), corner(outer[1], right, top), corner(outer[2], right, bottom), corner(outer[3], left, bottom)]
   // Like CSS, never let two corners overlap along a side.
   const fit = (sum: number, side: number) => sum > 0 ? side / sum : 1
@@ -57,8 +66,9 @@ export function cornerPath({ left: x, top: y, width: w, height: h }: Box, [tl, t
   ].join(' ')
 }
 
+// In the tile's own px: radii and clip paths are tile units, whatever zoom the tile is shown at.
 const rect = (element: Element): Box => {
-  const { left, top, width, height } = element.getBoundingClientRect()
+  const { left, top, width, height } = layoutRect(element)
   return { left, top, width, height }
 }
 

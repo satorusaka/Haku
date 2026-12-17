@@ -141,6 +141,8 @@ export const v1OwnerAuditPageSchema = page(z.object({
 export const v1IntegrationTestSchema = z.object({
   result: z.enum(['ready', 'unreachable', 'invalidCredentials', 'incompatible']),
   capabilities: z.array(z.string().min(1).max(100)).max(64),
+  /** An extension module's own words for why it stopped (HAK-363). */
+  message: z.string().max(500).optional(),
 })
 
 const level = z.number().nonnegative()

@@ -2,7 +2,10 @@
 .hv3 [data-fit-removed] { display: none; }
 .hv3 .hv3-modifier { display: inline-flex; flex: none; align-self: center; align-items: center; position: relative; min-width: 0; }
 .hv3 .hv3-decoration { position: absolute; pointer-events: none; display: flex; }
+/* Tracked text hands its last letter's spacing back as a negative margin, so a decoration beside its node shrink-wraps
+   .04em short of the text, and text capped at 100% of it ended in an ellipsis ("P…" for PM) (HAK-354). */
 .hv3 .hv3-decoration[data-outside] { white-space: nowrap; }
+.hv3 .hv3-decoration[data-outside] > * { max-width: none; }
 .hv3 .hv3-grid { display: grid; min-width: 0; min-height: 0; position: relative; flex: 1; }
 .hv3 .hv3-cell { display: flex; min-width: 0; min-height: 0; position: relative; align-items: center; }
 .hv3 .hv3-cell > :is(.hv3-column,.hv3-row) { width: 100%; }
@@ -25,3 +28,8 @@
    Clip, background, padding and tone never change size (L3), so filling is a no-op when nothing stretched the clip. */
 .hv3 .hv3-modifier[data-concentric] > *,
 .hv3 [data-concentric] .hv3-modifier:is([data-op="background"],[data-op="padding"],[data-op="tone"]) > * { flex: 1 1 auto; align-self: stretch; }
+
+/* A clip around a framed node keeps the frame's size: a stack that stretches its children would otherwise stretch the
+   clip past the node, rounding empty space and leaving the node's own far corners square (Media 4×2's small cover). */
+.hv3 .hv3-row > .hv3-modifier[data-op="clip"]:has(> .hv3-modifier[data-op="frame"]) { height: max-content; }
+.hv3 .hv3-column > .hv3-modifier[data-op="clip"]:has(> .hv3-modifier[data-op="frame"]) { width: max-content; }

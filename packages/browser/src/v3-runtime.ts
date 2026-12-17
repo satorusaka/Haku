@@ -48,6 +48,9 @@ export type RuntimeResource = {
   minIntervalMs?: number
 }
 
+/** The command spacing for an input whose snapshot gives none: the server's own default (HAK-349). */
+export const defaultCommandIntervalMs = 500
+
 const safe: V3Policy = { send: 'release', feedback: 'confirmed' }
 const all: V3Policy[] = (['continuous', 'release'] as const).flatMap(send =>
   (['confirmed', 'optimistic'] as const).map(feedback => ({ send, feedback })))
@@ -65,6 +68,14 @@ export function policiesFor(actions: readonly string[]): Record<string, V3Policy
 export function registryOf(snapshot: Pick<V1RuntimeSnapshotV3, 'capabilities'>): V3Registry {
   const extensions = Object.fromEntries((snapshot.capabilities ?? []).map(({ name, ...contract }) => [name, contract]))
   return { ...extensions, ...standardRegistry } as V3Registry
+}
+
+/**
+ * The picture a report names, when it is a path on this Haku server, such as a media resource's artwork (HAK-132):
+ * the server rewrites the provider's reference to one, so hosts load nothing from anywhere else. Pass as resolveAsset.
+ */
+export function serverAsset(source: unknown): string | undefined {
+  return typeof source === 'string' && /^\/api\/v1\/[\w\-./?=&%]+$/.test(source) && !source.includes('..') ? source : undefined
 }
 
 /** Each placed widget's package, checked. A package that fails validation is left out, and its tile shows unavailable. */
@@ -140,7 +151,8 @@ export function widgetResources(manifest: V3Manifest, state: V1RuntimeWidgetStat
     return [inputKey, {
       id: ids.join(',') || inputKey, label: '', capability: input.capability,
       report: live.value, availability: live.availability, ...(live.receivedAt ? { asOf: live.receivedAt } : {}),
-      actions, complete: live.availability === 'ready', policies: policiesFor(actions), minIntervalMs: 250,
+      actions, complete: live.availability === 'ready', policies: policiesFor(actions),
+      minIntervalMs: state?.commandIntervals?.[inputKey] ?? defaultCommandIntervalMs,
     } satisfies RuntimeResource]
   }))
 }

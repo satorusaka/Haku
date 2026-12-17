@@ -53,6 +53,8 @@ type Session = Awaited<ReturnType<typeof connectExternalAdapter>> & {
   history?: (key: string, request: HistoryRequest, zone: string) => Promise<RuntimeHistoryOutcome>
   /** Calendar events for exact civil dates, as calendar.range.v1 (HAK-322; Home Assistant in HAK-327). */
   calendarRange?: (key: string, range: CivilRange, maxItems: number, zone: string) => Promise<CalendarRangeOutcome>
+  /** An extension runtime module's own words for why it stopped (HAK-363). */
+  problem?: () => string | undefined
 }
 type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome'] | 'unavailable'
 type Connected = {
@@ -63,7 +65,7 @@ type Connected = {
 type Worker = { interrupted: boolean; wake?: AbortController; done?: Promise<void> }
 type Probe = { capabilities: string[] } & (
   { result: 'ready'; providerInstanceId: string; providerName?: string }
-  | { result: 'unreachable' | 'invalidCredentials' | 'incompatible' }
+  | { result: 'unreachable' | 'invalidCredentials' | 'incompatible'; message?: string }
 )
 const maximumProbes = 2
 /** A Sign in with Home Assistant waiting for the Owner to come back: a new connection, or one to sign in again. */
@@ -76,6 +78,11 @@ function typedCredential(kind: string, credential: string) {
   return credential
 }
 const probeDeadlineMs = 8000
+/**
+ * An extension module's first start may download what it lists, such as Singapore's 5,000 bus stops, inside its 15 s
+ * catalog call, then refresh every resource once (HAK-363).
+ */
+const runtimeProbeDeadlineMs = 45_000
 
 function failure(error: unknown): 'offline' | 'incompatible' | 'invalidCredentials' {
   // A Home Assistant sign-in that was revoked or expired needs the Owner to sign in again.
@@ -282,13 +289,17 @@ export function createIntegrationLifecycle(
     let timer: NodeJS.Timeout | undefined
     let resolveBaseline!: (probe: Probe) => void
     const baseline = new Promise<Probe>(resolve => { resolveBaseline = resolve })
-    const stop = () => {
-      resolveBaseline({ result: 'unreachable', capabilities: [] })
+    const runtime = kind === 'external' && isRuntimeEndpoint(endpoint)
+    const deadline = runtime ? runtimeProbeDeadlineMs : probeDeadlineMs
+    const stop = (message?: string) => {
+      resolveBaseline({ result: 'unreachable', capabilities: [], ...(message ? { message } : {}) })
       session?.close()
     }
+    const late = () => stop(runtime ? `The extension’s code didn’t finish starting within ${deadline / 1000} seconds.` : undefined)
+    const shut = () => stop()
     try {
-      closing.signal.addEventListener('abort', stop, { once: true })
-      timer = setTimeout(stop, probeDeadlineMs)
+      closing.signal.addEventListener('abort', shut, { once: true })
+      timer = setTimeout(late, deadline)
       const connection = { endpoint, credential, integrationId: randomUUID(), generation: randomUUID(), capabilities, context, runtimeModule }
       session = await adapterFor(kind)(connection, async update => {
         if (update.type === 'ready') {
@@ -304,17 +315,20 @@ export function createIntegrationLifecycle(
       }, socketOptions)
       return await Promise.race([
         baseline,
-        session.closed.then((status): Probe => ({
-          result: status === 'invalidCredentials' || status === 'incompatible' ? status : 'unreachable',
-          capabilities: [],
-        })),
+        session.closed.then((status): Probe => {
+          const message = session?.problem?.()
+          return {
+            result: status === 'invalidCredentials' || status === 'incompatible' ? status : 'unreachable',
+            capabilities: [], ...(message ? { message } : {}),
+          }
+        }),
       ])
     } catch (error) {
       const reason = failure(error)
       return { result: reason === 'offline' ? 'unreachable' : reason, capabilities: [] }
     } finally {
       clearTimeout(timer)
-      closing.signal.removeEventListener('abort', stop)
+      closing.signal.removeEventListener('abort', shut)
       if (session) {
         session.close()
         await session.closed
@@ -366,7 +380,11 @@ export function createIntegrationLifecycle(
     const probe = await probeCandidate(input, stored)
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
     // The reason lets Studio say what to fix: the address, the token, or the provider's version.
-    if (probe.result !== 'ready') throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content', undefined, { testResult: probe.result })
+    if (probe.result !== 'ready') {
+      throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content', undefined, {
+        testResult: probe.result, ...(probe.message ? { testMessage: probe.message } : {}),
+      })
+    }
     return { providerInstanceId: probe.providerInstanceId, providerName: probe.providerName, settings: probe.settings }
   }
 
@@ -745,8 +763,8 @@ export function createIntegrationLifecycle(
       finally { addressTests -= 1 }
     },
     async test(input: ExternalEnrollment) {
-      const { result, capabilities } = await probeCandidate(input)
-      return { result, capabilities }
+      const probe = await probeCandidate(input)
+      return { result: probe.result, capabilities: probe.capabilities, ...('message' in probe && probe.message ? { message: probe.message } : {}) }
     },
     /**
      * The household's location or time zone may have changed: reconnect the adapters whose extensions ask for it, so

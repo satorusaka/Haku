@@ -84,10 +84,13 @@
 .hv3 .hv3-stepper[data-axis="vertical"][data-controls="leading"] output {
   inset-inline:auto calc(19 * var(--u));
 }
+/* The caption sits above the reading, out of flow, so it takes its own width, not the reading's: v2 kept "Target" whole
+   over a missing target's "—" (HAK-366). */
 .hv3 .hv3-stepper[data-axis="vertical"][data-controls] output .hv3-text[data-role="label"] {
   position:absolute;
   bottom:calc(100% - 3 * var(--u));
   inset-inline-start:var(--u);
+  max-width:none;
   line-height:calc(16 * var(--u));
 }
 .hv3 .hv3-stepper[data-axis="vertical"][data-controls="leading"] output .hv3-text[data-role="label"] {
