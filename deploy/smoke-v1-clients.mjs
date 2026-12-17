@@ -290,7 +290,8 @@ try {
 
   await signOut()
   await signIn('Fixture Owner', 'ephemeral-browser-fixture-password')
-  await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id })
+  // Home Assistant's device control sits on its Settings tab (HAK-390).
+  await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id + '?tab=settings' })
   await click('Review device controls')
   await until('the Owner impact preview', async () => await bodyContains('Allow device control for')
     && await bodyContains('Browser fixture') && await bodyContains('Studio copy target'))
@@ -327,7 +328,8 @@ try {
   const usable = () => evaluate('(node => Boolean(node) && node.getAttribute("aria-disabled") !== "true")(document.querySelector("article.hv3 [role=switch]"))')
   const lightValue = () => evaluate('[...document.querySelectorAll("article.hv3 [role=switch] *")].filter(node => !node.children.length).map(node => node.textContent.trim()).find(text => text === "On" || text === "Off")')
   await until('the read-only light readout with writes off', readOnly)
-  await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id })
+  // Home Assistant's device control sits on its Settings tab (HAK-390).
+  await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id + '?tab=settings' })
   await click('Review device controls')
   await until('the enable confirmation', () => bodyContains('Allow device control for'))
   await click('Allow device control')

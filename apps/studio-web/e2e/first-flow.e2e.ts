@@ -756,6 +756,8 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   await expect(page.getByText("Reconnect requested.", { exact: false })).toBeVisible()
   await expect(integrationActions).toBeFocused()
 
+  // Home Assistant's device control sits on its Settings tab (HAK-390).
+  await page.getByRole("tab", { name: "Settings" }).click()
   await page.getByRole("button", { name: "Review device controls" }).click()
   const policy = page.getByRole("dialog", { name: `Allow device control for ${name}?` })
   await expect(policy.getByText("Control rehearsal", { exact: false })).toBeVisible()
@@ -774,6 +776,7 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   await expect(page.getByRole("button", { name: "Review device controls" })).toBeVisible()
   expect((await send("GET", provider, 200)).allowDeviceControl).toBe(false)
 
+  await page.getByRole("tab", { name: "Overview" }).click()
   const overview = page.getByRole("tabpanel", { name: "Overview" })
   await overview.getByRole("button", { name: "Disable connection" }).click()
   const disable = page.getByRole("dialog", { name: `Disable connection for ${name}?` })
