@@ -181,13 +181,13 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
     )), { padding: 20 }),
   '4x6': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 14, fill: true },
     modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 1), clip('concentric')),
-    // v2 sets the controls 4 in from the artwork's edges.
-    modify(stack({ axis: 'vertical', align: 'stretch', gap: 14 },
-      stack({ axis: 'vertical', align: 'stretch', gap: 20 },
+    // v2 sets the controls 4 in from the artwork's edges. Height the cover leaves goes between the bar and the controls.
+    stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 14, fill: true },
+      modify(stack({ axis: 'vertical', align: 'stretch', gap: 20 },
         stack({ axis: 'horizontal', align: 'start', gap: 8 }, songHeading, corner),
-        position(true)),
-      stack({ axis: 'vertical', align: 'stretch', gap: 24 }, controls(), volume),
-    ), padding({ horizontal: 4, vertical: 0 })),
+        position(true)), padding({ horizontal: 4, vertical: 0 })),
+      modify(stack({ axis: 'vertical', align: 'stretch', gap: 24 }, controls(), volume), padding({ horizontal: 4, vertical: 0 })),
+    ),
   ), { padding: 20 }),
 }, settings, undefined, settingsDrawer)
 
