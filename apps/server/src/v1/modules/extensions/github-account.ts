@@ -113,10 +113,16 @@ export function createGitHubAccount(pool: Pool, primaryKey: Buffer, clientId?: s
       if (!clientId) throw notConfigured()
       prune()
       if (flows.size >= maxFlows) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 60)
-      let started
-      try { started = deviceCodeResponse.safeParse(await transport.requestCode(clientId, AbortSignal.timeout(10000))) }
+      let answer
+      try { answer = await transport.requestCode(clientId, AbortSignal.timeout(10000)) }
       catch { throw unreachable() }
-      if (!started.success) throw unreachable()
+      const started = deviceCodeResponse.safeParse(answer)
+      if (!started.success) {
+        // GitHub refuses the app itself: device flow not enabled on it, or a client id it doesn't know.
+        const refused = z.object({ error: z.enum(['device_flow_disabled', 'incorrect_client_credentials', 'unauthorized_client']) }).safeParse(answer)
+        if (refused.success) throw new V1Problem(409, 'GITHUB_APP_REFUSED', 'Conflict')
+        throw unreachable()
+      }
       const flowId = randomUUID()
       const interval = started.data.interval ?? 5
       const expiresAt = Date.now() + started.data.expires_in * 1000

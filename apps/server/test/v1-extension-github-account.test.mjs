@@ -163,6 +163,12 @@ test('an Owner connects GitHub with the device flow, reads carry its token, and 
   await waitInterval()
   assert.deepEqual(await owner('POST', '/extensions/github/device/' + denied.flowId), { status: 'denied' })
 
+  // An app without device flow enabled is refused by GitHub, which isn't an outage.
+  const requestCode = github.device.requestCode
+  github.device.requestCode = async () => ({ error: 'device_flow_disabled', error_description: 'Device Flow must be explicitly enabled for this App' })
+  assert.equal((await owner('POST', '/extensions/github/device', undefined, 409)).code, 'GITHUB_APP_REFUSED')
+  github.device.requestCode = requestCode
+
   // A server with no GitHub client offers nothing to connect.
   unconfigured = createV1App(() => true, false, { pool, origin, cursorKey, extensions: { githubRead: github.read, githubRaw: github.raw } })
   assert.equal((await owner('GET', '/extensions/github', undefined, 200, unconfigured)).configured, false)
