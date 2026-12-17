@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import pg from 'pg'
@@ -11,6 +11,7 @@ import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { activeCatalogIdentities, beginCatalogConnection, registerIntegration, replaceResourceCatalog } from '../src/v1/modules/integrations/catalog.ts'
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
+import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { recordIntegrationStatus } from '../src/v1/modules/integrations/lifecycle-store.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { setResourceEnabled } from '../src/v1/modules/spaces/resources.ts'
@@ -444,4 +445,60 @@ test('a cover page publishes for its event, stays out of the page order, and pre
   const presented = showing.widgets.find(widget => widget.instanceId === cover)
   assert.equal(presented.inputs.player.availability, 'loading', 'bound to the speaker, which hasn’t reported yet')
   assert.deepEqual(presented.availableActions, [], 'controls need a fresh report')
+})
+
+/** A GitHub stand-in serving one repository's releases, each a manifest plus widget files (no runtime module). */
+function extensionReleases(repository, versions) {
+  const files = new Map()
+  const tags = new Map()
+  const listed = []
+  for (const [version, widgets] of Object.entries(versions)) {
+    const sha = randomBytes(20).toString('hex')
+    const manifest = { formatVersion: 1, id: 'example.bus', title: 'Bus', repository, version, compatibility: { serverMajor: 1 }, widgets: [], capabilities: [] }
+    for (const [index, widget] of widgets.entries()) {
+      const bytes = Buffer.from(JSON.stringify(widget))
+      const path = `release/widget-${index}.json`
+      manifest.widgets.push({ path, sha256: createHash('sha256').update(bytes).digest('hex') })
+      files.set(`${path}?ref=${sha}`, bytes)
+    }
+    files.set(`haku-extension.json?ref=${sha}`, Buffer.from(JSON.stringify(manifest)))
+    files.set(`haku-extension.json?ref=v${version}`, Buffer.from(JSON.stringify(manifest)))
+    tags.set('/git/ref/tags/v' + version, { ref: 'refs/tags/v' + version, object: { type: 'commit', sha } })
+    listed.unshift({ tag_name: 'v' + version, draft: false, prerelease: false, published_at: '2026-12-1' + listed.length + 'T09:00:00Z' })
+  }
+  return async path => {
+    const tail = path.slice(('/repos/' + repository).length)
+    if (!tail) return { id: 77, full_name: repository, private: false, default_branch: 'main' }
+    if (tail.startsWith('/releases')) return listed
+    if (tail.startsWith('/contents/')) {
+      const bytes = files.get(tail.slice('/contents/'.length))
+      if (bytes) return { type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') }
+    }
+    const found = tags.get(tail)
+    if (found) return found
+    throw new HttpReadError('httpStatus', 404)
+  }
+}
+
+test('a format 3 server updates an extension whose v3 widget is on a published display', { skip: !database }, async t => {
+  const repository = 'example-public/bus'
+  const widget = release => ({ ...readout('example.bus.reading', { type: 'value', value: { ref: 'sensor.value' } }), release })
+  const releases = { '1.0.0': [widget('1.0.0')], '1.0.1': [widget('1.0.1')] }
+  const { call, display, resources } = await server(t, { format: 3 }, { extensions: { githubRead: extensionReleases(repository, releases) } })
+  await call('POST', '/extensions/sources', { url: 'https://github.com/' + repository }, 201)
+  const approval = ({ repository, version, manifestDigest, githubId, commit }) => ({ repository, version, manifestDigest, githubId, commit })
+  const first = await call('GET', `/extensions/catalog/release?repository=${repository}&version=1.0.0`)
+  const { extension } = await call('POST', '/extensions/installed', approval(first), 201)
+  const reading = (await catalog(call))['example.bus.reading']
+  await publish(call, display, [{ id: randomUUID(), definitionId: reading.id, bindings: { sensor: resources['sensor.kitchen'] }, at: { col: 0, row: 0, cols: 1, rows: 1 } }])
+
+  const path = '/extensions/installed/' + extension.id
+  const next = await call('GET', path + '/release?version=1.0.1')
+  const { repository: _, ...approved } = approval(next)
+  // The display is republished with the v3 rules; the v2 rules refused every v3 widget (INCOMPATIBLE_WIDGET_VERSION).
+  const updated = await call('PUT', path + '/release', { ...approved, expectedVersion: '1.0.0' })
+  assert.equal(updated.extension.activeVersion, '1.0.1')
+  assert.deepEqual(updated.affectedDisplayIds, [display.id])
+  const rolledBack = await call('POST', path + '/rollback', { expectedVersion: '1.0.1' })
+  assert.equal(rolledBack.extension.activeVersion, '1.0.0')
 })
