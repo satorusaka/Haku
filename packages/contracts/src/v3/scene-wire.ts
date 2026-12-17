@@ -42,7 +42,7 @@ const transition = z.enum(['move','none']).optional()
 const mark: z.ZodType<V3SceneMark> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({type:z.literal('text'),transition,at:point,text:z.union([z.string().min(1).max(32),numberValue]),size:numberValue,paint:name,
     family:fontFamilySchema.optional(),weight:fontWeightSchema.optional(),width:fontWidthSchema.optional(),roundness:roundnessSchema.optional(),numerals:numeralsSchema.optional(),italic:z.boolean().optional(),caseForms:z.boolean().optional(),
-    anchor:z.enum(['start','middle','end']).optional(),digits:z.int().min(0).max(3).optional(),case:z.literal('upper').optional()}),
+    anchor:z.enum(['start','middle','end']).optional(),digits:z.int().min(0).max(3).optional(),grouping:z.literal(false).optional(),case:z.literal('upper').optional()}),
   z.strictObject({...stroke,transition,type:z.literal('line'),from:point,to:point}),
   z.strictObject({...stroke,transition,type:z.literal('arc'),center:point,radius:numberValue,start:numberValue,sweep:numberValue}),
   z.strictObject({...rect,transition,fill:name}),
@@ -67,6 +67,6 @@ const label = z.string().max(256).refine(value => value.trim().length > 0)
 const equivalent: z.ZodType<V3SceneEquivalent> = z.union([label,numberValue])
 export const sceneSchema = z.strictObject({
   type:z.literal('scene'),size:z.union([z.tuple([boundedSize,boundedSize]),z.literal('fill')]),marks:z.array(mark).min(1),equivalent,
-  fallback:label.optional(),unit:z.string().max(32).optional(),cadence:z.literal('minute').optional(),
+  fallback:label.optional(),unit:z.string().max(32).optional(),cadence:z.literal('minute').optional(),align:z.enum(['start','end']).optional(),
   paints:z.record(name,scenePaintSchema).optional(),clips:z.record(name,clip).optional(),
 })

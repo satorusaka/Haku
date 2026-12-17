@@ -1,5 +1,5 @@
-import { type V3Node, backgroundSetting, textSetting, caption, clock, modify, padding, paint, stack, text, widget } from '@haku/sdk/v3'
-import { palette } from './clock-date.ts'
+import { type V3Node, backgroundSetting, textSetting, caption, clock, level, modify, padding, paint, stack, text, widget } from '@haku/sdk/v3'
+import { pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
 
 // Serif date (HAK-273): the date in Fraunces, set like a letterhead, the month in the key's secondary tone. Words only, so the serif's
 // proportional figures never shift; it crossfades at midnight.
@@ -23,9 +23,16 @@ const year = stack({ axis: 'horizontal', justify: 'start', gap: 0 }, modify(capt
 const page = (...children: V3Node[]) => stack({ axis: 'vertical', justify: 'between', gap: 0, fill: true }, year,
   stack({ axis: 'vertical', gap: 2 }, ...children))
 
+const letterhead = (k: number, vertical: number, side: number, size: number) => ({ padding: pageInset(k, vertical, side),
+  root: stack({ axis: 'vertical', justify: 'between', gap: 0, fill: true }, level(pageCaption(clock.year, 22 * k), 'tertiary'),
+    stack({ axis: 'vertical', gap: Math.round(4 * k) }, serif(clock.dateWordsDay, Math.round(size * k), 380, 2),
+      paint(serif(clock.dateWordsMonth, Math.round(size * k), 300, 1), 'accentSecondary'))) })
+
 export default widget('haku.serif-date', '1.0.0', 'Serif date', [], {
   '2x1': { padding: shallow, root: stack({ axis: 'vertical', justify: 'center', gap: 0, fill: true }, serif(clock.weekdayLong, 22, 420, 1), dayMonth(14, 320)) },
   // 22 keeps "Wednesday" whole on one line in the 121–127 units inside a 2-wide tile.
   '2x2': page(serif(clock.weekdayLong, 22, 400, 1), dayMonth(16, 300)),
   '4x2': { padding: shallow, root: page(serif(clock.dateWordsDay, 30, 380, 2), paint(serif(clock.dateWordsMonth, 30, 300, 1), 'accentSecondary')) },
+  // Full Page: the 4x2's letterhead large, the year in quiet mono at the top.
+  ...pageLayouts(k => letterhead(k, 48, 64, 84), k => letterhead(k, 56, 32, 56)),
 }, { label: textSetting('Name', 'Serif date'), background: backgroundSetting() }, palette)

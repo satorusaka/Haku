@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { v3LayoutFor, v3PageSize, validateManifest } from '@haku/contracts/v3'
 import watchFace from '../../../examples/widget-v3/watch-face.ts'
-import typographyClock from '../../../examples/widget-v3/typography-clock.ts'
+import stacked from '../../../examples/widget-v3/stacked.ts'
 
 const codes = manifest => validateManifest(manifest).map(d => d.code + ' ' + d.path)
 const text = { type: 'text', text: 'Face' }
@@ -19,15 +19,20 @@ test('the watch face publishes as a page in both orientations with two slots', (
   assert.deepEqual(Object.keys(watchFace.slots), ['top', 'bottom'])
 })
 
-test('the Typography clock draws hours and minutes from the host clock on both page orientations', () => {
-  assert.deepEqual(validateManifest(typographyClock), [])
-  assert.deepEqual(typographyClock.layouts.map(layout => layout.footprint + '/' + layout.orientation), ['page/landscape', 'page/portrait'])
-  assert.deepEqual(Object.keys(typographyClock.slots), ['top', 'bottom'])
-  const marks = JSON.stringify(typographyClock.layouts.map(layout => layout.root))
-  // Hours in the face's own ink, minutes in the key colour; Flex Heavy at a condensed width (round 1, option B).
+test('the Clock and Date designs fill a page at each size class and orientation, numerals as scene text', async () => {
+  for (const name of ['stacked', 'words', 'day-dial', 'big-date', 'date-page', 'this-week', 'serif-date', 'year']) {
+    const { default: widget } = await import(`../../../examples/widget-v3/${name}.ts`)
+    assert.deepEqual(validateManifest(widget).filter(item => item.severity === 'error'), [], name)
+    const pages = widget.layouts.filter(layout => layout.footprint === 'page')
+    assert.deepEqual(pages.map(layout => layout.size + '/' + layout.orientation), ['compact/landscape', 'compact/portrait', 'regular/landscape',
+      'regular/portrait', 'expanded/landscape', 'expanded/portrait'], name)
+    // Pages show the page background, never the tile surface.
+    assert.ok(pages.every(layout => layout.background === undefined), name)
+  }
+  // Stacked: hours in the face's own ink, minutes in the key colour, scaled past the text cap.
+  const marks = JSON.stringify(stacked.layouts.filter(layout => layout.footprint === 'page').map(layout => layout.root))
   assert.match(marks, /"text":\{"ref":"\$clock.hours"\},"size":\d+,"paint":"ink"/)
   assert.match(marks, /"text":\{"ref":"\$clock.minutes"\},"size":\d+,"paint":"accent"/)
-  assert.equal((marks.match(/"weight":860,"width":40/g) ?? []).length, 4)
 })
 
 test('page layouts take an orientation, once each', () => {
