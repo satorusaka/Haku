@@ -69,6 +69,10 @@ export interface V3WidgetProps {
    */
   cover?: V3CoverContext
   variant?: 'ambient' | 'interactive'
+  /**
+   * Sends a command. It rejects when the device didn't carry it out; an Error with a `tone` (`warning`, `danger` or
+   * `neutral`) names why in its message ("No reply"), which the tile shows as `$status.message` (doc 27).
+   */
   onIntent?: (intent: V3Intent) => Promise<void>
 }
 
@@ -90,7 +94,13 @@ export function countdownText(remaining: number) {
 /** Freshness of one input, or of the whole widget, as the host sees it (doc 27). */
 export interface V3InputStatus { stale: boolean; unavailable: boolean; loading: boolean; asOf?: string }
 /** The read-only `$status` scope. The widget fields cover required inputs only; optional inputs never fade the tile. */
-export interface V3TileStatus extends V3InputStatus { inputs: Record<string, V3InputStatus> }
+export interface V3TileStatus extends V3InputStatus {
+  inputs: Record<string, V3InputStatus>
+  /** The host's words for the tile's last command that failed ("No reply"), until the tile sends another. */
+  message?: string
+  /** That failure's tone: `warning`, `danger` or `neutral`. */
+  tone?: string
+}
 
 const instant = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined
 

@@ -37,7 +37,8 @@ export const environment = (key:'zoom'|'dark'):V3Ref => reference(`$env.${key}`)
  * unknown). Without an input it covers the widget's required inputs; with one, just that input. Use it in `when` or text
  * if the widget wants to say more than the host's fade, for example `status('asOf')` formatted as a time.
  */
-export const status = (key:'stale'|'unavailable'|'loading'|'asOf', input?:string):V3Ref =>
+/** `message` and `tone` are the tile's last failed command in the host's words ("No reply"), never an input's. */
+export const status = (key:'stale'|'unavailable'|'loading'|'asOf'|'message'|'tone', input?:string):V3Ref =>
   reference(input === undefined ? `$status.${key}` : `$status.inputs.${input}.${key}`)
 
 /**

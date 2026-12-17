@@ -225,6 +225,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             if (key === 'inputs') key = own(manifest.inputs,parts.shift()!) ? parts.shift() : undefined
             if (key === 'stale' || key === 'unavailable' || key === 'loading') field = boolean
             else if (key === 'asOf') field = instantField
+            // A failed command, for the whole tile only: the host's words ("No reply") and their tone (as v2's state line).
+            else if (key === 'message' && parts.length === 0 && !expr.ref.startsWith('$status.inputs.')) field = {type:'string',maxLength:32,nullable:true} as Schema
+            else if (key === 'tone' && parts.length === 0 && !expr.ref.startsWith('$status.inputs.')) field = {type:'string',enum:['warning','danger','neutral'],nullable:true} as Schema
             break
           }
           // Doc 31 §3: whether the Owner turned the tile surface off. Always false without a background setting.

@@ -478,6 +478,12 @@ test('$status is a read-only scope for the widget and each declared input (doc 2
     assert.equal(validateManifest(withRoot(readout,{type:'value',value:ref(path)}))[0].code,'FIELD_MISSING')
   }
   assert.equal(validateManifest(withRoot(readout,{type:'value',format:'number',value:ref('$status.asOf')}))[0].code,'FIELD_TYPE')
+  // A failed command's words and tone, for the whole tile (v2's state line); an input has none.
+  assert.deepEqual(validateManifest(withRoot(readout,{type:'text',text:ref('$status.message'),when:[{field:ref('$status.message'),present:true}]})),[])
+  assert.deepEqual(validateManifest(withRoot(readout,{type:'text',text:'!',when:[{field:ref('$status.tone'),equals:'danger'}]})),[])
+  for (const path of ['$status.inputs.sensor.message','$status.message.text']) {
+    assert.equal(validateManifest(withRoot(readout,{type:'text',text:ref(path)}))[0].code,'FIELD_MISSING')
+  }
   assert.deepEqual(validateManifest(lastHeard),[])
 })
 
