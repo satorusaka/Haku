@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { iconNameSchema } from './icons.ts'
 import { runtimeIssues, runtimeOAuthIssues, v1ExtensionRuntimeSchema } from './v1-extension-runtime.ts'
 
 export const extensionRepositorySchema = z.string().max(140)
@@ -24,6 +25,8 @@ function v1ExtensionAdapterSettingSchema() {
      * shown with `unit`; `toggle` is on or off; `address` is a URL or `host:port` on the Owner's network.
      */
     type: z.enum(v1ExtensionAdapterSettingTypes).default('text'),
+    /** The row's icon on the Settings tab: a Material Symbols Rounded name, such as `lightbulb`. Studio picks one by type without it. */
+    icon: iconNameSchema.optional(),
     /** One line under the field, such as where to find the value. */
     help: extensionLabelSchema.max(200).optional(),
     /**

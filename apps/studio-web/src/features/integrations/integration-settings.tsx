@@ -17,6 +17,7 @@ import { problemMessage } from "@/api/errors"
 import { useHousehold } from "@/api/queries"
 import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
+import { loadIconCatalog, useIconCatalog } from "@/features/editor/settings/icon-catalog"
 import { SettingsBlock, SettingsRow, SettingsSection, SettingsSelectRow } from "@/components/haku/settings-card"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -89,6 +90,9 @@ export function IntegrationSettings({ integration, declared, title, extension, s
   children?: ReactNode
 }) {
   const client = useQueryClient()
+  // Extension-declared icons are Material Symbols, drawn once Studio's catalog loads.
+  useIconCatalog()
+  useEffect(() => { if (declared.some(setting => setting.icon)) void loadIconCatalog() }, [declared])
   const [draft, setDraft] = useState<Draft>({})
   const [done, setDone] = useState(false)
   const dirty = Object.keys(draft).length > 0
@@ -151,10 +155,10 @@ function SettingRow({ setting, value, edited, stored, extension, phone, onChange
   if (setting.secret) return <SecretRow setting={setting} isSet={Boolean(stored && "set" in stored && stored.set)} replaced={edited}
     phone={phone} onChange={onChange} />
   if (type === "location") return <LocationRow setting={setting} value={value} phone={phone} onChange={onChange} />
-  if (type === "toggle") return <SettingsRow icon={ToggleOnIcon} label={setting.label} note={setting.help}>
+  if (type === "toggle") return <SettingsRow icon={setting.icon ?? ToggleOnIcon} label={setting.label} note={setting.help}>
     <Switch aria-label={setting.label} checked={value === "true"} onCheckedChange={checked => onChange(String(checked === true))} />
   </SettingsRow>
-  if (type === "choice") return <SettingsSelectRow icon={Settings02Icon} label={setting.label} note={setting.help}
+  if (type === "choice") return <SettingsSelectRow icon={setting.icon ?? Settings02Icon} label={setting.label} note={setting.help}
     value={value || null} items={[...setting.required ? [] : [{ value: "", label: "None" }], ...setting.options ?? []]} onChange={onChange} />
   // Text, numbers and addresses keep the add dialog's field, with its address test.
   return <SettingsBlock>
@@ -172,7 +176,7 @@ function SecretRow({ setting, isSet, replaced, phone, onChange }: {
   const [typed, setTyped] = useState("")
   const button = useRef<HTMLButtonElement>(null)
   const problem = typed.trim() ? adapterSettingValueIssue(setting, typed.trim()) : undefined
-  return <SettingsRow icon={Key01Icon} label={setting.label} note={setting.help}>
+  return <SettingsRow icon={setting.icon ?? Key01Icon} label={setting.label} note={setting.help}>
     <div className="flex items-center gap-2">
       <StatusBadge tone={isSet || replaced ? "positive" : "neutral"}>{replaced ? "New" : isSet ? "Set" : "Not set"}</StatusBadge>
       <Button ref={button} variant="outline" size="sm" onClick={() => { setTyped(""); setOpen(true) }}>{isSet || replaced ? "Replace…" : "Set…"}</Button>
@@ -203,7 +207,7 @@ function LocationRow({ setting, value, phone, onChange }: {
   const button = useRef<HTMLButtonElement>(null)
   const shown = place.mode === "custom" ? `Custom · ${coordinates(place.latitude, place.longitude)}`
     : place.mode === "household" ? "Household" : "None"
-  return <SettingsRow icon={Location01Icon} label={setting.label} note={setting.help}>
+  return <SettingsRow icon={setting.icon ?? Location01Icon} label={setting.label} note={setting.help}>
     <div className="flex min-w-0 items-center gap-3">
       <span className="truncate text-haku-secondary">{shown}</span>
       <Button ref={button} variant="outline" size="sm" onClick={() => setOpen(true)}>Change…</Button>

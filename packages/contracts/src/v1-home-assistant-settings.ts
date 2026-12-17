@@ -7,17 +7,17 @@ const setting = (value: Declared): V1ExtensionAdapterSetting => ({ type: 'text',
 
 /** The kinds of entity the Owner can switch off on a Home Assistant connection, with the domains each covers (HAK-390). */
 export const homeAssistantKinds = [
-  { key: 'kindLights', label: 'Lights', domains: ['light'] },
-  { key: 'kindSwitches', label: 'Switches and controls', domains: [
+  { key: 'kindLights', icon: 'lightbulb', label: 'Lights', domains: ['light'] },
+  { key: 'kindSwitches', icon: 'toggle_on', label: 'Switches and controls', domains: [
     'switch', 'input_boolean', 'group', 'button', 'input_button', 'scene', 'script', 'number', 'input_number', 'select', 'input_select',
   ] },
-  { key: 'kindFans', label: 'Fans', domains: ['fan'] },
-  { key: 'kindClimate', label: 'Climate', domains: ['climate'] },
-  { key: 'kindCovers', label: 'Covers', domains: ['cover'] },
-  { key: 'kindMedia', label: 'Media players', domains: ['media_player'] },
-  { key: 'kindSensors', label: 'Sensors', domains: ['sensor', 'binary_sensor'] },
-  { key: 'kindCalendars', label: 'Calendars', domains: ['calendar'] },
-  { key: 'kindWeather', label: 'Weather', domains: ['weather'] },
+  { key: 'kindFans', icon: 'mode_fan', label: 'Fans', domains: ['fan'] },
+  { key: 'kindClimate', icon: 'thermostat', label: 'Climate', domains: ['climate'] },
+  { key: 'kindCovers', icon: 'blinds', label: 'Covers', domains: ['cover'] },
+  { key: 'kindMedia', icon: 'speaker', label: 'Media players', domains: ['media_player'] },
+  { key: 'kindSensors', icon: 'sensors', label: 'Sensors', domains: ['sensor', 'binary_sensor'] },
+  { key: 'kindCalendars', icon: 'calendar_month', label: 'Calendars', domains: ['calendar'] },
+  { key: 'kindWeather', icon: 'partly_cloudy_day', label: 'Weather', domains: ['weather'] },
 ] as const
 
 /**
@@ -26,22 +26,22 @@ export const homeAssistantKinds = [
  */
 export const homeAssistantSettings: V1ExtensionAdapterSetting[] = [
   setting({
-    key: 'bringIn', label: 'Bring in', type: 'choice', section: 'What Haku brings in', default: 'everything',
+    key: 'bringIn', icon: 'filter_alt', label: 'Bring in', type: 'choice', section: 'What Haku brings in', default: 'everything',
     options: [{ value: 'everything', label: 'Everything' }, { value: 'areas', label: 'Chosen areas' }, { value: 'labels', label: 'Chosen labels' }],
   }),
   setting({ key: 'areas', label: 'Areas', type: 'choices', section: 'What Haku brings in', maxItems: 50, placeholder: 'Add an area', visibleWhen: { key: 'bringIn', equals: 'areas' } }),
   setting({ key: 'labels', label: 'Labels', type: 'choices', section: 'What Haku brings in', maxItems: 50, placeholder: 'Add a label', visibleWhen: { key: 'bringIn', equals: 'labels' } }),
-  ...homeAssistantKinds.map(kind => setting({ key: kind.key, label: kind.label, type: 'toggle', section: 'Kinds', default: true })),
+  ...homeAssistantKinds.map(kind => setting({ key: kind.key, icon: kind.icon, label: kind.label, type: 'toggle', section: 'Kinds', default: true })),
   setting({ key: 'include', label: 'Also bring in', type: 'choices', section: 'Entities', maxItems: 50, placeholder: 'Add an entity' }),
   setting({ key: 'exclude', label: 'Leave out', type: 'choices', section: 'Entities', maxItems: 50, placeholder: 'Leave out an entity' }),
-  setting({ key: 'hidden', label: 'Hidden sensors', type: 'toggle', section: 'Entities', default: false }),
-  setting({ key: 'diagnostic', label: 'Diagnostic and config sensors', type: 'toggle', section: 'Entities', default: false }),
+  setting({ key: 'hidden', icon: 'visibility_off', label: 'Hidden sensors', type: 'toggle', section: 'Entities', default: false }),
+  setting({ key: 'diagnostic', icon: 'build', label: 'Diagnostic and config sensors', type: 'toggle', section: 'Entities', default: false }),
   setting({
-    key: 'names', label: 'Names', type: 'choice', section: 'Names', default: 'name',
+    key: 'names', icon: 'label', label: 'Names', type: 'choice', section: 'Names', default: 'name',
     options: [{ value: 'name', label: 'Entity name' }, { value: 'area', label: 'Area · name' }],
   }),
   setting({
-    key: 'calendarDays', label: 'Read ahead', type: 'choice', section: 'Calendars', default: '7',
+    key: 'calendarDays', icon: 'event_upcoming', label: 'Read ahead', type: 'choice', section: 'Calendars', default: '7',
     options: [{ value: '7', label: '1 week' }, { value: '14', label: '2 weeks' }, { value: '31', label: '1 month' }, { value: '92', label: '3 months' }],
   }),
 ]
