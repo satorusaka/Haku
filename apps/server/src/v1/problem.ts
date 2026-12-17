@@ -11,6 +11,8 @@ export type ProblemDetails = {
   widgetFormat?: 2 | 3
   /** With GITHUB_RATE_LIMITED: when GitHub takes requests from this server again (HAK-374). */
   retryAt?: string
+  /** With GITHUB_RATE_LIMITED: whether a connected GitHub account's token was used (HAK-375). */
+  githubConnected?: boolean
 }
 
 export class V1Problem extends Error {

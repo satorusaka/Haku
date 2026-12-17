@@ -18,6 +18,7 @@ import { setResourceEnabled } from '../src/v1/modules/spaces/resources.ts'
 import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
+import { githubExtensions } from '../test-support/fake-github-extensions.mjs'
 
 // Widget format 3 in the production server (HAK-295): handshake, import, seeds and grants. Publishing never measures
 // fit; built-ins are checked when they are built (v3-builtins.test.mjs). Needs PostgreSQL (HAKU_V1_TEST_DATABASE_URL).
@@ -484,7 +485,7 @@ test('a format 3 server updates an extension whose v3 widget is on a published d
   const repository = 'example-public/bus'
   const widget = release => ({ ...readout('example.bus.reading', { type: 'value', value: { ref: 'sensor.value' } }), release })
   const releases = { '1.0.0': [widget('1.0.0')], '1.0.1': [widget('1.0.1')] }
-  const { call, display, resources } = await server(t, { format: 3 }, { extensions: { githubRead: extensionReleases(repository, releases) } })
+  const { call, display, resources } = await server(t, { format: 3 }, { extensions: githubExtensions(extensionReleases(repository, releases)) })
   await call('POST', '/extensions/sources', { url: 'https://github.com/' + repository }, 201)
   const approval = ({ repository, version, manifestDigest, githubId, commit }) => ({ repository, version, manifestDigest, githubId, commit })
   const first = await call('GET', `/extensions/catalog/release?repository=${repository}&version=1.0.0`)

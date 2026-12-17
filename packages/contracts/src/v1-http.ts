@@ -22,6 +22,8 @@ export const v1HttpProblemSchema = z.object({
   testMessage: z.string().max(500).optional(),
   /** With GITHUB_RATE_LIMITED: when GitHub takes requests from this server again (HAK-374). */
   retryAt: z.iso.datetime().optional(),
+  /** With GITHUB_RATE_LIMITED: whether a connected GitHub account's token was used (HAK-375). */
+  githubConnected: z.boolean().optional(),
   /** With EXTENSION_ARTIFACT_MISMATCH: the release file that failed and its digests (K10). Older servers omit it. */
   artifact: z.object({
     path: z.string().min(1).max(256),

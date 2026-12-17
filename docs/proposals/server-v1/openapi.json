@@ -8217,6 +8217,194 @@
         },
         "description": "Bounded provider history from a connection that runs extension code (HAK-211). 422 HISTORY_KIND, HISTORY_WINDOW, HISTORY_RESOLUTION or HISTORY_CAP: the extension doesn't offer that profile. 404 HISTORY_NONE: the resource has no history. 502 HISTORY_INVALID: the extension's report was refused. 503 HISTORY_UNAVAILABLE: not connected."
       }
+    },
+    "/api/v1/extensions/github": {
+      "get": {
+        "operationId": "getGitHubAccount",
+        "summary": "The GitHub account connected for extension reads",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "disconnectGitHubAccount",
+        "summary": "Forget the connected GitHub account's token",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/extensions/github/device": {
+      "post": {
+        "operationId": "startGitHubDeviceFlow",
+        "summary": "Start a GitHub device sign-in",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubDeviceFlow"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/extensions/github/device/{flowId}": {
+      "post": {
+        "operationId": "pollGitHubDeviceFlow",
+        "summary": "Ask whether the GitHub code was approved",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "name": "flowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubDeviceStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8354,6 +8542,10 @@
             "description": "With GITHUB_RATE_LIMITED: when GitHub takes requests from this server again (HAK-374).",
             "type": "string",
             "format": "date-time"
+          },
+          "githubConnected": {
+            "description": "With GITHUB_RATE_LIMITED: whether a connected GitHub account's token was used (HAK-375).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -15657,6 +15849,155 @@
           "color",
           "automaticColor",
           "colorChosen"
+        ]
+      },
+      "GitHubAccount": {
+        "description": "The GitHub account the Owner connected for extension reads (HAK-375). `configured` is false when the server has no GitHub OAuth client. `rejected` means GitHub refused the stored token and Haku reads anonymously again.",
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "account": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "login": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 39
+                  },
+                  "connectedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "login",
+                  "connectedAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "configured",
+          "account",
+          "rejected"
+        ],
+        "additionalProperties": false
+      },
+      "GitHubDeviceFlow": {
+        "description": "A GitHub device sign-in under way: the code to enter at verificationUri, and how often to ask whether it was approved.",
+        "type": "object",
+        "properties": {
+          "flowId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "verificationUri": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "interval": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          }
+        },
+        "required": [
+          "flowId",
+          "userCode",
+          "verificationUri",
+          "expiresAt",
+          "interval"
+        ],
+        "additionalProperties": false
+      },
+      "GitHubDeviceStatus": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "const": "pending"
+              },
+              "interval": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
+              }
+            },
+            "required": [
+              "status",
+              "interval"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "const": "connected"
+              },
+              "account": {
+                "type": "object",
+                "properties": {
+                  "login": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 39
+                  },
+                  "connectedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "login",
+                  "connectedAt"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "status",
+              "account"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "enum": [
+                  "expired",
+                  "denied"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": false
+          }
         ]
       }
     },
