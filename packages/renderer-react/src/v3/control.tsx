@@ -32,7 +32,7 @@ export function Control(props: Props) {
   const actual = read(action?.value, scope)
   const ready = !!(resource?.availability === 'ready' && onIntent && action &&
     (node.type==='stepper' ? policy && (stepDomain(node,resource.report)?.index(actual) ?? -1)>=0 :
-      node.type === 'button' ? true : range ? limits && policy && typeof actual === 'number' : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
+      node.type === 'button' ? true : range ? limits && policy && (typeof actual === 'number' || actual === null) : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
   // A new binding starts over with fresh local state. Anything a state frame can change (actions, readiness, limits, the
   // policy) is read on each render instead: remounting on it dropped a drag in progress.
   return <Surface {...props} key={JSON.stringify([resource?.id,node.action,node.type,range])}
@@ -96,7 +96,8 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     stream.current?.queue({input:control.action.input,action:control.action.name,args:{[control.arg]:value}})
   }
   // A dropped slider holds where it was let go until the device reports, whatever the feedback policy, so it never jumps
-  // back to the old value first. Otherwise optimistic feedback shows the asked-for value and confirmed waits.
+  // back to the old value first. Otherwise optimistic feedback shows the asked-for value and confirmed waits. A range with
+  // no value yet (a light's warmth while it shows a colour) shows the value asked for too, as v2's.
   const held = range && typeof target === 'number'
   const shown = draft ?? (held ? target : policy?.feedback === 'optimistic' && typeof target === typeof actual ? target : actual)
   // A switch's thumb rests on the asked-for state until the device reports it, and can be dragged across (`thumb`).
@@ -114,9 +115,9 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   const drawn = drawnValue.value
   // Read-outs count in the destination's precision; the fill below uses the unrounded glide.
   const state = {actual:readout(drawnActual.value, actual) ?? null, target:target ?? null, value:readout(drawn, value) ?? null, draft:draft ?? null, disabled:!ready, pending:target !== undefined || commandPending, error:error ?? null}
+  // A rejection shows on the tile, in the host's words (its state line, else a corner mark), not inside the control.
   const content = <CountingContext.Provider value={drawnValue.moving || drawnActual.moving}>
     {children(state)}
-    {error && <span role="status">Rejected</span>}
   </CountingContext.Provider>
   if (node.type==='stepper') {
     return <Stepper node={node} domain={stepDomain(node,resource?.report ?? null)}
@@ -212,10 +213,13 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
       }
     }}
     onPointerCancel={cancel} onLostPointerCapture={cancel}>
-    {/* The tick ruler of a tile-sized slider (HAK-360): dim ticks across, bright ones up to the level, drawn by CSS. */}
-    {node.track === undefined && <span className="hv3-ruler" aria-hidden />}
-    <span className="hv3-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || value<max)}
-      style={{[vertical ? 'height' : 'width']: (typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min)*100 : 0)+'%'}} />
+    {/* The tick ruler of a tile-sized slider (HAK-360) and the level wash; both go when the level meter is off (HAK-354).
+        A relative fill at its top has no edge to show, but a warmth gradient's edge marks the value, at the cool end too (v2). */}
+    {node.meter !== undefined && read(node.meter,scope) === false ? null : <>
+      {node.track === undefined && <span className="hv3-ruler" aria-hidden />}
+      <span className="hv3-fill" aria-hidden data-positive={typeof value==='number' && value>min && (node.drag!=='relative' || !!node.gradient || value<max)}
+        style={{[vertical ? 'height' : 'width']: (typeof drawn==='number' ? (Math.min(max,Math.max(min,drawn))-min)/(max-min)*100 : 0)+'%'}} />
+    </>}
     {content}
   </div>
 }

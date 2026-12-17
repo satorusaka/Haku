@@ -26,9 +26,14 @@ export type V3Registry = V2CapabilityRegistry
 export type V3Ref = { ref: string }
 export type V3Expr = string | number | boolean | V3Ref
 export type V3Action = { input: string; name: string }
+/** A widget's hour cycle setting: the household's, or a 24-hour or 12-hour clock for this widget. */
+export type V3HourCycleSetting = 'auto' | 'h23' | 'h12'
 export type V3Setting =
-  /** `multiline` asks Studio for a text box that takes line breaks, for a note's body. */
-  | { kind: 'text'; default: string; label: string; multiline?: boolean }
+  /**
+   * `multiline` asks Studio for a text box that takes line breaks, for a note's body. `maxLength` caps the value in
+   * characters, 1–4096 (default 512, as v2); Studio's field stops there and the server rejects a longer value.
+   */
+  | { kind: 'text'; default: string; label: string; multiline?: boolean; maxLength?: number }
   | { kind: 'number'; default: number; label: string; min: number; max: number; step: number }
   | { kind: 'toggle'; default: boolean; label: string }
   /** Lets an Owner turn the tile surface off (a bare tile). At most one per package. Off: no fill, rim, blur or shadow. */
@@ -37,6 +42,11 @@ export type V3Setting =
   | { kind: 'choice'; default: string | number; label: string; options: { value: string | number; label: string }[] }
   /** Any Material Symbols Rounded name, picked in Studio's icon picker (HAK-305). An `icon` node draws it by `$settings` ref. */
   | { kind: 'icon'; default: IconName; label: string }
+  /**
+   * The widget's own clock (ADR-040, HAK-354): `auto` follows the household's Time format, `h23` and `h12` override it for
+   * this widget's `$clock`, `$sun` and time values. At most one per package.
+   */
+  | { kind: 'hourCycle'; default: V3HourCycleSetting; label: string }
   /**
    * The options the Owner shows, in their order (HAK-352): up to `max` strings, drawn by a choice's `owner.order`. `options`
    * is an input's list of strings, such as a mode list's `modes`, or fixed options, which `offeredBy` (an input's list)
@@ -62,6 +72,7 @@ export type V3Modifier =
    */
   | { op:'clip'; radius:number | 'concentric' }
   | { op:'background'; paint:'primary' | 'surface' | 'accent' | 'accentWash' }
+  /** A categorical paint for the node and its accent text: a slot 0–7, or a calendar colour such as `item.color` (HAK-371). */
   | { op:'tone'; index:V3Expr }
   /**
    * Draw `content` over this node at a corner, `inset` in from it. `trailingTop` and `trailingBottom` place it just past
@@ -153,6 +164,7 @@ export type V3Node = V3Common & (
     overflow?: 'marquee'; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
   | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; /** `elapsed` reads an instant as the time since it, as v2: "12 min", "3 hr", "2 days". `hour` is the bare hour (08), `hourOfDay` the hour on the household's clock (08:00, 8 AM), `weekday` the short day (Sun), as v2's forecasts (HAK-313). `minutes`: whole minutes from now until an instant, rounded down and never below 0, counting down with the host's clock; `words.zero` names 0, such as Arr. */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number' | 'elapsed' | 'hour' | 'hourOfDay' | 'weekday' | 'minutes'; allDay?: V3Expr
     /** 2 puts a figure space before a one-digit number, so columns line up on the last digit (v2's pad). */ pad?: 2 }
+  /** A categorical bar: a slot 0–7, or a calendar colour such as `item.color` (HAK-371). */
   | { type: 'strip'; index: V3Expr }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued'
     /**
@@ -186,7 +198,12 @@ export type V3Node = V3Common & (
    */
   | ({ type: 'range'; track?:'bar'|'none'|'groove'; ends?:{ low:IconName; high:IconName };
       /** `warmth` paints the whole tile warm to cool across the range (kelvin), with a white edge at the value (v2's Warmth). */
-      gradient?: 'warmth'; limits?:{min?:V3Ref;max?:V3Ref;step?:V3Ref}; min: number; max: number; step: number; axis?: 'horizontal'|'vertical'; drag?: 'absolute'|'relative'; tapStyle?: V3Node;
+      gradient?: 'warmth';
+      /**
+       * While it reads false the host draws no level (the edge-lit fill or the bar's fill); the control still drags and
+       * shows its style. Usually a toggle setting, as v2's Light "Show level meter" (HAK-354). Default: drawn.
+       */
+      meter?: V3Expr; limits?:{min?:V3Ref;max?:V3Ref;step?:V3Ref}; min: number; max: number; step: number; axis?: 'horizontal'|'vertical'; drag?: 'absolute'|'relative'; tapStyle?: V3Node;
       /** A button the host places in the control's top-trailing corner, outside the drag surface. */
       chip?: V3Node;
       /** While every condition holds the device is travelling; when they stop holding, an outstanding target clears. */
@@ -220,7 +237,12 @@ export type V3Node = V3Common & (
       ahead?: boolean; scale?: { low: string; high: string }; item: V3Node; leading?: V3Node; empty?: V3Node }
   /** A bar from `from` to `to` on a track running `min` to `max`, as v2's forecast bars (HAK-313). */
   | { type: 'span'; from: V3Ref; to: V3Ref; min: V3Ref; max: V3Ref }
-  | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string}; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:V3Predicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:V3Predicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false; /** `scroll` loops rows that don't fit like the marquee instead of fitting them (HAK-347): pinned rows stay, the rest pause at the top, scroll up past the end and round to the top again; no "N more" line and no marquee inside. Reduced motion and Low power fit rows as usual. */ overflow?:'scroll' }
+  | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string}; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:V3Predicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:V3Predicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false;
+    /**
+     * Only rows whose day (of `sortBy`, else `groupBy`; one under way counts as today) is within this many days from
+     * today, 1–31, such as v2's Calendar agenda of the next 1, 3 or 7 days (HAK-354). A ref that reads 0 keeps every day.
+     */
+    days?: number | V3Ref; /** `scroll` loops rows that don't fit like the marquee instead of fitting them (HAK-347): pinned rows stay, the rest pause at the top, scroll up past the end and round to the top again; no "N more" line and no marquee inside. Reduced motion and Low power fit rows as usual. */ overflow?:'scroll' }
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
 export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number }
@@ -264,7 +286,16 @@ export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrai
 export type V3SlotDeclaration = { accepts: ('inline' | 'text')[]; lines?: 1 | 2; required?: boolean }
 /** What a package is (doc 29). Required, never inferred. A Full Page widget is a `widget` with a `page` layout. */
 export type V3PackageKind = 'widget' | 'complication'
-export type V3InputDeclaration = { capability: string; optional?: boolean; history?: V3HistoryRequest; range?: V3CalendarRangeRequest }
+/**
+ * An input a widget reads. `optional`: the widget works unbound (a calendar draws its dates without events), so Studio
+ * and publish don't ask for a resource. `multiple`: the Owner may bind up to `max` resources, in order, and the host
+ * reads them as one combined report (calendar ranges only, HAK-353). A combined input has no controls.
+ */
+export type V3InputDeclaration = {
+  capability: string; optional?: boolean; multiple?: V3MultipleInput; history?: V3HistoryRequest; range?: V3CalendarRangeRequest
+}
+/** Up to `max` resources (2–8) bound to one input, combined into one report in the order they are bound. */
+export type V3MultipleInput = { max: number }
 export type V3Manifest = {
   formatVersion: 3
   kind: 'widget'

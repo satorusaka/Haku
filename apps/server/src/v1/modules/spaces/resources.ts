@@ -4,6 +4,7 @@ import type { ObservationCache } from '../integrations/observations.ts'
 import { displayReport, spaceArtworkRoute, type ArtworkRoute } from '../runtime/artwork.ts'
 import { convertReport, readHouseholdUnits } from '../runtime/units.ts'
 import type { V1HouseholdFormats } from '@haku/contracts'
+import type { CalendarColor } from '@haku/contracts/v3'
 import { requireSpaceAccess } from './store.ts'
 
 type ResourceSummary = {
@@ -16,11 +17,19 @@ type ResourceSummary = {
 }
 
 type ResourceRow = Omit<ResourceSummary, 'availability'> & {
+  color: CalendarColor | null; automaticColor: CalendarColor | null; colorChosen: boolean
   servesArtwork: boolean; partOf: string | null; order: number | null; retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
 }
 type CatalogRow = ResourceRow & { disabledAt: Date | null; publishedWidgetCount: number }
 type AvailableRow = ResourceRow & { integrationName: string; icon: string | null; requestedIcon: string | null }
 export type ResourceFilter = { q?: string; capability?: string; values?: boolean }
+
+/**
+ * The colour a calendar shows in every widget (HAK-371): the Owner's choice, else its provider's, else the one it was
+ * given when it first offered calendar ranges. NULL for anything that isn't a calendar.
+ */
+export const calendarColor = `CASE WHEN 'calendar.range.v1' = ANY(resource.capabilities)
+  THEN COALESCE(resource.color, resource.reported_color, resource.auto_color) END`
 
 const resourceSummary = `resource.id, resource.integration_id AS "integrationId",
   (integration.kind = 'home-assistant' OR integration.endpoint LIKE 'haku-runtime://%') AS "servesArtwork", resource.label, resource.capabilities,
@@ -29,7 +38,9 @@ const resourceSummary = `resource.id, resource.integration_id AS "integrationId"
   integration.status = 'ready' AS connected, integration.connection_generation AS generation,
   (SELECT device.id FROM haku_v1.resources AS device WHERE device.integration_id = resource.integration_id
     AND device.external_key = resource.part_of AND device.retired_at IS NULL) AS "partOf",
-  (to_jsonb(resource) ->> 'catalog_order')::integer AS "order"`
+  (to_jsonb(resource) ->> 'catalog_order')::integer AS "order",
+  ${calendarColor} AS color, COALESCE(resource.reported_color, resource.auto_color) AS "automaticColor",
+  resource.color IS NOT NULL AS "colorChosen"`
 
 /** Widgets on active, published revisions that bind the resource. */
 const publishedWidgetCount = `(
@@ -39,7 +50,7 @@ const publishedWidgetCount = `(
   WHERE binding.resource_id = resource.id AND NOT display.archived
 ) AS "publishedWidgetCount"`
 
-function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, partOf, order, servesArtwork, ...resource }: Row, observations?: ObservationCache, withValues = false, units: V1HouseholdFormats['units'] = 'auto', artworkRoute?: ArtworkRoute) {
+function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEnabled, connected, generation, partOf, order, servesArtwork, color, automaticColor, colorChosen, ...resource }: Row, observations?: ObservationCache, withValues = false, units: V1HouseholdFormats['units'] = 'auto', artworkRoute?: ArtworkRoute) {
   let availability: ResourceSummary['availability'] = retired ? 'retired' : 'unavailable'
   const values: Record<string, unknown> = {}
   if (observations && enabled && resourceEnabled && !retired) {
@@ -51,7 +62,9 @@ function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEn
     }
   }
   // A part names its device's resource while the catalog lists the device (ADR-036).
-  return { ...resource, availability, ...(partOf ? { partOf } : {}), ...(order != null ? { order } : {}), ...(withValues ? { values } : {}) }
+  // A calendar says its colour, the colour it has when the Owner picks none, and whether they picked one (HAK-371).
+  const colors = color ? { color, automaticColor: automaticColor ?? color, colorChosen } : {}
+  return { ...resource, availability, ...(partOf ? { partOf } : {}), ...(order != null ? { order } : {}), ...colors, ...(withValues ? { values } : {}) }
 }
 
 /**
@@ -127,4 +140,27 @@ export async function setResourceEnabled(db: PoolClient, integrationId: string, 
     `, [resourceId, enabled])
   }
   return { changed: current.enabled !== enabled }
+}
+
+/**
+ * Sets a calendar's colour for every widget that shows it (HAK-371), or with null leaves it automatic: its provider's
+ * colour, else the one it was given. Only calendars have one.
+ */
+export async function setResourceColor(db: PoolClient, integrationId: string, resourceId: string, color: CalendarColor | null) {
+  const { rows: [current] } = await db.query<{ calendar: boolean; retired: boolean; color: CalendarColor | null }>(`
+    SELECT 'calendar.range.v1' = ANY(resource.capabilities) AS calendar, resource.retired_at IS NOT NULL AS retired, resource.color
+    FROM haku_v1.resources AS resource
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
+    WHERE resource.id = $1 AND resource.integration_id = $2 FOR UPDATE OF resource
+  `, [resourceId, integrationId])
+  if (!current) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+  if (current.retired) throw new V1Problem(409, 'RESOURCE_RETIRED', 'Conflict')
+  if (!current.calendar) throw new V1Problem(409, 'NOT_A_CALENDAR', 'Only calendars have a colour.')
+  if (current.color !== color) await db.query('UPDATE haku_v1.resources SET color = $2 WHERE id = $1', [resourceId, color])
+  const { rows: [after] } = await db.query<{ color: CalendarColor; automaticColor: CalendarColor; colorChosen: boolean }>(`
+    SELECT ${calendarColor} AS color, COALESCE(resource.reported_color, resource.auto_color) AS "automaticColor",
+      resource.color IS NOT NULL AS "colorChosen"
+    FROM haku_v1.resources AS resource WHERE resource.id = $1
+  `, [resourceId])
+  return { changed: current.color !== color, id: resourceId, ...after! }
 }

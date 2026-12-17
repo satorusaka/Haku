@@ -2,7 +2,7 @@
 
 [Visual baseline](https://linear.app/haku-displays/document/20-widget-visual-baselines-v2-parity-calendar-round-3-and-v3-tint-65287a89068b) · [Shared layout contract](README.md#layout-and-environment)
 
-The public SDK composes [Up Next and Deadlines](../../../examples/widget-v3/upcoming.ts) from the same event card. The row uses a stack, a categorical strip, title and optional location, and localized times. `modify` applies padding before the translucent accent background and clip. `tone(item.calendarIndex)` supplies one curated categorical paint to the clipped card and its accent text. The renderer uses the v3 key in tinted appearance. The type hierarchy and written content remain visible when colours converge.
+The public SDK composes [Up Next and Deadlines](../../../examples/widget-v3/upcoming.ts) from the same event card. The row uses a stack, a categorical strip, title and optional location, and localized times. `modify` applies padding before the translucent accent background and clip. `tone(item.color)` paints the clipped card and its accent text in the event's calendar colour, the one the Owner set for that calendar ([calendar colours](calendar.md#calendar-colours)). The renderer uses the v3 key in tinted appearance. The type hierarchy and written content remain visible when colours converge.
 
 ```ts
 fitList(source.field('events'), {
@@ -15,7 +15,7 @@ fitList(source.field('events'), {
   emptyDay: label('No more events'),
   empty: label('No upcoming events'),
   row: item => eventCard(item, false),
-  remainderBy: item => item.calendarIndex,
+  remainderBy: item => item.color,
   remainderNoun: { one: 'event', other: 'events' },
 })
 ```
@@ -23,6 +23,8 @@ fitList(source.field('events'), {
 The current-day heading uses the host’s civil date. When the list has a leading heading, ongoing intervals with an earlier start can appear under it and no duplicate day heading is shown. An empty-day label requires complete coverage and future rows. A complete empty feed keeps its date and centres its empty message. Date-only endpoints are interpreted as civil dates with an exclusive end. Timed endpoints use their instants. Day grouping and relative labels use the selected timezone. Time labels follow the host’s hour cycle. Stable equal-start order preserves the original report order.
 
 Fitting measures the header, whole rows, each row’s first group heading and the footer. If hiding optional locations and the empty-day note ("No more events") allows another whole row, the list uses the compact version. A known, complete report shows the count of hidden rows and may show categorical ticks gathered from those rows. The SDK only knows the rows supplied by the current feed. Exact totals across overlapping sources need upstream deduplication by stable occurrence ID. Partial or stale coverage uses a qualitative footer. Tick colours are decorative and omitted from accessibility output.
+
+`days` keeps only rows whose day (of `sortBy`, else `groupBy`) falls in the next N days, today first; a row already under way counts as today's, and rows past the window neither show nor count toward "N more". It takes 1–31 or a ref, usually a choice setting, where 0 keeps every day. Up Next's Days setting (1, 3 or 7 days, or All) uses it at 4×4 and 4×6, as v2's Calendar agenda did (HAK-354). The list must have `sortBy` or `groupBy` (`LIST_DAYS`). Keep the window inside the input's requested range: `upcoming` covers 31 days.
 
 A face too small to spare a line for the count, such as a 2×1 departures board, sets `remainder: false`: the list fits whole rows into the full height and draws no "N more" line.
 

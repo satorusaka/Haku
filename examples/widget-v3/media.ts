@@ -4,6 +4,7 @@ import {
 } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
 import { moment, nowPlaying } from './samples.ts'
+import { failed, noFailure } from './switches.ts'
 
 // Media (ADR-033, HAK-312): v2's player at all six sizes. The tile takes its colour from the album artwork (a slate
 // until there is one, the plain surface with nothing playing); 4×4 draws the artwork itself under an edge scrim.
@@ -35,7 +36,9 @@ const line = (expr: Parameters<typeof text>[0], size: 13 | 14 | 16, when?: V3Pre
 const details = (size: 14 | 16): V3Node => stack({ axis: 'vertical', align: 'stretch', justify: 'center', gap: 0, fill: true },
   line(title, size, [{ field: title, present: true }]),
   line('Nothing playing', size, [{ field: title, present: false }]),
-  line(field('artist'), 13, [isnt('state', 'idle'), { field: field('artist'), present: true }]),
+  // A failed command takes the artist's line while there is one, as v2's.
+  line(failed, 13, [{ field: failed, present: true }]),
+  line(field('artist'), 13, [noFailure, isnt('state', 'idle'), { field: field('artist'), present: true }]),
 )
 const fromOn: Field = { field: setting(settings, 'sourceLabel'), equals: true }
 const powerOn: Field = { field: setting(settings, 'powerButton'), equals: true }
@@ -43,9 +46,10 @@ const powerOn: Field = { field: setting(settings, 'powerButton'), equals: true }
 const heading = (): V3Node => stack({ axis: 'vertical', align: 'stretch', justify: 'start', gap: 2, fill: true },
   line(joined(' — ', title, field('artist')), 16, [{ field: title, present: true }]),
   line('Nothing playing', 16, [{ field: title, present: false }]),
-  line(joined(' · ', name, field('app')), 13, [fromOn, { field: field('app'), present: true }]),
-  line(joined(' · ', name, field('source')), 13, [fromOn, { field: field('app'), present: false }]),
-  line(name, 13, [{ ...fromOn, not: true }]),
+  line(failed, 13, [{ field: failed, present: true }]),
+  line(joined(' · ', name, field('app')), 13, [noFailure, fromOn, { field: field('app'), present: true }]),
+  line(joined(' · ', name, field('source')), 13, [noFailure, fromOn, { field: field('app'), present: false }]),
+  line(name, 13, [noFailure, { ...fromOn, not: true }]),
 )
 
 /** 4×6's heading, as a music app's Now Playing: the title over the artist, start-aligned; the name while nothing is loaded. */
@@ -131,7 +135,7 @@ const settingsDrawer = drawer([
   { ...section(undefined, toggleRow('Shuffle', field('shuffle'), player.action('setShuffle'), { arg: 'shuffle', icon: 'shuffle' })), when: [supports('shuffle')] },
   { ...section('Repeat', choiceRow('Repeat', field('repeat'), player.action('setRepeat'), { arg: 'repeat', options: field('repeatModes'),
     labels: { off: 'Off', all: 'All', one: 'One' }, icons: { off: 'repeat', all: 'repeat', one: 'repeat_one' } })), when: [supports('repeat')] },
-])
+], name)
 
 const base = widget('haku.media', '1.0.0', 'Media', [player], {
   // Play or pause sits halfway between the artwork and the tile's edge, level with the artwork's top.
@@ -187,5 +191,9 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
   ), { padding: 20 }),
 }, settings, undefined, settingsDrawer)
 
-// Made-up sample data for the catalog and the loading skeleton (doc 30).
-export default preview(base, { ...moment, reports: { player: nowPlaying } })
+// Made-up sample data for the catalog and the loading skeleton (doc 30). As v2's preview, the player reports its source,
+// app and volume and supports every command, so the 6×3 and 4×6 previews show the volume groove and power (HAK-354).
+export default preview(base, { ...moment, reports: { player: {
+  ...nowPlaying, album: 'Coastlines', source: 'Line-in', sources: ['Line-in', 'TV', 'Spotify Connect'], app: 'Spotify', volume: 35,
+  supports: { play: true, pause: true, next: true, previous: true, setVolume: true, setPower: true, seek: true, shuffle: true, repeat: true, source: true },
+} } })

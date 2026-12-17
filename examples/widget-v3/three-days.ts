@@ -1,4 +1,4 @@
-import { background, calendarInput, clip, dayColumns, modify, padding, stack, text, tone, value, widget, preview } from '@haku/sdk/v3'
+import { background, calendarInput, clip, dayColumns, modify, padding, stack, text, textSetting, tone, value, widget, preview } from '@haku/sdk/v3'
 import { moment, calendarRange } from './samples.ts'
 import type { V3Ref } from '@haku/sdk/v3'
 import { eventChip } from './calendar-chip.ts'
@@ -9,13 +9,13 @@ function card(item:Fields) {
   return modify(stack({ axis: 'vertical', align: 'start', justify: 'start', gap: 1 },
     { ...value(item.start, { format: 'time', typography: { family: 'mono', weight: 'regular', size: 9 } }), accent: true },
     { ...text(item.title, 'title', { weight: 'medium', size: 11, numerals: 'proportional' }), accent: true }),
-  padding(4), background('accentWash'), clip(4), tone(item.calendarIndex))
+  padding(4), background('accentWash'), clip(4), tone(item.color))
 }
-const calendar = calendarInput('calendar', { span: 'days3', maxItems: 40 })
+const calendar = calendarInput('calendar', { span: 'days3', maxItems: 40 }, { multiple: { max: 8 } })
 const base = widget('demo.three-days', '1.0.0', '3 Days', [calendar], {
   // A day with nothing left stays empty, without a "No more events" note.
   '4x2': dayColumns(calendar.events, 3, { item: card, chip: eventChip, slots: 1 }),
-})
+}, { label: textSetting('Name', '3 Days') })
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
 export default preview(base, { ...moment, reports: { calendar: calendarRange() } })

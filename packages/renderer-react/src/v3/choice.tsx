@@ -59,7 +59,6 @@ export function Choice({ node, scope, context, path, redacted }: { node: Node; s
         {options.slice(first, first + count).map((option, col) => segment(option, first + col, row, first))}
       </div>
     })}
-    {command.error && <span className="hv3-segments-status" role="status">Rejected</span>}
   </div>
 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { drawerTitle, findPage, onlyChoice, optionLabel, visibleDrawer } from '../src/v3/drawer-model.ts'
+import { drawerTitle, findPage, onlyChoice, optionLabel, rowNumberText, visibleDrawer } from '../src/v3/drawer-model.ts'
 import { warmthColor, warmthGradient } from '../src/v3/warmth.ts'
 
 const ref = ref => ({ref})
@@ -60,4 +60,33 @@ test('the warmth groove runs warm to cool across its kelvin range', () => {
   assert.equal(warmthColor(2000),'oklch(0.74 0.16 58)')
   assert.equal(warmthColor(6500),'oklch(0.8 0.08 248)')
   assert.match(warmthGradient(2700,6500),/^linear-gradient\(to right, oklch\(0\.8 0\.14 70\) 0%, .* 100%\)$/)
+})
+
+test('every glyph the v3 drawer draws is in the bundled icon set', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { namedIcons } = await import('../src/v2/icons.ts')
+  const source = await readFile(new URL('../src/v3/drawer.tsx', import.meta.url), 'utf8')
+  // Each Glyph's name, as a string or an expression of quoted names (`part === 'increment' ? 'add' : 'remove'`).
+  const names = [...source.matchAll(/<Glyph\b[^>]*?\bname=(?:"([^"]+)"|\{([^}]*)\})/g)]
+    .flatMap(([, plain, expression]) => plain ? [plain] : [...expression.matchAll(/'([^']+)'/g)].map(match => match[1]))
+    .filter(name => name !== 'increment')
+  for (const name of ['add', 'remove', 'chevron_right', 'chevron_left', 'close', 'power_settings_new']) assert.ok(names.includes(name), name)
+  for (const name of names) assert.ok(Object.hasOwn(namedIcons, name), `${name} is not a bundled icon`)
+  assert.match(source, /namedIcons\.more_horiz\b/)
+})
+
+test('a drawer stepper shows the digits of its step, also a step the device reports', () => {
+  const target = {kind:'stepper',label:'Target',value:ref('zone.target'),action:action('setTarget'),arg:'target',unit:'°',
+    domain:{min:ref('zone.min'),max:ref('zone.max'),step:ref('zone.step')}}
+  const scope = step => ({zone:{target:24,min:16,max:30,step}})
+  assert.equal(rowNumberText(target,24,scope(0.5),'en-GB'),'24.0°')
+  assert.equal(rowNumberText(target,21.5,scope(0.5),'en-GB'),'21.5°')
+  assert.equal(rowNumberText(target,21.5,scope(0.1),'de-DE'),'21,5°')
+  assert.equal(rowNumberText(target,22,scope(1),'en-GB'),'22°')
+  // No step reported, or a nonsense one, reads in whole numbers.
+  assert.equal(rowNumberText(target,21.5,scope(undefined),'en-GB'),'22°')
+  assert.equal(rowNumberText(target,21.5,scope(-1),'en-GB'),'22°')
+  assert.equal(rowNumberText({...target,domain:{min:16,max:30,step:0.5}},24,{},'en-GB'),'24.0°')
+  assert.equal(rowNumberText(target,null,scope(0.5),'en-GB'),'—')
+  assert.equal(rowNumberText({kind:'level',label:'Warmth',min:1000,max:12000,step:50,unit:' K'},3000,{},'en-GB'),'3,000 K')
 })

@@ -1,4 +1,5 @@
 import { api, apiNoContent, apiV1, RequestError } from "@haku/browser"
+import type { CalendarColor } from "@haku/contracts/v3"
 import {
   v1IntegrationAddressTestSchema,
   v1AccountSchema,
@@ -44,6 +45,7 @@ import {
   v1SpaceMemberPageSchema,
   v1SpaceResourcePageSchema,
   v1ResourceEnablementSchema,
+  v1ResourceColorSchema,
   v1SpacePageSchema,
   v1SpaceSchema,
 } from "@haku/contracts"
@@ -204,6 +206,9 @@ export const studioApi = {
   /** Owner only. A disabled resource leaves every picker and shows as unavailable wherever it is published. */
   setResourceEnabled: (integrationId: string, resourceId: string, enabled: boolean) =>
     apiV1(`${integrationPath(integrationId)}/resources/${path(resourceId)}/enabled`, v1ResourceEnablementSchema, { method: "PUT", body: { enabled } }),
+  /** Owner only. A calendar's colour in every widget that shows it (HAK-371); null leaves it automatic. */
+  setResourceColor: (integrationId: string, resourceId: string, color: CalendarColor | null) =>
+    apiV1(`${integrationPath(integrationId)}/resources/${path(resourceId)}/color`, v1ResourceColorSchema, { method: "PUT", body: { color } }),
   /** Tests an address typed for an extension's device setting, without saving it (HAK-233). */
   testIntegrationAddress: (body: { extensionId: string; key: string; value: string } | { kind: ConnectionKind; endpoint: string }) =>
     apiV1("/integrations/address-test", v1IntegrationAddressTestSchema, { method: "POST", body }),

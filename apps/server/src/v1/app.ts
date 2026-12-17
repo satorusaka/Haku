@@ -24,6 +24,8 @@ export function createV1App(
     trustProxy: identity?.trustedProxies ?? false,
     bodyLimit: 512 * 1024,
     requestTimeout: 10000,
+    // A calendar range path names up to 8 resource IDs joined by commas (HAK-353): 8 × 36 + 7 characters.
+    routerOptions: { maxParamLength: 300 },
   })
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')

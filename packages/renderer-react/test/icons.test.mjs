@@ -84,3 +84,14 @@ test('Studio and the display shell own Hugeicons and the contracts catalog reade
   }
   assert.equal(catalogImports, 1)
 })
+
+test('every icon a v3 built-in names in its preview or defaults is bundled, so catalog previews draw (HAK-354)', () => {
+  const builtins = JSON.parse(readFileSync(new URL('../../../apps/server/src/v1/modules/widgets/v3-builtins.json', import.meta.url), 'utf8'))
+  for (const widget of builtins) {
+    const named = [
+      ...Object.values(widget.settings).filter(setting => setting.kind === 'icon').map(setting => setting.default),
+      ...Object.entries(widget.preview?.settings ?? {}).filter(([key]) => widget.settings[key]?.kind === 'icon').map(([, name]) => name),
+    ]
+    for (const name of named) assert.ok(Object.hasOwn(namedIcons, name), `${widget.key}: ${name}`)
+  }
+})

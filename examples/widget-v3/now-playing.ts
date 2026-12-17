@@ -1,5 +1,5 @@
 import {
-  button, clip, countdown, event, frame, icon, image, input, level, modify, presents, progress, stack, text, when, widget,
+  button, clip, countdown, event, frame, icon, image, input, level, modify, presents, progress, stack, text, textSetting, when, widget,
   preview,
 } from '@haku/sdk/v3'
 import { nowPlaying, moment } from './samples.ts'
@@ -58,6 +58,6 @@ const base = widget('demo.now-playing', '1.0.0', 'Now playing', [player], {
   'page/regular/portrait': portrait(440, 40, 22, 64),
   'page/expanded/landscape': landscape(760, 64, 28, 80, 72),
   'page/expanded/portrait': portrait(760, 56, 26, 80),
-}, {}, { accent: { light: '#3f4b58', dark: '#3f4b58', tinted: 'key' } }, undefined, undefined, [presents('media.playing', player)])
+}, { label: textSetting('Name', 'Now playing') }, { accent: { light: '#3f4b58', dark: '#3f4b58', tinted: 'key' } }, undefined, undefined, [presents('media.playing', player)])
 
 export default preview(base, { ...moment, reports: { player: nowPlaying } })
