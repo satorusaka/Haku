@@ -7,7 +7,7 @@ const mode = process.argv[2]
 const upstream = mode === 'continuity' ? origin : 'http://127.0.0.1:8080'
 const request = (path, method = 'GET', input, cookie) => fetch(upstream + '/api/v1' + path, {
   method,
-  headers: { origin, ...(cookie ? { cookie } : {}), ...(input ? { 'content-type': 'application/json' } : {}) },
+  headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}), ...(input ? { 'content-type': 'application/json' } : {}) },
   body: input ? JSON.stringify(input) : undefined,
   signal: AbortSignal.timeout(10000),
 })

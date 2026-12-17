@@ -1,61 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { gridPitch, gridRect } from '@haku/contracts'
-import { DisplayBackground, useBackdropTone, type BackgroundImageUrl } from './v2/background.tsx'
-import { StyleContext, StyledSurface, useDisplayStyle } from './v2/surface.tsx'
-import { defaultDisplayStyle, styleVariables, type DisplayStyle } from './v2/style.ts'
-import type { GridProfile, V1Background, V1CommandRequest, V1Configuration } from '@haku/contracts'
-
-export type DisplayIntent = Pick<V1CommandRequest, 'instanceId' | 'inputKey' | 'action' | 'args'>
-/** A command's local state: the requested value, whether it's still sending, and an outcome tag with its tone (display-runtime.md). */
-/**
- * A widget's command state. `requested` is a switch's asked-for state; `intent` is the latest action asked for while a
- * command for it is in flight or queued, so controls and lines show what was asked for until the device settles it.
- */
-/**
- * What a widget's commands are doing (optimistic rendering). `intents` and `failures` are kept per action, keyed by
- * `feedbackKey`, so two changes in flight (fan, then swing, in the More drawer) each show; `message` and `tone` are the
- * latest outcome, which the tile's state line shows. `requested` is the state a toggle asked for.
- */
-export type LightFeedback = {
-  requested?: boolean; pending?: boolean; message?: string; tone?: StatusTone
-  intents?: Record<string, { inputKey: string; action: string; args: Record<string, unknown> }>
-  failures?: Record<string, { message: string; tone?: StatusTone }>
-}
-/** The key of one action's intent and failure in LightFeedback: `<input>/<action>`, as the display keys its grants. */
-export const feedbackKey = (inputKey: string, action: string) => `${inputKey}/${action}`
-/**
- * A widget's feedback seen by one control: only its own action's intent, and its own failure as the message. A
- * control lets go of its held value when its own command finishes or fails, not another's.
- */
-export function feedbackFor(feedback: LightFeedback | undefined, inputKey: string, action: string): LightFeedback | undefined {
-  if (!feedback) return undefined
-  const key = feedbackKey(inputKey, action)
-  const intent = feedback.intents?.[key]
-  const failure = feedback.failures?.[key]
-  if (!intent && !failure) return undefined
-  return {
-    ...(intent ? { intents: { [key]: intent } } : {}),
-    ...(failure ? { message: failure.message, ...(failure.tone ? { tone: failure.tone } : {}) } : {}),
-    ...(feedback.pending && intent ? { pending: true } : {}),
-  }
-}
-/**
- * The on/off state a toggle asked for and is waiting on. With per-action intents (the display's command lanes) it is the
- * toggle's own intent, so a drawer toggle never lights the tile's switch; feedback without intents (a fixture, the
- * single-command path) gives `requested`.
- */
-export function requestedFor(feedback: LightFeedback | undefined, inputKey: string, action: string): boolean | undefined {
-  if (!feedback?.intents) return feedback?.requested
-  const values = Object.values(feedback.intents[feedbackKey(inputKey, action)]?.args ?? {})
-  return values.length === 1 && typeof values[0] === 'boolean' ? values[0] : undefined
-}
-export type StatusTone = 'neutral' | 'warning' | 'danger'
-
-/** The tone a status tag takes: stale and unconfirmed states warn, failures are dangers, the rest are neutral. */
-export function statusTone(status: string, feedback?: LightFeedback): StatusTone {
-  if (feedback?.message) return feedback.tone ?? 'neutral'
-  return status === 'Stale' ? 'warning' : 'neutral'
-}
+import { DisplayBackground, useBackdropTone, type BackgroundImageUrl } from './display/background.tsx'
+import { StyleContext, StyledSurface, useDisplayStyle } from './display/surface.tsx'
+import { defaultDisplayStyle, styleVariables, type DisplayStyle } from './display/style.ts'
+import type { GridProfile, V1Background, V1Configuration } from '@haku/contracts'
 
 type Page = V1Configuration['pages'][number]
 type Layout = NonNullable<Page['layouts']['landscape']>
@@ -113,19 +61,15 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
 }
 
 
-export { WidgetV2, resolveColor } from './v2/widget.tsx'
-export { clockTime, displayFirstWeekday, householdFormats, type DisplayFormats } from './v2/formats.ts'
-export type { WidgetIntent } from './v2/widget.tsx'
-export { StyledSurface, useDisplayStyle } from './v2/surface.tsx'
-export { DisplayBackground, useBackdropTone } from './v2/background.tsx'
-export type { BackgroundImageUrl } from './v2/background.tsx'
-export { backdropTone, keyRamp, renditionWidth, shaderAnimates, shaderFallback, shaderFrame } from './v2/background.ts'
-export { defaultDisplayStyle, referenceCellPitch, squircleCornerBoost, styleVariables, supportsSquircleCorners, tintColor, typeRoles } from './v2/style.ts'
-export type { Appearance, DisplayStyle, RenderingMode, Surface, TypeRole } from './v2/style.ts'
-export { evaluate } from './v2/expressions.ts'
-export { segmentedOptionCounts } from './v2/segmented.tsx'
+export { clockTime, displayFirstWeekday, householdFormats, type DisplayFormats } from './display/formats.ts'
+export { StyledSurface, useDisplayStyle } from './display/surface.tsx'
+export { DisplayBackground, useBackdropTone } from './display/background.tsx'
+export type { BackgroundImageUrl } from './display/background.tsx'
+export { backdropTone, keyRamp, renditionWidth, shaderAnimates, shaderFallback, shaderFrame } from './display/background.ts'
+export { defaultDisplayStyle, referenceCellPitch, squircleCornerBoost, styleVariables, supportsSquircleCorners, tintColor, typeRoles } from './display/style.ts'
+export type { Appearance, DisplayStyle, RenderingMode, Surface, TypeRole } from './display/style.ts'
 /** The Material Symbols the renderer bundles, by name, and Studio's suggested icons (ADR-037). */
-export { iconData, iconsVersion, namedIcons as bundledIcons, registerIcons, subscribeIcons } from './v2/icons.ts'
-export { suggestedIcons } from './v2/icon-sources.ts'
-export type { BundledIconName, IconData, IconWeight } from './v2/icons.ts'
-export { HakuIcon } from './v2/haku-icon.tsx'
+export { iconData, iconsVersion, namedIcons as bundledIcons, registerIcons, subscribeIcons } from './display/icons.ts'
+export { suggestedIcons } from './display/icon-sources.ts'
+export type { BundledIconName, IconData, IconWeight } from './display/icons.ts'
+export { HakuIcon } from './display/haku-icon.tsx'

@@ -13,6 +13,7 @@ import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifec
 import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
 import { createDisplayEvents } from '../src/v1/modules/display-events/engine.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
+import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
@@ -47,6 +48,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
+  await seedV3Builtins(pool)
 
   const fixture = await fakeHomeAssistant(t, address)
   const playerId = randomUUID().replaceAll('-', '')
@@ -84,7 +86,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   })
   await lifecycle.start()
   await commands.start()
-  const inject = (method, path, payload, cookie) => app.inject({ method, url: path.startsWith('/api/') ? path : '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
+  const inject = (method, path, payload, cookie) => app.inject({ method, url: path.startsWith('/api/') ? path : '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
   const login = await inject('POST', '/auth/bootstrap', { code, username: 'Owner', password })
   const ownerCookie = login.headers['set-cookie'].split(';')[0]
   async function owner(method, path, payload, status = 200) {
@@ -114,7 +116,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
 
   const widgets = (await owner('GET', '/widgets')).items
   const media = widgets.find(item => item.key === 'haku.media')
-  const calendar = widgets.find(item => item.key === 'haku.calendar')
+  const calendar = widgets.find(item => item.key === 'haku.up-next')
   assert.ok(media && calendar, 'both built-ins are installed')
   const space = await owner('POST', '/spaces', { name: 'Kitchen' }, 201)
   const display = await owner('POST', `/spaces/${space.id}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen screen' }, 201)
@@ -123,8 +125,8 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   const mediaId = randomUUID()
   const calendarInstance = randomUUID()
   configuration.pages[0].widgets.push(
-    { id: mediaId, definitionId: media.id, bindings: { media: player.id }, settings: {} },
-    { id: calendarInstance, definitionId: calendar.id, bindings: { calendar: family.id }, settings: {} },
+    { id: mediaId, definitionId: media.id, bindings: { player: player.id }, settings: {} },
+    { id: calendarInstance, definitionId: calendar.id, bindings: { schedule: [family.id] }, settings: {} },
   )
   configuration.pages[0].layouts.landscape.placements.push(
     { instanceId: mediaId, col: 0, row: 0, cols: 4, rows: 2 }, { instanceId: calendarInstance, col: 0, row: 2, cols: 4, rows: 2 },
@@ -139,15 +141,16 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   const device = paired.headers['set-cookie'].split(';')[0]
   const snapshot = v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + revisionId, undefined, device)).json())
   const byInstance = id => snapshot.widgets.find(widget => widget.instanceId === id)
-  const playing = byInstance(mediaId).inputs.media.value
+  const playing = byInstance(mediaId).inputs.player.value
   assert.equal(playing.title, 'Blue in Green')
   assert.equal(playing.volume, 35)
   assert.equal(playing.supports.setVolume, true)
   assert.match(playing.artwork, new RegExp(`^/api/v1/runtime/media-artwork/${player.id}\\?v=[0-9a-f]{16}$`))
   assert.ok(!JSON.stringify(snapshot).includes('secret-token') && !JSON.stringify(snapshot).includes('media_player_proxy'),
     'the display never sees the provider reference')
-  assert.deepEqual(byInstance(mediaId).availableActions.map(item => item.action), ['next', 'pause', 'play', 'previous', 'seek', 'setPower', 'setRepeat', 'setShuffle', 'setSource', 'setVolume'])
-  assert.deepEqual(byInstance(calendarInstance).inputs.calendar.value.events.map(event => event.title), ['Dinner'])
+  assert.deepEqual(byInstance(mediaId).availableActions.map(item => item.action), ['next', 'pause', 'play', 'previous', 'setPower', 'setRepeat', 'setShuffle', 'setSource', 'setVolume'])
+  // Calendar widgets read their range on request (HAK-322); the snapshot carries the binding.
+  assert.deepEqual(snapshot.configuration.pages[0].widgets.find(widget => widget.id === calendarInstance).bindings, { schedule: [family.id] })
 
   // The artwork route serves the display's own media resource at its current version, re-encoded as WebP.
   const artwork = await inject('GET', playing.artwork, undefined, device)
@@ -179,14 +182,14 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
 
   // The Overview's live display uses the Owner's route.
   const live = (await owner('GET', `/owner/displays/${display.id}/live`)).snapshot
-  const overviewArtwork = live.widgets.find(widget => widget.instanceId === mediaId).inputs.media.value.artwork
+  const overviewArtwork = live.widgets.find(widget => widget.instanceId === mediaId).inputs.player.value.artwork
   assert.match(overviewArtwork, new RegExp(`^/api/v1/owner/media-artwork/${player.id}\\?v=[0-9a-f]{16}$`))
   assert.equal((await inject('GET', overviewArtwork, undefined, ownerCookie)).statusCode, 200)
   assert.equal((await inject('GET', overviewArtwork, undefined, device)).statusCode, 401)
 
   // Media controls run through Home Assistant.
   const commandId = randomUUID()
-  const sent = await inject('POST', '/runtime/commands', { commandId, revisionId, instanceId: mediaId, inputKey: 'media', action: 'next', args: {} }, device)
+  const sent = await inject('POST', '/runtime/commands', { commandId, revisionId, instanceId: mediaId, inputKey: 'player', action: 'next', args: {} }, device)
   assert.equal(sent.statusCode, 202, sent.body)
   assert.equal(await waitFor(async () => {
     const { status } = (await inject('GET', '/runtime/commands/' + commandId, undefined, device)).json()
@@ -198,7 +201,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   const draft = (await owner('GET', displayPath + '/draft')).configuration
   const home = draft.pages[0]
   const musicInstance = randomUUID()
-  const music = { ...structuredClone(home), id: randomUUID(), name: 'Music', widgets: [{ id: musicInstance, definitionId: media.id, bindings: { media: player.id }, settings: {} }] }
+  const music = { ...structuredClone(home), id: randomUUID(), name: 'Music', widgets: [{ id: musicInstance, definitionId: media.id, bindings: { player: player.id }, settings: {} }] }
   music.layouts = { landscape: { type: 'grid', placements: [{ instanceId: musicInstance, col: 0, row: 0, cols: 6, rows: 3 }] } }
   const other = { ...structuredClone(home), id: randomUUID(), name: 'Other', widgets: [], layouts: { landscape: { type: 'grid', placements: [] } } }
   draft.pages.push(music, other)
@@ -206,7 +209,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   const saved = await owner('PUT', displayPath + '/draft', { expectedVersion: 1, configuration: draft })
   const second = (await owner('POST', displayPath + '/publications', { expectedVersion: saved.version, expectedRevisionId: revisionId }, 201)).id
   const volumeId = randomUUID()
-  const volume = await inject('POST', '/runtime/commands', { commandId: volumeId, revisionId: second, instanceId: musicInstance, inputKey: 'media', action: 'setVolume', args: { volume: 65 } }, device)
+  const volume = await inject('POST', '/runtime/commands', { commandId: volumeId, revisionId: second, instanceId: musicInstance, inputKey: 'player', action: 'setVolume', args: { volume: 65 } }, device)
   assert.equal(volume.statusCode, 202, volume.body)
   const volumeCall = await waitFor(() => fixture.serviceCalls.find(call => call.domain === 'media_player' && call.service === 'volume_set'))
   assert.equal(volumeCall.service_data.volume_level, 0.65)

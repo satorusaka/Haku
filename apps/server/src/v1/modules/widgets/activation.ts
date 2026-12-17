@@ -7,14 +7,12 @@ import { prepareRevisionBindings } from '../displays/revision-bindings.ts'
 import { lockSpace } from '../spaces/store.ts'
 import { builtInLightKey } from './catalog.ts'
 import type { WidgetPackage, WidgetVersion } from './catalog.ts'
-import { v2Publishing } from './format.ts'
-import type { WidgetFormat, WidgetPublishing } from './format.ts'
 
-async function lockDefinition(db: PoolClient, id: string, format: WidgetFormat) {
+async function lockDefinition(db: PoolClient, id: string) {
   const { rows: [definition] } = await db.query<{ id: string; key: string; activeVersionId: string | null; extensionId: string | null }>(`
     SELECT id, key, active_version_id AS "activeVersionId", extension_id AS "extensionId"
-    FROM haku_v1.widget_definitions WHERE id = $1 AND NOT retired AND format_version = $2 FOR UPDATE
-  `, [id, format])
+    FROM haku_v1.widget_definitions WHERE id = $1 AND NOT retired FOR UPDATE
+  `, [id])
   if (!definition) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   if (definition.extensionId !== null) throw new V1Problem(409, 'WIDGET_MANAGED_BY_EXTENSION', 'Conflict')
   return definition
@@ -25,7 +23,7 @@ const currentUse = `NOT display.archived AND EXISTS (
   WHERE widget.definition_id = ANY($1::uuid[]) AND widget.display_id = display.id AND widget.revision_id = display.active_revision_id
 )`
 
-async function republishAffectedDisplays(db: PoolClient, targets: WidgetVersion<WidgetPackage>[], publishing: WidgetPublishing = v2Publishing) {
+async function republishAffectedDisplays(db: PoolClient, targets: WidgetVersion<WidgetPackage>[]) {
   if (!targets.length) return []
   const definitionIds = targets.map(target => target.definitionId)
   const { rows: spaces } = await db.query<{ id: string }>(`
@@ -57,7 +55,7 @@ async function republishAffectedDisplays(db: PoolClient, targets: WidgetVersion<
     const versions = new Map(pinned.map(version => [version.definitionId, version]))
     for (const target of targets) if (versions.has(target.definitionId)) versions.set(target.definitionId, target)
     try {
-      const bindings = await prepareRevisionBindings(db, display.id, configuration, [...versions.values()], publishing)
+      const bindings = await prepareRevisionBindings(db, display.id, configuration, [...versions.values()])
       await appendRevision(db, display.id, configuration, bindings)
     } catch (error) {
       if (!(error instanceof V1Problem) || error.status !== 422) throw error
@@ -90,14 +88,14 @@ async function requireUnreferencedDefinition(db: PoolClient, id: string) {
 }
 
 export async function activateWidgetVersion(
-  db: PoolClient, id: string, versionId: string, expectedActiveVersionId: string | null, publishing: WidgetPublishing = v2Publishing,
+  db: PoolClient, id: string, versionId: string, expectedActiveVersionId: string | null
 ) {
-  const definition = await lockDefinition(db, id, publishing.format)
+  const definition = await lockDefinition(db, id)
   if (definition.activeVersionId !== expectedActiveVersionId) throw new V1Problem(409, 'WIDGET_VERSION_CHANGED', 'Conflict')
   const target = await loadVersion(db, id, versionId)
   let affectedDisplayIds: string[] = []
   if (definition.activeVersionId !== versionId) {
-    affectedDisplayIds = await republishAffectedDisplays(db, [target], publishing)
+    affectedDisplayIds = await republishAffectedDisplays(db, [target])
     await db.query(`
       UPDATE haku_v1.widget_definitions SET previous_version_id = active_version_id, active_version_id = $2 WHERE id = $1
     `, [id, versionId])
@@ -119,12 +117,10 @@ async function loadVersion(db: PoolClient, id: string, versionId: string) {
 }
 
 /**
- * Switches an extension's widgets to another release. Displays that use a changed widget are republished in the
- * server's own widget format, so a format 3 server checks them with the v3 rules.
+ * Switches an extension's widgets to another release. Displays that use a changed widget are republished.
  */
 export async function activateExtensionWidgets(
-  db: PoolClient, extensionId: string, current: Map<string, string>, next: Map<string, string>, rollback: Map<string, string>,
-  publishing: WidgetPublishing,
+  db: PoolClient, extensionId: string, current: Map<string, string>, next: Map<string, string>, rollback: Map<string, string>
 ) {
   const changes: WidgetVersion<WidgetPackage>[] = []
   for (const [id, versionId] of next) {
@@ -133,7 +129,7 @@ export async function activateExtensionWidgets(
   for (const id of current.keys()) {
     if (!next.has(id)) await requireUnreferencedDefinition(db, id)
   }
-  const affectedDisplayIds = await republishAffectedDisplays(db, changes, publishing)
+  const affectedDisplayIds = await republishAffectedDisplays(db, changes)
   const ids = new Set([...current.keys(), ...next.keys(), ...rollback.keys()])
   await db.query(`
     UPDATE haku_v1.widget_definitions SET active_version_id = NULL, previous_version_id = NULL
@@ -149,8 +145,8 @@ export async function activateExtensionWidgets(
   return affectedDisplayIds
 }
 
-export async function retireWidgetDefinition(db: PoolClient, id: string, format: WidgetFormat = 2) {
-  const definition = await lockDefinition(db, id, format)
+export async function retireWidgetDefinition(db: PoolClient, id: string) {
+  const definition = await lockDefinition(db, id)
   if (definition.key === builtInLightKey || definition.key.startsWith('haku.')) throw new V1Problem(409, 'BUILTIN_WIDGET', 'Conflict')
   await requireUnreferencedDefinition(db, id)
   await db.query('UPDATE haku_v1.widget_definitions SET retired = true, active_version_id = NULL WHERE id = $1', [id])

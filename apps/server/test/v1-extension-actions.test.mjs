@@ -8,6 +8,7 @@ import pg from 'pg'
 import { WebSocketServer } from 'ws'
 import { v1RuntimeSnapshotSchema } from '@haku/contracts'
 import { createV1App } from '../src/v1/app.ts'
+import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { sha256 } from '../src/v1/modules/extensions/release.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
@@ -39,13 +40,13 @@ const graph = {
   },
 }
 const widget = {
-  formatVersion: 2, key: 'example.contrib.graph', release: '1.0.0', title: 'Contributions',
+  formatVersion: 3, kind: 'widget', key: 'example.contrib.graph', release: '1.0.0', title: 'Contributions',
   inputs: { contrib: { capability: graph.name } }, settings: {},
   layouts: [{
-    footprint: '4x2', root: { type: 'stack', children: [
-      { type: 'text', role: 'title', text: { bind: 'contrib.login' } },
-      { type: 'button', input: 'contrib', action: 'refresh', label: 'Refresh' },
-      { type: 'button', input: 'contrib', action: 'setRange', args: { weeks: 4 }, label: 'Month' },
+    footprint: '4x2', root: { type: 'column', children: [
+      { type: 'text', text: { ref: 'contrib.login' } },
+      { type: 'button', action: { input: 'contrib', name: 'refresh' }, args: {}, label: 'Refresh' },
+      { type: 'button', action: { input: 'contrib', name: 'setRange' }, args: { weeks: 4 }, label: 'Month' },
     ] },
   }],
 }
@@ -145,6 +146,7 @@ test('external adapters serve extension capabilities and actions for linked conn
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
+  await seedV3Builtins(pool)
 
   const adapter = await fakeAdapter(t)
   const hostname = 'contributions-adapter.test'
@@ -162,7 +164,7 @@ test('external adapters serve extension capabilities and actions for linked conn
   })
   await lifecycle.start()
   await commands.start()
-  const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
+  const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
   const login = await inject('POST', '/auth/bootstrap', { code, username: 'Owner', password })
   const ownerCookie = login.headers['set-cookie'].split(';')[0]
   async function owner(method, path, payload, status = 200) {

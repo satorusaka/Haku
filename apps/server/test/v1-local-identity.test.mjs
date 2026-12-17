@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   generateGrid, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol,
-  v1PairingPageSchema, v1RuntimeSnapshotSchema, v2WidgetPackageSchema,
+  v1PairingPageSchema, v1RuntimeSnapshotSchema,
 } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -11,6 +11,7 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { WebSocket, WebSocketServer } from 'ws'
 import { createV1App } from '../src/v1/app.ts'
+import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
 import { hashPassword } from '../src/v1/modules/identity/password.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
@@ -58,6 +59,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   serving.username = role
   serving.password = rolePassword
   const pool = new pg.Pool({ connectionString: serving.href })
+  await seedV3Builtins(pool)
   const poolConnections = new Set()
   pool.on('connect', client => poolConnections.add(client))
   pool.on('remove', client => poolConnections.delete(client))
@@ -69,7 +71,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   const expiredApp = createV1App(() => true, false, { pool, origin, cursorKey, setup: { digest: digestToken(setupCode), expiresAt: 1 } })
   const request = (method, path, { session, payload, requestOrigin = origin, server = app, remoteAddress } = {}) => server.inject({
     method, url: '/api/v1' + path, payload, remoteAddress,
-    headers: { origin: requestOrigin, ...(session ? { cookie: session } : {}) },
+    headers: { origin: requestOrigin, 'x-haku-widget-format': '3', ...(session ? { cookie: session } : {}) },
   })
   const authCookie = response => response.headers['set-cookie'].split(';')[0]
   const bootstrapPayload = { username: 'HomeOwner', password, code: setupCode }
@@ -853,9 +855,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const display = (await owner('POST', spacePath + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Snapshot screen' })).json()
           const displayPath = '/displays/' + display.id
           const registration = {
-            formatVersion: 2, key: 'fixture.snapshot-power', release: '1', title: 'Snapshot power',
+            formatVersion: 3, kind: 'widget', key: 'fixture.snapshot-power', release: '1.0.0', title: 'Snapshot power',
             inputs: { light: { capability: 'light.power.v1' } }, settings: {},
-            layouts: [{ footprint: '1x1', root: { type: 'toggle', input: 'light', action: 'setPower', value: { bind: 'light.isOn' } } }],
+            layouts: [{ footprint: '1x1', root: { type: 'toggle', value: { ref: 'light.isOn' }, action: { input: 'light', name: 'setPower' }, arg: 'isOn', label: 'Power' } }],
           }
           const stage = async packageData => {
             const imported = await owner('POST', '/widgets/imports', packageData)
@@ -873,17 +875,15 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(served.statusCode, 200, served.body)
           const widget = served.json()
           assert.equal(widget.package.key, 'haku.light')
-          assert.equal(widget.digest, widgetPackageDigest(v2WidgetPackageSchema.parse(widget.package)))
-          assert.deepEqual(widget.package.layouts.map(layout => layout.footprint), ['1x1', '2x1', '1x2', '2x2', '4x1', '4x2'])
+          assert.equal(widget.digest, widgetPackageDigest(widget.package))
+          assert.deepEqual(widget.package.layouts.map(layout => layout.footprint), ['1x1', '2x2', '2x1', '1x2', '4x1', '4x2'])
           assert.equal((await request('GET', '/widgets', { server, session: editorCookie })).json().items.find(widget => widget.key === 'haku.light').id,
             builtin.id)
           assert.equal((await owner('DELETE', '/widgets/' + builtin.id)).json().code, 'BUILTIN_WIDGET')
           assert.equal((await owner('POST', '/widgets/imports', widget.package)).json().code, 'RESERVED_WIDGET_KEY')
-          await assert.rejects(pool.query('UPDATE haku_v1.widget_definitions SET active_version_id = NULL WHERE id = $1', [builtin.id]),
-            { code: '23514' })
           const widgetId = randomUUID()
           const draft = (await owner('GET', displayPath + '/draft')).json().configuration
-          draft.pages[0].widgets.push({ id: widgetId, definitionId: widget.definitionId, bindings: { light: resource.id }, settings: {} })
+          draft.pages[0].widgets.push({ id: widgetId, definitionId: widget.definitionId, bindings: { device: resource.id }, settings: {} })
           draft.pages[0].layouts.landscape.placements.push({ instanceId: widgetId, col: 0, row: 0, cols: 2, rows: 2 })
           assert.equal((await owner('PUT', displayPath + '/draft', { expectedVersion: 0, configuration: draft })).statusCode, 200)
           const published = await owner('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null })
@@ -918,13 +918,13 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(first.statusCode, 200, first.body)
           const projection = v1RuntimeSnapshotSchema.parse(first.json())
           assert.equal(projection.definitions[0].id, widget.id)
-          assert.equal(projection.widgets[0].inputs.light.availability, 'ready')
-          assert.deepEqual(projection.widgets[0].inputs.light.value, { isOn: false })
+          assert.equal(projection.widgets[0].inputs.device.availability, 'ready')
+          assert.deepEqual(projection.widgets[0].inputs.device.value, { isOn: false })
           assert.deepEqual(projection.widgets[0].availableActions, [])
           assert.equal((await snapshot()).json().projectionVersion, projection.projectionVersion)
 
           const commandRequest = (isOn, overrides = {}) => ({
-            commandId: randomUUID(), revisionId, instanceId: widgetId, inputKey: 'light', action: 'setPower', args: { isOn }, ...overrides,
+            commandId: randomUUID(), revisionId, instanceId: widgetId, inputKey: 'device', action: 'setPower', args: { isOn }, ...overrides,
           })
           // A display keeps to the device's command interval (HAK-349: half of Home Assistant's 250 ms is refused), so
           // each new command waits out that spacing here; a retry of the same command goes at once.
@@ -954,7 +954,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await send(commandRequest(true, { revisionId: randomUUID() }))).json().code, 'REVISION_CHANGED')
 
           const baseUrl = await server.listen({ host: '127.0.0.1', port: 0 })
-          const streamUrl = 'ws' + baseUrl.slice(4) + '/api/v1/runtime/stream'
+          const streamUrl = 'ws' + baseUrl.slice(4) + '/api/v1/runtime/stream?widgetFormat=3'
           const refused = (cookie, originHeader, protocol) => new Promise(resolve => {
             const socket = new WebSocket(streamUrl, protocol, { headers: { cookie, origin: originHeader } })
             socket.once('error', error => resolve(error.message))
@@ -994,13 +994,13 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await policy(true)).statusCode, 200)
           const allowed = v1RuntimeSnapshotSchema.parse((await snapshot()).json())
           assert.ok(allowed.projectionVersion > projection.projectionVersion)
-          assert.deepEqual(allowed.widgets[0].availableActions, [{ inputKey: 'light', action: 'setLevel' }, { inputKey: 'light', action: 'setPower' }])
+          assert.deepEqual(allowed.widgets[0].availableActions, [{ inputKey: 'device', action: 'setLevel' }, { inputKey: 'device', action: 'setPower' }])
           assert.equal((await live.wait(frame => frame.type === 'state' && frame.widgets[0].availableActions.length)).projectionVersion,
             allowed.projectionVersion)
           assert.equal((await policy(false)).statusCode, 200)
           const disabled = await live.wait(frame => frame.type === 'state' && frame.projectionVersion > allowed.projectionVersion)
           assert.deepEqual(disabled.widgets[0].availableActions, [])
-          assert.deepEqual(disabled.widgets[0].inputs.light.value, { isOn: false })
+          assert.deepEqual(disabled.widgets[0].inputs.device.value, { isOn: false })
           assert.equal((await send(commandRequest(true))).json().code, 'CONTROL_NOT_ALLOWED')
           assert.equal((await policy(true)).statusCode, 200)
           const writes = (await owner('GET', '/owner/audit')).json().items.filter(item => item.action.startsWith('integration.write.'))
@@ -1060,7 +1060,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await send(commandRequest(false))).json().code, 'RESOURCE_UNAVAILABLE')
           fixture.serviceReply = () => ({ success: true, result: {} })
           fixture.stateChange(renamedEntity, { ...fixture.states[0], state: 'on', last_updated: '2026-01-01T01:02:03.000006Z' })
-          await waitFor(async () => (await snapshot()).json().widgets[0].inputs.light.availability === 'ready')
+          await waitFor(async () => (await snapshot()).json().widgets[0].inputs.device.availability === 'ready')
           const different = commandRequest(false)
           assert.equal((await send(different)).statusCode, 202)
           await waitFor(() => fixture.serviceCalls.length === 4)
@@ -1068,7 +1068,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const differentNotice = await waitFor(() => live.frames.find(frame =>
             frame.type === 'command.result' && frame.commandId === different.commandId), 650)
           assert.equal(differentNotice.outcome, 'different')
-          const observed = await live.wait(frame => frame.type === 'state' && frame.widgets[0].inputs.light.value?.isOn)
+          const observed = await live.wait(frame => frame.type === 'state' && frame.widgets[0].inputs.device.value?.isOn)
           assert.ok(observed.projectionVersion > allowed.projectionVersion)
           assert.ok(privateStream.frames.every(frame => frame.type === 'sync' || frame.type === 'heartbeat'))
           // A newer command for the device ends the wait for the last one's effect: Home Assistant accepted it, so it
@@ -1092,7 +1092,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const revisionSync = await live.wait(frame => frame.type === 'sync' && frame.revisionId === revisionId)
           fixture.stateChange(renamedEntity, { ...fixture.states[0], state: 'off', last_updated: '2026-01-01T01:02:03.000008Z' })
           await waitFor(async () => (await result(priorRevisionCommand.commandId)).json().status === 'confirmed')
-          await live.wait(frame => frame.seq > revisionSync.seq && frame.type === 'state' && frame.widgets[0].inputs.light.value?.isOn === false)
+          await live.wait(frame => frame.seq > revisionSync.seq && frame.type === 'state' && frame.widgets[0].inputs.device.value?.isOn === false)
           t.mock.timers.tick(15000)
           await live.wait(frame => frame.seq > revisionSync.seq && frame.type === 'heartbeat')
           assert.ok(live.frames.every(frame => frame.type !== 'command.result' || frame.commandId !== priorRevisionCommand.commandId))
@@ -1101,12 +1101,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const revoked = v1RuntimeSnapshotSchema.parse((await snapshot()).json())
           assert.ok(revoked.projectionVersion > allowed.projectionVersion)
           assert.deepEqual(revoked.widgets[0].availableActions, [])
-          assert.deepEqual(revoked.widgets[0].inputs.light, { availability: 'unavailable', value: null, receivedAt: null })
-          assert.equal(revoked.configuration.pages[0].widgets[0].bindings.light, resource.id)
+          assert.deepEqual(revoked.widgets[0].inputs.device, { availability: 'unavailable', value: null, receivedAt: null })
+          assert.equal(revoked.configuration.pages[0].widgets[0].bindings.device, resource.id)
           // The published binding stays, so a disabled resource arrives as a state frame rather than a new sync.
           assert.equal((await live.wait(frame => frame.type === 'state' && frame.projectionVersion === revoked.projectionVersion)).widgets[0]
-            .inputs.light.availability, 'unavailable')
-          assert.equal((await owner('GET', displayPath + '/publications/' + revisionId)).json().configuration.pages[0].widgets[0].bindings.light,
+            .inputs.device.availability, 'unavailable')
+          assert.equal((await owner('GET', displayPath + '/publications/' + revisionId)).json().configuration.pages[0].widgets[0].bindings.device,
             resource.id)
           const closed = once(live.socket, 'close')
           const renewed = await pair(display.id)
@@ -1118,7 +1118,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal((await result(startCommand.commandId)).statusCode, 410)
           assert.equal((await result(startCommand.commandId, renewed)).statusCode, 404)
           assert.equal((await owner('PUT', share, { enabled: true })).statusCode, 200)
-          assert.deepEqual((await snapshot(renewed)).json().widgets[0].availableActions, [{ inputKey: 'light', action: 'setLevel' }, { inputKey: 'light', action: 'setPower' }])
+          assert.deepEqual((await snapshot(renewed)).json().widgets[0].availableActions, [{ inputKey: 'device', action: 'setLevel' }, { inputKey: 'device', action: 'setPower' }])
           const invalid = connect(renewed)
           assert.equal((await invalid.wait(frame => frame.type === 'sync')).revisionId, revisionId)
           const policyClose = once(invalid.socket, 'close')
@@ -1139,7 +1139,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const declared = { label: { kind: 'text', label: 'Label', default: '' }, detail: { kind: 'text', label: 'Detail', default: '' }, hint: { kind: 'text', label: 'Hint', default: '' } }
           const large = await stage({
             ...registration, key: 'fixture.snapshot-budget', inputs: manyInputs, settings: declared,
-            layouts: [{ footprint: '1x1', root: { type: 'text', text: { bind: 'setting.label' }, role: 'label' } }],
+            layouts: [{ footprint: '1x1', root: { type: 'text', text: { ref: '$settings.label' } } }],
           })
           const tooBig = structuredClone(draft)
           // A generated 10 × 10 grid (ADR-028), so 90 widgets fit.
@@ -1243,10 +1243,10 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
     await t.test('the Owner stages immutable widget packages and Editors can read only active versions', async () => {
       const manifest = {
-        formatVersion: 2, key: 'fixture.sensor-panel', release: '1.0.0', title: 'Fixture sensor panel',
+        formatVersion: 3, kind: 'widget', key: 'fixture.sensor-panel', release: '1.0.0', title: 'Fixture sensor panel',
         inputs: { sensor: { capability: 'sensor.number.v1' } }, settings: { label: { kind: 'text', label: 'Label', default: 'Temperature' } },
-        layouts: [{ footprint: '2x2', root: { type: 'stack', children: [
-          { type: 'text', text: { bind: 'setting.label' }, role: 'label' }, { type: 'value', value: { bind: 'sensor.value' } },
+        layouts: [{ footprint: '2x2', root: { type: 'column', children: [
+          { type: 'text', text: { ref: '$settings.label' } }, { type: 'value', value: { ref: 'sensor.value' } },
         ] } }],
       }
       const withRoot = root => ({ ...manifest, layouts: [{ footprint: '2x2', root }] })
@@ -1256,16 +1256,15 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const beforeImport = await definitionCount()
       assert.equal((await stage(manifest, editorCookie)).statusCode, 403)
       assert.equal((await stage(manifest, ownerSession, 'https://wrong.test')).statusCode, 403)
-      const mismatch = await stage(withRoot({ type: 'toggle', input: 'sensor', action: 'setPower', value: true }))
+      const mismatch = await stage(withRoot({ type: 'toggle', value: { ref: 'sensor.value' }, action: { input: 'sensor', name: 'setPower' }, arg: 'isOn', label: 'Power' }))
       assert.equal(mismatch.statusCode, 422)
-      assert.equal(mismatch.json().issues[0].path, '/layouts/0/root/action')
+      assert.ok(mismatch.json().issues.some(issue => issue.code === 'ACTION_ARGUMENT'), mismatch.body)
       const invalidRoots = [
         { type: 'script', source: 'example unsupported primitive' },
-        { type: 'value', value: { bind: 'sensor.isOn' } },
-        { type: 'text', text: { bind: 'setting.missing' }, role: 'body' },
-        { type: 'stack', children: [] },
+        { type: 'value', value: { ref: 'sensor.isOn' } },
+        { type: 'text', text: { ref: '$settings.missing' } },
       ]
-      const tooDeep = Array.from({ length: 12 }).reduce(child => ({ type: 'stack', children: [child] }), manifest.layouts[0].root)
+      const tooDeep = Array.from({ length: 12 }).reduce(child => ({ type: 'column', children: [child] }), manifest.layouts[0].root)
       invalidRoots.push(tooDeep)
       for (const root of invalidRoots) {
         assert.equal((await stage(withRoot(root))).statusCode, 422)
@@ -1312,7 +1311,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         session: ownerSession, payload: { versionId: first.id, expectedActiveVersionId: null },
       })).statusCode, 200)
       assert.deepEqual((await active()).find(definition => definition.id === first.definitionId), {
-        id: first.definitionId, key: manifest.key, title: manifest.title, activeVersionId: first.id, formatVersion: 2, retired: false, extension: null,
+        id: first.definitionId, key: manifest.key, title: manifest.title, activeVersionId: first.id, formatVersion: 3, retired: false, extension: null,
       })
       assert.deepEqual((await request('GET', path + '/' + first.id, { session: editorCookie })).json(), first)
       assert.equal((await request('GET', path + '/' + second.id, { session: editorCookie })).statusCode, 404)
@@ -1321,9 +1320,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     await t.test('an assigned Editor publishes an active widget with a compatible Space resource', async t => {
       const owner = (method, path, payload) => request(method, path, { session: ownerSession, payload })
       const manifest = {
-        formatVersion: 2, key: 'fixture.binding-panel', release: '1.0.0', title: 'Binding panel',
+        formatVersion: 3, kind: 'widget', key: 'fixture.binding-panel', release: '1.0.0', title: 'Binding panel',
         inputs: { power: { capability: 'light.power.v1' } }, settings: { label: { kind: 'text', label: 'Label', default: 'Light' } },
-        layouts: [{ footprint: '2x2', root: { type: 'toggle', input: 'power', action: 'setPower', value: { bind: 'power.isOn' } } }],
+        layouts: [{ footprint: '2x2', root: { type: 'toggle', value: { ref: 'power.isOn' }, action: { input: 'power', name: 'setPower' }, arg: 'isOn', label: 'Power' } }],
       }
       const staged = await owner('POST', '/widgets/imports', manifest)
       assert.equal(staged.statusCode, 201, staged.body)
@@ -1440,7 +1439,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal(await usage(), 1)
 
       const readOnly = (await owner('POST', '/widgets/imports', {
-        ...manifest, release: '1.1.0', layouts: [{ footprint: '2x2', root: { type: 'value', value: { bind: 'power.isOn' } } }],
+        ...manifest, release: '1.1.0', layouts: [{ footprint: '2x2', root: { type: 'text', text: { ref: '$settings.label' } } }],
       })).json()
       assert.equal((await activate(readOnly.id, widget.id)).statusCode, 200)
       assert.deepEqual(await impact(), [])
@@ -1526,9 +1525,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     await t.test('widget upgrade and rollback republish across Spaces atomically without editing drafts', async () => {
       const owner = (method, path, payload) => request(method, path, { session: ownerSession, payload })
       const manifest = {
-        formatVersion: 2, key: 'fixture.shared-caption', release: '1', title: 'First presentation',
+        formatVersion: 3, kind: 'widget', key: 'fixture.shared-caption', release: '1.0.0', title: 'First presentation',
         inputs: {}, settings: { caption: { kind: 'text', label: 'Caption', default: 'Default' } },
-        layouts: ['2x2', '3x2'].map(footprint => ({ footprint, root: { type: 'text', text: { bind: 'setting.caption' }, role: 'body' } })),
+        layouts: ['2x2', '3x2'].map(footprint => ({ footprint, root: { type: 'text', text: { ref: '$settings.caption' } } })),
       }
       const stage = async payload => {
         const response = await owner('POST', '/widgets/imports', payload)
@@ -1536,8 +1535,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         return response.json()
       }
       const v1 = await stage(manifest)
-      const v2 = await stage({ ...manifest, release: '2', title: 'Second presentation' })
-      const bad = await stage({ ...manifest, release: '3', layouts: [manifest.layouts[0]] })
+      const v2 = await stage({ ...manifest, release: '2.0.0', title: 'Second presentation' })
+      const bad = await stage({ ...manifest, release: '3.0.0', layouts: [manifest.layouts[0]] })
       const activate = (versionId, expectedActiveVersionId) => owner('PUT', '/widgets/' + v1.definitionId + '/active', { versionId, expectedActiveVersionId })
       assert.equal((await activate(v1.id, null)).statusCode, 200)
 

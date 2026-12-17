@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { v2StandardCapabilities, v2WidgetPackageSchemaFor, fieldIssues } from '@haku/contracts'
-import type { FieldIssue, V2CapabilityDefinition, V2CapabilityRegistry, V2WidgetPackage } from '@haku/contracts'
+import { v2StandardCapabilities } from '@haku/contracts'
+import type { FieldIssue, V2CapabilityDefinition, V2CapabilityRegistry } from '@haku/contracts'
 import { standardRegistry, validateManifest } from '@haku/contracts/v3'
 import type { V3Manifest } from '@haku/contracts/v3'
 import type { Pool, PoolClient } from 'pg'
@@ -74,22 +74,13 @@ export async function registerCapabilities(db: PoolClient, extensionId: string, 
 }
 
 /** Checks an extension's widgets against the capabilities installed once its release is active. */
-export function checkWidgetCapabilities(widgets: (V2WidgetPackage | V3Manifest)[], registry: V2CapabilityRegistry) {
-  const schema = v2WidgetPackageSchemaFor(registry)
+export function checkWidgetCapabilities(widgets: V3Manifest[], registry: V2CapabilityRegistry) {
   const issues: FieldIssue[] = []
   for (const widget of widgets) {
-    if (widget.formatVersion === 3) {
-      for (const diagnostic of validateManifest(widget, { ...registry, ...standardRegistry })) {
-        if (diagnostic.severity === 'error' && issues.length < 100) {
-          issues.push({ path: ('/widgets/' + widget.key + diagnostic.path).slice(0, 512), code: diagnostic.code, message: diagnostic.hint.slice(0, 512) })
-        }
+    for (const diagnostic of validateManifest(widget, { ...registry, ...standardRegistry })) {
+      if (diagnostic.severity === 'error' && issues.length < 100) {
+        issues.push({ path: ('/widgets/' + widget.key + diagnostic.path).slice(0, 512), code: diagnostic.code, message: diagnostic.hint.slice(0, 512) })
       }
-      continue
-    }
-    const result = schema.safeParse(widget)
-    if (result.success) continue
-    for (const issue of fieldIssues(result.error)) {
-      if (issues.length < 100) issues.push({ ...issue, path: ('/widgets/' + widget.key + issue.path).slice(0, 512), message: issue.message.slice(0, 512) })
     }
   }
   if (issues.length) throw new V1Problem(422, 'INVALID_EXTENSION_ARTIFACT', 'Unprocessable Content', undefined, { issues })

@@ -1,8 +1,8 @@
 import { errorMessage, RequestError } from '@haku/browser'
 import { displayV1 } from '@haku/browser/v1'
 import { connectV3, isFormatMismatch, readSnapshot } from '@haku/browser/v3-runtime'
-import { v1DisplaySettingsSubprotocol, v1DisplayStreamV3Schema, v1DisplaySubprotocol } from '@haku/contracts'
-import type { V1Command, V1Navigation, V1RuntimeSnapshotV3 as V1RuntimeSnapshot } from '@haku/contracts'
+import { v1DisplaySettingsSubprotocol, v1DisplayStreamSchema, v1DisplaySubprotocol } from '@haku/contracts'
+import type { V1Command, V1Navigation, V1RuntimeSnapshot as V1RuntimeSnapshot } from '@haku/contracts'
 import { registerIcons } from '@haku/renderer-react'
 import { clearV1Display, identifyV1Display, loadV1Display, saveV1Display } from './v1Cache.ts'
 import { v1Sync } from './v1Sync.ts'
@@ -324,7 +324,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       active.onmessage = event => {
         if (attempt.signal.aborted || stopped) return
         try {
-          const frame = v1DisplayStreamV3Schema.parse(JSON.parse(event.data))
+          const frame = v1DisplayStreamSchema.parse(JSON.parse(event.data))
           if (frame.seq !== sequence + 1 || (sequence === 0 && frame.type !== 'sync' && frame.type !== 'revoked')) {
             active.close()
             return

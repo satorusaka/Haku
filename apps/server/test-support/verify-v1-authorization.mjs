@@ -48,7 +48,7 @@ export async function verifyV1Authorization(server, actual, actors) {
     const payload = checkedBeforeAuth[path] ?? (operation.requestBody ? {} : undefined)
     const refuse = async (actor, status, requestOrigin = actors.origin) => {
       const response = await server.inject({ method, url, payload, headers: {
-        origin: requestOrigin, ...(actor ? { cookie: actor } : {}),
+        origin: requestOrigin, 'x-haku-widget-format': '3', ...(actor ? { cookie: actor } : {}),
       } })
       assert.equal(response.statusCode, status, label + ' ' + response.body)
       assert.ok(operation.responses[status], 'Document HTTP ' + status + ' for ' + label)

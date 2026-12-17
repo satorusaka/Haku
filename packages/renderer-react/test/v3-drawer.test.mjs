@@ -64,7 +64,7 @@ test('the warmth groove runs warm to cool across its kelvin range', () => {
 
 test('every glyph the v3 drawer draws is in the bundled icon set', async () => {
   const { readFile } = await import('node:fs/promises')
-  const { namedIcons } = await import('../src/v2/icons.ts')
+  const { namedIcons } = await import('../src/display/icons.ts')
   const source = await readFile(new URL('../src/v3/drawer.tsx', import.meta.url), 'utf8')
   // Each Glyph's name, as a string or an expression of quoted names (`part === 'increment' ? 'add' : 'remove'`).
   const names = [...source.matchAll(/<Glyph\b[^>]*?\bname=(?:"([^"]+)"|\{([^}]*)\})/g)]

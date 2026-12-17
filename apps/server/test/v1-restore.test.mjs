@@ -107,8 +107,10 @@ test('v1 forward migration preserves data and restore cancels prior authority an
       WHERE status = 'canceled'`, [upgradePolicy, share])
     await client.query(`INSERT INTO haku_v1.audit_history (actor_type, actor_id, action, target_ids, result, request_id)
       VALUES ('owner', $1, 'rule.create', ARRAY[$2::uuid, $3::uuid], 'success', $4)`, [ownerId, rule, display, randomUUID()])
-    await migrateV1Schema(client, migrations, role)
-    await checkV1Schema(client, migrations)
+    // This database publishes widget format 2, which the last migration refuses (HAK-329): the rest runs before it.
+    const format2 = migrations.filter(migration => migration.name < '0103_')
+    await migrateV1Schema(client, format2, role)
+    await checkV1Schema(client, format2)
     assert.equal((await client.query("SELECT to_regclass('haku_v1.resource_shares') AS name")).rows[0].name, null)
     assert.equal((await client.query(`SELECT count(*)::int AS count FROM information_schema.columns
       WHERE table_schema = 'haku_v1' AND column_name = 'share_id'`)).rows[0].count, 0)
@@ -162,5 +164,8 @@ test('v1 forward migration preserves data and restore cancels prior authority an
     assert.equal(await count('resources'), 3)
     assert.equal(await count('accounts'), 2)
     await assert.rejects(client.query('UPDATE haku_v1.integrations SET enabled = true'), { code: '23514' })
+    // Widget format 3 only (HAK-329): a database that publishes format 2 widgets stops, untouched, with a reinstall message.
+    await assert.rejects(migrateV1Schema(client, migrations, role), /Install Haku fresh for widget format 3/)
+    assert.equal(await count('widget_definitions') > 0, true)
   } finally { await close() }
 })

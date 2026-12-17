@@ -12,9 +12,6 @@ export {
   adapterV1HouseholdSchema, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
 } from './v1-adapter.ts'
 export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Invocation, AdapterV1Resource } from './v1-adapter.ts'
-export {
-  contrastRatio, isPaletteRef, v2Footprints, v2GridFootprints, v2IsSurfaceControl, v2LayoutShape, v2MultipleInputSchema, v2ShowsBackground, v2ListItemChoice, v2NodeBudget, v2RepeatItemSetting, v2StandardCapabilities, v2DrawerBudgets, v2WidgetBudgets, v2WidgetPackageMaxBytes, v2StoredWidgetPackageSchema, v2WidgetPackageSchema, v2WidgetPackageSchemaFor,
-} from './v2-widgets.ts'
 export { v2SettingDeclaration, v2SettingDefaults, v2SettingValueIssue } from './v2-settings.ts'
 export type { V2Choices, V2FixedChoice, V2SettingDeclaration, V2SettingValue } from './v2-settings.ts'
 export { iconNames, iconNameSchema, isIconName } from './icons.ts'
@@ -22,22 +19,21 @@ export { climateOptionIcons } from './climate-option-icons.ts'
 export { materialForMdi, mdiCuratedIcons } from './mdi-icons.ts'
 export type { IconName } from './icons.ts'
 export {
-  v2ActionNameSchema, v2CapabilityDefinitionSchema, v2CapabilityLimits, v2CapabilityNameSchema, v2CapabilityRegistry, v2CapabilityReportMaxBytes, v2ReportValidator,
+  v2ActionNameSchema, v2CapabilityDefinitionSchema, v2CapabilityLimits, v2StandardCapabilities, v2CapabilityNameSchema, v2CapabilityRegistry, v2CapabilityReportMaxBytes, v2ReportValidator,
   v2ControlArgument, v2ResolveField, v2SampleValue, v2StandardCapabilityDefinitions, v2ValueValidator, v2WeatherConditions, v2WorstCaseValue, v2GroupMembersSchema, v2CombinableCapabilities,
 } from './v2-capabilities.ts'
 export type { V2ArgumentsSchema, V2ArraySchema, V2CapabilityDefinition, V2ObjectSchema, V2ScalarSchema, V2ValueSchema } from './v2-capabilities.ts'
-export type { V2Axis, V2CapabilityContract, V2CapabilityRegistry, V2Color, V2Drawer, V2DrawerChoice, V2DrawerRow, V2Expression, V2IconRef, V2MultipleInput, V2Shape, V2WidgetLayout, V2WidgetNode, V2WidgetPackage } from './v2-widgets.ts'
+export type { V2CapabilityContract, V2CapabilityRegistry } from './v2-capabilities.ts'
 export { hoistGroupMembers, v1GroupMemberCapabilities, withGroupMembers } from './v1-group-members.ts'
 export type { V1GroupMembers } from './v1-group-members.ts'
 export {
   v1CommandRequestSchema, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema,
   v1DisplaySettingsSubprotocol, v1IconDrawingsSchema, v1DisplaySubprotocol, v1ManualNavigationSchema, v1RuntimeSnapshotSchema, v1SmartRotateSignals, v1DisplayEventSchema,
-  v1SnapshotMaxBytes, v1WidgetVersionSchema,
-  v1DisplayStreamV3Schema, v1RuntimeSnapshotV3Schema, v1StoredV3PackageSchema, v1WidgetVersionV3Schema, v1CapabilityListSchema,
+  v1SnapshotMaxBytes, v1WidgetVersionSchema, v1StoredPackageSchema, v1CapabilityListSchema,
 } from './v1-runtime.ts'
 export type {
   V1Command, V1IconDrawings, V1CommandRequest, V1DisplayStreamFrame, V1ManualNavigation, V1Navigation, V1DisplayEvent, V1RuntimeInputState, V1RuntimeSnapshot,
-  V1RuntimeWidgetState, V1DisplayStreamFrameV3, V1RuntimeInputStateV3, V1RuntimeSnapshotV3, V1RuntimeWidgetStateV3, V1WidgetVersionV3, V1CapabilityList,
+  V1RuntimeWidgetState, V1WidgetVersion, V1CapabilityList,
 } from './v1-runtime.ts'
 export {
   v1AccountPageSchema, v1AccountSchema, v1AuthStateSchema, v1HouseholdAccountSchema, v1HttpProblemSchema, v1InvitationSchema, v1OidcRedirectSchema,
@@ -48,7 +44,7 @@ export {
   v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,
   v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationRuntimeOAuthSchema, v1IntegrationRuntimeOAuthStartSchema, v1IntegrationAddressTestSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1PairLinkSchema, v1ResourcePageSchema,
   v1BackgroundImagePageSchema, v1BackgroundImageSchema, v1BackgroundImageUsageSchema,
-  v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1ResourceColorSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema, v1OwnerDisplayLiveV3Schema,
+  v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1ResourceColorSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema,
 } from './v1-studio.ts'
 export type { V1OwnerOverview, V1IntegrationAddressTest } from './v1-studio.ts'
 

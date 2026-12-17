@@ -12,7 +12,6 @@ Install the Haku workspace dependencies and use Node 24.
 node examples/sample-metrics/validate-release.mjs examples/sample-metrics/releases/1.0.0/haku-extension.json
 node examples/sample-metrics/validate-release.mjs examples/sample-metrics/releases/1.1.0/haku-extension.json
 node examples/sample-metrics/validate-release.mjs --schema manifest
-node examples/sample-metrics/validate-release.mjs --schema widget
 node examples/sample-metrics/validate-release.mjs --schema catalog
 ```
 

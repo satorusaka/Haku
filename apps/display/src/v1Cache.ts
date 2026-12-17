@@ -1,5 +1,5 @@
-import { v1RuntimeSnapshotV3Schema } from '@haku/contracts'
-import type { V1RuntimeSnapshotV3 as V1RuntimeSnapshot } from '@haku/contracts'
+import { v1RuntimeSnapshotSchema } from '@haku/contracts'
+import type { V1RuntimeSnapshot as V1RuntimeSnapshot } from '@haku/contracts'
 
 export function createCacheAccess(databaseName: string) {
   let connection: Promise<IDBDatabase> | undefined
@@ -45,7 +45,7 @@ function offlineSnapshot(snapshot: V1RuntimeSnapshot): V1RuntimeSnapshot {
 export async function loadV1Display(displayId: string) {
   const record: StoredDisplay | undefined = await access('readonly', store => store.get('active'))
   if (record?.displayId !== displayId || typeof record.pairingId !== 'string') return
-  const snapshot = v1RuntimeSnapshotV3Schema.safeParse(record.snapshot)
+  const snapshot = v1RuntimeSnapshotSchema.safeParse(record.snapshot)
   if (!snapshot.success) return
   return { pairingId: record.pairingId, displayName: record.displayName, snapshot: offlineSnapshot(snapshot.data) }
 }

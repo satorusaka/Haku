@@ -2,7 +2,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
-import { builtInIcons } from "./option-icons"
 import { forgetSettingSections } from "./setting-section"
 import { SettingField, type SettingContext } from "./setting-field"
 
@@ -119,14 +118,5 @@ describe("optionIcons setting", () => {
     cleanup()
     draw({}, { boundValues: null, boundInputs: ["control"] })
     expect(screen.getByText("Waiting for the device's options")).toBeInTheDocument()
-  })
-
-  it("finds the built-in icons from the segmented controls that read each setting", () => {
-    const segmented = (extra: object) => ({ type: "segmented", input: "control", action: "setMode", value: { bind: "control.mode" }, options: { bind: "control.modes" }, limit: 5, ...extra })
-    const manifest = { layouts: [
-      { footprint: "4x1", root: segmented({ iconSetting: "icons", icons: { auto: "thermostat_auto" } }) },
-      { footprint: "4x2", root: { type: "stack", children: [segmented({ iconSetting: "icons", icons: { cool: "ac_unit" } }), segmented({ icons: { heat: "local_fire_department" } })] } },
-    ] }
-    expect(builtInIcons(manifest as never)).toEqual({ icons: { auto: "thermostat_auto", cool: "ac_unit" } })
   })
 })

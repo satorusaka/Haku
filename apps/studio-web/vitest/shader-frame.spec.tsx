@@ -2,8 +2,8 @@
 // Task 7): pausing never resets the shader to its first frame.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useShaderFrame } from '../../../packages/renderer-react/src/v2/shader-frame.ts'
-import { shaderFrame } from '../../../packages/renderer-react/src/v2/background.ts'
+import { useShaderFrame } from '../../../packages/renderer-react/src/display/shader-frame.ts'
+import { shaderFrame } from '../../../packages/renderer-react/src/display/background.ts'
 
 const background = { type: 'shader' as const, preset: 'meshGradient' as const, colors: null, speed: 1 }
 let now = 0

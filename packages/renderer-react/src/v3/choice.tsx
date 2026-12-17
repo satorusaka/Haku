@@ -4,8 +4,8 @@
 // show, in list order; the rest are in the drawer.
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { conditionMatches, type V3Node } from '@haku/contracts/v3'
-import { NamedIconSvg } from '../v2/haku-icon.tsx'
-import { iconData } from '../v2/icons.ts'
+import { NamedIconSvg } from '../display/haku-icon.tsx'
+import { iconData } from '../display/icons.ts'
 import { choiceOptions, choiceRows, focusIndex, type ChoiceOption } from './choice-model.ts'
 import { useCommand, type CommandContext } from './command.ts'
 import { read, type Scope } from './model.ts'

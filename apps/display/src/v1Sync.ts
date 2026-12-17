@@ -1,5 +1,5 @@
 import { withGroupMembers } from '@haku/contracts'
-import type { V1DisplayStreamFrameV3 as V1DisplayStreamFrame, V1RuntimeSnapshotV3 as V1RuntimeSnapshot } from '@haku/contracts'
+import type { V1DisplayStreamFrame as V1DisplayStreamFrame, V1RuntimeSnapshot as V1RuntimeSnapshot } from '@haku/contracts'
 
 type SyncFrame = Extract<V1DisplayStreamFrame, { type: 'sync' }>
 type StateFrame = Extract<V1DisplayStreamFrame, { type: 'state' }>

@@ -90,7 +90,7 @@ function snapshot(display) {
 async function attach(display, { slow = false, measure = false } = {}) {
   const begin = performance.now()
   const origin = process.env.HAKU_ORIGIN
-  const url = new URL('/api/v1/runtime/stream', origin)
+  const url = new URL('/api/v1/runtime/stream?widgetFormat=3', origin)
   url.protocol = 'wss:'
   const socket = new WebSocket(url, v1DisplaySubprotocol, {
     headers: { origin, cookie: display.cookie }, handshakeTimeout: 6000, perMessageDeflate: false,
@@ -115,7 +115,7 @@ async function attach(display, { slow = false, measure = false } = {}) {
       if (slow || !snapshotReady || frame.type !== 'state') return
       assert.equal(frame.revisionId, display.revision)
       for (const widget of frame.widgets) {
-        const report = widget.inputs.light
+        const report = widget.inputs.device
         const seen = receipt.get(widget.instanceId)
         if (report.availability !== 'ready' || !report.receivedAt || (seen && report.receivedAt <= seen)) continue
         receipt.set(widget.instanceId, report.receivedAt)
@@ -140,7 +140,7 @@ async function attach(display, { slow = false, measure = false } = {}) {
   try {
     await until('the v1 initial sync', () => first, 6500)
     const state = await snapshot(display)
-    for (const widget of state.widgets) receipt.set(widget.instanceId, widget.inputs.light.receivedAt)
+    for (const widget of state.widgets) receipt.set(widget.instanceId, widget.inputs.device.receivedAt)
     snapshotReady = true
     if (slow) socket.pause()
     if (measure) samples.reconnect.push(performance.now() - begin)
@@ -187,19 +187,19 @@ async function exerciseOutage(owner, integrations, failed, unaffected) {
     await until('provider loss and disabled affected controls', async () => {
       const [integration, state] = await Promise.all([owner('/integrations/' + integrations[0]), snapshot(failed)])
       const bound = state.widgets[0]
-      return integration.status === 'offline' && bound.inputs.light.availability !== 'ready' && !bound.availableActions.length
+      return integration.status === 'offline' && bound.inputs.device.availability !== 'ready' && !bound.availableActions.length
     }, 15000)
     let checks = 0
     do {
       const state = await snapshot(unaffected)
-      assert.ok(state.widgets.every(widget => widget.inputs.light.availability === 'ready'))
+      assert.ok(state.widgets.every(widget => widget.inputs.device.availability === 'ready'))
       assert.ok(state.widgets[0].availableActions.some(grant => grant.action === 'setPower'))
       const planned = state.widgets[0]
       const commandId = randomUUID()
       await sample('commandIntake', () => api('/runtime/commands', {
         method: 'POST', cookie: unaffected.cookie, status: 202, body: {
           commandId, revisionId: unaffected.revision, instanceId: planned.instanceId,
-          inputKey: 'light', action: 'setPower', args: { isOn: !planned.inputs.light.value.isOn },
+          inputKey: 'device', action: 'setPower', args: { isOn: !planned.inputs.device.value.isOn },
         },
       }))
       await sample('commandConfirmed', () => until('an unaffected command confirmation', async () => {
@@ -216,7 +216,7 @@ async function exerciseOutage(owner, integrations, failed, unaffected) {
     await providerFixture('online', 'PUT')
   }
   const returned = performance.now()
-  await until('the recovered provider', async () => (await snapshot(failed)).widgets.every(widget => widget.inputs.light.availability === 'ready'), 75000)
+  await until('the recovered provider', async () => (await snapshot(failed)).widgets.every(widget => widget.inputs.device.availability === 'ready'), 75000)
   faults.outage.providerRecoveryMs = performance.now() - returned
 }
 
@@ -343,7 +343,7 @@ try {
   const recovery = await Promise.all(displays.map(display => attach(display, { measure: true })))
   await Promise.all(displays.map(async display => {
     const state = await snapshot(display)
-    assert.ok(state.widgets.every(widget => widget.inputs.light.availability === 'ready'))
+    assert.ok(state.widgets.every(widget => widget.inputs.device.availability === 'ready'))
   }))
   await Promise.all(recovery.map(connection => connection.close()))
   await writeFile(process.env.HAKU_WORKLOAD_RESTORE_PARAMETERS, restoreParameters.join('\n') + '\n', { flag: 'wx', mode: 0o600 })

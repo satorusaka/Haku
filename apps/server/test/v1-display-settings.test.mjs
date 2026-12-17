@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { WebSocket } from 'ws'
 import { createV1App } from '../src/v1/app.ts'
+import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { pinMatches } from '../src/v1/modules/displays/settings.ts'
 import { appearanceSchedule, sunTimes, zonedTime } from '../src/v1/modules/displays/solar.ts'
@@ -87,6 +88,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   url.username = role
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
+  await seedV3Builtins(pool)
   // Dropping the test database ends any connection still open; that must not fail the test.
   pool.on('error', () => undefined)
   const code = opaqueToken()
@@ -94,7 +96,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
 
   let ownerCookie
   async function call(method, path, payload, status = 200, cookie = ownerCookie) {
-    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
+    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
     assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
     return response
   }
@@ -125,10 +127,10 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.equal(saved.settings.surface, 'glass')
   assert.equal((await body('PUT', path, { expectedVersion: 0, settings: glass }, 409, editor)).code, 'SETTINGS_CHANGED')
   await call('PUT', path, { expectedVersion: 1, settings: { ...glass, brightness: 12 } }, 400, editor)
-  // A screen saver needs a Full Page widget that needs no resources: Clock has one, Light doesn't.
+  // A screen saver needs a Full Page widget that needs no resources: Typography clock has one, Light doesn't.
   const builtins = (await body('GET', '/widgets?limit=100')).items
-  const clock = builtins.find(item => item.title === 'Clock')
-  const light = builtins.find(item => item.title === 'Light')
+  const clock = builtins.find(item => item.key === 'haku.typography-clock')
+  const light = builtins.find(item => item.key === 'haku.light')
   const saverWith = widget => ({ ...glass, screenSaver: { enabled: true, idleMinutes: 5, widget: { definitionId: widget.definitionId ?? widget.id, settings: {} } } })
   assert.equal((await body('PUT', path, { expectedVersion: 1, settings: saverWith(light) }, 422, editor)).code, 'INVALID_SETTINGS')
   assert.equal((await body('PUT', path, { expectedVersion: 1, settings: { ...glass, screenSaver: { enabled: true, idleMinutes: 5, widget: null } } }, 422, editor)).code, 'INVALID_SETTINGS')
@@ -279,7 +281,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   // Settings frames go only to displays that offer the settings subprotocol, after the first sync.
   await app.listen({ port: 0, host: '127.0.0.1' })
   const address = app.server.address()
-  const open = protocols => new WebSocket(`ws://127.0.0.1:${address.port}/api/v1/runtime/stream`, protocols, { headers: { origin, cookie: pairing } })
+  const open = protocols => new WebSocket(`ws://127.0.0.1:${address.port}/api/v1/runtime/stream`, protocols, { headers: { origin, 'x-haku-widget-format': '3', cookie: pairing } })
   const frames = socket => {
     const received = []
     socket.on('message', data => received.push(v1DisplayStreamSchema.parse(JSON.parse(String(data)))))
@@ -331,20 +333,20 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   const current = await body('GET', path)
   await body('PUT', path, { expectedVersion: current.version, settings: { ...current.settings, screenSaver: saverWith(clock).screenSaver } }, 200, editor)
   const saver = v1RuntimeSettingsSchema.parse(await body('GET', '/runtime/settings', undefined, 200, pairing)).screenSaver
-  assert.equal(saver.package.key, 'haku.clock')
-  assert.ok(saver.package.layouts.some(layout => layout.footprint === 'full'))
+  assert.equal(saver.package.key, 'haku.typography-clock')
+  assert.ok(saver.package.layouts.some(layout => layout.footprint === 'page'))
   assert.equal(runtime.screenSaver, null)
 
   // Saved widget settings must fit what the widget declares (ADR-035).
   const modes = ['heat', 'cool', 'auto'].map(value => ({ value, label: value }))
   const manifest = {
-    formatVersion: 2, key: 'fixture.declared-modes', release: '1', title: 'Declared modes', inputs: {},
+    formatVersion: 3, kind: 'widget', key: 'fixture.declared-modes', release: '1.0.0', title: 'Declared modes', inputs: {},
     settings: {
-      modes: { kind: 'list', label: 'Modes', of: { choices: modes }, max: 4, default: ['heat'] },
+      modes: { kind: 'list', label: 'Modes', options: modes, max: 4, default: ['heat'] },
       label: { kind: 'text', label: 'Label', default: 'Climate' },
       pinned: { kind: 'toggle', label: 'Pinned', default: false },
     },
-    layouts: [{ footprint: '2x2', root: { type: 'text', text: { bind: 'setting.label' }, role: 'body' } }],
+    layouts: [{ footprint: '2x2', root: { type: 'text', text: { ref: '$settings.label' } } }],
   }
   const staged = await body('POST', '/widgets/imports', manifest, 201)
   await call('PUT', '/widgets/' + staged.definitionId + '/active', { versionId: staged.id, expectedActiveVersionId: null }, 200)
@@ -359,7 +361,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
     configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols: 2, rows: 2 }]
     draftVersion = (await body('PUT', checkedPath + '/draft', { expectedVersion: draftVersion, configuration }, 200, editor)).version
     return app.inject({
-      method: 'POST', url: '/api/v1' + checkedPath + '/publications', headers: { origin, cookie: editor },
+      method: 'POST', url: '/api/v1' + checkedPath + '/publications', headers: { origin, 'x-haku-widget-format': '3', cookie: editor },
       payload: { expectedVersion: draftVersion, expectedRevisionId: null },
     })
   }

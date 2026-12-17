@@ -1,5 +1,5 @@
 import {
-  defaultDisplaySettings, v1DisplaySettingsSchema, v1HouseholdFormatsSchema, v1StoredV3PackageSchema, v2SettingValueIssue, v2WidgetPackageSchema,
+  defaultDisplaySettings, v1DisplaySettingsSchema, v1HouseholdFormatsSchema, v1StoredPackageSchema,
   type V1DisplaySettings, type V1DisplaySettingsDocument, type V1Household, type V1HouseholdFormats, type V1HouseholdLocation, type V1RuntimeSettings,
 } from '@haku/contracts'
 import { isWidget, reactionChangeIssue, validateSettings, type V3Role } from '@haku/contracts/v3'
@@ -87,7 +87,7 @@ export async function readDisplaySettings(db: PoolClient, accountId: string, dis
   return documentFor(db, displayId, await readSettingsRow(db, displayId))
 }
 
-/** The screen saver widget's active package: a v3 package on a format 3 server, else v2. */
+/** The screen saver widget's active package, when it is a widget. */
 async function activePackage(db: PoolClient, definitionId: string) {
   const { rows: [active] } = await db.query<{ artifact: unknown }>(`
     SELECT version.artifact FROM haku_v1.widget_definitions AS definition
@@ -95,15 +95,13 @@ async function activePackage(db: PoolClient, definitionId: string) {
     WHERE definition.id = $1
   `, [definitionId])
   if (!active) return null
-  const v3 = v1StoredV3PackageSchema.safeParse(active.artifact)
-  if (v3.success) return isWidget(v3.data) ? { format: 3 as const, manifest: v3.data } : null
-  const v2 = v2WidgetPackageSchema.safeParse(active.artifact)
-  return v2.success ? { format: 2 as const, manifest: v2.data } : null
+  const parsed = v1StoredPackageSchema.safeParse(active.artifact)
+  return parsed.success && isWidget(parsed.data) ? parsed.data : null
 }
 
 /**
- * A screen saver shows a Full Page widget with no resource inputs (ADR-030, ADR-031), from the active catalog: a v3
- * widget with a `page` layout (doc 29), or a v2 one with a `full` layout.
+ * A screen saver shows a Full Page widget with no resource inputs (ADR-030, ADR-031), from the active catalog: a
+ * widget with a `page` layout (doc 29).
  */
 async function checkScreenSaver(db: PoolClient, settings: V1DisplaySettings) {
   const widget = settings.screenSaver.widget
@@ -112,20 +110,12 @@ async function checkScreenSaver(db: PoolClient, settings: V1DisplaySettings) {
     return
   }
   const found = await activePackage(db, widget.definitionId)
-  const page = found?.format === 3 ? 'page' : 'full'
-  const usable = found && found.manifest.layouts.some(layout => layout.footprint === page) && Object.keys(found.manifest.inputs ?? {}).length === 0
+  const usable = found && found.layouts.some(layout => layout.footprint === 'page') && Object.keys(found.inputs ?? {}).length === 0
   if (!found || !usable) throw invalid('/settings/screenSaver/widget/definitionId', 'SCREEN_SAVER_WIDGET', 'Choose an installed Full Page widget that needs no resources.')
   // Saved settings fit what the widget declares, as a published widget's do (ADR-035).
-  const issues = found.format === 3
-    ? validateSettings(found.manifest, widget.settings).map(diagnostic => ({
-      path: '/settings/screenSaver/widget/settings' + diagnostic.path.replace(/^\/settings/, ''), code: 'INVALID_WIDGET_SETTING',
-      message: 'Use a declared setting with a compatible value.' }))
-    : Object.entries(widget.settings).flatMap(([key, value]) => {
-      const declaration = Object.hasOwn(found.manifest.settings, key) ? found.manifest.settings[key] : undefined
-      return !declaration || v2SettingValueIssue(declaration, value) !== null
-        ? [{ path: '/settings/screenSaver/widget/settings/' + key, code: 'INVALID_WIDGET_SETTING', message: 'Use a declared setting with a compatible value.' }]
-        : []
-    })
+  const issues = validateSettings(found, widget.settings).map(diagnostic => ({
+    path: '/settings/screenSaver/widget/settings' + diagnostic.path.replace(/^\/settings/, ''), code: 'INVALID_WIDGET_SETTING',
+    message: 'Use a declared setting with a compatible value.' }))
   if (issues.length) throw new V1Problem(422, 'INVALID_SETTINGS', 'Unprocessable Content', undefined, { issues })
 }
 
@@ -133,7 +123,7 @@ async function checkScreenSaver(db: PoolClient, settings: V1DisplaySettings) {
 async function screenSaverPackage(db: PoolClient, settings: V1DisplaySettings) {
   const widget = settings.screenSaver.widget
   const found = widget && await activePackage(db, widget.definitionId)
-  return widget && found ? { definitionId: widget.definitionId, package: found.manifest } : null
+  return widget && found ? { definitionId: widget.definitionId, package: found } : null
 }
 
 function invalid(path: string, code: string, message: string) {

@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import pg from 'pg'
-import { v1RuntimeSettingsSchema, v1RuntimeSnapshotV3Schema } from '@haku/contracts'
+import { v1RuntimeSettingsSchema, v1RuntimeSnapshotSchema } from '@haku/contracts'
 import { sunAt } from '@haku/contracts/v3'
 import dateComplication from '../../../examples/widget-v3/date.ts'
 import sunsetComplication from '../../../examples/widget-v3/sunset.ts'
@@ -51,10 +51,10 @@ async function server(t, widgets, extra = {}) {
   serving.username = role
   serving.password = rolePassword
   const pool = state.pool = new pg.Pool({ connectionString: serving.href })
-  if (widgets.format === 3) await seedV3Builtins(pool)
+  await seedV3Builtins(pool)
   const code = opaqueToken()
   const app = state.app = createV1App(() => true, process.env.HAKU_TEST_LOG === '1', {
-    pool, origin, cursorKey: randomBytes(32), widgets, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 }, ...extra,
+    pool, origin, cursorKey: randomBytes(32), setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 }, ...extra,
   })
   let ownerCookie
   async function call(method, path, payload, status = 200, format = String(widgets.format)) {
@@ -193,34 +193,13 @@ test('a format 3 publication grants placed actions', { skip: !database }, async 
 
 })
 
-test('a format 3 publication goes through when a widget overflows, and refuses a v2 widget', { skip: !database }, async t => {
-  const { pool, call, display, resources } = await server(t, { format: 3 })
+test('a format 3 publication goes through when a widget overflows', { skip: !database }, async t => {
+  const { call, display, resources } = await server(t, { format: 3 })
   const sensor = resources['sensor.kitchen']
   const wide = readout('test.too-wide', { type: 'text', text: 'Wide', priority: 'required', modifiers: [{ op: 'frame', width: 400, height: 40 }] })
   const staged = await install(call, wide)
   // Fit is the author's to check when they build the widget (Jimmy, 17 Dec 2026): a household's publish never refuses it.
   await publish(call, display, [{ id: randomUUID(), definitionId: staged.definitionId, bindings: { sensor }, at: { col: 0, row: 0, cols: 1, rows: 1 } }])
-
-  const widgets = await catalog(call)
-  const reading = { id: randomUUID(), definitionId: widgets['haku.readout'].id, bindings: { sensor }, at: { col: 0, row: 0, cols: 2, rows: 2 } }
-
-  // The v2 built-in Light is still in the database until v2 is removed, but a v3 display can't place it.
-  const { rows: [v2Light] } = await pool.query("SELECT id FROM haku_v1.widget_definitions WHERE key = 'haku.light' AND format_version = 2")
-  const mixed = await publish(call, display, [reading, { id: randomUUID(), definitionId: v2Light.id, bindings: { device: resources['light.desk'] }, at: { col: 2, row: 0, cols: 2, rows: 2 } }], 422)
-  assert.ok(mixed.issues.some(issue => issue.code === 'WIDGET_FORMAT_UNSUPPORTED' || issue.code === 'WIDGET_UNAVAILABLE'))
-  await publish(call, display, [reading])
-})
-
-test('a format 2 server keeps v2 clients working and refuses v3 ones', { skip: !database }, async t => {
-  const { app, call } = await server(t, { format: 2 })
-  assert.equal((await app.inject({ method: 'GET', url: '/api/v1/handshake' })).json().widgetFormat, 2)
-  const widgets = await catalog(call)
-  assert.ok(widgets['haku.light'])
-  assert.ok(Object.values(widgets).every(item => item.formatVersion === 2))
-  await call('GET', '/widgets', undefined, 200, '')
-  assert.equal((await call('GET', '/widgets', undefined, 409, '3')).code, 'CLIENT_UPDATE_REQUIRED')
-  const v3 = readout('test.reading', { type: 'value', value: { ref: 'sensor.value' } })
-  assert.equal((await call('POST', '/widgets/imports', v3, 422)).code, 'INVALID_WIDGET_PACKAGE')
 })
 
 test('a format 3 display reads v3 packages, loading inputs, grants, $sun and calendar ranges (HAK-322)', { skip: !database }, async t => {
@@ -235,7 +214,7 @@ test('a format 3 display reads v3 packages, loading inputs, grants, $sun and cal
     { id: ids.plug, definitionId: widgets['haku.switch'].id, bindings: { control: resources['switch.plug'] }, at: { col: 4, row: 0, cols: 2, rows: 1 } },
   ])
   const device = await pair()
-  const snapshot = v1RuntimeSnapshotV3Schema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
+  const snapshot = v1RuntimeSnapshotSchema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
   assert.ok(snapshot.definitions.every(version => version.package.formatVersion === 3))
   // The connection is up but nothing has reported yet: the display draws skeletons, not unavailable tiles (doc 30).
   const reading = snapshot.widgets.find(widget => widget.instanceId === ids.reading)
@@ -280,7 +259,7 @@ test('calendars are optional and an input with multiple takes an ordered list (H
   assert.equal(single.issues[0].code, 'TOO_MANY_RESOURCES')
   // The display's snapshot carries the list in order; its range route reads only calendars the revision binds.
   const device = await pair()
-  const snapshot = v1RuntimeSnapshotV3Schema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
+  const snapshot = v1RuntimeSnapshotSchema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
   assert.deepEqual(snapshot.configuration.pages[0].widgets[0].bindings.calendar, calendars)
   const query = '?start=2026-11-30&end=2027-01-11&maxItems=80'
   await device('/runtime/calendar-range/' + calendars.join(',') + ',' + resources['sensor.kitchen'] + query, 404)
@@ -434,14 +413,14 @@ test('a cover page publishes for its event, stays out of the page order, and pre
   const revision = await attempt(undefined, 201)
 
   const device = await pair()
-  const quiet = v1RuntimeSnapshotV3Schema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
+  const quiet = v1RuntimeSnapshotSchema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
   assert.equal(quiet.events, undefined)
   assert.deepEqual(quiet.configuration.pageOrder, [quiet.configuration.pages[0].id], 'a cover page is never in the page order')
   assert.equal(quiet.widgets.find(widget => widget.instanceId === cover).inputs.player.availability, 'unavailable')
 
   events = [{ id: randomUUID(), kind: 'media.playing', title: 'Media playing', at: new Date().toISOString(), source: 'Kitchen speaker',
     resourceId: resources['media_player.kitchen'], urgency: 'normal', pageId: 'playing' }]
-  const showing = v1RuntimeSnapshotV3Schema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
+  const showing = v1RuntimeSnapshotSchema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))
   assert.equal(showing.events[0].pageId, 'playing')
   const presented = showing.widgets.find(widget => widget.instanceId === cover)
   assert.equal(presented.inputs.player.availability, 'loading', 'bound to the speaker, which hasn’t reported yet')

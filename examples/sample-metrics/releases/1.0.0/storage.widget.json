@@ -1,5 +1,6 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
+  "kind": "widget",
   "key": "example.metrics.storage",
   "release": "1.0.0",
   "title": "Free storage",
@@ -19,28 +20,23 @@
     {
       "footprint": "2x2",
       "root": {
-        "type": "stack",
+        "type": "column",
         "children": [
           {
             "type": "text",
             "text": {
-              "bind": "setting.label"
-            },
-            "role": "label"
+              "ref": "$settings.label"
+            }
           },
           {
             "type": "value",
             "value": {
-              "op": "format",
-              "value": {
-                "bind": "metric.value"
-              },
-              "style": "number"
+              "ref": "metric.value"
             },
             "unit": {
-              "bind": "metric.unit"
+              "ref": "metric.unit"
             },
-            "transition": "numberRoll"
+            "fallback": "—"
           }
         ]
       }

@@ -90,4 +90,4 @@ Use `grid` with one-based `cell` coordinates, fixed, intrinsic or flexible track
 
 With the manual lab stopped, run `node dev/v3/verify.mjs` for the clean consumer build, browser journey and visual checks. Inspect paired screenshots and `dist/evidence/results.json` for digests, dimensions, fit decisions and simulated intents. The offline journey exercises an unreachable API while the development shell remains available in the same tab.
 
-Run `node dev/v3/review.mjs` after building the examples to regenerate the side-by-side boards independently. The review uses the same fixture reports, clock and dimensions. It saves paired Climate, Media and Blind crops as `dist/evidence/parity-<theme>-<zoom>.png` with pixel and geometry measurements in `dist/evidence/review.json`. Calendar uses the Round 3 reference. The browser journey includes an independent five-target row at 75% zoom. [Verification prerequisites and evidence](../../dev/v3/README.md#milestone-1-verification) · [Materials](../../docs/sdk/v3/materials.md)
+[Verification prerequisites and evidence](../../dev/v3/README.md#milestone-1-verification) · [Materials](../../docs/sdk/v3/materials.md)

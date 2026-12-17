@@ -218,7 +218,7 @@ await waitFor(async () => {
   }
 })
 const request = (path, method = 'GET', input) => fetch('http://127.0.0.1:8080/api/v1' + path, {
-  method, headers: { cookie, origin, ...(input ? { 'content-type': 'application/json' } : {}) },
+  method, headers: { cookie, origin, 'x-haku-widget-format': '3', ...(input ? { 'content-type': 'application/json' } : {}) },
   body: input ? JSON.stringify(input) : undefined, signal: AbortSignal.timeout(10000),
 })
 let id = process.env.HAKU_SMOKE_ADAPTER_ID

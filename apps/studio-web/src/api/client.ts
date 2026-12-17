@@ -15,7 +15,7 @@ import {
   type V1HouseholdFormats,
   type V1HouseholdLocation,
   v1InstalledWidgetPageSchema,
-  v1WidgetVersionSchema, v1WidgetVersionV3Schema, v1CapabilityListSchema,
+  v1WidgetVersionSchema, v1CapabilityListSchema,
   type V1DraftParking,
   v1DisplayPageSchema,
   v1DisplayRevisionSchema,
@@ -36,7 +36,7 @@ import {
   v1PendingInvitationPageSchema,
   v1OwnerAuditPageSchema,
   v1OwnerDiagnosticsSchema,
-  v1OwnerDisplayLiveV3Schema,
+  v1OwnerDisplayLiveSchema,
   v1OwnerOverviewSchema,
   v1PairingPageSchema,
   v1PairLinkSchema,
@@ -154,7 +154,7 @@ export const studioApi = {
     apiV1(`/widgets/${path(id)}/versions/${path(version)}`, v1WidgetVersionSchema, { signal }),
   /** A widget version on a format 3 server (HAK-324): its v3 package. */
   widgetVersionV3: (id: string, version: string, signal?: AbortSignal) =>
-    apiV1(`/widgets/${path(id)}/versions/${path(version)}`, v1WidgetVersionV3Schema, { signal }),
+    apiV1(`/widgets/${path(id)}/versions/${path(version)}`, v1WidgetVersionSchema, { signal }),
   publish: (displayId: string, expectedVersion: number, expectedRevisionId: string | null) =>
     apiV1(`/displays/${path(displayId)}/publications`, v1DisplayRevisionSchema, {
       method: "POST", body: { expectedVersion, expectedRevisionId },
@@ -244,7 +244,7 @@ export const studioApi = {
   retireIntegration: (id: string) => apiNoContent(integrationPath(id), { method: "DELETE" }),
   ownerDiagnostics: (signal?: AbortSignal) => apiV1("/owner/diagnostics", v1OwnerDiagnosticsSchema, { signal }),
   ownerOverview: (range: "24h" | "7d" | "30d", signal?: AbortSignal) => apiV1(`/owner/overview?range=${range}`, v1OwnerOverviewSchema, { signal }),
-  ownerDisplayLive: (displayId: string, signal?: AbortSignal) => apiV1(`/owner/displays/${path(displayId)}/live`, v1OwnerDisplayLiveV3Schema, { signal }),
+  ownerDisplayLive: (displayId: string, signal?: AbortSignal) => apiV1(`/owner/displays/${path(displayId)}/live`, v1OwnerDisplayLiveSchema, { signal }),
   ownerActivity: (cursor: string | null, signal?: AbortSignal) => {
     const params = new URLSearchParams({ limit: "20" })
     if (cursor) params.set("cursor", cursor)

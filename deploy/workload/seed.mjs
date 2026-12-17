@@ -19,7 +19,7 @@ export async function api(path, { method = 'GET', body, status = 200, cookie } =
   const response = await fetch(origin + '/api/v1' + path, {
     method, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(6500),
     headers: {
-      origin, ...(cookie ? { cookie } : {}),
+      origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}),
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
     },
   })
@@ -77,7 +77,7 @@ export async function seed() {
     }
     for (const [index, resource] of resources.entries()) {
       const instanceId = randomUUID()
-      page.widgets.push({ id: instanceId, definitionId: light.id, bindings: { light: resource.id }, settings: { label: resource.label } })
+      page.widgets.push({ id: instanceId, definitionId: light.id, bindings: { device: resource.id }, settings: { label: resource.label } })
       page.layouts.landscape.placements.push({ instanceId, col: index % 10 * 2, row: Math.floor(index / 10) * 2, cols: 2, rows: 2 })
     }
     const saved = await owner(path + '/draft', write('PUT', { expectedVersion: draft.version, configuration }))

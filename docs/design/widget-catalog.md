@@ -1,6 +1,6 @@
 # Widget templates and catalog
 
-This catalog records shipped widgets alongside proposed recipes. The [built-in definitions](../../packages/sdk/builtins/) declare the footprints Studio offers. Haku DS "Widget catalog · status" tags each designed widget as Implemented or Recipe.
+This catalog records shipped widgets alongside proposed recipes. The [built-in definitions](../../examples/widget-v3/) (built into `apps/server/src/v1/modules/widgets/v3-builtins.json`) declare the footprints Studio offers. Haku DS "Widget catalog · status" tags each designed widget as Implemented or Recipe.
 
 Templates are reusable compositions. Recipes describe what a widget could show and which sizes to evaluate. Both inventories are reference material, with no promise of implementation or integration support. Studio should only show footprints declared by an actual definition.
 

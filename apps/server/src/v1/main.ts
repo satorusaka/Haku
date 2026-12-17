@@ -16,8 +16,6 @@ import { createRuntimeCommands } from './modules/runtime/commands.ts'
 import { pruneExpiredAudit } from './modules/operations/audit.ts'
 import { pruneUnusedImages } from './modules/backgrounds/images.ts'
 import { invalidateV1RestoredAccess } from './restore.ts'
-import { widgetFormatFrom } from './modules/widgets/format.ts'
-import type { WidgetFormat } from './modules/widgets/format.ts'
 import { seedV3Builtins } from './modules/widgets/v3-builtins.ts'
 
 export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-v1' | 'invalidate-restored-access-v1', env: NodeJS.ProcessEnv) {
@@ -66,9 +64,8 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
   const serverVersion = env.HAKU_BUILD_VERSION ?? 'dev'
   if (!/^[a-z0-9][a-z0-9.+-]{0,63}$/i.test(serverVersion)) throw new V1StartupError('Invalid Haku build version.')
   requireArgon2()
-  let widgetFormat: WidgetFormat
-  try { widgetFormat = widgetFormatFrom(env) } catch (error) { throw new V1StartupError((error as Error).message) }
-  const widgets = { format: widgetFormat }
+  // Widget format 2 is gone (HAK-329); a leftover setting that asks for it is a deployment to fix, not to ignore.
+  if (env.HAKU_WIDGET_FORMAT && env.HAKU_WIDGET_FORMAT !== '3') throw new V1StartupError('Haku runs widget format 3 only. Remove HAKU_WIDGET_FORMAT.')
   let ready = false
   let maintenanceAt = 0
   let timer: NodeJS.Timeout | undefined
@@ -129,7 +126,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     const config = typeof connection === 'string' ? { connectionString: connection } : connection
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
     pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
-    if (widgetFormat === 3) await seedV3Builtins(pool)
+    await seedV3Builtins(pool)
     const privateDockerHosts = new Set(env.HAKU_V1_PRIVATE_ADAPTER_HOSTS?.split(',').map(name => name.trim().toLowerCase()).filter(Boolean))
     // Modules' ctx.events go to the display events engine, which starts once the integrations' reports exist.
     const runtimeEvents = (integrationId: string) => ({
@@ -149,7 +146,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     try { curatedRepository = catalogUrl ? parseRepositoryUrl(catalogUrl) : undefined }
     catch { throw new V1StartupError('HAKU_V1_EXTENSION_CATALOG must be a public GitHub repository URL.') }
     app = createV1App(() => ready, true, {
-      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, extensions: { curatedRepository, githubClientId: env.HAKU_V1_GITHUB_CLIENT_ID?.trim() || undefined }, widgets,
+      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, extensions: { curatedRepository, githubClientId: env.HAKU_V1_GITHUB_CLIENT_ID?.trim() || undefined },
       serveDisplay: env.HAKU_REFERENCE_V1 === '1', serveStudio: env.HAKU_REFERENCE_V1 === '1',
       setup: code ? { digest: digestToken(code), expiresAt: Date.now() + 600000 } : undefined,
     })

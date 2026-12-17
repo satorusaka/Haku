@@ -69,18 +69,20 @@ async function readTargets(pool: Pool) {
     JOIN haku_v1.display_revisions AS revision ON revision.display_id = display.id AND revision.id = display.active_revision_id
     LEFT JOIN haku_v1.display_settings AS settings ON settings.display_id = display.id
     LEFT JOIN LATERAL (
-      SELECT binding.instance_id AS "instanceId", resource.id AS "resourceId", resource.label, binding.capability,
+      SELECT binding.instance_id AS "instanceId", resource.id AS "resourceId", resource.label, watched.capability,
         integration.id AS "integrationId", integration.connection_generation AS generation, integration.status = 'ready' AS connected
       FROM haku_v1.display_revision_bindings AS binding
+      -- Calendar widgets bind a calendar's range; its events report is what says an event is starting.
+      CROSS JOIN LATERAL (SELECT CASE WHEN binding.capability = $2 THEN $3 ELSE binding.capability END AS capability) AS watched
       JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
-        AND resource.enablement_id IS NOT NULL AND binding.capability = ANY(resource.capabilities)
+        AND resource.enablement_id IS NOT NULL AND watched.capability = ANY(resource.capabilities)
       JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
         AND integration.retired_at IS NULL AND integration.enabled
-      WHERE binding.display_id = display.id AND binding.revision_id = revision.id AND binding.capability = ANY($1)
+      WHERE binding.display_id = display.id AND binding.revision_id = revision.id AND watched.capability = ANY($1)
     ) AS bound ON true
     WHERE NOT display.archived
     ORDER BY display.id, bound."instanceId"
-  `, [eventCapabilities])
+  `, [eventCapabilities, 'calendar.range.v1', calendar])
   const displays = new Map<string, Display>()
   const sources = new Map<string, Source>()
   const labels = new Map<string, string>()
