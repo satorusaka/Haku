@@ -33,7 +33,9 @@ export const easeInOut = bezier(...easeInOutCurve)
  * `bounds`: the numbers it was between, so it never shows a value beyond the ones it was heading to. It may also be
  * shorter than `glideDuration`, when its new target is close.
  */
-export type Glide = { from: number; to: number; reported: number; start: number; speed?: number; bounds?: [number, number]; duration?: number }
+export type Glide = { from: number; to: number; reported: number; start: number; speed?: number; bounds?: [number, number]; duration?: number
+  /** At a steady speed: a travelling device's glide between reports, so report after report reads as one movement. */
+  steady?: boolean }
 
 /** When a glide lands. */
 export const glideEnd = (glide: Glide) => glide.start + (glide.duration ?? glideDuration)
@@ -51,6 +53,7 @@ export function glideTarget(ref: string, current: number, value: number) {
 export function glideValue(glide: Glide, now: number) {
   const duration = glide.duration ?? glideDuration
   const p = Math.min(1, Math.max(0, (now - glide.start) / duration))
+  if (glide.steady) return glide.from + (glide.to - glide.from) * p
   if (!glide.speed) return glide.from + (glide.to - glide.from) * easeInOut(p)
   // A cubic that leaves at the inherited speed and arrives at rest (Hermite, end tangent 0).
   const p2 = p * p, p3 = p2 * p
@@ -73,15 +76,36 @@ export function glideSpeed(glide: Glide, now: number) {
  * up to three times its average speed and still not overshoot). A target behind has to turn the mark around: the
  * carried speed is capped at the average the glide needs, which turns it within about 5% of the distance.
  */
-export function retarget(running: Glide | undefined, current: number, to: number, reported: number, now: number): Glide {
+export function retarget(running: Glide | undefined, current: number, to: number, reported: number, now: number, duration = glideDuration): Glide {
   const carried = running ? glideSpeed(running, now) : 0
   const distance = to - current
-  if (!running || !carried || !distance) return { from: current, to, reported, start: now }
+  const length = duration === glideDuration ? {} : { duration }
+  if (!running || !carried || !distance) return { from: current, to, reported, start: now, ...length }
   const bounds: [number, number] = [Math.min(current, to, running.to), Math.max(current, to, running.to)]
   if (Math.sign(carried) === Math.sign(distance)) {
-    const duration = Math.min(glideDuration, 3 * Math.abs(distance) / Math.abs(carried))
-    return { from: current, to, reported, start: now, speed: carried, bounds, duration }
+    const shortened = Math.min(duration, 3 * Math.abs(distance) / Math.abs(carried))
+    return { from: current, to, reported, start: now, speed: carried, bounds, duration: shortened }
   }
-  return { from: current, to, reported, start: now, speed: Math.sign(carried) * Math.min(Math.abs(carried), Math.abs(distance) / glideDuration), bounds }
+  return { from: current, to, reported, start: now, speed: Math.sign(carried) * Math.min(Math.abs(carried), Math.abs(distance) / duration), bounds, ...length }
 }
 
+/** A travelling device's glide to its next report: from where it is drawn, at a steady speed over `duration`. */
+export const steadyGlide = (current: number, to: number, now: number, duration: number): Glide =>
+  ({ from: current, to, reported: to, start: now, duration, steady: true })
+
+/** Decimal places a number is written with (at most 6). */
+function places(value: number) {
+  const text = String(value)
+  if (/e/i.test(text)) return 0
+  return Math.min(6, text.includes('.') ? text.length - text.indexOf('.') - 1 : 0)
+}
+
+/**
+ * A gliding number as it is read out: no finer than the value it is heading to, so a level counting from 40 to 50 reads
+ * 41, 42 … and never 50.568. Only what is drawn as a shape (a fill, slats) uses the unrounded glide.
+ */
+export function readout(drawn: unknown, to: unknown): unknown {
+  if (typeof drawn !== 'number' || typeof to !== 'number' || !Number.isFinite(drawn) || !Number.isFinite(to)) return drawn
+  const scale = 10 ** places(to)
+  return Math.round(drawn * scale) / scale
+}

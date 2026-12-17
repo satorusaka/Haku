@@ -14,8 +14,12 @@
   --hv3-concentric: max(calc(4 * var(--hv3-radius-unit)), calc(var(--hv3-corner) - var(--hv3-inset)));
   --hv3-primary: #fafafc;
   --hv3-secondary: #bac0c9;
-  --hv3-satin: linear-gradient(#242529, #18191c);
-  --hv3-rim: linear-gradient(to bottom right, #ffffff2e, #ffffff08 45%, #ffffff14);
+  /* The satin and the rim are drawn from colour stops, registered in control-motion.css, so a state change (lit, a
+     theme switch) glides from one to the other instead of snapping. Themes and states set the stops, never these. */
+  --hv3-satin-top: #242529; --hv3-satin-bottom: #18191c;
+  --hv3-rim-start: #ffffff2e; --hv3-rim-mid: #ffffff08; --hv3-rim-end: #ffffff14;
+  --hv3-satin: linear-gradient(var(--hv3-satin-top), var(--hv3-satin-bottom));
+  --hv3-rim: linear-gradient(to bottom right, var(--hv3-rim-start), var(--hv3-rim-mid) 45%, var(--hv3-rim-end));
   --hv3-highlight: #ffffff1f;
   --hv3-scrim: #141518e0;
   --hv3-ink: white;
@@ -75,8 +79,8 @@
   --hv3-track: color-mix(in srgb, var(--hv3-color) 20%, transparent);
   --hv3-primary: #101214;
   --hv3-secondary: #44464e;
-  --hv3-satin: linear-gradient(#f3f3f1, #e2e2df);
-  --hv3-rim: linear-gradient(to bottom right, white, #ffffff40 45%, #ffffffb3);
+  --hv3-satin-top: #f3f3f1; --hv3-satin-bottom: #e2e2df;
+  --hv3-rim-start: white; --hv3-rim-mid: #ffffff40; --hv3-rim-end: #ffffffb3;
   --hv3-highlight: #ffffffe6;
   --hv3-shadow: 0 6px 14px -2px #0000001f, 0 1px 2px #00000014;
   --hv3-scrim: #f4f4f2eb;
@@ -84,18 +88,18 @@
 }
 
 /* The dense scrim is also the fallback when the host lacks backdrop blur. */
-.hv3:where([data-surface="glass"]) { --hv3-satin: var(--hv3-scrim); }
+.hv3:where([data-surface="glass"]) { --hv3-satin-top: var(--hv3-scrim); --hv3-satin-bottom: var(--hv3-scrim); }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :is(.hv3, .hv3-capsule-shadow):where([data-surface="glass"]) {
-    --hv3-satin: #141518d9;
-    --hv3-rim: linear-gradient(to bottom right, #ffffff40, #ffffff0a 45%, #ffffff1f);
+    --hv3-satin-top: #141518d9; --hv3-satin-bottom: #141518d9;
+    --hv3-rim-start: #ffffff40; --hv3-rim-mid: #ffffff0a; --hv3-rim-end: #ffffff1f;
     --hv3-highlight: #ffffff14;
     --hv3-shadow: 0 4px 12px #00000059;
     --hv3-blur: blur(calc(20 * var(--hv3-unit))) saturate(1.4);
   }
   :is(.hv3, .hv3-capsule-shadow):where([data-surface="glass"][data-theme="light"]) {
-    --hv3-satin: #ffffffd9;
-    --hv3-rim: linear-gradient(to bottom right, white, #ffffff80 45%, #ffffffe6);
+    --hv3-satin-top: #ffffffd9; --hv3-satin-bottom: #ffffffd9;
+    --hv3-rim-start: white; --hv3-rim-mid: #ffffff80; --hv3-rim-end: #ffffffe6;
     --hv3-shadow: 0 6px 14px -2px #0000001a;
     --hv3-highlight: #ffffff80;
   }
@@ -136,19 +140,22 @@
   border-radius: inherit;
   corner-shape: inherit;
 }
+/* A switch's face is drawn from colour stops (control-motion.css) so on and off glide: clear off, lit on. */
+.hv3 > .hv3-control[role="switch"]:not([data-plain="true"]) {
+  background: linear-gradient(var(--hv3-face-top), var(--hv3-face-bottom));
+}
 .hv3 > .hv3-control[aria-checked="true"]:not([data-plain="true"]) {
   --hv3-secondary: #252832;
   --hv3-ink: black;
   color: #101214;
-  background: linear-gradient(
-    color-mix(in srgb, var(--hv3-color) 48%, white),
-    color-mix(in srgb, var(--hv3-color) 38%, #ecedef)
-  );
+  --hv3-face-top: color-mix(in srgb, var(--hv3-color) 48%, white);
+  --hv3-face-bottom: color-mix(in srgb, var(--hv3-color) 38%, #ecedef);
+  background: linear-gradient(var(--hv3-face-top), var(--hv3-face-bottom));
   box-shadow: inset 0 1px #ffffffb3;
 }
 @supports selector(:has(*)) {
   .hv3:has(> .hv3-control[aria-checked="true"]:not([data-plain="true"])) {
-    --hv3-rim: linear-gradient(to bottom right, white, #ffffff59 45%, #ffffffb3);
+    --hv3-rim-start: white; --hv3-rim-mid: #ffffff59; --hv3-rim-end: #ffffffb3;
     box-shadow: var(--hv3-shadow), var(--hv3-glow);
   }
 }
@@ -205,14 +212,14 @@
   --hv3-glow: 0 0 0 transparent;
   --hv3-shadow: 0 2px 4px #00000029;
 }
-.hv3[data-quiet="true"][data-surface="glass"] { --hv3-satin: var(--hv3-scrim); }
+.hv3[data-quiet="true"][data-surface="glass"] { --hv3-satin-top: var(--hv3-scrim); --hv3-satin-bottom: var(--hv3-scrim); }
 @media (prefers-reduced-motion: reduce) {
   :is(.hv3, .hv3-capsule-shadow) {
     --hv3-blur: none;
     --hv3-glow: 0 0 0 transparent;
     --hv3-shadow: 0 2px 4px #00000029;
   }
-  .hv3:where([data-surface="glass"]) { --hv3-satin: var(--hv3-scrim); }
+  .hv3:where([data-surface="glass"]) { --hv3-satin-top: var(--hv3-scrim); --hv3-satin-bottom: var(--hv3-scrim); }
 }
 @media (forced-colors: active) {
   .hv3::before { background: none; mask: none; border-color: CanvasText; }
@@ -251,8 +258,9 @@
   --hv3-secondary: color-mix(in srgb, var(--hv3-lit-ink) 70%, transparent);
   --hv3-ink: var(--hv3-lit-ink);
   --hv3-highlight: #ffffffb3;
-  --hv3-rim: linear-gradient(to bottom right, #ffffff 0%, #ffffff59 45%, #ffffffb3 100%);
-  --hv3-surface: linear-gradient(var(--hv3-lit-top), var(--hv3-lit-bottom));
+  --hv3-rim-start: #ffffff; --hv3-rim-mid: #ffffff59; --hv3-rim-end: #ffffffb3;
+  --hv3-satin-top: var(--hv3-lit-top); --hv3-satin-bottom: var(--hv3-lit-bottom);
+  --hv3-surface: var(--hv3-satin);
   color-scheme: light;
   box-shadow: 0 0 22px color-mix(in srgb, var(--hv3-lit-edge) 40%, transparent), 0 2px 4px #00000080, inset 0 1px var(--hv3-highlight);
 }
@@ -271,7 +279,7 @@
   box-shadow: 0 4px 18px color-mix(in srgb, var(--hv3-lit-edge) 35%, transparent), 0 1px 2px #0000001f, inset 0 1px var(--hv3-highlight);
 }
 .hv3:where([data-surface="glass"])[data-lit="on"] {
-  --hv3-surface: linear-gradient(color-mix(in srgb, var(--hv3-lit-top) 92%, transparent), color-mix(in srgb, var(--hv3-lit-bottom) 88%, transparent));
+  --hv3-satin-top: color-mix(in srgb, var(--hv3-lit-top) 92%, transparent); --hv3-satin-bottom: color-mix(in srgb, var(--hv3-lit-bottom) 88%, transparent);
 }
 .hv3[data-quiet="true"][data-lit="on"] { box-shadow: 0 2px 4px #00000040, inset 0 1px var(--hv3-highlight); }
 .hv3[data-lit="mixed"] {
