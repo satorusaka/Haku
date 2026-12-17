@@ -130,7 +130,8 @@ export type V3Stack = {
 export type V3TextLevel = 'primary' | 'secondary' | 'tertiary'
 /**
  * Paint text in a colour instead of its level's ink: `accent` is the key colour at full strength (the `accent` flag
- * mixes it towards the ink for small labels), any other name is one of the package's palette colours. In tinted mode a
+ * mixes it towards the ink for small labels), `accentSecondary` the key in a secondary tone (the key mixed with the
+ * secondary ink, such as a month beside its weekday), any other name is one of the package's palette colours. In tinted mode a
  * palette colour marked `tinted: 'key'` follows the key.
  */
 export type V3TextPaint = string

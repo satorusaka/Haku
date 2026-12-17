@@ -130,7 +130,8 @@ It is a soft guideline: nothing here blocks validation or publishing.
   quieter than secondary, for notes such as "No more events", and is derived from secondary in every paint. Icons take
   a level too, so an icon standing in for a word (a loop arrow for "Loop") sits in the same ink as the words beside it.
 - `paint(node, name)` colours a text, value or icon instead of its level: `'accent'` is the key colour at full strength (the
-  `accent` flag mixes it towards the ink for small labels), any other name is a palette colour, such as a sage month.
+  `accent` flag mixes it towards the ink for small labels), `accentSecondary` is the key in a secondary tone (the key mixed with the secondary ink,
+  such as a month beside its weekday), any other name is a palette colour.
 - In light themes the host darkens a bright key colour to OKLCH lightness 0.48 with the same hue (as v2 does for accent
   text), so key-coloured text and marks stay readable on light tiles. `$env.keyColor` is that themed colour.
 - Type roles fill in what an author leaves out: text is `body` (sans 13) unless given a role; `caption` is mono 11

@@ -49,7 +49,7 @@ function percent(size: number): V3Node {
 
 const name = (field: typeof clock.weekday, size: number) => text(field, 'body', { size, weight: 550 })
 const heading = (weekday: typeof clock.weekday, month: typeof clock.month, size: number) => stack({ axis: 'vertical', gap: 1 },
-  stack({ axis: 'horizontal', gap: size * 0.28 }, name(weekday, size), name(clock.day, size)), paint(name(month, size), 'sage'))
+  stack({ axis: 'horizontal', gap: size * 0.28 }, name(weekday, size), name(clock.day, size)), paint(name(month, size), 'accentSecondary'))
 const quiet = (...children: V3Node[]) => stack({ axis: 'horizontal', gap: 4 }, ...children.map(child => level(child, 'tertiary')))
 const page = (head: V3Node, aside: V3Node, body: V3Node) => stack({ axis: 'vertical', justify: 'between', fill: true },
   stack({ axis: 'horizontal', justify: 'between', align: 'start' }, head, aside), body)

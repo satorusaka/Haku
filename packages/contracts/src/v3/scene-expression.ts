@@ -4,7 +4,7 @@ import type { V3SceneComparison, V3SceneNumber, V3SceneOperation } from './scene
 export const sceneCoordinateLimit = 65535
 /** Largest group blur, as a standard deviation in scene units. */
 export const sceneBlurLimit = 12
-export const sceneSystemPaints = ['primary','secondary','accent','track','surface','accentWash','level','levelStrong','levelFaint'] as const
+export const sceneSystemPaints = ['primary','secondary','accent','accentSecondary','track','surface','accentWash','level','levelStrong','levelFaint'] as const
 
 // Parser and renderer work guardrails for the isolated development path. Kiosk
 // performance profiles need independent calibration before production admission.

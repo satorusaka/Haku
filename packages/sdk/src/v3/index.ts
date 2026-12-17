@@ -179,10 +179,11 @@ export const level = (node: V3Node, level: NonNullable<NodeOf<'text'>['level']>)
   return record({ ...node, level })
 }
 /**
- * Paints a text or value in a colour instead of its level's ink: `'accent'` is the key colour at full strength, any other
- * name a palette colour of the package, such as a sage month name.
+ * Paints a text or value in a colour instead of its level's ink: `'accent'` is the key colour at full strength,
+ * `'accentSecondary'` the key in a secondary tone (a month beside its weekday), any other name a palette colour of the
+ * package.
  */
-export const paint = (node: V3Node, name: 'accent' | (string & {})): V3Node => {
+export const paint = (node: V3Node, name: 'accent' | 'accentSecondary' | (string & {})): V3Node => {
   if (node.type !== 'text' && node.type !== 'value' && node.type !== 'icon') throw new TypeError('paint() applies to text, value and icon nodes')
   return record({ ...node, paint: name })
 }
