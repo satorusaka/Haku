@@ -6,6 +6,7 @@ import {
   Search01Icon as SearchIcon,
   Alert02Icon as TriangleAlertIcon,
   ArrowLeft02Icon as ArrowLeftIcon,
+  TouchInteraction01Icon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { homeAssistantSettings } from "@haku/contracts"
@@ -22,6 +23,7 @@ import { Button } from "@/components/ui/button"
 import { MenuItem } from "@/components/ui/menu"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
+import { SettingsRow, SettingsSection } from "@/components/haku/settings-card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { LiveShell } from "@/features/live-shell"
@@ -82,6 +84,7 @@ function IntegrationContent({ integration, heading, error }: {
   const [policyOpen, setPolicyOpen] = useState(false)
   const [policyTarget, setPolicyTarget] = useState<boolean | null>(null)
   const policyButton = useRef<HTMLButtonElement>(null)
+  const policySwitch = useRef<HTMLElement>(null)
   const reconnect = useReconnectIntegration(integration.id)
   // The linked extension's settings get their own tab (doc 12).
   const linked = useInstalledExtensions().data?.find(item => item.id === integration.extensionId)
@@ -118,6 +121,13 @@ function IntegrationContent({ integration, heading, error }: {
     <p className="px-4 py-3 text-sm text-haku-secondary">{canChangePolicy ? "Resources can show state with device control off. Turning it on lets people use eligible controls on paired displays as soon as their resources report fresh state."
       : "Device control is available when a compatible resource is reported."}</p>
   </DetailSection>
+  // On Home Assistant's Settings tab, device control is one more settings row (HAK-390). The switch still asks first.
+  const deviceControlSetting = <SettingsSection title="Device control">
+    <SettingsRow icon={TouchInteraction01Icon} label="Allow device control" note="Lets people use controls on paired displays.">
+      <Switch ref={policySwitch} aria-label="Device control" checked={integration.allowDeviceControl}
+        onCheckedChange={checked => { setPolicyTarget(checked === true); setPolicyOpen(true) }} />
+    </SettingsRow>
+  </SettingsSection>
 
   return <LiveShell section="integrations" title={integration.name} detail>
     <header className="px-4 pt-4 pb-3 sm:px-6 lg:px-10 lg:pt-7">
@@ -186,7 +196,7 @@ function IntegrationContent({ integration, heading, error }: {
             action={<Button variant="outline" onClick={() => void connection.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />
           : <IntegrationSettings integration={integration} declared={declared} title={linked?.manifest.title ?? integration.name}
             extension={linked} saved={connection.data?.settings} resources={catalog.data} phone={phone}>
-            {homeAssistant && deviceControl}
+            {homeAssistant && deviceControlSetting}
           </IntegrationSettings>}
       </TabsPanel>}
       <TabsPanel value="resources">
@@ -205,7 +215,7 @@ function IntegrationContent({ integration, heading, error }: {
       </TabsPanel>
     </Tabs>
     {policyTarget !== null && <PolicyDialog integration={integration} enabled={policyTarget} phone={phone}
-      open={policyOpen} onOpenChange={setPolicyOpen} afterClose={() => setPolicyTarget(null)} finalFocus={() => policyButton.current} />}
+      open={policyOpen} onOpenChange={setPolicyOpen} afterClose={() => setPolicyTarget(null)} finalFocus={() => homeAssistant ? policySwitch.current : policyButton.current} />}
   </LiveShell>
 }
 
@@ -356,7 +366,7 @@ function PolicyDialog({ integration, enabled, phone, open, onOpenChange, afterCl
   open: boolean
   onOpenChange: (open: boolean) => void
   afterClose: () => void
-  finalFocus: () => HTMLButtonElement | null
+  finalFocus: () => HTMLElement | null
 }) {
   const client = useQueryClient()
   const pending = useRef(false)

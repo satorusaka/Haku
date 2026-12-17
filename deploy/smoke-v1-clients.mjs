@@ -180,6 +180,15 @@ try {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.text)
     return r.result.value
   }
+  // A settings switch, by its accessible name, such as Home Assistant's device control (HAK-390).
+  const toggle = label => until('the ' + label + ' switch', () => evaluate(`
+    (() => {
+      const node = document.querySelector(${JSON.stringify('[role=switch][aria-label=' + JSON.stringify(label) + ']')})
+      if (!node || node.getAttribute('aria-disabled') === 'true') return false
+      node.click()
+      return true
+    })()
+  `))
   const click = text => until('the enabled ' + text + ' button', () => evaluate(`
     (() => {
       const button = Array.from(document.querySelectorAll('button:enabled'))
@@ -292,7 +301,7 @@ try {
   await signIn('Fixture Owner', 'ephemeral-browser-fixture-password')
   // Home Assistant's device control sits on its Settings tab (HAK-390).
   await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id + '?tab=settings' })
-  await click('Review device controls')
+  await toggle('Device control')
   await until('the Owner impact preview', async () => await bodyContains('Allow device control for')
     && await bodyContains('Browser fixture') && await bodyContains('Studio copy target'))
   await click('Cancel')
@@ -330,10 +339,10 @@ try {
   await until('the read-only light readout with writes off', readOnly)
   // Home Assistant's device control sits on its Settings tab (HAK-390).
   await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id + '?tab=settings' })
-  await click('Review device controls')
+  await toggle('Device control')
   await until('the enable confirmation', () => bodyContains('Allow device control for'))
   await click('Allow device control')
-  await until('device control enabled in Studio', () => bodyContains('Turn off device control'))
+  await until('device control enabled in Studio', () => evaluate('document.querySelector("[role=switch][aria-label=\\"Device control\\"]")?.getAttribute("aria-checked") === "true"'))
   assert.deepEqual((await copyWidget()).availableActions, [{ inputKey: 'device', action: 'setLevel' }, { inputKey: 'device', action: 'setPower' }])
   await cdp('Page.navigate', { url: origin + '/display/' + display.id })
   await until('power control on the existing publication', usable)

@@ -175,12 +175,12 @@ for (const theme of ["dark", "light"] as const) {
     await expect(page).toHaveScreenshot(`I6-${theme}.png`, { scale: "css" })
     // Home Assistant's device control sits on its Settings tab (HAK-390).
     await page.getByRole("tab", { name: "Settings" }).click()
-    await page.getByRole("button", { name: "Review device controls" }).click()
+    await page.getByRole("switch", { name: "Device control" }).click()
     const confirmation = page.getByRole("dialog", { name: "Allow device control for Home Assistant · Home?" })
     await expect(confirmation.getByText("Hallway clock", { exact: false })).toBeVisible()
     await expect(page).toHaveScreenshot(`I15-${theme}.png`, { scale: "css" })
     await confirmation.getByRole("button", { name: "Cancel" }).click()
-    await expect(page.getByRole("button", { name: "Review device controls" })).toBeFocused()
+    await expect(page.getByRole("switch", { name: "Device control" })).toBeFocused()
     await page.getByRole("tab", { name: "Resources" }).click()
     const catalog = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Resources", exact: true })
     await expect(catalog.getByText("Front light", { exact: true })).toBeVisible()
@@ -730,7 +730,7 @@ test("Home Assistant's Settings tab chooses what comes in, names and read ahead,
   })
 
   await page.goto(`integrations/${incumbent}?tab=settings`)
-  await expect(page.getByRole("button", { name: "Review device controls" })).toBeVisible()
+  await expect(page.getByRole("switch", { name: "Device control" })).not.toBeChecked()
   await expect(page.getByRole("switch", { name: "Lights", exact: true })).toBeChecked()
   await expect(page.getByRole("combobox", { name: "Add an area" })).toHaveCount(0)
   await capture(page, info, "K16a-home-assistant-settings")
@@ -770,5 +770,5 @@ test("Home Assistant's Settings tab chooses what comes in, names and read ahead,
 
   // The Overview keeps the connection; device control lives on Settings.
   await page.getByRole("tab", { name: "Overview" }).click()
-  await expect(page.getByRole("button", { name: "Review device controls" })).toHaveCount(0)
+  await expect(page.getByRole("switch", { name: "Device control" })).toHaveCount(0)
 })

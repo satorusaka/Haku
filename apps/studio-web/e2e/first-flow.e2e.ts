@@ -758,22 +758,22 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
 
   // Home Assistant's device control sits on its Settings tab (HAK-390).
   await page.getByRole("tab", { name: "Settings" }).click()
-  await page.getByRole("button", { name: "Review device controls" }).click()
+  await page.getByRole("switch", { name: "Device control" }).click()
   const policy = page.getByRole("dialog", { name: `Allow device control for ${name}?` })
   await expect(policy.getByText("Control rehearsal", { exact: false })).toBeVisible()
   await expect(policy.getByText("Fixture front light")).toBeVisible()
   await capture(page, info, "N4-review-device-control")
   await policy.getByRole("button", { name: "Cancel" }).click()
   expect((await send("GET", provider, 200)).allowDeviceControl).toBe(false)
-  await page.getByRole("button", { name: "Review device controls" }).click()
+  await page.getByRole("switch", { name: "Device control" }).click()
   await policy.getByRole("button", { name: "Allow device control", exact: true }).click()
-  await expect(page.getByRole("button", { name: "Turn off device control" })).toBeVisible()
+  await expect(page.getByRole("switch", { name: "Device control" })).toBeChecked()
   expect((await send("GET", provider, 200)).allowDeviceControl).toBe(true)
   expect((await send("GET", displayPath, 200)).activeRevisionId).toBe(revision.id)
 
-  await page.getByRole("button", { name: "Turn off device control" }).click()
+  await page.getByRole("switch", { name: "Device control" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Turn off device control" }).click()
-  await expect(page.getByRole("button", { name: "Review device controls" })).toBeVisible()
+  await expect(page.getByRole("switch", { name: "Device control" })).not.toBeChecked()
   expect((await send("GET", provider, 200)).allowDeviceControl).toBe(false)
 
   await page.getByRole("tab", { name: "Overview" }).click()
