@@ -55,6 +55,12 @@ class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
   render() { return this.state.failed ? <span className="hv3-fallback" data-render-failed="true" role="status">Unavailable</span> : this.props.children }
 }
 
+/** An image's picture, or its fallback while there is no source or the source fails to load (a broken artwork URL). */
+function ImageOrFallback({ src, alt, fallback }: { src: string | undefined; alt: string; fallback: ReactNode }) {
+  const [failed, setFailed] = useState<string>()
+  return src && failed !== src ? <img src={src} alt={alt} onError={() => setFailed(src)}/> : <>{fallback}</>
+}
+
 function render(node: V3Node, scope: Scope, context: Context, key: number|string = 0, path = ''): ReactNode {
   if (!conditionMatches(node.when,scope)) return null
   const chosen = chosenBy(context.redaction,node.when)
@@ -147,7 +153,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const ratio = v3AspectRatio(node.aspect)
       return <div key={key} className={redacts(context.redaction,node,node.source) ? 'hv3-image hv3-redact-block' : 'hv3-image'} {...common}
         {...(ratio ? {'data-aspect':true, style:{...(common as {style?:CSSProperties}).style, '--hv3-aspect':ratio} as CSSProperties} : {})}>
-        {src ? <img src={src} alt={node.label ?? ''}/> : child(node.fallback,0,path+'/fallback')}
+        <ImageOrFallback src={src} alt={node.label ?? ''} fallback={child(node.fallback,0,path+'/fallback')}/>
       </div>
     }
     case 'icon': {

@@ -27,14 +27,22 @@
 }
 .hv3 .hv3-progress-times [data-scrubbing] { color: var(--hv3-primary); }
 
-/* An image with an `aspect` (HAK-356) keeps that ratio (--hv3-aspect, width ÷ height). In a column it takes the height
-   the column leaves, centred across it (Media's 4×6 cover); a clip or other wrapper around it carries the ratio too and
-   the image fills it. */
+/* An image with an `aspect` (HAK-356) keeps that ratio (--hv3-aspect, width ÷ height). In a column it is as wide as the
+   column and gives up height when the rest of the column needs it; its wrapper (a clip or other modifier) is then a size
+   container and the image inside is the largest box of that ratio that fits, centred, with the wrapper's corners (Media's
+   3×6 and 4×6 covers). Container units, not aspect-ratio, so it stays square whichever side runs out (HAK-372). The
+   column has to get its width from its parent (a stretched or filling stack), as every tile root does. */
+.hv3 .hv3-column:has(> [data-aspect]) { container-type: inline-size; }
 .hv3 .hv3-column > [data-aspect] {
-  flex: 1 1 0; min-height: 0; align-self: center; aspect-ratio: var(--hv3-aspect); width: auto; height: auto; max-width: 100%;
+  flex: 0 1 auto; min-height: 0; align-self: stretch; width: auto; height: calc(100cqw / var(--hv3-aspect)); aspect-ratio: auto;
 }
-/* Beside a filling stack, the image is as wide as the column and the stack takes what is left (Media's 3×6 cover). */
-.hv3 .hv3-column:has(> [data-fill="true"]) > [data-aspect] { flex: none; align-self: stretch; width: 100%; max-width: none; }
+/* What shares the column keeps its content's height; the image is the one that gives way. */
+.hv3 .hv3-column:has(> [data-aspect]) > :not([data-aspect]) { min-height: auto; }
+.hv3 .hv3-column > .hv3-modifier[data-aspect] { container-type: size; display: grid; place-items: center; }
+.hv3 .hv3-column > .hv3-modifier[data-aspect] > [data-aspect] {
+  width: min(100cqw, 100cqh * var(--hv3-aspect)); height: min(100cqh, 100cqw / var(--hv3-aspect));
+  border-radius: inherit; corner-shape: inherit; overflow: hidden;
+}
 .hv3 .hv3-modifier[data-aspect] > [data-aspect] { width: 100%; height: 100%; aspect-ratio: auto; margin: 0; }
 
 /* v2's groove on a tile (as the drawer's level): a recess, a secondary fill that ends square under a 2-unit edge line. */
