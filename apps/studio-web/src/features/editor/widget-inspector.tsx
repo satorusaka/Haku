@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { LockIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
-import { v1BoundResourceIds, type GridProfile, type V1Binding } from "@haku/contracts"
+import { targetFloor, v1BoundResourceIds, type GridProfile, type V1Binding } from "@haku/contracts"
 import { v3EventKinds } from "@haku/contracts/v3"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
@@ -12,6 +12,7 @@ import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, type CatalogEntry } from "./catalog"
 import { useContext } from "react"
+import { choiceSizeNote } from "./choice-size-note"
 import { coverSuggestion } from "./cover-suggestion"
 import { fanSuggestion, lightSuggestion } from "./light-suggestion"
 import {
@@ -41,7 +42,7 @@ const capabilityLabel: Record<string, string> = {
   "control.mode.v1": "mode list", "cover.position.v1": "cover", "fan.control.v1": "fan", "light.control.v1": "light", "light.power.v1": "light", "light.warmth.v1": "light with warmth", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
 }
 
-export function WidgetInspector({ widget, page, placement, parked, parkedAt, resources, entry, selectedCount, onEdit, onMove }: {
+export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove }: {
   widget: DraftWidget
   page: EditorPage
   placement?: GridPlacement
@@ -124,6 +125,8 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, res
           </SegmentedControlItem>
         })}
       </SegmentedControl>
+      {entry && <ChoiceSizeNote note={choiceSizeNote({ manifest: entry.manifest, cols: width, rows: height, settings: widget.settings,
+        reports: context.boundValues, profile })} />}
     </div>}
     {background && <SettingField name={background[0]} declaration={fieldDeclaration(background[1])} context={context}
       value={fieldValue(background[1], widget.settings[background[0]])}
@@ -220,6 +223,17 @@ function SlotsSection({ widget, slots, resources, onEdit }: {
       </div>
     })}
   </section>
+}
+
+/** How many of a choice's options this size shows, and whether its segments clear the touch target (HAK-366). */
+function ChoiceSizeNote({ note }: { note: ReturnType<typeof choiceSizeNote> }) {
+  if (!note) return null
+  return <>
+    <p className="text-xs text-haku-secondary" role="status">{note.text}</p>
+    {note.tight && <p className="text-xs text-haku-secondary" role="note">
+      These options need {targetFloor} px per touch target. Increase page zoom or show fewer options.
+    </p>}
+  </>
 }
 
 /** A footprint drawn as its cells, up to 4 × 4. */

@@ -103,6 +103,9 @@ const compact = toggle(isOn,zone.action('setPower'),{
 
 const target = numericAdjustment(zone,'°')
 const fanLabels = [['auto','Auto'],['low','Low'],['medium','Mid'],['high','High'],['on','On'],['off','Off'],['quiet','Quiet']] as const
+// v2 hid the fan stepper while the unit offers no fan modes, an empty list as much as a missing one, so the target keeps
+// the right half on its own.
+const firstFanMode = {ref:`${fanModes.ref}.0`}
 const fan = when(stepper(fanMode,zone.action('setFanMode'),{
   label:'Fan mode',arg:'fanMode',axis:'vertical',controls:'leading',domain:{choices:fanModes},
   decrement:icon('keyboard_arrow_down',undefined,24),increment:icon('keyboard_arrow_up',undefined,24),
@@ -111,7 +114,7 @@ const fan = when(stepper(fanMode,zone.action('setFanMode'),{
     ...fanLabels.map(([id,word])=>when(value(word,{typography:{size:32,weight:'thin'}}),{field:s.value,equals:id})),
     when(value(s.value,{typography:{size:32,weight:'thin'}}),...fanLabels.map(([id])=>({field:s.value,equals:id,not:true}))),
   ),
-}),{field:fanModes,present:true})
+}),{field:firstFanMode,present:true})
 
 // The More drawer (ADR-039) lists every setting the widget has: power and target, then mode, fan and swing.
 const settingsDrawer = drawer([

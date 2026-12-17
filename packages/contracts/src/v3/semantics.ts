@@ -275,7 +275,10 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           fail('SCOPE_INVALID',path, 'active lexical scope',alias,'Move the reference into its declaring body.')
           return
         }
-        for (const part of parts) field = field?.type === 'object' ? own(field.properties,part) : undefined
+        // A list's item by position, such as `zone.fanModes.0` (HAK-366): absent past the list's end, so it reads as nullable.
+        for (const part of parts) field = field?.type === 'object' ? own(field.properties,part)
+          : field?.type === 'array' && /^\d+$/.test(part) && Number(part) < (field.maxItems ?? Infinity) ? {...field.items,nullable:true} as Schema
+          : undefined
         if (!field) {
           fail('FIELD_MISSING',path,expected.join(' or '),expr.ref,'Select a declared input and field or setting.')
           return

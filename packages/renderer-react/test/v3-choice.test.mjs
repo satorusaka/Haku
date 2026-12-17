@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { choiceChips, choiceOptions, choiceRows, focusIndex } from '../src/v3/choice-model.ts'
 
 const ref = ref => ({ref})
@@ -69,4 +70,14 @@ test('chips draw v2\'s mode chips: a button per option, the current one lit and 
   assert.deepEqual(choiceChips(node,scope('cool')).children.map(chip=>[chip.args.mode,chip.emphasis]),[['auto','subdued'],['heat','subdued'],['cool','muted']])
   // Off is no chip, so none is lit.
   assert.ok(choiceChips(node,scope('off')).children.every(chip=>chip.emphasis==='subdued'))
+})
+
+test('segment labels keep words whole and break inside one only once fitting fails (HAK-366)', () => {
+  const css = readFileSync(new URL('../src/v3/style.css', import.meta.url), 'utf8')
+  const rule = selector => css.match(new RegExp(selector.replace(/[[\].]/g, '\\$&') + '\\s*\\{([^}]*)\\}'))?.[1] ?? ''
+  assert.match(rule('.hv3-segment-label'), /overflow-wrap:\s*normal/)
+  assert.match(rule('.hv3-segment-label[data-break]'), /overflow-wrap:\s*anywhere/)
+  // A missing target's caption sits out of flow above "—", so it must not take the reading's width (v2 kept "Target").
+  const surfaces = readFileSync(new URL('../src/v3/control-surfaces.css', import.meta.url), 'utf8')
+  assert.match(surfaces, /\[data-controls\] output \.hv3-text\[data-role="label"\] \{[^}]*max-width:none/)
 })

@@ -36,6 +36,8 @@ import { deriveSceneClock, deriveSun, deriveSweepAngles, type SweepAngles } from
 
 export type { V3Environment, V3Resource, V3Intent, V3WidgetProps, V3CoverContext } from './model.ts'
 export { sceneClockDemand, motionLevel, showsBackground, tileStatus, type V3MotionLevel, type V3InputStatus, type V3TileStatus } from './model.ts'
+// Studio's size note counts a choice's options as the tile draws them (HAK-366).
+export { choiceOptions, type ChoiceOption } from './choice-model.ts'
 
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
   /** The More drawer, when the widget has one with rows to show now. */
