@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import type { CalendarColor } from "@haku/contracts/v3"
 import { studioApi, type IntegrationResource } from "@/api/client"
 
 export const integrationKeys = {
@@ -45,6 +46,26 @@ export function useSetResourceEnabled(integrationId: string) {
     onSuccess: ({ id, enabled }) => {
       client.setQueryData<IntegrationResource[]>(integrationKeys.resources(integrationId), resources =>
         resources?.map(resource => resource.id === id ? { ...resource, enabled, disabledAt: enabled ? null : new Date().toISOString() } : resource))
+      void client.invalidateQueries({ queryKey: integrationKeys.resources(integrationId) })
+      void client.invalidateQueries({ predicate: availableResources })
+    },
+  })
+}
+
+/**
+ * Owner only. Sets a calendar's colour for every widget that shows it (HAK-371), or with null leaves it automatic. The
+ * catalog and the editor's resource lists take the new colour at once, so pickers and previews show it before a refetch.
+ */
+export function useSetResourceColor() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ integrationId, resourceId, color }: { integrationId: string; resourceId: string; color: CalendarColor | null }) =>
+      studioApi.setResourceColor(integrationId, resourceId, color),
+    onSuccess: ({ id, color, automaticColor, colorChosen }, { integrationId }) => {
+      const recolor = <T extends { id: string }>(items: T[] | undefined) =>
+        Array.isArray(items) ? items.map(item => item.id === id ? { ...item, color, automaticColor, colorChosen } : item) : items
+      client.setQueryData<IntegrationResource[]>(integrationKeys.resources(integrationId), recolor)
+      client.setQueriesData<{ id: string }[]>({ predicate: availableResources }, recolor)
       void client.invalidateQueries({ queryKey: integrationKeys.resources(integrationId) })
       void client.invalidateQueries({ predicate: availableResources })
     },

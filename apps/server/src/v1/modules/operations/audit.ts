@@ -10,7 +10,7 @@ type Action =
   | 'account.disable' | 'account.enable' | 'account.password' | 'account.oidc.link' | 'account.oidc.unlink'
   | 'invitation.issue' | 'invitation.redeem' | 'invitation.revoke'
   | 'space.create' | 'space.rename' | 'space.archive' | 'membership.assign' | 'membership.remove'
-  | 'resource.share' | 'resource.unshare' | 'resource.enable' | 'resource.disable'
+  | 'resource.share' | 'resource.unshare' | 'resource.enable' | 'resource.disable' | 'resource.color'
   | 'display.create' | 'display.rename' | 'display.archive' | 'display.publish'
   | 'display.settings' | 'display.settings.import' | 'display.calibrate' | 'display.pin.set' | 'display.pin.clear'
   | 'household.location.set' | 'household.location.clear' | 'household.timezone.set' | 'household.formats.set' | 'background.upload' | 'background.delete'

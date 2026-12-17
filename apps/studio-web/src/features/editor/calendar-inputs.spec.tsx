@@ -1,6 +1,9 @@
 // HAK-353: calendars are optional, and a calendar input takes up to 8 calendars in order.
-import { fireEvent, render, screen } from "@testing-library/react"
-import { afterAll, beforeAll, expect, it, vi } from "vitest"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { studioApi } from "@/api/client"
+import { SessionProvider } from "@/session/session"
 import { referenceProfile } from "@haku/contracts"
 import { rangeCoverage } from "@haku/contracts/v3"
 import type { DraftWidget } from "./model"
@@ -85,4 +88,54 @@ it("offers no calendar beyond max", async () => {
   fireEvent.keyDown(input, { key: "ArrowDown" })
   expect(await screen.findByRole("option", { name: "School" })).toHaveAttribute("aria-disabled", "true")
   expect(await screen.findByText("Up to 2. Remove one to add another.")).toBeInTheDocument()
+})
+
+// HAK-371: each calendar has one colour, set once by the Owner, shown on its chip and changed from it for every widget.
+describe("calendar colours", () => {
+  const coloured = [
+    { ...calendars[0]!, integrationId: "ha", color: "blue" as const, automaticColor: "amber" as const, colorChosen: true },
+    { ...calendars[1]!, integrationId: "ha", color: "red" as const, automaticColor: "red" as const, colorChosen: false },
+  ]
+  const widget = { ...newWidget(month, "month"), bindings: { calendar: ["work", "family"] } }
+  const draw = (role: "owner" | "editor") => {
+    const client = new QueryClient()
+    return render(<QueryClientProvider client={client}>
+      <SessionProvider value={{ account: { id: "a", username: "kai", role }, signOut: () => {} }}>
+        <WidgetInspector widget={widget} page={{ id: "page", name: "Home", background: null, widgets: [widget],
+          layouts: { landscape: { type: "grid", placements: [] } } }} resources={coloured} parkedAt={{ x: 0, y: 0 }}
+          entry={month} selectedCount={1} onEdit={() => {}} onMove={() => {}} />
+      </SessionProvider>
+    </QueryClientProvider>)
+  }
+  afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+  it("shows each chip in its calendar's colour, and the Owner changes it from the chip", async () => {
+    const set = vi.spyOn(studioApi, "setResourceColor").mockResolvedValue({ id: "work", color: "teal", automaticColor: "red", colorChosen: true })
+    draw("owner")
+    const swatches = [...document.querySelectorAll("[data-slot=combobox-chip] [data-calendar-color]")].map(swatch => swatch.getAttribute("data-calendar-color"))
+    expect(swatches).toEqual(["red", "blue"])
+    expect(screen.getByText(/Each calendar keeps its own colour in every widget; its swatch changes it everywhere/)).toBeInTheDocument()
+    expect(screen.queryByText(/Each takes the next colour/)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Colour of Work: Red" }))
+    // Automatic names the colour the calendar has without a choice.
+    expect(await screen.findByRole("menuitemradio", { name: /Automatic\s*Red/ })).toHaveAttribute("aria-checked", "true")
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Teal" }))
+    await waitFor(() => expect(set).toHaveBeenCalledWith("ha", "work", "teal"))
+  })
+
+  it("lets the Owner go back to automatic", async () => {
+    const set = vi.spyOn(studioApi, "setResourceColor").mockResolvedValue({ id: "family", color: "amber", automaticColor: "amber", colorChosen: false })
+    draw("owner")
+    fireEvent.click(screen.getByRole("button", { name: "Colour of Family: Blue" }))
+    expect(await screen.findByRole("menuitemradio", { name: "Blue" })).toHaveAttribute("aria-checked", "true")
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Automatic/ }))
+    await waitFor(() => expect(set).toHaveBeenCalledWith("ha", "family", null))
+  })
+
+  it("shows an Editor the colours without a way to change them", () => {
+    draw("editor")
+    expect(screen.queryByRole("button", { name: /^Colour of/ })).toBeNull()
+    expect([...document.querySelectorAll("[data-slot=combobox-chip] [data-calendar-color]")].length).toBe(2)
+    expect(screen.getByText(/The Owner sets it\./)).toBeInTheDocument()
+  })
 })

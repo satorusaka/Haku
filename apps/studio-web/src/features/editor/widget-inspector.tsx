@@ -12,6 +12,10 @@ import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, type CatalogEntry } from "./catalog"
 import { useContext } from "react"
+import type { CalendarColor } from "@haku/contracts/v3"
+import { useSignedInOwner } from "@/session/session"
+import { useSetResourceColor } from "@/features/integrations/data"
+import { CalendarColorMenu, CalendarSwatch, calendarColorNames } from "@/features/integrations/calendar-color"
 import { choiceSizeNote } from "./choice-size-note"
 import { coverSuggestion } from "./cover-suggestion"
 import { fanSuggestion, lightSuggestion } from "./light-suggestion"
@@ -30,6 +34,11 @@ export type BindableLight = {
   requestedIcon?: string | null
   /** The current report of each capability, when Studio asked for them (the live editor's preview). */
   values?: Record<string, unknown>
+  integrationId?: string
+  /** A calendar's colour in every widget, the colour it has without a choice, and whether the Owner chose (HAK-371). */
+  color?: CalendarColor
+  automaticColor?: CalendarColor
+  colorChosen?: boolean
 }
 
 export function widgetName(widget: DraftWidget) {
@@ -58,6 +67,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
   onEdit: (widget: DraftWidget) => void
   onMove: (target: Target) => void
 }) {
+  const owner = useSignedInOwner()
   const footprints = footprintsFor(entry)
   // A cover widget bound to a cover another one suits better (a Blind on a garage door) says which.
   // A Switch or Slider bound to a light that the Light widget suits better says so too.
@@ -149,7 +159,8 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
           placeholder={`Add a ${capabilityLabel[capability] ?? "resource"}`}
           onChange={ids => onEdit(bindResource(widget, entry, resources, key, ids.length ? ids : null, iconSettings))} />
         <p className="text-xs text-haku-secondary" role="note">
-          {optional ? "None shows the dates without events. " : ""}Up to {multiple.max}. Each takes the next colour, in this order.
+          {optional ? "None shows the dates without events. " : ""}Up to {multiple.max}.
+          {items.some(item => item.color) ? " Each calendar keeps its own colour in every widget" + (owner ? "; its swatch changes it everywhere." : ". The Owner sets it.") : ""}
         </p>
         {!items.length && <p className="text-xs text-haku-secondary" role="note">
           No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
@@ -299,8 +310,8 @@ const resourcesLabel = (capability: string) => capability.startsWith("calendar."
 
 /**
  * The resources of an input with `multiple` (HAK-353): chips in binding order, each with Remove, and the same grouped,
- * searchable list as one resource to add more, up to `max`. Order picks each one's colour on the display; to move one
- * later, remove it and add it again. Emptied, the input is unbound.
+ * searchable list as one resource to add more, up to `max`. A calendar chip shows the calendar's own colour (HAK-371),
+ * which its swatch changes for every widget; order is only the list's. Emptied, the input is unbound.
  */
 function ResourceListPicker({ labelId, items, bound, max, placeholder, onChange }: {
   labelId: string
@@ -325,6 +336,7 @@ function ResourceListPicker({ labelId, items, bound, max, placeholder, onChange 
       <ComboboxValue>
         {(value: BindableLight[]) => <>
           {value.map(item => <ComboboxChip key={item.id} aria-label={chipLabel(item)} removeProps={{ "aria-label": `Remove ${chipLabel(item)}` }}>
+            {item.color && <ChipColor item={item} label={chipLabel(item)} />}
             <span className="max-w-48 truncate" title={chipLabel(item)}>{chipLabel(item)}</span>
           </ComboboxChip>)}
           <ComboboxChipsInput aria-labelledby={labelId} placeholder={value.length ? (full ? "" : "Add") : placeholder}
@@ -339,7 +351,8 @@ function ResourceListPicker({ labelId, items, bound, max, placeholder, onChange 
           <ComboboxGroupLabel className="truncate" title={group.value}>{group.value}</ComboboxGroupLabel>
           <ComboboxCollection>
             {(item: BindableLight) => <ComboboxItem key={item.id} value={item} disabled={full && !bound.includes(item.id)}>
-              <span className="block truncate" title={item.label}>{item.label}</span>
+              <span className="flex min-w-0 items-center gap-2">{item.color && <CalendarSwatch color={item.color} className="size-2.5" />}
+                <span className="block truncate" title={item.label}>{item.label}</span></span>
             </ComboboxItem>}
           </ComboboxCollection>
         </ComboboxGroup>}
@@ -348,6 +361,22 @@ function ResourceListPicker({ labelId, items, bound, max, placeholder, onChange 
       {!full && items.length > pickerLimit && <ComboboxStatus>Showing up to {pickerLimit} of {items.length}. Type to narrow the list.</ComboboxStatus>}
     </ComboboxPopup>
   </Combobox>
+}
+
+/**
+ * A calendar chip's colour (HAK-371): the Owner changes the calendar's colour here for every widget, the same colour
+ * the integration's Resources set; an Editor sees it.
+ */
+function ChipColor({ item, label }: { item: BindableLight; label: string }) {
+  const owner = useSignedInOwner()
+  const recolor = useSetResourceColor()
+  const state = { color: item.color!, automaticColor: item.automaticColor, colorChosen: item.colorChosen }
+  // The chip starts with its own inset; the swatch sits in it.
+  if (!owner || !item.integrationId) return <span className="-ms-1.5 flex size-6 items-center justify-center sm:size-5"
+    title={calendarColorNames[item.color!]}><CalendarSwatch color={item.color!} className="size-2.5" /></span>
+  return <CalendarColorMenu label={label} state={state} size="icon-xs" className="-ms-1.5 size-6 sm:size-5"
+    disabled={recolor.isPending}
+    onChange={color => recolor.mutate({ integrationId: item.integrationId!, resourceId: item.id, color })} />
 }
 
 /** Resources grouped by integration, groups by name and members in catalog order. */

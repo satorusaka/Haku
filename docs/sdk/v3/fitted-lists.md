@@ -2,7 +2,7 @@
 
 [Visual baseline](https://linear.app/haku-displays/document/20-widget-visual-baselines-v2-parity-calendar-round-3-and-v3-tint-65287a89068b) · [Shared layout contract](README.md#layout-and-environment)
 
-The public SDK composes [Up Next and Deadlines](../../../examples/widget-v3/upcoming.ts) from the same event card. The row uses a stack, a categorical strip, title and optional location, and localized times. `modify` applies padding before the translucent accent background and clip. `tone(item.calendarIndex)` supplies one curated categorical paint to the clipped card and its accent text. The renderer uses the v3 key in tinted appearance. The type hierarchy and written content remain visible when colours converge.
+The public SDK composes [Up Next and Deadlines](../../../examples/widget-v3/upcoming.ts) from the same event card. The row uses a stack, a categorical strip, title and optional location, and localized times. `modify` applies padding before the translucent accent background and clip. `tone(item.color)` paints the clipped card and its accent text in the event's calendar colour, the one the Owner set for that calendar ([calendar colours](calendar.md#calendar-colours)). The renderer uses the v3 key in tinted appearance. The type hierarchy and written content remain visible when colours converge.
 
 ```ts
 fitList(source.field('events'), {
@@ -15,7 +15,7 @@ fitList(source.field('events'), {
   emptyDay: label('No more events'),
   empty: label('No upcoming events'),
   row: item => eventCard(item, false),
-  remainderBy: item => item.calendarIndex,
+  remainderBy: item => item.color,
   remainderNoun: { one: 'event', other: 'events' },
 })
 ```

@@ -3571,6 +3571,82 @@
         }
       }
     },
+    "/api/v1/integrations/{integrationId}/resources/{resourceId}/color": {
+      "put": {
+        "operationId": "setResourceColor",
+        "summary": "Set a calendar's colour for every widget",
+        "description": "Owner-only (HAK-371). Sets the colour a calendar resource shows in every widget that binds it, whatever its place in a widget's list, or with null leaves it automatic (the provider's colour, else the one Haku gave it). Calendar range reads apply it at once; displays pick it up at their next range read. Resources without calendar ranges return NOT_A_CALENDAR and retired ones RESOURCE_RETIRED. Setting the current value succeeds without an audit entry.",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          },
+          {
+            "$ref": "#/components/parameters/PathResourceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResourceColor"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceColorResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/widgets": {
       "get": {
         "operationId": "listWidgets",
@@ -7607,7 +7683,7 @@
             "name": "resourceIds",
             "in": "path",
             "required": true,
-            "description": "The input's calendars in binding order: 1 to 8 resource IDs joined by commas, each once. Several are read one by one and merged into one report: one calendar per resource, named by its label, with each event's calendarIndex its place (HAK-353).",
+            "description": "The input's calendars in binding order: 1 to 8 resource IDs joined by commas, each once. Several are read one by one and merged into one report: one calendar per resource, named by its label and in its colour (HAK-371), with each event's calendarIndex its place and color its calendar's (HAK-353).",
             "schema": {
               "type": "string",
               "pattern": "^[0-9a-fA-F-]{36}(,[0-9a-fA-F-]{36}){0,7}$"
@@ -7845,7 +7921,7 @@
             "name": "resourceIds",
             "in": "path",
             "required": true,
-            "description": "The input's calendars in binding order: 1 to 8 resource IDs joined by commas, each once. Several are read one by one and merged into one report: one calendar per resource, named by its label, with each event's calendarIndex its place (HAK-353).",
+            "description": "The input's calendars in binding order: 1 to 8 resource IDs joined by commas, each once. Several are read one by one and merged into one report: one calendar per resource, named by its label and in its colour (HAK-371), with each event's calendarIndex its place and color its calendar's (HAK-353).",
             "schema": {
               "type": "string",
               "pattern": "^[0-9a-fA-F-]{36}(,[0-9a-fA-F-]{36}){0,7}$"
@@ -8062,7 +8138,7 @@
             "name": "resourceIds",
             "in": "path",
             "required": true,
-            "description": "The input's calendars in binding order: 1 to 8 resource IDs joined by commas, each once. Several are read one by one and merged into one report: one calendar per resource, named by its label, with each event's calendarIndex its place (HAK-353).",
+            "description": "The input's calendars in binding order: 1 to 8 resource IDs joined by commas, each once. Several are read one by one and merged into one report: one calendar per resource, named by its label and in its colour (HAK-371), with each event's calendarIndex its place and color its calendar's (HAK-353).",
             "schema": {
               "type": "string",
               "pattern": "^[0-9a-fA-F-]{36}(,[0-9a-fA-F-]{36}){0,7}$"
@@ -8916,6 +8992,18 @@
             "minimum": 0,
             "maximum": 1999,
             "description": "The resource's place in pickers when its adapter gives one, lowest first. Resources without one follow by label."
+          },
+          "color": {
+            "$ref": "#/components/schemas/CalendarColor",
+            "description": "Calendars only: the colour every widget paints the calendar in. The Owner's choice when colorChosen, else automaticColor."
+          },
+          "automaticColor": {
+            "$ref": "#/components/schemas/CalendarColor",
+            "description": "Calendars only: the colour the calendar has without a choice: the provider's own mapped onto the palette, else the colour fewest calendars had when it was first catalogued."
+          },
+          "colorChosen": {
+            "type": "boolean",
+            "description": "Calendars only: the Owner picked the colour in Studio."
           }
         },
         "required": [
@@ -15506,6 +15594,65 @@
             "maxLength": 64
           }
         }
+      },
+      "CalendarColor": {
+        "type": "string",
+        "enum": [
+          "amber",
+          "blue",
+          "red",
+          "green",
+          "purple",
+          "teal",
+          "pink",
+          "grey"
+        ],
+        "description": "A calendar colour (HAK-371): one of the renderer's categorical paints, drawn for the current appearance."
+      },
+      "ResourceColor": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CalendarColor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The calendar's colour, or null to leave it automatic."
+          }
+        },
+        "required": [
+          "color"
+        ]
+      },
+      "ResourceColorResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "color": {
+            "$ref": "#/components/schemas/CalendarColor"
+          },
+          "automaticColor": {
+            "$ref": "#/components/schemas/CalendarColor"
+          },
+          "colorChosen": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "color",
+          "automaticColor",
+          "colorChosen"
+        ]
       }
     },
     "parameters": {

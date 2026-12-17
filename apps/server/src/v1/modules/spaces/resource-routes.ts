@@ -7,13 +7,16 @@ import { requireOwner, requireSession } from '../identity/http.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
 import { humanAudit, recordAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
-import { listIntegrationResources, listSpaceResources, setResourceEnabled } from './resources.ts'
+import { listIntegrationResources, listSpaceResources, setResourceColor, setResourceEnabled } from './resources.ts'
+import { calendarColors } from '@haku/contracts/v3'
 
 const id = z.uuid().toLowerCase()
 const spaceParams = z.strictObject({ spaceId: id })
 const integrationParams = z.strictObject({ integrationId: id })
 const resourceParams = integrationParams.extend({ resourceId: id })
 const enabledInput = z.strictObject({ enabled: z.boolean() })
+// A calendar's colour (HAK-371), or null to leave it automatic.
+const colorInput = z.strictObject({ color: z.enum(calendarColors).nullable() })
 const filterQuery = z.looseObject({
   q: z.string().trim().max(128).optional().transform(value => value || undefined),
   capability: z.string().max(128).optional(),
@@ -45,6 +48,20 @@ export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorK
     })
     if (result.changed) changes.emit('integration', integrationId)
     return { id: resourceId, enabled }
+  })
+
+  // The Owner sets a calendar's colour once, for every widget that shows it (HAK-371).
+  app.put('/api/v1/integrations/:integrationId/resources/:resourceId/color', { bodyLimit: 4096 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { integrationId, resourceId } = validate(resourceParams, request.params)
+    const { color } = validate(colorInput, request.body)
+    const { changed, ...result } = await inV1Transaction(pool, async db => {
+      const change = await setResourceColor(db, integrationId, resourceId, color)
+      if (change.changed) await recordAudit(db, humanAudit(owner, request.id), 'resource.color', [integrationId, resourceId])
+      return change
+    })
+    if (changed) changes.emit('integration', integrationId)
+    return result
   })
 
   app.get('/api/v1/spaces/:spaceId/resources', async request => {
