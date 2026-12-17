@@ -206,6 +206,19 @@
 .hv3[data-bare][data-quiet="true"][data-theme="light"] { --hv3-halo: 0 1px 3px #ffffff99; }
 .hv3[data-bare]::before { content: none; }
 
+/* Full Page backgrounds (doc 35). A page never draws the tile surface. With the page's wallpaper it is bare (above).
+   With the theme it lies on the plain display canvas, light or dark, for faces that must read at once (alarms, the
+   plain cover). With its own background, its backdrop paints the whole page. */
+.hv3:is([data-page-background="theme"], [data-page-background="own"]) {
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.hv3:is([data-page-background="theme"], [data-page-background="own"])::before { content: none; }
+.hv3[data-page-background="theme"] { background: #0b0c0e; }
+.hv3[data-page-background="theme"][data-theme="light"] { background: #f9fafb; }
+.hv3[data-page-background="own"] { background: none; }
+
 /* Keep surface geometry independent from the power setting. */
 :is(.hv3, .hv3-capsule-shadow)[data-quiet="true"] {
   --hv3-blur: none;

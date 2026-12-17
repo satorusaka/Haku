@@ -265,7 +265,9 @@ export type V3Lit = { when: V3Predicate[]; mixed?: V3Predicate[]; tint?: V3Ref }
 /** An image's width-to-height ratio: a number such as `1` or `16 / 9`, or a `"16:9"` ratio (HAK-356). */
 export type V3Aspect = number | `${number}:${number}`
 
-export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; size?: 'compact' | 'regular' | 'expanded'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; /** An inset in units, a named one, or v2's compact named control's: shallow block insets and a shorter end (HAK-274). */ padding?:number | V3Inset | { vertical:number; start:number; end:number }; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node;
+/** Where a Full Page layout's background comes from (doc 35). */
+export type V3PageBackground = 'page' | 'theme' | 'own'
+export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; size?: 'compact' | 'regular' | 'expanded'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; /** An inset in units, a named one, or v2's compact named control's: shallow block insets and a shorter end (HAK-274). */ padding?:number | V3Inset | { vertical:number; start:number; end:number }; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; /** Page layouts only (doc 35): the page's wallpaper (default), the plain theme canvas, or the layout's own backdrop. Pages never draw the tile surface. */ background?: V3PageBackground;
   /**
    * v2's lit tile (HAK-291): while `when` holds the host lights the surface in the key colour, or in the warmth of `tint`
    * (kelvin), with dark lit ink; while `mixed` holds instead (a group partly on) it draws v2's half-lit wash and outline.

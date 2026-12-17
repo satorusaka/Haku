@@ -113,3 +113,16 @@ test('every page has a compact layout in each orientation, and only pages choose
   const { slots: _unused, ...bare } = face(placed)
   assert.deepEqual(codes({ ...bare, layouts: [{ footprint: '4x2', size: 'compact', root: text }] }), ['SIZE_PAGE_ONLY /layouts/0/size'])
 })
+
+test('only pages choose a background, and only an own background draws a backdrop (doc 35)', () => {
+  const { slots: _unused, ...bare } = face(placed)
+  const backdrop = { type: 'text', text: '' }
+  const layouts = layout => codes({ ...bare, layouts: [{ footprint: 'page', root: text, ...layout }] })
+  assert.deepEqual(layouts({}), [])
+  assert.deepEqual(layouts({ background: 'theme' }), [])
+  assert.deepEqual(layouts({ background: 'own', backdrop }), [])
+  assert.deepEqual(layouts({ background: 'own' }), ['BACKGROUND_OWN_BACKDROP /layouts/0/background'])
+  assert.deepEqual(layouts({ backdrop }), ['PAGE_BACKDROP /layouts/0/backdrop'])
+  assert.deepEqual(layouts({ surface: 'brand' }), ['PAGE_SURFACE /layouts/0/surface'])
+  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: '4x2', background: 'theme', root: text }] }), ['BACKGROUND_PAGE_ONLY /layouts/0/background'])
+})

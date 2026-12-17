@@ -36,7 +36,7 @@ const coverLine = level(text(event.source, 'caption', { family: 'mono', size: 13
 const heading = stack({ axis: 'horizontal', justify: 'between', align: 'center' }, coverLine, countdown({ size: 13 }))
 
 const landscape = (art: number, title: number, artist: number, control: number, gap: number) =>
-  ({ padding: 'loose' as const, surface: 'brand' as const, root: stack({ axis: 'vertical', gap: 24, align: 'stretch', fill: true },
+  ({ padding: 'loose' as const, background: 'theme' as const, root: stack({ axis: 'vertical', gap: 24, align: 'stretch', fill: true },
     heading,
     stack({ axis: 'horizontal', gap, align: 'center', fill: true },
       artwork(art),
@@ -44,7 +44,7 @@ const landscape = (art: number, title: number, artist: number, control: number, 
     ),
   ) })
 const portrait = (art: number, title: number, artist: number, control: number) =>
-  ({ padding: 'loose' as const, surface: 'brand' as const, root: stack({ axis: 'vertical', gap: 24, align: 'stretch', fill: true },
+  ({ padding: 'loose' as const, background: 'theme' as const, root: stack({ axis: 'vertical', gap: 24, align: 'stretch', fill: true },
     heading,
     stack({ axis: 'horizontal', justify: 'center' }, artwork(art)),
     words(title, artist), timeline, controls(control),

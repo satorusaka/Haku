@@ -332,7 +332,7 @@ function ReactDisplay() {
         onClose={() => setCalibrating(false)} />}
       {config && profile && <CoverLayer id={coverEvent?.id} motion={settings.lowPower ? 'off' : reducedMotion ? 'reduced' : 'full'}
         cover={coverEvent ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}
-          profile={profile} host={host} returnTo={page?.name ?? 'Home'} onDismiss={() => dismissCover(coverEvent.id)}
+          profile={profile} host={host} returnTo={page?.name ?? 'Home'} background={settings.background} imageUrl={displayV1.imageUrl} onDismiss={() => dismissCover(coverEvent.id)}
           onIntent={state.ready ? (instanceId, intent) => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined} /> : null} />}
     </main>
   </DisplaySurface>

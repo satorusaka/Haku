@@ -238,6 +238,8 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
     attention: conditions.min(1).optional(),
     artwork: z.strictObject({ image:ref, when:conditions.min(1).optional(), fill:z.enum(['tint','image']).optional() }).optional(),
     tint: z.strictObject({ map: z.literal('weather'), value: ref }).optional(),
+    // Doc 35: where a page layout's background comes from. Pages never draw the tile surface.
+    background: z.enum(['page','theme','own']).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
   })).min(1),
 })

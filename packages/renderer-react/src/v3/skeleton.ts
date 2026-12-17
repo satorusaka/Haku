@@ -66,7 +66,7 @@ export function drawsOwnLoading(layout: V3Manifest['layouts'][number] | undefine
   return !!layout && /"\$status\.(?:inputs\.\w+\.)?loading"/.test(JSON.stringify(layout))
 }
 
-const hostScopes = new Set(['$settings', '$env', '$clock', '$sun', '$surface', '$status', '$control'])
+const hostScopes = new Set(['$settings', '$env', '$clock', '$sun', '$surface', '$background', '$status', '$control'])
 /**
  * What the renderer redacts while it draws a skeleton: refs into these inputs, every data ref inside their lists
  * (`rows`), and, under a node shown because of a redacted value (`chosen`), its literal words too.

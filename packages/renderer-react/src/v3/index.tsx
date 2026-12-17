@@ -448,13 +448,16 @@ export function WidgetV3(props: V3WidgetProps) {
   // Redraw when a drawing for one of its icons arrives after the bundle (Studio's catalog, or the server).
   useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   const { manifest, footprint, variant, registry = standardRegistry } = props
-  // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
-  const bare = !showsBackground(manifest, props.settings)
   const household = environment(footprint,props.env)
   // ADR-040: a widget's own Clock setting overrides the household's Time format for its clock, sun and time values.
   const cycle = widgetHourCycle(manifest, props.settings, household.hourCycle)
   const supplied = cycle === household.hourCycle ? household : Object.freeze({...household,hourCycle:cycle})
   const layout = layoutFor(manifest,footprint,supplied.orientation,supplied.pageSize)
+  // Doc 35: a page never draws the tile surface. It shows the page's wallpaper (the default), the plain theme canvas, or
+  // its own backdrop. On the wallpaper it sits like a bare tile: it takes the wallpaper's tone and a legibility halo.
+  const pageBackground = footprint === 'page' ? layout?.background ?? 'page' : undefined
+  // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
+  const bare = pageBackground === 'page' || (!pageBackground && !showsBackground(manifest, props.settings))
   // Doc 30: a bound input with no report yet is loading. After 300 ms the host draws the layout from the widget's
   // preview with input data redacted, keeps it at least 300 ms, then fades the data in; after 10 s the input counts as
   // unavailable. A widget that reads `$status.loading` draws its own loading look instead.
@@ -531,6 +534,7 @@ export function WidgetV3(props: V3WidgetProps) {
   const status = tileStatus(manifest, resources, env.now)
   scope.$status = onIntent.failure ? {...status, ...onIntent.failure} : status
   scope.$surface = { bare }
+  scope.$background = { tone: env.theme }
   // Controls and the drawer read the reports as the device gave them; everything else reads held values over them.
   const aliases = Object.keys(manifest.inputs)
   const reports: Scope = Object.fromEntries(aliases.map(alias => [alias, scope[alias]]))
@@ -579,7 +583,7 @@ export function WidgetV3(props: V3WidgetProps) {
   {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hv3-color':style['--hv3-color' as never]} as CSSProperties} />}
   <article ref={attach} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
-    data-paint={bare ? layout.surface : paint} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
+    data-paint={bare ? layout.surface : paint} data-page-background={pageBackground} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded}

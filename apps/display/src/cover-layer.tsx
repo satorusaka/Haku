@@ -5,7 +5,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 export type CoverMotion = 'full' | 'reduced' | 'off'
 
 const css = `
-.cover-layer { position:absolute; inset:0; z-index:10; display:grid; place-items:center; background:var(--cover-backdrop,#101113); }
+/* The theme canvas under a cover (doc 35). A cover page draws its own wallpaper, theme canvas or backdrop above it. */
+.cover-layer { position:absolute; inset:0; z-index:10; display:grid; place-items:center; background:var(--hd-canvas,#0b0c0e); color:var(--hd-text,#fff); }
 .cover-layer[data-motion="full"] { transition: opacity var(--hv3-dur-move,280ms) var(--hv3-ease-out,cubic-bezier(.23,1,.32,1)), transform var(--hv3-dur-move,280ms) var(--hv3-ease-out,cubic-bezier(.23,1,.32,1)); }
 .cover-layer[data-motion="reduced"] { transition: opacity var(--hv3-dur-move,280ms) linear; }
 .cover-layer[data-motion="full"][data-phase="entering"] { opacity:0; transform: translateY(1%) scale(.98); }
@@ -15,10 +16,11 @@ const css = `
 .cover-handle { all:unset; position:absolute; left:50%; bottom:0; transform:translateX(-50%); width:200px; height:44px; display:grid; place-items:center; cursor:pointer; touch-action:none; }
 .cover-handle::before { content:""; width:134px; height:5px; border-radius:3px; background:currentColor; opacity:.55; }
 .cover-handle:focus-visible::before { opacity:1; outline:2px solid currentColor; outline-offset:4px; }
-.plain-cover { display:grid; gap:12px; justify-items:center; text-align:center; color:#e8eaee; }
-.plain-cover h1 { margin:0; font:300 48px/1.1 system-ui; }
-.plain-cover-kind { margin:0; font:500 13px/1 ui-monospace,monospace; letter-spacing:.08em; text-transform:uppercase; opacity:.6; }
-.plain-cover-detail { margin:0; font:400 20px/1.3 system-ui; opacity:.8; }
+/* The plain built-in cover lies on the theme canvas in the display's type (doc 35). */
+.plain-cover { display:grid; gap:12px; justify-items:center; text-align:center; color:var(--hd-text,#fff); font-family:'Google Sans Flex Variable',system-ui,sans-serif; }
+.plain-cover h1 { margin:0; font-weight:300; font-size:48px; line-height:1.1; }
+.plain-cover-kind { margin:0; font:500 13px/1 'Google Sans Code Variable',ui-monospace,monospace; letter-spacing:.08em; text-transform:uppercase; color:var(--hd-label,#ffffffa3); }
+.plain-cover-detail { margin:0; font-size:20px; line-height:1.3; color:var(--hd-label,#ffffffa3); }
 /* An alarm (HAK-264) fills the layer in a steady warning red; no pulsing, so it reads at a glance without strobing. */
 .cover-layer:has(.plain-cover[data-critical]) { background:#7a1712; }
 .plain-cover[data-critical] { color:#fff; }

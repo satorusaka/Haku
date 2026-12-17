@@ -68,6 +68,16 @@ The host resolves a complication with its own grants and hands the face only the
 
 Three reference faces take complications in a `top` slot (text, one line) and a `bottom` slot (inline or text, one line): the [watch face](../../../examples/widget-v3/watch-face.ts), the [Weather station](../../../examples/widget-v3/weather-station.ts) and the [Typography clock](../../../examples/widget-v3/typography-clock.ts). The Typography clock draws its numerals as scene text, so they scale with the display past the text size cap: hours in a palette `ink` that stays white on dark and near-black on light, minutes in the key colour, Google Sans Flex at weight 860 and width 40.
 
+## Page backgrounds
+
+A page never draws a tile surface. Each page layout says what fills the screen behind its content with `background` (doc 35):
+
+- `page` (the default): the page's wallpaper, or the display's when the page has none. The content draws bare on it and reads `$background.tone` (`light` or `dark`, from the wallpaper) to pick ink, like a bare tile. Clocks and the Weather station use this.
+- `theme`: the plain theme canvas, near-black in dark and near-white in light. For alarms, the doorbell and other covers that must read at a glance.
+- `own`: the layout's `backdrop` node fills the screen. Now playing draws its artwork shader this way.
+
+Studio shows the page's wallpaper picker only for `page`. For `theme` and `own` it shows who sets the background instead.
+
 ## Fitting pages to any display
 
 A page renders at real size: its type and spacing are scaled only by the display zoom the Owner sets (75–200%), never by the screen's size. A 16 px caption is 16 px on the Pi, the iPad and a TV. What changes with the screen is which layout shows (doc 32).
@@ -93,4 +103,8 @@ The lab measures each layout a page shows at the smallest shapes of its class, 4
 | `ACTION_ARGUMENT` | `tap` names an undeclared command or wrong arguments. |
 | `PAGE_COMPACT_REQUIRED` | An orientation has no compact page layout and none without a size. |
 | `SIZE_PAGE_ONLY` | A tile layout names a size class. |
+| `BACKGROUND_PAGE_ONLY` | A tile layout chooses a page background. |
+| `PAGE_SURFACE` | A page layout asks for a tile surface. Pages show the wallpaper, the theme canvas or their own backdrop (doc 35). |
+| `BACKGROUND_OWN_BACKDROP` | `background: 'own'` without a backdrop. |
+| `PAGE_BACKDROP` | A page layout draws a backdrop without `background: 'own'`. |
 | `SCENE_TEXT_SMALL` | Measured: a page's scene draws text under 12 px at the smallest shape of a class. |

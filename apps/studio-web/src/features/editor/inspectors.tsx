@@ -21,7 +21,7 @@ import { surfaceLabels } from "@/features/displays/display-settings"
 import { orientationLabel, type DraftWidget, type EditorPage } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
-import { isLight, type WidgetCatalog } from "./catalog"
+import { isLight, pageBackgroundOf, type WidgetCatalog } from "./catalog"
 import { PageZoomControl, ScreenControls } from "./screen-inspector"
 import { InspectorCard, inspectorList, PageCards } from "./page-cards"
 import type { Screen } from "./screen"
@@ -169,25 +169,33 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
     onChangePage?.(Object.keys(kept).length ? { ...rest, appearance: kept } : rest)
   }
   const placed = page.layouts[orientation]?.placements.length ?? 0
+  // A Full Page widget may paint its own background or the theme's (doc 35); then the page's wallpaper isn't used.
+  const fullPage = page.fullPage && page.widgets.find(widget => widget.id === page.fullPage!.instanceId)
+  const fullPageEntry = fullPage ? catalog.get(fullPage.definitionId) : undefined
+  const owner = pageBackgroundOf(fullPageEntry)
   return <InspectorSections>
     <div>
       <h2 className="wrap-anywhere text-xl font-normal">{page.name}</h2>
       {profile && <p className="mt-1 font-mono text-xs text-haku-secondary">
-        Page {String(index + 1).padStart(2, "0")} · Grid {profile.cols}×{profile.rows}{!placed && " · empty"}
+        Page {String(index + 1).padStart(2, "0")} · {page.fullPage ? "Full Page" : <>Grid {profile.cols}×{profile.rows}{!placed && " · empty"}</>}
       </p>}
     </div>
     <div className="grid gap-5">
-      <Property icon={GridFourIcon} label="Layout" value="Grid" />
+      <Property icon={GridFourIcon} label="Layout" value={page.fullPage ? "Full Page" : "Grid"} />
       {configuration && onChangeConfiguration && <PageZoomControl configuration={configuration} pageId={page.id} readOnly={readOnly}
         labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
     </div>
     <InspectorSection title="Appearance">
       <div className="grid gap-4">
-        <BackgroundEditor value={page.background} noneLabel="Display default" preview={preview} readOnly={readOnly}
-          onChange={onChangePage && (background => onChangePage({ ...page, background }))} />
+        {owner ? <div className="grid gap-1">
+          <Property icon={ImageIcon} label="Background" value={owner === "theme" ? "Theme colour" : "Widget's own"} />
+          <p className="text-xs text-haku-secondary">Set by {fullPageEntry?.title ?? "the widget"}, so the page has no wallpaper.</p>
+        </div>
+          : <BackgroundEditor value={page.background} noneLabel="Display default" preview={preview} readOnly={readOnly}
+            onChange={onChangePage && (background => onChangePage({ ...page, background }))} />}
         {onChangePage && <>
-          <Override label="Surface" value={page.appearance?.surface} inherited={preview.surface} options={surfaceLabels} readOnly={readOnly}
-            onChange={surface => appearance({ ...page.appearance, surface })} />
+          {!page.fullPage && <Override label="Surface" value={page.appearance?.surface} inherited={preview.surface} options={surfaceLabels} readOnly={readOnly}
+            onChange={surface => appearance({ ...page.appearance, surface })} />}
           <Override label="Widget colour" value={page.appearance?.rendering} inherited={preview.rendering} options={renderingLabels} readOnly={readOnly}
             onChange={rendering => appearance({ ...page.appearance, rendering })} />
           <p className="text-xs text-haku-secondary">Page choices replace the display's settings on this page once you publish.</p>
@@ -196,7 +204,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
     </InspectorSection>
     {(page.widgets.length > 0 || onAddWidget) && <InspectorSection title="Widgets">
       <ul aria-label="Widgets" className={inspectorList}>{page.widgets.map(widget => <li key={widget.id}>
-        <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? LightbulbIcon : SquaresFourIcon} label={widgetName(widget)}
+        <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? LightbulbIcon : SquaresFourIcon} label={widgetName(widget, catalog.get(widget.definitionId)?.title)}
           trailing={findPlacement(page, orientation, widget.id) ? undefined : <span className="text-xs text-haku-secondary">Unplaced</span>}
           onClick={() => onSelectWidget(widget)} />
       </li>)}

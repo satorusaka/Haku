@@ -88,6 +88,11 @@ export const optionIconsSetting = (label: string, options: V3Ref, initial: Recor
 export const backgroundSetting = (label = 'Background', initial = true) => record({ kind: 'background' as const, label, default: initial })
 /** Read-only tile surface state (doc 31 §3): `bare` is true while the Owner has the background off. */
 export const surface = (key: 'bare'): V3Ref => reference(`$surface.${key}`)
+/**
+ * The tone of what the widget is drawn on (doc 35): `light` or `dark`. On a page that shows the wallpaper it is the
+ * wallpaper's tone; text already takes the matching theme, so read it only to pick your own paints.
+ */
+export const backgroundTone = (): V3Ref => reference('$background.tone')
 export function setting<S extends V3Manifest['settings']>(_settings: S, key: keyof S & string) {
   return reference(`$settings.${key}`)
 }

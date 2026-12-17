@@ -3,7 +3,8 @@
 // and a person's dismissal is remembered here so the next snapshot doesn't bring the same occurrence back. Rotates
 // arrive as navigation and never enter this layer.
 import { useEffect, useRef, useState } from 'react'
-import type { V1Configuration, V1DisplayEvent, V1RuntimeWidgetState, GridProfile } from '@haku/contracts'
+import type { V1Background, V1Configuration, V1DisplayEvent, V1RuntimeWidgetState, GridProfile } from '@haku/contracts'
+import { DisplayGrid, type BackgroundImageUrl } from '@haku/renderer-react'
 import type { V3Manifest, V3Registry } from '@haku/contracts/v3'
 import type { V3Intent } from '@haku/renderer-react/v3'
 import { close, emptyCovers, eventSignal, raise, tick, type CoverState } from './cover-runtime.ts'
@@ -51,7 +52,7 @@ export function useEventCovers(events: readonly V1DisplayEvent[], configuration:
  * event's resource, or the plain built-in cover when no cover page presents the kind. A critical cover has no handle
  * bar: it stays until its integration resolves it.
  */
-export function EventCover({ event, configuration, packages, registry, frames, profile, host, returnTo, onDismiss, onIntent }: {
+export function EventCover({ event, configuration, packages, registry, frames, profile, host, returnTo, background, imageUrl, onDismiss, onIntent }: {
   event: V1DisplayEvent
   configuration: V1Configuration
   packages: Map<string, V3Manifest>
@@ -60,6 +61,9 @@ export function EventCover({ event, configuration, packages, registry, frames, p
   profile: GridProfile
   host: TileHost
   returnTo: string
+  /** The display's background, shown under a cover page without its own (doc 35). */
+  background: V1Background | null
+  imageUrl?: BackgroundImageUrl
   onDismiss: () => void
   onIntent?: (instanceId: string, intent: V3Intent) => Promise<void>
 }) {
@@ -79,10 +83,13 @@ export function EventCover({ event, configuration, packages, registry, frames, p
     {handle}
   </>
   return <>
+    {/* Doc 35: a cover page is a page, so the grid draws its wallpaper (the page's, else the display's) under the widget,
+        and the widget takes the wallpaper's tone. A theme or own background paints over it. */}
     <div className="react-display-cover" data-cover-page={page!.id}>
-      <V3Tile widget={widget} manifest={manifest} registry={registry} profile={profile} cols={0} rows={0} state={frames.get(widget.id)}
-        host={host} ambient={false} live onIntent={onIntent && (intent => onIntent(widget.id, intent))}
-        cover={{ event: { kind: event.kind, title: event.title, at: event.at, source: event.source }, endsAt, returnTo, onDismiss }} />
+      <DisplayGrid page={page!} layout={undefined} profile={profile} background={page!.background ?? background} imageUrl={imageUrl}
+        renderWidget={() => <V3Tile widget={widget} manifest={manifest} registry={registry} profile={profile} cols={0} rows={0} state={frames.get(widget.id)}
+          host={host} ambient={false} live onIntent={onIntent && (intent => onIntent(widget.id, intent))}
+          cover={{ event: { kind: event.kind, title: event.title, at: event.at, source: event.source }, endsAt, returnTo, onDismiss }} />} />
     </div>
     {handle}
   </>
