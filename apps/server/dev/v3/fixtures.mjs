@@ -26,6 +26,8 @@ export const registry = {
 
 const policies = ['continuous', 'release'].flatMap(send =>
   ['confirmed', 'optimistic'].map(feedback => ({ send, feedback })))
+// What the host allows a discrete action (a switch, a mode): sent once, shown at once when the widget asks.
+const discrete = [{ send: 'release', feedback: 'confirmed' }, { send: 'release', feedback: 'optimistic' }]
 
 function sensor(id, label, report, availability = 'ready') {
   return { id, label, capability: 'sensor.number.v1', availability, report, actions: [] }
@@ -123,7 +125,7 @@ export const fixtures = [
     report:{isOn:true,unit,target,min,max,step,current:id==='capacity'?32:id==='climate-reference'?33.5:21,
       mode:id==='climate-reference'?'cool':'auto',modes:['cool','auto','heat','fan_only'],
       ...(id==='climate-reference' || id==='climate' ? {fanMode:'auto',fanModes:['auto','low','high']} : {})},
-    actions:['setTarget','setMode','setPower','setFanMode'],policies:{setTarget:policies},minIntervalMs:150,
+    actions:['setTarget','setMode','setPower','setFanMode'],policies:{setTarget:policies,setMode:discrete,setPower:discrete,setFanMode:discrete},minIntervalMs:150,
   })),
   // A fan's speeds as control.mode.v1 (HAK-294): seven options, so Mode's 4×1 shows five and the drawer the rest.
   // The device names two of them and draws one with an icon (ADR-036).

@@ -22,6 +22,8 @@ import { commandFailure, type V3CommandFailure } from './failure.ts'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
 import { drawerTitle, visibleDrawer } from './drawer-model.ts'
 import { Choice } from './choice.tsx'
+import { useCommand } from './command.ts'
+import { HoldContext, nextHeld, overlayHeld, type Held } from './held.ts'
 import { choiceChips } from './choice-model.ts'
 import { Control } from './control.tsx'
 import { FittedList } from './fitted-list.tsx'
@@ -44,6 +46,8 @@ export { commandFailure, type V3CommandFailure, type V3StatusTone } from './fail
 /** `accentSecondary` text: the key in a secondary tone, mixed with the secondary ink where the text sits. */
 const accentSecondaryInk = 'color-mix(in oklch, var(--hv3-color) 62%, var(--hv3-secondary, currentColor))'
 type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; scenePaints:Record<string,string>; sweep:{angles?:SweepAngles;quiet:boolean}
+  /** The inputs' own reports, without held optimistic values: controls read these to see the device confirm (HAK-376). */
+  reports?: Scope
   /** The More drawer, when the widget has one with rows to show now. */
   drawer?: { title:string; open?:()=>void }
   /** While a loading skeleton shows (doc 30): what to draw as bars and blocks. */
@@ -272,7 +276,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       // falls through
     case 'stepper': case 'button': case 'toggle': {
       const styled = controlled(node.action.input, context)
-      return <Control key={key} node={node} scope={scope} resource={context.resources[node.action.input]} redacted={styled !== context}
+      return <Control key={key} node={node} scope={reported(scope,context)} resource={context.resources[node.action.input]} redacted={styled !== context}
         onIntent={context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}>
         {(state,part) => part && node.type === 'stepper' && node[part]
           ? render(node[part],{...scope,$control:state},styled,0,path+'/'+part)
@@ -289,12 +293,36 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     }
     case 'choice':
       // Chips (HAK-352) are v2's mode chips: a row of the host's round buttons, one per shown option.
-      if (node.appearance === 'chips') return render(choiceChips(node,scope),scope,context,key,path)
-      return <Choice key={key} node={node} scope={scope} path={path} redacted={context.redaction?.inputs.has(node.action.input)}
+      if (node.appearance === 'chips') return <ChoiceChips key={key} node={node} scope={scope} context={context} path={path}/>
+      return <Choice key={key} node={node} scope={reported(scope,context)} path={path} redacted={context.redaction?.inputs.has(node.action.input)}
         context={{resources:context.resources,onIntent:context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined}}/>
     default: return <span key={key} role="status">Unavailable</span>
   }
 }
+
+/**
+ * A chips choice (HAK-352): one command for the whole row, as the segmented choice has, so the policy decides which chip is
+ * lit. With optimistic feedback the tapped chip lights at once and stays lit until the device reports it; a refusal (or
+ * no matching report 5 s after the device took it) lights the reported one again. Each chip's tap goes through that
+ * command rather than straight to the device.
+ */
+function ChoiceChips({node,scope,context,path}:{node:Extract<V3Node,{type:'choice'}>; scope:Scope; context:Context; path:string}) {
+  const onIntent = context.env.active && context.variant !== 'ambient' ? context.onIntent : undefined
+  const command = useCommand({resources:context.resources,onIntent},node.action,node.policy,read(node.value,reported(scope,context)),node.value.ref)
+  const send = command.send
+  const routed = useCallback(async (intent:V3Intent) => {
+    const option = intent.args[node.arg]
+    if (typeof option === 'string') send(intent.args,option)
+  },[send,node.arg])
+  // v2 lit the unit's mode only while it was on (`selected`); an option just tapped lights whatever the conditions say.
+  const current = command.requested !== undefined && command.shown === command.requested ? command.requested
+    : node.selected && !conditionMatches(node.selected,scope) ? null : command.shown
+  const chips = choiceChips(node,scope,context.redaction?.inputs.has(node.action.input) ? undefined : current)
+  return render(chips,scope,{...context,onIntent:onIntent ? routed : undefined},0,path)
+}
+
+/** The scope with the inputs' own reports, for a control to read what the device says (HAK-376). */
+const reported = (scope: Scope, context: Context): Scope => context.reports ? {...scope, ...context.reports} : scope
 
 /** Rows of a list whose source is being redacted draw every data field as a bar (doc 30). */
 function rows(source: {ref:string}, context: Context): Context {
@@ -414,6 +442,9 @@ export function WidgetV3(props: V3WidgetProps) {
   useFitting(article)
   const [notice, explain] = useBlockedNotice()
   const onIntent = useFailureFeedback(props.onIntent)
+  // HAK-376: values controls hold under optimistic feedback, laid over the reports the tile reads.
+  const [held,setHeld] = useState<Held>(() => new Map())
+  const hold = useCallback((owner: object, ref: string, value: unknown) => setHeld(current => nextHeld(current, owner, ref, value)), [])
   // Redraw when a drawing for one of its icons arrives after the bundle (Studio's catalog, or the server).
   useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   const { manifest, footprint, variant, registry = standardRegistry } = props
@@ -475,7 +506,7 @@ export function WidgetV3(props: V3WidgetProps) {
   const sweep={quiet,angles:needsSceneClock&&env.sceneNow!==undefined&&!quiet ? deriveSweepAngles(Date.now(),env.timeZone) : undefined}
   const scenePaints=scenePaletteColors(manifest.palette,env.theme,env.tinted,env.keyColor)
   // `$env.dark` is derived from the theme, so conditions and scenes can bind it as a boolean.
-  const scope: Scope = { $env: {...env, dark: env.theme === 'dark'}, $clock:clock, $settings: Object.fromEntries(Object.entries(manifest.settings)
+  let scope: Scope = { $env: {...env, dark: env.theme === 'dark'}, $clock:clock, $settings: Object.fromEntries(Object.entries(manifest.settings)
     .map(([name,setting]) => [name,props.settings?.[name] ?? setting.default])) }
   // Doc 29: next sunrise and sunset, read like any other host scope. Without a household location both are absent.
   // HAK-302: today's sunrise and sunset as hours, daylight and the wait for the next one are derived from host time.
@@ -500,6 +531,11 @@ export function WidgetV3(props: V3WidgetProps) {
   const status = tileStatus(manifest, resources, env.now)
   scope.$status = onIntent.failure ? {...status, ...onIntent.failure} : status
   scope.$surface = { bare }
+  // Controls and the drawer read the reports as the device gave them; everything else reads held values over them.
+  const aliases = Object.keys(manifest.inputs)
+  const reports: Scope = Object.fromEntries(aliases.map(alias => [alias, scope[alias]]))
+  const raw = scope
+  scope = skeleton ? scope : overlayHeld(scope, held, aliases)
   const faded = status.stale || status.unavailable
   const spoken = [skeleton ? 'Loading' : faded ? (status.unavailable ? 'Unavailable' : 'Stale') + (status.asOf ? ', updated ' + clockText(Date.parse(status.asOf), env) : '') : undefined,
     onIntent.failure?.message].filter(Boolean).join(', ') || undefined
@@ -538,7 +574,7 @@ export function WidgetV3(props: V3WidgetProps) {
   const tinted = layout.tint ? clampBackground(mappedTint(layout.tint.map, read(layout.tint.value, scope))) : undefined
   if (tinted && !art) (style as Record<string,string>)['--hv3-brand'] = tinted
   const paint = art ? art.image ? 'artwork' : 'brand' : tinted ? 'brand' : layout.surface
-  return <>
+  return <HoldContext.Provider value={hold}>
   {/* The clip would cut the tile's shadow and focus ring, so this pill under the tile draws them (ADR-032). */}
   {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hv3-color':style['--hv3-color' as never]} as CSSProperties} />}
@@ -561,11 +597,11 @@ export function WidgetV3(props: V3WidgetProps) {
     {art?.image && !bare && <div className="hv3-artwork" aria-hidden="true"><img src={art.image} alt=""/></div>}
     {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
-        <Tree root={layout.backdrop} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction}} />
+        <Tree root={layout.backdrop} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction,reports}} />
       </Boundary>
     </div>}
     <Boundary key={[manifest.key,manifest.release,footprint,variant].join(':')}>
-      <Tree root={root} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction}} />
+      <Tree root={root} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction,reports}} />
     </Boundary>
     {/* A layout with no state line for it marks the failure in the corner instead, as v2's status mark. */}
     {onIntent.failure && !showsFailure(root) && <FailureMark {...onIntent.failure} />}
@@ -575,9 +611,9 @@ export function WidgetV3(props: V3WidgetProps) {
     {notice && <BlockedNotice {...notice} theme={env.theme} />}
     {/* A sibling, not a child: events inside the portalled drawer must not reach the tile's long-press. */}
     {manifest.drawer && <MoreDrawer title={titles.title} subtitle={titles.subtitle} sections={sections}
-      context={{scope,resources,env,onIntent:env.active && variant!=='ambient' ? onIntent.send : undefined}}
+      context={{scope:raw,resources,env,onIntent:env.active && variant!=='ambient' ? onIntent.send : undefined}}
       open={drawerOpen && canOpen.current} onOpenChange={setDrawerOpen} dismissible={!pressing}/>}
-  </>
+  </HoldContext.Provider>
 }
 export { inspectLayout } from './layout.ts'
 export { toneDark, toneLight } from './tones.ts'

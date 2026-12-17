@@ -435,6 +435,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       if ((n.type === 'text' || n.type === 'value' || n.type === 'icon') && n.paint !== undefined && !textKeyPaints.includes(n.paint) && !palette.includes(n.paint))
         fail('DEFINITION_MISSING',path+'/paint','accent, accentSecondary or a palette colour',n.paint,'Use accent, accentSecondary or add the colour to the palette.')
       if (n.type === 'range') conditions(n.travel,'travel')
+      if (n.type === 'choice') conditions(n.selected,'selected')
       switch (n.type) {
         case 'scene':
           checkScene(n,path,copies,graphicsCost,palette,fail,(code,at,expected,actual,hint) => {

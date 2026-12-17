@@ -1,5 +1,5 @@
 import { cell, flex, grid, icon, input, row, setting, stack, stepper, text, textSetting, value, when, widget } from '@haku/sdk/v3'
-import type { V3Action, V3Ref } from '@haku/sdk/v3'
+import type { V3Action, V3Policy, V3Ref } from '@haku/sdk/v3'
 
 export const adjustmentSettings = { label: textSetting('Name','Living Room') }
 type AdjustmentInput = {
@@ -7,11 +7,12 @@ type AdjustmentInput = {
   action: (name: 'setTarget') => V3Action
 }
 
-export function numericAdjustment(zone: AdjustmentInput, unitLabel?: string, readoutSize = 32) {
+/** `policy`: how the stepper sends and shows a step; the host's safe default (sent on release, shown once confirmed) when left out. */
+export function numericAdjustment(zone: AdjustmentInput, unitLabel?: string, readoutSize = 32, policy?: V3Policy) {
   const unit = zone.field('unit')
   const typography = {size:readoutSize,weight:'thin'} as const
   return stepper(zone.field('target'),zone.action('setTarget'),{
-    label:'Target',arg:'target',axis:'vertical',controls:'trailing',
+    label:'Target',arg:'target',axis:'vertical',controls:'trailing',...(policy ? {policy} : {}),
     domain:{min:zone.field('min'),max:zone.field('max'),step:zone.field('step')},
     decrement:icon('remove',undefined,24),increment:icon('add',undefined,24),
     style:s=>stack({axis:'vertical',align:'start',justify:'center',gap:0},
