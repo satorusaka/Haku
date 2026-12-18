@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { referenceProfile, type V1Configuration } from "@haku/contracts"
 import { editorSample } from "./sample"
-import { addFullPage, addPage, copyPageInto, removePage } from "./model"
+import { addFullPage, addPage, copyPageInto, holdsWidgets, removePage, widgetPageFor } from "./model"
 
 describe("copying a page to another display", () => {
   it("gives the copy new ids, keeps bindings and settings, and appends it to the destination", () => {
@@ -103,5 +103,27 @@ describe("adding pages from the page picker (doc 35)", () => {
     const full = addFullPage(configuration, "clock", "Clock", widget, first)
     expect(full.pageOrder.indexOf("clock")).toBe(1)
     expect(full.pages.find(page => page.id === "clock")?.fullPage).toEqual({ instanceId: "w" })
+  })
+})
+
+describe("where new widgets go", () => {
+  const widget = (id: string) => ({ id, definitionId: "d", bindings: {}, settings: {} })
+
+  it("puts them on the selected grid page, or the nearest grid page to a Full Page page", () => {
+    const { configuration } = editorSample()
+    const [first, second] = configuration.pageOrder
+    expect(widgetPageFor(configuration, second)?.id).toBe(second)
+    // A Full Page page after the first page sends widgets back to it; one at the front sends them forward.
+    const after = addFullPage(configuration, "clock", "Clock", widget("a"), first)
+    expect(widgetPageFor(after, "clock")?.id).toBe(first)
+    const front = { ...after, pageOrder: ["clock", ...after.pageOrder.filter(id => id !== "clock")] }
+    expect(widgetPageFor(front, "clock")?.id).toBe(first)
+    expect(holdsWidgets(after.pages.find(page => page.id === "clock")!)).toBe(false)
+  })
+
+  it("has none when the display has only Full Page pages", () => {
+    const { configuration } = editorSample()
+    const only = addFullPage({ ...configuration, pages: [], pageOrder: [], homePageId: null }, "clock", "Clock", widget("a"))
+    expect(widgetPageFor(only, "clock")).toBeUndefined()
   })
 })

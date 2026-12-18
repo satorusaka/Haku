@@ -60,6 +60,22 @@ export function addCoverPage(configuration: V1Configuration, id: string, kind: V
   return { ...configuration, pages: [...configuration.pages.filter(item => item.cover !== kind), page] }
 }
 
+/** Whether widgets can be placed on a page: a grid page, not a Full Page or cover page, which its one widget fills. */
+export function holdsWidgets(page: EditorPage) {
+  return !page.fullPage && !page.cover
+}
+
+/**
+ * The page new widgets go on with `selectedId` picked: that page if it holds widgets, else the nearest grid page before
+ * it in the order, then after it. Undefined when the display has no grid page, so the caller adds one.
+ */
+export function widgetPageFor(configuration: V1Configuration, selectedId?: string): EditorPage | undefined {
+  const order = rotationPages(configuration) as EditorPage[]
+  const index = order.findIndex(page => page.id === selectedId)
+  if (index < 0) return order.find(holdsWidgets)
+  return [...order.slice(0, index + 1).reverse(), ...order.slice(index + 1)].find(holdsWidgets)
+}
+
 /** A page holds at most this many widgets (v1ConfigurationSchema). */
 const pageWidgetLimit = 100
 

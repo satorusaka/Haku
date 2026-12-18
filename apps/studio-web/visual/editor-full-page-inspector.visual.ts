@@ -31,3 +31,19 @@ test("a Full Page page and its widget share one inspector", async ({ page }, inf
   await expect(page.getByRole("region", { name: "Clock", exact: true })).toHaveCount(0)
   await expect(page.getByRole("complementary", { name: "Display inspector" })).toBeVisible()
 })
+
+// Widgets go only on grid pages (Jimmy, 18 Dec): with a Full Page page picked, Add widget uses the nearest grid page.
+test("Add widget on a Full Page page adds to the nearest grid page", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "The editor fixture is reviewed at desktop width.")
+  await page.goto("__editor?fullpage")
+  await page.getByRole("complementary", { name: "Display inspector" }).getByText("Clock").first().click()
+  await expect(page.getByRole("complementary", { name: "Full Page inspector" })).toBeVisible()
+  await page.getByRole("button", { name: "Add widget", exact: true }).click()
+  const picker = page.getByRole("dialog", { name: "Add widgets" })
+  await picker.getByRole("checkbox", { name: /^Switch / }).first().click()
+  await picker.getByRole("button", { name: "Add widget", exact: true }).click()
+  const inspector = page.getByRole("complementary", { name: "Widget inspector" })
+  await expect(inspector.getByRole("heading", { name: "Switch", exact: true })).toBeVisible()
+  // Climate is the page before the Clock page.
+  await expect(inspector.getByText(/^Climate · Switch/)).toBeVisible()
+})

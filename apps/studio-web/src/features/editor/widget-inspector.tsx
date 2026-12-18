@@ -142,7 +142,8 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
       {entry && <ChoiceSizeNote note={choiceSizeNote({ manifest: entry.manifest, cols: width, rows: height, settings: widget.settings,
         reports: context.boundValues, profile })} />}
     </div>}
-    {background && <SettingField name={background[0]} declaration={fieldDeclaration(background[1])} context={context}
+    {/* A page never draws the tile surface (doc 35), so a Full Page widget has no background to switch off. */}
+    {!fullPage && background && <SettingField name={background[0]} declaration={fieldDeclaration(background[1])} context={context}
       value={fieldValue(background[1], widget.settings[background[0]])}
       onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [background[0]]: settingValue(background[1], next) } })} />}
     {inputs.length > 0 && <div className="grid grid-cols-1 gap-5">{inputs.map(([key, capability]) => {
