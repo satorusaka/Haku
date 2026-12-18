@@ -118,7 +118,8 @@ function inspect(root:HTMLElement) {
     // A bled descendant overflows its containers on purpose (doc 24); it is still checked against the tile itself.
     // Text trimmed to cap height (HAK-286) keeps its untrimmed line as scroll extent; its box is checked, not the line.
     // So does an overlay placed beside its node (HAK-288): it is checked as its own candidate.
-    const containsHit = control || child.matches('[data-trim]') ||
+    // Its own scroll extent is not overflow either: wide tracking hangs its last letter space past the box on purpose.
+    const containsHit = control || child.matches('[data-trim],.hv3-decoration[data-outside]') ||
       !!child.querySelector('.hv3-stepper button,.hv3-control,.hv3-modifier[data-op="bleed"],[data-trim],.hv3-decoration[data-outside]')
     const dx = Math.max(0,box.left-r.left,r.right-box.right,containsHit ? 0 : child.scrollWidth-child.clientWidth)
     const dy = Math.max(0,box.top-r.top,r.bottom-box.bottom,containsHit ? 0 : child.scrollHeight-child.clientHeight)
