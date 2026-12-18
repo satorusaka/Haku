@@ -230,12 +230,14 @@ try {
   await cdp('Page.navigate', { url: origin + '/studio/' })
   await signIn('Fixture Owner', 'ephemeral-browser-fixture-password')
   await until('the fixture display in the list', () => bodyContains('Browser fixture'))
-  await click('New display')
-  await until('the new display dialog', () => evaluate('Boolean(document.querySelector("[role=dialog] input"))'))
-  await setField('[role=dialog] input', 'Studio copy target')
+  // Add display asks for a screen's code; a display without a screen yet comes from Create without a screen.
+  await click('Add display')
+  await until('the Add display dialog', () => bodyContains('Code on the screen'))
+  await click('Create without a screen')
+  await until('the new display dialog', () => evaluate('Boolean(document.querySelector("[role=dialog] input[name=name]"))'))
+  await setField('[role=dialog] input[name=name]', 'Studio copy target')
   await click('Create display')
-  await until('the new display’s pairing link', () => evaluate(
-    'Array.from(document.querySelectorAll("[role=dialog] input")).some(input => input.value.includes("/display/"))'))
+  await until('the new display’s overview', async () => await heading() === 'Studio copy target')
   const { items: available } = await (await api('/spaces/' + spaceId + '/displays')).json()
   const copy = available.find(item => item.name === 'Studio copy target')
   assert.ok(copy)
@@ -243,12 +245,8 @@ try {
   // A deep link reloads the single-page Studio from the server, not just through client navigation.
   await cdp('Page.navigate', { url: origin + '/studio/displays/' + display.id })
   await until('the primary display’s overview', async () => await heading() === 'Browser fixture')
-  await click('Pair display')
-  await until('a Studio-generated pairing link', () => evaluate(
-    'Array.from(document.querySelectorAll("[role=dialog] input")).some(input => input.value.includes("/display/"))'))
-  const pairingUrl = await evaluate(
-    'Array.from(document.querySelectorAll("[role=dialog] input")).find(input => input.value.includes("/display/")).value')
-  assert.equal(new URL(pairingUrl).pathname, '/display/' + display.id)
+  // Studio no longer makes pairing links; the server still does until device-first pairing lands (HAK-405).
+  const pairingUrl = (await (await api('/displays/' + display.id + '/pairing-links', 'POST', undefined, 201)).json()).pairingUrl
 
   const privateSpace = await (await api('/spaces', 'POST', { name: 'Fixture private Space' }, 201)).json()
   await api('/spaces/' + privateSpace.id + '/displays', 'POST', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Owner-only display' }, 201)
