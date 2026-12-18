@@ -238,8 +238,17 @@ try {
   await cdp('Page.navigate', { url: origin + '/studio/' })
   await signIn('Fixture Owner', 'ephemeral-browser-fixture-password')
   await until('the fixture display in the list', () => bodyContains('Browser fixture'))
-  // A display made without a screen yet, to be paired later (doc 01, "Create without a screen").
-  const copy = await (await api('/spaces/' + spaceId + '/displays', 'POST', { name: 'Studio copy target' }, 201)).json()
+  // Add display asks for a screen's code; a display without a screen yet comes from Create without a screen.
+  await click('Add display')
+  await until('the Add display dialog', () => bodyContains('Code on the screen'))
+  await click('Create without a screen')
+  await until('the new display dialog', () => evaluate('Boolean(document.querySelector("[role=dialog] input[name=name]"))'))
+  await setField('[role=dialog] input[name=name]', 'Studio copy target')
+  await click('Create display')
+  await until('the new display’s overview', async () => await heading() === 'Studio copy target')
+  const { items: available } = await (await api('/spaces/' + spaceId + '/displays')).json()
+  const copy = available.find(item => item.name === 'Studio copy target')
+  assert.ok(copy)
 
   // A deep link reloads the single-page Studio from the server, not just through client navigation.
   await cdp('Page.navigate', { url: origin + '/studio/displays/' + display.id })

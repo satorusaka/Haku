@@ -5,7 +5,9 @@ import {
   ReloadIcon as RefreshIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
+import { Link, useSearchParams } from "react-router"
 import { studioApi } from "@/api/client"
+import { useFleet } from "@/api/queries"
 import { problemMessage } from "@/api/errors"
 import { EmptyState } from "@/components/haku/empty-state"
 import { PageHeader } from "@/components/haku/page-header"
@@ -16,6 +18,7 @@ import { lastSeenLabel } from "@/lib/display-profile"
 
 const key = ["owner", "activity"] as const
 type Event = Awaited<ReturnType<typeof studioApi.ownerActivity>>["items"][number]
+  | (Awaited<ReturnType<typeof studioApi.displayActivity>>["items"][number] & { result?: undefined; requestId?: undefined })
 const actorLabels = {
   owner: "Owner", editor: "Editor", pairing: "Display browser", rule: "Context rule", integration: "Integration", system: "System",
 }
@@ -43,6 +46,8 @@ export const actionLabels: Record<string, string> = {
   "display.create": "Display created",
   "display.rename": "Display renamed",
   "display.archive": "Display retired",
+  "display.move": "Moved to another Space",
+  "display.reload": "Screen reloaded",
   "display.publish": "Display published",
   "display.settings": "Display settings changed",
   "display.settings.import": "Display settings imported",
@@ -54,8 +59,9 @@ export const actionLabels: Record<string, string> = {
   "household.formats.set": "Household formats changed",
   "background.upload": "Background image uploaded",
   "background.delete": "Background image deleted",
-  "pairing.link": "Pairing link created",
-  "pairing.redeem": "Display paired",
+  "display.request.approve": "Screen approved",
+  "display.request.deny": "Screen denied",
+  "pairing.claim": "Screen paired",
   "pairing.revoke": "Pairing revoked",
   "pairing.unpair": "Display unpaired itself",
   "control.grant": "Control granted",
@@ -89,19 +95,24 @@ export const actionLabels: Record<string, string> = {
 
 export default function OwnerActivity() {
   const client = useQueryClient()
+  // ?target=<display id> shows only that display's events (See all from a display's Activity card).
+  const target = useSearchParams()[0].get("target") ?? undefined
+  const targetName = useFleet().displays.find(display => display.id === target)?.name
   const query = useInfiniteQuery({
-    queryKey: key,
+    queryKey: [...key, target ?? null],
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam, signal }) => studioApi.ownerActivity(pageParam, signal),
+    queryFn: ({ pageParam, signal }): Promise<{ items: Event[]; nextCursor: string | null }> => target ? studioApi.displayActivity(target, pageParam, signal) : studioApi.ownerActivity(pageParam, signal),
     getNextPageParam: last => last.nextCursor ?? undefined,
   })
   const events = query.data?.pages.flatMap(page => page.items) ?? []
   const error = query.isError && !query.isFetchNextPageError
   return <LiveShell title="Activity" section="activity">
-    <PageHeader title="Activity" description="Recorded changes from the last 30 days.">
+    <PageHeader title="Activity" description={target
+      ? <p>Recorded changes to {targetName ?? "this display"} from the last 30 days. <Link to="/activity" className="text-haku-primary underline underline-offset-2">Show all activity</Link></p>
+      : "Recorded changes from the last 30 days."}>
       <div className="mt-4">
         <Button variant="outline" loading={query.isFetching && !query.isFetchingNextPage}
-          disabled={query.isFetchingNextPage} onClick={() => void client.resetQueries({ queryKey: key, exact: true })}>
+          disabled={query.isFetchingNextPage} onClick={() => void client.resetQueries({ queryKey: [...key, target ?? null], exact: true })}>
           <StudioIcon icon={RefreshIcon} aria-hidden />Refresh activity
         </Button>
       </div>
@@ -127,16 +138,16 @@ function ActivityEntry({ event }: { event: Event }) {
   return <details className="group">
     <summary className="flex min-h-14 cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:px-6 lg:px-10 [&::-webkit-details-marker]:hidden">
       <span className="min-w-32 flex-1 wrap-anywhere font-medium">{Object.hasOwn(actionLabels, event.action) ? actionLabels[event.action] : event.action}</span>
-      <span className="text-xs text-haku-secondary">{actorLabels[event.actorType]}</span>
+      <span className="text-xs text-haku-secondary">{"actorName" in event && event.actorName ? `${actorLabels[event.actorType]} · ${event.actorName}` : actorLabels[event.actorType]}</span>
       <time dateTime={event.at} className="text-xs text-haku-secondary">{lastSeenLabel(event.at)}</time>
       <StudioIcon icon={ChevronRightIcon} aria-hidden className="size-4 shrink-0 text-haku-secondary group-open:rotate-90" />
     </summary>
     <dl className="grid gap-2 px-4 pt-1 pb-4 text-xs sm:px-6 lg:px-10">
       <EventField label="Action code" value={event.action} />
-      <EventField label="Result" value={event.result} />
+      {event.result && <EventField label="Result" value={event.result} />}
       {event.actorId && <EventField label="Actor ID" value={event.actorId} />}
       {event.targetIds.length > 0 && <EventField label="Target IDs" value={event.targetIds.join(", ")} />}
-      <EventField label="Request ID" value={event.requestId} />
+      {event.requestId && <EventField label="Request ID" value={event.requestId} />}
     </dl>
   </details>
 }

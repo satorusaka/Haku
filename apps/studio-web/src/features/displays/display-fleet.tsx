@@ -6,8 +6,8 @@ import {
   ReloadIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
-import { useRef, useState } from "react"
-import { Link, useNavigate, useSearchParams } from "react-router"
+import { useEffect, useRef, useState } from "react"
+import { Link, useLocation, useMatch, useNavigate, useSearchParams } from "react-router"
 import type { Display } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { useFleet } from "@/api/queries"
@@ -23,7 +23,7 @@ import { StatusBadge } from "@/shell/status-badge"
 import { allSpaces, DisplaysToolbar, NewDisplayButton } from "@/routes/displays-toolbar"
 import { DisplayRowActions } from "./display-row-actions"
 import { NewDisplayDialog } from "./new-display-dialog"
-import { PairDialog } from "./pair-dialog"
+import { AddDisplayDialog } from "./add-display-dialog"
 
 const columnLabel = "font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase"
 
@@ -33,19 +33,28 @@ function Published({ display }: { display: Display }) {
   </StatusBadge>
 }
 
-type Overlay = { kind: "new"; space: string | null } | { kind: "pair"; display: Display }
+type Overlay = { kind: "new"; space: string | null } | { kind: "add"; code: string; display?: Display }
 
 export function DisplayFleet() {
   const fleet = useFleet()
   const isOwner = useIsOwner()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  // /displays/add?code=K7Q4MX is where a screen's QR code and the tray's Review lead.
+  const adding = useMatch("/displays/add")
   const [sort, setSort] = useState<"ascending" | "descending">("ascending")
-  const [overlay, setOverlay] = useState<Overlay | null>(null)
-  const [open, setOpen] = useState(false)
-  const [created, setCreated] = useState<Display | null>(null)
+  const [overlay, setOverlay] = useState<Overlay | null>(() => adding && isOwner ? { kind: "add", code: searchParams.get("code") ?? "" } : null)
+  const [open, setOpen] = useState(overlay !== null)
   const createButton = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
+  const location = useLocation()
+  const createAfter = useRef(false)
+  useEffect(() => {
+    // Review from the tray while Displays is already open.
+    if (!adding || !isOwner) return
+    setOverlay({ kind: "add", code: searchParams.get("code") ?? "" })
+    setOpen(true)
+  }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const space = fleet.spaces.some(item => item.id === searchParams.get("space"))
     ? searchParams.get("space")! : allSpaces
   const search = searchParams.get("q") ?? ""
@@ -62,28 +71,30 @@ export function DisplayFleet() {
     setSearchParams(next, { replace: true })
   }
 
+  const defaultSpace = space === allSpaces ? (fleet.spaces.length === 1 ? fleet.spaces[0]!.id : null) : space
+
   function openCreate() {
     if (!isOwner || !fleet.spaces.length) return
     returnFocus.current = createButton.current
-    const defaultSpace = space === allSpaces ? (fleet.spaces.length === 1 ? fleet.spaces[0]!.id : null) : space
-    setOverlay({ kind: "new", space: defaultSpace })
+    setOverlay({ kind: "add", code: "" })
     setOpen(true)
   }
 
   function openPair(display: Display, trigger: HTMLButtonElement | null) {
     returnFocus.current = trigger
-    setOverlay({ kind: "pair", display })
+    setOverlay({ kind: "add", code: "", display })
     setOpen(true)
   }
 
-  function startCreatedPairing() {
-    if (!created) {
-      setOverlay(null)
+  function dismissed() {
+    if (overlay?.kind === "add" && createAfter.current) {
+      createAfter.current = false
+      setOverlay({ kind: "new", space: defaultSpace })
+      setOpen(true)
       return
     }
-    setOverlay({ kind: "pair", display: created })
-    setCreated(null)
-    setOpen(true)
+    setOverlay(null)
+    if (adding) navigate("/displays", { replace: true })
   }
 
   function focusTrigger() {
@@ -112,7 +123,7 @@ export function DisplayFleet() {
           action={<Button variant="outline" onClick={() => void fleet.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
       ) : firstRun ? (
         <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="No displays yet"
-          description={isOwner ? "Create a display, then pair a browser to it with a link or QR code." : "Displays shared with your Spaces will appear here."}
+          description={isOwner ? "Open the kiosk address on a screen, then add it here with the code it shows." : "Displays shared with your Spaces will appear here."}
           action={isOwner && <NewDisplayButton buttonRef={createButton} disabled={!fleet.spaces.length} onClick={openCreate} />} />
       ) : !rows.length ? (
         <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No displays match your filters"
@@ -160,11 +171,12 @@ export function DisplayFleet() {
         </>
       )}
       {overlay?.kind === "new" && <NewDisplayDialog spaces={fleet.spaces} defaultSpace={overlay.space}
-        open={open} onOpenChange={setOpen} onDismissed={startCreatedPairing} finalFocus={focusTrigger}
-        onCreated={display => { setCreated(display); setOpen(false) }} />}
-      {overlay?.kind === "pair" && <PairDialog display={overlay.display} open={open} onOpenChange={setOpen}
-        onDismissed={() => setOverlay(null)} finalFocus={focusTrigger}
-        onViewDetails={() => navigate(`/displays/${overlay.display.id}`)} />}
+        open={open} onOpenChange={setOpen} onDismissed={dismissed} finalFocus={focusTrigger}
+        onCreated={display => { setOpen(false); navigate(`/displays/${display.id}`) }} />}
+      {overlay?.kind === "add" && !fleet.pending && <AddDisplayDialog key={overlay.display?.id ?? overlay.code} initialCode={overlay.code} display={overlay.display}
+        spaces={fleet.spaces} displays={fleet.displays} defaultSpace={defaultSpace}
+        open={open} onOpenChange={setOpen} onDismissed={dismissed} finalFocus={focusTrigger}
+        onCreateWithoutScreen={() => { createAfter.current = true; setOpen(false) }} />}
     </LiveShell>
   )
 }

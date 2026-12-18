@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/haku/empty-state"
 import { Button } from "@/components/ui/button"
 import { DisplayRowActions } from "@/features/displays/display-row-actions"
 import { NewDisplayDialog } from "@/features/displays/new-display-dialog"
-import { PairDialog } from "@/features/displays/pair-dialog"
+import { AddDisplayDialog } from "@/features/displays/add-display-dialog"
 import { lastSeenLabel } from "@/lib/display-profile"
 import { NewDisplayButton } from "@/routes/displays-toolbar"
 import { StatusBadge } from "@/shell/status-badge"
@@ -18,15 +18,15 @@ import { spaceDate, SpaceRoster } from "./space-roster"
 export function SpaceDisplays({ space, owner, displays }: {
   space: Space; owner: boolean; displays: ReturnType<typeof useSpaceDisplays>
 }) {
-  const [overlay, setOverlay] = useState<"new" | Display | null>(null)
+  const [overlay, setOverlay] = useState<"add" | "new" | Display | null>(null)
   const [open, setOpen] = useState(false)
-  const created = useRef<Display | null>(null)
+  const createAfter = useRef(false)
   const createButton = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef<HTMLButtonElement | null>(null)
   const navigate = useNavigate()
   const active = displays.data ?? []
   const newDisplay = owner && <NewDisplayButton buttonRef={createButton} disabled={false} className="ms-auto"
-    onClick={() => { returnFocus.current = createButton.current; setOverlay("new"); setOpen(true) }} />
+    onClick={() => { returnFocus.current = createButton.current; setOverlay("add"); setOpen(true) }} />
   const focusTrigger = () => returnFocus.current?.getClientRects().length ? returnFocus.current : createButton.current
 
   return <>
@@ -54,14 +54,16 @@ export function SpaceDisplays({ space, owner, displays }: {
           action={<Button variant="outline" render={<Link to={`/displays?space=${space.id}`} />}>Go to Displays<StudioIcon icon={ArrowRight02Icon} /></Button>} />}
     </SpaceRoster>
     {overlay === "new" && <NewDisplayDialog spaces={[space]} defaultSpace={space.id} open={open} onOpenChange={setOpen}
-      finalFocus={focusTrigger} onCreated={display => { created.current = display; setOpen(false) }}
+      finalFocus={focusTrigger} onCreated={display => { setOpen(false); navigate(`/displays/${display.id}`) }}
+      onDismissed={() => setOverlay(null)} />}
+    {overlay && overlay !== "new" && <AddDisplayDialog display={overlay === "add" ? undefined : overlay} spaces={[space]} displays={active}
+      defaultSpace={space.id} open={open} onOpenChange={setOpen} finalFocus={focusTrigger}
+      onCreateWithoutScreen={() => { createAfter.current = true; setOpen(false) }}
       onDismissed={() => {
-        const display = created.current
-        created.current = null
-        setOverlay(display)
-        if (display) setOpen(true)
+        const create = createAfter.current
+        createAfter.current = false
+        setOverlay(create ? "new" : null)
+        if (create) setOpen(true)
       }} />}
-    {overlay && overlay !== "new" && <PairDialog display={overlay} open={open} onOpenChange={setOpen}
-      finalFocus={focusTrigger} onDismissed={() => setOverlay(null)} onViewDetails={() => navigate(`/displays/${overlay.id}`)} />}
   </>
 }
