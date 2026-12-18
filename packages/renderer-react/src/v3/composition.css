@@ -109,3 +109,5 @@
 }
 .hv3 > .hv3-column > .hv3-control[data-plain="true"]:only-child::before { content: none; }
 .hv3 > .hv3-column > .hv3-control[data-plain="true"]:only-child > [data-arranged] { margin: calc(14 * var(--u)); pointer-events: none; align-self: stretch; }
+/* HAK-460: while a grid measures its cells' smallest width, text capped at a number of lines counts as none: it truncates. */
+.hv3 .hv3-grid[data-measuring="minimum"] .hv3-text[data-lines] { contain:inline-size; }

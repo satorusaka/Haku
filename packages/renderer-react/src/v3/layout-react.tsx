@@ -21,7 +21,10 @@ function placeGrid(box:HTMLElement, node:GridNode, zoom:number) {
       const width = axis === 'column'
       const property = width ? 'width' : 'height'
       element.style[property] = 'min-content'
+      // Text the author capped at a number of lines truncates, so it asks no width of its own (HAK-460).
+      if (width) box.dataset.measuring = 'minimum'
       const minimum = width ? element.offsetWidth : element.offsetHeight
+      delete box.dataset.measuring
       element.style[property] = 'max-content'
       const preferred = width ? element.offsetWidth : element.offsetHeight
       element.style[property] = ''

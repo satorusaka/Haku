@@ -24,13 +24,16 @@ export function repeatedItems(node: RepeatNode, scope: Scope, env: V3Environment
 
 /**
  * How many whole items fit `room` along the list (HAK-454): item sizes in order, the gap between neighbours, and the
- * separator's size when there is one (it sits between two gaps). At least one, so a list too small says so as overflow.
+ * separator's size when there is one (it sits between two gaps). With `equal` (a filling list) every item gets the same
+ * share, so each shown item needs as much room as the largest of them. At least one, so a list too small says so as
+ * overflow.
  */
-export function repeatFitCount(items: number[], room: number, gap: number, separator?: number) {
+export function repeatFitCount(items: number[], room: number, gap: number, separator?: number, equal = false) {
   const between = separator === undefined ? gap : separator + 2 * gap
-  let used = 0, count = 0
+  let used = 0, count = 0, largest = 0
   for (const size of items) {
-    const next = used + (count ? between : 0) + size
+    largest = Math.max(largest, size)
+    const next = equal ? (count + 1) * largest + count * between : used + (count ? between : 0) + size
     // Hosts measure the room in whole px while items keep fractions: a shortfall under one pixel is rounding.
     if (next > room + 1) break
     used = next; count++
