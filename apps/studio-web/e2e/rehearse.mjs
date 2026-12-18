@@ -1,6 +1,6 @@
 // Disposable Server v1 rehearsal for the React Studio (D5). Run through e2e/rehearse.sh, which
 // provides throwaway TLS and PostgreSQL. Serves /studio/ from this app's build and proxies every
-// other path (API, /health, /display/:id and its WebSocket) to an in-process Server v1.
+// other path (API, /health, /display and its WebSocket) to an in-process Server v1.
 import { spawn } from 'node:child_process'
 import { createHash, X509Certificate, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
@@ -42,20 +42,6 @@ try {
   await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
   const lock = await acquireV1Database(database.href, 'migrate', () => {})
   try { await migrateV1Schema(lock.client, await readV1Migrations(), 'v1_rehearsal_serve') } finally { await lock.close() }
-  // Give the first link for this one disposable test display a short real DB-clock lifetime.
-  // Normal links and its reissued link still use the production ten-minute expiry.
-  await admin.query(`
-    CREATE FUNCTION haku_v1.rehearsal_shorten_first_link() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN
-      IF EXISTS (SELECT FROM haku_v1.displays WHERE id = NEW.display_id AND name = 'Expiry rehearsal')
-         AND NOT EXISTS (SELECT FROM haku_v1.display_pairing_links WHERE display_id = NEW.display_id) THEN
-        NEW.expires_at := clock_timestamp() + interval '8 seconds';
-      END IF;
-      RETURN NEW;
-    END $$;
-    CREATE TRIGGER rehearsal_shorten_first_link BEFORE INSERT ON haku_v1.display_pairing_links
-      FOR EACH ROW EXECUTE FUNCTION haku_v1.rehearsal_shorten_first_link();
-  `)
   database.username = 'v1_rehearsal_serve'
 
   database.password = rolePassword
@@ -312,8 +298,8 @@ Disposable Haku is running. Everything is deleted when you press Ctrl+C.
   Paging speaker    ${mediaHomeAssistant ? `Home Assistant at ${mediaHomeAssistant.origin}, token ${mediaHomeAssistant.credential} (a playing speaker with a cover)` : 'needs a private IPv4 interface'}
   Thermometer       ${thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature` : 'needs a private IPv4 interface'}
 
-To pair a display, open a pairing link from Studio in a separate browser window
-(a private window or another browser profile) and select Confirm pairing.
+To add a display, open ${origin}/display in a separate browser window (a private
+window or another browser profile) and enter the code it shows in Studio.
 `)
     await new Promise(resolve => {
       process.once('SIGINT', resolve)

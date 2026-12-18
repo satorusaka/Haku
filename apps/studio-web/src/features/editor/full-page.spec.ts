@@ -20,13 +20,21 @@ it("adds a Full Page widget as a page of its own that publishes", () => {
   expect(v1PublicationIssues(configuration, true)).toEqual([])
 })
 
-it("keeps other widgets off a Full Page page and clears it with its widget", () => {
+it("keeps other widgets off a Full Page page and deletes it with its widget", () => {
   const draft = editorSample()
   const withPage = { ...draft, configuration: addFullPage(draft.configuration, "clock", "Clock", widget) }
   const other = { ...widget, id: "00000000-0000-4000-8000-0000000004a1" }
   expect(insertWidget(withPage, "clock", other, [{ cols: 2, rows: 2 }])).toBe(withPage)
-  const emptied = removeWidgets(withPage, [widget.id]).configuration.pages.find(item => item.id === "clock")!
+  // The page and its widget are one thing: removing the widget deletes the page.
+  const without = removeWidgets(withPage, [widget.id]).configuration
+  expect(without.pages.some(item => item.id === "clock")).toBe(false)
+  expect(without.pageOrder).not.toContain("clock")
+  // Except the display's last page, which stays as an empty grid page.
+  const alone = { ...withPage, configuration: { ...withPage.configuration, pages: withPage.configuration.pages.filter(item => item.id === "clock"),
+    pageOrder: ["clock"], homePageId: "clock" } }
+  const emptied = removeWidgets(alone, [widget.id]).configuration.pages.find(item => item.id === "clock")!
   expect(emptied.fullPage).toBeUndefined()
+  expect(emptied.widgets).toEqual([])
   // Removing the page takes its widget with it rather than moving it to another page.
   const removed = removePage(withPage, "clock")
   expect(removed.configuration.pages.some(page => page.widgets.some(item => item.id === widget.id))).toBe(false)

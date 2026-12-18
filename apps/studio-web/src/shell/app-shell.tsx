@@ -3,7 +3,6 @@ import {
   ArrowRight02Icon,
   Logout01Icon,
   Moon02Icon,
-  Notification02Icon as BellIcon,
   PanelLeftIcon as SidebarIcon,
   SunMoonIcon as ThemeIcon,
   Sun01Icon,
@@ -19,7 +18,6 @@ import { toggleVariants } from "@/components/ui/toggle"
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useTheme, type ThemePreference } from "@/theme/theme"
 import { cn } from "@/lib/utils"
-import { StatusBadge } from "./status-badge"
 import { useMediaQuery } from "./use-media-query"
 import { visibleNav, type NavGroup } from "./nav"
 import mark from "./haku-mark.svg"
@@ -36,8 +34,8 @@ interface ShellProps {
   counts?: Record<string, number | undefined>
   account?: string
   accountSettings?: boolean
-  status?: "online" | "offline" | "checking"
-  showNotifications?: boolean
+  /** The notification tray (bell and popover) beside the account menu. */
+  tray?: ReactNode
   onSignOut?: () => void
 }
 
@@ -99,11 +97,7 @@ export function ShellHeaderActions({ children }: { children: ReactNode }) {
   return <div className="ml-auto flex items-center gap-2">{children}</div>
 }
 
-export function ServerStatus({ status }: { status: "online" | "offline" | "checking" }) {
-  return <span role="status"><StatusBadge tone={status === "online" ? "positive" : status === "offline" ? "danger" : "neutral"}>{status === "checking" ? "Checking" : "Server " + status}</StatusBadge></span>
-}
-
-export function AppShell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, accountSettings, status, showNotifications, parentCrumb, onSignOut }: ShellProps) {
+export function AppShell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, accountSettings, tray, parentCrumb, onSignOut }: ShellProps) {
   const desktop = useMediaQuery("(min-width: 1024px)")
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => {
@@ -198,8 +192,7 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
         <Brand label={workspace} />
       </>}
       <ShellHeaderActions>
-        {desktop && status && <ServerStatus status={status} />}
-        {showNotifications && <Button variant="ghost" size="icon" disabled aria-label="Notifications unavailable"><StudioIcon icon={BellIcon} strokeWidth={1.5} /></Button>}
+        {tray}
         <StudioPreferences account={account} accountSettings={accountSettings} onSignOut={onSignOut} />
       </ShellHeaderActions>
     </ShellHeader>

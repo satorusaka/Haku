@@ -1,4 +1,4 @@
-import { v1ConfigurationSchema, v1DraftParkingSchema, v1ViewportSchema } from '@haku/contracts'
+import { v1ConfigurationSchema, v1DisplayUpdateSchema, v1DraftParkingSchema, v1ViewportSchema } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -8,7 +8,7 @@ import { requireOwner, requireSession } from '../identity/http.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import { listRevisions, maximumDraftVersion, publishDisplay, readRevision, saveDraft } from './publications.ts'
-import { archiveDisplay, createDisplay, listDisplays, readDisplay, readDraft, renameDisplay } from './store.ts'
+import { archiveDisplay, createDisplay, listDisplays, moveDisplay, readDisplay, readDraft, renameDisplay } from './store.ts'
 
 const spaceParams = z.strictObject({ spaceId: z.uuid().toLowerCase() })
 const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
@@ -52,9 +52,54 @@ export function registerDisplayRoutes(
   app.patch('/api/v1/displays/:displayId', { bodyLimit: 4096 }, async request => {
     const owner = await requireOwner(pool, request)
     const { displayId } = validate(displayParams, request.params)
-    const { name } = validate(namedEntity, request.body)
-    return auditedChange(pool, humanAudit(owner, request.id), 'display.rename', [displayId],
-      db => renameDisplay(db, owner.id, displayId, name))
+    const update = validate(v1DisplayUpdateSchema, request.body)
+    const name = update.name === undefined ? undefined : validate(namedEntity, { name: update.name }).name
+    const spaceId = update.spaceId?.toLowerCase()
+    const audit = humanAudit(owner, request.id)
+    const { display, moved } = await inV1Transaction(pool, async db => {
+      let display = name === undefined ? await readDisplay(db, owner.id, displayId) : await renameDisplay(db, owner.id, displayId, name)
+      if (name !== undefined) await recordAudit(db, audit, 'display.rename', [displayId])
+      let moved = false
+      if (spaceId !== undefined) {
+        const result = await moveDisplay(db, owner.id, displayId, spaceId)
+        display = result.display
+        if (result.from) {
+          moved = true
+          await recordAudit(db, audit, 'display.move', [displayId, result.from, spaceId])
+        }
+      }
+      return { display, moved }
+    })
+    if (moved) changes.emit('display', displayId)
+    return display
+  })
+
+  app.post('/api/v1/displays/:displayId/reload', { bodyLimit: 1024 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { displayId } = validate(displayParams, request.params)
+    await auditedChange(pool, humanAudit(owner, request.id), 'display.reload', [displayId], db => readDisplay(db, owner.id, displayId))
+    return { delivered: changes.reload(displayId) }
+  })
+
+  app.get('/api/v1/displays/:displayId/activity', async request => {
+    const owner = await requireOwner(pool, request)
+    const { displayId } = validate(displayParams, request.params)
+    const page = readPage(`display-activity:${owner.id}:${displayId}`, request)
+    const rows = await inV1Transaction(pool, async db => {
+      await readDisplay(db, owner.id, displayId)
+      const { rows } = await db.query<{ id: string }>(`
+        SELECT entry.id, entry.at, entry.action, entry.actor_type AS "actorType", entry.actor_id AS "actorId",
+          CASE WHEN entry.actor_type IN ('owner', 'editor') THEN account.username END AS "actorName",
+          entry.target_ids AS "targetIds"
+        FROM haku_v1.audit_history AS entry
+        LEFT JOIN haku_v1.accounts AS account ON account.id = entry.actor_id
+        WHERE entry.target_ids @> ARRAY[$1::uuid] AND entry.at > statement_timestamp() - interval '30 days'
+          AND ($2::uuid IS NULL OR entry.sequence < (SELECT sequence FROM haku_v1.audit_history WHERE id = $2))
+        ORDER BY entry.sequence DESC LIMIT $3
+      `, [displayId, page.after, page.count])
+      return rows
+    })
+    return pageOf(page, rows)
   })
 
   app.delete('/api/v1/displays/:displayId', async (request, reply) => {

@@ -2,13 +2,13 @@
 
 ## MVP setup and publication
 
-Under [ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md), a display has a stable launch URL based on its display ID. Studio creates a pairing link using that same address with a one-time code. The QR code contains the same pairing link. A kiosk can use the link as its startup address for both initial pairing and everyday use.
+Under [ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md) (amended 18 December 2026), every kiosk opens the same address, `https://<haku>/display`, set once as its auto-start URL. The pairing cookie says which display a browser is, so the address never changes.
 
-- **First launch.** Open the link on the target browser and confirm pairing. After successful redemption, Haku removes the code from the address bar and opens the display at its permanent URL. The page opens Home when a publication is available.
-- **Later launches.** Either address opens the same runtime for a browser with a matching pairing. If the kiosk still opens the original link, Haku uses its session and ignores the consumed code. Renaming the display or publishing a different Home page leaves the launch URL unchanged.
-- **Lost session or replacement browser.** The permanent URL opens the pairing screen. Generate a fresh pairing link for the existing display in Studio. Successful redemption replaces the old session and preserves the display's published configuration. The kiosk can return to the same permanent URL.
+- **First launch.** A browser with no pairing shows the pairing screen: a six-character code (digits and capitals without 0, O, 1, I or L, shown as `K7Q·4MX`), a QR code that opens Studio with the code filled in, the screen's size and the server's address. The code changes every 10 minutes while the screen waits. The Owner enters the code in Studio (or picks the waiting screen from the notification tray) and adds it as a new display, sized from the screen's report, or onto an existing one. The screen then collects its pairing, calibrates (ADR-028) and opens Home when a publication is available.
+- **Later launches.** `/display` opens the runtime for the paired display. Offline, it opens the display this browser last showed from its saved pages.
+- **Lost session, unpairing or replacement browser.** The browser shows the pairing screen again. Adding it onto the existing display ends that display's previous pairing and keeps its published configuration. A display can also be created in Studio without a screen and paired later the same way.
 
-See the [launch URL contract](../proposals/mvp-data-and-message-contracts.md#launch-url-and-re-pairing) for route and offline behavior and the [security model](security-model.md#mvp-display-sessions) for the session boundary.
+Waiting screens are capped: a few requests a minute from one address, at most 20 waiting at once, and a request ends a minute after its screen stops checking in. An approval nobody collects lapses after two minutes. See the [security model](security-model.md#mvp-display-sessions) for the session boundary.
 
 Studio publishes a display's pages, page order, and designated Home page as one configuration revision. Validate the whole configuration before activating the complete revision in one operation. The Home page must belong to the published page set. For example, the owner can remove the old Home page and choose its replacement in the same publication. The previous configuration stays active if a publish fails validation.
 

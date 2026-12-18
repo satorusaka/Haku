@@ -58,7 +58,7 @@ export function NewDisplayDialog({ spaces, defaultSpace, open, onOpenChange, onD
     <ResponsiveOverlay phone={phone} open={open}
       onOpenChange={next => { if (!activeRequest.current) onOpenChange(next) }}
       onOpenChangeComplete={next => { if (!next) onDismissed() }}
-      title="New display" description="Name the screen. You can pair a browser next."
+      title="New display" description="Design its pages now and pair a screen to it later."
       initialFocus={phone ? undefined : input} finalFocus={finalFocus}
       footer={<>
         <Button variant="ghost" disabled={create.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>

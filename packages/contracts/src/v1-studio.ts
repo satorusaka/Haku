@@ -30,9 +30,6 @@ const revisionSummary = z.object({ id, displayId: id, publishedAt: date })
 export const v1DisplayRevisionPageSchema = page(revisionSummary)
 export const v1DisplayRevisionSchema = revisionSummary.extend({ configuration: v1ConfigurationSchema })
 export const v1PairingPageSchema = page(z.object({ id, displayId: id, createdAt: date, revokedAt: date.nullable(), lastSeenAt: date }))
-export const v1PairLinkSchema = z.object({
-  launchUrl: z.url({ protocol: /^https$/ }), pairingUrl: z.url({ protocol: /^https$/ }), expiresAt: date,
-})
 const resourceSummary = z.object({
   id, integrationId: id, label: name, allowDeviceControl: z.boolean(), capabilities: z.array(adapterV1CapabilityNameSchema).min(1).max(16),
   availability: z.enum(['ready', 'stale', 'unavailable', 'retired']),

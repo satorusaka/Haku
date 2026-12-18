@@ -80,6 +80,7 @@ export function App() {
       <Route element={<AuthGate />}>
         <Route path="/overview" element={<Suspense fallback={null}><Overview /></Suspense>} />
         <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
+        <Route path="/displays/add" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
         <Route path="/displays/:displayId/editor" element={<Suspense fallback={null}><LiveEditor /></Suspense>} />
         <Route path="/displays/:displayId" element={<Suspense fallback={null}><LiveDisplayOverview /></Suspense>} />
         <Route path="/spaces" element={<Suspense fallback={null}><Spaces /></Suspense>} />

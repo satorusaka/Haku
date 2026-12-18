@@ -10,6 +10,7 @@ import { pruneUnusedImages, renderImage } from '../src/v1/modules/backgrounds/im
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
+import { pairDisplay } from '../test-support/pairing.mjs'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const origin = 'https://haku.test'
@@ -105,10 +106,7 @@ test('background images are shared by the household and shown only through publi
   draft.configuration.pages[0].appearance = { surface: 'glass' }
   assert.ok(v1ConfigurationSchema.safeParse(draft.configuration).success)
   await call('PUT', displayPath + '/draft', { expectedVersion: 0, configuration: draft.configuration }, 200, editor)
-  const link = await body('POST', displayPath + '/pairing-links', undefined, 201)
-  const pairing = cookie(await call('POST', '/pairings/redeem', {
-    displayId: display.id, code: new URLSearchParams(new URL(link.pairingUrl).hash.slice(1)).get('pair'),
-  }, 201, ''))
+  const pairing = cookie(await pairDisplay(app, { origin, ownerCookie, displayId: display.id }))
   const runtimePath = `/runtime/background-images/${image.id}/renditions/640`
   await call('GET', runtimePath, undefined, 404, pairing)
   assert.equal((await body('DELETE', '/background-images/' + image.id, undefined, 409, editor)).code, 'IMAGE_IN_USE')

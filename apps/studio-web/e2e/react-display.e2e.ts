@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test"
 import { referenceProfile, type DisplayZoom, type V1Configuration } from "@haku/contracts"
+import { addScreen } from "./add-screen.ts"
 
 const origin = process.env.HAKU_E2E_ORIGIN ?? ""
 const session = process.env.HAKU_E2E_OWNER_SESSION
@@ -12,12 +13,6 @@ async function openOwnerStudio(page: Page) {
   await page.context().addCookies([{ name: "haku_session", value: session!, url: origin, secure: true, httpOnly: true }])
 }
 
-async function confirmPairing(page: Page, url: string) {
-  await page.goto(url)
-  const result = page.waitForResponse(response => response.url().endsWith("/api/v1/pairings/redeem"))
-  await page.getByRole("button", { name: "Confirm pairing" }).click()
-  expect((await result).status()).toBe(201)
-}
 
 async function activePairings(page: Page, id: string) {
   const response = await page.request.get(`${origin}/api/v1/displays/${id}/pairings`)
@@ -75,11 +70,10 @@ test("Home Assistant sensor tiles stay live on the paired display at every footp
   }
   const saved = await request("PUT", path + "/draft", 200, { expectedVersion: draft.version, configuration: draft.configuration })
   await request("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
-  const { pairingUrl } = await request("POST", path + "/pairing-links", 201)
   const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
   try {
     const screen = await kiosk.newPage()
-    await confirmPairing(screen, pairingUrl)
+    await addScreen(page, screen, id, origin)
     const calibration = screen.getByRole("dialog", { name: "Check the edges" })
     await calibration.getByRole("button", { name: "Keep current size" }).click()
     await expect(calibration).toBeHidden()
@@ -187,11 +181,10 @@ test("Studio and the paired display fit two-line switch names at the calibrated 
     }
 
     await request("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
-    const { pairingUrl } = await request("POST", path + "/pairing-links", 201)
     const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width, height } })
     try {
       const screen = await kiosk.newPage()
-      await confirmPairing(screen, pairingUrl)
+      await addScreen(page, screen, id, origin)
       const calibration = screen.getByRole("dialog", { name: "Check the edges" })
       await calibration.getByRole("button", { name: "Keep current size" }).click()
       await expect(calibration).toBeHidden()
@@ -220,13 +213,10 @@ test("React display switches revisions, restores an offline page and clears it a
   expect(created.status()).toBe(201)
   const { id } = await created.json()
   const api = `${origin}/api/v1/displays/${id}`
-  const issued = await page.request.post(api + "/pairing-links", { headers })
-  expect(issued.status()).toBe(201)
-  const { pairingUrl } = await issued.json()
   const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
   try {
     const display = await kiosk.newPage()
-    await confirmPairing(display, pairingUrl)
+    await addScreen(page, display, id, origin)
     await expect(display.getByRole("heading", { name: "Waiting for a publication" })).toBeVisible()
     // A newly registered display has no calibrated draft profile yet.
     const unconfigured = (await (await page.request.get(api + "/draft")).json()) as { version: number; configuration: V1Configuration }
@@ -274,11 +264,14 @@ test("React display switches revisions, restores an offline page and clears it a
     await expect(display.getByRole("status").filter({ hasText: "Offline" })).toHaveCount(0)
     const [pairingId] = await activePairings(page, id)
     expect((await page.request.delete(api + "/pairings/" + pairingId, { headers })).status()).toBe(204)
-    await expect(display.getByRole("heading", { name: "Pair this display" })).toBeVisible()
+    // Unpaired, the browser goes back to the pairing screen with a new code (HAK-406).
+    await expect(display.getByRole("heading", { name: "Add this screen in Studio" })).toBeVisible()
+    await expect(display.getByText("This screen was unpaired in Studio.")).toBeVisible()
     await expect(display.getByRole("region", { name: "Home", exact: true })).toHaveCount(0)
     await kiosk.setOffline(true)
     await display.reload()
-    await expect(display.getByRole("heading", { name: "Haku is offline" })).toBeVisible()
+    // Its saved pages went with the pairing, so offline it has nothing to show.
+    await expect(display.getByRole("heading", { name: "Can’t reach Haku" })).toBeVisible()
     await expect(display.getByRole("region", { name: "Home", exact: true })).toHaveCount(0)
   } finally {
     await kiosk.close()
@@ -313,11 +306,10 @@ test("React Display renders a published Light and reports device state without r
   home.layouts.landscape!.placements.push({ instanceId, col: 0, row: 0, cols: 2, rows: 2 })
   const saved = await send("PUT", path + "/draft", 200, { expectedVersion: version, configuration })
   const revision = await send("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
-  const { pairingUrl } = await send("POST", path + "/pairing-links", 201)
   const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
   try {
     const display = await kiosk.newPage()
-    await confirmPairing(display, pairingUrl)
+    await addScreen(page, display, id, origin)
     const tile = display.getByRole("article", { name: "Kitchen light" })
     const power = tile.getByRole("switch", { name: "Kitchen light power" })
     await expect(tile.getByText("Read-only", { exact: true })).toBeVisible()
@@ -440,12 +432,11 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
     expect((await send("GET", `/spaces/${space.id}/resources?capability=sensor.number.v1`, 200)).items
       .some((item: { label: string }) => item.label === "Living room temperature")).toBe(true)
     const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Climate panel" })
-    const { pairingUrl } = await send("POST", `/displays/${id}/pairing-links`, 201)
 
     const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
     try {
       const display = await kiosk.newPage()
-      await confirmPairing(display, pairingUrl)
+      await addScreen(page, display, id, origin)
 
       // Add, bind and publish it in the editor.
       await page.goto(studio(`displays/${id}?tab=pages`))
@@ -574,12 +565,11 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
   add("haku.text", { label: "Notice", title: "Bins tonight", body: "Green bin out by 8 pm." }, 6, 4)
   const saved = await send("PUT", path + "/draft", 200, { expectedVersion: version, configuration })
   await send("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
-  const { pairingUrl } = await send("POST", path + "/pairing-links", 201)
   const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 }, locale: "en-GB" })
   try {
     await kiosk.clock.setFixedTime(new Date("2026-11-21T21:41:00"))
     const display = await kiosk.newPage()
-    await confirmPairing(display, pairingUrl)
+    await addScreen(page, display, id, origin)
     const clock = display.getByRole("article", { name: "Hall clock" })
     await expect(clock.locator("time.hd2-value")).toHaveText(/^9:41\s*pm$/i)
     await expect(clock).toContainText("Saturday 21 Nov")
@@ -632,13 +622,12 @@ test("the display flags a different screen size, returns Home when idle, and say
   configuration.pageOrder.push(notes.id)
   const saved = await send("PUT", path + "/draft", 200, { expectedVersion: version, configuration })
   await send("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
-  const { pairingUrl } = await send("POST", path + "/pairing-links", 201)
   const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 1024, height: 600 } })
   try {
     // A short idle return, as an installer might set on this device.
     await kiosk.addInitScript(([key]) => localStorage.setItem(key!, "15"), [`haku-idle-return:${id}`])
     const display = await kiosk.newPage()
-    await confirmPairing(display, pairingUrl)
+    await addScreen(page, display, id, origin)
     await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible()
     await expect(display.getByRole("status").filter({ hasText: "Screen size changed 1024 × 600 vs 800 × 480" })).toBeVisible()
     await capture(display, info, "display-screen-mismatch")
@@ -677,12 +666,12 @@ test("the display flags a different screen size, returns Home when idle, and say
     expect(Math.round(viewport.height)).toBe(600)
 
     await send("DELETE", path, 204)
-    await expect(display.getByRole("heading", { name: "This display was retired" })).toBeVisible({ timeout: 15_000 })
-    await expect(display.getByText("The Owner retired Landing panel in Studio", { exact: false })).toBeVisible()
+    // Retired, the browser goes back to the pairing screen to be added again (HAK-406), its saved pages gone.
+    await expect(display.getByRole("heading", { name: "Add this screen in Studio" })).toBeVisible({ timeout: 15_000 })
+    await expect(display.getByText("Its display was retired in Studio", { exact: false })).toBeVisible()
     await capture(display, info, "display-retired")
-    // The retired display keeps saying so after a reload; its saved pages are gone.
     await display.reload()
-    await expect(display.getByRole("heading", { name: "This display was retired" })).toBeVisible()
+    await expect(display.getByRole("heading", { name: "Add this screen in Studio" })).toBeVisible()
     await expect(display.getByRole("region", { name: "Home", exact: true })).toHaveCount(0)
   } finally {
     await kiosk.close()
