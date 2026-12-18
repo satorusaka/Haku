@@ -1,5 +1,5 @@
 import {
-  v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema,
+  v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionUpdateCheckSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema,
 } from '@haku/contracts'
 import type { V1ExtensionPreview } from '@haku/contracts'
@@ -41,11 +41,12 @@ export const extensionsV1 = {
   installed: (signal?: AbortSignal) => apiV1(base + '/installed', v1ExtensionInstalledListSchema, { signal }),
   detail: (packageId: string, signal?: AbortSignal) => apiV1(installedPath(packageId), v1ExtensionDetailSchema, { signal }),
   impact: (packageId: string, signal?: AbortSignal) => apiV1(installedPath(packageId) + '/impact', v1ExtensionImpactSchema, { signal }),
-  /** Verifies a release of an installed extension; without a version, its latest GitHub release. */
-  release(packageId: string, version?: string, signal?: AbortSignal) {
-    const query = version === undefined ? '' : '?' + new URLSearchParams({ version })
-    return apiV1(installedPath(packageId) + '/release' + query, v1ExtensionPreviewSchema, { signal })
-  },
+  /** Verifies a release of an installed extension. */
+  release: (packageId: string, version: string, signal?: AbortSignal) =>
+    apiV1(installedPath(packageId) + '/release?' + new URLSearchParams({ version }), v1ExtensionPreviewSchema, { signal }),
+  /** The update an installed extension should take, verified, or null when it's current. */
+  availableUpdate: (packageId: string, signal?: AbortSignal) =>
+    apiV1(installedPath(packageId) + '/update', v1ExtensionUpdateCheckSchema, { signal }).then(result => result.update),
   update(packageId: string, preview: V1ExtensionPreview, expectedVersion: string, signal?: AbortSignal) {
     const { version, githubId, commit, manifestDigest } = preview
     return apiV1(installedPath(packageId) + '/release', v1ExtensionActivationSchema, {

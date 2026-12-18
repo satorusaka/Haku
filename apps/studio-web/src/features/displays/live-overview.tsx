@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Badge } from "@/components/ui/badge"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useParams } from "react-router"
 import {
@@ -142,9 +143,9 @@ function StatusPill({ state, lastSeen }: { state: ScreenState; lastSeen: string 
   const text = state === "online" ? `Online · seen ${lastSeen ? ago(lastSeen) : "just now"}`
     : state === "offline" ? `Offline${lastSeen ? ` · last seen ${Date.now() - Date.parse(lastSeen) < 86_400_000 ? time(lastSeen) : ago(lastSeen)}` : ""}`
       : "No screen yet"
-  return <span role="status" className="inline-flex items-center gap-2 rounded-full border border-haku-divider bg-haku-raised px-2.5 py-1 text-xs text-haku-secondary">
+  return <Badge role="status" variant="outline" size="lg" className="gap-2 rounded-full border-haku-divider bg-haku-raised px-2.5 text-xs font-normal text-haku-secondary sm:text-xs dark:bg-haku-raised">
     <span aria-hidden className={cn("size-1.5 rounded-full", tone, state === "online" && "shadow-[0_0_0_3px] shadow-haku-positive/20")} />{text}
-  </span>
+  </Badge>
 }
 
 function Section({ title, aside, children, className }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {

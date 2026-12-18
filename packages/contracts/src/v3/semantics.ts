@@ -414,6 +414,13 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       n.modifiers?.forEach((m,i) => {
         if (m.op === 'tone') resolvePaint(m.index,path+'/modifiers/'+i+'/index',scope)
         if (m.op === 'overlay') visit(m.content,path+'/modifiers/'+i+'/content',{...scope,decoration:true},copies,depth+1)
+        if (m.op === 'opensCover') {
+          const at = path+'/modifiers/'+i
+          if (!isEventKind(m.event)) issues.push({...error('EVENT_UNKNOWN',at+'/event','a host event kind',m.event,'Name a host event kind, such as media.playing.'),phase:'presentation',footprint})
+          else if (!own(manifest.inputs,m.input)) issues.push({...error('UNKNOWN_INPUT',at+'/input','a declared input',m.input,'Name the input whose resource raises the event.'),phase:'presentation',footprint})
+          else if (manifest.inputs[m.input]!.capability !== v3EventKinds[m.event].capability)
+            issues.push({...error('EVENT_INPUT',at+'/input',v3EventKinds[m.event].capability,manifest.inputs[m.input]!.capability,'Name an input of the event’s capability.'),phase:'presentation',footprint})
+        }
       })
       const conditions = (list: V3Predicate[] | undefined, key: string, within = scope) => { for (const [index, item] of (list ?? []).entries()) {
         if ('any' in item) { conditionsAt(item.any,key+'/'+index+'/any',within); continue }

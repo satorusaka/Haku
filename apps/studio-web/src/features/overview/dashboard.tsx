@@ -1,4 +1,5 @@
 import type { V1OwnerOverview } from "@haku/contracts"
+import { ChoiceSegments } from "@/components/haku/choice-segments"
 import "@haku/renderer-react/style.css"
 import {
   Add01Icon,
@@ -18,7 +19,6 @@ import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Spinner } from "@/components/ui/spinner"
 import { ConnectionStatus } from "@/features/integrations/integration-state"
 import { actionLabels } from "@/features/operations/activity"
@@ -130,12 +130,8 @@ export function OwnerDashboard({ displays, spaceNames, integrations }: {
   return <div className="grid gap-6">
     <DisplayWall displays={displays} spaceNames={spaceNames} />
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <SegmentedControl role="group" aria-label="Range">
-        {(["24h", "7d", "30d"] as const).map(value => <SegmentedControlItem key={value} aria-pressed={range === value}
-          data-pressed={range === value || undefined} className="text-haku-secondary hover:text-foreground" onClick={() => setRange(value)}>
-          {value}
-        </SegmentedControlItem>)}
-      </SegmentedControl>
+      <ChoiceSegments aria-label="Range" value={range} onChange={setRange} itemClassName="text-haku-secondary hover:text-foreground"
+        options={(["24h", "7d", "30d"] as const).map(value => ({ value, label: value }))} />
       <p className="text-xs text-haku-secondary" role="status">
         {overview.isFetching ? "Updating…" : data ? `Updated ${new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(new Date(data.generatedAt))}` : ""}
       </p>

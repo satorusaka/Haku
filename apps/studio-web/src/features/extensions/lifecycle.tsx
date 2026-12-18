@@ -12,7 +12,7 @@ import { MenuItem } from "@/components/ui/menu"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import {
-  releaseChanges, releaseWidgets, useExtensionImpact, useInstalledWidgets, useLatestRelease, useRemove, useRollback, useUpdate,
+  releaseChanges, releaseWidgets, useExtensionImpact, useInstalledWidgets, useAvailableUpdate, useRemove, useRollback, useUpdate,
   type InstalledExtension,
 } from "./data"
 import { RuntimePermissions } from "./runtime-permissions"
@@ -21,11 +21,11 @@ type Action = "update" | "rollback" | "remove"
 
 /** Update status for an installed extension (K29): checking, an available update, or up to date. */
 export function UpdateStatus({ extension }: { extension: InstalledExtension }) {
-  const latest = useLatestRelease(extension.id)
-  if (latest.isPending) return <StatusBadge>Checking</StatusBadge>
-  if (latest.isError) return <StatusBadge tone="warning">Check failed</StatusBadge>
-  return latest.data.version !== extension.activeVersion
-    ? <StatusBadge tone="info">Update {latest.data.version}</StatusBadge>
+  const available = useAvailableUpdate(extension.id)
+  if (available.isPending) return <StatusBadge>Checking</StatusBadge>
+  if (available.isError) return <StatusBadge tone="warning">Check failed</StatusBadge>
+  return available.data
+    ? <StatusBadge tone="info">Update {available.data.version}</StatusBadge>
     : <StatusBadge tone="positive">Up to date</StatusBadge>
 }
 
@@ -37,11 +37,10 @@ function useDisplayNames(ids: string[] | undefined) {
 
 /** Update, roll back or remove an installed extension (K30–K34). Each switches in one step and reports back through onDone. */
 export function ExtensionActions({ extension, onDone }: { extension: InstalledExtension; onDone: (message: string) => void }) {
-  const latest = useLatestRelease(extension.id)
+  const update = useAvailableUpdate(extension.id).data
   const [action, setAction] = useState<Action | null>(null)
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const update = latest.data && latest.data.version !== extension.activeVersion ? latest.data : undefined
   function show(next: Action) { setAction(next); setOpen(true) }
   return <>
     <ActionMenu label={`${extension.manifest.title} actions`} variant="ghost" triggerRef={trigger}>
@@ -69,7 +68,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
   const phone = useMediaQuery("(width < 768px)")
   const title = extension.manifest.title
   const active = extension.activeVersion
-  const latest = useLatestRelease(extension.id)
+  const latest = useAvailableUpdate(extension.id)
   const impact = useExtensionImpact(extension.id)
   const displays = useDisplayNames(impact.data?.displayIds)
   const current = useInstalledWidgets(extension.packageKey)

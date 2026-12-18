@@ -22,9 +22,11 @@ export type V3EventKindSpec = {
   urgency: 'normal' | 'critical'
   /** The reaction a display starts with before anyone changes it. */
   suggests: V3Reaction
+  /** The key of the built-in widget a display covers the kind with when no cover page of its own does (doc 35, HAK-417). */
+  builtInCover?: string
 }
 export const v3EventKinds = {
-  'media.playing': { title: 'Media playing', capability: 'media.playback.v1', lingerMs: 30_000, urgency: 'normal', suggests: 'cover' },
+  'media.playing': { title: 'Media playing', capability: 'media.playback.v1', lingerMs: 30_000, urgency: 'normal', suggests: 'cover', builtInCover: 'haku.now-playing' },
   // Smart rotate's calendar signal (ADR-026) as an event: the first 10 minutes of a timed calendar event.
   'calendar.starting': { title: 'Event starting', capability: 'calendar.events.v1', lingerMs: 0, urgency: 'normal', suggests: 'rotate' },
   // The first safety kind: proves critical precedence with the plain built-in cover. Alarm and doorbell follow (HAK-268).

@@ -1,6 +1,7 @@
 // An integration's Settings tab (Linear doc 12, HAK-387): the linked extension's settings as cards, one per section. A
 // list setting gets its own card with a search the extension answers and a reorderable list; a location setting opens
 // a dialog. Every change is a draft until Save, which applies plain changes to the running module without a reconnect.
+import { DragHandle } from "@/components/haku/drag-handle"
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
@@ -8,7 +9,7 @@ import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import {
-  DragDropVerticalIcon, Key01Icon, Location01Icon, MinusSignCircleIcon, Search01Icon, Settings02Icon, ToggleOnIcon,
+  Key01Icon, Location01Icon, MinusSignCircleIcon, Search01Icon, Settings02Icon, ToggleOnIcon,
 } from "@hugeicons/core-free-icons"
 import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue, readChoices, readLocation } from "@haku/contracts"
 import type { V1ExtensionManifest, V1IntegrationSettingOption, V1LocationSettingValue, V1SettingChoice } from "@haku/contracts"
@@ -27,6 +28,7 @@ import {
 } from "@/components/ui/combobox"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Radio, RadioGroup } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { StatusBadge } from "@/shell/status-badge"
 import { parseCoordinates } from "@/features/displays/display-settings"
@@ -254,11 +256,11 @@ function LocationDialog({ setting, place, household, phone, open, onOpenChange, 
       <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button disabled={!valid} onClick={() => onSave(mode === "custom" ? { mode, ...parsed! } : { mode } as V1LocationSettingValue)}>Done</Button>
     </>}>
-    <div role="radiogroup" aria-label={setting.label} className="divide-y divide-haku-divider-subtle overflow-hidden rounded-xl border border-haku-divider-subtle">
+    <RadioGroup aria-label={setting.label} value={mode} onValueChange={next => setMode(next as V1LocationSettingValue["mode"])}
+      className="gap-0 divide-y divide-haku-divider-subtle overflow-hidden rounded-xl border border-haku-divider-subtle">
       {options.map(option => <div key={option.mode} className="px-3.5 py-3">
         <label className={cn("flex items-start gap-3", option.disabled ? "opacity-64" : "cursor-pointer")}>
-          <input type="radio" name="location-mode" className="mt-1 size-4 accent-foreground" checked={mode === option.mode}
-            disabled={option.disabled} onChange={() => setMode(option.mode)} />
+          <Radio value={option.mode} disabled={option.disabled} className="mt-0.5" />
           <span><span className="block">{option.label}</span>
             {option.note && <span className="block text-xs text-haku-secondary">{option.note}</span>}</span>
         </label>
@@ -271,7 +273,7 @@ function LocationDialog({ setting, place, household, phone, open, onOpenChange, 
           {locating && <p role="status" className="text-sm text-haku-secondary">{locating}</p>}
         </div>}
       </div>)}
-    </div>
+    </RadioGroup>
   </ResponsiveOverlay>
 }
 
@@ -432,12 +434,8 @@ function ChoiceRow({ item, code, position, used, onKey, onRemove }: {
   return <li ref={setNodeRef} data-choice={item.value} data-dragging={isDragging || undefined}
     style={{ transform: CSS.Translate.toString(transform), transition }}
     className="relative flex min-h-14 items-center gap-3 bg-card px-2 py-2 data-dragging:z-10 data-dragging:shadow-lg">
-    <button ref={setActivatorNodeRef} type="button" data-drag-handle aria-label={`Reorder ${item.label}`}
-      aria-roledescription="sortable" aria-describedby={attributes["aria-describedby"]} aria-description={`Position ${position}`}
-      onKeyDown={onKey} {...listeners}
-      className="flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-haku-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing">
-      <StudioIcon icon={DragDropVerticalIcon} className="size-4" aria-hidden />
-    </button>
+    <DragHandle label={`Reorder ${item.label}`} position={position} activatorRef={setActivatorNodeRef} listeners={listeners}
+      describedBy={attributes["aria-describedby"]} onKeyDown={onKey} className="size-8 shrink-0 sm:size-8" />
     {code && <span className="w-14 shrink-0 font-mono text-sm text-haku-secondary">{item.value}</span>}
     <span className="min-w-0 flex-1">
       <span className="block truncate">{item.label}</span>

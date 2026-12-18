@@ -1,5 +1,5 @@
 import {
-  alternatives, artwork, button, choiceRow, optional, clip, drawer, frame, icon, image, input, joined, levelRow, marquee, modify, more, padding,
+  alternatives, artwork, button, choiceRow, optional, clip, drawer, frame, icon, image, input, joined, levelRow, marquee, modify, more, opensCover, padding,
   progress, range, section, setting, stack, text, textSetting, toggle, toggleRow, toggleSetting, widget, preview,
 } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
@@ -120,10 +120,10 @@ export const volume: V3Node = {
 
 /** The artwork, square, clipped concentric with the tile; a note on a well while there is none. */
 const cover = (side: number, note: number): V3Node => modify(image(field('artwork'), icon('music_note', undefined, note, true), 'Cover artwork'),
-  frame({ width: side, height: side }), clip('concentric'))
+  frame({ width: side, height: side }), clip('concentric'), opensCover('media.playing', player))
 /** The artwork as tall as its row, reaching 2 units past it, as v2's. */
 const tallCover = (note: number): V3Node => modify(image(field('artwork'), icon('music_note', undefined, note, true), 'Cover artwork', 1),
-  clip('concentric'))
+  clip('concentric'), opensCover('media.playing', player))
 const tinted = (root: V3Node, extra: Record<string, unknown> = {}) => artwork({ root, ...extra }, { image: field('artwork'), when: [isnt('state', 'idle')] })
 
 // The More drawer (Haku DS Media drawer): power and volume, the input (only when the player lists inputs), shuffle and repeat.
@@ -162,7 +162,7 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
   ) }, { image: field('artwork'), when: [isnt('state', 'idle')], fill: 'image' }),
   // The square cover, the heading and bar under it, then the transport centred in the spare height over the volume.
   '3x6': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 20, fill: true },
-    modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 1), clip('concentric')),
+    modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 1), clip('concentric'), opensCover('media.playing', player)),
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
       stack({ axis: 'vertical', align: 'stretch', gap: 18 }, titleRow(), position(true)),
       wideTransport(),
@@ -181,7 +181,7 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
       volume,
     )), { padding: 20 }),
   '4x6': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 14, fill: true },
-    modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 1), clip('concentric')),
+    modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 1), clip('concentric'), opensCover('media.playing', player)),
     // v2 sets the controls 4 in from the artwork's edges. Height the cover leaves goes between the bar and the controls.
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 14, fill: true },
       modify(stack({ axis: 'vertical', align: 'stretch', gap: 20 },

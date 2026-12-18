@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
-import { v1ConfigurationSchema, v1PublicationIssues } from '@haku/contracts'
+import { v1ConfigurationSchema, v1PublicationIssues, withBuiltInCovers } from '@haku/contracts'
 import type { V1Configuration, V1DraftParking } from '@haku/contracts'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
+import { v3EventKinds } from '@haku/contracts/v3'
 import { lockActiveWidgetVersions } from '../widgets/catalog.ts'
 import { recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
@@ -61,9 +62,14 @@ export async function publishDisplay(
     }
   }
   if (issues.length) throw new V1Problem(422, 'INVALID_PUBLICATION', 'Unprocessable Content', undefined, { issues })
-  // A Full Page widget's complications (doc 29) pin their own versions too.
-  const definitionIds = [...new Set(configuration.pages.flatMap(page => page.widgets.flatMap(widget =>
-    [widget.definitionId, ...Object.values(widget.complications ?? {}).map(item => item.definitionId)])))]
+  // A Full Page widget's complications (doc 29) pin their own versions too, and so do the built-in covers (HAK-417).
+  const builtInKeys = new Map((await pool.query<{ key: string; id: string }>(
+    'SELECT key, id FROM haku_v1.widget_definitions WHERE key = ANY($1::text[]) AND NOT retired',
+    [Object.values(v3EventKinds).flatMap(kind => 'builtInCover' in kind ? [kind.builtInCover] : [])],
+  )).rows.map(row => [row.key, row.id]))
+  const builtIns = withBuiltInCovers(configuration, key => builtInKeys.get(key)).pages.flatMap(page => page.widgets.map(widget => widget.definitionId))
+  const definitionIds = [...new Set([...builtIns, ...configuration.pages.flatMap(page => page.widgets.flatMap(widget =>
+    [widget.definitionId, ...Object.values(widget.complications ?? {}).map(item => item.definitionId)]))])]
   return inV1Transaction(pool, async db => {
     const versions = await lockActiveWidgetVersions(db, definitionIds)
     const { activeRevisionId } = await readDisplay(db, accountId, displayId)
@@ -72,8 +78,14 @@ export async function publishDisplay(
     )
     if (!stored) throw new Error('Registered display has no draft.')
     checkPublicationVersion(activeRevisionId, stored.version, expectedRevisionId, expectedVersion)
-    const bindings = await prepareRevisionBindings(db, displayId, configuration, versions)
-    const revision = await appendRevision(db, displayId, configuration, bindings)
+    // A kind with a built-in cover (Now playing for media) covers the display without anyone adding a cover (HAK-417).
+    const active = new Set(versions.map(version => version.definitionId))
+    const published = withBuiltInCovers(configuration, key => {
+      const id = builtInKeys.get(key)
+      return id && active.has(id) ? id : undefined
+    })
+    const bindings = await prepareRevisionBindings(db, displayId, published, versions)
+    const revision = await appendRevision(db, displayId, published, bindings)
     await recordAudit(db, audit, 'display.publish', [displayId, revision.id])
     return revision
   })

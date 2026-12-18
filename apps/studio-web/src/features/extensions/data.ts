@@ -23,7 +23,7 @@ export const extensionKeys = {
   impact: (id: string) => ["extensions", "installed", id, "impact"] as const,
   releases: (repository: string) => ["extensions", "releases", repository] as const,
   preview: (repository: string, version: string | undefined) => ["extensions", "preview", repository, version ?? "latest"] as const,
-  latest: (id: string) => ["extensions", "installed", id, "latest"] as const,
+  update: (id: string) => ["extensions", "installed", id, "update"] as const,
   github: ["extensions", "github"] as const,
 }
 
@@ -106,10 +106,21 @@ export function contentsLabel(widgetCount: number, hasIntegration: boolean) {
   return parts.join(" · ") || "Nothing"
 }
 
-/** The latest GitHub release of an installed extension, verified. Kept for ten minutes; "Check for updates" refreshes it. */
-export const useLatestRelease = (id: string) => useQuery({
-  queryKey: extensionKeys.latest(id), retry: false, staleTime: 600_000,
-  queryFn: ({ signal }) => extensionsV1.release(id, undefined, signal),
+let updateChecks: Promise<unknown> = Promise.resolve()
+/** Runs update checks one at a time: the server reads GitHub two requests at a time and refuses more (HAK-394). */
+function oneAtATime<T>(check: () => Promise<T>) {
+  const next = updateChecks.then(check, check)
+  updateChecks = next.catch(() => undefined)
+  return next
+}
+
+/**
+ * The verified update an installed extension should take, or null when it's current: newer than the active release,
+ * compatible, and the catalog's pick for a curated extension. Kept for ten minutes; "Check for updates" refreshes it.
+ */
+export const useAvailableUpdate = (id: string) => useQuery({
+  queryKey: extensionKeys.update(id), retry: false, staleTime: 600_000,
+  queryFn: ({ signal }) => oneAtATime(() => extensionsV1.availableUpdate(id, signal)),
 })
 
 /** Refreshes what an activation changes, including the published displays whose widgets moved to the new release. */

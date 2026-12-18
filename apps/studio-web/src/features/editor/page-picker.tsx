@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react"
+import { SearchField } from "@/components/haku/search-field"
 import { referenceProfile } from "@haku/contracts"
 import { isEventKind, v3EventKinds, type V3EventKind } from "@haku/contracts/v3"
-import { GridViewIcon, Layers01Icon, Notification01Icon, Search01Icon, SquareIcon } from "@hugeicons/core-free-icons"
+import { GridViewIcon, Layers01Icon, Notification01Icon, SquareIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
+import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
 import { cn } from "@/lib/utils"
 import { fullPageFootprint, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import { categories, categoryOf, WidgetThumbnail } from "./widget-picker"
@@ -68,11 +69,7 @@ export function PagePicker({ open, onOpenChange, catalog, covers, onAdd }: {
     <DialogPopup className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
       <div className="grid h-[min(640px,calc(100dvh-2rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
         <nav aria-label="Page kinds" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
-          <label className="relative mb-2 block">
-            <span className="sr-only">Search pages</span>
-            <StudioIcon icon={Search01Icon} className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" />
-            <Input type="search" placeholder="Search pages" className="ps-8" value={query} onChange={event => setQuery(event.target.value)} />
-          </label>
+          <SearchField label="Search pages" value={query} onSearch={setQuery} className="mb-2" />
           {[{ id: "all", label: "All pages", icon: Layers01Icon, choices: all.flatMap(section => section.choices) }, ...all].map(item =>
             <Button key={item.id} variant={category === item.id ? "secondary" : "ghost"} aria-pressed={category === item.id}
               className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal aria-pressed:text-active-tool" onClick={() => setCategory(item.id)}>
@@ -86,7 +83,7 @@ export function PagePicker({ open, onOpenChange, catalog, covers, onAdd }: {
             <DialogTitle className="text-xl font-normal">Add page</DialogTitle>
             <DialogDescription className="sr-only">Choose a grid page, a Full Page widget, or a cover.</DialogDescription>
           </div>
-          <div role="radiogroup" aria-label="Pages" className="min-h-0 overflow-y-auto px-7 py-4">
+          <RadioGroup aria-label="Pages" value={chosen ?? ""} onValueChange={id => setChosen(id as string)} className="block min-h-0 overflow-y-auto px-7 py-4">
             {sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
               <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
               <div className="flex flex-wrap items-start gap-x-5 gap-y-4">
@@ -94,9 +91,9 @@ export function PagePicker({ open, onOpenChange, catalog, covers, onAdd }: {
                   const id = choiceId(choice)
                   const on = chosen === id
                   const replaces = choice.type === "cover" && covers.has(choice.kind)
-                  return <button key={id} type="button" role="radio" aria-checked={on} onClick={() => setChosen(id)} onDoubleClick={() => add(choice)}
-                    className="grid justify-items-start gap-2 text-start outline-none">
-                    <span className={cn("block rounded-[14px] p-1 outline-2 transition-[outline-color]",
+                  return <RadioPrimitive.Root key={id} value={id} nativeButton render={<button type="button" />} onDoubleClick={() => add(choice)}
+                    className="group/page grid cursor-pointer justify-items-start gap-2 text-start outline-none">
+                    <span className={cn("block rounded-[14px] p-1 outline-2 transition-[outline-color] group-focus-visible/page:ring-2 group-focus-visible/page:ring-ring",
                       on ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
                       <ScreenCard choice={choice} />
                     </span>
@@ -106,11 +103,11 @@ export function PagePicker({ open, onOpenChange, catalog, covers, onAdd }: {
                         : choice.type === "cover" ? replaces ? `${choice.entry.title} · Replaces your current cover` : `${choice.entry.title} · Shows while it lasts`
                           : "Full Page"}</span>
                     </span>
-                  </button>
+                  </RadioPrimitive.Root>
                 })}
               </div>
             </section>) : <p className="py-10 text-center text-haku-secondary">No pages match “{query}”.</p>}
-          </div>
+          </RadioGroup>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
             <p role="status" className="text-sm text-haku-secondary">{!picked ? "Choose a page."
               : picked.type === "cover" ? `Shows above your pages while ${v3EventKinds[picked.kind].title.toLowerCase()} lasts.`

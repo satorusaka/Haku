@@ -464,6 +464,4 @@
 
 /* Doc 35 (HAK-382): a page's own shader background fills the page; a new palette fades in over the old one. */
 .hv3-shader { position:absolute; inset:0; overflow:hidden; }
-.hv3-shader-layer { position:absolute; inset:0; animation: hv3-shader-in 800ms linear both; }
-.hv3-shader-layer:only-child { animation:none; }
-@keyframes hv3-shader-in { from { opacity:0; } }
+.hv3-shader-layer { position:absolute; inset:0; }

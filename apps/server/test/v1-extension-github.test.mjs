@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { createGitHubExtensions } from '../src/v1/modules/extensions/github.ts'
+import { compareVersions, createGitHubExtensions } from '../src/v1/modules/extensions/github.ts'
 import { HttpReadError, rateLimitRetryAt } from '../src/v1/modules/integrations/bounded-http.ts'
 
 // HAK-374: GitHub allows 60 unauthenticated API requests an hour for a whole network, so Haku reads file contents
@@ -22,7 +22,7 @@ async function fakeGitHub() {
       state.api.push(path)
       state.tokens.push(token)
       if (Date.now() < state.limitedUntil) throw limited()
-      if (path === '/repos/' + repository + '/releases?per_page=10') {
+      if (path === '/repos/' + repository + '/releases?per_page=30') {
         return [{ tag_name: 'v1.1.0', draft: false, prerelease: false, published_at: '2026-12-01T00:00:00Z' }]
       }
       throw new HttpReadError('httpStatus', 404)
@@ -57,7 +57,7 @@ test('the curated catalog and release manifests come from raw files, not the API
 
   const releases = await extensions.releases(repository)
   assert.deepEqual(releases.map(release => [release.version, release.compatibility]), [['1.1.0', 'compatible']])
-  assert.deepEqual(github.state.api, ['/repos/' + repository + '/releases?per_page=10'], 'A release list costs one API call.')
+  assert.deepEqual(github.state.api, ['/repos/' + repository + '/releases?per_page=30'], 'A release list costs one API call.')
   assert.deepEqual(github.state.raw.slice(1), [repository + '@v1.1.0:haku-extension.json'])
 })
 
@@ -73,7 +73,7 @@ test('a rate limit is its own problem, stops further API calls and keeps showing
   assert.deepEqual(await extensions.releases(repository), listed, 'An expired list is still served while GitHub refuses.')
 
   const calls = github.state.api.length
-  await assert.rejects(extensions.latestVersion(repository), error => {
+  await assert.rejects(extensions.releases(repository + '-other'), error => {
     assert.equal(error.status, 429)
     assert.equal(error.code, 'GITHUB_RATE_LIMITED')
     assert.equal(error.details.retryAt, new Date(github.state.limitedUntil).toISOString())
@@ -94,4 +94,39 @@ test('a rate-limited raw file is a rate limit too', async () => {
   await assert.rejects(extensions.releases(repository), { status: 429, code: 'GITHUB_RATE_LIMITED' })
   // Browsing never fails outright: with nothing cached the catalog is unavailable rather than an error.
   assert.equal((await extensions.browse()).curatedStatus, 'unavailable')
+})
+
+test('versions sort by semantic version precedence, prereleases below their release (HAK-394)', () => {
+  const sorted = ['1.0.0-alpha.beta', '1.0.0', '1.0.0-rc.10', '1.0.0-beta.2', '1.0.0-alpha', '1.0.0-rc.2', '1.0.0-beta.11',
+    '1.0.0-alpha.1', '1.0.0-beta', '0.9.9', '1.10.0', '1.2.0'].sort(compareVersions)
+  assert.deepEqual(sorted, ['1.10.0', '1.2.0', '1.0.0', '1.0.0-rc.10', '1.0.0-rc.2', '1.0.0-beta.11', '1.0.0-beta.2', '1.0.0-beta',
+    '1.0.0-alpha.beta', '1.0.0-alpha.1', '1.0.0-alpha', '0.9.9'])
+})
+
+test('the release offered is the newest compatible one, newer than the active release (HAK-394)', async () => {
+  const base = JSON.parse(await readFile(new URL('releases/1.1.0/haku-extension.json', sample), 'utf8'))
+  // Listed by date, as GitHub does: a run of prereleases after the newest stable, and an incompatible 3.0.0.
+  const tags = [['3.1.0-rc.2', true], ['3.1.0-rc.1', true], ['3.0.0', false], ...Array.from({ length: 12 }, (_, index) =>
+    ['1.5.0-beta.' + index, true]), ['2.0.0', false], ['1.1.0', false], ['1.0.0', false]]
+  const extensions = createGitHubExtensions({
+    async read(path) {
+      if (path === '/repos/' + repository + '/releases?per_page=30') {
+        return tags.map(([version, prerelease]) => ({ tag_name: 'v' + version, draft: false, prerelease, published_at: null }))
+      }
+      throw new HttpReadError('httpStatus', 404)
+    },
+    async raw(_repo, ref) {
+      const version = ref.slice(1)
+      return Buffer.from(JSON.stringify({ ...base, version, ...(version === '3.0.0' ? { compatibility: { serverMajor: 99 } } : {}) }))
+    },
+  })
+  const listed = await extensions.releases(repository)
+  assert.deepEqual(listed.map(item => item.version), ['3.1.0-rc.2', '3.1.0-rc.1', '3.0.0', '2.0.0', '1.5.0-beta.11', '1.5.0-beta.10',
+    '1.5.0-beta.9', '1.5.0-beta.8', '1.1.0', '1.0.0'], 'A run of prereleases doesn\'t push stable releases off the list.')
+  assert.equal(listed[2].compatibility, 'incompatible')
+  assert.equal(await extensions.newestRelease(repository), '2.0.0', 'A new install takes the newest compatible stable release.')
+  assert.equal(await extensions.newestRelease(repository, '1.0.0'), '2.0.0')
+  assert.equal(await extensions.newestRelease(repository, '2.0.0'), null, 'An incompatible newer release isn\'t an update.')
+  assert.equal(await extensions.newestRelease(repository, '3.1.0-rc.1'), '3.1.0-rc.2', 'Someone on a prerelease is offered the next one.')
+  assert.equal(await extensions.newestRelease(repository, '2.5.0'), null, 'A newer active release is never offered a downgrade.')
 })

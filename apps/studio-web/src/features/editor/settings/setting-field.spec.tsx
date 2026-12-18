@@ -44,7 +44,7 @@ describe("SettingField", () => {
 
   it("number clamps to its range", () => {
     const onChange = draw({ kind: "number", label: "Count", default: 5, min: 1, max: 10 }, 5)
-    const input = screen.getByRole("spinbutton", { name: "Count" })
+    const input = screen.getByRole("textbox", { name: "Count" })
     fireEvent.change(input, { target: { value: "42" } })
     fireEvent.blur(input)
     expect(onChange).toHaveBeenLastCalledWith(10)
@@ -55,10 +55,10 @@ describe("SettingField", () => {
 
   it("three short choices are segments; a longer label gets the menu instead of truncated segments", () => {
     draw({ kind: "choice", label: "Month", default: "0", choices: [{ value: "-1", label: "Previous" }, { value: "0", label: "This" }, { value: "1", label: "Next" }] }, "0")
-    expect(screen.getByRole("group", { name: "Month" })).toBeInTheDocument()
+    expect(screen.getByRole("radiogroup", { name: "Month" })).toBeInTheDocument()
     cleanup()
     draw({ kind: "choice", label: "Show", default: "0", choices: [{ value: "-1", label: "Previous month" }, { value: "0", label: "This month" }, { value: "1", label: "Next month" }] }, "0")
-    expect(screen.queryByRole("group", { name: "Show" })).toBeNull()
+    expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull()
     expect(screen.getByRole("combobox", { name: "Show" })).toBeInTheDocument()
     cleanup()
   })
@@ -71,12 +71,12 @@ describe("SettingField", () => {
 
   it("choice with 3 choices renders a segmented control, with 4 a select", () => {
     const onChange = draw({ kind: "choice", label: "Mode", choices: choices(3), default: "v0" }, "v0")
-    expect(screen.getByRole("group", { name: "Mode" })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Choice 2" }))
+    expect(screen.getByRole("radiogroup", { name: "Mode" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("radio", { name: "Choice 2" }))
     expect(onChange).toHaveBeenCalledWith("v2")
     cleanup()
     draw({ kind: "choice", label: "Mode", choices: choices(4), default: "v0" }, "v0")
-    expect(screen.queryByRole("group", { name: "Mode" })).toBeNull()
+    expect(screen.queryByRole("radiogroup", { name: "Mode" })).toBeNull()
     expect(screen.getByRole("combobox", { name: "Mode" })).toBeInTheDocument()
   })
 
@@ -126,9 +126,9 @@ describe("SettingField", () => {
 
   it("hourCycle renders the 24/12-hour control", () => {
     const onChange = draw({ kind: "hourCycle", label: "Clock", default: "h23" }, "h23")
-    expect(screen.getByRole("group", { name: "Clock" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "24-hour" })).toHaveAttribute("aria-pressed", "true")
-    fireEvent.click(screen.getByRole("button", { name: "12-hour" }))
+    expect(screen.getByRole("radiogroup", { name: "Clock" })).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "24-hour" })).toHaveAttribute("aria-checked", "true")
+    fireEvent.click(screen.getByRole("radio", { name: "12-hour" }))
     expect(onChange).toHaveBeenCalledWith("h12")
   })
 })

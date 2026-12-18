@@ -6,11 +6,14 @@ import { IconPicker, materialSymbolsSite } from "./icon-picker"
 import { Switch } from "@/components/ui/switch"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
+import { NumberField, NumberFieldDecrement, NumberFieldGroup, NumberFieldIncrement, NumberFieldInput } from "@/components/ui/number-field"
+import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { ListSetting } from "./list-setting"
 import { OptionIconsSetting } from "./option-icons"
+
+const hourCycles = [{ value: "auto", label: "Household" }, { value: "h23", label: "24-hour" }, { value: "h12", label: "12-hour" }] as const
 
 /** The longest choice label a three-way segmented control shows whole in the inspector. */
 export const segmentLabelMax = 10
@@ -72,16 +75,17 @@ export function SettingField({ name, declaration, value, onChange, context }: {
 }) {
   const labelId = `editor-setting-${name}`
   switch (declaration.kind) {
-    case "toggle": case "background": return <label className="flex min-h-8 items-center justify-between gap-3 wrap-anywhere">
-      {declaration.label}
-      <Switch checked={value === true} onCheckedChange={checked => onChange(checked === true)} />
-    </label>
+    case "toggle": case "background": return <Field className="items-stretch">
+      <FieldLabel className="flex min-h-8 w-full items-center justify-between gap-3 font-normal wrap-anywhere">
+        {declaration.label}
+        <Switch checked={value === true} onCheckedChange={checked => onChange(checked === true)} />
+      </FieldLabel>
+    </Field>
+    // A segmented choice is a group of radios with its own name, so it sits outside Field, which would name each radio.
     case "hourCycle": return <div className="grid gap-1">
       <span id={labelId} className={fieldLabel}>{declaration.label}</span>
-      <SegmentedControl role="group" aria-labelledby={labelId} className="w-full">
-        {([["auto", "Household"], ["h23", "24-hour"], ["h12", "12-hour"]] as const).map(([cycle, label]) => <SegmentedControlItem key={cycle} className="flex-1"
-          aria-pressed={value === cycle} data-pressed={value === cycle || undefined} onClick={() => onChange(cycle)}>{label}</SegmentedControlItem>)}
-      </SegmentedControl>
+      <ChoiceSegments aria-labelledby={labelId} className="w-full" itemClassName="flex-1" options={hourCycles}
+        value={value === "auto" || value === "h23" || value === "h12" ? value : null} onChange={onChange} />
     </div>
     case "icon": return <Field className="items-stretch gap-1">
       <FieldLabel id={labelId} className={fieldLabel}>{declaration.label}</FieldLabel>
@@ -101,12 +105,8 @@ export function SettingField({ name, declaration, value, onChange, context }: {
       // Segments only while every label fits a third of the inspector; longer labels get the menu, never truncated segments.
       if (Array.isArray(declaration.choices) && options.length <= 3 && options.every(option => option.label.length <= segmentLabelMax)) return <div className="grid grid-cols-1 gap-1">
         <span id={labelId} className={`${fieldLabel} wrap-anywhere`}>{declaration.label}</span>
-        <SegmentedControl role="group" aria-labelledby={labelId} className="w-full">
-          {options.map(option => <SegmentedControlItem key={option.value} className="min-w-0 flex-1" aria-pressed={current === option.value}
-            data-pressed={current === option.value || undefined} onClick={() => onChange(option.value)}>
-            <span className="truncate" title={option.label}>{option.label}</span>
-          </SegmentedControlItem>)}
-        </SegmentedControl>
+        <ChoiceSegments aria-labelledby={labelId} className="w-full" itemClassName="min-w-0 flex-1" value={current} onChange={onChange}
+          options={options.map(option => ({ value: option.value, label: <span className="truncate">{option.label}</span>, title: option.label }))} />
       </div>
       return <Field className="items-stretch gap-1">
         <FieldLabel id={labelId} className={fieldLabel}>{declaration.label}</FieldLabel>
@@ -120,16 +120,21 @@ export function SettingField({ name, declaration, value, onChange, context }: {
         </Select>
       </Field>
     }
-    case "number": return <Field className="items-stretch gap-1"><FieldLabel>{declaration.label}</FieldLabel>
-      <Input key={`${name}-${String(value)}`} type="number" min={declaration.min} max={declaration.max} step={declaration.step}
-        defaultValue={typeof value === "number" ? value : ""} onBlur={event => {
-          const raw = event.target.value.trim()
-          const typed = raw === "" ? (declaration.nullable ? null : declaration.default) : Number(raw)
-          if (typed !== null && !Number.isFinite(typed)) return
-          const next = typed === null ? null : Math.min(declaration.max ?? Infinity, Math.max(declaration.min ?? -Infinity, typed))
+    case "number": return <Field className="items-stretch gap-1"><FieldLabel id={labelId}>{declaration.label}</FieldLabel>
+      {/* Saved when committed (blur, Enter or a step), clamped to the declared range; an emptied field means no value
+          when the setting allows none, otherwise its default. */}
+      <NumberField key={`${name}-${String(value)}`} min={declaration.min} max={declaration.max} step={declaration.step ?? 1}
+        defaultValue={typeof value === "number" ? value : undefined}
+        onValueCommitted={typed => {
+          const next = typed === null ? (declaration.nullable ? null : declaration.default) : typed
           if (next !== value) onChange(next)
-          else event.target.value = next === null ? "" : String(next)
-        }} />
+        }}>
+        <NumberFieldGroup>
+          <NumberFieldDecrement />
+          <NumberFieldInput aria-labelledby={labelId} />
+          <NumberFieldIncrement />
+        </NumberFieldGroup>
+      </NumberField>
     </Field>
     case "text": {
       const maxLength = declaration.maxLength ?? 512

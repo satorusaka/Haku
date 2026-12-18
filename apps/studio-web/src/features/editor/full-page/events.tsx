@@ -1,4 +1,6 @@
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Field, FieldLabel } from "@/components/ui/field"
+import { Fieldset, FieldsetLegend } from "@/components/ui/fieldset"
 import { reactionHint, reactionOptions, type Reaction } from "./reactions"
 
 export type EventKindRow = {
@@ -32,20 +34,20 @@ export function EventsSection({ kinds, displays, role, onChange, disabled }: {
     {kinds.map(row => {
       const capped = row.integration === "off"
       const hint = reactionHint(row.urgency, role, capped)
-      return <fieldset key={row.kind} className="grid gap-2" disabled={disabled}>
-        <legend className="mb-1 text-haku-secondary">{row.title}{row.urgency === "critical" && <span className="ml-1 text-xs">· Alarm</span>}</legend>
-        <label className="grid gap-1 text-xs">
-          <span className="text-muted-foreground">Integration</span>
+      return <Fieldset key={row.kind} className="grid gap-2" disabled={disabled}>
+        <FieldsetLegend className="mb-1 font-normal text-haku-secondary">{row.title}{row.urgency === "critical" && <span className="ml-1 text-xs">· Alarm</span>}</FieldsetLegend>
+        <Field className="items-stretch gap-1">
+          <FieldLabel className="text-xs font-normal text-muted-foreground">Integration</FieldLabel>
           <ReactionSelect label={`${row.title} for the integration`} value={row.integration} urgency={row.urgency} role={role} disabled={disabled}
             onChange={reaction => onChange(row.kind, "integration", reaction)} />
-        </label>
-        {displays.map(display => <label key={display.id} className="grid gap-1 text-xs">
-          <span className="text-muted-foreground">{display.title}</span>
+        </Field>
+        {displays.map(display => <Field key={display.id} className="items-stretch gap-1">
+          <FieldLabel className="text-xs font-normal text-muted-foreground">{display.title}</FieldLabel>
           <ReactionSelect label={`${row.title} on ${display.title}`} value={capped ? "off" : row.displays[display.id] ?? row.integration}
             urgency={row.urgency} role={role} disabled={disabled || capped} onChange={reaction => onChange(row.kind, display.id, reaction)} />
-        </label>)}
+        </Field>)}
         {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-      </fieldset>
+      </Fieldset>
     })}
   </section>
 }

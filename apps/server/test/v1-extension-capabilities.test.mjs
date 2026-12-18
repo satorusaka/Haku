@@ -73,7 +73,7 @@ function githubFixture() {
     async read(path) {
       const [, repo, tail] = /^\/repos\/([^/]+\/[^/]+)(.*)$/.exec(path)
       if (!tail && ids.has(repo)) return { id: ids.get(repo), full_name: repo, private: false, default_branch: 'main' }
-      if (tail === '/releases?per_page=10') return []
+      if (tail === '/releases?per_page=30') return []
       const found = tail.startsWith('/contents/') ? files.get(repo + '/' + tail.slice('/contents/'.length)) : tags.get(repo + tail)
       if (!found) throw new HttpReadError('httpStatus', 404)
       return found

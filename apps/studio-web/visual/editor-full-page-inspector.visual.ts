@@ -31,3 +31,36 @@ test("a Full Page page and its widget share one inspector", async ({ page }, inf
   await expect(page.getByRole("region", { name: "Clock", exact: true })).toHaveCount(0)
   await expect(page.getByRole("complementary", { name: "Display inspector" })).toBeVisible()
 })
+
+// Widgets go only on grid pages (Jimmy, 18 Dec): with a Full Page page picked, Add widget uses the nearest grid page.
+test("Add widget on a Full Page page adds to the nearest grid page", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "The editor fixture is reviewed at desktop width.")
+  await page.goto("__editor?fullpage")
+  await page.getByRole("complementary", { name: "Display inspector" }).getByText("Clock").first().click()
+  await expect(page.getByRole("complementary", { name: "Full Page inspector" })).toBeVisible()
+  await page.getByRole("button", { name: "Add widget", exact: true }).click()
+  const picker = page.getByRole("dialog", { name: "Add widgets" })
+  await picker.getByRole("checkbox", { name: /^Switch / }).first().click()
+  await picker.getByRole("button", { name: "Add widget", exact: true }).click()
+  const inspector = page.getByRole("complementary", { name: "Widget inspector" })
+  await expect(inspector.getByRole("heading", { name: "Switch", exact: true })).toBeVisible()
+  // Climate is the page before the Clock page.
+  await expect(inspector.getByText(/^Climate · Switch/)).toBeVisible()
+})
+
+// A Full Page widget with nothing of its own to set shows no empty section, and has no resize handle even when the
+// same widget also comes in tile sizes (Jimmy, 18 Dec).
+test("a Full Page widget with no fields of its own shows no empty section or resize handle", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "The editor fixture is reviewed at desktop width.")
+  await page.goto("__editor?fullpage=date")
+  await page.getByRole("complementary", { name: "Display inspector" }).getByText("Clock").first().click()
+  const inspector = page.getByRole("complementary", { name: "Full Page inspector" })
+  await expect(inspector.getByText("Page 04 · Full Page · Date page")).toBeVisible()
+  // Every section between the separators has something in it.
+  const heights = await inspector.locator(":scope > div > :not([data-slot=separator])").evaluateAll(items => items.map(item => item.getBoundingClientRect().height))
+  expect(heights.length).toBeGreaterThan(1)
+  for (const height of heights) expect(height).toBeGreaterThan(0)
+  await page.locator(".editor-widget", { has: page.getByRole("article", { name: "Date page" }) }).click()
+  await expect(page.getByRole("complementary", { name: "Full Page inspector" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Resize widget" })).toHaveCount(0)
+})

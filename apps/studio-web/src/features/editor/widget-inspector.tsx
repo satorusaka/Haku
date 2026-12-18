@@ -1,5 +1,6 @@
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { LockIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
@@ -51,6 +52,17 @@ export function widgetName(widget: DraftWidget, fallback = "Light") {
 const capabilityLabel: Record<string, string> = {
   "control.power.v1": "switch", "control.level.v1": "dimmer or level", "control.number.v1": "number", "control.press.v1": "button or scene",
   "control.mode.v1": "mode list", "cover.position.v1": "cover", "fan.control.v1": "fan", "light.control.v1": "light", "light.power.v1": "light", "light.warmth.v1": "light with warmth", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "calendar.range.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
+}
+
+/**
+ * Whether a Full Page widget has anything of its own to set: complications, a resource or settings. Its size, label and
+ * tile background don't apply to a page, so without these the Full Page inspector leaves its section out.
+ */
+export function fullPageWidgetHasFields(entry?: CatalogEntry) {
+  if (!entry) return true
+  const { slots, inputs, settings } = entry.manifest
+  return Boolean(slots && Object.keys(slots).length) || Object.keys(inputs ?? {}).length > 0
+    || Object.entries(settings ?? {}).some(([key, declaration]) => key !== "label" && declaration.kind !== "background")
 }
 
 export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove, headless = false }: {
@@ -123,26 +135,27 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
         <span aria-hidden className="font-mono text-xs text-haku-secondary">{width}×{height}</span>
       </div>
       {/* Each size drawn to scale in cells, so wide and tall read at a glance; six fit on one row. */}
-      <SegmentedControl role="group" aria-labelledby="editor-footprint-label" className="grid w-full"
-        style={{ gridTemplateColumns: `repeat(${Math.min(footprints.length, 6)}, minmax(0, 1fr))` }}>
-        {footprints.map(size => {
-          const active = size.cols === width && size.rows === height
-          return <SegmentedControlItem key={`${size.cols}x${size.rows}`} aria-pressed={active}
-            className="h-auto flex-col justify-end gap-1.5 px-0 pt-2 pb-1.5 font-mono text-xs font-normal sm:h-auto"
-            data-pressed={active || undefined} disabled={footprints.length < 2} onClick={() => {
-              if (active) return
-              if (placement) onMove({ pageId: page.id, placement: { ...placement, ...size } })
-              else if (parkedAt) onMove({ parking: parkedAt, size })
-            }}>
-            <FootprintShape cols={size.cols} rows={size.rows} active={active} />
-            {size.cols}×{size.rows}
-          </SegmentedControlItem>
-        })}
-      </SegmentedControl>
+      {/* A Radio Group drawn as segments, like every single choice in Studio (ChoiceSegments), laid out as a grid. */}
+      <RadioGroup aria-labelledby="editor-footprint-label" value={`${width}x${height}`} disabled={footprints.length < 2}
+        render={<SegmentedControl />} className="grid w-full gap-0"
+        style={{ gridTemplateColumns: `repeat(${Math.min(footprints.length, 6)}, minmax(0, 1fr))` }}
+        onValueChange={key => {
+          const size = footprints.find(item => `${item.cols}x${item.rows}` === key)
+          if (!size || (size.cols === width && size.rows === height)) return
+          if (placement) onMove({ pageId: page.id, placement: { ...placement, ...size } })
+          else if (parkedAt) onMove({ parking: parkedAt, size })
+        }}>
+        {footprints.map(size => <RadioPrimitive.Root key={`${size.cols}x${size.rows}`} value={`${size.cols}x${size.rows}`} nativeButton
+          render={<SegmentedControlItem className="h-auto flex-col justify-end gap-1.5 px-0 pt-2 pb-1.5 font-mono text-xs font-normal sm:h-auto" />}>
+          <FootprintShape cols={size.cols} rows={size.rows} active={size.cols === width && size.rows === height} />
+          {size.cols}×{size.rows}
+        </RadioPrimitive.Root>)}
+      </RadioGroup>
       {entry && <ChoiceSizeNote note={choiceSizeNote({ manifest: entry.manifest, cols: width, rows: height, settings: widget.settings,
         reports: context.boundValues, profile })} />}
     </div>}
-    {background && <SettingField name={background[0]} declaration={fieldDeclaration(background[1])} context={context}
+    {/* A page never draws the tile surface (doc 35), so a Full Page widget has no background to switch off. */}
+    {!fullPage && background && <SettingField name={background[0]} declaration={fieldDeclaration(background[1])} context={context}
       value={fieldValue(background[1], widget.settings[background[0]])}
       onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [background[0]]: settingValue(background[1], next) } })} />}
     {inputs.length > 0 && <div className="grid grid-cols-1 gap-5">{inputs.map(([key, capability]) => {

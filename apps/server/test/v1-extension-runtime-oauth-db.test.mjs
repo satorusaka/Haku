@@ -54,7 +54,7 @@ function githubFixture(repository) {
     [`/repos/${repository}/contents/haku-extension.json?ref=${sha}`, fromFile(manifest)],
     [`/repos/${repository}/git/ref/tags/v1.0.0`, { ref: 'refs/tags/v1.0.0', object: { type: 'commit', sha } }],
     [`/repos/${repository}`, { id: 304, full_name: repository, private: false, default_branch: 'main' }],
-    [`/repos/${repository}/releases?per_page=10`, []],
+    [`/repos/${repository}/releases?per_page=30`, []],
   ])
   return async path => {
     if (!files.has(path)) throw new HttpReadError('httpStatus', 404)

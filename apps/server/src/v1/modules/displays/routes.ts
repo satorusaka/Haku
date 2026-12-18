@@ -1,4 +1,4 @@
-import { v1ConfigurationSchema, v1DisplayUpdateSchema, v1DraftParkingSchema, v1ViewportSchema } from '@haku/contracts'
+import { v1ConfigurationSchema, v1DisplayUpdateSchema, v1DraftParkingSchema, v1ViewportSchema, withoutBuiltInCovers, type V1Configuration } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -129,7 +129,7 @@ export function registerDisplayRoutes(
     const { expectedVersion, expectedRevisionId } = validate(publicationRequest, request.body)
     const revision = await publishDisplay(pool, actor.id, displayId, expectedVersion, expectedRevisionId, humanAudit(actor, request.id))
     changes.emit('display', displayId)
-    return reply.code(201).send(revision)
+    return reply.code(201).send(ownPages(revision))
   })
 
   app.get('/api/v1/displays/:displayId/publications', async request => {
@@ -143,6 +143,13 @@ export function registerDisplayRoutes(
   app.get('/api/v1/displays/:displayId/publications/:revisionId', async request => {
     const actor = await requireSession(pool, request)
     const { displayId, revisionId } = validate(revisionParams, request.params)
-    return inV1Transaction(pool, db => readRevision(db, actor.id, displayId, revisionId))
+    return ownPages(await inV1Transaction(pool, db => readRevision(db, actor.id, displayId, revisionId)))
   })
 }
+
+/**
+ * A revision as the person published it: the built-in cover pages publishing added (HAK-417) stay on the display's side,
+ * so Studio shows, compares and restores only what someone made.
+ */
+const ownPages = <T extends { configuration: V1Configuration }>(revision: T): T =>
+  ({ ...revision, configuration: withoutBuiltInCovers(revision.configuration) })

@@ -4919,7 +4919,7 @@
           }
         ],
         "x-authorization": "Owner",
-        "description": "Returns the verified repository ID, pinned commit and manifest digest required by activation. Custom repositories without an explicit version use the latest published GitHub release.",
+        "description": "Returns the verified repository ID, pinned commit and manifest digest required by activation. Custom repositories without an explicit version use the newest compatible stable release.",
         "parameters": [
           {
             "name": "repository",
@@ -5272,7 +5272,7 @@
     "/api/v1/extensions/installed/{packageId}/release": {
       "get": {
         "operationId": "previewExtensionUpdate",
-        "summary": "Verify a release for an installed extension",
+        "summary": "Verify a release of an installed extension",
         "tags": [
           "Extensions"
         ],
@@ -5295,7 +5295,7 @@
           {
             "name": "version",
             "in": "query",
-            "required": false,
+            "required": true,
             "schema": {
               "type": "string",
               "maxLength": 64,
@@ -5407,6 +5407,72 @@
           },
           "415": {
             "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/extensions/installed/{packageId}/update": {
+      "get": {
+        "operationId": "checkExtensionUpdate",
+        "summary": "Find and verify the update an installed extension should take",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "A curated extension follows the catalog's pinned version and stays on its release once it leaves the catalog. Another follows its newest compatible release, stable unless the active release is a prerelease. Only a newer version is offered; `update` is null when the extension is current.",
+        "parameters": [
+          {
+            "name": "packageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionUpdateCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
           },
           "422": {
             "$ref": "#/components/responses/Problem422"
@@ -16809,6 +16875,24 @@
           "items",
           "nextCursor"
         ]
+      },
+      "ExtensionUpdateCheck": {
+        "type": "object",
+        "required": [
+          "update"
+        ],
+        "properties": {
+          "update": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExtensionPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       }
     },
     "parameters": {

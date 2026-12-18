@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from "react"
-import { Popover } from "@base-ui/react/popover"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "react-router"
 import {
@@ -12,7 +11,9 @@ import { studioApi, type NotificationFeed } from "@/api/client"
 import { keys, useNotifications, useServerReady } from "@/api/queries"
 import { useStudioStreamState } from "@/api/studio-stream"
 import { StudioIcon } from "@/components/haku/icon"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { screenShort } from "@/features/displays/screen-labels"
 import { cn } from "@/lib/utils"
 import { useIsOwner } from "@/session/session"
@@ -46,20 +47,20 @@ export function NotificationTray({ items, open, onOpenChange, onMarkAllRead, act
   const pinned = items.filter(item => item.pinned)
   const rest = items.filter(item => !item.pinned)
   const close = () => onOpenChange?.(false)
-  return <Popover.Root open={open} onOpenChange={next => onOpenChange?.(next)}>
-    <Popover.Trigger render={<Button variant="ghost" size="icon" className="relative text-haku-secondary hover:text-haku-primary data-popup-open:bg-accent"
+  return <Popover open={open} onOpenChange={next => onOpenChange?.(next)}>
+    <PopoverTrigger render={<Button variant="ghost" size="icon" className="relative text-haku-secondary hover:text-haku-primary data-popup-open:bg-accent"
       aria-label={danger ? "Notifications, server offline" : unread ? `Notifications, ${unread} unread` : "Notifications"} />}>
       <StudioIcon icon={BellIcon} strokeWidth={1.5} />
-      {(unread > 0 || danger) && <span aria-hidden className={cn(
-        "absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[10px] leading-none ring-2 ring-shell",
-        danger ? "bg-destructive text-white" : "bg-cta text-cta-foreground",
-      )}>{danger && !unread ? "!" : unread > 9 ? "9+" : unread}</span>}
-    </Popover.Trigger>
-    <Popover.Portal>
-      <Popover.Positioner side="bottom" align="end" sideOffset={8} className="z-50">
-        <Popover.Popup initialFocus={false} className="studio-shell-type relative flex w-[380px] max-w-[calc(100vw-16px)] origin-(--transform-origin) flex-col rounded-lg border bg-popover text-sm text-haku-primary shadow-lg/5 outline-none not-dark:bg-clip-padding">
+      {(unread > 0 || danger) && <Badge aria-hidden variant={danger ? "destructive" : "default"} size="sm" className={cn(
+        "absolute -top-0.5 -right-0.5 h-4 min-w-4 rounded-full px-1 font-mono text-[10px] leading-none ring-2 ring-shell sm:h-4 sm:min-w-4 sm:text-[10px]",
+        !danger && "bg-cta text-cta-foreground",
+      )}>{danger && !unread ? "!" : unread > 9 ? "9+" : unread}</Badge>}
+    </PopoverTrigger>
+    {/* The tray lays out its own header, list and footer edge to edge, so the popup's viewport padding is removed. */}
+    <PopoverPopup side="bottom" align="end" sideOffset={8} initialFocus={false}
+      className="studio-shell-type w-[380px] max-w-[calc(100vw-16px)] text-sm text-haku-primary *:data-[slot=popover-viewport]:p-0">
           <div className="flex h-11 items-center justify-between border-b border-haku-divider-subtle ps-4 pe-2">
-            <Popover.Title className="m-0 text-sm font-normal">Notifications</Popover.Title>
+            <PopoverTitle className="m-0 text-sm font-normal">Notifications</PopoverTitle>
             {unread > 0 && onMarkAllRead && <Button variant="ghost" size="xs" className="text-haku-secondary" onClick={onMarkAllRead}>Mark all read</Button>}
           </div>
           {items.length === 0 ? <div className="grid justify-items-center gap-1 px-6 py-10 text-center">
@@ -75,10 +76,8 @@ export function NotificationTray({ items, open, onOpenChange, onMarkAllRead, act
               See all activity<StudioIcon icon={ArrowRight02Icon} />
             </Button>
           </div>}
-        </Popover.Popup>
-      </Popover.Positioner>
-    </Popover.Portal>
-  </Popover.Root>
+    </PopoverPopup>
+  </Popover>
 }
 
 function Row({ item, onNavigate }: { item: TrayItem; onNavigate: () => void }) {
