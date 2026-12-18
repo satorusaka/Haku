@@ -27,8 +27,13 @@ export function historyInput<const Alias extends string, const C extends History
 // ---- Scales ----
 /** Elapsed time across the requested window. Every series on it must request the same window. */
 export const windowTime = (): NonNullable<V3ChartScales['x']> => record({ kind: 'time', domain: 'window' })
-/** Time from the first to the last instant drawn, for forecast lists whose items carry `time` (HAK-296). */
-export const itemsTime = (): NonNullable<V3ChartScales['x']> => record({ kind: 'time', domain: 'items' })
+/**
+ * Time from the first to the last instant drawn, for forecast lists whose items carry `time` (HAK-296). With
+ * `padding: 'halfStep'` the scale reaches half an item step past each end, so every point sits in the middle of its
+ * column, like Swift Charts' `chartXScale(range: .plotDimension(padding:))` (HAK-458).
+ */
+export const itemsTime = (options: { padding?: 'halfStep' } = {}): NonNullable<V3ChartScales['x']> =>
+  record({ kind: 'time', domain: 'items', ...options })
 /** Fit observed values and rules, padded outward to a 1, 2 or 5 step. No implicit zero. */
 export const fit = (unit?: string, options: Pick<V3ChartLinear, 'resolution' | 'padding'> = {}): V3ChartLinear =>
   record({ kind: 'linear', domain: 'fit', ...(unit ? { unit } : {}), padding: 'auto', ...options })
@@ -66,7 +71,7 @@ export type ChartOptions = Omit<V3Chart, 'type' | 'marks' | 'sources'> & { sourc
 export function chart({ sources, ...options }: ChartOptions, ...marks: V3ChartMark[]): V3Node {
   return record({ type: 'chart', sources: Object.fromEntries(Object.entries(sources).map(([key, { ref }]) => [key, { ref }])), ...options, marks })
 }
-type Shorthand = { x: string; y: string; unit?: string; domain?: [number, number]; curve?: 'linear' | 'stepAfter'; paint?: string }
+type Shorthand = { x: string; y: string; unit?: string; domain?: [number, number]; curve?: 'linear' | 'stepAfter' | 'monotone'; paint?: string }
 const shorthand = (series: V3Ref, { x, y, unit, domain, curve, paint = 'accent' }: Shorthand, axes: ('x' | 'y')[]) => chart({
   sources: { a: series }, scales: { x: windowTime(), y: domain ? fixedDomain(domain[0], domain[1], unit) : fit(unit) },
   ...(axes.length ? { axes } : {}), summary: 'extrema',

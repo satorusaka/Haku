@@ -64,8 +64,9 @@ every size.
 ## Charts over forecast times
 
 `itemsTime()` is a time scale from the first to the last instant any mark draws, so a forecast fills the plot. See
-[Charts](charts.md). To sit a curve over twelve columns, place it in the middle track of a `[flex(1), flex(22), flex(1)]`
-grid so its first and last points land on the first and last column centres.
+[Charts](charts.md). To sit a curve over hour columns, pad the scale by half a step, `itemsTime({ padding: 'halfStep' })`:
+each point then lands on its column's centre, as Swift Charts' plot-dimension padding. `curve: 'monotone'` smooths the
+line without inventing a peak between two hours (HAK-458).
 
 ## Gaps
 

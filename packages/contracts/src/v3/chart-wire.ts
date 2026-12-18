@@ -23,9 +23,9 @@ const plotted = { source: name, x: field, y: field, paint: name }
 const label = z.string().max(chartDevelopmentEnvelope.labelLength).refine(value => value.trim().length > 0)
 const stat = z.strictObject({ stat: z.enum(['min', 'max']), source: name, field })
 const mark: z.ZodType<V3ChartMark> = z.discriminatedUnion('type', [
-  z.strictObject({ ...plotted, type: z.literal('line'), gaps: z.literal('break').optional(), curve: z.enum(['linear', 'stepAfter']).optional(),
+  z.strictObject({ ...plotted, type: z.literal('line'), gaps: z.literal('break').optional(), curve: z.enum(['linear', 'stepAfter', 'monotone']).optional(),
     pattern: z.enum(['solid', 'dash', 'dot']).optional(), stroke: z.number().min(0.5).max(8).optional() }),
-  z.strictObject({ ...plotted, type: z.literal('area'), gaps: z.literal('break').optional(), curve: z.enum(['linear', 'stepAfter']).optional(),
+  z.strictObject({ ...plotted, type: z.literal('area'), gaps: z.literal('break').optional(), curve: z.enum(['linear', 'stepAfter', 'monotone']).optional(),
     baseline: z.union([z.literal('plotMin'), finite]).optional() }),
   z.strictObject({ ...plotted, type: z.literal('point'), radius: z.number().min(0.5).max(8).optional() }),
   z.strictObject({ ...plotted, type: z.literal('bar'), x2: field, baseline: finite, currentPaint: name.optional(), opacity: z.number().min(0.1).max(1).optional() }),
@@ -42,7 +42,7 @@ export const chartSchema = z.strictObject({
     return count >= 1 && count <= chartDevelopmentEnvelope.sources
   }, `Bind 1 to ${chartDevelopmentEnvelope.sources} sources.`),
   scales: z.strictObject({
-    x: z.union([z.strictObject({ kind: z.literal('time'), domain: z.enum(['window', 'items']) }), band]).optional(),
+    x: z.union([z.strictObject({ kind: z.literal('time'), domain: z.enum(['window', 'items']), padding: z.literal('halfStep').optional() }), band]).optional(),
     y: z.union([linear, band]).optional(),
     color: steps.optional(),
   }),

@@ -62,3 +62,11 @@ test('a repeat takes a separator from outside the list, and fills and fits (HAK-
   assert.deepEqual(codes(widget(days({ separator: { type: 'text', text: { ref: '$item.time' } } }))), ['SCOPE_INVALID /layouts/0/root/separator/text'])
   assert.ok(codes(widget(days({ fit: 'yes' }))).length)
 })
+
+test('a forecast chart takes a monotone curve and half-step padding on items time only (HAK-458)', () => {
+  const chart = x => ({ type: 'chart', sources: { a: { ref: 'weather.hourly' } }, summary: 'latest',
+    scales: { x, y: { kind: 'linear', domain: 'fit', padding: 'auto' } },
+    marks: [{ type: 'line', source: 'a', x: 'time', y: 'temperature', paint: 'accent', curve: 'monotone', gaps: 'break' }] })
+  assert.deepEqual(codes(widget(chart({ kind: 'time', domain: 'items', padding: 'halfStep' }))), [])
+  assert.ok(codes(widget(chart({ kind: 'time', domain: 'window', padding: 'halfStep' }))).includes('SCALE_PADDING /layouts/0/root/scales/x/padding'))
+})

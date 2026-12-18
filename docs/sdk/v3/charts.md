@@ -31,7 +31,7 @@ list. Every series on a shared time axis must request the same window.
 | Builder | Scale | Notes |
 | -- | -- | -- |
 | `windowTime()` | time across the requested window | x only. Fields must be history instants: `at`, `start` or `end`. |
-| `itemsTime()` | time from the first to the last instant drawn | x only. For forecast lists: fields `time`, `at`, `start` or `end`, in UTC or with an offset. Any list, history or not. |
+| `itemsTime()` | time from the first to the last instant drawn | x only. For forecast lists: fields `time`, `at`, `start` or `end`, in UTC or with an offset. Any list, history or not. `itemsTime({ padding: 'halfStep' })` reaches half an item step past each end, so points sit mid-column (HAK-458); a window scale can't be padded (`SCALE_PADDING`). |
 | `fit(unit?)` | linear, observed extrema and rules padded outward | No implicit zero. |
 | `zeroBased(unit?)` | linear that always includes zero | For bars and signed values. |
 | `fixedDomain(min, max, unit?)` | linear, fixed | Values outside are clipped and reported. |
@@ -42,7 +42,7 @@ list. Every series on a shared time axis must request the same window.
 
 | Mark | Draws | Rules |
 | -- | -- | -- |
-| `plot.line` | a series, `curve` linear or stepAfter, `pattern` solid, dash or dot | A nullable y needs `gaps: 'break'`. |
+| `plot.line` | a series, `curve` linear, stepAfter or monotone (a smooth curve that never overshoots a value, HAK-458), `pattern` solid, dash or dot | A nullable y needs `gaps: 'break'`. |
 | `plot.area` | a filled series to `baseline` (`plotMin` or a value) | As line. Each run closes separately. |
 | `plot.point` | one dot per item | |
 | `plot.bar` | a bucket from `x` to `x2` with height `y` from `baseline` | An unknown value leaves a gap. `currentPaint` marks the current bucket. `opacity` (0.1–1) dims the other bars, for example `'secondary'` at 0.4. A non-zero bucket is at least 1 px tall, the current one at least 2 px. |

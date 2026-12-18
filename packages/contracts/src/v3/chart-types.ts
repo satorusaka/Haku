@@ -15,7 +15,8 @@ export type V3ChartLinear = {
 }
 export type V3ChartScales = {
   /** window: a history report's requested window. items: the first to the last instant drawn, for forecasts (HAK-296). */
-  x?: { kind: 'time'; domain: 'window' | 'items' } | { kind: 'band'; field: V3ChartField; count: number }
+  /** `padding: 'halfStep'` (items only) pads the domain by half an item step either side, so points sit mid-column (HAK-458). */
+  x?: { kind: 'time'; domain: 'window' | 'items'; padding?: 'halfStep' } | { kind: 'band'; field: V3ChartField; count: number }
   y?: V3ChartLinear | { kind: 'band'; field: V3ChartField; count: number }
   /** Inclusive lower edges. Values below the first threshold take the first paint, so paints = thresholds + 1. */
   color?: { kind: 'steps'; field: V3ChartField; thresholds: number[]; paints: string[] }
@@ -24,8 +25,8 @@ type Sourced = { source: string }
 type Plotted = Sourced & { x: V3ChartField; y: V3ChartField; paint: string }
 export type V3ChartStat = { stat: 'min' | 'max'; source: string; field: V3ChartField }
 export type V3ChartMark =
-  | (Plotted & { type: 'line'; gaps?: 'break'; curve?: 'linear' | 'stepAfter'; pattern?: 'solid' | 'dash' | 'dot'; stroke?: number })
-  | (Plotted & { type: 'area'; gaps?: 'break'; curve?: 'linear' | 'stepAfter'; baseline?: 'plotMin' | number })
+  | (Plotted & { type: 'line'; gaps?: 'break'; curve?: 'linear' | 'stepAfter' | 'monotone'; pattern?: 'solid' | 'dash' | 'dot'; stroke?: number })
+  | (Plotted & { type: 'area'; gaps?: 'break'; curve?: 'linear' | 'stepAfter' | 'monotone'; baseline?: 'plotMin' | number })
   | (Plotted & { type: 'point'; radius?: number })
   | (Plotted & { type: 'bar'; x2: V3ChartField; baseline: number; currentPaint?: string; /** Fill opacity of the non-current bars, 0.1 to 1. */ opacity?: number })
   | (Sourced & { type: 'interval'; x: V3ChartField; x2: V3ChartField; paint: string;
