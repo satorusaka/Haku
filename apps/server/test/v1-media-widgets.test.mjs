@@ -77,12 +77,12 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   })
 
   lifecycle = createIntegrationLifecycle(pool, randomBytes(32), {})
-  commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Command worker failed.'))
+  commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Command worker failed.'), (displayId, revisionId) => smartRotate.covers(displayId, revisionId))
   // Smart rotate runs on a test clock and is evaluated by hand.
   let clock = Date.now()
   const smartRotate = createDisplayEvents(pool, lifecycle.observations, { now: () => clock })
   const code = opaqueToken()
-  app = createV1App(() => true, false, {
+  app = createV1App(() => true, process.env.HAKU_TEST_LOG === '1', {
     pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, commands, displayEvents: smartRotate, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
   })
   await lifecycle.start()
@@ -258,4 +258,18 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   assert.equal(dinner.signal, 'calendarEvent')
   assert.equal(dinner.returnPageId, other.id)
   assert.equal(dinner.expiresAt, new Date(soon + 10 * 60_000).toISOString())
+  // Back on Cover (the default), the built-in Now playing cover (HAK-417) shows the playing speaker and controls it.
+  await rotate({})
+  clock += 1000
+  await smartRotate.evaluate()
+  const covered = v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + second, undefined, device)).json())
+  const coverEvent = covered.events?.find(item => item.kind === 'media.playing')
+  assert.ok(coverEvent, JSON.stringify(covered.events))
+  const coverId = covered.configuration.pages.find(page => page.id === coverEvent.pageId).fullPage.instanceId
+  const coverState = covered.widgets.find(widget => widget.instanceId === coverId)
+  assert.equal(coverState.inputs.player.availability, 'ready')
+  assert.ok(coverState.availableActions.some(item => item.action === 'pause'), JSON.stringify(coverState.availableActions))
+  const paused = await inject('POST', '/runtime/commands', { commandId: randomUUID(), revisionId: second, instanceId: coverId, inputKey: 'player', action: 'pause', args: {} }, device)
+  assert.equal(paused.statusCode, 202, paused.body)
+  await waitFor(() => fixture.serviceCalls.find(call => call.domain === 'media_player' && call.service === 'media_pause'))
 })
