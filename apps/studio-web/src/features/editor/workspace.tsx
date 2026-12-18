@@ -29,7 +29,7 @@ import { addCoverPage, addFullPage, addPage, holdsWidgets, orientationLabel, wid
 import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
 import { findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, nextParkingSpot, parkedFootprint, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
-import { WidgetInspector, type BindableLight } from "./widget-inspector"
+import { fullPageWidgetHasFields, WidgetInspector, type BindableLight } from "./widget-inspector"
 import { footprintsFor, needsSetup, presentedInput, newWidget, placementSizes, unplacedSize, unplacedSpots, type WidgetCatalog } from "./catalog"
 import { WidgetPicker, type WidgetChoice } from "./widget-picker"
 import { PagePicker, type PageChoice } from "./page-picker"
@@ -571,7 +571,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         {fullPageOf ? <FullPageInspector key={fullPageOf.page.id} pageName={fullPageOf.page.name}
             home={configuration.homePageId === fullPageOf.page.id}
             subtitle={`${fullPageOf.page.cover ? "Cover" : `Page ${String(pages.indexOf(fullPageOf.page) + 1).padStart(2, "0")} · Full Page`} · ${catalog.get(fullPageOf.widget.definitionId)?.title ?? "Widget"}`}
-            widget={<WidgetInspector headless selectedCount={1} widget={fullPageOf.widget} page={fullPageOf.page}
+            widget={fullPageWidgetHasFields(catalog.get(fullPageOf.widget.definitionId)) && <WidgetInspector headless selectedCount={1} widget={fullPageOf.widget} page={fullPageOf.page}
               profile={pageProfile(configuration, fullPageOf.page, orientation)} resources={resources} entry={catalog.get(fullPageOf.widget.definitionId)}
               onEdit={widget => change({ ...configuration, pages: configuration.pages.map(page => page.id === fullPageOf.page.id
                 ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}

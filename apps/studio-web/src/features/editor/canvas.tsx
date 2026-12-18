@@ -517,7 +517,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }
         // An unplaced widget resizes in place: the outline follows the drag and the new size is kept on release.
-        if (!readOnly && footprints.length > 1 && !placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
+        if (!readOnly && !fullPage && footprints.length > 1 && !placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
           const current = unplacedSize(catalog, parking, orientation, widget)
           node.data.resize = { size: current, options: footprints, ...gridMetrics(grid), preview: (next, commit) => {
             if (commit) {
@@ -526,7 +526,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
             } else setParkedResize(next ? { id: widget.id, size: next } : null)
           } }
         }
-        if (!readOnly && footprints.length > 1 && placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
+        // A Full Page widget fills its page, so it has no size to change, even when its widget also comes in tile sizes.
+        if (!readOnly && !fullPage && footprints.length > 1 && placement && selectedWidgets.length === 1 && selectedWidgets[0] === widget.id) {
           node.data.resize = { size: placement, options: footprints, ...gridMetrics(grid), preview: (size, commit) => {
             const moves = size ? [{ id: widget.id, target: { pageId: page.id, placement: { ...placement, ...size } } }] : []
             if (commit) {

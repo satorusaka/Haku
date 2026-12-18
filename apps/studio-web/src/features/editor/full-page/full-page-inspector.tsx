@@ -7,7 +7,8 @@ import { InspectorSections } from "../inspector-sections"
  * picking either shows both, what the widget shows first and then how the page looks.
  */
 export function FullPageInspector({ pageName, subtitle, home, widget, page }: {
-  pageName: string; subtitle: string; home?: boolean; widget: ReactNode; page: ReactNode
+  pageName: string; subtitle: string; home?: boolean; /** The widget's own fields; left out when it has none, so no empty section shows. */
+  widget: ReactNode; page: ReactNode
 }) {
   return <InspectorSections>
     <div>
