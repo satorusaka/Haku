@@ -212,7 +212,7 @@ test("releases that fail their checks or need another server can't be installed"
 
 test("Installed shows updates and the update, rollback and removal previews", async ({ page }, info) => {
   await mockExtensions(page, { installed: true })
-  await page.goto("extensions?tab=installed")
+  await page.goto("extensions/installed")
   const table = page.getByRole("table", { name: "Installed extensions" })
   await expect(table.getByText("Update 1.1.0", { exact: true })).toBeVisible()
   await expect(table).toContainText("1 published display")
@@ -276,7 +276,7 @@ test("an update asks again only when it adds permissions (HAK-213)", async ({ pa
     { kind: "host", text: "Connects to api.example-transit.net" },
     { kind: "actions", text: "Responds when someone uses its widgets’ controls, such as play or a switch" },
   ] })
-  await page.goto("extensions?tab=installed")
+  await page.goto("extensions/installed")
   const table = page.getByRole("table", { name: "Installed extensions" })
   await table.getByRole("button", { name: "Bus arrivals actions" }).click()
   await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
@@ -289,7 +289,7 @@ test("an update asks again only when it adds permissions (HAK-213)", async ({ pa
 
 test("an update that asks for nothing new applies without asking again", async ({ page }) => {
   await mockExtensions(page, { busWidening: [] })
-  await page.goto("extensions?tab=installed")
+  await page.goto("extensions/installed")
   await page.getByRole("table", { name: "Installed extensions" }).getByRole("button", { name: "Bus arrivals actions" }).click()
   await page.getByRole("menuitem", { name: "Update to 1.1.0" }).click()
   const update = page.getByRole("dialog", { name: "Update Bus arrivals to 1.1.0?" })
@@ -313,27 +313,44 @@ test("Installed shows the update rule and what each extension's updates are doin
         lastEvent: { kind: "rolledBack", from: "1.3.1", to: "1.3.0", at: new Date(Date.now() - 3 * 3_600_000).toISOString() } }) },
   ]
   await mockExtensions(page, { installed: true, extensions, householdPolicy: "automatic" })
-  await page.goto("extensions?tab=installed")
+  await page.goto("extensions/installed")
   const table = page.getByRole("table", { name: "Installed extensions" })
-  await expect(page.getByRole("region", { name: "Updates" })).toContainText("Automatically")
   await expect(table.getByText("Updates to 1.1.0", { exact: true })).toBeVisible()
   await expect(table.getByText("3.0.0 waits for you", { exact: true })).toBeVisible()
   await expect(table.getByText("Rolled back to 1.3.0", { exact: true })).toBeVisible()
   await expect(table.getByText("Up to date", { exact: true })).toBeVisible()
-  await capture(page, info, "K29b-installed-updates")
+  await capture(page, info, "K29a-installed")
+  if (info.project.name === "desktop-1440") {
+    // The sidebar opens Extensions to its pages, with the one showing marked.
+    const nav = page.getByRole("navigation", { name: "Main" })
+    await expect(nav.getByRole("link", { name: "Installed" })).toHaveAttribute("aria-current", "page")
+    await nav.getByRole("link", { name: "Updates" }).click()
+    await expect(page).toHaveURL(/extensions\/updates$/)
+  } else await page.goto("extensions/updates")
+  const available = page.getByRole("region", { name: "Available" })
+  await expect(available).toContainText("1.0.0 → 1.1.0")
+  await expect(available).toContainText("New major version")
+  await expect(page.getByRole("region", { name: "Recent" })).toContainText("Rolled back from 1.3.1 to 1.3.0")
+  await expect(page.getByRole("region", { name: "Skipped" })).toContainText("1.3.1 skipped")
+  await expect(page.getByRole("region", { name: "Settings" })).toContainText("Automatically")
+  await capture(page, info, "K29b-updates")
   await page.getByRole("button", { name: "Check now" }).click()
-  await expect(page.getByText("Checked just now.")).toBeVisible()
+  await expect(page.getByText("Checked just now")).toBeVisible()
+  await page.goto("extensions")
+  await capture(page, info, "K29e-discover")
+  await page.goto("extensions/sources")
+  await capture(page, info, "K29f-sources")
 })
 
 test("an extension's page shows its update rule, the waiting update and skipped versions (HAK-399)", async ({ page }, info) => {
   const temperature = { ...installed, previousVersion: "0.9.0", update: updateState({ policy: "notify", override: "notify",
-    skipped: ["1.0.5"], lastEvent: { kind: "updated", from: "0.9.0", to: "1.0.0", at: date } }) }
+    skipped: ["1.0.5"], lastEvent: { kind: "updated", from: "0.9.0", to: "1.0.0", at: new Date(Date.now() - 5 * 3_600_000).toISOString() } }) }
   await mockExtensions(page, { installed: true, extensions: [temperature], householdPolicy: "automatic" })
   await page.goto(`extensions/${repository}`)
   const updates = page.getByRole("region", { name: "Updates" })
-  await expect(updates).toContainText("1.1.0 is available")
-  await expect(updates).toContainText("Updated automatically to 1.0.0")
-  await expect(updates).toContainText("Skipping 1.0.5")
+  await expect(updates).toContainText("1.1.0 available")
+  await expect(updates).toContainText("Updated from 0.9.0")
+  await expect(updates).toContainText("1.0.5 skipped")
   await expect(updates.getByRole("button", { name: "Update to 1.1.0" })).toBeVisible()
   await capture(page, info, "K29c-extension-updates")
   await updates.getByRole("button", { name: "Update to 1.1.0" }).click()
@@ -350,7 +367,7 @@ test("the tray says what Haku did with updates, and why one waits (HAK-400)", as
     { id: "extension-update:4", at: ago(600), unread: true, kind: "extensionUpdateAvailable", extension: extension("Bus arrivals", busRepository), version: "1.1.0", reason: null },
   ]
   await mockExtensions(page, { installed: true, notifications })
-  await page.goto("extensions?tab=installed")
+  await page.goto("extensions/installed")
   await page.getByRole("button", { name: "Notifications, 4 unread" }).click()
   const tray = page.getByRole("list", { name: "Notifications" })
   await expect(tray).toContainText("Solar and battery rolled back to 1.3.0")

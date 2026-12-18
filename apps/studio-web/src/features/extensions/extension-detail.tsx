@@ -147,7 +147,8 @@ export default function ExtensionDetail() {
     }
   }, [installAfterCheck, preview.data, installed])
 
-  return <LiveShell section="extensions" title={title} detail>
+  return <LiveShell section="extensions" page={installed ? "installed" : "discover"} title={title} detail
+    parent={installed ? { label: "Installed", to: "/extensions/installed" } : { label: "Discover", to: "/extensions" }}>
     <div className="px-4 pt-4 pb-10 sm:px-6 lg:px-10 lg:pt-7">
       {justInstalled && installed && <Alert variant="success" role="status" className="mb-6">
         <StudioIcon icon={CircleCheckIcon} aria-hidden />

@@ -473,7 +473,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await expect(tile.getByText("Stale", { exact: true })).toHaveCount(0)
 
       // Update to the latest release (K29, K30): Haku moves the published widget to the new release and keeps its binding.
-      await page.goto(studio("extensions?tab=installed"))
+      await page.goto(studio("extensions/installed"))
       const installedTable = page.getByRole("table", { name: "Installed extensions" })
       // The daily check hasn't run yet in a fresh rehearsal, so look now (HAK-399). The household rule is Update automatically.
       await page.getByRole("button", { name: "Check now" }).click()

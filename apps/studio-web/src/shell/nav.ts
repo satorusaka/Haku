@@ -20,7 +20,11 @@ export type NavItem = {
   ownerOnly: boolean
   /** Built in the new Studio. Until then the live UI hides it (D3); fixtures show it for review. */
   available: boolean
+  /** Pages inside this section, shown as sub-items under it while it's open. Their ids read `<section>/<page>`. */
+  children?: NavSubItem[]
 }
+
+export type NavSubItem = { id: string; label: string; to: string }
 
 export type NavGroup = { id: string; label: string; items: NavItem[] }
 
@@ -40,7 +44,12 @@ export const navGroups: NavGroup[] = [
     label: "Connect",
     items: [
       { id: "integrations", label: "Integrations", to: "/integrations", icon: PlugIcon, ownerOnly: true, available: false },
-      { id: "extensions", label: "Extensions", to: "/extensions", icon: PackageIcon, ownerOnly: true, available: false },
+      { id: "extensions", label: "Extensions", to: "/extensions", icon: PackageIcon, ownerOnly: true, available: false, children: [
+        { id: "extensions/discover", label: "Discover", to: "/extensions" },
+        { id: "extensions/installed", label: "Installed", to: "/extensions/installed" },
+        { id: "extensions/updates", label: "Updates", to: "/extensions/updates" },
+        { id: "extensions/sources", label: "Sources", to: "/extensions/sources" },
+      ] },
     ],
   },
   {

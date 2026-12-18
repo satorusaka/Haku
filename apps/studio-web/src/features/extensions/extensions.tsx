@@ -2,7 +2,6 @@ import {
   Add01Icon,
   AlertCircleIcon,
   Delete02Icon,
-  InformationCircleIcon,
   PuzzleIcon as PackageIcon,
   ReloadIcon,
   Search01Icon as SearchIcon,
@@ -10,7 +9,7 @@ import {
 import { SearchField } from "@/components/haku/search-field"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { useId, useRef, useState, type FormEvent } from "react"
-import { Link, useSearchParams } from "react-router"
+import { Link } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { EmptyState } from "@/components/haku/empty-state"
 import { StudioIcon } from "@/components/haku/icon"
@@ -23,7 +22,6 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { LiveShell } from "@/features/live-shell"
 import { columnLabel, tableBodyClasses, tableClasses, tableHeadClasses } from "@/features/integrations/integration-state"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -34,16 +32,22 @@ import {
 } from "./data"
 import { GitHubAccount } from "./github-account"
 import { ExtensionActions } from "./lifecycle"
-import { HouseholdUpdates, UpdateStatus } from "./updates"
+import { UpdateStatus, UpdatesPage } from "./updates"
 
 type Origin = "all" | "curated" | "custom"
-const tabs = ["browse", "installed", "sources"] as const
-type Tab = typeof tabs[number]
+export type ExtensionsPage = "discover" | "installed" | "updates" | "sources"
+const pages: Record<ExtensionsPage, { title: string; description?: string }> = {
+  discover: { title: "Discover", description: "Widgets and integrations from the Haku catalog and repositories you add." },
+  installed: { title: "Installed" },
+  updates: { title: "Updates" },
+  sources: { title: "Sources", description: "Public GitHub repositories Haku reads extensions from." },
+}
 
-/** Extensions (Haku Flows K1–K6, K29, Z6): browse the catalog and added repositories, see what is installed. Owner-only. */
-export default function Extensions() {
-  const [params, setParams] = useSearchParams()
-  const tab: Tab = tabs.find(item => item === params.get("tab")) ?? "browse"
+/**
+ * Extensions (Haku Flows K1–K6, K29, Z6): one page per sidebar item under Extensions: discover the catalog and added
+ * repositories, see what's installed, its updates, and the sources. Owner-only.
+ */
+export default function Extensions({ page = "discover" }: { page?: ExtensionsPage }) {
   const catalog = useCatalog()
   const installed = useInstalledExtensions()
   const sources = useSources()
@@ -55,24 +59,22 @@ export default function Extensions() {
       <StudioIcon icon={Add01Icon} />Add repository
     </Button>
   }
-
-  return <LiveShell section="extensions" title="Extensions">
-    <PageHeader title="Extensions" description={<p>Widgets and integrations from the Haku catalog and repositories you add. Install only what you trust.</p>} />
-    <Tabs value={tab} onValueChange={value => setParams(value === "browse" ? {} : { tab: value }, { replace: true })} className="px-4 pb-10 sm:px-6 lg:px-10">
-      <div className="border-b border-haku-divider-subtle">
-        <TabsList variant="underline" aria-label="Extensions">
-          <TabsTab value="browse">Browse</TabsTab>
-          <TabsTab value="installed">Installed{installed.data && ` · ${installed.data.length}`}</TabsTab>
-          <TabsTab value="sources">Sources{sources.data && ` · ${sources.data.length}`}</TabsTab>
-        </TabsList>
-      </div>
-      <TabsPanel value="browse"><Browse catalog={catalog} installed={installed.data ?? []} addButton={addButton} /></TabsPanel>
-      <TabsPanel value="installed"><Installed query={installed} /></TabsPanel>
-      <TabsPanel value="sources"><Sources query={sources} addButton={addButton} /></TabsPanel>
-    </Tabs>
+  const { title, description } = pages[page]
+  return <LiveShell section="extensions" page={page} title={title} detail parent={{ label: "Extensions", to: "/extensions" }}>
+    <PageHeader title={title} description={description && <p>{description}</p>} />
+    <div className="px-4 pb-10 sm:px-6 lg:px-10">
+      {page === "discover" && <Browse catalog={catalog} installed={installed.data ?? []} addButton={addButton} />}
+      {page === "installed" && <Installed query={installed} />}
+      {page === "updates" && <UpdatesPage query={installed} />}
+      {page === "sources" && <Sources query={sources} addButton={addButton} />}
+    </div>
     <AddRepository open={adding} onOpenChange={setAdding} finalFocus={() => addTrigger.current} />
   </LiveShell>
 }
+
+export const InstalledExtensions = () => <Extensions page="installed" />
+export const ExtensionUpdatesPage = () => <Extensions page="updates" />
+export const ExtensionSources = () => <Extensions page="sources" />
 
 function curatedNotice(status: CuratedStatus) {
   if (status === "stale") return { title: "Showing the saved catalog", detail: "Haku couldn’t reach the catalog just now. Installed extensions keep working, and Haku tries again on its own." }
@@ -98,7 +100,7 @@ function Browse({ catalog, installed, addButton }: {
   const counts = { all: items.length, curated: items.filter(item => item.curated).length, custom: items.filter(item => !item.curated).length }
   const visible = items.filter(item => (origin === "all" || item.curated === (origin === "curated"))
     && (!term || `${item.title} ${item.repository}`.toLowerCase().includes(term)))
-  return <div className="grid gap-4 pt-6">
+  return <div className="grid gap-4">
     {notice && <Alert variant="warning"><StudioIcon icon={AlertCircleIcon} aria-hidden />
       <AlertTitle>{notice.title}</AlertTitle><AlertDescription>{notice.detail}</AlertDescription>
     </Alert>}
@@ -159,8 +161,7 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
       description="Extensions add widgets and integrations. Browse the catalog to install one; nothing reaches a display until someone publishes it."
       action={<Button variant="jade" render={<Link to="/extensions" />}>Browse extensions</Button>} />
   }
-  return <div className="grid gap-4 pt-6">
-    <div className="max-w-2xl"><HouseholdUpdates installed={query.data} /></div>
+  return <div className="grid gap-4">
     {notice && <p role="status" className="text-sm text-haku-secondary">{notice}</p>}
     <Table aria-label="Installed extensions" className={tableClasses}>
       <TableHeader className={tableHeadClasses}>
@@ -206,12 +207,7 @@ function Sources({ query, addButton }: { query: ReturnType<typeof useSources>; a
     return <EmptyState icon={<StudioIcon icon={PackageIcon} />} title="Couldn’t load sources" description={problemMessage(query.error)}
       action={<Button variant="outline" onClick={() => void query.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>} />
   }
-  return <div className="grid gap-4 pt-6">
-    <GitHubAccount />
-    <Alert variant="info"><StudioIcon icon={InformationCircleIcon} aria-hidden />
-      <AlertTitle>Repositories you add aren’t reviewed by Haku</AlertTitle>
-      <AlertDescription>Haku still checks every release’s files against its manifest before installing. Extension code runs in a sandbox on the server, limited to what its manifest declares.</AlertDescription>
-    </Alert>
+  return <div className="grid gap-6">
     {!query.data.length ? <EmptyState icon={<StudioIcon icon={PackageIcon} />} title="No repositories added"
       description="Add a public GitHub repository to browse its releases alongside the catalog." action={addButton("jade")} />
       : <>
@@ -225,7 +221,9 @@ function Sources({ query, addButton }: { query: ReturnType<typeof useSources>; a
           </li>)}
         </ul>
         {remove.isError && <Alert variant="error" role="alert">{problemMessage(remove.error)}</Alert>}
+        <p className="text-sm text-haku-secondary">Haku doesn’t review these repositories. Add only ones you trust.</p>
       </>}
+    <GitHubAccount />
   </div>
 }
 
