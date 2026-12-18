@@ -15,11 +15,11 @@ export async function until(label, check, timeout = 10000) {
   throw new Error('Timed out waiting for ' + label)
 }
 
-export async function api(path, { method = 'GET', body, status = 200, cookie } = {}) {
+export async function api(path, { method = 'GET', body, status = 200, cookie, headers = {} } = {}) {
   const response = await fetch(origin + '/api/v1' + path, {
     method, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(6500),
     headers: {
-      origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}),
+      origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}), ...headers,
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
     },
   })
@@ -92,9 +92,10 @@ export async function seed() {
   }
 
   async function pair(display) {
-    const link = await owner(display.path + '/pairing-links', write('POST', undefined, 201))
-    const code = new URLSearchParams(new URL(link.pairingUrl).hash.slice(1)).get('pair')
-    const { result, session } = await api('/pairings/redeem', write('POST', { displayId: display.id, code }, 201))
+    // Device-first pairing (HAK-405): the screen asks, the Owner approves its code, the screen claims.
+    const { result: asked } = await api('/display-requests', write('POST', { screen: { widthCssPx: 1600, heightCssPx: 960, devicePixelRatio: 1 } }, 201))
+    await owner('/display-requests/approve', write('POST', { code: asked.code, target: { kind: 'existing', displayId: display.id } }))
+    const { result, session } = await api('/display-requests/current/claim', { method: 'POST', status: 201, headers: { 'x-haku-display-request': asked.secret } })
     assert.equal(result.activeRevisionId, display.revision)
     display.cookie = session
   }

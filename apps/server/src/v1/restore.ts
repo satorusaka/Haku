@@ -20,7 +20,6 @@ export async function invalidateV1RestoredAccess(client: Client) {
     await client.query(`
       DELETE FROM haku_v1.human_sessions;
       DELETE FROM haku_v1.editor_invitations;
-      DELETE FROM haku_v1.display_pairing_links;
       UPDATE haku_v1.display_pairings SET revoked_at = GREATEST(created_at, statement_timestamp()) WHERE revoked_at IS NULL;
       UPDATE haku_v1.runtime_commands SET status = CASE status WHEN 'dispatching' THEN 'unknown' ELSE 'canceled' END
         WHERE status IN ('accepted', 'dispatching');
@@ -29,6 +28,10 @@ export async function invalidateV1RestoredAccess(client: Client) {
         configuration_version = configuration_version + 1
         WHERE retired_at IS NULL AND (secret_envelope IS NOT NULL OR write_policy_id IS NOT NULL);
     `)
+    // A screen waiting to be added, or approved and not yet collected, starts over with a new code (HAK-405). The
+    // table is missing only on the older schemas the restore rehearsal runs on.
+    const { rows: [requests] } = await client.query<{ name: string | null }>("SELECT to_regclass('haku_v1.display_requests')::text AS name")
+    if (requests?.name) await client.query('DELETE FROM haku_v1.display_requests')
     await recordAudit(client, { actorType: 'system', actorId: null, requestId: randomUUID() }, 'installation.restore', [])
     await client.query('COMMIT')
   } catch (error) {

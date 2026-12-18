@@ -114,6 +114,8 @@ const otherFrames = [
   frame.extend({ type: z.literal('sync'), revisionId: id.nullable(), projectionVersion: counter }),
   frame.extend({ type: z.literal('heartbeat') }),
   frame.extend({ type: z.literal('revoked'), pairingId: id }),
+  // The Owner asked the screen to reload the display app (HAK-412).
+  frame.extend({ type: z.literal('reload') }),
   frame.extend({ type: z.literal('navigation'), ...navigation.shape }),
   // Display settings or the household schedule changed (ADR-030): read GET /api/v1/runtime/settings again.
   frame.extend({ type: z.literal('settings'), version: counter, householdVersion: counter }),

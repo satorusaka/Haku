@@ -1,6 +1,6 @@
 # ADR-009 · MVP display setup, publication, and control
 
-**Status:** Accepted
+**Status:** Accepted. Amended on 18 December 2026: device-first pairing replaces per-display launch URLs and pairing links.
 
 ## Context
 
@@ -9,7 +9,7 @@ The MVP should prove that an owner can configure a dedicated browser display and
 ## Decision
 
 - **First integration.** Use Home Assistant for live status and control of one real light.
-- **Launch and pairing.** Each display has a permanent launch URL. Studio adds a one-time pairing code to that URL and can present it as a QR code. Once paired, the same browser can keep opening the original link. A replacement browser uses a fresh link for the existing display.
+- **Launch and pairing.** ~~Each display has a permanent launch URL. Studio adds a one-time pairing code to that URL and can present it as a QR code.~~ **Amended 18 December 2026** (HAK-404, [plan](https://linear.app/haku-displays/document/01-add-a-display-from-its-screen-and-the-studio-notification-tray-plan-fcb74a5eb3b4)): every kiosk opens the same address, `/display`, set once as its auto-start URL. A browser that isn't paired shows a short code and a QR code. The Owner adds it in Studio by that code, as a new display or onto an existing one, and only the browser that asked can collect the pairing. The pairing cookie, not the address, says which display a browser is. A replacement browser opens `/display` and is added onto the existing display, which ends the old pairing.
 - **Publication.** Studio publishes the display's pages, page order, and Home selection together as one update.
 - **Offline recovery.** A previously paired browser can reopen and navigate its last published pages while Haku is offline, including after a browser restart.
 - **Light permission.** The owner explicitly enables control for a specific widget instance on a specific display and for that instance's bound light. Binding the instance to a different light requires a new grant.

@@ -16,6 +16,7 @@ import { appearanceSchedule, sunTimes, zonedTime } from '../src/v1/modules/displ
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
+import { pairDisplay } from '../test-support/pairing.mjs'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const origin = 'https://haku.test'
@@ -138,10 +139,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.ok(!JSON.stringify(locked).includes('hash'))
 
   // Pair the display.
-  const link = await body('POST', '/displays/' + display.id + '/pairing-links', undefined, 201)
-  const pairing = cookie(await call('POST', '/pairings/redeem', {
-    displayId: display.id, code: new URLSearchParams(new URL(link.pairingUrl).hash.slice(1)).get('pair'),
-  }, 201, ''))
+  const pairing = cookie(await pairDisplay(app, { origin, ownerCookie, displayId: display.id }))
   const runtime = v1RuntimeSettingsSchema.parse(await body('GET', '/runtime/settings', undefined, 200, pairing))
   assert.equal(runtime.version, 2)
   assert.equal(runtime.settings.surface, 'glass')
@@ -160,7 +158,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.equal((await body('GET', path)).settings.brightness, 55)
   assert.equal((await body('GET', path)).pinSet, true, 'saving settings keeps the PIN')
   const audit = (await body('GET', '/owner/audit')).items.map(item => [item.action, item.actorType])
-  assert.deepEqual(audit.slice(0, 3), [['display.settings', 'pairing'], ['pairing.redeem', 'pairing'], ['pairing.link', 'owner']])
+  assert.deepEqual(audit.slice(0, 3), [['display.settings', 'pairing'], ['pairing.claim', 'pairing'], ['display.request.approve', 'owner']])
   assert.ok(audit.some(([action, actor]) => action === 'display.pin.set' && actor === 'owner'))
 
   assert.ok(audit.some(([action, actor]) => action === 'display.settings' && actor === 'editor'))
@@ -173,10 +171,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   // Calibration (ADR-028): a display created without a screen size gets one from its first calibration.
   const bare = await body('POST', '/spaces/' + spaceId + '/displays', { name: 'Porch' }, 201)
   assert.deepEqual((await body('GET', '/displays/' + bare.id + '/draft')).configuration.profiles, {})
-  const bareLink = await body('POST', '/displays/' + bare.id + '/pairing-links', undefined, 201)
-  const barePairing = cookie(await call('POST', '/pairings/redeem', {
-    displayId: bare.id, code: new URLSearchParams(new URL(bareLink.pairingUrl).hash.slice(1)).get('pair'),
-  }, 201, ''))
+  const barePairing = cookie(await pairDisplay(app, { origin, ownerCookie, displayId: bare.id }))
   const calibrated = await body('POST', '/runtime/calibration', { widthCssPx: 1024, heightCssPx: 600 }, 200, barePairing)
   assert.equal(calibrated.orientation, 'landscape')
   assert.deepEqual([calibrated.profile.widthCssPx, calibrated.profile.heightCssPx, calibrated.profile.zoom, calibrated.unplaced], [1024, 600, 100, 0])
@@ -208,10 +203,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
 
   // A fresh display takes its local values once.
   const second = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Hall' }, 201)
-  const secondLink = await body('POST', '/displays/' + second.id + '/pairing-links', undefined, 201)
-  const secondPairing = cookie(await call('POST', '/pairings/redeem', {
-    displayId: second.id, code: new URLSearchParams(new URL(secondLink.pairingUrl).hash.slice(1)).get('pair'),
-  }, 201, ''))
+  const secondPairing = cookie(await pairDisplay(app, { origin, ownerCookie, displayId: second.id }))
   const imported = await body('POST', '/runtime/settings/import', { brightness: 45, fill: 'screen', idleReturnSeconds: 300 }, 200, secondPairing)
   assert.deepEqual([imported.version, imported.settings.brightness, imported.settings.idleReturnSeconds], [1, 45, 300])
   assert.ok(!('fill' in imported.settings))

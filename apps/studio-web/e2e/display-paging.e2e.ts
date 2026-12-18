@@ -1,4 +1,5 @@
 import { writeFile } from "node:fs/promises"
+import { addScreen } from "./add-screen.ts"
 import { expect, test, type Page } from "@playwright/test"
 import sharp from "sharp"
 import type { V1Configuration } from "@haku/contracts"
@@ -177,14 +178,12 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
     const settings = await request("GET", path + "/settings", 200)
     await request("PUT", path + "/settings", 200, { expectedVersion: settings.version, settings: { ...settings.settings, reactions: { "media.playing": "off", "calendar.starting": "off" } } })
     await request("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
-    const { pairingUrl } = await request("POST", path + "/pairing-links", 201)
 
     const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width, height } })
     await kiosk.addInitScript(traceMounts)
     try {
       const screen = await kiosk.newPage()
-      await screen.goto(pairingUrl)
-      await screen.getByRole("button", { name: "Confirm pairing" }).click()
+      await addScreen(page, screen, id, origin)
       const calibration = screen.getByRole("dialog", { name: "Check the edges" })
       await calibration.getByRole("button", { name: "Keep current size" }).click()
       await expect(calibration).toBeHidden()

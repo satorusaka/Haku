@@ -114,3 +114,19 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-dots span[data-current] { width: 16px; border-radius: 3px; background: var(--hd-led); opacity: 1; }
 .react-display { user-select: none; -webkit-user-select: none; }
 .react-display input, .react-display textarea { user-select: text; -webkit-user-select: text; }
+/* The pairing screen every new browser shows at /display (HAK-406). */
+.pairing-backdrop { position: fixed; inset: 0; overflow: hidden; }
+.pairing-backdrop-fill { position: absolute; inset: 0; display: grid; place-items: center; }
+.pairing { position: relative; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: clamp(32px, 6vw, 96px); width: 100vw; height: 100dvh; padding: 6vh 8vw; color: var(--hd-text); }
+.pairing[data-portrait] { grid-template-columns: 1fr; align-content: center; justify-items: start; }
+.pairing-copy { display: grid; gap: 14px; justify-items: start; }
+.pairing-copy h1 { margin: 0; font-size: clamp(26px, 3.6vw, 40px); font-weight: 400; letter-spacing: -0.01em; }
+.pairing-lede { margin: 0; max-width: 30ch; color: var(--hd-text); opacity: 0.78; font-size: clamp(16px, 1.7vw, 20px); line-height: 1.4; }
+.pairing-code { display: flex; gap: 0.35em; margin-top: 10px; font: 400 clamp(56px, 9vw, 112px)/1 "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.08em; }
+.pairing-code span { padding: 0.12em 0.22em; border: 1px solid var(--hd-edge); border-radius: 18px; corner-shape: squircle; background: color-mix(in srgb, var(--hd-chassis) 70%, transparent); backdrop-filter: blur(12px); }
+.pairing-meta { margin: 6px 0 0; font-size: 13px; letter-spacing: 0.04em; }
+.pairing-qr { display: grid; gap: 12px; width: clamp(160px, 20vw, 240px); padding: 14px; border: 1px solid var(--hd-edge); border-radius: 22px; corner-shape: squircle; background: color-mix(in srgb, var(--hd-chassis) 70%, transparent); backdrop-filter: blur(12px); }
+.pairing-qr p { margin: 0; color: var(--hd-label); font-size: 13px; line-height: 1.35; }
+.pairing-qr-code { display: block; width: 100%; height: auto; background: #fff; border-radius: 12px; }
+.pairing[data-portrait] .pairing-qr { grid-template-columns: 150px 1fr; align-items: center; width: auto; max-width: 460px; }
+.pairing-button { min-height: 44px; padding: 0 20px; border: 1px solid var(--hd-edge); border-radius: 999px; background: color-mix(in srgb, var(--hd-chassis) 70%, transparent); color: var(--hd-text); font: inherit; font-size: 16px; }
