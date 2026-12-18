@@ -478,7 +478,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         <BreadcrumbList className="flex-nowrap text-[13px] sm:gap-2">
           <BreadcrumbItem>
             <BreadcrumbLink render={<Link to={pagesLink} />} className="inline-flex items-center gap-1.5 text-haku-secondary"
-              aria-label="Displays, back to Pages" title="Back to Pages">
+              aria-label="Back to the display" title="Back to the display">
               <StudioIcon icon={ArrowLeft02Icon} className="size-4" aria-hidden />Displays
             </BreadcrumbLink>
           </BreadcrumbItem>
