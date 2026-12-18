@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import sharp from 'sharp'
+import { v1ImageBlurSigma } from '@haku/contracts'
 import { V1Problem } from '../../problem.ts'
 
 // Uploaded background images (HAK-126, ADR-005). The original upload is never stored: the server decodes it, applies
@@ -114,6 +115,54 @@ export async function readRendition(db: Pick<PoolClient, 'query'>, id: string, w
   return rendition.data
 }
 
+/**
+ * A blurred image keeps no detail finer than its blur, so it is made at a size where the blur spans `blurredSigma`
+ * pixels: the display scales it up smoothly, and it costs a fraction of the decode and memory of a sharp rendition.
+ */
+const blurredSigma = 8
+const blurredMinimumWidth = 64
+/**
+ * Up to this width a blurred copy is lossless: the display scales a small copy up a lot, which shows lossy WebP's blocks as
+ * streaks across smooth skies. A blurred image has little to encode, so it stays small.
+ */
+const blurredLosslessWidth = 800
+/** Recently made blurred copies, so displays and Studio asking for the same one don't make it again. */
+const blurredCache = new Map<string, Buffer>()
+const blurredCacheSize = 48
+
+/**
+ * A rendition blurred for a background's `blur` (0 to 100), the same as Studio's CSS preview at any size: the blur is a
+ * share of the image's width ({@link v1ImageBlurSigma}). Made on request from the stored rendition and not stored.
+ */
+export async function blurRendition(data: Buffer, blur: number) {
+  if (blur <= 0) return data
+  const { width } = await sharp(data).metadata()
+  if (!width) return data
+  const sigma = v1ImageBlurSigma(blur, width)
+  const target = Math.min(width, Math.max(blurredMinimumWidth, Math.round(width * blurredSigma / sigma)))
+  return sharp(data)
+    .resize({ width: target })
+    .blur(Math.max(0.3, sigma * target / width))
+    .webp(target <= blurredLosslessWidth ? { lossless: true, effort: 4 } : webpOptions)
+    .toBuffer()
+}
+
+/** The rendition for a screen, blurred when the background asks for it. */
+export async function readBackground(db: Pick<PoolClient, 'query'>, id: string, width: number, height: number, blur: number) {
+  if (blur <= 0) return readRendition(db, id, width, height)
+  const key = `${id}/${width}x${height}/${blur}`
+  const cached = blurredCache.get(key)
+  if (cached) {
+    blurredCache.delete(key)
+    blurredCache.set(key, cached)
+    return cached
+  }
+  const blurred = await blurRendition(await readRendition(db, id, width, height), blur)
+  blurredCache.set(key, blurred)
+  if (blurredCache.size > blurredCacheSize) blurredCache.delete(blurredCache.keys().next().value!)
+  return blurred
+}
+
 const referencedBy = (column: string) =>
   `jsonb_path_exists(${column}, '$.**.imageId ? (@ == $id)', jsonb_build_object('id', image.id::text))`
 
@@ -164,6 +213,7 @@ export async function deleteImage(db: PoolClient, id: string) {
   `, [id])
   if (use?.used) throw new V1Problem(409, 'IMAGE_IN_USE', 'Conflict')
   await db.query('DELETE FROM haku_v1.background_images WHERE id = $1', [id])
+  for (const key of blurredCache.keys()) if (key.startsWith(`${id}/`)) blurredCache.delete(key)
 }
 
 /**

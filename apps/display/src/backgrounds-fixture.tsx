@@ -9,7 +9,8 @@ const photo = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www
 
 const backgrounds: { name: string; background: V1Background }[] = [
   { name: 'Solid', background: { type: 'solid', color: '#14324a' } },
-  { name: 'Image, fill, 30% dim', background: { type: 'image', imageId: '00000000-0000-4000-8000-0000000000a1', fit: 'fill', focus: { x: 0.7, y: 0.6 }, dim: 30 } },
+  { name: 'Image, fill, 30% dim', background: { type: 'image', imageId: '00000000-0000-4000-8000-0000000000a1', fit: 'fill', focus: { x: 0.7, y: 0.6 }, dim: 30, blur: 0 } },
+  { name: 'Image, fill, 40% blur (Studio preview)', background: { type: 'image', imageId: '00000000-0000-4000-8000-0000000000a1', fit: 'fill', focus: { x: 0.7, y: 0.6 }, dim: 0, blur: 40 } },
   { name: 'Mesh gradient', background: { type: 'shader', preset: 'meshGradient', colors: null, speed: 1 } },
   { name: 'Grain gradient', background: { type: 'shader', preset: 'grainGradient', colors: null, speed: 1 } },
   { name: 'Warp', background: { type: 'shader', preset: 'warp', colors: null, speed: 1 } },
@@ -21,7 +22,7 @@ const page: V1Configuration['pages'][number] = {
 }
 
 /**
- * Every background kind (HAK-127): `/display/fixture?backgrounds`, with `&light` for the light appearance, `&glass` for
+ * Every background kind (HAK-127), image blur as Studio previews it,: `/display/fixture?backgrounds`, with `&light` for the light appearance, `&glass` for
  * the glass surface and `&lowPower` for still shaders and the smallest image.
  */
 export function BackgroundsFixture({ appearance = 'dark', surface = 'solid', lowPower = false }: { appearance?: Appearance; surface?: Surface; lowPower?: boolean }) {
@@ -30,7 +31,7 @@ export function BackgroundsFixture({ appearance = 'dark', surface = 'solid', low
     {backgrounds.map(({ name, background }) => <figure key={name} style={{ margin: 0 }}>
       <figcaption style={{ color: '#aaa', font: '12px system-ui', marginBottom: 6 }}>{name}</figcaption>
       <DisplaySurface style={style}>
-        <DisplayGrid page={{ ...page, background }} profile={profile} layout={page.layouts.landscape} imageUrl={() => photo} renderWidget={() => null} />
+        <DisplayGrid page={{ ...page, background }} profile={profile} layout={page.layouts.landscape} imageUrl={() => photo} blurInBrowser renderWidget={() => null} />
       </DisplaySurface>
     </figure>)}
   </div>

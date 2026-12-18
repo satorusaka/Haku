@@ -213,7 +213,7 @@ function PageFrame({ data }: NodeProps<PageNode>) {
       <div aria-hidden className="editor-bezel" data-selected={data.selected} />
       <div className="editor-display-screen">
         <DisplaySurface style={data.style}><DisplayGrid page={page} layout={undefined} profile={profile} background={data.background}
-          imageUrl={backgroundImageUrl} renderWidget={() => null} /></DisplaySurface>
+          imageUrl={backgroundImageUrl} blurInBrowser renderWidget={() => null} /></DisplaySurface>
         {data.showGrid && <GridGuides profile={profile} />}
         {data.empty && <div className="pointer-events-none absolute inset-0 grid place-content-center gap-2 text-center text-white [text-shadow:0_1px_4px_#000]">
           <p className="text-2xl font-medium">Empty page</p>
