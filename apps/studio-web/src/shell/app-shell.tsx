@@ -38,6 +38,8 @@ interface ShellProps {
   accountSettings?: boolean
   status?: "online" | "offline" | "checking"
   showNotifications?: boolean
+  /** The notification tray (bell + popover); replaces the server badge and the placeholder bell. */
+  tray?: ReactNode
   onSignOut?: () => void
 }
 
@@ -103,7 +105,7 @@ export function ServerStatus({ status }: { status: "online" | "offline" | "check
   return <span role="status"><StatusBadge tone={status === "online" ? "positive" : status === "offline" ? "danger" : "neutral"}>{status === "checking" ? "Checking" : "Server " + status}</StatusBadge></span>
 }
 
-export function AppShell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, accountSettings, status, showNotifications, parentCrumb, onSignOut }: ShellProps) {
+export function AppShell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, accountSettings, status, showNotifications, tray, parentCrumb, onSignOut }: ShellProps) {
   const desktop = useMediaQuery("(min-width: 1024px)")
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => {
@@ -198,8 +200,9 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
         <Brand label={workspace} />
       </>}
       <ShellHeaderActions>
-        {desktop && status && <ServerStatus status={status} />}
-        {showNotifications && <Button variant="ghost" size="icon" disabled aria-label="Notifications unavailable"><StudioIcon icon={BellIcon} strokeWidth={1.5} /></Button>}
+        {tray}
+        {!tray && desktop && status && <ServerStatus status={status} />}
+        {!tray && showNotifications && <Button variant="ghost" size="icon" disabled aria-label="Notifications unavailable"><StudioIcon icon={BellIcon} strokeWidth={1.5} /></Button>}
         <StudioPreferences account={account} accountSettings={accountSettings} onSignOut={onSignOut} />
       </ShellHeaderActions>
     </ShellHeader>
