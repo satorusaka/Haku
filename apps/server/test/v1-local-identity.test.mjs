@@ -285,7 +285,34 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal(renamed.statusCode, 200)
       assert.equal(renamed.json().id, display.id)
       assert.equal(renamed.json().name, 'Renamed screen')
+
+      // The Owner moves a display to another Space; it keeps its name and pairing (HAK-412).
+      assert.equal((await request('PATCH', path, { session: ownerSession, payload: {} })).statusCode, 400)
+      assert.equal((await request('PATCH', path, { session: editorCookie, payload: { spaceId: homeId } })).statusCode, 403)
+      assert.equal((await request('PATCH', path, { session: ownerSession, payload: { spaceId: randomUUID() } })).statusCode, 404)
+      const moved = await request('PATCH', path, { session: ownerSession, payload: { spaceId: homeId } })
+      assert.equal(moved.statusCode, 200, moved.body)
+      assert.deepEqual([moved.json().spaceId, moved.json().name], [homeId, 'Renamed screen'])
+      assert.equal((await request('GET', path, { session: editorCookie })).statusCode, 404)
+      assert.equal((await request('PATCH', path, { session: ownerSession, payload: { spaceId: homeId } })).json().spaceId, homeId)
+      const both = await request('PATCH', path, { session: ownerSession, payload: { name: 'Desk screen', spaceId: office } })
+      assert.deepEqual([both.json().spaceId, both.json().name], [office, 'Desk screen'])
+
+      // Its Activity card reads only the audit entries that name it, newest first, Owner only.
+      assert.equal((await request('GET', path + '/activity', { session: editorCookie })).statusCode, 403)
+      const activity = (await request('GET', path + '/activity', { session: ownerSession })).json()
+      assert.deepEqual(activity.items.map(entry => entry.action),
+        ['display.move', 'display.rename', 'display.move', 'display.rename', 'display.create'])
+      assert.ok(activity.items.every(entry => entry.targetIds.includes(display.id)))
+      assert.equal(activity.items[0].actorName, 'HomeOwner')
+      assert.deepEqual(activity.items[0].targetIds, [display.id, homeId, office])
+      const firstActivity = (await request('GET', path + '/activity?limit=2', { session: ownerSession })).json()
+      assert.equal(firstActivity.items.length, 2)
+      const restActivity = (await request('GET', path + '/activity?limit=10&cursor=' + encodeURIComponent(firstActivity.nextCursor), { session: ownerSession })).json()
+      assert.deepEqual(restActivity.items.map(entry => entry.id), activity.items.slice(2).map(entry => entry.id))
+      assert.equal(restActivity.nextCursor, null)
       assert.equal((await request('DELETE', path, { session: ownerSession })).statusCode, 204)
+      assert.equal((await request('GET', path + '/activity', { session: ownerSession })).statusCode, 404)
       assert.equal((await request('GET', path + '/draft', { session: ownerSession })).statusCode, 404)
       assert.equal((await setupDb.query('SELECT count(*) FROM haku_v1.display_drafts WHERE display_id = $1', [display.id])).rows[0].count, '1')
       assert.equal((await request('DELETE', '/spaces/' + office + '/members/' + editorId, { session: ownerSession })).statusCode, 204)
@@ -1070,6 +1097,13 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.deepEqual(initialSync, { type: 'sync', v: 1, seq: 1, revisionId, projectionVersion: projection.projectionVersion })
           t.mock.timers.tick(15000)
           assert.equal((await live.wait(frame => frame.type === 'heartbeat')).seq, 2)
+          // Reload screen reaches only that display's open streams (HAK-412).
+          assert.equal((await request('POST', displayPath + '/reload', { server, session: editorCookie })).statusCode, 403)
+          const reloaded = await owner('POST', displayPath + '/reload')
+          assert.equal(reloaded.statusCode, 200, reloaded.body)
+          assert.deepEqual(reloaded.json(), { delivered: 1 })
+          assert.equal((await live.wait(frame => frame.type === 'reload')).seq, 3)
+          assert.ok(!privateStream.frames.some(frame => frame.type === 'reload'))
 
           const policy = enabled => owner('PUT', path + '/write-policy', { allowDeviceControl: enabled })
           assert.equal((await policy(true)).statusCode, 200)

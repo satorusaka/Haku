@@ -98,8 +98,10 @@ export {
   v1DisplayRequestCreateSchema, v1DisplayRequestCreatedSchema, v1DisplayRequestListSchema, v1DisplayRequestSchema,
   v1DisplayScreenSchema, v1NotificationFeedSchema, v1NotificationKinds, v1NotificationReadSchema, v1NotificationSchema,
   v1ScreenClientSchema, v1ScreenReportSchema,
+  v1DisplayActivityPageSchema, v1DisplayActivitySchema, v1DisplayReloadSchema, v1DisplayUpdateSchema,
 } from './v1-display-requests.ts'
 export type {
   V1DisplayPresenceReport, V1DisplayRequest, V1DisplayRequestApprove, V1DisplayRequestCheckIn, V1DisplayRequestCreated,
   V1DisplayScreen, V1Notification, V1ScreenClient, V1ScreenReport,
+  V1DisplayActivity, V1DisplayReload, V1DisplayUpdate,
 } from './v1-display-requests.ts'

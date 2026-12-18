@@ -33,6 +33,9 @@ CREATE TABLE haku_v1.account_notification_reads (
   read_through timestamptz NOT NULL
 );
 
+-- The display overview's Activity card reads the audit entries that name one display (HAK-412).
+CREATE INDEX audit_history_targets_idx ON haku_v1.audit_history USING gin (target_ids);
+
 DO $grant$
 DECLARE
   serving_role name := current_setting('haku_v1.serving_role')::name;
@@ -40,5 +43,7 @@ BEGIN
   EXECUTE format('GRANT SELECT, DELETE, INSERT, UPDATE (code, code_expires_at, state, display_id, approved_at, last_seen_at) ON haku_v1.display_requests TO %I', serving_role);
   EXECUTE format('GRANT INSERT (client), UPDATE (screen, app_version, showing_revision_id, showing_page_id, showing_since) ON haku_v1.display_pairings TO %I', serving_role);
   EXECUTE format('GRANT SELECT, INSERT, UPDATE (read_through) ON haku_v1.account_notification_reads TO %I', serving_role);
+  -- Move a display to another Space (HAK-412).
+  EXECUTE format('GRANT UPDATE (space_id) ON haku_v1.displays TO %I', serving_role);
 END
 $grant$;

@@ -328,6 +328,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
           if (frame.type === 'sync' || frame.type === 'state') sync.receive(frame)
           if (frame.type === 'revoked' && frame.pairingId === current.pairingId) void ended()
           if (frame.type === 'navigation') applyNavigation(frame)
+          // The Owner pressed Reload screen in Studio (HAK-412): load the app again from the start.
+          if (frame.type === 'reload') { stop(); location.reload() }
           if (frame.type === 'settings') onSettings?.({ version: frame.version, householdVersion: frame.householdVersion })
           if (frame.type === 'command.result' && view.value?.revisionId === frame.revisionId) {
             timers.get(frame.commandId)?.settle(frame.outcome)
