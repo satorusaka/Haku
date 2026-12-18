@@ -54,6 +54,41 @@ test('the display rests after the idle time and the waking touch never reaches t
   await act(async () => root.unmount())
 })
 
+// Night dimming shows widgets' Ambient variants at once; a touch wakes them until the display is idle again.
+test('a display that rests at once wakes on a touch and rests again after the idle time', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const dom = new JSDOM('<!doctype html><div id="root"></div><button id="control"></button>', { pretendToBeVisual: true })
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true })
+  const React = await import('react')
+  const { createRoot } = await import('react-dom/client')
+  const { act } = React
+  const { useResting } = await import('../src/resting.ts')
+  const seen = []
+  function Probe({ enabled }) { const resting = useResting(enabled, 30, undefined, true); React.useLayoutEffect(() => { seen.push(resting) }); return null }
+  const root = createRoot(document.getElementById('root'))
+  await act(async () => root.render(React.createElement(Probe, { enabled: false })))
+  assert.equal(seen.at(-1), false)
+  seen.length = 0
+  // Dimming starts: resting from the first committed render, with no awake frame first.
+  await act(async () => root.render(React.createElement(Probe, { enabled: true })))
+  assert.ok(seen.every(Boolean))
+  let clicks = 0
+  const control = document.getElementById('control')
+  control.addEventListener('click', () => clicks++)
+  await act(async () => {
+    control.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true, cancelable: true }))
+    control.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }))
+  })
+  assert.equal(seen.at(-1), false)
+  assert.equal(clicks, 0)
+  await act(async () => t.mock.timers.tick(30_000))
+  assert.equal(seen.at(-1), true)
+  // Dimming ends: awake.
+  await act(async () => root.render(React.createElement(Probe, { enabled: false })))
+  assert.equal(seen.at(-1), false)
+  await act(async () => root.unmount())
+})
+
 // A normal event shows as a pill while the display is in use, and becomes the full cover once it goes idle (doc 35, HAK-383).
 test('the display is in use for the idle time after any touch, and the touch still reaches the page', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
