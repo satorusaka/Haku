@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type M
 import type { V3Expr, V3Modifier, V3Node, V3Track } from '@haku/contracts/v3'
 import { v3AspectRatio } from '@haku/contracts/v3'
 import { allocateTracks, fitContents, snapEdges } from './layout.ts'
+import { observeResize } from './measure.ts'
 
 type Render = (node:V3Node,index:number,path:string)=>ReactNode
 type GridNode = Extract<V3Node,{type:'grid'}>
@@ -144,9 +145,8 @@ export function useFitting(ref:RefObject<HTMLElement|null>) {
     if (!root.querySelector('[data-choice], [data-priority]')) return
     const update = () => fitContents(root,256)
     update()
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : undefined
-    observer?.observe(root)
+    const disconnect = observeResize(root,update)
     document.fonts?.addEventListener('loadingdone',update)
-    return ()=> {observer?.disconnect(); document.fonts?.removeEventListener('loadingdone',update)}
+    return ()=> {disconnect(); document.fonts?.removeEventListener('loadingdone',update)}
   })
 }

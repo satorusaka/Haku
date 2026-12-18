@@ -76,8 +76,11 @@ export function createMinuteClock(
  * Milliseconds from `time` to the next midnight in `timeZone`. On a day with a daylight-saving change this can be an
  * hour off; the clock then wakes, finds the same date and waits again, so it never notifies early.
  */
+const wallClocks = new Map<string, Intl.DateTimeFormat>()
 export function untilMidnight(time: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-GB',{timeZone,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(time)
+  let wall = wallClocks.get(timeZone)
+  if (!wall) wallClocks.set(timeZone, wall = new Intl.DateTimeFormat('en-GB',{timeZone,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}))
+  const parts = wall.formatToParts(time)
   const get = (type: string) => Number(parts.find(part => part.type === type)?.value)
   const elapsed = ((get('hour') * 60 + get('minute')) * 60 + get('second')) * 1000 + ((time % 1000) + 1000) % 1000
   return Math.max(1000, 86_400_000 - elapsed)

@@ -81,6 +81,7 @@ export function usePrefersReducedMotion() {
  */
 export function Marquee({ text }: { text: string }) {
   const viewport = useRef<HTMLSpanElement>(null)
+  const edge = useRef<HTMLSpanElement>(null)
   const track = useRef<HTMLSpanElement>(null)
   const content = useRef<HTMLSpanElement>(null)
   const { level } = useMotionHost()
@@ -116,17 +117,17 @@ export function Marquee({ text }: { text: string }) {
   const still = useContext(StillContext)
   const moving = !!trip && level === 'full' && !reduced && !still
   useEffect(() => {
-    const clip = viewport.current, line = track.current
-    if (!moving || !trip || !clip || !line || typeof line.animate !== 'function') return
+    const fading = edge.current, line = track.current
+    if (!moving || !trip || !fading || !line || typeof line.animate !== 'function') return
     const time = marqueeTravelTime(trip.travel, trip.unit)
     let running: Animation[] = []
     const start = () => {
       for (const animation of running) animation.cancel()
       running = []
       if (group.cycle <= 0) return
-      const { motion, lead } = marqueeKeyframes(trip.travel, time, group.cycle, marqueeFade * trip.unit, { rtl: trip.rtl, pause: group.pause })
+      const frames = marqueeKeyframes(trip.travel, time, group.cycle, marqueeFade * trip.unit, { rtl: trip.rtl, pause: group.pause })
       const timing = { duration: group.cycle * 1000, iterations: Infinity }
-      running = [line.animate(motion, timing), clip.animate(lead, timing)]
+      running = [line.animate(frames.track, timing), fading.animate(frames.edge, timing)]
       for (const animation of running) animation.startTime = group.origin
     }
     const stop = group.subscribe(start)
@@ -136,9 +137,11 @@ export function Marquee({ text }: { text: string }) {
   }, [moving, trip, group, token])
   return <span className="hv3-marquee" ref={viewport} data-sliding={trip ? true : undefined} data-moving={moving || undefined}
     style={moving ? { '--hv3-marquee-fade': `${marqueeFade * trip!.unit}px`, '--hv3-marquee-gap': `${marqueeGap * trip!.unit}px` } as CSSProperties : undefined}>
-    <span className="hv3-marquee-track" ref={track}>
-      <span ref={content}>{text}</span>
-      {moving && <span aria-hidden="true">{text}</span>}
+    <span className="hv3-marquee-edge" ref={edge}>
+      <span className="hv3-marquee-track" ref={track}>
+        <span ref={content}>{text}</span>
+        {moving && <span aria-hidden="true">{text}</span>}
+      </span>
     </span>
   </span>
 }

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { gridPitch, gridRect } from '@haku/contracts'
 import { DisplayBackground, useBackdropTone, type BackgroundImageUrl } from './display/background.tsx'
 import { StyleContext, StyledSurface, useDisplayStyle } from './display/surface.tsx'
@@ -39,7 +39,9 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
   // The grid sets the cell pitch (ADR-028): type, spacing and touch targets scale with this profile's cells.
   const surface = useDisplayStyle()
   const tone = useBackdropTone(backdrop, imageUrl, surface)
-  const style = { ...surface, cellPitch: gridPitch(profile), backdrop: tone }
+  // The same object while nothing in it changes: a new one redraws every widget on the page, memoised or not.
+  const pitch = gridPitch(profile)
+  const style = useMemo(() => ({ ...surface, cellPitch: pitch, backdrop: tone }), [surface, pitch, tone])
   return <StyleContext.Provider value={style}><section className="hd-grid" aria-label={page.name} data-transparent={transparent || undefined} style={{
     ...styleVariables(style) as CSSProperties,
     width: profile.widthCssPx, height: profile.heightCssPx,

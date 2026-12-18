@@ -11,6 +11,26 @@ function withIcons(base: { icons?: V1RuntimeSnapshot['icons'] } | undefined, fra
   return Object.keys(icons).length ? { icons } : {}
 }
 
+type WidgetState = V1RuntimeSnapshot['widgets'][number]
+
+/**
+ * The widget states in `next`, with each one that is the same as before swapped for the earlier object. A state frame
+ * carries every widget on the display, usually with one or two changed: keeping the rest identical lets their tiles skip
+ * rendering, where a whole new set re-rendered every tile on each frame (200 ms and more on a kiosk).
+ */
+export function shareUnchanged(previous: readonly WidgetState[] | undefined, next: WidgetState[]): WidgetState[] {
+  if (!previous?.length) return next
+  const before = new Map(previous.map(widget => [widget.instanceId, widget]))
+  let same = previous.length === next.length
+  const shared = next.map((widget, index) => {
+    const old = before.get(widget.instanceId)
+    const kept = old && (old === widget || JSON.stringify(old) === JSON.stringify(widget)) ? old : widget
+    if (kept !== previous[index]) same = false
+    return kept
+  })
+  return same ? previous as WidgetState[] : shared
+}
+
 export function v1Sync(options: {
   load: (revisionId: string, signal: AbortSignal) => Promise<V1RuntimeSnapshot>
   /** `fresh` is false when only a state frame's widgets changed: the rest, Smart rotate navigation included, is as last loaded. */
@@ -28,7 +48,8 @@ export function v1Sync(options: {
 
   // Snapshots and state frames carry each group's members once; the widgets on screen get them in their inputs.
   function apply(snapshot: V1RuntimeSnapshot, fresh: boolean) {
-    current = withGroupMembers(snapshot)
+    const next = withGroupMembers(snapshot)
+    current = { ...next, widgets: shareUnchanged(current?.widgets, next.widgets) }
     options.apply(current, fresh)
   }
 

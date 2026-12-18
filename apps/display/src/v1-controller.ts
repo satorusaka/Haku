@@ -96,6 +96,21 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   let wasLive = false
 
   function cacheError() { cacheAvailable.value = false }
+  // A state frame only moves live values, and saving the whole snapshot (a structured clone into IndexedDB) cost about
+  // 50 ms on a kiosk each time, every few seconds. Those saves are coalesced to one a minute; a full load saves at once.
+  let cacheTimer: number | undefined
+  let cacheLatest: (() => void) | undefined
+  function cacheSnapshot(identity: NonNullable<typeof session>, next: V1RuntimeSnapshot, now: boolean) {
+    const save = () => void saveV1Display(identity, next).catch(cacheError)
+    if (now) { cancelCacheSave(); save(); return }
+    cacheLatest = save
+    cacheTimer ??= window.setTimeout(() => { const latest = cacheLatest; cancelCacheSave(); latest?.() }, 60_000)
+  }
+  function cancelCacheSave() {
+    window.clearTimeout(cacheTimer)
+    cacheTimer = undefined
+    cacheLatest = undefined
+  }
 
   function show(next: V1DisplayView) {
     if (!next.pageIds.includes(pageId.value ?? '')) pageId.value = next.homePageId
@@ -164,6 +179,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       clearNavigation(false)
       mode.value = 'waiting'
       status.value = 'Waiting for a publication'
+      cancelCacheSave()
       if (session) void clearV1Display(session.pairingId, true).catch(cacheError)
     } else {
       // Drawings for the icons the server sent (HAK-300) go in before the widgets draw.
@@ -180,7 +196,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       status.value = 'Connected'
       firstLoad.value = false
       wasLive = true
-      if (session) void saveV1Display(session, nextSnapshot).catch(cacheError)
+      if (session) cacheSnapshot(session, nextSnapshot, fresh)
     }
     ready.value = true
     retryDelay = 600

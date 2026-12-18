@@ -25,6 +25,7 @@ type Props = {
 
 export function ScrollingList({ node, rows, path, leading, empty, entry }: Props) {
   const viewport = useRef<HTMLDivElement>(null)
+  const edge = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const first = useRef<HTMLDivElement>(null)
   const shared = useMarqueeGroup()
@@ -81,17 +82,17 @@ export function ScrollingList({ node, rows, path, leading, empty, entry }: Props
     return () => { observer.disconnect(); clearTimeout(pending.current) }
   }, [group])
   useEffect(() => {
-    const clip = viewport.current, line = track.current
-    if (!trip || !clip || !line || typeof line.animate !== 'function') return
+    const fading = edge.current, line = track.current
+    if (!trip || !fading || !line || typeof line.animate !== 'function') return
     const time = marqueeTravelTime(trip.travel, trip.unit, listSpeed)
     let running: Animation[] = []
     const start = () => {
       for (const animation of running) animation.cancel()
       running = []
       if (group.cycle <= 0) return
-      const { motion, lead } = marqueeKeyframes(trip.travel, time, group.cycle, marqueeFade * trip.unit, { axis: 'y', pause: group.pause })
+      const frames = marqueeKeyframes(trip.travel, time, group.cycle, marqueeFade * trip.unit, { axis: 'y', pause: group.pause })
       const timing = { duration: group.cycle * 1000, iterations: Infinity }
-      running = [line.animate(motion, timing), clip.animate(lead, timing)]
+      running = [line.animate(frames.track, timing), fading.animate(frames.edge, timing)]
       for (const animation of running) animation.startTime = group.origin
     }
     const stop = group.subscribe(start)
@@ -108,14 +109,14 @@ export function ScrollingList({ node, rows, path, leading, empty, entry }: Props
       {empty ?? <>
         {shown.slice(0, pinned).map((row, index) => <div className="hv3-entry" key={index} data-pinned-end={moving && index === pinned - 1 || undefined}>{entry(row, index)}</div>)}
         <div className="hv3-list-scroll" ref={viewport} style={style}>
-          <div className="hv3-list-track" ref={track}>
+          <div className="hv3-list-edge" ref={edge}><div className="hv3-list-track" ref={track}>
             <div className="hv3-list-copy" ref={first}>
               {shown.slice(pinned).map((row, index) => <div className="hv3-entry" key={index}>{entry(row, pinned + index)}</div>)}
             </div>
             {moving && <div className="hv3-list-copy" aria-hidden="true">
               {shown.slice(pinned).map((row, index) => <div className="hv3-entry" key={index}>{entry(row, pinned + index)}</div>)}
             </div>}
-          </div>
+          </div></div>
         </div>
       </>}
     </div>

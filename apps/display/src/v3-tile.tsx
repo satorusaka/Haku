@@ -133,4 +133,25 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
   // Pictures come from this server only, such as media artwork at its runtime path (HAK-132).
   return <WidgetV3 manifest={manifest} footprint={footprint} resources={resources} registry={registry} settings={widget.settings}
     resolveAsset={serverAsset} env={env} variant={variant} onIntent={onIntent} {...(complications ? { complications } : {})} {...(cover ? { cover } : {})} {...(opener ? { openCover: opener } : {})} />
-})
+}, sameTile)
+
+/**
+ * A widget state as the tile draws it. The server re-sends every input on a heartbeat with only `receivedAt` moved; a
+ * ready input never shows that time (it only appears as "updated …" once the input is stale or unavailable, and that
+ * change of availability always redraws the tile with the newest state). So it is left out for ready inputs, and a
+ * heartbeat doesn't redraw every tile on the display (17 of 23 on the kiosk, every 20 s).
+ */
+export function drawnState(state: V1RuntimeWidgetState | undefined) {
+  if (!state) return state
+  return { ...state, inputs: Object.fromEntries(Object.entries(state.inputs).map(([key, input]) =>
+    [key, input.availability === 'ready' ? { ...input, receivedAt: null } : input])) }
+}
+
+type Compared = { state: V1RuntimeWidgetState | undefined } & Record<string, unknown>
+function sameTile(before: Compared, after: Compared) {
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (key === 'state' || Object.is(before[key], after[key])) continue
+    return false
+  }
+  return before.state === after.state || JSON.stringify(drawnState(before.state)) === JSON.stringify(drawnState(after.state))
+}

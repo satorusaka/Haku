@@ -169,7 +169,7 @@ function SettingsForm({ displayId, document, onDialog }: {
       <SettingsRow icon={Sun03Icon} label="Brightness" className={sliderRow}>
         <Level label="Brightness" min={30} value={settings.brightness} onCommit={brightness => change({ brightness })} />
       </SettingsRow>
-      <SettingsRow icon={Moon02Icon} label="Night dimming" note="Dims and switches to ambient widgets after dark">
+      <SettingsRow icon={Moon02Icon} label="Night dimming" note="Dims the screen after dark">
         <Switch aria-label="Night dimming" checked={settings.nightDimming.enabled}
           onCheckedChange={enabled => change({ nightDimming: { ...settings.nightDimming, enabled } })} />
       </SettingsRow>
