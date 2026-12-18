@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 import { studioApi, type Integration, type IntegrationRuntime } from "@/api/client"
@@ -110,10 +111,12 @@ function LocationRow({ integration, location }: { integration: Integration; loca
   return <div className="border-t border-haku-divider-subtle">
     <dl className="[&>div]:border-b-0"><DetailRow label="Location">{label}</DetailRow></dl>
     {location.asked === "precise" && <div className="px-4 py-3">
-      <label className="flex items-center justify-between gap-3 text-sm text-haku-primary">
-        Use approximate location
-        <Switch checked={location.approximate} disabled={change.isPending} onCheckedChange={checked => change.mutate(checked)} />
-      </label>
+      <Field>
+        <FieldLabel className="flex w-full items-center justify-between gap-3 font-normal text-haku-primary">
+          Use approximate location
+          <Switch checked={location.approximate} disabled={change.isPending} onCheckedChange={checked => change.mutate(checked)} />
+        </FieldLabel>
+      </Field>
       <p className="mt-1 text-sm text-haku-secondary">{location.approximate
         ? "The extension gets your home’s location rounded to about 1 km. Turn this off to give it the exact location it asks for."
         : "The extension asked for your home’s exact location. Turn this on to give it one rounded to about 1 km. It restarts to apply the change."}</p>

@@ -28,14 +28,15 @@ A cover places and styles these, and the host decides what they do. On a page th
 - `countdown()` shows "Back to Home in 0:42" once the cover's time is running out.
 - `dismissCover(label, style?)` is a labelled Dismiss.
 
-Every dismissible cover also gets the system swipe zone: the full width of the bottom 48 px, with a handle bar on a small
-scrim. The cover follows the finger up; past a quarter of its height, or a flick, it closes, otherwise it springs back.
-Reduced motion and low power don't follow the finger and fade on release. A tap closes too, and horizontal swipes do
-nothing. Screen readers and keyboards get a Close button. Critical covers show none. A cover shows no complication slots.
+Every dismissible cover also gets the system swipe zone: the full width of the bottom 48 px, with a handle bar that casts a
+soft shadow. The cover follows the finger up; past a quarter of its height, or a flick, it closes, otherwise it springs back.
+Reduced motion and low power don't follow the finger and fade on release. Taps and horizontal swipes do nothing, so a
+stray touch near the bottom edge never closes a cover. Screen readers and keyboards get a Close button. Critical covers show none. A cover shows no complication slots.
 
 While someone is using the display (touched within the idle time), a normal event shows as a pill at the top centre
 instead (doc 35): its icon, title and source. Tap it to open the full cover, or swipe it up to dismiss the occurrence.
-When the display goes idle the pill becomes the full cover, which then stays until closed. Critical events always take
+When the display goes idle the pill becomes the full cover, which then stays until closed. Swiping a cover away shrinks
+it back to the pill (HAK-417), which stays, even when the display goes idle, until someone opens it or swipes it away. Critical events always take
 over. While nobody is using the display, a normal cover draws its widget's `ambient` variant (Now playing: the
 artwork and title, centred), and the first touch brings back the controls. Try it at `/display/fixture?covers`.
 
@@ -49,7 +50,16 @@ left if that page is still published and nobody navigated since, otherwise Home.
 
 There is no screen saver layer (doc 35, HAK-379): a Full Page Home is the screen saver. After the idle time on Home the
 display rests there in the widget's ambient variant, and the first touch only wakes it (`apps/display/src/resting.ts`).
-When no package presents an event kind, a plain built-in cover shows the event's title and source.
+A kind can name a built-in cover (`builtInCover` in `v3EventKinds`): publishing adds a cover page with it when the
+display has no cover of its own for the kind, so media covers every display with Now playing without anyone adding a
+cover (HAK-417). These pages live only in the display's revision; Studio's revision reads leave them out. When nothing
+presents an event kind, a plain built-in cover shows the event's title and source.
+
+## Bringing a cover back
+
+`modify(node, opensCover('media.playing', player))` makes a node, such as Media's artwork, bring back the display's cover
+for that event while the resource bound to `player` has one, even after someone dismissed it. Otherwise the node is not a
+button. The input's capability must match the kind's (`EVENT_INPUT`).
 
 ## Events
 

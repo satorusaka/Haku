@@ -24,10 +24,11 @@ export default function EditorFixture() {
   const initial = editorSample()
   if (params.has("fullpage")) {
     // A Full Page page: the Weather station with Date in its top slot (doc 29).
-    const clock = [...sampleCatalog.values()].find(entry => entry.key === "haku.weather-station")!
+    // `fullpage=date`: Date page instead, which also comes in tile sizes and has nothing of its own to set on a page.
+    const clock = [...sampleCatalog.values()].find(entry => entry.key === (params.get("fullpage") === "date" ? "haku.date-page" : "haku.weather-station"))!
     const date = [...sampleComplications.values()].find(entry => entry.key === "demo.date")!
     const widget = { id: "00000000-0000-4000-8000-0000000003a0", definitionId: clock.id, bindings: {}, settings: {},
-      complications: { top: { id: "00000000-0000-4000-8000-0000000003a1", definitionId: date.id, settings: {}, bindings: {} } } }
+      ...(clock.manifest.slots ? { complications: { top: { id: "00000000-0000-4000-8000-0000000003a1", definitionId: date.id, settings: {}, bindings: {} } } } : {}) }
     const configuration = addFullPage(initial.configuration, "clock", "Clock", widget)
     // `wallpaper`: the page has its own wallpaper, which the clock draws bare on (doc 35).
     if (params.has("wallpaper")) configuration.pages.find(page => page.fullPage)!.background =

@@ -68,7 +68,7 @@ function githubFixture(repository, installed) {
     files.set(`/repos/${repository}/git/ref/tags/v${version}`, { ref: `refs/tags/v${version}`, object: { type: 'commit', sha } })
   }
   files.set(`/repos/${repository}`, { id: 303, full_name: repository, private: false, default_branch: 'main' })
-  files.set(`/repos/${repository}/releases?per_page=10`, [])
+  files.set(`/repos/${repository}/releases?per_page=30`, [])
   return async path => {
     if (!files.has(path)) throw new HttpReadError('httpStatus', 404)
     return files.get(path)

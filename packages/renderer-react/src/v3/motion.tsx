@@ -37,6 +37,11 @@ const MotionContext = createContext<MotionHost>({ level: 'off', active: { count:
 export const MotionProvider = MotionContext.Provider
 /** The tile's motion level and shared budget, for motion that lives outside this module (scene glides). */
 export const useMotionHost = () => useContext(MotionContext)
+/**
+ * True once the tile has drawn its layout: a glyph button that appears after that (play becoming pause, shuffle turning
+ * on) springs in, while the ones drawn with the tile don't.
+ */
+export const AppearContext = createContext<{ current: boolean }>({ current: false })
 
 /**
  * A change that follows the previous one on the same node within this many milliseconds snaps. Content that changes

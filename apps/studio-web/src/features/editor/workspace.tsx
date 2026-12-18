@@ -1,4 +1,6 @@
 import type { DisplayStyle } from "@haku/renderer-react"
+import { ParentCrumb } from "@/components/haku/parent-crumb"
+import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { Fragment, useCallback, useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
 import { pageProfile, type Orientation, type V1Configuration } from "@haku/contracts"
@@ -14,7 +16,6 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { MenuItem, MenuSeparator, MenuShortcut } from "@/components/ui/menu"
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ToastProvider, toastManager } from "@/components/ui/toast"
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "@/components/ui/toolbar"
@@ -25,11 +26,11 @@ import { StatusBadge } from "@/shell/status-badge"
 import { EditorCanvas, EditorZoom, shortcutKeys, shortcutLabel, type EditorMenuEntry } from "./canvas"
 import { copyWidgets, pasteWidgets, setCopiedWidgets, useCopiedWidgets } from "./clipboard"
 import { arrangeUnplaced, nextPageName, type ArrangeLeft } from "./arrange"
-import { addCoverPage, addFullPage, addPage, orientationLabel, removePage, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
+import { addCoverPage, addFullPage, addPage, holdsWidgets, orientationLabel, widgetPageFor, removePage, reorderPage, type DraftWidget, type EditorDraft, type EditorPage } from "./model"
 import type { ReviewTarget } from "./publish-review"
 import { createEditorStore } from "./store"
 import { findPlacement, findWidget, firstFree, generateMissingLayouts, insertWidget, lightFootprint, missingLayouts, moveWidgets, nextParkingSpot, parkedFootprint, placementIssue, removeWidgets, type Footprint, type WidgetMove } from "./placement"
-import { WidgetInspector, type BindableLight } from "./widget-inspector"
+import { fullPageWidgetHasFields, WidgetInspector, type BindableLight } from "./widget-inspector"
 import { footprintsFor, needsSetup, presentedInput, newWidget, placementSizes, unplacedSize, unplacedSpots, type WidgetCatalog } from "./catalog"
 import { WidgetPicker, type WidgetChoice } from "./widget-picker"
 import { PagePicker, type PageChoice } from "./page-picker"
@@ -105,6 +106,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const rotationCount = pages.filter(page => !page.cover).length
   const picked = !readOnly && widgetIds[0] ? findWidget(configuration, widgetIds[0]) : undefined
   const selected = picked?.page ?? pages.find(page => page.id === selection)
+  // Where Add widget and Paste put widgets: the selected page, unless it's a Full Page or cover page (undefined: a new page).
+  const widgetTarget = widgetPageFor(configuration, selected?.id)
   const profile = configuration.profiles[orientation]
   // A Full Page (or cover) page and its one widget share an inspector, whichever of the two is picked.
   const fullPageOf = !readOnly && selected?.fullPage && (!picked || picked.widget.id === selected.fullPage.instanceId)
@@ -146,19 +149,39 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   }
 
   /** Adds the picker's choices, each at the size picked in both orientations; one with no room goes to Unplaced at that size. */
+  /** A new grid page's name: the next free "Page n". */
+  function newPageName() {
+    const names = new Set(configuration.pages.map(page => page.name))
+    let number = configuration.pages.length + 1
+    while (names.has(`Page ${number}`)) number++
+    return `Page ${number}`
+  }
+
+  /**
+   * Widgets only go on grid pages: with a Full Page or cover page picked they go on the nearest grid page, or on a new
+   * one after it when the display has none.
+   */
   function addChoices(choices: WidgetChoice[]) {
-    const pageId = selected?.id ?? pages[0]?.id
-    if (!pageId || !choices.length) return
+    if (!choices.length) return
     let next = draft
+    let pageId = widgetTarget?.id
+    if (!pageId) {
+      if (configuration.pages.length >= 32) return
+      pageId = crypto.randomUUID()
+      next = { ...draft, configuration: addPage(configuration, pageId, newPageName(), selected && !selected.cover ? selected.id : undefined) }
+    }
+    const target = pageId
     const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
     const widgets = choices.slice(0, room).map(({ entry, size }) => {
       const widget = newWidget(entry)
-      next = insertWidget(next, pageId, widget, placementSizes(entry), { landscape: size, portrait: size }, sizeOf)
+      next = insertWidget(next, target, widget, placementSizes(entry), { landscape: size, portrait: size }, sizeOf)
       return widget
     })
     if (next === draft) return
     commit(next)
+    setSelection(target)
     setWidgetIds(widgets.map(widget => widget.id))
+    if (target !== selected?.id) setFocusPage({ id: target })
     setPicker(false)
   }
 
@@ -200,7 +223,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   }
 
   /** Pastes the copied widgets onto a page, at their copied sizes; one with no room goes to Unplaced. */
-  function paste(pageId = selected?.id ?? pages[0]?.id) {
+  function paste(pageId = widgetTarget?.id) {
     if (!pageId || !copied.length || full) return
     const usable = copied.filter(item => catalog.has(item.widget.definitionId))
     const room = Math.max(0, 100 - configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0))
@@ -294,7 +317,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   ] : [
     { label: "Rename", icon: PencilEdit02Icon, onSelect: () => setEditName({ id: page.id, token: Date.now() }) },
     { label: "Set as Home", icon: Home01Icon, disabled: configuration.homePageId === page.id, onSelect: () => change({ ...configuration, homePageId: page.id }) },
-    { label: pasteLabel, icon: ClipboardPasteIcon, separatorBefore: true, disabled: !copied.length || full, shortcut: "V", onSelect: () => paste(page.id) },
+    // A Full Page page holds only its own widget, so nothing pastes onto it.
+    ...(holdsWidgets(page) ? [{ label: pasteLabel, icon: ClipboardPasteIcon, separatorBefore: true, disabled: !copied.length || full, shortcut: "V", onSelect: () => paste(page.id) }] : []),
     { label: "Move earlier", icon: ArrowLeft02Icon, separatorBefore: true, disabled: index === 0, onSelect: () => change(reorderPage(configuration, page.id, -1)) },
     { label: "Move later", icon: ArrowRight02Icon, disabled: index >= rotationCount - 1, onSelect: () => change(reorderPage(configuration, page.id, 1)) },
     ...(onCopyPage && copyTargets.length ? [{ label: "Copy to display…", icon: Copy01Icon, separatorBefore: true,
@@ -418,11 +442,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
 
   /** Adds a page named "Page N" straight away and puts its name field in focus, so typing renames it. */
   function addPageNow() {
-    const names = new Set(configuration.pages.map(page => page.name))
-    let number = configuration.pages.length + 1
-    while (names.has(`Page ${number}`)) number++
     const id = crypto.randomUUID()
-    change(addPage(configuration, id, `Page ${number}`, selected && !selected.cover ? selected.id : undefined))
+    change(addPage(configuration, id, newPageName(), selected && !selected.cover ? selected.id : undefined))
     revealPage(id)
     setEditName({ id, token: Date.now() })
   }
@@ -448,12 +469,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const narrowContent = screenNeeded ? <ScreenNeeded configuration={configuration} reportedScreen={reportedScreen}
     readOnly={readOnly || Boolean(viewConfiguration)} onChange={change} /> : <div className="mx-auto grid w-full max-w-xl content-start gap-4 px-4 pt-4 pb-10">
     <div>
-      {pagesLink && <Breadcrumb aria-label="Breadcrumb" className="mb-2">
-        <BreadcrumbList className="gap-2 text-xs text-haku-secondary sm:gap-2">
-          <BreadcrumbItem><BreadcrumbLink render={<Link to={pagesLink} />} className="hover:underline">{name}</BreadcrumbLink></BreadcrumbItem>
-          <BreadcrumbSeparator>/</BreadcrumbSeparator>
-        </BreadcrumbList>
-      </Breadcrumb>}
+      {pagesLink && <ParentCrumb to={pagesLink} label={name} />}
       <Heading className="text-2xl leading-8 font-normal">Pages</Heading>
       <div className="mt-1 flex min-h-8 flex-wrap items-center justify-between gap-2 text-sm text-haku-secondary">
         {narrowStatus ?? <p>{viewConfiguration ? "Published preview" : "Draft preview"}</p>}
@@ -551,7 +567,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         {fullPageOf ? <FullPageInspector key={fullPageOf.page.id} pageName={fullPageOf.page.name}
             home={configuration.homePageId === fullPageOf.page.id}
             subtitle={`${fullPageOf.page.cover ? "Cover" : `Page ${String(pages.indexOf(fullPageOf.page) + 1).padStart(2, "0")} · Full Page`} · ${catalog.get(fullPageOf.widget.definitionId)?.title ?? "Widget"}`}
-            widget={<WidgetInspector headless selectedCount={1} widget={fullPageOf.widget} page={fullPageOf.page}
+            widget={fullPageWidgetHasFields(catalog.get(fullPageOf.widget.definitionId)) && <WidgetInspector headless selectedCount={1} widget={fullPageOf.widget} page={fullPageOf.page}
               profile={pageProfile(configuration, fullPageOf.page, orientation)} resources={resources} entry={catalog.get(fullPageOf.widget.definitionId)}
               onEdit={widget => change({ ...configuration, pages: configuration.pages.map(page => page.id === fullPageOf.page.id
                 ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
@@ -587,7 +603,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     </div> : narrowContent}
     <PagePicker open={pagePicker} onOpenChange={setPagePicker} catalog={catalog}
       covers={new Set(configuration.pages.flatMap(page => page.cover ? [page.cover] : []))} onAdd={addPageChoice} />
-    <WidgetPicker open={picker} onOpenChange={setPicker} catalog={catalog} pageName={selected?.name ?? pages[0]?.name}
+    <WidgetPicker open={picker} onOpenChange={setPicker} catalog={catalog} pageName={widgetTarget?.name ?? "a new page"}
       onAdd={choices => addChoices(choices)} />
     <Dialog open={Boolean(copying)} onOpenChange={open => { if (!open && !copying?.busy) setCopying(null) }}>
       {copying && <DialogPopup showCloseButton={false}>
@@ -622,10 +638,8 @@ function OrientationSwitch({ value, available, onChange }: {
   value: Orientation; available: Orientation[]; onChange: (orientation: Orientation) => void
 }) {
   if (available.length < 2) return <span className="px-2 py-1 text-sm text-haku-secondary">{orientationLabel[value]}</span>
-  return <SegmentedControl role="group" aria-label="Orientation" className="editor-orientation">
-    {available.map(item => <SegmentedControlItem key={item} className="text-haku-secondary" aria-pressed={value === item}
-      data-pressed={value === item || undefined} onClick={() => onChange(item)}>{orientationLabel[item]}</SegmentedControlItem>)}
-  </SegmentedControl>
+  return <ChoiceSegments aria-label="Orientation" className="editor-orientation" itemClassName="text-haku-secondary data-checked:text-foreground"
+    value={value} onChange={onChange} options={available.map(item => ({ value: item, label: orientationLabel[item] }))} />
 }
 
 /** Tracks an element's rendered height, so the canvas can keep pages clear of the controls floating over it. */

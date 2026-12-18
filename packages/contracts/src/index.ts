@@ -5,7 +5,7 @@ export { targetFits, targetFloor, targetRowsFit } from './target-fit.ts'
 export { fieldIssues } from './messages.ts'
 export type { FieldIssue } from './messages.ts'
 
-export { v1BackgroundSchema, v1BoundResourceIds, v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
+export { builtInCoverId, isBuiltInCover, withBuiltInCovers, withoutBuiltInCovers, v1BackgroundSchema, v1BoundResourceIds, v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
 export type { V1Background, V1Binding, V1Configuration, V1DraftParking } from './v1-publication.ts'
 export {
   adapterV1ArgumentsSchema, adapterV1BatchSize, adapterV1CapabilityNameSchema, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
@@ -74,7 +74,7 @@ export {
 export { remapPlacements, withProfile } from './recalibration.ts'
 export { pageProfile, pageZoomAvailable, remapPages, setPageZoom } from './page-grid.ts'
 export {
-  v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema,
+  v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionUpdateCheckSchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema,
 } from './v1-extension-studio.ts'
 export type { V1ExtensionPreview, V1ExtensionReleaseList } from './v1-extension-studio.ts'

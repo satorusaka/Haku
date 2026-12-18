@@ -107,5 +107,8 @@ export const v1ExtensionImpactSchema = z.object({
   displayIds: z.array(z.uuid()).max(500),
 })
 
+/** The update an installed extension should take, verified, or null when it's current (HAK-394). */
+export const v1ExtensionUpdateCheckSchema = z.object({ update: v1ExtensionPreviewSchema.nullable() })
+
 export type V1ExtensionPreview = z.infer<typeof v1ExtensionPreviewSchema>
 export type V1ExtensionReleaseList = z.infer<typeof v1ExtensionReleaseListSchema>

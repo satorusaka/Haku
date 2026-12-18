@@ -147,8 +147,8 @@ test("live sidebar counts and collapsed tooltips follow collection totals", asyn
   const banner = page.getByRole("banner")
   await expect(banner.getByText("Haku", { exact: true }).first()).toBeVisible()
   await page.getByRole("button", { name: "Collapse sidebar" }).click()
-  // The sidebar narrows over 200 ms before the rail layout takes over.
-  await expect.poll(async () => await spaces.boundingBox()).toMatchObject({ width: 40, height: 40 })
+  // The coss Sidebar narrows over 200 ms to its icon rail, where each item is a 32 px square.
+  await expect.poll(async () => await spaces.boundingBox()).toMatchObject({ width: 32, height: 32 })
   await expect(banner.getByText("Haku", { exact: true }).first()).toBeVisible()
   const crumb = await banner.getByRole("navigation", { name: "Breadcrumb" }).boundingBox()
   expect(crumb?.x).toBeLessThan(160)

@@ -105,18 +105,20 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
       const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: busManifest("1.0.0") }
       return route.fulfill({ json: { extension: busInstalled, release, rollback: null } })
     }
-    if (busWidening && path === `/extensions/installed/${busInstalled.id}/release`) {
+    if (busWidening && path === `/extensions/installed/${busInstalled.id}/update`) {
       const next = busPreview("1.1.0", true)
       const runtime = busWidening.length ? { ...next.manifest.runtime, actions: true,
         network: [...next.manifest.runtime.network, { host: "api.example-transit.net", purpose: "Service alerts" }] } : next.manifest.runtime
-      return route.fulfill({ json: { ...next, manifest: { ...next.manifest, runtime }, runtimeWidening: busWidening } })
+      return route.fulfill({ json: { update: { ...next, manifest: { ...next.manifest, runtime }, runtimeWidening: busWidening } } })
     }
     if (busWidening && path === `/extensions/installed/${busInstalled.id}/impact`) return route.fulfill({ json: { connections: [], displayIds: [] } })
     if (path === `/extensions/installed/${installed.id}`) {
       const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: manifest("1.0.0") }
       return route.fulfill({ json: { extension: installed, release, rollback: null } })
     }
-    if (path === `/extensions/installed/${installed.id}/release`) return route.fulfill({ json: preview("1.1.0", { layouts: [...widget.layouts, ...readout.layouts.filter(layout => layout.footprint === "1x1")] }) })
+    if (path === `/extensions/installed/${installed.id}/update`) {
+      return route.fulfill({ json: { update: preview("1.1.0", { layouts: [...widget.layouts, ...readout.layouts.filter(layout => layout.footprint === "1x1")] }) } })
+    }
     if (path === `/extensions/installed/${installed.id}/impact`) {
       return route.fulfill({ json: { connections: [{ id: integration.id, name: integration.name }], displayIds: [display.id] } })
     }
@@ -155,7 +157,7 @@ test("Browse lists curated and custom extensions and keeps the saved catalog whe
   const cards = page.getByRole("list", { name: "Extensions" })
   await expect(cards.getByRole("link")).toHaveCount(2)
   await shot(page, info, "K2-extensions-browse-stale.png")
-  await page.getByRole("button", { name: /^Custom · 1/ }).click()
+  await page.getByRole("radio", { name: /^Custom · 1/ }).click()
   await expect(cards.getByRole("link")).toHaveCount(1)
   await page.getByRole("searchbox", { name: "Search extensions" }).fill("nothing like this")
   await expect(page.getByRole("heading", { name: "No extensions match" })).toBeVisible()

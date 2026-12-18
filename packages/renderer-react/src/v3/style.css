@@ -323,6 +323,9 @@
 /* Host-owned cover nodes (doc 29, HAK-263): a cover places and styles them; the host owns what they do. */
 .hv3-cover-action { all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; min-height: calc(44 * var(--hv3-unit)); min-width: calc(44 * var(--hv3-unit)); border-radius: 999px; }
 .hv3-cover-action:focus-visible { outline: 2px solid var(--hv3-color); outline-offset: 2px; }
+.hv3-modifier[data-op="opensCover"][role="button"] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hv3-modifier[data-op="opensCover"][role="button"]:active { opacity: .8; }
+.hv3-modifier[data-op="opensCover"][role="button"]:focus-visible { outline: 2px solid var(--hv3-color); outline-offset: 2px; }
 .hv3-countdown { color: var(--hv3-label, currentColor); }
 
 /* The segmented choice (HAK-294), v2's segmented control (HAK-142) on v3: flush, full-height segments split by
@@ -418,3 +421,22 @@
 @keyframes hv3-shimmer { from { background-position: 100vw 0; } to { background-position: -100vw 0; } }
 /* Data replaces a skeleton with a fade, never a jump. */
 .hv3[data-reveal] > :not(.hv3-tile-status) { animation: hv3-fade-in var(--hv3-dur-base) var(--hv3-ease-out) both; }
+/* A tile changing variant (ambient ↔ interactive): pictures morph into place while the rest cross-fades. */
+::view-transition-group(.hv3-morph) { animation-duration: 480ms; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 360ms; }
+/* Glyph buttons (transport, shuffle, repeat): a press dips the glyph, the release springs it back, and a glyph that takes
+   another's place (pause for play) springs in. Under reduced motion only the swap fades; Low power and motion off stay still. */
+.hv3 .hv3-control[data-plain="true"] > * { transition: transform var(--hv3-dur-move) cubic-bezier(.34, 1.56, .64, 1), opacity var(--hv3-dur-quick) ease-out; }
+.hv3 .hv3-control[data-plain="true"]:active:not([aria-disabled="true"]) > * { transform: scale(.84); opacity: .72; transition-duration: 90ms; transition-timing-function: ease-out; }
+.hv3 .hv3-control[data-plain="true"][data-appear] > * { animation: hv3-glyph-in 360ms cubic-bezier(.34, 1.56, .64, 1) both; }
+@keyframes hv3-glyph-in { from { transform: scale(.55); opacity: 0; } }
+.hv3[data-motion="reduced"] .hv3-control[data-plain="true"] > * { transition: none; }
+.hv3[data-motion="reduced"] .hv3-control[data-plain="true"][data-appear] > * { animation: hv3-fade-in var(--hv3-dur-quick) ease-out both; }
+.hv3[data-motion="off"] .hv3-control[data-plain="true"] > * { transition: none; animation: none; }
+/* The next picture (a new song's artwork) fades in over the old one, settling from a slight zoom. */
+.hv3 .hv3-image img.hv3-image-in { animation: hv3-image-in 520ms var(--hv3-ease-out) both; }
+.hv3 .hv3-image img.hv3-image-out { animation: hv3-image-out 520ms linear both; }
+@keyframes hv3-image-in { from { opacity: 0; transform: scale(1.06); } }
+@keyframes hv3-image-out { to { opacity: 0; } }
+.hv3 .hv3-image img.hv3-image-wait { opacity: 0; }
+.hv3[data-motion="reduced"] .hv3-image img.hv3-image-in { animation-name: hv3-fade-in; }

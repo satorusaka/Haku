@@ -1025,7 +1025,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const first = await snapshot()
           assert.equal(first.statusCode, 200, first.body)
           const projection = v1RuntimeSnapshotSchema.parse(first.json())
-          assert.equal(projection.definitions[0].id, widget.id)
+          // Beside the built-in Now playing cover publishing adds (HAK-417).
+          assert.ok(projection.definitions.some(definition => definition.id === widget.id))
           assert.equal(projection.widgets[0].inputs.device.availability, 'ready')
           assert.deepEqual(projection.widgets[0].inputs.device.value, { isOn: false })
           assert.deepEqual(projection.widgets[0].availableActions, [])
@@ -1684,6 +1685,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         SELECT display.id, display.active_revision_id, widget.version_id
         FROM haku_v1.displays AS display JOIN haku_v1.display_revision_widgets AS widget
           ON widget.display_id = display.id AND widget.revision_id = display.active_revision_id
+        -- Leave out the built-in Now playing cover publishing adds (HAK-417).
+          AND widget.instance_id::text NOT LIKE '00000000-0000-4000-8000-%'
         WHERE display.id = ANY($1::uuid[]) ORDER BY display.id
       `, [ids])).rows
       const count = async () => (await setupDb.query(

@@ -2,6 +2,7 @@
 // drag a row by its handle, or press the up and down arrow keys on the focused handle, and Hide moves it to Hidden.
 // Hidden holds the rest in the choices' order, and Show (or a drag) brings one back. A null value follows the device,
 // so Shown mirrors what it offers until the Owner changes something.
+import { DragHandle } from "@/components/haku/drag-handle"
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import {
@@ -287,16 +288,9 @@ function ListRow({ row, draggable, action, note, onHandleKey, position }: {
     className="relative flex min-h-10 items-center gap-2 pe-1 ps-1 data-dragging:*:invisible data-dragging:bg-haku-divider-subtle/40">
     <span className="flex size-8 shrink-0 items-center justify-center">{draggable && (row.shown
       // In Shown the handle is a tab stop: the arrow keys move the row. In Hidden order means nothing, so only the pointer drags.
-      ? <button ref={setActivatorNodeRef} type="button" data-drag-handle aria-label={`Reorder ${row.label}`}
-        aria-roledescription="sortable" aria-describedby={attributes["aria-describedby"]} aria-description={position ? `Position ${position}` : undefined}
-        onKeyDown={onHandleKey} {...listeners}
-        className="flex size-8 cursor-grab touch-none items-center justify-center rounded-md text-haku-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing sm:size-7">
-        <StudioIcon icon={DragDropVerticalIcon} className="size-4" aria-hidden />
-      </button>
-      : <span ref={setActivatorNodeRef} data-drag-handle aria-hidden {...listeners}
-        className="flex size-8 cursor-grab touch-none items-center justify-center rounded-md text-haku-secondary active:cursor-grabbing sm:size-7">
-        <StudioIcon icon={DragDropVerticalIcon} className="size-4" />
-      </span>)}</span>
+      ? <DragHandle label={`Reorder ${row.label}`} position={position} activatorRef={setActivatorNodeRef} listeners={listeners}
+        describedBy={attributes["aria-describedby"]} onKeyDown={onHandleKey} />
+      : <DragHandle activatorRef={setActivatorNodeRef} listeners={listeners} />)}</span>
     <RowLabel row={row} />
     {note}
     {action}

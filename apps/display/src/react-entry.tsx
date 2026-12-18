@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DisplayBackground, DisplayGrid, DisplaySurface, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
 import { complicationPackagesOf, packagesOf, registryOf, widgetResources } from '@haku/browser/v3-runtime'
@@ -236,18 +236,24 @@ function ReactDisplay({ displayId, onUnpaired }: {
   // A Full Page Home is the screen saver (doc 35): after the idle time on Home the display rests, drawing the widget's
   // ambient variant, and the first touch only wakes it and shows the page dots.
   // Events this display shows as covers (HAK-326).
-  const { showing: coverEvent, dismiss: dismissCover } = useEventCovers(state.snapshot?.events ?? [], config)
+  const { showing: coverEvent, dismiss: dismissCover, minimise: minimiseCover, minimised, reopen: reopenCover } = useEventCovers(state.snapshot?.events ?? [], config)
   const homeIsFullPage = Boolean(page?.fullPage && page.id === config?.homePageId && !onSettings)
   // A cover above Home takes touches itself, so the display doesn't rest under it.
   const resting = useResting(homeIsFullPage && live && !calibrating && !coverEvent, idleSeconds, toolbar.dots)
   const coverMotion = settings.lowPower ? 'off' as const : reducedMotion ? 'reduced' as const : 'full' as const
   // Doc 35 (HAK-383): while someone uses the display, a normal event shows as a pill at the top. Tapping it, or the
   // display going idle, opens the full cover, which then stays until closed. Critical events always take over.
+  // Swiping the cover away shrinks it back to the pill, which stays until someone opens it again or swipes it away.
   const inUse = useInUse(idleSeconds > 0 ? idleSeconds : 30)
   const coverKey = coverEvent && coverEvent.id + coverEvent.at
   const [opened, setOpened] = useState<string>()
-  useEffect(() => { if (coverKey && !inUse) setOpened(coverKey) }, [coverKey, inUse])
-  const pill = Boolean(coverEvent && coverEvent.urgency !== 'critical' && inUse && opened !== coverKey)
+  useEffect(() => { if (coverKey && !inUse && !minimised) setOpened(coverKey) }, [coverKey, inUse, minimised])
+  const pill = Boolean(coverEvent && coverEvent.urgency !== 'critical' && (minimised || (inUse && opened !== coverKey)))
+  // A Media widget's artwork brings its player's cover back (opensCover), full screen.
+  const openCoverFor = (kind: string, resourceId: string) => {
+    const reopen = reopenCover(kind, resourceId)
+    return reopen && (() => setOpened(reopen()))
+  }
   useEffect(() => { if (state.ruleActive) setOnSettings(false) }, [state.ruleActive, state.pageId])
   const mismatch = useMismatch(profile, bounds)
   const rotationShown = useRotationLabel(state.ruleActive, state.pageId, state.rotationSignal)
@@ -342,7 +348,8 @@ function ReactDisplay({ displayId, onUnpaired }: {
                   return slotManifest ? [[slot, { manifest: slotManifest, settings: item.settings,
                     resources: widgetResources(slotManifest as never, frames.get(item.id), item.bindings) }]] : []
                 }))}
-                onIntent={state.ready ? intent => controller.command({ instanceId: widget.id, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined} />
+                onIntent={state.ready ? intent => controller.command({ instanceId: widget.id, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined}
+                openCover={openCoverFor} />
             }
             const title = widget.settings.label
             return <article className="react-display-placeholder">{typeof title === 'string' && title ? title : 'Widget'}<small>Preview unavailable</small></article>
@@ -350,7 +357,8 @@ function ReactDisplay({ displayId, onUnpaired }: {
         </Viewport>
   }
   return <DisplaySurface style={style}>
-    <main className="react-display" data-dimmed={dimmed || undefined} data-resting={resting || undefined} style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined}
+    <main className="react-display" data-dimmed={dimmed || undefined} data-resting={resting || undefined}
+      style={{ '--hd-zoom': (profile?.zoom ?? 100) / 100, ...(brightness < 100 ? { filter: `brightness(${brightness / 100})` } : {}) } as CSSProperties}
       {...paging.handlers}>
       {live && fixedBackground && <div className="react-display-fixed-background" aria-hidden>
         <Viewport profile={profile!} bounds={bounds} mismatch={false}>
@@ -377,10 +385,10 @@ function ReactDisplay({ displayId, onUnpaired }: {
         onClose={() => setCalibrating(false)} />}
       {config && profile && <CoverLayer id={pill ? undefined : coverEvent?.id} motion={coverMotion}
         cover={coverEvent && !pill ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}
-          profile={profile} host={host} returnTo={page?.name ?? 'Home'} background={settings.background} imageUrl={displayV1.imageUrl} resting={!inUse} onDismiss={() => dismissCover(coverEvent.id)}
+          profile={profile} host={host} returnTo={page?.name ?? 'Home'} background={settings.background} imageUrl={displayV1.imageUrl} resting={!inUse} onDismiss={() => minimiseCover(coverEvent.id)}
           onIntent={state.ready ? (instanceId, intent) => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined} /> : null} />}
       {pill && coverEvent && <CoverPill key={coverKey} kind={coverEvent.kind} title={coverEvent.title} source={coverEvent.source} motion={coverMotion}
-        onOpen={() => setOpened(coverKey)} onDismiss={() => dismissCover(coverEvent.id)} />}
+        onOpen={() => setOpened(reopenCover(coverEvent.kind, coverEvent.resourceId)?.() ?? coverKey)} onDismiss={() => dismissCover(coverEvent.id)} />}
     </main>
   </DisplaySurface>
 }
