@@ -43,7 +43,7 @@ cellWidth  = (viewportWidth  - 2 × horizontalPadding - (columns - 1) × horizon
 cellHeight = (viewportHeight - 2 × verticalPadding   - (rows    - 1) × verticalGap) / rows
 ```
 
-When a viewport differs slightly from calibration, preserve its placements, allow uniform scaling as a fallback, and flag the need for recalibration. The scale tolerance and treatment of larger mismatches remain open. Every page has a layout for each orientation the display enables. Scaling also scales touch targets and may introduce blur.
+When a viewport differs slightly from calibration, preserve its placements, allow uniform scaling as a fallback, and flag the need for recalibration. The scale tolerance and treatment of larger mismatches remain open. Every page has a layout for each orientation the display enables. A display usually has one; calibrating a screen of the other shape switches it unless the person keeps both, and Studio can remove or add a layout. Scaling also scales touch targets and may introduce blur.
 
 ## Placement and orientation
 

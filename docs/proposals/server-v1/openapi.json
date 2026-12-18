@@ -6350,7 +6350,7 @@
     "/api/v1/runtime/calibration": {
       "post": {
         "operationId": "calibrateDisplay",
-        "summary": "Calibrate: the display's measured screen becomes the draft's grid for its orientation (ADR-028)",
+        "summary": "Calibrate: the display's measured screen becomes the draft's grid for its orientation; a new shape switches the display to it unless both layouts are kept (ADR-028)",
         "tags": [
           "runtime"
         ],
@@ -6365,7 +6365,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Viewport"
+                "$ref": "#/components/schemas/CalibrationRequest"
               }
             }
           }
@@ -14713,6 +14713,35 @@
           }
         }
       },
+      "CalibrationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "widthCssPx",
+          "heightCssPx"
+        ],
+        "properties": {
+          "widthCssPx": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 8192
+          },
+          "heightCssPx": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 8192
+          },
+          "layouts": {
+            "type": "string",
+            "enum": [
+              "switch",
+              "add"
+            ],
+            "default": "switch",
+            "description": "For a screen of a shape the display has no layout for while it has one for the other shape: switch moves the pages to the new shape and drops the old layout; add keeps both."
+          }
+        }
+      },
       "Calibration": {
         "type": "object",
         "additionalProperties": false,
@@ -14720,7 +14749,8 @@
           "version",
           "orientation",
           "profile",
-          "unplaced"
+          "unplaced",
+          "change"
         ],
         "properties": {
           "version": {
@@ -14742,6 +14772,16 @@
             "type": "integer",
             "minimum": 0,
             "description": "Placements that no longer fit and moved to Unplaced."
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "first",
+              "resized",
+              "switched",
+              "added"
+            ],
+            "description": "What happened to the layouts: first screen size, the same shape resized, switched to this new shape, or this shape added beside the other."
           }
         }
       },

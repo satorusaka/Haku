@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { generateGrid, remapPlacements, withProfile } from '../src/index.ts'
+import { generateGrid, remapPlacements, switchedProfile, withProfile } from '../src/index.ts'
 
 const grid = (cols, rows) => ({ cols, rows, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 })
 const at = (instanceId, col, row, cols = 2, rows = 2) => ({ instanceId, col, row, cols, rows })
@@ -36,5 +36,22 @@ test('withProfile remaps every page for the orientation and sets the first defau
   assert.deepEqual(next.profiles.portrait, profile)
   assert.deepEqual(next.pages[0].layouts.portrait, { type: 'grid', placements: [] })
   assert.deepEqual(next.pages[0].layouts.landscape.placements, [at('a', 1, 1)])
+  assert.equal(unplaced, 0)
+})
+
+test('switchedProfile moves every page to the other orientation and drops the old one', () => {
+  const landscape = generateGrid({ widthCssPx: 1280, heightCssPx: 800 })
+  const configuration = {
+    formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape }, pageOrder: ['p'], homePageId: 'p',
+    pages: [{ id: 'p', name: 'Home', background: null, widgets: [],
+      layouts: { landscape: { type: 'grid', placements: [at('a', 0, 0), at('b', landscape.cols - 2, 0)] } } }],
+  }
+  const portrait = generateGrid({ widthCssPx: 800, heightCssPx: 1280 })
+  const { configuration: next, unplaced } = switchedProfile(configuration, 'portrait', portrait)
+  assert.equal(next.defaultOrientation, 'portrait')
+  assert.deepEqual(next.profiles, { portrait })
+  assert.deepEqual(Object.keys(next.pages[0].layouts), ['portrait'])
+  // Positions scale with the grid, so the right-hand widget stays at the right edge.
+  assert.deepEqual(next.pages[0].layouts.portrait.placements, [at('a', 0, 0), at('b', portrait.cols - 2, 0)])
   assert.equal(unplaced, 0)
 })

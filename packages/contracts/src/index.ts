@@ -71,7 +71,7 @@ export type { RuntimeOAuth, V1ExtensionRuntime, V1RuntimeWidening } from './v1-e
 export {
   availableZooms, generateGrid, gridCellLimits, gridFits, gridGapCssPx, gridMetrics, gridPaddingCssPx, gridPitch, gridRect, isGeneratedGrid, referencePitchCssPx,
 } from './grid-geometry.ts'
-export { remapPlacements, withProfile } from './recalibration.ts'
+export { remapPlacements, switchedProfile, withProfile } from './recalibration.ts'
 export { pageProfile, pageZoomAvailable, remapPages, setPageZoom } from './page-grid.ts'
 export {
   v1ExtensionActivationSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionUpdateCheckSchema,
@@ -82,10 +82,10 @@ export type { V1ExtensionPreview, V1ExtensionReleaseList } from './v1-extension-
 export {
   defaultDisplaySettings, defaultHouseholdFormats, firstWeekday, isLocale, isTimeZone, v1AppearanceScheduleSchema, v1DisplaySettingsDocumentSchema, v1DisplaySettingsSchema,
   v1DisplaySettingsWriteSchema, v1HouseholdFormatsSchema, v1HouseholdLocationSchema, v1HouseholdSchema, v1HouseholdTimeZoneWriteSchema, v1LocalSettingsImportSchema, v1PinVerifierSchema,
-  v1RuntimeHouseholdSchema, v1RuntimeSettingsSchema, v1SettingsPinWriteSchema, v1ViewportSchema, v1CalibrationSchema,
+  v1RuntimeHouseholdSchema, v1RuntimeSettingsSchema, v1SettingsPinWriteSchema, v1ViewportSchema, v1CalibrationSchema, v1CalibrationRequestSchema,
 } from './v1-display-settings.ts'
 export type {
-  V1AppearanceSchedule, V1Calibration, V1DisplaySettings, V1DisplaySettingsDocument, V1Household, V1HouseholdFormats, V1HouseholdLocation, V1RuntimeHousehold, V1RuntimeSettings,
+  V1AppearanceSchedule, V1Calibration, V1CalibrationRequest, V1DisplaySettings, V1DisplaySettingsDocument, V1Household, V1HouseholdFormats, V1HouseholdLocation, V1RuntimeHousehold, V1RuntimeSettings,
 } from './v1-display-settings.ts'
 export { v1CombineInputs, v1MergeCalendars } from './v1-combine.ts'
 export type { V1CombineSource } from './v1-combine.ts'

@@ -1,5 +1,5 @@
 import {
-  v1DisplaySettingsWriteSchema, v1HouseholdFormatsSchema, v1HouseholdLocationSchema, v1HouseholdTimeZoneWriteSchema, v1LocalSettingsImportSchema, v1SettingsPinWriteSchema, v1ViewportSchema,
+  v1DisplaySettingsWriteSchema, v1HouseholdFormatsSchema, v1HouseholdLocationSchema, v1HouseholdTimeZoneWriteSchema, v1LocalSettingsImportSchema, v1SettingsPinWriteSchema, v1ViewportSchema, v1CalibrationRequestSchema,
 } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
@@ -122,13 +122,14 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
     return settings
   })
 
-  // Calibration (ADR-028): the display's measured screen becomes the draft's grid for that orientation.
+  // Calibration (ADR-028): the display's measured screen becomes the draft's grid for that orientation; a new shape
+  // switches the display to it unless the request keeps both layouts.
   app.post('/api/v1/runtime/calibration', { bodyLimit: 1024 }, async (request) => {
     const session = await readDisplaySession(pool, request.cookies[displayCookie])
-    const screen = validate(v1ViewportSchema, request.body)
+    const { layouts, ...screen } = validate(v1CalibrationRequestSchema, request.body)
     const result = await inV1Transaction(pool, async db => {
       await reportViewport(db, session.displayId, screen)
-      const calibrated = await calibrateDraft(db, session.displayId, screen)
+      const calibrated = await calibrateDraft(db, session.displayId, screen, layouts)
       await recordAudit(db, pairingAudit(session.pairingId, request.id), 'display.calibrate', [session.displayId])
       return calibrated
     })

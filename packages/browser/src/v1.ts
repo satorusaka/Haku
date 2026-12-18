@@ -1,7 +1,7 @@
 import {
   v1AccountSchema, v1AuthStateSchema, v1CommandRequestSchema, v1CommandSchema, v1ManualNavigationSchema,
   v1DisplaySettingsWriteSchema, v1LocalSettingsImportSchema, v1OidcRedirectSchema, v1PairingSessionSchema, v1RuntimeSettingsSchema,
-  v1RuntimeSnapshotSchema, v1SpacePageSchema, v1CalibrationSchema, v1ViewportSchema,
+  v1RuntimeSnapshotSchema, v1SpacePageSchema, v1CalibrationSchema, v1CalibrationRequestSchema, v1ViewportSchema,
   displayRequestSecretHeader, v1DisplayPresenceReportSchema, v1DisplayRequestCheckInSchema, v1DisplayRequestCreateSchema,
   v1DisplayRequestCreatedSchema,
 } from '@haku/contracts'
@@ -55,8 +55,8 @@ export const displayV1 = {
   reportViewport: (widthCssPx: number, heightCssPx: number) =>
     api<void>('/runtime/viewport', { method: 'POST', body: v1ViewportSchema.parse({ widthCssPx, heightCssPx }) }),
   /** Calibration (ADR-028): this screen's size becomes the draft's grid for its orientation. */
-  calibrate: (widthCssPx: number, heightCssPx: number) => apiV1('/runtime/calibration', v1CalibrationSchema, {
-    method: 'POST', body: v1ViewportSchema.parse({ widthCssPx, heightCssPx }),
+  calibrate: (widthCssPx: number, heightCssPx: number, layouts: 'switch' | 'add' = 'switch') => apiV1('/runtime/calibration', v1CalibrationSchema, {
+    method: 'POST', body: v1CalibrationRequestSchema.parse({ widthCssPx, heightCssPx, layouts }),
   }),
   /** Unpairs this display from its settings page (ADR-029). */
   unpair: () => api<void>('/runtime/session', { method: 'DELETE' }),

@@ -22,7 +22,7 @@ import { orientationLabel, type DraftWidget, type EditorPage } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, pageBackgroundOf, type WidgetCatalog } from "./catalog"
-import { PageZoomControl, ScreenControls } from "./screen-inspector"
+import { LayoutsControl, PageZoomControl, ScreenControls } from "./screen-inspector"
 import { InspectorCard, inspectorList, PageCards } from "./page-cards"
 import type { Screen } from "./screen"
 
@@ -121,13 +121,14 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
       <p className="mt-1 font-mono text-xs text-haku-secondary">Display · {pages.length} {pages.length === 1 ? "page" : "pages"}</p>
     </div>
     <InspectorSection title="Screen">
-      <Property icon={DeviceRotateIcon} label="Orientation" value={enabled.length ? enabled.map(item => orientationLabel[item]).join(" · ")
-        : <span className="text-haku-tertiary">Not measured yet</span>} />
+      {!(onChangeConfiguration && enabled.length) && <Property icon={DeviceRotateIcon} label="Orientation" value={enabled.length ? enabled.map(item => orientationLabel[item]).join(" · ")
+        : <span className="text-haku-tertiary">Not measured yet</span>} />}
       {profile && !onChangeConfiguration && <Property icon={CornersOutIcon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
       {profile && <Property icon={GridFourIcon} label="Grid" value={`${profile.cols} × ${profile.rows}`} />}
       {onChangeConfiguration && enabled.length > 0 && <div className="mt-2 grid gap-3">
         <ScreenControls configuration={configuration} orientation={orientation} reportedScreen={reportedScreen} readOnly={readOnly}
           labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />
+        <LayoutsControl configuration={configuration} readOnly={readOnly} labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />
       </div>}
     </InspectorSection>
     {displaySettings && <InspectorSection title="Appearance">

@@ -72,3 +72,25 @@ export function withProfile(configuration: V1Configuration, orientation: Orienta
   const result = remapPages(configuration, next)
   return { configuration: result.configuration, unplaced: result.unplaced[orientation] ?? 0 }
 }
+
+/**
+ * A configuration moved to the other orientation, as calibrating a screen of a new shape makes it: every page's layout
+ * for the old orientation becomes its layout for the new one, remapped onto the new grid, and the old orientation is
+ * dropped. The new one becomes the default. Only widgets with no room left are unplaced.
+ */
+export function switchedProfile(configuration: V1Configuration, orientation: Orientation, profile: GridProfile) {
+  const from: Orientation = orientation === 'landscape' ? 'portrait' : 'landscape'
+  const previous = configuration.profiles[from]
+  if (!previous) return withProfile(configuration, orientation, profile)
+  // The old layouts and grid under the new orientation's name, so withProfile remaps them like a size change.
+  const turned: V1Configuration = {
+    ...configuration,
+    defaultOrientation: orientation,
+    profiles: { [orientation]: previous },
+    pages: configuration.pages.map(page => {
+      const { [from]: layout, ...rest } = page.layouts
+      return { ...page, layouts: layout ? { ...rest, [orientation]: layout } : rest }
+    }),
+  }
+  return withProfile(turned, orientation, profile)
+}
