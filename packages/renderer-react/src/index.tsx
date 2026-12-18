@@ -44,7 +44,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
     ...styleVariables(style) as CSSProperties,
     width: profile.widthCssPx, height: profile.heightCssPx,
   }}>
-    <DisplayBackground background={background} sizeCssPx={Math.max(profile.widthCssPx, profile.heightCssPx)} imageUrl={imageUrl} paused={backgroundPaused} />
+    <DisplayBackground background={background} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} paused={backgroundPaused} />
     {/* A Full Page page's one widget fills the screen (doc 29); renderWidget gets 0×0 for it. */}
     {page.fullPage && widgets.get(page.fullPage.instanceId) && <div className="hd-placement" style={{ left: 0, top: 0, width: profile.widthCssPx, height: profile.heightCssPx }}>
       {renderWidget(widgets.get(page.fullPage.instanceId)!, 0, 0)}
@@ -65,7 +65,8 @@ export { clockTime, displayFirstWeekday, householdFormats, type DisplayFormats }
 export { StyledSurface, useDisplayStyle } from './display/surface.tsx'
 export { DisplayBackground, useBackdropTone } from './display/background.tsx'
 export type { BackgroundImageUrl } from './display/background.tsx'
-export { backdropTone, keyRamp, renditionWidth, shaderAnimates, shaderFallback, shaderFrame } from './display/background.ts'
+export type { ImageSize } from './display/background.ts'
+export { backdropTone, keyRamp, coverSize, shaderAnimates, shaderFallback, shaderFrame } from './display/background.ts'
 export { defaultDisplayStyle, referenceCellPitch, squircleCornerBoost, styleVariables, supportsSquircleCorners, tintColor, typeRoles } from './display/style.ts'
 export type { Appearance, DisplayStyle, RenderingMode, Surface, TypeRole } from './display/style.ts'
 /** The Material Symbols the renderer bundles, by name, and Studio's suggested icons (ADR-037). */

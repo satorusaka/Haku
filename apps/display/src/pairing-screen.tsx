@@ -148,7 +148,7 @@ export function PairingLayout({ view, appearance, host, reason, now, onStartOver
   return <DisplaySurface style={{ ...defaultDisplayStyle, appearance }}>
     <div className="pairing-backdrop" aria-hidden>
       <div className="pairing-backdrop-fill">
-        <DisplayBackground background={background} sizeCssPx={Math.max(bounds.width, bounds.height)} imageUrl={() => ''} />
+        <DisplayBackground background={background} screenCssPx={bounds} imageUrl={() => ''} />
       </div>
       <div className="react-display-settings-scrim pairing-backdrop-fill" />
     </div>

@@ -4,10 +4,14 @@ import sharp from 'sharp'
 import { V1Problem } from '../../problem.ts'
 
 // Uploaded background images (HAK-126, ADR-005). The original upload is never stored: the server decodes it, applies
-// its orientation, removes metadata and keeps WebP renditions. Displays pick the smallest one that covers the screen,
-// and the 640 px one in Low power (ADR-030).
+// its orientation, removes metadata and keeps WebP renditions. A display asks for its screen size in device pixels and
+// gets the smallest rendition that covers it once cropped to fill.
 
-export const renditionWidths = [640, 1280, 1920, 2560] as const
+/** Rendition widths below the image's own; the largest rendition is the image's own width, up to 3840. */
+export const renditionWidths = [640, 1280, 1920, 2560, 3840] as const
+const largestRendition = 3840
+/** High enough that skies and dimmed gradients don't band; smart subsampling keeps colour edges crisp. */
+const webpOptions = { quality: 90, smartSubsample: true, effort: 5 } as const
 export const maximumUploadBytes = 20 * 1024 * 1024
 export const householdImageCapBytes = 1024 * 1024 * 1024
 export const unusedImageRetentionDays = 30
@@ -41,15 +45,16 @@ export async function renderImage(input: Buffer) {
   const turned = (metadata.orientation ?? 1) >= 5
   const width = turned ? metadata.height : metadata.width
   const height = turned ? metadata.width : metadata.height
-  const targets = renditionWidths.filter(target => target === 640 || target <= width)
+  const top = Math.min(width, largestRendition)
+  const targets = [...renditionWidths.filter(target => target < top), top]
   const renditions = []
   for (const target of targets) {
     const { data, info } = await sharp(input, { limitInputPixels: 80_000_000, failOn: 'error' })
       .rotate()
       .resize({ width: target, withoutEnlargement: true })
-      .webp({ quality: target === 640 ? 72 : 82, effort: 4 })
+      .webp(webpOptions)
       .toBuffer({ resolveWithObject: true })
-    renditions.push({ width: target, height: info.height, data })
+    renditions.push({ width: info.width, height: info.height, data })
   }
   return { width, height, renditions, bytes: renditions.reduce((sum, item) => sum + item.data.length, 0) }
 }
@@ -96,12 +101,14 @@ export async function imageUsage(db: Pick<PoolClient, 'query'>) {
 }
 
 /**
- * The rendition for a requested width, or the largest smaller one when the image is too small to have it, so a
- * display can ask for the width its screen needs without knowing which renditions exist.
+ * The smallest rendition at least `width` × `height`, so it covers a screen of that size once cropped to fill, or the
+ * largest when none does. A display asks for its screen size without knowing which renditions exist.
  */
-export async function readRendition(db: Pick<PoolClient, 'query'>, id: string, width: number) {
-  const { rows: [rendition] } = await db.query<{ data: Buffer }>(
-    'SELECT data FROM haku_v1.background_image_renditions WHERE image_id = $1 AND width <= $2 ORDER BY width DESC LIMIT 1', [id, width],
+export async function readRendition(db: Pick<PoolClient, 'query'>, id: string, width: number, height: number) {
+  const { rows: [rendition] } = await db.query<{ data: Buffer }>(`
+    SELECT data FROM haku_v1.background_image_renditions WHERE image_id = $1
+    ORDER BY (width >= $2 AND height >= $3) DESC, CASE WHEN width >= $2 AND height >= $3 THEN width ELSE -width END
+    LIMIT 1`, [id, width, height],
   )
   if (!rendition) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
   return rendition.data
