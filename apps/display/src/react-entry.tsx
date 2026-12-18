@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayBackground, DisplayGrid, DisplaySurface, displayFirstWeekday, HakuIcon, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
+import { DisplayBackground, DisplayGrid, DisplaySurface, displayFirstWeekday, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
 import { complicationPackagesOf, packagesOf, registryOf, widgetResources } from '@haku/browser/v3-runtime'
 import { displayV1 } from '@haku/browser/v1'
 import { generateGrid, pageProfile, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
@@ -15,6 +15,8 @@ import { useInUse, useResting } from './resting.ts'
 import { CoverLayer, CoverPill } from './cover-layer.tsx'
 import { EventCover, useEventCovers } from './event-covers.tsx'
 import { Pager, usePaging } from './pager.tsx'
+import { DisplayToolbar } from './toolbar.tsx'
+import { useToolbar } from './toolbar-state.ts'
 import { blends } from './background-fade.ts'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
 const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: module.SettingsPage })))
@@ -35,10 +37,8 @@ function ReactDisplay() {
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [bounds, setBounds] = useState({ width: window.innerWidth, height: window.innerHeight })
   const [banners, setBanners] = useState(false)
-  const [controls, setControls] = useState(false)
   // Settings is the last page (ADR-029), shown by the display itself rather than navigated on the server.
   const [onSettings, setOnSettings] = useState(false)
-  const controlTimer = useRef<number | undefined>(undefined)
   const preference = settings.orientation
   const idleSeconds = settings.idleReturnSeconds
   const [calibrating, setCalibrating] = useState(false)
@@ -54,7 +54,6 @@ function ReactDisplay() {
       store.stop()
       window.clearInterval(schedule)
       window.removeEventListener('resize', resize)
-      window.clearTimeout(controlTimer.current)
     }
   }, [controller])
 
@@ -88,16 +87,12 @@ function ReactDisplay() {
     preloaded.current = wanted
   }, [config, longSide, settings.lowPower, settings.background])
 
-  /** Edge controls show for 3 seconds after a tap at an edge, or while they have focus (ADR-029). */
-  function showControls() {
-    setControls(true)
-    window.clearTimeout(controlTimer.current)
-    controlTimer.current = window.setTimeout(() => setControls(false), 3000)
-  }
+  // The toolbar (HAK-414) opens on a swipe up from the bottom edge and shows the page dots on a page change. It stays
+  // open on Settings and before any page is published, as the way out.
+  const toolbar = useToolbar({ pinned: !live || onSettings, swipeEnabled: !calibrating })
   // Swipes, mouse drags, edge buttons and keys page through the published pages, then Settings (ADR-029). A drag may
   // start on a widget button; it then pages instead of pressing it. Sliders, fields and the toolbar keep their own
   // pointer events, so dragging a slider never pages.
-  const edge = 32
   const views = [...order, settingsView]
   const paging = usePaging({
     order: views, position, home: config?.homePageId ?? undefined, live, reducedMotion,
@@ -108,12 +103,15 @@ function ReactDisplay() {
       setOnSettings(false)
       if (next !== page?.id) controller.navigate(next)
     },
-    onTap(event) {
-      const atEdge = event.clientX < edge || event.clientX > bounds.width - edge || event.clientY > bounds.height - edge
-      if (atEdge) showControls()
-    },
-    onIdleMove(event) { if (event.pointerType === 'mouse' && event.clientY > bounds.height - 72) showControls() },
   })
+  // Every page change, however it came (a swipe, a key, Smart rotate, idle return), shows the dots, as does a drag.
+  const shownPosition = useRef(position)
+  useEffect(() => {
+    if (shownPosition.current === position) return
+    shownPosition.current = position
+    toolbar.dots()
+  }, [position])
+  useEffect(() => { if (paging.dragging) toolbar.dots() }, [paging.dragging])
   function move(step: number) {
     return paging.goTo(position + step)
   }
@@ -131,7 +129,7 @@ function ReactDisplay() {
       else if (event.key === 'Home') goHome()
       else if (event.key.toLowerCase() === 's') setOnSettings(true)
       else return
-      showControls()
+      toolbar.open()
       event.preventDefault()
     }
     window.addEventListener('keydown', keyboard)
@@ -180,12 +178,12 @@ function ReactDisplay() {
     onReturn: goHome,
   })
   // A Full Page Home is the screen saver (doc 35): after the idle time on Home the display rests, drawing the widget's
-  // ambient variant, and the first touch only wakes it and shows the controls.
+  // ambient variant, and the first touch only wakes it and shows the page dots.
   // Events this display shows as covers (HAK-326).
   const { showing: coverEvent, dismiss: dismissCover } = useEventCovers(state.snapshot?.events ?? [], config)
   const homeIsFullPage = Boolean(page?.fullPage && page.id === config?.homePageId && !onSettings)
   // A cover above Home takes touches itself, so the display doesn't rest under it.
-  const resting = useResting(homeIsFullPage && live && !calibrating && !coverEvent, idleSeconds, showControls)
+  const resting = useResting(homeIsFullPage && live && !calibrating && !coverEvent, idleSeconds, toolbar.dots)
   const coverMotion = settings.lowPower ? 'off' as const : reducedMotion ? 'reduced' as const : 'full' as const
   // Doc 35 (HAK-383): while someone uses the display, a normal event shows as a pill at the top. Tapping it, or the
   // display going idle, opens the full cover, which then stays until closed. Critical events always take over.
@@ -320,22 +318,8 @@ function ReactDisplay() {
       </section>}
       {notice && <div className="react-display-status" role="status" key={state.ruleActive && rotationShown ? `rotation-${state.pageId}` : 'status'} data-kind={idle !== undefined ? 'idle'
         : state.ruleActive && rotationShown && !onSettings ? 'rotation' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
-      <nav className="react-display-toolbar" data-visible={controls || paging.dragging || !live || undefined} aria-label="Display controls"
-        onFocus={showControls}>
-        {live && <button type="button" disabled={position <= 0} aria-label="Previous page" onClick={() => { move(-1); showControls() }}>
-          <HakuIcon name="chevron_left" /></button>}
-        {order.length > 1 && <button type="button" aria-label="Home"
-          onClick={() => { goHome(); showControls() }}>
-          {/* Fill marks where you are: Home on the first page, Settings on its page. */}
-          <HakuIcon name="home" weight={position === 0 && !onSettings ? 'fill' : 'regular'} /></button>}
-        {live && order.length > 0 && <span className="react-display-dots" aria-hidden>
-          {order.map((id, at) => <span key={id} data-current={at === position || undefined} />)}
-        </span>}
-        <button type="button" aria-label="Settings" aria-pressed={onSettings} onClick={() => { setOnSettings(true); showControls() }}>
-          <HakuIcon name="settings" weight={onSettings ? 'fill' : 'regular'} /></button>
-        {live && <button type="button" disabled={position >= order.length} aria-label={position === order.length - 1 ? 'Next: Settings' : 'Next page'}
-          onClick={() => { move(1); showControls() }}><HakuIcon name="chevron_right" /></button>}
-      </nav>
+      <DisplayToolbar toolbar={toolbar} live={live} position={position} pages={order} onSettings={onSettings}
+        onMove={step => move(step)} onHome={goHome} onOpenSettings={() => setOnSettings(true)} />
       {calibrating && <Calibration profile={profile} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
       {config && profile && <CoverLayer id={pill ? undefined : coverEvent?.id} motion={coverMotion}
