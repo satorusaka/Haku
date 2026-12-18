@@ -1,7 +1,9 @@
 body { margin: 0; background: #0b0c0e; }
 .react-display { position: relative; display: grid; place-items: center; width: 100vw; height: 100dvh; overflow: hidden; background: var(--hd-canvas); touch-action: none; }
 .react-display-viewport { overflow: hidden; }
-.react-display-message { display: grid; justify-items: start; align-content: center; gap: 12px; box-sizing: border-box; width: 100%; height: 100%; max-width: 640px; padding: 24px 12%; text-align: start; justify-self: start; }
+/* The display zoom (ADR-028, HAK-433) scales the chrome as it scales the grid: messages, banners, the toolbar,
+   Calibrate's panel, cover controls, Settings and the More drawer. --hd-zoom is set on the display's <main>. */
+.react-display-message { display: grid; justify-items: start; align-content: center; gap: 12px; box-sizing: border-box; width: 100%; height: 100%; max-width: 640px; padding: 24px 12%; text-align: start; justify-self: start; zoom: var(--hd-zoom, 1); }
 .react-display-message h1 { margin: 0; color: var(--hd-text); font-size: clamp(22px, 3.4vw, 28px); font-weight: 400; }
 .react-display-message p { margin: 0; color: var(--hd-text); font-size: 17px; line-height: 1.45; }
 .react-display-message .react-display-eyebrow { color: var(--hd-label); font: 400 13px/1 "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -16,7 +18,7 @@ body { margin: 0; background: #0b0c0e; }
   min-height: 44px; border: 1px solid var(--hd-edge); background: var(--hd-chassis); color: var(--hd-text); border-radius: calc(8px * var(--hd2-corner-boost, 1)); corner-shape: squircle; padding: 0 14px;
 }
 .react-display button:not([data-slot]):focus-visible, .react-display select:focus-visible { outline: 2px solid var(--hd-led); outline-offset: 3px; }
-.react-display-status { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; border: 1px solid var(--hd-edge); border-radius: 100px; background: color-mix(in srgb, var(--hd-chassis) 82%, transparent); backdrop-filter: blur(12px); color: var(--hd-text); padding: 6px 14px; font-size: 13px; white-space: nowrap; }
+.react-display-status { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; border: 1px solid var(--hd-edge); border-radius: 100px; background: color-mix(in srgb, var(--hd-chassis) 82%, transparent); backdrop-filter: blur(12px); color: var(--hd-text); padding: 6px 14px; font-size: 13px; white-space: nowrap; zoom: var(--hd-zoom, 1); }
 .react-display-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--hd-label); }
 .react-display-status[data-kind="connection"]::before { background: #e8a33d; }
 .react-display-status[data-kind="mismatch"]::before { background: #e8a33d; }
@@ -51,7 +53,7 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-calibration { box-sizing: border-box; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
   display: grid; place-items: center; color: var(--hd-text);
   background-color: var(--hd-canvas); background-image: linear-gradient(var(--hd-edge) 1px, transparent 1px), linear-gradient(90deg, var(--hd-edge) 1px, transparent 1px); }
-.react-display-calibration section { display: grid; gap: 12px; width: min(480px, calc(100vw - 64px)); padding: 22px; border: 1px solid var(--hd-edge); border-radius: calc(18px * var(--hd2-corner-boost, 1)); corner-shape: squircle; background: var(--hd-chassis); }
+.react-display-calibration section { display: grid; gap: 12px; width: min(480px, calc((100vw - 64px) / var(--hd-zoom, 1))); padding: 22px; zoom: var(--hd-zoom, 1); border: 1px solid var(--hd-edge); border-radius: calc(18px * var(--hd2-corner-boost, 1)); corner-shape: squircle; background: var(--hd-chassis); }
 .react-display-calibration h2 { margin: 0; font-size: 22px; font-weight: 400; }
 .react-display-calibration p { margin: 0; }
 .react-display-calibration button { min-height: 52px; border: 1px solid var(--hd-edge); border-radius: calc(12px * var(--hd2-corner-boost, 1)); corner-shape: squircle; background: var(--hd-chassis); color: var(--hd-text); }
@@ -81,8 +83,11 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-pane[data-slot="parked"] { visibility: hidden; transform: translateX(-300%); }
 
 /* Settings page (ADR-029): coss UI controls (src/ui) in grouped rows, then actions. */
-.react-display-settings-page { touch-action: pan-y; box-sizing: border-box; background: transparent; width: 100vw; height: 100dvh; overflow: auto; padding: 28px 32px 88px; color: var(--hd-text); }
-@media (max-width: 479px) { .react-display-settings-page { padding: 24px 16px 88px; } }
+.react-display-settings-page { --settings-zoom: 1; touch-action: pan-y; box-sizing: border-box; background: transparent; width: 100vw; height: 100dvh; overflow: auto;
+  padding: calc(28px * var(--settings-zoom)) calc(32px * var(--settings-zoom)) calc(88px * var(--settings-zoom)); color: var(--hd-text); }
+.react-display-settings-page[data-settings-width="narrow"] { padding: calc(24px * var(--settings-zoom)) calc(16px * var(--settings-zoom)) calc(88px * var(--settings-zoom)); }
+/* The display zoom (ADR-028) scales the page's contents; the scrolling page itself stays the screen's size. */
+.react-display-settings-zoom { zoom: var(--settings-zoom); }
 /* The page itself is clear: its scrim sits in the background stack behind the pager, fading in like a page's own
    background, so the display's background shows faintly through. */
 .react-display-settings-scrim { width: 100vw; height: 100dvh; background: color-mix(in srgb, var(--hd-canvas) 82%, transparent); }
@@ -102,7 +107,7 @@ body { margin: 0; background: #0b0c0e; }
   position: fixed; left: 50%; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 4px;
   border: 1px solid color-mix(in srgb, var(--hd-edge) 70%, transparent); border-radius: 100px;
   background: color-mix(in srgb, var(--hd-chassis) 72%, transparent); backdrop-filter: blur(16px) saturate(1.4);
-  box-shadow: 0 8px 24px #0005; transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
+  box-shadow: 0 8px 24px #0005; transform: translate(-50%, 8px); opacity: 0; pointer-events: none; zoom: var(--hd-zoom, 1);
   transition: opacity 160ms ease-out, transform 160ms ease-out, padding var(--toolbar-morph) var(--toolbar-ease), gap var(--toolbar-morph) var(--toolbar-ease); }
 .react-display-toolbar[data-mode="open"], .react-display-toolbar:has(:focus-visible) { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .react-display-toolbar[data-mode="dots"] { opacity: 1; transform: translate(-50%, 0); }
