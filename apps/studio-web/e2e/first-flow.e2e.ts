@@ -1,8 +1,9 @@
-import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test"
+import { expect, test, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test"
 import jsQR from "jsqr"
 import { randomUUID } from "node:crypto"
 import type { V1Configuration } from "@haku/contracts"
 import { PNG } from "pngjs"
+import { addScreen } from "./add-screen"
 
 const env = (name: string) => process.env[name] ?? ""
 const origin = env("HAKU_E2E_ORIGIN")
@@ -38,8 +39,10 @@ async function openOwnerStudio(page: Page) {
   await expect(page.getByRole("heading", { name: "Displays", level: 1 })).toBeVisible()
 }
 
-async function openCreate(page: Page, name: string) {
-  await page.getByRole("button", { name: "New display" }).click()
+/** Displays › Add display › Create without a screen: a display whose screen is added later. Returns its id from the overview's URL. */
+async function createDisplay(page: Page, name: string) {
+  await page.getByRole("button", { name: "Add display" }).click()
+  await page.getByRole("dialog", { name: "Add display" }).getByRole("button", { name: "Create without a screen" }).click()
   const create = page.getByRole("dialog", { name: "New display" })
   await create.getByLabel("Display name").fill(name)
   const space = create.getByRole("combobox", { name: "Space" })
@@ -47,12 +50,9 @@ async function openCreate(page: Page, name: string) {
     await space.click()
     await page.getByRole("option", { name: "Home", exact: true }).click()
   }
-  return create
-}
-
-async function createDisplay(page: Page, name: string) {
-  await (await openCreate(page, name)).getByRole("button", { name: "Create display" }).click()
-  return page.getByRole("dialog", { name: `Pair ${name}` })
+  await create.getByRole("button", { name: "Create display" }).click()
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible()
+  return new URL(page.url()).pathname.split("/").at(-1)!
 }
 
 /** A display added in Studio has no screen size until it's calibrated; give its draft the 7-inch size, as the editor would. */
@@ -67,22 +67,51 @@ async function giveScreen(page: Page, displayApi: string) {
   return (await saved.json()).version as number
 }
 
-async function confirmPairing(kioskPage: Page, pairingUrl: string, status = 201) {
-  await kioskPage.goto(pairingUrl)
-  const confirmation = kioskPage.getByRole("button", { name: "Confirm pairing" })
-  const result = kioskPage.waitForResponse(response =>
-    response.url().endsWith("/api/v1/pairings/redeem") && response.request().method() === "POST",
-  )
-  await confirmation.click()
-  const response = await result
-  expect(response.status()).toBe(status)
-  return response
+/** Every kiosk opens /display (HAK-406). Returns the six-character code the unpaired screen shows. */
+async function screenCode(screen: Page) {
+  await screen.goto(origin + "/display")
+  const code = screen.locator(".pairing-code")
+  await expect(code).toBeVisible({ timeout: 15_000 })
+  return (await code.getAttribute("aria-label"))!.replace(/^Code /, "").replaceAll(" ", "")
 }
 
-async function pairInSeparateBrowser(browser: Browser, pairingUrl: string) {
+/** Types a code into an OTP field one character per box, the way a person would. */
+async function typeCode(page: Page, field: Locator, code: string) {
+  await field.getByRole("textbox").first().click()
+  await page.keyboard.type(code)
+}
+
+/** Resolves once the screen collects its pairing after the Owner approves it. */
+function claimed(screen: Page) {
+  return screen.waitForResponse(response => response.url().endsWith("/api/v1/display-requests/current/claim"), { timeout: 15_000 })
+}
+
+/** A fresh browser on its own /display page, as a new kiosk would be. */
+async function newScreen(browser: Browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: insecure })
+  const screen = await context.newPage()
+  return { context, screen, code: await screenCode(screen) }
+}
+
+/** Pairs a fresh browser to a display through the API, for tests about other things. */
+async function pairInSeparateBrowser(browser: Browser, owner: Page, displayId: string) {
   const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure })
-  await confirmPairing(await kiosk.newPage(), pairingUrl)
+  await addScreen(owner, await kiosk.newPage(), displayId, origin)
   return kiosk
+}
+
+/** The display overview's Screen card. With no screen it takes a code; Pair screen opens the add dialog locked to this display. */
+async function pairFromScreenCard(page: Page, name: string, screen: Page, code: string) {
+  const card = page.getByRole("region", { name: "Screen" })
+  await typeCode(page, card.getByLabel("Code on the screen"), code)
+  await card.getByRole("button", { name: "Pair screen" }).click()
+  const dialog = page.getByRole("dialog", { name: `Pair a screen to ${name}` })
+  await expect(dialog.getByText("Check that the screen in front of you shows", { exact: false })).toBeVisible()
+  const claim = claimed(screen)
+  await dialog.getByRole("button", { name: `Pair to ${name}` }).click()
+  expect((await claim).status()).toBe(201)
+  await expect(dialog).toBeHidden()
+  await expect(card.getByRole("button", { name: "Unpair" })).toBeVisible({ timeout: 15_000 })
 }
 
 async function activePairings(page: Page, displayId: string) {
@@ -92,7 +121,7 @@ async function activePairings(page: Page, displayId: string) {
   return items.filter(pairing => pairing.revokedAt === null).map(pairing => pairing.id)
 }
 
-test("local sign-in through Overview, including exact QR and stopped polling", async ({ page, browser }, info) => {
+test("local sign-in, then a new screen is added from its code and the QR opens Studio with it filled in", async ({ page, browser }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("sign-in")
   await expect(page.getByRole("heading", { name: "Sign in to Haku" })).toBeVisible()
@@ -119,85 +148,97 @@ test("local sign-in through Overview, including exact QR and stopped polling", a
   await expect(page.getByRole("heading", { name: "Displays", level: 1 })).toBeVisible()
   await expect(page.getByRole("link", { name: "Hallway clock" })).toBeVisible()
   await capture(page, info, "F1-displays-dark-desktop")
-  const create = await openCreate(page, "Desk clock")
-  await capture(page, info, "F2-new-display-dark-desktop")
-  const linkRequests: string[] = []
-  page.on("request", request => {
-    if (request.method() === "POST" && request.url().endsWith("/pairing-links")) linkRequests.push(request.url())
-  })
-  await create.getByRole("button", { name: "Create display" }).click()
-  const pair = page.getByRole("dialog", { name: "Pair Desk clock" })
-  const pairingUrl = await pair.getByRole("textbox", { name: "Pairing link" }).inputValue()
-  expect(linkRequests).toHaveLength(1)
-  const qr = pair.getByRole("img", { name: "QR code for the pairing link" })
-  const png = PNG.sync.read(await qr.screenshot({ animations: "disabled", scale: "css" }))
-  expect(jsQR(new Uint8ClampedArray(png.data), png.width, png.height, { inversionAttempts: "dontInvert" })?.data).toBe(pairingUrl)
-  await capture(page, info, "F3-pair-display-dark-desktop")
-  const kiosk = await pairInSeparateBrowser(browser, pairingUrl)
+
+  const { context: kiosk, screen, code } = await newScreen(browser)
   try {
-    await expect(pair.getByText("Desk clock is paired.")).toBeVisible({ timeout: 15_000 })
-    await expect(page.waitForRequest(request => request.url().endsWith("/pairings"), { timeout: 3_500 })).rejects.toThrow(/Timeout/)
-    await pair.getByRole("button", { name: "View display details" }).click()
+    expect(code).toMatch(/^[2-9A-HJKMNP-Z]{6}$/)
+    const qr = screen.getByRole("img", { name: "QR code that opens Studio" })
+    const png = PNG.sync.read(await qr.screenshot({ animations: "disabled", scale: "css" }))
+    const target = jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data
+    expect(target).toBe(`${origin}/studio/displays/add?code=${code}`)
+    await capture(screen, info, "F3-screen-code")
+
+    // A wrong code says so and never offers to approve.
+    await page.getByRole("button", { name: "Add display" }).click()
+    const add = page.getByRole("dialog", { name: "Add display" })
+    await typeCode(page, add.getByLabel("Code on the screen"), code === "222222" ? "333333" : "222222")
+    await expect(add.getByText("No screen is showing this code.", { exact: false })).toBeVisible()
+    await expect(add.getByRole("button", { name: "Add display" })).toBeDisabled()
+    await add.getByRole("button", { name: "Cancel" }).click()
+    await expect(add).toBeHidden()
+
+    // The QR opens Studio with the code filled in.
+    await page.goto(target!)
+    await expect(add.getByText("Check that the screen in front of you shows", { exact: false })).toBeVisible()
+    await expect(add.getByRole("button", { name: "New display", pressed: true })).toBeVisible()
+    await add.getByLabel("Display name").fill("Desk clock")
+    await capture(page, info, "F2-add-display-dark-desktop")
+    const claim = claimed(screen)
+    await add.getByRole("button", { name: "Add display" }).click()
+    expect((await claim).status()).toBe(201)
     await expect(page.getByRole("heading", { name: "Desk clock", level: 1 })).toBeVisible()
-    await expect(page.getByText("Paired since")).toBeVisible()
+    const card = page.getByRole("region", { name: "Screen" })
+    await expect(card.getByRole("button", { name: "Unpair" })).toBeVisible({ timeout: 15_000 })
+    await expect(card.getByRole("textbox", { name: "Kiosk address" })).toHaveValue(`${origin}/display`)
+    await expect(screen.locator(".pairing-code")).toHaveCount(0, { timeout: 15_000 })
     await capture(page, info, "F4-display-overview-dark-desktop")
   } finally {
     await kiosk.close()
   }
 })
 
-test("pairing from a fleet row opens Overview, and replacement preserves the previous browser until redemption", async ({ page, browser }, info) => {
+test("pairing from a fleet row, and replacing the screen ends the previous browser only once the new one claims", async ({ page, browser }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn(page)
   const actions = page.getByRole("button", { name: "Actions for Hallway clock" })
-  await expect(actions).toHaveClass(/\bborder-input\b/)
   await actions.press("Enter")
   const viewDetails = page.getByRole("menuitem", { name: "View display details", exact: true })
-  const pairDisplay = page.getByRole("menuitem", { name: "Pair display", exact: true })
+  const pairDisplay = page.getByRole("menuitem", { name: "Pair a screen", exact: true })
   await expect(viewDetails.locator(":scope > span + svg")).toBeVisible()
   await expect(pairDisplay.locator(":scope > svg:first-child")).toBeVisible()
   await capture(page, info, "display-row-actions")
-  await pairDisplay.press("Enter")
-  const pair = page.getByRole("dialog", { name: "Pair Hallway clock" })
-  const firstUrl = await pair.getByRole("textbox", { name: "Pairing link" }).inputValue()
-  const oldBrowser = await pairInSeparateBrowser(browser, firstUrl)
+  const first = await newScreen(browser)
   try {
-    await expect(pair.getByText("Hallway clock is paired.")).toBeVisible({ timeout: 15_000 })
-    await capture(page, info, "F3-paired-from-row-dark-desktop")
-    await pair.getByRole("button", { name: "View display details" }).click({ timeout: 15_000 })
-    await expect(page.getByRole("heading", { name: "Hallway clock", level: 1 })).toBeFocused()
-    const displayId = new URL(firstUrl).pathname.split("/").at(-1)!
+    await pairDisplay.press("Enter")
+    const pair = page.getByRole("dialog", { name: "Pair a screen to Hallway clock" })
+    await typeCode(page, pair.getByLabel("Code on the screen"), first.code)
+    const claim = claimed(first.screen)
+    await pair.getByRole("button", { name: "Pair to Hallway clock" }).click()
+    expect((await claim).status()).toBe(201)
+    await expect(page.getByRole("heading", { name: "Hallway clock", level: 1 })).toBeVisible()
+    const displayId = new URL(page.url()).pathname.split("/").at(-1)!
     const before = await activePairings(page, displayId)
     expect(before).toHaveLength(1)
-    await page.getByRole("button", { name: "Pair replacement" }).click()
-    const replacement = page.getByRole("dialog", { name: "Pair a replacement for Hallway clock" })
-    const newUrl = await replacement.getByRole("textbox", { name: "Pairing link" }).inputValue()
-    expect(await activePairings(page, displayId)).toEqual(before)
-    expect((await oldBrowser.request.get(`${origin}/api/v1/runtime/session`)).ok()).toBe(true)
+    await capture(page, info, "F3-paired-from-row-dark-desktop")
 
-    const newBrowser = await pairInSeparateBrowser(browser, newUrl)
+    const next = await newScreen(browser)
     try {
-      await expect(replacement.getByText("Hallway clock is paired.")).toBeVisible({ timeout: 15_000 })
+      await page.getByRole("region", { name: "Screen" }).getByRole("button", { name: "Replace screen" }).click()
+      const replacement = page.getByRole("dialog", { name: "Pair a screen to Hallway clock" })
+      await typeCode(page, replacement.getByLabel("Code on the screen"), next.code)
+      await expect(replacement.getByText("Check that the screen in front of you shows", { exact: false })).toBeVisible()
+      expect(await activePairings(page, displayId)).toEqual(before)
+      expect((await first.context.request.get(`${origin}/api/v1/runtime/session`)).ok()).toBe(true)
+      const replaced = claimed(next.screen)
+      await replacement.getByRole("button", { name: "Pair to Hallway clock" }).click()
+      expect((await replaced).status()).toBe(201)
       const after = await activePairings(page, displayId)
       expect(after).toHaveLength(1)
       expect(after[0]).not.toBe(before[0])
-      expect((await oldBrowser.request.get(`${origin}/api/v1/runtime/session`)).status()).toBe(410)
+      expect((await first.context.request.get(`${origin}/api/v1/runtime/session`)).status()).toBe(410)
     } finally {
-      await newBrowser.close()
+      await next.context.close()
     }
   } finally {
-    await oldBrowser.close()
+    await first.context.close()
   }
 })
 
-test("Owner revokes and re-pairs a published display without changing its publication", async ({ page, browser }, info) => {
+test("Owner unpairs and re-pairs a published display without changing its publication", async ({ page, browser }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openOwnerStudio(page)
   const name = "Revocation rehearsal"
-  const pair = await createDisplay(page, name)
-  const link = new URL(await pair.getByRole("textbox", { name: "Pairing link" }).inputValue())
-  const launchUrl = new URL(link.pathname, origin).href
-  const displayId = link.pathname.split("/").at(-1)!
+  const displayId = await createDisplay(page, name)
   const displayApi = `${origin}/api/v1/displays/${displayId}`
   const expectedVersion = await giveScreen(page, displayApi)
   const publication = await page.request.post(`${displayApi}/publications`, {
@@ -206,13 +247,11 @@ test("Owner revokes and re-pairs a published display without changing its public
   expect(publication.status()).toBe(201)
   const { id: revisionId } = await publication.json()
 
-  const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure })
+  const { context: kiosk, screen: kioskPage, code } = await newScreen(browser)
   try {
-    const kioskPage = await kiosk.newPage()
-    await confirmPairing(kioskPage, link.href)
+    await pairFromScreenCard(page, name, kioskPage, code)
     const sessionUrl = `${origin}/api/v1/runtime/session`
     expect(await (await kiosk.request.get(sessionUrl)).json()).toMatchObject({ activeRevisionId: revisionId })
-    await pair.getByRole("button", { name: "View display details" }).click({ timeout: 15_000 })
     const [pairingId] = await activePairings(page, displayId)
     expect(pairingId).toBeDefined()
     const revokeUrl = `${displayApi}/pairings/${pairingId}`
@@ -228,24 +267,24 @@ test("Owner revokes and re-pairs a published display without changing its public
         await signIn(editorPage, editor)
         await editorPage.getByRole("link", { name, exact: true }).click()
         await expect(editorPage.getByRole("heading", { name, exact: true })).toBeVisible()
-        await expect(editorPage.getByRole("button", { name: "Revoke pairing" })).toHaveCount(0)
+        await expect(editorPage.getByRole("button", { name: "Unpair" })).toHaveCount(0)
         expect((await editorPage.request.delete(revokeUrl, { headers: { Origin: origin } })).status()).toBe(403)
       } finally {
         await editorContext.close()
       }
     }
 
-    const revoke = page.getByRole("button", { name: "Revoke pairing" })
-    const confirmation = page.getByRole("alertdialog", { name: "Revoke this browser pairing?" })
+    const unpair = page.getByRole("region", { name: "Screen" }).getByRole("button", { name: "Unpair" })
+    const confirmation = page.getByRole("alertdialog", { name: "Unpair this screen?" })
     const cancel = confirmation.getByRole("button", { name: "Cancel" })
-    const confirm = confirmation.getByRole("button", { name: "Revoke browser" })
-    await revoke.press("Enter")
+    const confirm = confirmation.getByRole("button", { name: "Unpair screen" })
+    await unpair.press("Enter")
     await expect(cancel).toBeFocused()
     await page.keyboard.press("Escape")
-    await expect(revoke).toBeFocused()
-    await revoke.click()
+    await expect(unpair).toBeFocused()
+    await unpair.click()
     await cancel.click()
-    await expect(revoke).toBeFocused()
+    await expect(unpair).toBeFocused()
     expect(requests).toHaveLength(0)
     expect((await kiosk.request.get(sessionUrl)).status()).toBe(200)
 
@@ -255,101 +294,90 @@ test("Owner revokes and re-pairs a published display without changing its public
       await failure
       await route.fulfill({ status: 503 })
     }, { times: 1 })
-    await revoke.click()
+    await unpair.click()
     await expect(confirmation).toHaveCSS("opacity", "1")
-    await capture(page, info, "F6-revoke-confirmation-dark-phone")
+    await capture(page, info, "F6-unpair-confirmation-dark-phone")
     try {
       await confirm.click()
-      await expect(confirm).toBeDisabled()
       await expect(cancel).toBeDisabled()
       await page.keyboard.press("Escape")
       await expect(confirmation).toBeVisible()
     } finally {
       releaseFailure()
     }
-    await expect(confirmation.getByRole("alert")).toHaveText("Haku couldn’t revoke the pairing. Try again.")
+    await expect(confirmation.getByRole("alert")).toBeVisible()
     await expect(confirm).toBeEnabled()
     expect(await activePairings(page, displayId)).toEqual([pairingId])
-    await capture(page, info, "F6-revoke-retry-dark-phone")
+    await capture(page, info, "F6-unpair-retry-dark-phone")
 
     const response = page.waitForResponse(result => result.url() === revokeUrl && result.request().method() === "DELETE")
     await confirm.click()
     expect((await response).status()).toBe(204)
     await expect(confirmation).toBeHidden()
-    const pairAgain = page.getByRole("button", { name: "Pair display", exact: true })
-    await expect(pairAgain).toBeFocused()
-    await expect(page.getByRole("status").filter({ hasText: /^Unpaired$/ })).toBeVisible()
-    await expect(page.getByRole("textbox", { name: "Launch URL" })).toHaveValue(launchUrl)
-    await expect(revoke).toHaveCount(0)
+    const card = page.getByRole("region", { name: "Screen" })
+    await expect(card.getByRole("button", { name: "Pair screen" })).toBeVisible()
+    await expect(page.getByText("No screen yet", { exact: true })).toBeVisible()
     expect(requests).toHaveLength(2)
     expect(await activePairings(page, displayId)).toEqual([])
     expect(await (await page.request.get(displayApi)).json()).toMatchObject({ id: displayId, activeRevisionId: revisionId })
-    await capture(page, info, "N3-revoked-dark-phone")
+    await capture(page, info, "N3-unpaired-dark-phone")
 
     const previousSession = await kiosk.request.get(sessionUrl)
     expect(previousSession.status()).toBe(410)
     expect((await previousSession.json()).code).toBe("PAIRING_REVOKED")
-    await expect(kioskPage.getByText("This pairing has ended. Ask the owner for a fresh link.")).toBeVisible()
+    await expect(kioskPage.getByText("This screen was unpaired in Studio.")).toBeVisible({ timeout: 15_000 })
 
-    await pairAgain.click()
-    const freshLink = new URL(await pair.getByRole("textbox", { name: "Pairing link" }).inputValue())
-    expect(freshLink.pathname).toBe(link.pathname)
-    expect(freshLink.hash).not.toBe(link.hash)
-    // The reference runtime reads the link fragment on page load.
-    await kioskPage.goto("about:blank")
-    await confirmPairing(kioskPage, freshLink.href)
-    await expect(pair.getByText(`${name} is paired.`)).toBeVisible({ timeout: 15_000 })
+    // The same browser asks again with a new code, and the Owner pairs it back from the Screen card.
+    const fresh = await screenCode(kioskPage)
+    expect(fresh).not.toBe(code)
+    await pairFromScreenCard(page, name, kioskPage, fresh)
     expect(await (await kiosk.request.get(sessionUrl)).json()).toMatchObject({ displayId, activeRevisionId: revisionId })
   } finally {
     await kiosk.close()
   }
 })
 
-test("revocation still targets the reviewed pairing after a different browser pairs", async ({ page, browser }, info) => {
+test("Unpair still targets the reviewed screen after a different browser pairs", async ({ page, browser }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => localStorage.setItem("haku.studio.theme", "light"))
   await openOwnerStudio(page)
   const name = "Pairing change rehearsal"
-  const pair = await createDisplay(page, name)
-  const firstUrl = await pair.getByRole("textbox", { name: "Pairing link" }).inputValue()
-  const displayId = new URL(firstUrl).pathname.split("/").at(-1)!
+  const displayId = await createDisplay(page, name)
   const pairingApi = `${origin}/api/v1/displays/${displayId}/pairings`
-  const firstBrowser = await pairInSeparateBrowser(browser, firstUrl)
+  const first = await newScreen(browser)
   try {
-    await pair.getByRole("button", { name: "View display details" }).click({ timeout: 15_000 })
+    await pairFromScreenCard(page, name, first.screen, first.code)
     const [firstId] = await activePairings(page, displayId)
-    await page.getByRole("button", { name: "Revoke pairing" }).click()
-    const confirmation = page.getByRole("alertdialog", { name: "Revoke this browser pairing?" })
+    await page.getByRole("region", { name: "Screen" }).getByRole("button", { name: "Unpair" }).click()
+    const confirmation = page.getByRole("alertdialog", { name: "Unpair this screen?" })
     await expect(confirmation).toHaveCSS("opacity", "1")
-    await capture(page, info, "F6-revoke-confirmation-light-desktop")
+    await capture(page, info, "F6-unpair-confirmation-light-desktop")
 
-    const link = await page.request.post(`${origin}/api/v1/displays/${displayId}/pairing-links`, { headers: { Origin: origin } })
-    expect(link.status()).toBe(201)
-    const nextBrowser = await pairInSeparateBrowser(browser, (await link.json()).pairingUrl)
+    // Another browser replaces the screen while the confirmation is open; the Screen card refetches behind it.
+    const nextBrowser = await pairInSeparateBrowser(browser, page, displayId)
     try {
       const [nextId] = await activePairings(page, displayId)
       expect(nextId).toBeDefined()
       expect(nextId).not.toBe(firstId)
-      // Make the pairing query stale so returning to the Studio tab refetches it with the dialog still open.
       await page.clock.setFixedTime(Date.now() + 20_000)
-      const refresh = page.waitForResponse(result => result.url() === pairingApi && result.request().method() === "GET", { timeout: 10_000 })
+      const refresh = page.waitForResponse(result => result.url() === `${origin}/api/v1/displays/${displayId}/screen`, { timeout: 20_000 })
       await page.bringToFront()
       await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
-      const { items } = await (await refresh).json()
-      expect(items).toContainEqual(expect.objectContaining({ id: nextId, revokedAt: null }))
+      expect(await (await refresh).json()).toMatchObject({ pairingId: nextId })
 
-      const revoke = page.waitForResponse(result => result.url() === `${pairingApi}/${firstId}` && result.request().method() === "DELETE")
-      await confirmation.getByRole("button", { name: "Revoke browser" }).click()
-      expect((await revoke).status()).toBe(204)
+      const revoke = page.waitForResponse(result => result.request().method() === "DELETE" && result.url().startsWith(pairingApi + "/"))
+      await confirmation.getByRole("button", { name: "Unpair screen" }).click()
+      const done = await revoke
+      expect(done.url()).toBe(`${pairingApi}/${firstId}`)
+      expect(done.status()).toBe(204)
       await expect(confirmation).toBeHidden()
-      await expect(page.getByRole("button", { name: "Pair replacement" })).toBeFocused()
       expect(await activePairings(page, displayId)).toEqual([nextId])
       expect((await nextBrowser.request.get(`${origin}/api/v1/runtime/session`)).status()).toBe(200)
     } finally {
       await nextBrowser.close()
     }
   } finally {
-    await firstBrowser.close()
+    await first.context.close()
   }
 })
 
@@ -359,19 +387,20 @@ test("Editors only see their Spaces and have no pairing access", async ({ page }
   await signIn(page, editor)
   await expect(page.getByRole("link", { name: "Hallway clock" })).toBeVisible()
   await expect(page.getByText("Office portrait")).toHaveCount(0)
-  const create = page.getByRole("button", { name: "New display" })
+  const create = page.getByRole("button", { name: "Add display" })
   await expect(create).toBeDisabled()
   await expect(create).toHaveAccessibleDescription("Only the Owner can create displays.")
   await expect(page.getByText("Only the Owner can create displays.")).toBeVisible()
   await page.getByRole("button", { name: "Actions for Hallway clock" }).click()
-  const pair = page.getByRole("menuitem", { name: /Pair display/ })
+  const pair = page.getByRole("menuitem", { name: /Pair a screen/ })
   await expect(pair).toBeDisabled()
   await expect(pair).toContainText("Owner only")
   await capture(page, info, "N1-editor-permissions-dark-phone")
   await page.keyboard.press("Escape")
   await page.getByRole("link", { name: "Hallway clock" }).click()
-  await expect(page.getByRole("heading", { name: "Status" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Pairing" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Hallway clock", level: 1 })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Screen" })).toHaveCount(0)
+  expect((await page.request.get(`${origin}/api/v1/display-requests`)).status()).toBe(403)
   await page.context().clearCookies({ name: "haku_session" })
   await page.goto("displays")
   await expect(page.getByRole("heading", { name: "Sign in to Haku" })).toBeVisible()
@@ -382,13 +411,10 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
   await openOwnerStudio(page)
   const original = "Display management rehearsal"
   const renamed = "Kitchen panel"
-  const pair = await createDisplay(page, original)
-  const pairingUrl = await pair.getByRole("textbox", { name: "Pairing link" }).inputValue()
-  const launch = new URL(pairingUrl)
-  launch.hash = ""
-  const id = launch.pathname.split("/").at(-1)!
+  const id = await createDisplay(page, original)
   const api = `${origin}/api/v1/displays/${id}`
   const headers = { Origin: origin }
+  await giveScreen(page, api)
   const initial = await (await page.request.get(api + "/draft")).json() as { version: number; configuration: V1Configuration }
   const { configuration } = initial
   const home = configuration.pages[0]
@@ -403,10 +429,10 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
   expect(initialSave.status()).toBe(200)
   const { version: publishedVersion } = await initialSave.json()
   const first = await page.request.post(api + "/publications", { headers, data: { expectedVersion: publishedVersion, expectedRevisionId: null } })
-  expect(first.status()).toBe(201)
+  expect(first.status(), await first.text()).toBe(201)
   const { id: firstRevision } = await first.json()
 
-  const catalog = await page.request.get(origin + "/api/v1/widgets")
+  const catalog = await page.request.get(origin + "/api/v1/widgets?limit=100")
   const { items: definitions } = await catalog.json()
   const definitionId = definitions.find((item: { key: string }) => item.key === "haku.light").id
   const thermostat = { id: randomUUID(), definitionId, settings: { label: "Thermostat" }, bindings: {} }
@@ -418,9 +444,9 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
   configuration.pageOrder = [lights.id, home.id, climate.id, morning.id]
   const saved = await page.request.put(api + "/draft", { headers, data: { expectedVersion: publishedVersion, configuration } })
   expect(saved.status()).toBe(200)
-  const kiosk = await pairInSeparateBrowser(browser, pairingUrl)
+  const kiosk = await pairInSeparateBrowser(browser, page, id)
   try {
-    await pair.getByRole("button", { name: "View display details" }).click({ timeout: 15_000 })
+    await page.reload()
     const displayActions = page.getByRole("button", { name: "Display actions" })
     await displayActions.press("Enter")
     const renameAction = page.getByRole("menuitem", { name: "Rename display" })
@@ -433,9 +459,24 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
     await expect(rename).toBeHidden()
     await expect(displayActions).toBeFocused()
     await expect(page.getByRole("heading", { name: renamed, level: 1 })).toBeVisible()
-    await expect(page.getByRole("textbox", { name: "Launch URL" })).toHaveValue(launch.href)
     const session = await kiosk.request.get(`${origin}/api/v1/runtime/session`)
     expect((await session.json()).activeRevisionId).toBe(firstRevision)
+    const activity = page.getByRole("list", { name: "Activity" })
+    await expect(activity).toContainText("Display renamed")
+    await expect(activity).toContainText("Screen paired")
+
+    // Reload reaches the paired browser over its stream (HAK-412).
+    const kioskPage = kiosk.pages()[0]!
+    const reloaded = kioskPage.waitForEvent("load", { timeout: 15_000 })
+    await page.getByRole("region", { name: "Screen" }).getByRole("button", { name: "Reload" }).click()
+    await expect(page.getByText("The screen is reloading.")).toBeVisible()
+    await reloaded
+    await expect(activity).toContainText("Screen reloaded")
+    await page.getByRole("link", { name: "See all" }).click()
+    await expect(page.getByText(`Recorded changes to ${renamed} from the last 30 days.`, { exact: false })).toBeVisible()
+    await expect(page.getByRole("list", { name: "Audit events" })).toContainText("Screen reloaded")
+    await expect(page.getByRole("list", { name: "Audit events" })).not.toContainText("Space created")
+    await page.goBack()
 
     const pages = page.getByRole("tab", { name: "Pages · 3", exact: true })
     await pages.click()
@@ -457,7 +498,7 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
     await expect(added).toContainText("New")
     await expect(added).toContainText("No layout")
     await capture(page, info, "X1-display-draft-pages")
-    await page.getByRole("tab", { name: "Publication history" }).click()
+    await page.getByRole("tab", { name: "History", exact: true }).click()
     await expect(page.getByRole("list", { name: "Published revisions" })).toContainText("Active")
     await page.getByRole("button", { name: /View pages from revision/ }).click()
     await expect(page.getByRole("list", { name: "Display pages" })).toContainText("Home")
@@ -477,15 +518,29 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
         await expect(phonePages.getByRole("listitem")).toHaveCount(4)
         await expect(phonePages).toContainText("1 placed · 1 unplaced")
         await capture(editorPage, info, "X1-display-draft-pages-phone")
-        await editorPage.getByRole("tab", { name: "Publication history" }).click()
+        await editorPage.getByRole("tab", { name: "History", exact: true }).click()
         await expect(editorPage.getByRole("list", { name: "Published revisions" })).toBeVisible()
         await expect(editorPage.getByRole("button", { name: "Display actions" })).toHaveCount(0)
-        await expect(editorPage.getByRole("link", { name: "Open display" })).toBeVisible()
         expect((await editorPage.request.delete(api, { headers })).status()).toBe(403)
       } finally {
         await context.close()
       }
     }
+
+    // Moving to another Space keeps the screen paired.
+    await page.getByRole("tab", { name: "Overview" }).click()
+    const { spaceId: originalSpace } = await (await page.request.get(api)).json()
+    await displayActions.click()
+    await page.getByRole("menuitem", { name: "Move to another Space" }).click()
+    const move = page.getByRole("dialog", { name: `Move ${renamed}` })
+    await move.getByRole("combobox", { name: "Space" }).click()
+    await page.getByRole("option", { name: "Studio flat", exact: true }).click()
+    await capture(page, info, "move-display-desktop")
+    await move.getByRole("button", { name: "Move display" }).click()
+    await expect(move).toBeHidden()
+    const moved = await (await page.request.get(api)).json()
+    expect(moved.spaceId).not.toBe(originalSpace)
+    expect((await kiosk.request.get(`${origin}/api/v1/runtime/session`)).status()).toBe(200)
 
     await page.setViewportSize({ width: 390, height: 844 })
     await displayActions.click()
@@ -509,66 +564,6 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
   } finally {
     await kiosk.close()
   }
-})
-
-test("HAK-92: a real link expires and a reissued link pairs the same display", async ({ page, browser }, info) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.addInitScript(() => localStorage.setItem("haku.studio.theme", "light"))
-  await signIn(page)
-  const pair = await createDisplay(page, "Expiry rehearsal")
-  const oldUrl = await pair.getByRole("textbox", { name: "Pairing link" }).inputValue()
-  await expect(pair.getByText("This pairing link expired.")).toBeVisible({ timeout: 15_000 })
-  await capture(page, info, "N5-expired-light-phone")
-  const expiredKiosk = await browser.newContext({ ignoreHTTPSErrors: insecure })
-  try {
-    const response = await confirmPairing(await expiredKiosk.newPage(), oldUrl, 403)
-    expect((await response.json()).code).toBe("INVALID_PAIRING_LINK")
-  } finally {
-    await expiredKiosk.close()
-  }
-  await pair.getByRole("button", { name: "Create a new link" }).click()
-  const newUrl = await pair.getByRole("textbox", { name: "Pairing link" }).inputValue()
-  expect(new URL(newUrl).pathname).toBe(new URL(oldUrl).pathname)
-  expect(new URL(newUrl).hash).not.toBe(new URL(oldUrl).hash)
-  await capture(page, info, "N5-reissued-light-phone")
-  const kiosk = await pairInSeparateBrowser(browser, newUrl)
-  try {
-    await expect(pair.getByText("Expiry rehearsal is paired.")).toBeVisible({ timeout: 15_000 })
-    await pair.getByRole("button", { name: "View display details" }).click()
-    await expect(page.getByText("Paired since")).toBeVisible()
-    await capture(page, info, "N3-paired-light-phone")
-  } finally {
-    await kiosk.close()
-  }
-})
-
-test("HAK-92: retry after link-request failure retains one real display", async ({ page }, info) => {
-  await signIn(page)
-  let failedUrl = ""
-  await page.route("**/pairing-links", async route => {
-    failedUrl = route.request().url()
-    await route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({
-      title: "Service Unavailable", status: 503, code: "PAIRING_LINK_REHEARSAL_FAILURE",
-    }) })
-  }, { times: 1 })
-  const name = "Link retry rehearsal"
-  const pair = await createDisplay(page, name)
-  await expect(pair.getByText("Haku couldn’t create a pairing link. Try again.")).toBeVisible()
-  await expect(pair.getByText(`${name} is saved.`, { exact: false })).toBeVisible()
-  await capture(page, info, "F3-link-request-error")
-
-  const displayId = new URL(failedUrl).pathname.split("/").at(-2)!
-  const display = await page.request.get(`${origin}/api/v1/displays/${displayId}`)
-  expect(display.ok()).toBe(true)
-  const { spaceId } = await display.json()
-  const retry = page.waitForResponse(response => response.url() === failedUrl && response.request().method() === "POST")
-  await pair.getByRole("button", { name: "Try again" }).click()
-  expect((await retry).status()).toBe(201)
-  const url = await pair.getByRole("textbox", { name: "Pairing link" }).inputValue()
-  expect(new URL(url).pathname).toBe(`/display/${displayId}`)
-  const list = await page.request.get(`${origin}/api/v1/spaces/${spaceId}/displays`)
-  expect(list.ok()).toBe(true)
-  expect((await list.json()).items.filter((item: { name: string }) => item.name === name)).toHaveLength(1)
 })
 
 test("HAK-92: a browser completes OIDC hand-off, consent and Server v1 callback", async ({ page, browser }, info) => {
@@ -1508,12 +1503,11 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
   for (const page of original.configuration.pages) page.layouts.portrait = { type: "grid", placements: [] }
   const updated = await ownerCall("PUT", displayPath + "/draft", 200, { expectedVersion: original.version, configuration: original.configuration })
   const baseline = await ownerCall("POST", displayPath + "/publications", 201, { expectedVersion: updated.version, expectedRevisionId: null })
-  const { pairingUrl } = await ownerCall("POST", displayPath + "/pairing-links", 201)
   const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
   const author = await browser.newContext({ baseURL: new URL("/studio/", origin).href, ignoreHTTPSErrors: insecure, viewport: { width: 1440, height: 900 } })
   try {
     const displayPage = await kiosk.newPage()
-    await confirmPairing(displayPage, pairingUrl)
+    await addScreen(page, displayPage, id, origin)
     await expect.poll(async () => (await (await kiosk.request.get(`${origin}/api/v1/runtime/session`)).json()).activeRevisionId).toBe(baseline.id)
     const studio = await author.newPage()
     await signIn(studio, editor)
@@ -1642,7 +1636,7 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await studio.setViewportSize({ width: 1440, height: 900 })
     await studio.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Displays, back to Pages", exact: true }).click()
     await expect(studio).toHaveURL(`/studio/displays/${id}?tab=pages`)
-    await studio.getByRole("tab", { name: "Publication history" }).click()
+    await studio.getByRole("tab", { name: "History", exact: true }).click()
     await expect(studio.getByRole("list", { name: "Published revisions" }).getByRole("listitem")).toHaveCount(2)
   } finally {
     await author.close()

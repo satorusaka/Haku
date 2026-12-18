@@ -77,6 +77,7 @@ function DisplayActionDialog({ display, action, spaces, open, setOpen, onDismiss
         ? current?.map(item => item.id === result.id ? result : item)
         : current?.filter(item => item.id !== display.id))
       void client.invalidateQueries({ queryKey: fleetKey })
+      void client.invalidateQueries({ queryKey: ["owner", "activity"] })
       if (result && move) void client.invalidateQueries({ queryKey: keys.displays(result.spaceId) })
       if (result) {
         client.setQueryData(displayKey, result)
