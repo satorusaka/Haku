@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { V3Node } from '@haku/contracts/v3'
+import { calendarColors, type V3Node } from '@haku/contracts/v3'
 import { entries, fitPrefix, localDay, read, type Scope, type V3Environment } from './model.ts'
 import { itemTone } from './tones.ts'
 import { usePrefersReducedMotion } from './media.tsx'
@@ -47,7 +47,8 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
       (node.remainderNoun ? ' ' + node.remainderNoun[remaining === 1 ? 'one' : 'other'] : '')
   const tones = complete && node.remainderBy
     ? [...new Set(rows.slice(count).map(({row})=>read(node.remainderBy,row)))]
-      .filter((value):value is number=>typeof value === 'number' && Number.isInteger(value)).slice(0,8)
+      // A slot, or a calendar colour by name (HAK-371): the names used to drop out here, so Up Next showed no marks.
+      .filter(value=>typeof value === 'number' ? Number.isInteger(value) : calendarColors.includes(value as typeof calendarColors[number])).slice(0,8)
     : []
   useLayoutEffect(() => {
     const box = root.current
@@ -119,7 +120,7 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
         </div>)}
         <div className="hv3-footer" ref={footer} hidden={node.remainder === false || remaining === 0}>
           {tones.length > 0 && <span className="hv3-more-tones" aria-hidden="true">
-            {tones.map(tone=><i key={tone} style={{background:itemTone(tone,env)}}/>)}
+            {tones.map(tone=><i key={String(tone)} style={{background:itemTone(tone,env,node.remainderTinted === 'keep')}}/>)}
           </span>}
           {overflow ? 'Unavailable' : more}
         </div>
