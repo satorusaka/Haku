@@ -1,6 +1,6 @@
 import {
   type V3Node, type V3SceneMark, add, clock, clockWeekDay, compare, frame, glide, group, mul, overlay, scene, sceneText, select, text,
-  when,
+  when, modify, scaleToFill, stack,
 } from '@haku/sdk/v3'
 
 // Shared parts of the Clock and Date widgets (HAK-273, approved mock round 12).
@@ -97,3 +97,11 @@ export function pageNumeral(field: Parameters<typeof sceneText>[1], size: number
   return frameScene(scene([w, h], [sceneText([anchor === 'start' ? 0 : w / 2, h / 2 + size * 0.025], field, size, 'ink', { numerals: 'proportional', ...font, anchor })],
     { equivalent: field as Parameters<typeof scene>[2]['equivalent'] }), w, h)
 }
+
+/**
+ * A tile face that grows with its tile (doc 36): authored at its smallest size, scaled up to `max` times to fill a
+ * bigger tile in its range, centred. It may shrink a little (`min` 0.9) where the smallest size is a few pixels short at
+ * 75% zoom. Text inside keeps to one line, so a face that wraps sets a lower `min` to shrink for long words.
+ */
+export const grow = (node: V3Node, max = 2, min = 0.9): V3Node =>
+  stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, modify(node, scaleToFill({ min, max })))

@@ -2,7 +2,7 @@ import {
   type V3Node, background, backgroundSetting, textSetting, caption, cell, clip, clock, clockWeekDay, flex, frame, grid, intrinsic, level, modify,
   paint, stack, text, value, when, widget,
 } from '@haku/sdk/v3'
-import { pageNumeral, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
+import { pageNumeral, pageCaption, pageInset, pageLayouts, palette, grow } from './clock-date.ts'
 
 // This week (HAK-273): today inside its week. A strip of seven days in the household's week order, today in a key-colour
 // capsule, the weekend quieter. It moves to the next week when the week starts. `big` scales the strip (a number on pages).
@@ -39,18 +39,18 @@ const weekLine = (k: number) => stack({ axis: 'horizontal', justify: 'start', ga
 
 export default widget('haku.this-week', '1.0.0', 'This week', [], {
   '2x1': stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, strip(false)),
-  '2x2': stack(fill,
+  '2x2..3x3': grow(stack(fill,
     stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12 },
       value(clock.dayPadded, { typography: { size: 50, weight: 430, numerals: 'proportional', trim: 'cap' } }),
       stack({ axis: 'vertical', gap: 1 }, name(clock.weekday, 18), paint(name(clock.monthShort, 18), 'accentSecondary'))),
-    strip(false)),
-  '4x2': stack(fill,
+    strip(false))),
+  '4x2..8x4': grow(stack(fill,
     stack({ axis: 'horizontal', justify: 'between', align: 'start' },
       stack({ axis: 'vertical', gap: 1 },
         stack({ axis: 'horizontal', gap: 6 }, name(clock.weekdayLong, 24), name(clock.day, 24)),
         paint(name(clock.monthLong, 24), 'accentSecondary')),
       stack({ axis: 'horizontal', gap: 4 }, level(caption('Week'), 'tertiary'), level(caption(clock.weekNumber), 'tertiary'))),
-    strip(true)),
+    strip(true))),
   // Full Page: the 4x2 large, the strip across the page; portrait adds the day as a large numeral (scene text, past the cap).
   ...pageLayouts(k => ({ padding: pageInset(k, 44, 52), root: stack(fill,
     stack({ axis: 'horizontal', justify: 'between', align: 'start' },

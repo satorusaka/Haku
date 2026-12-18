@@ -39,7 +39,7 @@ const base = widget('demo.garage', '1.0.0', 'Garage door', [cover], {
     tap('stop', 'Stop', [moving, supports('stop')]),
     { ...face(16), when: [moving, { ...supports('stop'), not: true }] },
   ), open),
-  '4x1': attention(stack({ axis: 'horizontal', align: 'center', gap: 12, fill: true },
+  '4x1..6x1': attention(stack({ axis: 'horizontal', align: 'center', gap: 12, fill: true },
     chip(glyph),
     // Stretched, so a long name truncates instead of pushing the buttons off the tile (HAK-295 follow-up).
     stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, nameBlock(name, lines, 14)),

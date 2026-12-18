@@ -82,7 +82,7 @@ test('a preview may show list and icon settings', () => {
 })
 
 test('Climate hides its 4×4 fan stepper while the unit offers no fan modes, an empty list included, as v2 (HAK-366)', () => {
-  const layout = climate.layouts.find(item => item.footprint === '4x4')
+  const layout = climate.layouts.find(item => item.footprint === '4x4..6x6')
   const fan = []
   const visit = node => {
     if (!node || typeof node !== 'object') return

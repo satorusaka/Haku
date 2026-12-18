@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   parseManifest, validateManifest, validateSettings, standardRegistry,
-  validateListFields, canonicalJson, developmentEnvelope,
+  validateListFields, canonicalJson, developmentEnvelope, v3FootprintCovers,
 } from '@haku/contracts/v3'
 import readout from '../../../examples/widget-v3/readout.ts'
 import light from '../../../examples/widget-v3/light.ts'
@@ -131,7 +131,7 @@ test('stepper domains and custom visuals stay inside the control boundary', asyn
   const {default:pkg} = await import('../../../examples/widget-v3/climate.ts')
   const {stepDomain} = await import('@haku/contracts/v3')
   assert.deepEqual(validateManifest(pkg),[])
-  const stepper = (footprint,action) => Array.from(descendants(pkg.layouts.find(layout=>layout.footprint===footprint).root))
+  const stepper = (footprint,action) => Array.from(descendants(pkg.layouts.find(layout=>v3FootprintCovers(layout.footprint,footprint)).root))
     .find(node=>node.type==='stepper' && node.action.name===action)
   const split = stepper('4x2','setTarget')
   const modes = stepper('4x4','setFanMode')
@@ -154,11 +154,11 @@ test('proof buttons validate command literals and ranges resolve authoritative l
   const { default:media } = await import('../../../examples/widget-v3/media.ts')
   const { conditionMatches } = await import('@haku/contracts/v3')
   assert.deepEqual(validateManifest(media),[])
-  const nodes = Array.from(descendants(media.layouts.find(layout=>layout.footprint==='4x2').root))
+  const nodes = Array.from(descendants(media.layouts.find(layout=>v3FootprintCovers(layout.footprint,'4x2')).root))
   const disclosure = nodes.find(node=>node.type==='more')
   assert.deepEqual(disclosure,{type:'more',outset:true})
   // The larger sizes scrub where the player seeks (HAK-312): the bar sends the position, in seconds, as its one argument.
-  const bar = Array.from(descendants(media.layouts.find(layout=>layout.footprint==='4x4').root)).find(node=>node.type==='progress' && node.seek)
+  const bar = Array.from(descendants(media.layouts.find(layout=>v3FootprintCovers(layout.footprint,'4x4')).root)).find(node=>node.type==='progress' && node.seek)
   assert.deepEqual(bar.seek.action,{input:'player',name:'seek'})
   assert.equal(validateManifest(withRoot(media,{...bar,seek:{...bar.seek,arg:'volume'}}))[0].code,'ACTION_ARGUMENT')
   const play = nodes.find(node=>node.type==='button' && node.action.name==='play')
@@ -214,7 +214,7 @@ test('switches light the tile, pick their icon and count a group partly on (HAK-
     assert.equal(conditionMatches(mixed,{c:{members}}),isMixed)
     assert.equal(conditionMatches(whole,{c:{members}}),!isMixed)
   }
-  const layout = sw.layouts.find(layout=>layout.footprint==='2x2')
+  const layout = sw.layouts.find(layout=>v3FootprintCovers(layout.footprint,'2x2'))
   const check = change => validateManifest({...sw,layouts:[{...layout,...change}]}).map(d=>[d.code,d.path])
   assert.deepEqual(check({lit:{when:[{field:ref('control.isOn'),above:0}]}}),[['FIELD_TYPE','/layouts/0/lit/when/0/field']])
   assert.deepEqual(check({lit:{...layout.lit,mixed:[{field:ref('control.members.on'),below:ref('control.isOn')}]}}),[['FIELD_TYPE','/layouts/0/lit/mixed/0/below']])
@@ -231,7 +231,7 @@ test('a choice takes one of its input\'s registered strings, named by the device
   const { default:mode } = await import('../../../examples/widget-v3/segmented-control.ts')
   const { v3ChoiceBudgets } = await import('@haku/contracts/v3')
   assert.deepEqual(validateManifest(mode),[])
-  const node = mode.layouts.find(layout=>layout.footprint==='4x1').root
+  const node = mode.layouts.find(layout=>v3FootprintCovers(layout.footprint,'4x1')).root
   const check = (change,extra={}) => validateManifest({...mode,...extra,layouts:[{footprint:'4x1',root:{...node,...change}}]}).map(d=>[d.code,d.path])
   const at = '/layouts/0/root'
   assert.deepEqual(check({value:ref('control.modes')}),[['FIELD_TYPE',at+'/value']])
@@ -301,8 +301,8 @@ test('Light declares axes and relative drag in its public artifact', () => {
   assert.deepEqual(validateManifest(light),[])
   const axes = Object.fromEntries(light.layouts.filter(layout=>layout.root.type==='range')
     .map(({footprint,root})=>[footprint,[root.axis,root.drag]]))
-  assert.deepEqual(axes,{'1x2':['vertical','relative'],'2x2':['vertical','relative'],
-    '4x1':['horizontal','relative'],'4x2':['horizontal','relative']})
+  assert.deepEqual(axes,{'1x2..1x4':['vertical','relative'],'2x2':['vertical','relative'],
+    '3x1..6x1':['horizontal','relative'],'3x2..6x3':['horizontal','relative']})
   assert.equal(validateManifest(withRoot(light,{...control,axis:'diagonal'}))[0].code,'INVALID_SHAPE')
   const {tap,...withoutTap} = control
   assert.equal(validateManifest(withRoot(light,withoutTap))[0].code,'ACTION_INPUT')
@@ -510,8 +510,8 @@ test('a capsule is declared per layout, only on one-row or one-column footprints
   assert.deepEqual(validateManifest({...light,layouts:[{footprint:'2x2',shape:'standard',root}]}),[])
   assert.equal(validateManifest({...light,layouts:[{footprint:'2x1',shape:'pill',root}]})[0].phase,'structural')
   // The examples that used to rely on the renderer guessing from the root now say so themselves.
-  assert.deepEqual(light.layouts.filter(layout=>layout.shape==='capsule').map(layout=>layout.footprint),['1x1','2x1','1x2','4x1'])
-  assert.equal(dimmer.layouts.find(layout=>layout.footprint==='1x1').shape,'capsule')
+  assert.deepEqual(light.layouts.filter(layout=>layout.shape==='capsule').map(layout=>layout.footprint),['1x1','2x1','1x2..1x4','3x1..6x1'])
+  assert.equal(dimmer.layouts.find(layout=>v3FootprintCovers(layout.footprint,'1x1')).shape,'capsule')
 })
 
 test('a background setting lets an Owner make the tile bare, and $surface.bare tells the widget (HAK-272)', async () => {
@@ -555,7 +555,7 @@ test('a plain stepper and a press button validate (HAK-293)', async () => {
   const { default:buttonWidget } = await import('../../../examples/widget-v3/button.ts')
   assert.deepEqual(validateManifest(stepperWidget),[])
   assert.deepEqual(validateManifest(buttonWidget),[])
-  const root = stepperWidget.layouts.find(l=>l.footprint==='2x2').root
+  const root = stepperWidget.layouts.find(l=>v3FootprintCovers(l.footprint,'2x2')).root
   assert.equal(root.plain,true)
   const bad = {...stepperWidget,layouts:[{footprint:'2x2',root:{...root,plain:'yes'}}]}
   assert.deepEqual(validateManifest(bad).map(d=>d.code),['INVALID_SHAPE'])
@@ -661,11 +661,11 @@ test('v2 parity settings: text maxLength, one hourCycle setting, a range meter a
   assert.equal(validateManifest({...clocked,settings:{...clocked.settings,again:hourCycle}})[0].code,'HOUR_CYCLE_SETTING')
   assert.equal(validateManifest({...clocked,settings:{hourCycle:{...hourCycle,default:'h24'}}})[0].phase,'structural')
   // A range's meter reads a boolean.
-  const meter = light.layouts.find(layout=>layout.footprint==='2x2').root
+  const meter = light.layouts.find(layout=>v3FootprintCovers(layout.footprint,'2x2')).root
   assert.deepEqual(meter.meter,ref('$settings.showLevelMeter'))
   assert.equal(validateManifest({...light,layouts:[{footprint:'2x2',root:{...meter,meter:ref('$settings.label')}}]})[0].code,'FIELD_TYPE')
   // A list's days window counts from its sort or group key and reads an integer.
-  const agenda = calendar.layouts.find(layout=>layout.footprint==='4x4').root
+  const agenda = calendar.layouts.find(layout=>v3FootprintCovers(layout.footprint,'4x4')).root
   assert.deepEqual(agenda.days,ref('$settings.days'))
   assert.deepEqual(validateManifest({...calendar,layouts:[{footprint:'4x4',root:{...agenda,days:3}}]}),[])
   assert.equal(validateManifest({...calendar,layouts:[{footprint:'4x4',root:{...agenda,days:32}}]})[0].phase,'structural')

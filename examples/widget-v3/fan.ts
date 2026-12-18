@@ -55,8 +55,8 @@ const litTile = (layout: Parameters<typeof lit>[0], mixed = true) => lit(layout,
 const base = widget('demo.fan', '1.0.0', 'Fan', [fan], {
   '1x1': litTile(capsule(power(switchGlyph))),
   '2x1': litTile(capsule(power(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, switchGlyph, nameBlock(speed, 14))), named)),
-  '2x2': litTile(speedSlider('vertical', shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, glyph, nameBlock(shown, 16))), false),
-  '4x1': litTile(capsule(speedSlider('horizontal', shown => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, nameBlock(shown, 14, 1)))), false),
+  '2x2..2x4': litTile(speedSlider('vertical', shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, glyph, nameBlock(shown, 16))), false),
+  '3x1..6x1': litTile(capsule(speedSlider('horizontal', shown => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, nameBlock(shown, 14, 1)))), false),
 }, settings, undefined, drawer([
   section(undefined,
     toggleRow('Power', isOn, fields.action('setPower'), { arg: 'isOn', icon: 'mode_fan' }),

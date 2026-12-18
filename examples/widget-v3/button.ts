@@ -19,7 +19,7 @@ const face = (content: V3Node) => button(undefined, press, { label: 'Button', pl
 
 const base = widget('demo.button', '1.0.0', 'Button', [control], {
   '1x1': capsule(face(glyph)),
-  '2x1': capsule(face(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, name(14))), named),
+  '2x1..4x1': capsule(face(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, name(14))), named),
   '2x2': face(stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 14, fill: true },
     icon(setting(settings, 'icon'), undefined, 48),
     stack({ axis: 'vertical', align: 'center', gap: 2 },

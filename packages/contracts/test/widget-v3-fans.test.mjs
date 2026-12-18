@@ -9,8 +9,8 @@ const find = (node, test, out = []) => {
   return out
 }
 
-test('Fan and Climate keep v2 footprints and validate as v3 packages (HAK-311)', () => {
-  for (const [widget, footprints] of [[fan, ['1x1', '2x1', '2x2', '4x1']], [climate, ['4x2', '4x4', '2x1', '2x2']]]) {
+test('Fan and Climate keep v2 footprints, now in ranges (doc 36), and validate as v3 packages (HAK-311)', () => {
+  for (const [widget, footprints] of [[fan, ['1x1', '2x1', '2x2..2x4', '3x1..6x1']], [climate, ['4x2..6x3', '4x4..6x6', '2x1', '2x2']]]) {
     assert.deepEqual(validateManifest(widget), [], widget.key)
     assert.deepEqual(widget.layouts.map(layout => layout.footprint).sort(), [...footprints].sort())
   }

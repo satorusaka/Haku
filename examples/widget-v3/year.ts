@@ -2,7 +2,7 @@ import {
   type V3Node, type V3SceneMark, backgroundSetting, textSetting, caption, clock, compare, div, group, level, mul, paint, rect, scene, sceneText,
   select, stack, text, widget,
 } from '@haku/sdk/v3'
-import { frameScene, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
+import { frameScene, pageCaption, pageInset, pageLayouts, palette, grow } from './clock-date.ts'
 
 // Year (HAK-273): the year in ISO weeks. 2x2 is a grid of rounded squares, 4x2 an uptime-style row of bars. Weeks gone
 // are a faded key colour, this week the full key colour, weeks to come faint. A 52-week year leaves the last cell out.
@@ -69,12 +69,12 @@ const page = (head: V3Node, aside: V3Node, body: V3Node) => stack({ axis: 'verti
   stack({ axis: 'horizontal', justify: 'between', align: 'start' }, head, aside), body)
 
 export default widget('haku.year', '1.0.0', 'Year', [], {
-  '2x2': page(heading(clock.weekday, clock.monthShort, 18),
+  '2x2..3x3': grow(page(heading(clock.weekday, clock.monthShort, 18),
     stack({ axis: 'vertical', align: 'end' }, quiet(caption('Week'), caption(clock.weekNumber)), quiet(caption('of'), caption(clock.weeksInYear))),
-    cells(9, 6, 120, 74, 2)),
-  '4x2': page(heading(clock.weekdayLong, clock.monthLong, 24),
+    cells(9, 6, 120, 74, 2))),
+  '4x2..8x4': grow(page(heading(clock.weekdayLong, clock.monthLong, 24),
     stack({ axis: 'vertical', align: 'end', gap: 2 }, percent(24), quiet(caption('of'), caption(clock.year))),
-    bars(280, 56)),
+    bars(280, 56))),
   // Full Page: the 4x2's bars across the page, as wide as the words over them and kept at its foot; portrait sets the
   // percentage right-aligned over a grid of square weeks, drawn together so they scale as one.
   ...pageLayouts(k => ({ padding: pageInset(k, 40, 48), root: page(heading(clock.weekdayLong, clock.monthLong, Math.round(52 * k)),

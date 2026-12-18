@@ -46,7 +46,7 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
     },
   })
   // Controls on one row or one column are capsules (1x1 a circle); the widget declares it, per layout.
-  const layouts: Record<`${number}x${number}`, V3Node | Omit<V3Layout,'footprint'>> = !referenceFaces ? {
+  const layouts: Record<string, V3Node | Omit<V3Layout,'footprint'>> = !referenceFaces ? {
     '1x1': capsule(toggle(power,switchPower,{label:title,arg:'isOn'})),
     '2x2':range(source.field('level'),source.action('setLevel'),{
       label:title,arg:'level',min:0,max:100,step:1,
@@ -56,7 +56,8 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
     }),
   } : {
     '1x1':capsule(switchNode(true)),'2x2':adjust('2x2'),'2x1':capsule(switchNode(false)),
-    '1x2':capsule(adjust('1x2')),'4x1':capsule(adjust('4x1')),'4x2':adjust('4x2'),
+    // Ranges (doc 36): the 1×2, 4×1 and 4×2 faces serve 1×2 to 1×4, 3×1 to 6×1 and 3×2 to 6×3.
+    '1x2..1x4':capsule(adjust('1x2')),'3x1..6x1':capsule(adjust('4x1')),'3x2..6x3':adjust('4x2'),
   }
   return widget(key,'1.0.0',title,[source],layouts,settings,{accent:{light:color,dark:color,tinted:'key'}})
 }

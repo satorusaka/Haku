@@ -45,12 +45,12 @@ export default widget('haku.stacked', '1.0.0', 'Stacked clock', [], {
   // A 2x1 is only 44 units inside the regular inset, so the digits take a shallower one top and bottom: their ink then
   // sits as far from the top and bottom edges as from the sides.
   '2x1': { padding: { vertical: 8, start: 14, end: 14 }, root: face(line(60, 5, light), weekColumn(46, 6.5, 3, 2)) },
-  '2x2': face(stack({ axis: 'vertical', justify: 'center', gap: 8 },
+  '2x2..3x3': face(stack({ axis: 'vertical', justify: 'center', gap: 8 },
     hours(78), modify(minutes(78), dayPeriod(13, 3.9))), weekColumn(124, 9, 3, 3)),
   // The 2x2 drawn at the 4x4's inside (256 units against 124) with a 28-unit inset: hours over minutes, the week down the right.
-  '4x4': { padding: 28, root: face(stack({ axis: 'vertical', justify: 'center', gap: 17 },
+  '4x4..6x6': { padding: 28, root: face(stack({ axis: 'vertical', justify: 'center', gap: 17 },
     hours(161), modify(minutes(161), dayPeriod(27, 8.1))), weekColumn(256, 19, 3, 6), 12) },
-  '4x2': face(line(168, 8, light), weekColumn(126, 11, 3, 5)),
+  '4x2..6x3': face(line(168, 8, light), weekColumn(126, 11, 3, 5)),
   ...pageLayouts(k => ({ padding: pageInset(k, 32, 48), root: stack({ axis: 'horizontal', align: 'stretch', gap: Math.round(48 * k), fill: true },
     numerals(time([W, H], [W / 2 - G, H / 2, 'end'], [W / 2 + G, H / 2, 'start'])), pageWeek(k, 22, 10)) }),
   k => ({ padding: pageInset(k, 48, 36), root: stack({ axis: 'horizontal', align: 'stretch', gap: Math.round(28 * k), fill: true },
