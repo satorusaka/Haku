@@ -28,10 +28,10 @@ A cover places and styles these, and the host decides what they do. On a page th
 - `countdown()` shows "Back to Home in 0:42" once the cover's time is running out.
 - `dismissCover(label, style?)` is a labelled Dismiss.
 
-Every dismissible cover also gets the system swipe zone: the full width of the bottom 48 px, with a handle bar on a small
-scrim. The cover follows the finger up; past a quarter of its height, or a flick, it closes, otherwise it springs back.
-Reduced motion and low power don't follow the finger and fade on release. A tap closes too, and horizontal swipes do
-nothing. Screen readers and keyboards get a Close button. Critical covers show none. A cover shows no complication slots.
+Every dismissible cover also gets the system swipe zone: the full width of the bottom 48 px, with a handle bar that casts a
+soft shadow. The cover follows the finger up; past a quarter of its height, or a flick, it closes, otherwise it springs back.
+Reduced motion and low power don't follow the finger and fade on release. Taps and horizontal swipes do nothing, so a
+stray touch near the bottom edge never closes a cover. Screen readers and keyboards get a Close button. Critical covers show none. A cover shows no complication slots.
 
 While someone is using the display (touched within the idle time), a normal event shows as a pill at the top centre
 instead (doc 35): its icon, title and source. Tap it to open the full cover, or swipe it up to dismiss the occurrence.

@@ -15,12 +15,11 @@ const css = `
 .cover-layer[data-motion="reduced"][data-phase="entering"] { opacity:0; }
 .cover-layer[data-phase="leaving"] { opacity:0; pointer-events:none; transition-duration: var(--hv3-dur-base,220ms); }
 .cover-layer[data-motion="off"] { transition:none; }
-/* The swipe zone (doc 35, HAK-383): the full width of the bottom 48 px. Its bar sits on a small scrim so it shows over
+/* The swipe zone (doc 35, HAK-383): the full width of the bottom 48 px. Its bar casts a soft shadow so it shows over
    any background. */
 .cover-handle { all:unset; position:absolute; left:0; right:0; bottom:0; height:48px; display:grid; place-items:center; cursor:grab; touch-action:none; z-index:2; }
-.cover-handle::before { content:""; width:148px; height:22px; border-radius:11px; background:#0000002e; position:absolute; }
-.cover-handle::after { content:""; position:relative; width:134px; height:5px; border-radius:3px; background:#fff; opacity:.8; }
-.cover-handle:focus-visible::after { opacity:1; outline:2px solid currentColor; outline-offset:4px; }
+.cover-handle::after { content:""; position:relative; width:134px; height:5px; border-radius:3px; background:#fffc; box-shadow:0 1px 6px #00000059, 0 0 1px #00000040; }
+.cover-handle:focus-visible::after { background:#fff; outline:2px solid currentColor; outline-offset:4px; }
 /* The in-use pill (doc 35): a normal event while someone is using the display, at the top centre over the pages. */
 .cover-pill { all:unset; box-sizing:border-box; position:absolute; top:12px; left:50%; z-index:11; transform:translateX(-50%); max-width:min(560px,calc(100% - 32px));
   display:flex; align-items:center; gap:12px; padding:10px 20px 10px 12px; border-radius:999px; background:#16181cf2; color:#fff; cursor:pointer; touch-action:none;
@@ -81,7 +80,8 @@ export function CoverLayer({ id, cover, motion }: { id: string | undefined; cove
 
 /**
  * The system swipe zone every dismissible cover gets (doc 29, doc 35): the full width of the bottom 48 px. The cover
- * follows the finger up; past a quarter of its height, or a flick, it closes, else it springs back. A tap closes too.
+ * follows the finger up; past a quarter of its height, or a flick, it closes, else it springs back. A tap does nothing,
+ * so a stray touch near the bottom edge never closes it.
  * Reduced motion and low power don't follow the finger: the release decides and the cover fades. Horizontal swipes do
  * nothing. Screen readers and keyboards get a Close button.
  */
@@ -117,14 +117,13 @@ export function HandleBar({ onClose }: { onClose: () => void }) {
       drag.current = undefined
       if (!current) return
       const dy = event.clientY - current.y, dx = event.clientX - current.x
-      const tap = Math.hypot(dx, dy) < 8
       const height = current.layer?.clientHeight || window.innerHeight
-      const closes = tap || (current.vertical === true && swipeCloses(dy, height, current.velocity))
+      const closes = Math.hypot(dx, dy) >= 8 && current.vertical === true && swipeCloses(dy, height, current.velocity)
       if (current.layer && current.follow) {
         // Carry on up off the screen, or spring back to rest.
         const layer = current.layer
         layer.style.transition = 'transform var(--hv3-dur-move,280ms) var(--hv3-ease-out,cubic-bezier(.23,1,.32,1)), opacity var(--hv3-dur-base,220ms) linear'
-        layer.style.transform = closes && !tap ? 'translateY(-100%)' : ''
+        layer.style.transform = closes ? 'translateY(-100%)' : ''
         // After springing back, hand the layer's transitions back to its stylesheet.
         if (!closes) setTimeout(() => { layer.style.transition = '' }, 320)
       }

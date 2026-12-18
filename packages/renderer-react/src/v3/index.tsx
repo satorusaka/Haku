@@ -145,17 +145,31 @@ function useColorBlend(target: string[], ms: number) {
 function ImageOrFallback({ src, alt, fallback }: { src: string | undefined; alt: string; fallback: ReactNode }) {
   const [failed, setFailed] = useState<string>()
   // A new picture, such as the next song's artwork, fades in over the old one as it settles from a slight zoom.
+  // The old picture stays fully shown until the new one has loaded, so a slow download never leaves a gap.
   const { level } = useMotionHost()
   const [leaving, setLeaving] = useState<string>()
+  const [loaded, setLoaded] = useState<string>()
   const last = useRef(src)
+  const image = useRef<HTMLImageElement>(null)
   if (last.current !== src) {
-    if (level !== 'off' && last.current && src && failed !== last.current) setLeaving(last.current)
+    // Only a picture that was on screen leaves; one still loading is simply replaced. It keeps its key, so the
+    // same element stays on screen instead of loading the old picture again.
+    const shown = loaded === last.current ? last.current : leaving
+    setLeaving(level !== 'off' && shown && src && failed !== shown && shown !== src ? shown : undefined)
     last.current = src
   }
+  // A cached picture is complete before React sees its load event.
+  useLayoutEffect(() => {
+    const element = image.current
+    if (src && element?.complete && element.naturalWidth > 0) setLoaded(src)
+  }, [src])
   if (!src || failed === src) return <>{fallback}</>
+  const crossing = leaving !== undefined && leaving !== src
+  const ready = loaded === src
   return <>
-    {leaving && leaving !== src && <img key={'out:' + leaving} className="hv3-image-out" src={leaving} alt="" aria-hidden onAnimationEnd={() => setLeaving(undefined)}/>}
-    <img key={src} className={leaving && leaving !== src ? 'hv3-image-in' : undefined} src={src} alt={alt} onError={() => setFailed(src)}/>
+    {crossing && <img key={leaving} className={ready ? 'hv3-image-out' : undefined} src={leaving} alt="" aria-hidden onAnimationEnd={() => setLeaving(undefined)}/>}
+    <img key={src} ref={image} className={crossing ? (ready ? 'hv3-image-in' : 'hv3-image-wait') : undefined} src={src} alt={alt}
+      onLoad={() => setLoaded(src)} onError={() => { setFailed(src); setLeaving(undefined) }}/>
   </>
 }
 
@@ -164,10 +178,11 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
   const chosen = chosenBy(context.redaction,node.when)
   if (chosen !== context.redaction) context = {...context, redaction:chosen}
   const child = (n:V3Node,i:number,p:string) => render(n,scope,context,i,p)
-  // A modified picture morphs on its outermost wrapper (Modified), so the picture itself doesn't take the name too.
+  // A modified picture or text morphs itself, not its wrapper: a wrapper can be wider than the picture it
+  // centres (a square cover in a wide row), and morphing that box would not resize the picture.
   if (node.modifiers?.length) return <Modified key={key} node={node} path={path}
-    render={node.type === 'image' && context.morph ? (n,i,p) => render(n,scope,p === path ? {...context,morph:undefined} : context,i,p) : child} tone={index => itemTone(read(index,scope),context.env)}
-    opener={context.env.active && context.variant !== 'ambient' && !context.cover ? context.openCover : undefined} morph={morphName(context,node)}/>
+    render={child} tone={index => itemTone(read(index,scope),context.env)}
+    opener={context.env.active && context.variant !== 'ambient' && !context.cover ? context.openCover : undefined}/>
   const font = node.type === 'text' || node.type === 'value' || node.type === 'countdown' ? node.typography : undefined
   const common = {
     'data-path':path, 'data-priority':node.priority, 'data-accent':node.accent,
@@ -257,7 +272,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     case 'image': {
       const src = context.resolveAsset?.(read(node.source,scope))
       const ratio = v3AspectRatio(node.aspect)
-      // A picture without modifiers morphs itself; with them, its outermost wrapper does (Modified), so a clip morphs too.
+      // The picture morphs itself, with or without modifiers, so the moving box is always the picture's own.
       const morph = morphName(context,node)
       const own = (common as {style?:CSSProperties}).style
       const style = {...own, ...(ratio ? {'--hv3-aspect':ratio} : {}), ...(morph ? {viewTransitionName:morph, viewTransitionClass:'hv3-morph'} : {})} as CSSProperties
@@ -539,20 +554,21 @@ function FailureMark({ message, tone }: V3CommandFailure) {
 /**
  * A tile. When its variant changes on an active display, such as a cover going from ambient to interactive, the two
  * layouts cross-fade and pictures shared between them (the same source) morph into place, with the View Transitions
- * API where the browser has it. Reduced motion and low power swap at once.
+ * API where the browser has it. Reduced motion only cross-fades, with nothing moving or resizing. Low power swaps at once.
  */
 export function WidgetV3(props: V3WidgetProps) {
   const [shown, setShown] = useState(props.variant)
   const id = 'hv3' + useId().replace(/[^A-Za-z0-9_-]/g, '')
-  const quiet = !props.env?.active || props.env.reducedMotion || props.env.lowPower
+  const quiet = !props.env?.active || props.env.lowPower
+  const morphs = !quiet && !props.env?.reducedMotion
   useEffect(() => {
     if (props.variant === shown) return
     const start = (document as Document & { startViewTransition?: (update: () => void) => unknown }).startViewTransition
     if (quiet || !start) { setShown(props.variant); return }
-    uniqueMorphs(id)
-    start.call(document, () => { flushSync(() => setShown(props.variant)); uniqueMorphs(id) })
+    if (morphs) uniqueMorphs(id)
+    start.call(document, () => { flushSync(() => setShown(props.variant)); if (morphs) uniqueMorphs(id) })
   }, [props.variant])
-  return <WidgetBody {...props} variant={props.variant === shown || quiet ? props.variant : shown} morph={quiet ? undefined : id}/>
+  return <WidgetBody {...props} variant={props.variant === shown || quiet ? props.variant : shown} morph={morphs ? id : undefined}/>
 }
 
 function WidgetBody(props: V3WidgetProps & { morph?: string }) {
