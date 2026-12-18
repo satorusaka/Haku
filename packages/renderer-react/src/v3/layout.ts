@@ -96,6 +96,8 @@ export function inspectLayout(root:HTMLElement) {
   try { return inspect(root) } finally { if (!inspecting) root.removeAttribute('data-inspecting') }
 }
 
+const tightText = ':is(.hv3-text,.hv3-value)[data-sized][data-leading="tight"]:not([data-trim])'
+
 function inspect(root:HTMLElement) {
   // Boxes are read in the tile's own px, so a tile scaled on screen (Studio's canvas zoom) fits as it does on a display.
   const scale = screenScale(root)
@@ -121,7 +123,10 @@ function inspect(root:HTMLElement) {
     const containsHit = control || child.matches('[data-trim]') ||
       !!child.querySelector('.hv3-stepper button,.hv3-control,.hv3-modifier[data-op="bleed"],[data-trim],.hv3-decoration[data-outside]')
     const dx = Math.max(0,box.left-r.left,r.right-box.right,containsHit ? 0 : child.scrollWidth-child.clientWidth)
-    const dy = Math.max(0,box.top-r.top,r.bottom-box.bottom,containsHit ? 0 : child.scrollHeight-child.clientHeight)
+    // Tight text's line box sits inside its face's ascent and descent; the .1em of ink room above and below hangs into
+    // its neighbours and takes no layout space (HAK-459), so its scroll extent may pass the line box by that much.
+    const ink = child.matches(tightText) ? 0.2*parseFloat(getComputedStyle(child).fontSize) : 0
+    const dy = Math.max(0,box.top-r.top,r.bottom-box.bottom,containsHit ? 0 : child.scrollHeight-child.clientHeight-ink)
     if (dx > 1 || dy > 1 || (control && unreachable(child,box,scale)) || child.dataset.overflow === 'true' || child.dataset.impossible === 'true') {
       if (status === 'ok') {
         status = 'REQUIRED_OVERFLOW'
