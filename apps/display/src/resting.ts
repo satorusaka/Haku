@@ -9,25 +9,16 @@ const inputs = ['pointerdown', 'keydown', 'wheel'] as const
 /**
  * True while `enabled` (Home is a Full Page page and idle return is on) and nobody has touched the display for
  * `seconds`. The first touch, key or wheel while resting wakes it and is swallowed, along with the click that follows.
- * `onWake` runs on that touch. With `restAtOnce` it rests as soon as it is enabled (night dimming starting), not
- * `seconds` later.
+ * `onWake` runs on that touch.
  */
-export function useResting(enabled: boolean, seconds: number, onWake?: () => void, restAtOnce = false) {
-  const [resting, setResting] = useState(() => restAtOnce && enabled && seconds > 0)
-  // Enabled or disabled since the last render: start over in this render, so no frame draws the old state.
-  const [was, setWas] = useState(enabled)
-  if (was !== enabled) {
-    setWas(enabled)
-    setResting(restAtOnce && enabled && seconds > 0)
-  }
+export function useResting(enabled: boolean, seconds: number, onWake?: () => void) {
+  const [resting, setResting] = useState(false)
   const wake = useRef(onWake)
   wake.current = onWake
   const current = useRef(false)
   current.current = resting
   useEffect(() => {
-    const atOnce = restAtOnce && enabled && seconds > 0
-    current.current = atOnce
-    setResting(atOnce)
+    setResting(false)
     if (!enabled || seconds <= 0) return
     let timer = 0
     let swallowUntil = 0
@@ -55,14 +46,14 @@ export function useResting(enabled: boolean, seconds: number, onWake?: () => voi
     inputs.forEach(name => window.addEventListener(name, input, { capture: true }))
     window.addEventListener('pointerup', after, { capture: true })
     window.addEventListener('click', after, { capture: true })
-    if (!atOnce) restart()
+    restart()
     return () => {
       inputs.forEach(name => window.removeEventListener(name, input, { capture: true }))
       window.removeEventListener('pointerup', after, { capture: true })
       window.removeEventListener('click', after, { capture: true })
       window.clearTimeout(timer)
     }
-  }, [enabled, seconds, restAtOnce])
+  }, [enabled, seconds])
   return resting
 }
 
