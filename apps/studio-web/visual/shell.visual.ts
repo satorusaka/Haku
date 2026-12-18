@@ -29,7 +29,7 @@ for (const theme of ["dark", "light"] as const) {
     await expect(create).toHaveCSS("background-color", theme === "dark" ? "rgb(76, 210, 171)" : "rgb(0, 134, 104)")
     if (desktop) {
       await expect(page.getByRole("combobox", { name: "Filter by Space" })).toHaveCSS("width", "200px")
-      await expect(page.getByRole("searchbox", { name: "Search displays" }).locator("xpath=..")).toHaveCSS("width", "320px")
+      await expect(page.getByRole("searchbox", { name: "Search displays" }).locator("xpath=ancestor::*[@data-slot=\"input-group\"]")).toHaveCSS("width", "320px")
     }
     const shellDivider = await page.locator("header.sticky").evaluate(header => getComputedStyle(header).borderBottomColor)
     if (phone) {
@@ -89,7 +89,7 @@ for (const theme of ["dark", "light"] as const) {
       await expect(search).toBeFocused()
       await search.blur()
     }
-    await expectRoundedHighlight(search.locator(".."))
+    await expectRoundedHighlight(search.locator("xpath=ancestor::*[@data-slot=\"input-group\"]"))
 
     await filter.click()
     const filterPopup = compact

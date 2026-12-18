@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { v1ShaderPresets, type GridProfile, type V1Background, type V1DisplaySettings, type V1RuntimeSettings } from '@haku/contracts'
 import { v3EventKindNames, v3EventKinds, type V3Reaction } from '@haku/contracts/v3'
 import { clockTime, householdFormats, keyRamp, shaderFallback } from '@haku/renderer-react'
@@ -15,8 +15,7 @@ import { Button } from './ui/button.tsx'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from './ui/select.tsx'
 import { Slider } from './ui/slider.tsx'
 import { Switch } from './ui/switch.tsx'
-import { Radio } from '@base-ui/react/radio'
-import { RadioGroup } from '@base-ui/react/radio-group'
+import { RadioGroup, RadioPrimitive } from './ui/radio-group.tsx'
 import { SegmentedControl, SegmentedControlItem } from './ui/segmented-control.tsx'
 import { ShellIcon, type ShellGlyph } from './ui/icons.tsx'
 import { cn } from './ui/utils.ts'
@@ -54,10 +53,20 @@ export type SettingsPageProps = {
 export function SettingsPage(props: SettingsPageProps) {
   const [unlocked, setUnlocked] = useState(false)
   const pin = props.runtime?.pin
-  return <section className="react-display-settings-page font-sans text-foreground" aria-label="Display settings">
-    {pin && !unlocked ? <PinPad verifier={pin} onUnlock={() => setUnlocked(true)} /> : <SettingsList {...props} />}
+  // The page follows the display zoom like the grid does (ADR-028): its contents are drawn at zoom / 100 and lay out
+  // for the width that leaves, so 150% on a 1280-wide screen gets the 853-wide layout, without the section list.
+  const zoom = (props.profile?.zoom ?? 100) / 100
+  const width = props.bounds.width / zoom
+  return <section className="react-display-settings-page font-sans text-foreground" aria-label="Display settings"
+    data-settings-width={width < 480 ? 'narrow' : width >= 960 ? 'wide' : 'regular'} style={{ '--settings-zoom': zoom } as CSSProperties}>
+    <div className="react-display-settings-zoom">
+      <SettingsZoom value={zoom}>{pin && !unlocked ? <PinPad verifier={pin} onUnlock={() => setUnlocked(true)} /> : <SettingsList {...props} />}</SettingsZoom>
+    </div>
   </section>
 }
+
+/** The display zoom as a factor, for the select menus and dialogs, which open outside the page. */
+const SettingsZoom = createContext(1)
 
 const idleOptions = [
   { value: 60, label: 'After 1 minute' },
@@ -90,6 +99,7 @@ const shaderPictures = Object.fromEntries(Object.entries(import.meta.glob<string
   .map(([path, url]) => [path.slice('./shaders/'.length, -'.webp'.length), url]))
 
 function SettingsList({ settings, runtime, save, saving, error, displayName, revision, live, server, appearance: shown, bounds, profile, orientations, banners, onBanners, onCalibrate, onUnpair }: SettingsPageProps) {
+  const zoom = useContext(SettingsZoom)
   const [confirming, setConfirming] = useState(false)
   const [unpairing, setUnpairing] = useState('')
   const current = useCurrentSection()
@@ -101,7 +111,7 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, rev
     : `Light ${clockTime(appearance.lightAt, formats)} · Dark ${clockTime(appearance.darkAt, formats)}`
 
   return <div className="mx-auto flex max-w-[866px] justify-center gap-9">
-    <nav aria-label="Settings sections" className="sticky top-0 hidden w-[190px] shrink-0 gap-0.5 self-start pt-[100px] min-[960px]:grid">
+    <nav aria-label="Settings sections" className="sticky top-0 hidden w-[190px] shrink-0 gap-0.5 self-start pt-[100px] wide:grid">
       {sections.map(section => <button key={section.id} type="button" data-slot="section-link" aria-current={current === section.id ? 'true' : undefined}
         className="flex h-11 items-center gap-3 rounded-lg px-3.5 text-start text-muted-foreground aria-[current]:bg-accent aria-[current]:text-foreground"
         onClick={() => document.getElementById(`settings-${section.id}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })}>
@@ -208,7 +218,7 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, rev
       <p className="m-0 text-center text-sm text-muted-foreground">Swipe right to go back to your pages</p>
     </div>
     <AlertDialog open={confirming} onOpenChange={open => { if (!open && unpairing !== 'busy') { setConfirming(false); setUnpairing('') } }}>
-      <AlertDialogPopup bottomStickOnMobile={false} className="max-w-md font-sans text-foreground">
+      <AlertDialogPopup bottomStickOnMobile={false} className="max-w-md font-sans text-foreground" style={{ zoom }}>
         <AlertDialogHeader className="text-left">
           <AlertDialogTitle className="font-normal">Unpair {displayName}?</AlertDialogTitle>
           <AlertDialogDescription>This browser forgets its pages and shows the pairing screen. Pair it again from Studio.</AlertDialogDescription>
@@ -236,10 +246,11 @@ function useCurrentSection() {
     if (!page) return
     const update = () => {
       const top = page.getBoundingClientRect().top
+      const zoom = Number(getComputedStyle(page).getPropertyValue('--settings-zoom')) || 1
       let found: SectionId = 'appearance'
       for (const section of sections) {
         const element = document.getElementById(`settings-${section.id}`)
-        if (element && element.getBoundingClientRect().top - top <= 120) found = section.id
+        if (element && element.getBoundingClientRect().top - top <= 120 * zoom) found = section.id
       }
       // At the end of the page the last sections can't reach the top.
       if (page.scrollTop + page.clientHeight >= page.scrollHeight - 2) found = sections.at(-1)!.id
@@ -265,13 +276,13 @@ function Section({ id, caption, children }: { id: SectionId; caption?: string; c
 
 /** A top-level row: icon, label (and a short note), then the control. `wraps` puts a segmented control on its own line on a phone. */
 function Row({ icon, label, note, wraps, children }: { icon: ShellGlyph; label: string; note?: string; wraps?: boolean; children?: ReactNode }) {
-  return <div className={cn('flex min-h-15 items-center gap-x-4 gap-y-2.5 px-4.5 py-2', wraps && 'max-[479px]:flex-wrap max-[479px]:py-3')}>
+  return <div className={cn('flex min-h-15 items-center gap-x-4 gap-y-2.5 px-4.5 py-2', wraps && 'narrow:flex-wrap narrow:py-3')}>
     <ShellIcon icon={icon} className="shrink-0 text-muted-foreground" />
     <div className="me-auto min-w-0">
       <p className="m-0">{label}</p>
       {note && <p className="m-0 mt-0.5 text-sm text-muted-foreground">{note}</p>}
     </div>
-    {children && <div className={cn('flex shrink-0 items-center', wraps && 'max-[479px]:basis-full max-[479px]:*:w-full max-[479px]:*:max-w-none')}>{children}</div>}
+    {children && <div className={cn('flex shrink-0 items-center', wraps && 'narrow:basis-full narrow:*:w-full narrow:*:max-w-none')}>{children}</div>}
   </div>
 }
 
@@ -317,15 +328,15 @@ function ShaderRows({ value, keyColor, appearance, onChange }: {
   const ramp = keyRamp(keyColor, appearance)
   const colors = value.colors ?? ramp
   return <>
-    <div role="radiogroup" aria-label="Shader" className="grid grid-cols-4 gap-2.5 px-4.5 py-4">
-      {v1ShaderPresets.map(preset => <button key={preset} type="button" role="radio" aria-checked={value.preset === preset} data-slot="shader-option"
-        className={cn('relative aspect-video overflow-hidden rounded-[calc(10px*var(--hd2-corner-boost,1))] bg-cover bg-center text-start', value.preset === preset && 'ring-[3px] ring-foreground ring-offset-2 ring-offset-background')}
-        style={{ backgroundImage: `url(${shaderPictures[`${preset}-${appearance}`]})` }}
-        onClick={() => { if (value.preset !== preset) onChange({ ...value, preset }) }}>
+    <RadioGroup aria-label="Shader" value={value.preset} className="grid grid-cols-4 gap-2.5 px-4.5 py-4"
+      onValueChange={preset => { if (preset !== value.preset) onChange({ ...value, preset: preset as typeof value.preset }) }}>
+      {v1ShaderPresets.map(preset => <RadioPrimitive.Root key={preset} value={preset} nativeButton render={<button type="button" />} data-slot="shader-option"
+        className="relative aspect-video overflow-hidden rounded-[calc(10px*var(--hd2-corner-boost,1))] bg-cover bg-center text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-checked:ring-[3px] data-checked:ring-foreground data-checked:ring-offset-2 data-checked:ring-offset-background"
+        style={{ backgroundImage: `url(${shaderPictures[`${preset}-${appearance}`]})` }}>
         <span aria-hidden className="absolute inset-0 mix-blend-color" style={{ backgroundImage: shaderFallback(colors) }} />
         <span className="absolute start-2 bottom-1.5 text-[13px] text-white [text-shadow:0_1px_2px_#000]">{shaderLabels[preset]}</span>
-      </button>)}
-    </div>
+      </RadioPrimitive.Root>)}
+    </RadioGroup>
     <SubRow label="Colours">
       <Choice label="Shader colours" value={value.colors ? 'custom' : 'key'} onChange={picked => {
         if (picked === 'key' && value.colors) onChange({ ...value, colors: null })
@@ -345,19 +356,20 @@ function ShaderRows({ value, keyColor, appearance, onChange }: {
 
 function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
   return <RadioGroup aria-label={label} value={value} onValueChange={next => { if (next !== value) onChange(next as T) }}
-    render={<SegmentedControl size="lg" />}>
-    {options.map(([key, text]) => <Radio.Root key={key} value={key} nativeButton
-      render={<SegmentedControlItem className="h-10 px-3.5 max-[479px]:flex-1" />}>{text}</Radio.Root>)}
+    className="flex-row gap-0" render={<SegmentedControl size="lg" />}>
+    {options.map(([key, text]) => <RadioPrimitive.Root key={key} value={key} nativeButton
+      render={<SegmentedControlItem className="h-10 px-3.5 narrow:flex-1" />}>{text}</RadioPrimitive.Root>)}
   </RadioGroup>
 }
 
 function Pick<T extends string | number>({ label, value, options, onChange }: {
   label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void
 }) {
+  const zoom = useContext(SettingsZoom)
   return <Select items={options as { value: T; label: string }[]} value={value}
     onValueChange={next => { if (next !== null && next !== value) onChange(next as T) }}>
     <SelectTrigger aria-label={label} className="w-52 min-w-0"><SelectValue /></SelectTrigger>
-    <SelectPopup alignItemWithTrigger={false}>{options.map(option => <SelectItem key={String(option.value)} value={option.value}>{option.label}</SelectItem>)}</SelectPopup>
+    <SelectPopup alignItemWithTrigger={false} style={{ zoom, '--hd-popup-zoom': zoom } as CSSProperties}>{options.map(option => <SelectItem key={String(option.value)} value={option.value}>{option.label}</SelectItem>)}</SelectPopup>
   </Select>
 }
 
@@ -365,10 +377,14 @@ function Pick<T extends string | number>({ label, value, options, onChange }: {
 function Swatches({ label, value, options, onChange }: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (value: string) => void }) {
   const preset = options.some(([hex]) => hex === value.toLowerCase())
   const ring = 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
-  return <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center justify-end gap-3 max-[479px]:gap-2">
-    {options.map(([hex, name]) => <button key={hex} type="button" role="radio" aria-checked={value.toLowerCase() === hex} aria-label={name} data-slot="swatch"
-      className={cn('size-8 rounded-full border border-black/10 max-[479px]:size-7', value.toLowerCase() === hex && ring)} style={{ backgroundColor: hex }}
-      onClick={() => { if (value.toLowerCase() !== hex) onChange(hex) }} />)}
+  const current = value.toLowerCase()
+  return <div className="flex flex-wrap items-center justify-end gap-3 narrow:gap-2">
+    <RadioGroup aria-label={label} value={preset ? current : ''} className="flex-row flex-wrap items-center gap-3 narrow:gap-2"
+      onValueChange={hex => { if (typeof hex === 'string' && hex !== current) onChange(hex) }}>
+      {options.map(([hex, name]) => <RadioPrimitive.Root key={hex} value={hex} aria-label={name} data-slot="swatch"
+        className="size-8 cursor-pointer rounded-full border border-black/10 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-checked:ring-2 data-checked:ring-foreground data-checked:ring-offset-2 data-checked:ring-offset-background narrow:size-7"
+        style={{ backgroundColor: hex }} />)}
+    </RadioGroup>
     <ColorWell label={`Custom ${label.toLowerCase()}`} value={value} empty={preset} className={cn(!preset && ring)} onChange={onChange} />
   </div>
 }
@@ -377,7 +393,7 @@ function ColorWell({ label, value, empty, className, onChange }: { label: string
   const [draft, setDraft] = useState<string | null>(null)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
-  return <label data-slot="color-well" className={cn('relative grid size-8 cursor-pointer place-items-center rounded-full border text-muted-foreground max-[479px]:size-7',
+  return <label data-slot="color-well" className={cn('relative grid size-8 cursor-pointer place-items-center rounded-full border text-muted-foreground narrow:size-7',
     empty ? 'border-dashed border-muted-foreground' : 'border-black/10', className)} style={empty ? undefined : { backgroundColor: draft ?? value }}>
     {empty && <span aria-hidden>+</span>}
     <input type="color" aria-label={label} className="absolute inset-0 size-full cursor-pointer opacity-0" value={draft ?? value}

@@ -1,6 +1,7 @@
 // The widget icon picker over every Material Symbol (HAK-299, direction A picked by Jimmy on 16 December 2026): a grid
 // popover with search, Material's categories as chips, Recent and Suggested first, and the highlighted icon named in the
 // footer. Google's own site is one click away for browsing at full size; a name copied from there finds itself here.
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { HakuIcon } from "@haku/renderer-react"
 import { isIconName } from "@haku/contracts"
@@ -178,10 +179,12 @@ function CategoryChips({ categories, chip, onChip }: { categories: string[]; chi
     element.addEventListener("wheel", onWheel, { passive: false })
     return () => element.removeEventListener("wheel", onWheel)
   }, [])
-  return <div ref={row} role="group" aria-label="Icon categories" className="-mx-2 flex gap-1.5 overflow-x-auto px-2 [scrollbar-width:none]">
-    {[suggestedChip, ...[...categories].sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))].map(name => <button key={name} type="button" aria-pressed={chip === name} onClick={() => onChip(name)}
-      className="shrink-0 cursor-pointer rounded-full bg-accent px-2.5 py-0.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-foreground aria-pressed:text-background">
+  // A coss Toggle Group with one chip pressed at a time; pressing the pressed chip again keeps it.
+  return <ToggleGroup ref={row} aria-label="Icon categories" value={[chip]} onValueChange={next => { const picked = next.at(-1); if (picked && picked !== chip) onChip(picked) }}
+    className="-mx-2 flex w-auto justify-start gap-1.5 overflow-x-auto px-2 [scrollbar-width:none]">
+    {[suggestedChip, ...[...categories].sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))].map(name => <ToggleGroupItem key={name} value={name}
+      className="h-auto min-w-0 shrink-0 rounded-full border-0 bg-accent px-2.5 py-0.5 text-xs font-normal text-muted-foreground before:hidden hover:bg-accent hover:text-foreground data-pressed:bg-foreground data-pressed:text-background sm:h-auto sm:min-w-0 sm:text-xs">
       {name}
-    </button>)}
-  </div>
+    </ToggleGroupItem>)}
+  </ToggleGroup>
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { RequestError } from "@haku/browser"
 import {
@@ -19,6 +19,7 @@ import { Slider } from "@/components/ui/slider"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
+import { SwatchPicker } from "@/components/haku/swatch-picker"
 import { SettingsChoiceRow, SettingsLinkRow, SettingsRow, SettingsSection, SettingsSelectRow, SettingsSubRow } from "@/components/haku/settings-card"
 import { BackgroundPicker } from "@/features/backgrounds/background-picker"
 import { lastSeenLabel } from "@/lib/display-profile"
@@ -237,27 +238,9 @@ function Level({ label, min, value, onCommit }: { label: string; min: number; va
 
 /** The key colour presets from Haku Flows, then a custom colour that saves once the picker settles. */
 function KeyColor({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const [custom, setCustom] = useState<string | null>(null)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const preset = keyColors.some(item => item.hex === value)
-  const ring = "ring-2 ring-foreground ring-offset-2 ring-offset-popover"
-  return <div role="radiogroup" aria-label="Key colour" className="flex flex-wrap items-center justify-end gap-2">
-    {keyColors.map(item => <button key={item.hex} type="button" role="radio" aria-checked={value === item.hex} aria-label={item.name}
-      title={item.name} className={cn("size-6 rounded-full border border-black/10", value === item.hex && ring)} style={{ backgroundColor: item.hex }}
-      onClick={() => { if (value !== item.hex) onChange(item.hex) }} />)}
-    <label title={preset ? "Custom colour" : keyColorName(value)} className={cn("relative grid size-6 cursor-pointer place-items-center rounded-full border border-dashed border-haku-secondary text-haku-secondary",
-      !preset && ring)} style={preset ? undefined : { backgroundColor: custom ?? value, borderStyle: "solid" }}>
-      {preset && <span aria-hidden>+</span>}
-      <input type="color" aria-label="Custom key colour" className="absolute inset-0 size-full cursor-pointer opacity-0" value={custom ?? value}
-        onChange={event => {
-          const next = event.target.value.toLowerCase()
-          setCustom(next)
-          window.clearTimeout(timer.current)
-          timer.current = window.setTimeout(() => { setCustom(null); if (next !== value) onChange(next) }, 400)
-        }} />
-    </label>
-  </div>
+  return <SwatchPicker label="Key colour" customLabel={keyColors.some(item => item.hex === value) ? "Custom colour" : `Custom colour, ${keyColorName(value)}`}
+    value={value} swatches={keyColors.map(item => ({ value: item.hex, name: item.name }))} onChange={onChange}
+    className="justify-end" swatchClassName="size-6 data-checked:ring-offset-popover" />
 }
 
 function TimeField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
