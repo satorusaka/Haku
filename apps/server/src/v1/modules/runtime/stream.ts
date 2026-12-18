@@ -165,6 +165,11 @@ export function registerDisplayStream(
     }
 
     const unsubscribe = changes.subscribe(change => {
+      if (change.type === 'reload') {
+        if (change.displayId !== displayId || stopped || seq === 0) return false
+        send({ type: 'reload' })
+        return true
+      }
       if (change.type === 'display' && change.id === displayId) schedule()
       if (change.type === 'household') schedule()
       if (change.type === 'space' && (!spaceId || change.id === spaceId)) schedule()

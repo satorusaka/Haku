@@ -14,6 +14,7 @@ import { createRuntimeProjection } from '../src/v1/modules/runtime/snapshot.ts'
 import { setResourceEnabled } from '../src/v1/modules/spaces/resources.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
+import { pairDisplay } from '../test-support/pairing.mjs'
 
 // Multi-resource inputs: a Calendar binds several calendars and the server combines their reports. Calendar sets, which
 // did the same through a built-in connection, are migrated away (0085).
@@ -126,7 +127,7 @@ async function server(t) {
   const byKey = new Map(identities.map(item => [item.key, item.id]))
   // The built-in Month takes up to eight calendars on one input (HAK-353).
   const calendarDefinition = (await body('GET', '/widgets?limit=100')).items.find(item => item.key === 'haku.month').id
-  return { migrate, migrations, pool, call, body, cookie, display, source, connection, identities, byKey, cipher, calendarDefinition }
+  return { app, ownerCookie, migrate, migrations, pool, call, body, cookie, display, source, connection, identities, byKey, cipher, calendarDefinition }
 }
 
 /** A Calendar placed 4×4 on the home page with the given bindings and settings. */
@@ -144,7 +145,7 @@ async function placeCalendar({ body, call, display, calendarDefinition }, bindin
 
 test('a calendar widget publishes several calendars in order, each bound by position', { skip: !database }, async t => {
   const setup = await server(t)
-  const { pool, byKey, display, body, call, cookie } = setup
+  const { app, ownerCookie, pool, byKey, display, body, call, cookie } = setup
   const family = byKey.get('calendar.family')
   const work = byKey.get('calendar.work')
 
@@ -161,10 +162,7 @@ test('a calendar widget publishes several calendars in order, each bound by posi
   assert.deepEqual(rows, [{ inputKey: 'calendar', position: 0, resourceId: work, actions: [] }, { inputKey: 'calendar', position: 1, resourceId: family, actions: [] }])
 
   // The display's snapshot keeps the calendars in the widget's order; it reads their ranges on request (HAK-322).
-  const link = await body('POST', '/displays/' + display.id + '/pairing-links', undefined, 201)
-  const pairing = cookie(await call('POST', '/pairings/redeem', {
-    displayId: display.id, code: new URLSearchParams(new URL(link.pairingUrl).hash.slice(1)).get('pair'),
-  }, 201, ''))
+  const pairing = cookie(await pairDisplay(app, { origin, ownerCookie, displayId: display.id }))
   const projection = createRuntimeProjection(pool, createObservationCache())
   const { snapshot } = await projection.read(pairing.split('=')[1])
   assert.ok(snapshot.widgets.find(item => item.instanceId === instanceId))

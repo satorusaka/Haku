@@ -178,3 +178,41 @@ export function parseNotificationFeed(value: unknown) {
 }
 /** PUT /api/v1/notifications/read: everything at or before readThrough counts as read. Answers 204. */
 export const v1NotificationReadSchema = z.strictObject({ readThrough: date })
+
+// ---------------------------------------------------------------------------------------------------------------
+// Display overview actions (HAK-412)
+
+/**
+ * PATCH /api/v1/displays/:displayId (Owner): rename, move to another Space, or both. Moving keeps the screen paired;
+ * widgets that read resources the new Space isn't shared show as unavailable until they are shared there.
+ */
+export const v1DisplayUpdateSchema = z.strictObject({
+  name: name.optional(),
+  spaceId: id.optional(),
+}).refine(value => value.name !== undefined || value.spaceId !== undefined, { message: 'Nothing to change' })
+export type V1DisplayUpdate = z.infer<typeof v1DisplayUpdateSchema>
+
+/**
+ * POST /api/v1/displays/:displayId/reload (Owner): asks the screen to reload the display app. `delivered` counts the
+ * open connections that got it; 0 means the screen is offline and nothing happens.
+ */
+export const v1DisplayReloadSchema = z.object({ delivered: z.int().nonnegative() })
+export type V1DisplayReload = z.infer<typeof v1DisplayReloadSchema>
+
+/** One audit entry that names the display, for its Activity card. */
+export const v1DisplayActivitySchema = z.object({
+  id,
+  at: date,
+  action: z.string().min(1).max(64),
+  actorType: z.enum(['owner', 'editor', 'pairing', 'rule', 'integration', 'system']),
+  actorId: id.nullable(),
+  /** The account's username for people, otherwise null. */
+  actorName: z.string().max(64).nullable(),
+  targetIds: z.array(id).max(32),
+})
+/** GET /api/v1/displays/:displayId/activity?limit=&cursor= (Owner): newest first, last 30 days. */
+export const v1DisplayActivityPageSchema = z.object({
+  items: z.array(v1DisplayActivitySchema).max(100),
+  nextCursor: z.string().nullable(),
+})
+export type V1DisplayActivity = z.infer<typeof v1DisplayActivitySchema>

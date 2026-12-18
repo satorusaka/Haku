@@ -1,3 +1,4 @@
+import { addScreen } from "./add-screen.ts"
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
 import type { V1Configuration } from "@haku/contracts"
 
@@ -84,13 +85,10 @@ test("Rotate reactions show the Music and Agenda pages while the fixture plays a
   await mediaRow.scrollIntoViewIfNeeded()
   await capture(page, info, "smart-rotate-studio-switch")
 
-  const issued = await page.request.post(display("/pairing-links"), { headers })
-  expect(issued.status()).toBe(201)
   const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
   try {
     const screen = await kiosk.newPage()
-    await screen.goto((await issued.json()).pairingUrl)
-    await screen.getByRole("button", { name: "Confirm pairing" }).click()
+    await addScreen(page, screen, id, origin)
     await expect(screen.getByRole("region", { name: "Home", exact: true })).toBeVisible()
     // A first pairing offers calibration; the profile already matches this screen.
     const calibration = screen.getByRole("dialog", { name: "Check the edges" })

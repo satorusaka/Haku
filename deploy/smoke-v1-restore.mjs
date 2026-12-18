@@ -16,7 +16,16 @@ async function expect(response, status) {
   return response.json()
 }
 const cookieFrom = response => response.headers.get('set-cookie').split(';')[0]
-const pairingCode = pairing => new URLSearchParams(new URL(pairing.pairingUrl).hash.slice(1)).get('pair')
+const screen = { widthCssPx: 800, heightCssPx: 480, devicePixelRatio: 1 }
+const claim = secret => fetch(upstream + '/api/v1/display-requests/current/claim', {
+  method: 'POST', headers: { origin, 'x-haku-display-request': secret }, signal: AbortSignal.timeout(10000),
+})
+/** Device-first pairing (HAK-405): the screen asks, the Owner approves its code onto the display. Returns its secret. */
+async function approvedRequest(owner, displayId) {
+  const asked = await expect(await request('/display-requests', 'POST', { screen }), 201)
+  await expect(await owner('/display-requests/approve', 'POST', { code: asked.code, target: { kind: 'existing', displayId } }), 200)
+  return asked.secret
+}
 const signIn = async () => {
   const response = await request('/auth/session', 'POST', { username, password })
   assert.equal((await expect(response, 200)).role, 'owner')
@@ -32,13 +41,13 @@ if (mode === 'prepare') {
   const draft = await expect(await owner(path + '/draft'), 200)
   const revision = await expect(await owner(path + '/publications', 'POST',
     { expectedVersion: draft.version, expectedRevisionId: null }), 201)
-  const issuePairing = async () => pairingCode(await expect(await owner(path + '/pairing-links', 'POST'), 201))
-  const redeemed = await request('/pairings/redeem', 'POST', { displayId: display.id, code: await issuePairing() })
+  const redeemed = await claim(await approvedRequest(owner, display.id))
   assert.equal((await expect(redeemed, 201)).activeRevisionId, revision.id)
-  const unusedLink = await issuePairing()
+  // An approval nobody has collected yet: the restored server must not hand it out.
+  const unusedRequest = await approvedRequest(owner, display.id)
   const invitation = await expect(await owner('/invitations', 'POST', { spaceIds: [spaceId] }), 201)
   console.log(JSON.stringify({ ownerCookie, displayCookie: cookieFrom(redeemed), displayId: display.id,
-    revisionId: revision.id, unusedLink, invitation: invitation.code }))
+    revisionId: revision.id, unusedRequest, invitation: invitation.code }))
 } else if (mode === 'continuity') {
   const { ownerCookie, displayCookie, displayId, revisionId } = JSON.parse(process.env.HAKU_SMOKE_RESTORE_FIXTURE)
   const display = await expect(await request('/displays/' + displayId, 'GET', undefined, ownerCookie), 200)
@@ -47,10 +56,11 @@ if (mode === 'prepare') {
   assert.equal(snapshot.revisionId, revisionId)
 } else {
   assert.equal(mode, 'verify')
-  const { ownerCookie, displayCookie, displayId, revisionId, unusedLink, invitation } = JSON.parse(process.env.HAKU_SMOKE_RESTORE_FIXTURE)
+  const { ownerCookie, displayCookie, displayId, revisionId, unusedRequest, invitation } = JSON.parse(process.env.HAKU_SMOKE_RESTORE_FIXTURE)
   assert.equal((await request('/spaces', 'GET', undefined, ownerCookie)).status, 401)
   assert.equal((await request('/runtime/session', 'GET', undefined, displayCookie)).status, 410)
-  assert.equal((await request('/pairings/redeem', 'POST', { displayId, code: unusedLink })).status, 403)
+  // A restored request is long out of date: its screen stopped checking in before the backup was restored.
+  assert.equal((await claim(unusedRequest)).status, 410)
   const oldInvite = await request('/auth/invitations/redeem', 'POST',
     { code: invitation, username: 'restored-editor', password: 'compose-only-editor-password' })
   assert.equal(oldInvite.status, 422)
@@ -61,8 +71,7 @@ if (mode === 'prepare') {
   const display = await expect(await owner(path), 200)
   assert.equal(display.name, fixtureName)
   assert.equal(display.activeRevisionId, revisionId)
-  const link = await expect(await owner(path + '/pairing-links', 'POST'), 201)
-  const newPairing = await request('/pairings/redeem', 'POST', { displayId, code: pairingCode(link) })
+  const newPairing = await claim(await approvedRequest(owner, displayId))
   assert.equal((await expect(newPairing, 201)).activeRevisionId, revisionId)
   const snapshot = await expect(await request('/runtime/snapshot?revisionId=' + revisionId, 'GET', undefined, cookieFrom(newPairing)), 200)
   assert.equal(snapshot.revisionId, revisionId)

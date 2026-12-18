@@ -1,7 +1,7 @@
-import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
+import type { V1DisplayPresenceReport, V1DisplayScreen, V1ScreenClient } from '@haku/contracts'
 import { V1Problem } from '../../problem.ts'
-import { digestToken, isOpaqueToken, opaqueToken } from '../identity/sessions.ts'
+import { digestToken, isOpaqueToken } from '../identity/sessions.ts'
 import { lockSpace } from '../spaces/store.ts'
 import { readDisplay } from './store.ts'
 
@@ -9,48 +9,40 @@ type Pairing = { id: string; displayId: string; createdAt: Date; lastSeenAt: Dat
 type DisplaySession = { pairingId: string; displayId: string; displayName: string; activeRevisionId: string | null }
 export const displayCookie = 'haku_display'
 
-function invalidLink() {
-  return new V1Problem(403, 'INVALID_PAIRING_LINK', 'Forbidden')
-}
+const onlineWindow = "interval '2 minutes'"
 
-export async function createPairingLink(db: PoolClient, accountId: string, displayId: string, origin: string) {
-  await readDisplay(db, accountId, displayId)
-  const code = opaqueToken()
-  const { rows: [link] } = await db.query<{ expiresAt: Date }>(`
-    INSERT INTO haku_v1.display_pairing_links (display_id, code_digest, expires_at)
-    VALUES ($1, $2, clock_timestamp() + interval '10 minutes')
-    ON CONFLICT (display_id) DO UPDATE SET code_digest = EXCLUDED.code_digest, expires_at = EXCLUDED.expires_at
-    RETURNING expires_at AS "expiresAt"
-  `, [displayId, digestToken(code)])
-  const launchUrl = new URL('/display/' + displayId, origin)
-  const pairingUrl = new URL(launchUrl)
-  pairingUrl.hash = new URLSearchParams({ pair: code }).toString()
-  return { launchUrl: launchUrl.href, pairingUrl: pairingUrl.href, expiresAt: link.expiresAt }
-}
-
-export async function redeemPairingLink(db: PoolClient, displayId: string, code: string) {
-  const { rows: [location] } = await db.query<{ space_id: string }>(
-    'SELECT space_id FROM haku_v1.displays WHERE id = $1 AND NOT archived', [displayId],
-  )
-  if (!location) throw invalidLink()
-  await lockSpace(db, location.space_id)
-  const { rows: [current] } = await db.query<{ activeRevisionId: string | null; displayName: string }>(
-    'SELECT active_revision_id AS "activeRevisionId", name AS "displayName" FROM haku_v1.displays WHERE id = $1 AND NOT archived', [displayId],
-  )
-  if (!current) throw invalidLink()
-  const redeemed = await db.query(`
-    DELETE FROM haku_v1.display_pairing_links
-    WHERE display_id = $1 AND code_digest = $2 AND expires_at > clock_timestamp()
-  `, [displayId, digestToken(code)])
-  if (redeemed.rowCount !== 1) throw invalidLink()
-
-  await db.query('UPDATE haku_v1.display_pairings SET revoked_at = clock_timestamp() WHERE display_id = $1 AND revoked_at IS NULL', [displayId])
-  const pairingId = randomUUID()
-  const token = opaqueToken()
+/** What a paired screen reports when its page changes and on each reconnect (HAK-412). */
+export async function reportPresence(db: Pick<PoolClient, 'query'>, pairingId: string, report: V1DisplayPresenceReport) {
   await db.query(`
-    INSERT INTO haku_v1.display_pairings (id, display_id, token_digest) VALUES ($1, $2, $3)
-  `, [pairingId, displayId, digestToken(token)])
-  return { token, session: { pairingId, displayId, displayName: current.displayName, activeRevisionId: current.activeRevisionId } }
+    UPDATE haku_v1.display_pairings SET screen = $2, app_version = $3,
+      showing_since = CASE WHEN showing_since IS NOT NULL AND showing_revision_id IS NOT DISTINCT FROM $4::uuid
+        AND showing_page_id IS NOT DISTINCT FROM $5 THEN showing_since ELSE statement_timestamp() END,
+      showing_revision_id = $4, showing_page_id = $5
+    WHERE id = $1 AND revoked_at IS NULL
+  `, [pairingId, report.screen, report.appVersion, report.revisionId, report.pageId])
+}
+
+/** The browser paired with a display, for Studio's overview; null when none is. */
+export async function readDisplayScreen(db: PoolClient, accountId: string, displayId: string): Promise<V1DisplayScreen> {
+  await readDisplay(db, accountId, displayId)
+  const { rows: [row] } = await db.query<{
+    pairingId: string; pairedAt: Date; lastSeenAt: Date; online: boolean; client: V1ScreenClient | null
+    screen: NonNullable<V1DisplayScreen>['screen']; appVersion: string | null
+    revisionId: string | null; pageId: string | null; since: Date | null
+  }>(`
+    SELECT id AS "pairingId", created_at AS "pairedAt", last_seen_at AS "lastSeenAt",
+      last_seen_at > statement_timestamp() - ${onlineWindow} AS online, client, screen, app_version AS "appVersion",
+      showing_revision_id AS "revisionId", showing_page_id AS "pageId", showing_since AS since
+    FROM haku_v1.display_pairings WHERE display_id = $1 AND revoked_at IS NULL
+  `, [displayId])
+  if (!row) return null
+  return {
+    pairingId: row.pairingId, pairedAt: row.pairedAt.toISOString(), lastSeenAt: row.lastSeenAt.toISOString(), online: row.online,
+    // Pairings made with links before device-first pairing didn't record their browser.
+    client: row.client ?? { browser: 'Browser', os: 'Unknown', address: 'unknown' },
+    screen: row.screen, appVersion: row.appVersion,
+    showing: row.since ? { revisionId: row.revisionId, pageId: row.pageId, since: row.since.toISOString() } : null,
+  }
 }
 
 export async function listPairings(db: PoolClient, accountId: string, displayId: string, after: string | null, limit: number) {

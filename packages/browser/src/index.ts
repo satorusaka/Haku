@@ -19,7 +19,10 @@ type Problem = {
   /** With GITHUB_RATE_LIMITED: whether a connected GitHub account's token was used (HAK-375). */
   githubConnected?: boolean
 }
-export type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; /** Sent as is, such as an uploaded image. */ file?: Blob }
+export type RequestOptions = {
+  method?: string; body?: unknown; signal?: AbortSignal; /** Sent as is, such as an uploaded image. */ file?: Blob
+  headers?: Record<string, string>
+}
 
 export class RequestError extends Error {
   status: number
@@ -40,8 +43,8 @@ export const declareWidgetFormat = (format: 3) => { widgetFormat = format }
 export const declaredWidgetFormat = () => widgetFormat
 
 async function request(path: string, options: RequestOptions) {
-  const { method = 'GET', body, signal, file } = options
-  const format: Record<string, string> = widgetFormat ? { 'X-Haku-Widget-Format': String(widgetFormat) } : {}
+  const { method = 'GET', body, signal, file, headers } = options
+  const format: Record<string, string> = { ...headers, ...widgetFormat ? { 'X-Haku-Widget-Format': String(widgetFormat) } : {} }
   const response = await fetch('/api/v1' + path, {
     method, signal, cache: 'no-store', credentials: 'same-origin',
     ...(file ? { headers: { ...format, 'Content-Type': file.type }, body: file }

@@ -24,7 +24,8 @@ self.addEventListener('fetch', (event) => {
   const request = event.request
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
-  if (request.mode === 'navigate' && /^\/display\/[^/]+\/?$/.test(url.pathname)) {
+  // Every kiosk opens /display (HAK-406); /display/fixture is the development page.
+  if (request.mode === 'navigate' && /^\/display\/?$/.test(url.pathname)) {
     event.respondWith((async () => {
       try {
         const response = await fetch(request)
