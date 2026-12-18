@@ -33,6 +33,7 @@ import {
   useReleases, type ExtensionPreview, type ReleaseSummary,
 } from "./data"
 import { ExtensionActions } from "./lifecycle"
+import { ExtensionUpdates } from "./updates"
 import { AccessRating, CodeNotice, RuntimePermissions } from "./runtime-permissions"
 
 /** What the page shows about one release, whether it comes from GitHub (a preview) or from this server (installed). */
@@ -210,7 +211,8 @@ export default function ExtensionDetail() {
         </div>
         <TabsPanel value="overview">
           {loading ? <p role="status" className="flex items-center gap-2 py-6"><Spinner />Checking the release…</p>
-            : view && <Overview view={view} repository={repository} />}
+            : view && <Overview view={view} repository={repository}
+              updates={installed && !wantsPreview ? <ExtensionUpdates extension={installed} onDone={setNotice} /> : null} />}
         </TabsPanel>
         <TabsPanel value="contents">{view && <Contents view={view} />}</TabsPanel>
         <TabsPanel value="releases">
@@ -225,7 +227,7 @@ export default function ExtensionDetail() {
   </LiveShell>
 }
 
-function Overview({ view, repository }: { view: ReleaseView; repository: string }) {
+function Overview({ view, repository, updates }: { view: ReleaseView; repository: string; updates?: React.ReactNode }) {
   return <div className="mt-3 grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
     <div className="grid gap-6">
       <DetailSection title="Contents">
@@ -247,6 +249,7 @@ function Overview({ view, repository }: { view: ReleaseView; repository: string 
       </DetailSection>
     </div>
     <div className="grid gap-6">
+      {updates}
       <DetailSection title="What it can do">
         <dl>
           {view.manifest.runtime ? <>

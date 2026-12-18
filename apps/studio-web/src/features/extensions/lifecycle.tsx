@@ -19,20 +19,25 @@ import { RuntimePermissions } from "./runtime-permissions"
 
 type Action = "update" | "rollback" | "remove"
 
-/** Update status for an installed extension (K29): checking, an available update, or up to date. */
-export function UpdateStatus({ extension }: { extension: InstalledExtension }) {
-  const available = useAvailableUpdate(extension.id)
-  if (available.isPending) return <StatusBadge>Checking</StatusBadge>
-  if (available.isError) return <StatusBadge tone="warning">Check failed</StatusBadge>
-  return available.data
-    ? <StatusBadge tone="info">Update {available.data.version}</StatusBadge>
-    : <StatusBadge tone="positive">Up to date</StatusBadge>
-}
-
 /** Display names for ids, from the fleet the Owner can see. */
 function useDisplayNames(ids: string[] | undefined) {
   const fleet = useFleet()
   return (ids ?? []).map(id => fleet.displays.find(display => display.id === id)?.name ?? "A display")
+}
+
+/** "Update now" for an update that waits: the same checked update dialog as the actions menu. */
+export function UpdateNowButton({ extension, onDone }: { extension: InstalledExtension; onDone: (message: string) => void }) {
+  const update = useAvailableUpdate(extension.id)
+  const [open, setOpen] = useState(false)
+  const [shown, setShown] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  return <>
+    <Button ref={trigger} variant="jade" size="sm" loading={update.isPending} disabled={!update.data}
+      onClick={() => { setShown(true); setOpen(true) }}>{update.data ? `Update to ${update.data.version}` : "Update"}</Button>
+    {shown && <LifecycleDialog action="update" extension={extension} open={open} onOpenChange={setOpen}
+      finalFocus={() => trigger.current} onDismissed={() => setShown(false)}
+      onDone={message => { setOpen(false); onDone(message) }} />}
+  </>
 }
 
 /** Update, roll back or remove an installed extension (K30–K34). Each switches in one step and reports back through onDone. */
@@ -102,7 +107,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
     },
     rollback: {
       heading: `Roll back ${title} to ${target}?`,
-      description: `Switches back in one step. Widgets keep their bindings and displays update without republishing.`,
+      description: `Switches back in one step. Widgets keep their bindings and displays update without republishing. Haku won’t install ${active} again on its own; you can allow it again under Updates.`,
       confirm: `Roll back to ${target}`,
     },
     remove: {

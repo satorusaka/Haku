@@ -130,3 +130,31 @@ test('the release offered is the newest compatible one, newer than the active re
   assert.equal(await extensions.newestRelease(repository, '3.1.0-rc.1'), '3.1.0-rc.2', 'Someone on a prerelease is offered the next one.')
   assert.equal(await extensions.newestRelease(repository, '2.5.0'), null, 'A newer active release is never offered a downgrade.')
 })
+
+test('a curated release must match the commit and manifest digest the catalog pinned (HAK-401)', async () => {
+  const release = new URL('releases/1.1.0/', sample)
+  const files = Object.fromEntries(await Promise.all(['haku-extension.json', 'storage.widget.json', 'runtime.js']
+    .map(async name => [name, await readFile(new URL(name, release))])))
+  const pinned = JSON.parse(await readFile(new URL('haku-catalog.json', sample)))
+  let commit = pinned.repositories[0].commit
+  const github = (catalog) => createGitHubExtensions({
+    curatedRepository: catalogRepository,
+    async read(path) {
+      if (path === '/repos/' + repository) return { id: 7, full_name: repository, private: false, default_branch: 'main' }
+      if (path === '/repos/' + repository + '/git/ref/tags/v1.1.0') return { ref: 'refs/tags/v1.1.0', object: { type: 'commit', sha: commit } }
+      throw new HttpReadError('httpStatus', 404)
+    },
+    async raw(repo, ref, path) {
+      if (repo === catalogRepository && path === 'haku-catalog.json') return Buffer.from(JSON.stringify(catalog))
+      if (repo === repository && ref === commit && files[path]) return files[path]
+      throw new HttpReadError('httpStatus', 404)
+    },
+  })
+  assert.equal((await github(pinned).stage(repository, '1.1.0')).pin, 'match')
+  commit = '2'.repeat(40)
+  assert.equal((await github(pinned).stage(repository, '1.1.0')).pin, 'mismatch', 'The tag moved to another commit.')
+  const repinned = { ...pinned, repositories: [{ ...pinned.repositories[0], commit, manifestDigest: '0'.repeat(64) }] }
+  assert.equal((await github(repinned).stage(repository, '1.1.0')).pin, 'mismatch', 'The manifest isn\'t the one reviewed.')
+  const elsewhere = { ...pinned, repositories: [{ ...pinned.repositories[0], version: '1.0.0' }] }
+  assert.equal((await github(elsewhere).stage(repository, '1.1.0')).pin, null, 'Only the version the catalog recommends is pinned.')
+})

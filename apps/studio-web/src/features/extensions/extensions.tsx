@@ -9,7 +9,6 @@ import {
 } from "@hugeicons/core-free-icons"
 import { SearchField } from "@/components/haku/search-field"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
-import { useQueryClient } from "@tanstack/react-query"
 import { useId, useRef, useState, type FormEvent } from "react"
 import { Link, useSearchParams } from "react-router"
 import { problemMessage } from "@/api/errors"
@@ -30,11 +29,12 @@ import { columnLabel, tableBodyClasses, tableClasses, tableHeadClasses } from "@
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import {
-  contentsLabel, extensionKeys, extensionPath, useAddSource, useCatalog, useExtensionImpact, useInstalledExtensions, useRemoveSource, useSources,
+  contentsLabel, extensionPath, useAddSource, useCatalog, useExtensionImpact, useInstalledExtensions, useRemoveSource, useSources,
   type CatalogItem, type CuratedStatus, type InstalledExtension,
 } from "./data"
 import { GitHubAccount } from "./github-account"
-import { ExtensionActions, UpdateStatus } from "./lifecycle"
+import { ExtensionActions } from "./lifecycle"
+import { HouseholdUpdates, UpdateStatus } from "./updates"
 
 type Origin = "all" | "curated" | "custom"
 const tabs = ["browse", "installed", "sources"] as const
@@ -148,9 +148,7 @@ function CatalogCard({ item, installed }: { item: CatalogItem; installed?: Insta
 }
 
 function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions> }) {
-  const client = useQueryClient()
   const [notice, setNotice] = useState("")
-  const [checking, setChecking] = useState(false)
   if (query.isPending) return <p role="status" className="flex items-center gap-2 py-6"><Spinner />Loading installed extensions…</p>
   if (query.isError) {
     return <EmptyState icon={<StudioIcon icon={PackageIcon} />} title="Couldn’t load installed extensions" description={problemMessage(query.error)}
@@ -161,25 +159,16 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
       description="Extensions add widgets and integrations. Browse the catalog to install one; nothing reaches a display until someone publishes it."
       action={<Button variant="jade" render={<Link to="/extensions" />}>Browse extensions</Button>} />
   }
-  async function checkForUpdates() {
-    setChecking(true)
-    try {
-      // The checks queue behind each other (useAvailableUpdate), so asking for all at once is safe.
-      await Promise.all(query.data!.map(item => client.refetchQueries({ queryKey: extensionKeys.update(item.id) })))
-    } finally { setChecking(false) }
-  }
   return <div className="grid gap-4 pt-6">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <p role="status" className="text-sm text-haku-secondary">{notice}</p>
-      <Button variant="outline" loading={checking} onClick={() => void checkForUpdates()}><StudioIcon icon={ReloadIcon} />Check for updates</Button>
-    </div>
+    <div className="max-w-2xl"><HouseholdUpdates installed={query.data} /></div>
+    {notice && <p role="status" className="text-sm text-haku-secondary">{notice}</p>}
     <Table aria-label="Installed extensions" className={tableClasses}>
       <TableHeader className={tableHeadClasses}>
         <TableRow>
           <TableHead scope="col" className={`w-2/5 ${columnLabel}`}>Name</TableHead>
           <TableHead scope="col" className={`hidden md:table-cell ${columnLabel}`}>Source</TableHead>
           <TableHead scope="col" className={`hidden md:table-cell ${columnLabel}`}>Contents</TableHead>
-          <TableHead scope="col" className={columnLabel}>Used by</TableHead>
+          <TableHead scope="col" className={`hidden sm:table-cell ${columnLabel}`}>Used by</TableHead>
           <TableHead scope="col" className={columnLabel}>Status</TableHead>
           <TableHead scope="col"><span className="sr-only">Actions</span></TableHead>
         </TableRow>
@@ -194,7 +183,7 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
           <TableCell className="hidden text-haku-secondary md:table-cell">
             {contentsLabel(item.manifest.widgets.length, Boolean(item.manifest.runtime))}
           </TableCell>
-          <TableCell className="text-haku-secondary"><UsedBy id={item.id} /></TableCell>
+          <TableCell className="hidden text-haku-secondary sm:table-cell"><UsedBy id={item.id} /></TableCell>
           <TableCell><UpdateStatus extension={item} /></TableCell>
           <TableCell className="w-12 text-end"><ExtensionActions extension={item} onDone={setNotice} /></TableCell>
         </TableRow>)}

@@ -28,9 +28,13 @@ const preview = (version: string, extra: Record<string, unknown> = {}) => ({
   ...pin, version, repository, curated: true, manifest: manifest(version), codeNoticeSeen: true,
   widgets: [{ key: widget.key, title: widget.title, release: version, package: { ...widget, release: version, ...extra } }],
 })
+// Update state (HAK-399): 1.1.0 found under "Notify me", so it waits for the Owner.
+const updateState = (extra: Record<string, unknown> = {}) => ({ policy: "notify", override: null, checkedAt: date, problem: null, skipped: [],
+  candidate: { version: "1.1.0", seenAt: date, waiting: null, appliesAfter: null }, watchUntil: null, lastEvent: null, ...extra })
 const installed = {
   id: uuid("61"), packageKey: "example.temperature", repository, curated: true, githubId: pin.githubId,
   activeVersion: "1.0.0", previousVersion: null, manifest: manifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
+  update: updateState(),
 }
 const integration = { id: uuid("31"), name: "Living room thermometer", kind: "external", status: "ready", enabled: true,
   allowDeviceControl: false, lastGoodAt: date }
@@ -60,11 +64,13 @@ const busPreview = (version: string, codeNoticeSeen: boolean) => ({
 const busInstalled = {
   id: uuid("62"), packageKey: "example.bus", repository: busRepository, curated: false, githubId: pin.githubId,
   activeVersion: "1.0.0", previousVersion: null, manifest: busManifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
+  update: updateState({ candidate: { version: "1.1.0", seenAt: date, waiting: "permissions", appliesAfter: null } }),
 }
 type Widening = { kind: string; text: string }[]
 
 async function mockExtensions(page: Page, { installed: isInstalled = false, curatedStatus = "ready", codeNoticeSeen = false,
-  busWidening = undefined as Widening | undefined } = {}) {
+  busWidening = undefined as Widening | undefined, extensions = undefined as unknown[] | undefined, householdPolicy = "notify",
+  notifications = [] as unknown[] } = {}) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", route => {
@@ -100,7 +106,13 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
         release("1.1.0", 18), release("1.0.1", 12), release("1.0.0", 10),
       ] } })
     }
-    if (path === "/extensions/installed") return route.fulfill({ json: list(busWidening ? [busInstalled] : isInstalled ? [installed] : []) })
+    if (path === "/extensions/installed") return route.fulfill({ json: list(extensions ?? (busWidening ? [busInstalled] : isInstalled ? [installed] : [])) })
+    if (path === "/notifications") return route.fulfill({ json: { items: notifications, unreadCount: notifications.length, readThrough: null } })
+    if (path === "/extensions/update-policy") return route.fulfill({ json: { policy: householdPolicy } })
+    const named = extensions?.find(item => path.startsWith(`/extensions/installed/${(item as { id: string }).id}`)) as typeof installed | undefined
+    if (named && path.endsWith("/check")) return route.fulfill({ json: named.update })
+    if (named && path.endsWith("/update")) return route.fulfill({ json: { update: named.update.candidate ? preview(named.update.candidate.version) : null } })
+    if (named && path.endsWith("/impact")) return route.fulfill({ json: { connections: [], displayIds: [] } })
     if (busWidening && path === `/extensions/installed/${busInstalled.id}`) {
       const { githubId: _, ...release } = { ...pin, version: "1.0.0", manifest: busManifest("1.0.0") }
       return route.fulfill({ json: { extension: busInstalled, release, rollback: null } })
@@ -284,4 +296,66 @@ test("an update that asks for nothing new applies without asking again", async (
   await expect(update.getByText("This update asks for nothing new.")).toBeVisible()
   await expect(update.getByRole("button", { name: "Update to 1.1.0" })).toBeVisible()
   await expect(update.getByRole("button", { name: "Update and allow" })).toHaveCount(0)
+})
+
+test("Installed shows the update rule and what each extension's updates are doing (HAK-399)", async ({ page }, info) => {
+  const hours = (count: number) => new Date(Date.parse(date) + count * 3_600_000).toISOString()
+  const automatic = { policy: "automatic", override: null }
+  const extensions = [
+    { ...installed, update: updateState({ ...automatic, candidate: { version: "1.1.0", seenAt: date, waiting: null, appliesAfter: hours(24) } }) },
+    { ...busInstalled, update: updateState({ ...automatic, candidate: null }) },
+    { ...installed, id: uuid("63"), packageKey: "example.calendar", repository: "example-public/haku-calendar", curated: false,
+      manifest: { ...manifest("2.4.1"), title: "School calendar" }, activeVersion: "2.4.1",
+      update: updateState({ ...automatic, candidate: { version: "3.0.0", seenAt: date, waiting: "major", appliesAfter: null } }) },
+    { ...installed, id: uuid("64"), packageKey: "example.energy", repository: "example-public/haku-energy", curated: false,
+      manifest: { ...manifest("1.3.0"), title: "Solar and battery" }, activeVersion: "1.3.0", previousVersion: "1.3.1",
+      update: updateState({ ...automatic, candidate: null, skipped: ["1.3.1"],
+        lastEvent: { kind: "rolledBack", from: "1.3.1", to: "1.3.0", at: new Date(Date.now() - 3 * 3_600_000).toISOString() } }) },
+  ]
+  await mockExtensions(page, { installed: true, extensions, householdPolicy: "automatic" })
+  await page.goto("extensions?tab=installed")
+  const table = page.getByRole("table", { name: "Installed extensions" })
+  await expect(page.getByRole("region", { name: "Updates" })).toContainText("Automatically")
+  await expect(table.getByText("Updates to 1.1.0", { exact: true })).toBeVisible()
+  await expect(table.getByText("3.0.0 waits for you", { exact: true })).toBeVisible()
+  await expect(table.getByText("Rolled back to 1.3.0", { exact: true })).toBeVisible()
+  await expect(table.getByText("Up to date", { exact: true })).toBeVisible()
+  await capture(page, info, "K29b-installed-updates")
+  await page.getByRole("button", { name: "Check now" }).click()
+  await expect(page.getByText("Checked just now.")).toBeVisible()
+})
+
+test("an extension's page shows its update rule, the waiting update and skipped versions (HAK-399)", async ({ page }, info) => {
+  const temperature = { ...installed, previousVersion: "0.9.0", update: updateState({ policy: "notify", override: "notify",
+    skipped: ["1.0.5"], lastEvent: { kind: "updated", from: "0.9.0", to: "1.0.0", at: date } }) }
+  await mockExtensions(page, { installed: true, extensions: [temperature], householdPolicy: "automatic" })
+  await page.goto(`extensions/${repository}`)
+  const updates = page.getByRole("region", { name: "Updates" })
+  await expect(updates).toContainText("1.1.0 is available")
+  await expect(updates).toContainText("Updated automatically to 1.0.0")
+  await expect(updates).toContainText("Skipping 1.0.5")
+  await expect(updates.getByRole("button", { name: "Update to 1.1.0" })).toBeVisible()
+  await capture(page, info, "K29c-extension-updates")
+  await updates.getByRole("button", { name: "Update to 1.1.0" }).click()
+  await expect(page.getByRole("dialog", { name: "Update Sample temperature readout to 1.1.0?" })).toBeVisible()
+})
+
+test("the tray says what Haku did with updates, and why one waits (HAK-400)", async ({ page }, info) => {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const extension = (label: string, repo: string) => ({ id: uuid("61"), label, repository: repo })
+  const notifications = [
+    { id: "extension-event:1", at: ago(20), unread: true, kind: "extensionRolledBack", extension: extension("Solar and battery", "example-public/haku-energy"), from: "1.3.1", to: "1.3.0" },
+    { id: "extension-event:2", at: ago(90), unread: true, kind: "extensionUpdated", extension: extension("Sample temperature readout", repository), from: "1.0.0", to: "1.1.0" },
+    { id: "extension-update:3", at: ago(300), unread: true, kind: "extensionUpdateAvailable", extension: extension("School calendar", "example-public/haku-calendar"), version: "3.0.0", reason: "major" },
+    { id: "extension-update:4", at: ago(600), unread: true, kind: "extensionUpdateAvailable", extension: extension("Bus arrivals", busRepository), version: "1.1.0", reason: null },
+  ]
+  await mockExtensions(page, { installed: true, notifications })
+  await page.goto("extensions?tab=installed")
+  await page.getByRole("button", { name: "Notifications, 4 unread" }).click()
+  const tray = page.getByRole("list", { name: "Notifications" })
+  await expect(tray).toContainText("Solar and battery rolled back to 1.3.0")
+  await expect(tray).toContainText("Sample temperature readout updated to 1.1.0")
+  await expect(tray).toContainText("A new major version can change how it works")
+  await expect(tray).toContainText("Your update rule is Notify me")
+  await capture(page, info, "K29d-tray-updates")
 })

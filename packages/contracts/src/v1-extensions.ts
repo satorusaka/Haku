@@ -238,6 +238,9 @@ export const v1ExtensionCatalogSchema = z.strictObject({
     repository: extensionRepositorySchema,
     title: extensionLabelSchema,
     version: extensionVersionSchema,
+    /** The commit the version's tag pointed at when the catalog reviewed it, and its manifest's SHA-256 (HAK-401). */
+    commit: z.string().regex(/^[a-f0-9]{40}$/),
+    manifestDigest: extensionDigestSchema,
   })).max(100),
 })
 

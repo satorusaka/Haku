@@ -9246,6 +9246,449 @@
           }
         }
       }
+    },
+    "/api/v1/extensions/update-policy": {
+      "get": {
+        "operationId": "getExtensionUpdatePolicy",
+        "summary": "Read the household rule for extension updates",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "Defaults to `automatic`.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionUpdatePolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setExtensionUpdatePolicy",
+        "summary": "Set the household rule for extension updates",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "Applies to every extension without its own rule. Under `automatic`, a same-major update that asks for nothing new and keeps the connection's settings applies between 3 and 5 AM household time, a day after Haku first saw it; anything else waits for the Owner.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionUpdatePolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtensionUpdatePolicy"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/extensions/installed/{packageId}/update-policy": {
+      "put": {
+        "operationId": "setInstalledExtensionUpdatePolicy",
+        "summary": "Set one extension's update rule",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "`null` follows the household rule.",
+        "parameters": [
+          {
+            "name": "packageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionUpdateState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "policy": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "automatic",
+                          "notify"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "policy"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/extensions/installed/{packageId}/check": {
+      "post": {
+        "operationId": "checkInstalledExtensionForUpdates",
+        "summary": "Look for an update now",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "Runs the daily check for one extension and answers with what it found. A release whose tag moved, or that left the curated catalog's pin, waits as `releaseChanged`; one deleted after Haku found it waits as `releaseRemoved`.",
+        "parameters": [
+          {
+            "name": "packageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionUpdateState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/extensions/installed/{packageId}/skips": {
+      "post": {
+        "operationId": "skipExtensionVersion",
+        "summary": "Skip a version",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "Haku won't install the version on its own or offer it again. Rolling back skips the version rolled back from too.",
+        "parameters": [
+          {
+            "name": "packageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionUpdateState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/extensions/installed/{packageId}/skips/{version}": {
+      "delete": {
+        "operationId": "unskipExtensionVersion",
+        "summary": "Allow a skipped version again",
+        "tags": [
+          "Extensions"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "description": "The next check may offer it again.",
+        "parameters": [
+          {
+            "name": "packageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionUpdateState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13180,6 +13623,9 @@
                 "manifestDigest": {
                   "type": "string",
                   "pattern": "^[a-f0-9]{64}$"
+                },
+                "update": {
+                  "$ref": "#/components/schemas/ExtensionUpdateState"
                 }
               },
               "required": [
@@ -13192,7 +13638,8 @@
                 "previousVersion",
                 "manifest",
                 "commit",
-                "manifestDigest"
+                "manifestDigest",
+                "update"
               ],
               "additionalProperties": false
             },
@@ -16603,11 +17050,79 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 120
+                        },
+                        "repository": {
+                          "type": "string",
+                          "maxLength": 200
                         }
                       },
                       "required": [
                         "id",
-                        "label"
+                        "label",
+                        "repository"
+                      ]
+                    },
+                    "from": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "to": {
+                      "type": "string",
+                      "maxLength": 64
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "at",
+                    "unread",
+                    "kind",
+                    "extension",
+                    "from",
+                    "to"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "unread": {
+                      "type": "boolean"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "extensionRolledBack"
+                    },
+                    "extension": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "repository": {
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "repository"
                       ]
                     },
                     "from": {
@@ -16661,16 +17176,39 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 120
+                        },
+                        "repository": {
+                          "type": "string",
+                          "maxLength": 200
                         }
                       },
                       "required": [
                         "id",
-                        "label"
+                        "label",
+                        "repository"
                       ]
                     },
                     "version": {
                       "type": "string",
                       "maxLength": 64
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "major",
+                            "permissions",
+                            "settings",
+                            "releaseChanged",
+                            "releaseRemoved",
+                            "refused"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -16679,7 +17217,8 @@
                     "unread",
                     "kind",
                     "extension",
-                    "version"
+                    "version",
+                    "reason"
                   ]
                 },
                 {
@@ -16913,6 +17452,204 @@
             ]
           }
         }
+      },
+      "ExtensionUpdatePolicy": {
+        "type": "object",
+        "description": "The household's rule for extension updates: apply safe updates on their own (`automatic`) or only tell the Owner (`notify`).",
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "notify"
+            ]
+          }
+        },
+        "required": [
+          "policy"
+        ],
+        "additionalProperties": false
+      },
+      "ExtensionUpdateState": {
+        "type": "object",
+        "description": "What Haku knows and will do about an installed extension's updates (HAK-395).",
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "notify"
+            ],
+            "description": "The rule in effect: the extension's own, else the household's."
+          },
+          "override": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "automatic",
+                  "notify"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checkedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "The problem code of the last check that failed, such as GITHUB_RATE_LIMITED."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$"
+            },
+            "maxItems": 20,
+            "description": "Versions Haku won't install on its own or offer again."
+          },
+          "candidate": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$"
+                  },
+                  "seenAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "waiting": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "major",
+                          "permissions",
+                          "settings",
+                          "releaseChanged",
+                          "releaseRemoved",
+                          "refused"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "appliesAfter": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When an automatic update may apply (the next 3–5 AM window after this); null when it waits for the Owner."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "version",
+                  "seenAt",
+                  "waiting",
+                  "appliesAfter"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watchUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "Haku watches the connections of an automatic update until then, and rolls back if they all break."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastEvent": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "updated",
+                      "rolledBack"
+                    ]
+                  },
+                  "from": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$"
+                  },
+                  "to": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "from",
+                  "to",
+                  "at"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "policy",
+          "override",
+          "checkedAt",
+          "problem",
+          "skipped",
+          "candidate",
+          "watchUntil",
+          "lastEvent"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {

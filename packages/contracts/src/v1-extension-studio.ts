@@ -89,8 +89,33 @@ const storedRelease = releasePin.omit({ githubId: true }).extend({
   manifest: v1ExtensionManifestSchema,
 })
 
+/** Why an update waits for the Owner instead of applying on its own (HAK-393). */
+export const v1ExtensionUpdateWaitingSchema = z.enum(['major', 'permissions', 'settings', 'releaseChanged', 'releaseRemoved', 'refused'])
+export const v1ExtensionUpdatePolicySchema = z.enum(['automatic', 'notify'])
+
+/**
+ * An installed extension's updates (HAK-393, doc 13): the policy in force and the extension's own override, the last
+ * daily check, the update found and why it waits (null when it may apply on its own after `appliesAfter`, in the
+ * 3–5 AM window), skipped versions, the watch after an automatic update, and the last thing Haku did on its own.
+ */
+export const v1ExtensionUpdateStateSchema = z.object({
+  policy: v1ExtensionUpdatePolicySchema,
+  override: v1ExtensionUpdatePolicySchema.nullable(),
+  checkedAt: z.iso.datetime().nullable(),
+  problem: z.string().max(64).nullable(),
+  skipped: z.array(version).max(20),
+  candidate: z.object({
+    version, seenAt: z.iso.datetime(), waiting: v1ExtensionUpdateWaitingSchema.nullable(), appliesAfter: z.iso.datetime().nullable(),
+  }).nullable(),
+  watchUntil: z.iso.datetime().nullable(),
+  lastEvent: z.object({ kind: z.enum(['updated', 'rolledBack']), from: version, to: version, at: z.iso.datetime() }).nullable(),
+})
+export type V1ExtensionUpdateState = z.infer<typeof v1ExtensionUpdateStateSchema>
+export const v1ExtensionHouseholdPolicySchema = z.object({ policy: v1ExtensionUpdatePolicySchema })
+
 export const v1ExtensionInstalledListSchema = z.object({
-  items: z.array(installation.extend(storedRelease.pick({ manifest: true, commit: true, manifestDigest: true }).shape)).max(32),
+  items: z.array(installation.extend(storedRelease.pick({ manifest: true, commit: true, manifestDigest: true }).shape)
+    .extend({ update: v1ExtensionUpdateStateSchema })).max(32),
 })
 
 export const v1ExtensionActivationSchema = z.object({
