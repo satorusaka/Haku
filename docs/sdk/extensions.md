@@ -59,7 +59,7 @@ An adapter may also give each resource an `order` so Studio's pickers list them 
 | `INVALID_EXTENSION_CAPABILITY` (422) | A capability file is invalid or misnamed. `issues` names the file and field. |
 | `INVALID_EXTENSION_ARTIFACT` (422) | A widget is invalid, including one that uses a capability that isn't installed. `issues` names the widget and field. |
 | `EXTENSION_CAPABILITY_CONFLICT` (409) | Another extension already owns a capability name in this release. |
-| `EXTENSION_CAPABILITY_CHANGED` (409) | The release changes the schema of a capability Haku already has. |
+| `EXTENSION_CAPABILITY_CHANGED` (409) | The release changes the schema of a capability that a widget from outside the extension (such as one imported in Studio) reads. An extension may otherwise change its own capability: its widgets are republished and its connections reconnect. |
 | `EXTENSION_CAPABILITY_IN_USE` (409) | The change would remove a capability that widgets or displays still use. |
 | `EXTENSION_LINK_UNSUPPORTED` (422) | Only an external adapter can be linked to an extension. |
 | `RUNTIME_CONSENT_REQUIRED` (422) | The release runs code on the server, and the install, or an update that widens its permissions, didn't allow it. |
