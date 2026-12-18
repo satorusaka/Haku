@@ -112,6 +112,9 @@ async function pairFromScreenCard(page: Page, name: string, screen: Page, code: 
   expect((await claim).status()).toBe(201)
   await expect(dialog).toBeHidden()
   await expect(card.getByRole("button", { name: "Unpair" })).toBeVisible({ timeout: 15_000 })
+  // The screen goes straight to its pages: approving it sized the display, so there is nothing to calibrate.
+  await expect(screen.locator(".pairing-code")).toHaveCount(0, { timeout: 15_000 })
+  await expect(screen.locator(".react-display-calibration")).toHaveCount(0)
 }
 
 async function activePairings(page: Page, displayId: string) {
@@ -347,6 +350,10 @@ test("Unpair still targets the reviewed screen after a different browser pairs",
   const first = await newScreen(browser)
   try {
     await pairFromScreenCard(page, name, first.screen, first.code)
+    // A display created without a screen takes the size of the first screen approved onto it.
+    const viewport = first.screen.viewportSize()!
+    const { configuration } = await (await page.request.get(`${origin}/api/v1/displays/${displayId}/draft`)).json()
+    expect(configuration.profiles.landscape).toMatchObject({ widthCssPx: viewport.width, heightCssPx: viewport.height })
     const [firstId] = await activePairings(page, displayId)
     await page.getByRole("region", { name: "Screen" }).getByRole("button", { name: "Unpair" }).click()
     const confirmation = page.getByRole("alertdialog", { name: "Unpair this screen?" })

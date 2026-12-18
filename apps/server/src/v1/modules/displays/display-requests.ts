@@ -2,11 +2,12 @@ import { randomInt, randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import {
   displayRequestCodeAlphabet, displayRequestCodeLength,
-  type V1DisplayRequest, type V1DisplayRequestApprove, type V1DisplayRequestCheckIn, type V1ScreenClient, type V1ScreenReport,
+  type V1DisplayRequest, type V1DisplayRequestApprove, type V1DisplayRequestCheckIn, type V1ScreenClient, type V1ScreenReport, type V1Configuration,
 } from '@haku/contracts'
 import { V1Problem } from '../../problem.ts'
 import { digestToken, isOpaqueToken, opaqueToken } from '../identity/sessions.ts'
 import { lockSpace } from '../spaces/store.ts'
+import { calibrateDraft } from './screen.ts'
 import { createDisplay, readDisplay } from './store.ts'
 
 // Device-first pairing (HAK-405, doc 01 in P-HAK-13). A browser at /display asks to be added and shows a short code;
@@ -211,10 +212,24 @@ export async function approveDisplayRequest(db: PoolClient, accountId: string, i
   } else {
     displayId = (await readDisplay(db, accountId, input.target.displayId)).id
   }
+  // A display made without a screen takes this screen's size, so the screen needs no calibrating after it's added.
+  let calibrated = false
+  if (!created) {
+    const { rows: [draft] } = await db.query<{ document: V1Configuration }>('SELECT document FROM haku_v1.display_drafts WHERE display_id = $1', [displayId])
+    if (draft && !draft.document.profiles.landscape && !draft.document.profiles.portrait) {
+      try {
+        await calibrateDraft(db, displayId, { widthCssPx: row.screen.widthCssPx, heightCssPx: row.screen.heightCssPx })
+        calibrated = true
+      } catch (error) {
+        // A screen too small for any grid keeps no size; it can still be calibrated from its settings page.
+        if (!(error instanceof V1Problem)) throw error
+      }
+    }
+  }
   await db.query(`
     UPDATE haku_v1.display_requests SET state = 'approved', display_id = $2, approved_at = statement_timestamp() WHERE id = $1
   `, [row.id, displayId])
-  return { requestId: row.id, displayId, created, spaceId: input.target.kind === 'new' ? input.target.spaceId : null }
+  return { requestId: row.id, displayId, created, calibrated, spaceId: input.target.kind === 'new' ? input.target.spaceId : null }
 }
 
 export async function denyDisplayRequest(db: PoolClient, requestId: string) {

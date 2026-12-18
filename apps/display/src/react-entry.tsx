@@ -29,11 +29,10 @@ const appVersion = typeof __HAKU_BUILD_VERSION__ === 'string' ? __HAKU_BUILD_VER
 
 /**
  * Every kiosk opens /display (HAK-406). The pairing cookie, or offline the display last shown, says which display this
- * browser is; a browser with neither shows the pairing screen, and a new display calibrates right after it's added.
+ * browser is; a browser with neither shows the pairing screen. Approving it in Studio sizes the display from this screen.
  */
 function DisplayApp() {
   const [phase, setPhase] = useState<Identity | { kind: 'resolving'; reason?: 'ended' | 'retired' }>({ kind: 'resolving' })
-  const [calibrate, setCalibrate] = useState(false)
   useEffect(() => {
     if (phase.kind !== 'resolving' && phase.kind !== 'unreachable') return
     const stop = new AbortController()
@@ -45,14 +44,11 @@ function DisplayApp() {
     return () => { stop.abort(); window.clearTimeout(timer) }
   }, [phase])
   if (phase.kind === 'paired') {
-    return <ReactDisplay key={phase.displayId} displayId={phase.displayId} calibrate={calibrate}
-      onUnpaired={reason => { setCalibrate(false); setPhase({ kind: 'resolving', reason }) }} />
+    return <ReactDisplay key={phase.displayId} displayId={phase.displayId}
+      onUnpaired={reason => setPhase({ kind: 'resolving', reason })} />
   }
   if (phase.kind === 'unpaired') {
-    return <PairingScreen reason={phase.reason} onPaired={session => {
-      setCalibrate(true)
-      setPhase({ kind: 'paired', displayId: session.displayId })
-    }} />
+    return <PairingScreen reason={phase.reason} onPaired={session => setPhase({ kind: 'paired', displayId: session.displayId })} />
   }
   return <DisplaySurface style={{ ...defaultDisplayStyle, appearance: 'dark' }}>
     <main className="react-display"><section className="react-display-message" data-mode="starting">
@@ -64,8 +60,8 @@ function DisplayApp() {
   </DisplaySurface>
 }
 
-function ReactDisplay({ displayId, calibrate, onUnpaired }: {
-  displayId: string; calibrate: boolean; onUnpaired: (reason?: 'ended' | 'retired') => void
+function ReactDisplay({ displayId, onUnpaired }: {
+  displayId: string; onUnpaired: (reason?: 'ended' | 'retired') => void
 }) {
   const [store] = useState(() => createV1SettingsStore(displayId))
   const [controller] = useState(() => createV1DisplayController(displayId, { onSettings: versions => void store.changed(versions) }))
@@ -83,7 +79,7 @@ function ReactDisplay({ displayId, calibrate, onUnpaired }: {
   const [onSettings, setOnSettings] = useState(false)
   const preference = settings.orientation
   const idleSeconds = settings.idleReturnSeconds
-  const [calibrating, setCalibrating] = useState(calibrate)
+  const [calibrating, setCalibrating] = useState(false)
   useEffect(() => {
     function resize() { setBounds({ width: window.innerWidth, height: window.innerHeight }) }
     window.addEventListener('resize', resize)
@@ -425,7 +421,7 @@ const settingsView = '#settings'
 /**
  * Calibrate screen (R15, ADR-028): corner marks and this screen's grid over the whole screen. "Use this screen" makes
  * the measured size the draft's grid for this orientation; it shows here once someone publishes in Studio. A new
- * display calibrates right after pairing, since it has no screen size until then.
+ * screen needs none: approving it sizes its display from the size it reported. Opened from the settings page.
  */
 function Calibration({ profile, bounds, onClose }: {
   profile: GridProfile | undefined; bounds: { width: number; height: number }; onClose: () => void

@@ -376,7 +376,8 @@ const activityTones: Record<string, "positive" | "warning" | "neutral"> = {
 function Activity({ displayId }: { displayId: string }) {
   const { day } = useClock()
   const activity = useQuery({
-    queryKey: ["owner", "activity", "display", displayId], refetchInterval: 60_000,
+    // Close to live: a light read every few seconds while the page is visible (TanStack pauses it in the background).
+    queryKey: ["owner", "activity", "display", displayId], refetchInterval: 5_000,
     queryFn: ({ signal }) => studioApi.displayActivity(displayId, null, signal, 6),
   })
   const events = activity.data?.items ?? []
