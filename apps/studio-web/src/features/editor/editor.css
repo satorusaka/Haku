@@ -126,6 +126,13 @@
 /* Hover never replaces the selection ring: a selected widget keeps its accent outline under the pointer. */
 .react-flow__node-widget:hover .editor-widget:not([data-ghost="true"]):not([data-selected="true"])::after { border-color: #ffffff4d; }
 .editor-widget[data-selected="true"]::after { border-color: var(--editor-placement-accent); }
+/* A Full Page widget fills the screen, so it takes the screen's rounded corners, as the page frame below it does. A clip
+   path also clips a shader's composited canvas in Safari (see .editor-display-screen). */
+.editor-widget[data-full-page] > :not(.editor-resize) {
+  border-radius: var(--editor-widget-radius);
+  overflow: hidden;
+  clip-path: inset(0 round var(--editor-widget-radius));
+}
 /* A bare tile (ADR-032 amendment, bare tiles) has no surface to find it by, so while it is neither hovered nor selected its
    ring shows as a faint dashed line. */
 .editor-widget[data-bare]:not([data-selected="true"]):not([data-ghost="true"])::after { border-style: dashed; border-color: #8a8a8a66; }

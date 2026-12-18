@@ -231,6 +231,8 @@ type WidgetNode = Node<{
   /** The page's grid: tiles draw at its real cell size, pitch and zoom (as the display does). */
   profile: GridProfile
   parked?: boolean; ghost?: boolean; dragging?: boolean
+  /** Fills its page: clipped to the screen's rounded corners, not a tile's. */
+  fullPage?: boolean
   /** Not ready to publish: an input still needs a resource. */
   attention?: boolean
   resize?: { size: Footprint; options: Footprint[]; stepX: number; stepY: number; preview: (size?: Footprint, commit?: boolean) => void }
@@ -309,7 +311,7 @@ function ResizeArc({ zoom, offset, corner: { radius: cornerSize, shape } }: { zo
 }
 
 function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<WidgetNode>) {
-  const corner = widgetCorner(data, width, height)
+  const corner: Corner = data.fullPage ? { radius: PAGE_BEZEL_SIZE, shape: "round" } : widgetCorner(data, width, height)
   const tone = useBackdropTone(data.backdrop, backgroundImageUrl, data.style ?? defaultDisplayStyle)
   const style = data.style && { ...data.style, backdrop: tone }
   const bare = !!data.entry && !showsBackground(data.entry.manifest, data.widget.settings)
@@ -329,7 +331,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
   }
 
   return <NodeMenu label={`Actions for ${widgetName(data.widget)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
-    trigger={<div className="editor-widget" data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
+    trigger={<div className="editor-widget" data-full-page={data.fullPage || undefined} data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
     <DisplaySurface style={style}><WidgetPreview widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols}
       resources={data.resources} profile={data.profile} /></DisplaySurface>
@@ -511,7 +513,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           width: local.width, height: local.height, measured: { width: local.width, height: local.height },
           zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly && !fullPage, selectable: !readOnly,
           data: { widget, rows: size.rows, cols: size.cols, profile: grid,
-            entry, resources, parked: !placement, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources, presentedInput(page, widget, entry)),
+            entry, resources, parked: !placement, fullPage, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources, presentedInput(page, widget, entry)),
             menu: widgetMenu?.(widget.id), ringOffset: grid.gapCssPx / 2, style: styleFor(page),
             backdrop: placement || fullPage ? page.background ?? displayBackground : null,
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
