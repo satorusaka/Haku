@@ -412,6 +412,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   const dragOrigin = useRef<{ pointer: Point; nodes: Map<string, Point> } | null>(null)
   const [transient, setTransient] = useState<Record<string, Point>>({})
   const [preview, setPreview] = useState<WidgetMove[]>([])
+  // Where each held widget draws while dragged, scaled to the grid of the page under the pointer.
+  const [held, setHeld] = useState<Record<string, Point>>({})
   const [parkedResize, setParkedResize] = useState<{ id: string; size: Footprint } | null>(null)
   const profile = configuration.profiles[orientation]
   const pages = orderedPages(configuration)
@@ -479,6 +481,21 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
   const styleFor = (page: EditorPage): DisplayStyle | undefined => displayStyle && profile
     ? { ...pageStyle(displayStyle, page), cellPitch: gridPitch(gridOf(page)) } : undefined
   if (profile) {
+    /** A dragged widget over another page draws as it would there: that page's cell size, zoom and look. */
+    function heldNode(node: WidgetNode): WidgetNode {
+      const position = held[node.id] ?? node.position
+      const move = preview.find(item => item.id === node.id)
+      const target = move && "pageId" in move.target ? move.target : undefined
+      const page = target && pages.find(item => item.id === target.pageId)
+      if (!target || !page || page.fullPage) return { ...node, position }
+      const grid = gridOf(page)
+      const { width, height } = gridRect(grid, target.placement)
+      return {
+        ...node, position, width, height, measured: { width, height },
+        data: { ...node.data, profile: grid, ringOffset: grid.gapCssPx / 2, style: styleFor(page),
+          backdrop: page.background ?? displayBackground },
+      }
+    }
     for (const [index, page] of pages.entries()) {
       const point = origins.get(page.id)!
       const grid = gridOf(page)
@@ -542,7 +559,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           ...node, id: `ghost:${widget.id}`, position, selected: false, draggable: false, selectable: false,
           data: { ...node.data, ghost: true },
         })
-        nodes.push(node)
+        nodes.push(transient[widget.id] ? heldNode(node) : node)
       }
     }
     for (const [index, { id, target }] of preview.entries()) {
@@ -575,21 +592,31 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
     if (pointer && !dragOrigin.current?.nodes.has(primary.id)) dragOrigin.current = { pointer, nodes: new Map([primary, ...group].map(node => [node.id, { ...node.position }])) }
   }
 
+  /**
+   * Where the dragged widgets would land, and where each draws while held. Over a page with another grid (its own
+   * zoom), a widget takes that grid's size, so its offset from the pointer scales with the grid step: the pointer keeps
+   * the same spot on the widget, and the drop cell is read from the widget as drawn.
+   */
   function readTargets(event: MouseEvent | TouchEvent, primary: EditorNode, group: EditorNode[]) {
     const pointer = readPointer(event)
-    if (!profile || !pointer) return []
+    const positions: Record<string, Point> = {}
+    if (!profile || !pointer) return { moves: [], positions }
     const targetPage = [...origins.entries()].find(([, origin]) => pointer.x >= origin.x && pointer.x < origin.x + profile.widthCssPx
       && pointer.y >= origin.y && pointer.y < origin.y + profile.heightCssPx)
     const targetGrid = targetPage ? gridOf(pages.find(page => page.id === targetPage[0])!) : profile
     const { stepX, stepY } = gridMetrics(targetGrid)
-    return [primary, ...group.filter(node => node.id !== primary.id)].flatMap<WidgetMove>(node => {
+    const moves = [primary, ...group.filter(node => node.id !== primary.id)].flatMap<WidgetMove>(node => {
       const source = findWidget(configuration, node.id)
       if (!source) return []
       const drag = dragOrigin.current
       const original = drag?.nodes.get(node.id)
+      const sourceStep = gridMetrics(gridOf(source.page))
+      const scaleX = targetPage ? stepX / sourceStep.stepX : 1
+      const scaleY = targetPage ? stepY / sourceStep.stepY : 1
       const point = drag && original
-        ? { x: original.x + pointer.x - drag.pointer.x, y: original.y + pointer.y - drag.pointer.y }
+        ? { x: pointer.x + (original.x - drag.pointer.x) * scaleX, y: pointer.y + (original.y - drag.pointer.y) * scaleY }
         : node.position
+      positions[node.id] = point
       if (!targetPage) return [{ id: node.id, target: { parking: point } }]
       const [pageId, origin] = targetPage
       const col = Math.round((point.x - origin.x - targetGrid.paddingCssPx) / stepX)
@@ -598,14 +625,20 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
       const footprint = findPlacement(source.page, orientation, node.id) ?? parkedFootprint(parking, orientation, node.id, footprints) ?? defaultFootprint(footprints)
       return [{ id: node.id, target: { pageId, placement: { instanceId: node.id, col, row, cols: footprint.cols, rows: footprint.rows } } }]
     })
+    return { moves, positions }
   }
 
-  const updateDrag: OnNodeDrag<EditorNode> = (event, node, group) => setPreview(readTargets(event, node, group))
+  const updateDrag: OnNodeDrag<EditorNode> = (event, node, group) => {
+    const { moves, positions } = readTargets(event, node, group)
+    setPreview(moves)
+    setHeld(positions)
+  }
   const finishDrag: OnNodeDrag<EditorNode> = (event, node, group) => {
-    const moves = readTargets(event, node, group)
+    const { moves } = readTargets(event, node, group)
     if (moves.length) onMoveWidgets(moves)
     dragOrigin.current = null
     setTransient({})
+    setHeld({})
     setPreview([])
   }
 
