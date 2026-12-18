@@ -53,6 +53,17 @@ const capabilityLabel: Record<string, string> = {
   "control.mode.v1": "mode list", "cover.position.v1": "cover", "fan.control.v1": "fan", "light.control.v1": "light", "light.power.v1": "light", "light.warmth.v1": "light with warmth", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "calendar.range.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
 }
 
+/**
+ * Whether a Full Page widget has anything of its own to set: complications, a resource or settings. Its size, label and
+ * tile background don't apply to a page, so without these the Full Page inspector leaves its section out.
+ */
+export function fullPageWidgetHasFields(entry?: CatalogEntry) {
+  if (!entry) return true
+  const { slots, inputs, settings } = entry.manifest
+  return Boolean(slots && Object.keys(slots).length) || Object.keys(inputs ?? {}).length > 0
+    || Object.entries(settings ?? {}).some(([key, declaration]) => key !== "label" && declaration.kind !== "background")
+}
+
 export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove, headless = false }: {
   /** Leaves out the heading, for the Full Page inspector that heads the page and widget together. */
   headless?: boolean
