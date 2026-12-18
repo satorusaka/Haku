@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayBackground, DisplayGrid, DisplaySurface, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
+import { DisplayBackground, DisplayGrid, DisplaySurface, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, coverSize } from '@haku/renderer-react'
 import { complicationPackagesOf, packagesOf, registryOf, widgetResources } from '@haku/browser/v3-runtime'
 import { displayV1 } from '@haku/browser/v1'
 import { generateGrid, pageProfile, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
@@ -113,21 +113,24 @@ function ReactDisplay({ displayId, calibrate, onUnpaired }: {
 
   // Every page's background image is fetched and decoded up front, so a page change shows its image at once.
   const preloaded = useRef(new Map<string, HTMLImageElement>())
-  const longSide = profile ? Math.max(profile.widthCssPx, profile.heightCssPx) : 0
+  const screenWidth = profile?.widthCssPx ?? 0
+  const screenHeight = profile?.heightCssPx ?? 0
+  // The same Low power as the display style, so the preloaded rendition is the one the page shows.
+  const lowPower = settings.lowPower || reducedMotion
   useEffect(() => {
-    if (!config || !longSide) return
-    const width = renditionWidth(longSide, window.devicePixelRatio || 1, settings.lowPower)
+    if (!config || !screenWidth || !screenHeight) return
+    const size = coverSize({ width: screenWidth, height: screenHeight }, window.devicePixelRatio || 1, lowPower)
     const wanted = new Map<string, HTMLImageElement>()
     for (const item of config.pages) {
       const background = pageBackground(settings, item)
       if (background?.type !== 'image') continue
-      const src = displayV1.imageUrl(background.imageId, width)
+      const src = displayV1.imageUrl(background.imageId, size)
       const image = preloaded.current.get(src) ?? Object.assign(new Image(), { decoding: 'async', src })
       if (!preloaded.current.has(src)) void image.decode().catch(() => undefined)
       wanted.set(src, image)
     }
     preloaded.current = wanted
-  }, [config, longSide, settings.lowPower, settings.background])
+  }, [config, screenWidth, screenHeight, lowPower, settings.background])
 
   // The toolbar (HAK-414) opens on a swipe up from the bottom edge and shows the page dots on a page change. It stays
   // open on Settings and before any page is published, as the way out.
@@ -306,7 +309,7 @@ function ReactDisplay({ displayId, calibrate, onUnpaired }: {
     return <DisplaySurface style={paneStyle(shown)}>
       <Viewport profile={shownProfile} bounds={bounds} mismatch={false}>
         <div style={{ position: 'relative', overflow: 'hidden', width: shownProfile.widthCssPx, height: shownProfile.heightCssPx, background: 'var(--hd-canvas)' }}>
-          <DisplayBackground background={shown.background} sizeCssPx={Math.max(shownProfile.widthCssPx, shownProfile.heightCssPx)}
+          <DisplayBackground background={shown.background} screenCssPx={{ width: shownProfile.widthCssPx, height: shownProfile.heightCssPx }}
             imageUrl={displayV1.imageUrl} paused={!current || paging.moving} />
         </div>
       </Viewport>
@@ -366,7 +369,7 @@ function ReactDisplay({ displayId, calibrate, onUnpaired }: {
       {live && fixedBackground && <div className="react-display-fixed-background" aria-hidden>
         <Viewport profile={profile!} bounds={bounds} mismatch={false}>
           <div style={{ position: 'relative', width: profile!.widthCssPx, height: profile!.heightCssPx }}>
-            <DisplayBackground background={settings.background} sizeCssPx={longSide} imageUrl={displayV1.imageUrl} />
+            <DisplayBackground background={settings.background} screenCssPx={{ width: profile!.widthCssPx, height: profile!.heightCssPx }} imageUrl={displayV1.imageUrl} />
           </div>
         </Viewport>
       </div>}

@@ -38,7 +38,7 @@ export function SettingsFixture({ light, dialog, paged, backdrop }: { light: boo
   return <DisplaySurface style={{ ...defaultDisplayStyle, appearance, keyColor: settings.keyColor }}>
     {backdrop && <div style={{ position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
       <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
-        <DisplayBackground background={settings.background} sizeCssPx={Math.max(bounds.width, bounds.height)} imageUrl={() => ''} />
+        <DisplayBackground background={settings.background} screenCssPx={bounds} imageUrl={() => ''} />
       </div>
       <div className="react-display-settings-scrim" style={{ position: 'absolute', inset: 0 }} />
     </div>}

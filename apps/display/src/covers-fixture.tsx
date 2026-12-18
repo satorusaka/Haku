@@ -15,7 +15,7 @@ export function CoversFixture({ light, resting, critical, motion }: { light: boo
   return <DisplaySurface style={{ ...defaultDisplayStyle, appearance, keyColor: '#54d8f4' }}>
     <main data-hd-ui={appearance} style={{ position: 'fixed', inset: 0, overflow: 'hidden' }}>
       <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
-        <DisplayBackground background={{ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }} sizeCssPx={Math.max(innerWidth, innerHeight)} imageUrl={() => ''} />
+        <DisplayBackground background={{ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }} screenCssPx={{ width: innerWidth, height: innerHeight }} imageUrl={() => ''} />
       </div>
       <p style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', margin: 0, color: '#fff', font: '200 160px/1 "Google Sans Flex Variable", system-ui' }}>11:55</p>
       {state === 'closed' && <button type="button" style={{ position: 'absolute', bottom: 16, left: 16 }} onClick={() => setState('pill')}>Ring again</button>}

@@ -3,17 +3,20 @@ import { hexToOklch, type Appearance } from './style.ts'
 // Background maths (ADR-005, HAK-127): which image rendition to load, the colours a shader uses and the frame it
 // shows. Pure functions, so they are testable in Node.
 
-export const renditionWidths = [640, 1280, 1920, 2560] as const
 /** Shaders redraw at 30 fps at most, so an animated background costs a display half its refresh budget at worst. */
 export const shaderFps = 30
 /** The frame a still shader shows (Low power, reduced motion, or speed 0), so every display shows the same picture. */
 export const stillFrame = 12_000
 
-/** The smallest rendition that covers the screen in device pixels; the 640 px one in Low power (ADR-030). */
-export function renditionWidth(screenCssPx: number, pixelRatio: number, lowPower: boolean) {
-  if (lowPower) return 640
-  const needed = screenCssPx * Math.max(1, pixelRatio)
-  return renditionWidths.find(width => width >= needed) ?? 2560
+export type ImageSize = { width: number; height: number }
+
+/**
+ * The screen in device pixels, which the server answers with the smallest image rendition that covers it once cropped
+ * to fill. Low power (ADR-030) asks for CSS pixels, so a 2x screen decodes a quarter of the pixels.
+ */
+export function coverSize(screenCssPx: ImageSize, pixelRatio: number, lowPower: boolean): ImageSize {
+  const ratio = lowPower ? 1 : Math.max(1, pixelRatio)
+  return { width: Math.ceil(screenCssPx.width * ratio), height: Math.ceil(screenCssPx.height * ratio) }
 }
 
 /** Four colours around the key colour's hue, dark on a dark display and light on a light one. */

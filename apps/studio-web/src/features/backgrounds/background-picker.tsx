@@ -168,7 +168,7 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
             className={cn("block aspect-video w-full overflow-hidden rounded-md border border-haku-divider bg-haku-raised",
               value?.imageId === image.id && "ring-2 ring-foreground ring-offset-2 ring-offset-background")}
             onClick={() => onChange(value ? { ...value, imageId: image.id } : backgroundOf("image", image.id))}>
-            <img alt="" src={backgroundImageUrl(image.id, 640)} loading="lazy" className="size-full object-cover" />
+            <img alt="" src={backgroundImageUrl(image.id, { width: 640, height: 0 })} loading="lazy" className="size-full object-cover" />
           </button>
           {!readOnly && value?.imageId !== image.id && <Button variant="ghost" size="icon-xs" aria-label={`Delete ${image.label}`}
             className="absolute end-1 top-1 bg-black/60 text-white opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
@@ -196,7 +196,7 @@ function ImageFocus({ value, readOnly, onChange }: { value: Image; readOnly?: bo
   return <div className="grid gap-1.5">
     <button type="button" disabled={readOnly} onClick={place} aria-label="Set the focus point"
       className="relative block aspect-video w-full cursor-crosshair overflow-hidden rounded-md border border-haku-divider bg-black">
-      <img alt="" src={backgroundImageUrl(value.imageId, 1280)} className="size-full"
+      <img alt="" src={backgroundImageUrl(value.imageId, { width: 1280, height: 0 })} className="size-full"
         style={{ objectFit: value.fit === "fill" ? "cover" : "contain", objectPosition: `${value.focus.x * 100}% ${value.focus.y * 100}%` }} />
       {value.dim > 0 && <span className="absolute inset-0 bg-black" style={{ opacity: value.dim / 100 }} />}
       <span aria-hidden className="absolute size-4 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_#0008]"

@@ -107,7 +107,7 @@ function ShaderBackdrop({ node, src, keyColor }: { node: Extract<V3Node,{type:'s
   const shown = useColorBlend(colors, level === 'off' ? 0 : 900)
   return <div className="hv3-shader" data-colors={colors.join(',')}>
     <div className="hv3-shader-layer">
-      <DisplayBackground background={{ type: 'shader', preset: node.preset, colors: shown, speed: node.speed ?? 1 }} sizeCssPx={0} />
+      <DisplayBackground background={{ type: 'shader', preset: node.preset, colors: shown, speed: node.speed ?? 1 }} screenCssPx={{ width: 0, height: 0 }} />
     </div>
   </div>
 }

@@ -9,11 +9,14 @@ import { requireSession } from '../identity/http.ts'
 import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import {
   deleteImage, displayShowsImage, imageUsage, listImages, maximumUploadBytes, readImage, readRendition, renderImage,
-  renditionWidths, storeImage, uploadTypes,
+  storeImage, uploadTypes,
 } from './images.ts'
 
 const imageParams = z.strictObject({ imageId: z.uuid().toLowerCase() })
-const renditionParams = imageParams.extend({ width: z.coerce.number().pipe(z.union(renditionWidths.map(width => z.literal(width)) as [z.ZodLiteral<640>, z.ZodLiteral<1280>, ...z.ZodLiteral<number>[]])) })
+// The screen size to cover, in device pixels: a width in the path and an optional height.
+const pixels = z.coerce.number().int().min(0).max(16_384)
+const renditionParams = imageParams.extend({ width: pixels })
+const renditionQuery = z.strictObject({ height: pixels.default(0) })
 const uploadQuery = z.strictObject({ label: z.string().trim().min(1).max(120).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value)) })
 // Renditions never change, so the browser and the display's service worker can keep them.
 const immutable = 'private, max-age=31536000, immutable'
@@ -62,7 +65,8 @@ export function registerBackgroundRoutes(app: FastifyInstance, pool: Pool, curso
   app.get('/api/v1/background-images/:imageId/renditions/:width', async (request, reply) => {
     await requireSession(pool, request)
     const { imageId, width } = validate(renditionParams, request.params)
-    const data = await readRendition(pool, imageId, width)
+    const { height } = validate(renditionQuery, request.query)
+    const data = await readRendition(pool, imageId, width, height)
     return reply.header('Cache-Control', immutable).type('image/webp').send(data)
   })
 
@@ -70,8 +74,9 @@ export function registerBackgroundRoutes(app: FastifyInstance, pool: Pool, curso
   app.get('/api/v1/runtime/background-images/:imageId/renditions/:width', async (request, reply) => {
     const session = await readDisplaySession(pool, request.cookies[displayCookie])
     const { imageId, width } = validate(renditionParams, request.params)
+    const { height } = validate(renditionQuery, request.query)
     if (!await displayShowsImage(pool, session.displayId, imageId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-    const data = await readRendition(pool, imageId, width)
+    const data = await readRendition(pool, imageId, width, height)
     return reply.header('Cache-Control', immutable).type('image/webp').send(data)
   })
 }

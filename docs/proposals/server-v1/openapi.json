@@ -6780,20 +6780,29 @@
             "name": "width",
             "in": "path",
             "required": true,
+            "description": "Screen width to cover, in device pixels.",
             "schema": {
               "type": "integer",
-              "enum": [
-                640,
-                1280,
-                1920,
-                2560
-              ]
+              "minimum": 0,
+              "maximum": 16384
+            }
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "required": false,
+            "description": "Screen height to cover, in device pixels.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16384,
+              "default": 0
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "The stored rendition for the requested width, or the largest smaller one when the image is too small. Cached as private and immutable.",
+            "description": "The smallest stored rendition at least width × height, so it covers the screen once cropped to fill, or the largest when none does. Cached as private and immutable.",
             "content": {
               "image/webp": {
                 "schema": {
@@ -6854,20 +6863,29 @@
             "name": "width",
             "in": "path",
             "required": true,
+            "description": "Screen width to cover, in device pixels.",
             "schema": {
               "type": "integer",
-              "enum": [
-                640,
-                1280,
-                1920,
-                2560
-              ]
+              "minimum": 0,
+              "maximum": 16384
+            }
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "required": false,
+            "description": "Screen height to cover, in device pixels.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16384,
+              "default": 0
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "The stored rendition for the requested width, or the largest smaller one when the image is too small. Cached as private and immutable.",
+            "description": "The smallest stored rendition at least width × height, so it covers the screen once cropped to fill, or the largest when none does. Cached as private and immutable.",
             "content": {
               "image/webp": {
                 "schema": {

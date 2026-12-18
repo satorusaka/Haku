@@ -61,8 +61,8 @@ export const displayV1 = {
   /** Unpairs this display from its settings page (ADR-029). */
   unpair: () => api<void>('/runtime/session', { method: 'DELETE' }),
   /** The address of a background image rendition this display's active revision shows. */
-  imageUrl: (imageId: string, width: number) =>
-    `/api/v1/runtime/background-images/${encodeURIComponent(imageId)}/renditions/${width}`,
+  imageUrl: (imageId: string, size: { width: number; height: number }) =>
+    `/api/v1/runtime/background-images/${encodeURIComponent(imageId)}/renditions/${size.width}?height=${size.height}`,
 }
 
 export { extensionsV1 } from './extensions-v1.ts'
