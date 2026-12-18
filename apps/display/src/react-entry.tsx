@@ -85,6 +85,9 @@ function ReactDisplay({ displayId, calibrate, onUnpaired }: {
   const preference = settings.orientation
   const idleSeconds = settings.idleReturnSeconds
   const [calibrating, setCalibrating] = useState(calibrate)
+  // Right after pairing, calibration waits for the display's pages, then skips itself when the screen is exactly the
+  // size the display already has for its shape, as when the same screen is paired again.
+  const [afterPairing, setAfterPairing] = useState(calibrate)
   useEffect(() => {
     function resize() { setBounds({ width: window.innerWidth, height: window.innerHeight }) }
     window.addEventListener('resize', resize)
@@ -231,6 +234,13 @@ function ReactDisplay({ displayId, calibrate, onUnpaired }: {
       body: `The Owner retired ${state.displayName ?? 'this display'} in Studio, and its saved pages were cleared from this browser.`,
       note: 'Showing the pairing screen' },
   }[state.mode]
+  const settled = state.mode === 'live' || state.mode === 'waiting' || state.mode === 'offline' || state.mode === 'update'
+  useEffect(() => {
+    if (!afterPairing || !settled) return
+    setAfterPairing(false)
+    const known = config?.profiles[bounds.width >= bounds.height ? 'landscape' : 'portrait']
+    if (known && known.widthCssPx === Math.round(bounds.width) && known.heightCssPx === Math.round(bounds.height)) setCalibrating(false)
+  }, [afterPairing, settled, config, bounds.width, bounds.height])
   // Idle return and Smart rotate never land on Settings; idle return leaves it for Home.
   const idle = useIdleReturn({
     seconds: idleSeconds,
@@ -385,7 +395,7 @@ function ReactDisplay({ displayId, calibrate, onUnpaired }: {
         : state.ruleActive && rotationShown && !onSettings ? 'rotation' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
       <DisplayToolbar toolbar={toolbar} live={live} position={position} pages={order} onSettings={onSettings}
         onMove={step => move(step)} onHome={goHome} onOpenSettings={() => setOnSettings(true)} />
-      {calibrating && <Calibration profiles={config?.profiles ?? {}} bounds={bounds}
+      {calibrating && !afterPairing && <Calibration profiles={config?.profiles ?? {}} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
       {config && profile && <CoverLayer id={pill ? undefined : coverEvent?.id} motion={coverMotion}
         cover={coverEvent && !pill ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}

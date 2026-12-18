@@ -14,8 +14,8 @@ export function CalibrationFixture({ light, view }: { light: boolean; view: 'swi
   const portrait = generateGrid({ widthCssPx: 820, heightCssPx: 1180 })!
   const here = generateGrid(screen)!
   const profiles = view === 'same' ? { landscape: { ...here, widthCssPx: here.widthCssPx - 40 } } : { portrait }
-  const state: CalibrationState = view === 'switched' ? { kind: 'done', mode: 'switch', result: { profile: here, unplaced: 2 } }
-    : view === 'added' ? { kind: 'done', mode: 'add', result: { profile: here, unplaced: 0 } } : { kind: 'idle' }
+  const state: CalibrationState = view === 'switched' ? { kind: 'done', result: { profile: here, unplaced: 2, change: 'switched' } }
+    : view === 'added' ? { kind: 'done', result: { profile: here, unplaced: 0, change: 'added' } } : { kind: 'idle' }
   return <DisplaySurface style={{ ...defaultDisplayStyle, appearance }}>
     <main className="react-display"><CalibrationDialog profiles={profiles} bounds={bounds} state={state} onUse={() => undefined} onClose={() => undefined} /></main>
   </DisplaySurface>

@@ -4,11 +4,11 @@ import { generateGrid, type GridProfile, type Orientation, type V1Calibration } 
 
 type Screen = { widthCssPx: number; heightCssPx: number }
 type Profiles = Partial<Record<Orientation, GridProfile>>
-/** What "Use this screen" does: replace this orientation's grid, switch the display to it, or add it beside the other. */
-export type CalibrationMode = 'replace' | 'switch' | 'add'
+/** For a screen of a new shape: move the pages to it, or keep both layouts. The server says which it did. */
+export type CalibrationLayouts = 'switch' | 'add'
 export type CalibrationState =
   | { kind: 'idle' | 'saving' }
-  | { kind: 'done'; mode: CalibrationMode; result: Pick<V1Calibration, 'profile' | 'unplaced'> }
+  | { kind: 'done'; result: Pick<V1Calibration, 'profile' | 'unplaced' | 'change'> }
   | { kind: 'failed'; message: string }
 
 const names = { landscape: 'landscape', portrait: 'portrait' } as const
@@ -24,21 +24,21 @@ export function Calibration({ profiles, bounds, onClose }: {
   profiles: Profiles; bounds: { width: number; height: number }; onClose: () => void
 }) {
   const [state, setState] = useState<CalibrationState>({ kind: 'idle' })
-  async function use(mode: CalibrationMode) {
+  async function use(layouts: CalibrationLayouts) {
     setState({ kind: 'saving' })
     try {
-      const result = await displayV1.calibrate(Math.round(bounds.width), Math.round(bounds.height))
-      setState({ kind: 'done', mode, result })
+      const result = await displayV1.calibrate(Math.round(bounds.width), Math.round(bounds.height), layouts)
+      setState({ kind: 'done', result })
     } catch (error) {
       setState({ kind: 'failed', message: error instanceof Error ? error.message : 'Calibration failed.' })
     }
   }
-  return <CalibrationDialog profiles={profiles} bounds={bounds} state={state} onUse={mode => void use(mode)} onClose={onClose} />
+  return <CalibrationDialog profiles={profiles} bounds={bounds} state={state} onUse={layouts => void use(layouts)} onClose={onClose} />
 }
 
 export function CalibrationDialog({ profiles, bounds, state, onUse, onClose }: {
   profiles: Profiles; bounds: { width: number; height: number }; state: CalibrationState
-  onUse: (mode: CalibrationMode) => void; onClose: () => void
+  onUse: (layouts: CalibrationLayouts) => void; onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialog.current?.showModal() }, [])
@@ -56,13 +56,13 @@ export function CalibrationDialog({ profiles, bounds, state, onUse, onClose }: {
 
   let body: React.ReactNode
   if (state.kind === 'done') {
-    const { profile, unplaced } = state.result
+    const { profile, unplaced, change } = state.result
     const moved = unplaced > 0 ? ` ${unplaced} ${unplaced === 1 ? 'widget' : 'widgets'} no longer fit and moved to Unplaced.` : ''
     body = <>
-      <h2 id="react-display-calibration-title">{state.mode === 'switch' ? `Switched to ${names[shape]}` : state.mode === 'add' ? `Added a ${names[shape]} layout` : 'Screen saved'}</h2>
-      <p>{state.mode === 'switch'
+      <h2 id="react-display-calibration-title">{change === 'switched' ? `Switched to ${names[shape]}` : change === 'added' ? `Added a ${names[shape]} layout` : 'Screen saved'}</h2>
+      <p>{change === 'switched'
         ? `Your pages moved from the ${names[other]} layout onto a ${profile.cols} × ${profile.rows} grid for ${size(profile)}. The ${names[other]} layout was removed.`
-        : state.mode === 'add'
+        : change === 'added'
           ? `Every page now has an empty ${names[shape]} layout, a ${profile.cols} × ${profile.rows} grid for ${size(profile)}. The ${names[other]} layout stays as it is.`
           : `The draft now lays out pages for ${size(profile)}, a ${profile.cols} × ${profile.rows} grid.`}
         {moved} Publish in Studio to show it here.</p>
@@ -88,7 +88,7 @@ export function CalibrationDialog({ profiles, bounds, state, onUse, onClose }: {
       <p>All four corner marks should be fully visible, with the grid filling the screen. Studio then lays out pages for exactly this screen.</p>
       {state.kind === 'failed' && <p role="alert">{state.message}</p>}
       <div className="react-display-settings-actions">
-        <button type="button" aria-pressed={matches || undefined} disabled={saving || !grid} onClick={() => onUse('replace')}>
+        <button type="button" aria-pressed={matches || undefined} disabled={saving || !grid} onClick={() => onUse('switch')}>
           {saving ? 'Saving…' : 'Use this screen'}</button>
         <button type="button" disabled={saving} onClick={close}>{current ? 'Keep current size' : 'Not now'}</button>
       </div>
