@@ -344,12 +344,13 @@ test('extensions verify GitHub releases and retain published bindings through up
   async function expectBinding(version, value) {
     return waitFor(async () => {
       const live = await snapshot()
-      if (live.widgets[0].inputs.metric.availability !== 'ready' || live.definitions[0].package.release !== version) return false
+      // The display also carries the built-in Now playing cover's definition (HAK-417).
+      const definition = live.definitions.find(item => item.definitionId === bundleWidget.id)
+      if (live.widgets[0].inputs.metric.availability !== 'ready' || definition?.package.release !== version) return false
       if (live.widgets[0].inputs.metric.value?.value !== value) return false
       assert.deepEqual(live.widgets[0].availableActions, [])
       assert.equal(live.widgets[0].instanceId, instanceId)
       assert.equal(live.configuration.pages[0].widgets[0].bindings.metric, resource.id)
-      assert.equal(live.definitions[0].definitionId, bundleWidget.id)
       assert.deepEqual(live.widgets[0].inputs.metric.value, { value, unit: 'GiB' })
       return live.revisionId
     })
