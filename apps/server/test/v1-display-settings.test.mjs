@@ -183,7 +183,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   const barePairing = cookie(await pairDisplay(app, { origin, ownerCookie, displayId: bare.id }))
   const calibrated = await body('POST', '/runtime/calibration', { widthCssPx: 1024, heightCssPx: 600 }, 200, barePairing)
   assert.equal(calibrated.orientation, 'landscape')
-  assert.equal(calibrated.change, 'first')
+  assert.equal(calibrated.change, 'resized')
   assert.deepEqual([calibrated.profile.widthCssPx, calibrated.profile.heightCssPx, calibrated.profile.zoom, calibrated.unplaced], [1024, 600, 100, 0])
   const bareDraft = await body('GET', '/displays/' + bare.id + '/draft')
   assert.equal(bareDraft.version, calibrated.version)
