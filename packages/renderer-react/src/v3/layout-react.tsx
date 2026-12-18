@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import type { V3Expr, V3Modifier, V3Node, V3Track } from '@haku/contracts/v3'
 import { v3AspectRatio } from '@haku/contracts/v3'
 import { allocateTracks, fitContents, snapEdges } from './layout.ts'
@@ -75,7 +75,7 @@ function appearance(m:V3Modifier,tone:(index:V3Expr)=>string):CSSProperties {
       width:m.width === undefined ? 'auto' : units(m.width),
       height:m.height === undefined ? 'auto' : units(m.height),
     }
-    case 'overlay': return {}
+    case 'overlay': case 'opensCover': return {}
     case 'bleed': {
       // Pull out by the tile inset on the chosen sides; the bled amounts are published so a chart can keep its text inside.
       const sides = bleedSides[m.sides]
@@ -95,15 +95,26 @@ const bleedSides: Record<Extract<V3Modifier,{op:'bleed'}>['sides'], ('top'|'bott
   top:['top'], bottom:['bottom'], leading:['leading'], trailing:['trailing'],
 }
 
-export function Modified({node,path,render,tone}:{node:V3Node;path:string;render:Render;tone:(index:V3Expr)=>string}) {
+/**
+ * `opener` says what tapping an `opensCover` node does now: bring the display's cover back, or nothing (undefined), in
+ * which case the node is not a button. The wrapper is the same either way, so the layout never moves.
+ */
+export function Modified({node,path,render,tone,opener,morph}:{node:V3Node;path:string;render:Render;tone:(index:V3Expr)=>string
+  opener?:(event:string,input:string)=>(()=>void)|undefined
+  /** The view transition name of a picture, on its outermost wrapper so the morph keeps its clip. */
+  morph?:string}) {
   const {modifiers,priority,...base} = node
   let output = render(base,0,path)
   // An image kept at a ratio (HAK-356): its wrappers keep it too, so the outermost one sizes it in its stack.
   const aspect = node.type === 'image' ? v3AspectRatio(node.aspect) : undefined
   modifiers?.forEach((m,i)=>{
     const pointer = path+'/modifiers/'+i
-    output = <div className="hv3-modifier" data-image={node.type === 'image' || undefined} data-aspect={aspect ? true : undefined} data-flex-content={['fitList','dateGrid','dayColumns'].includes(node.type) || undefined}
-        data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer} style={aspect ? {...appearance(m,tone), '--hv3-aspect':aspect} as CSSProperties : appearance(m,tone)}
+    const open = m.op === 'opensCover' ? opener?.(m.event,m.input) : undefined
+    const button = open ? {role:'button',tabIndex:0,'aria-label':'Open cover',onClick:(event:MouseEvent)=>{event.stopPropagation();open()},
+      onKeyDown:(event:KeyboardEvent)=>{if (event.key==='Enter'||event.key===' ') {event.preventDefault();open()}}} : {}
+    output = <div {...button} className="hv3-modifier" data-image={node.type === 'image' || undefined} data-aspect={aspect ? true : undefined} data-flex-content={['fitList','dateGrid','dayColumns'].includes(node.type) || undefined}
+        data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer}
+        style={{...appearance(m,tone), ...(aspect ? {'--hv3-aspect':aspect} : {}), ...(morph && i===modifiers.length-1 ? {viewTransitionName:morph, viewTransitionClass:'hv3-morph'} : {})} as CSSProperties}
         data-concentric={(m.op==='clip' && m.radius==='concentric') || undefined}
         data-priority={i===modifiers.length-1 ? priority : undefined}>
       {output}

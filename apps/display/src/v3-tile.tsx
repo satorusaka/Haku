@@ -75,7 +75,7 @@ function useRequested(manifest: V3Manifest, widget: DisplayWidget, host: Pick<Ti
  * A v3 widget in its grid cell. `state` is the widget's live input states (already faded and without actions while
  * the display reconnects); `onIntent` is left out when commands can't go out.
  */
-export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile, cols, rows, state, host, ambient, live, onIntent, slots, cover }: {
+export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile, cols, rows, state, host, ambient, live, onIntent, slots, cover, openCover }: {
   widget: DisplayWidget
   manifest: V3Manifest
   registry: V3Registry
@@ -92,6 +92,8 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
   slots?: Record<string, SlotFill>
   /** Set when the widget shows as a cover (HAK-326): its event, countdown and Dismiss. */
   cover?: V3CoverContext
+  /** What tapping an `opensCover` node does: the display's cover of `kind` for this resource, while it has one. */
+  openCover?: (kind: string, resourceId: string) => (() => void) | undefined
 }) {
   const style = useDisplayStyle()
   // 0×0 is a Full Page widget (doc 29): it fills the screen at real size and picks its page layout by size class (doc 32).
@@ -124,7 +126,11 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
   }
   const complications = slots && Object.keys(slots).length
     ? slotTexts(slots, { now: sceneNow ?? host.now, locale: host.locale, timeZone: host.timeZone, hourCycle: host.hourCycle, ...(sun ? { sun } : {}) }) : undefined
+  const opener = openCover && ((event: string, input: string) => {
+    const bound = widget.bindings[input]
+    return typeof bound === 'string' ? openCover(event, bound) : undefined
+  })
   // Pictures come from this server only, such as media artwork at its runtime path (HAK-132).
   return <WidgetV3 manifest={manifest} footprint={footprint} resources={resources} registry={registry} settings={widget.settings}
-    resolveAsset={serverAsset} env={env} variant={variant} onIntent={onIntent} {...(complications ? { complications } : {})} {...(cover ? { cover } : {})} />
+    resolveAsset={serverAsset} env={env} variant={variant} onIntent={onIntent} {...(complications ? { complications } : {})} {...(cover ? { cover } : {})} {...(opener ? { openCover: opener } : {})} />
 })

@@ -82,6 +82,11 @@ export type V3Modifier =
   | { op:'overlay'; content:V3Node; anchor:V3OverlayAnchor; inset:number }
   /** Reach past the tile inset to the tile edge on these sides (doc 24). The tile still clips to its shape. */
   | { op:'bleed'; sides:V3BleedSides }
+  /**
+   * Tapping the node brings back the display's cover for `event` while that event's resource is the one bound to
+   * `input`, such as a player's cover after someone swiped it away. Elsewhere, or with no such cover, it does nothing.
+   */
+  | { op:'opensCover'; event:string; input:string }
 export type V3OverlayAnchor = 'topStart'|'topEnd'|'bottomStart'|'bottomEnd'|'trailingTop'|'trailingBottom'
 export type V3BleedSides = 'all'|'horizontal'|'vertical'|'top'|'bottom'|'leading'|'trailing'
 /** Named tile insets in reference px: tight 8, regular 14 (the default), loose 20; capsules add 2. */

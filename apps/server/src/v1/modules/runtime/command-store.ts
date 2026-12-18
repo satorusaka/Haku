@@ -30,6 +30,8 @@ type Target = {
   resourceId: string; resourceKey: string; integrationId: string; enablementId: string; writePolicyId: string; generation: string | null; online: boolean
   capability: string
   integrationKind: string
+  /** Reached through a showing cover, not a published binding: the command names no binding position (migration 0106). */
+  cover?: boolean
 }
 const columns = `id, pairing_id AS "pairingId", command_id AS "commandId", display_id AS "displayId", revision_id AS "revisionId",
   instance_id AS "instanceId", input_key AS "inputKey", resource_id AS "resourceId", enablement_id AS "enablementId", write_policy_id AS "writePolicyId",
@@ -86,7 +88,7 @@ async function lockCoverTarget(db: PoolClient, displayId: string, scope: Pick<Co
   const { rows: [target] } = await db.query<Target>(`
     SELECT resource.id AS "resourceId", resource.external_key AS "resourceKey", integration.id AS "integrationId",
       integration.connection_generation AS generation, (integration.enabled AND integration.status = 'ready') AS online, integration.kind AS "integrationKind",
-      resource.enablement_id AS "enablementId", integration.write_policy_id AS "writePolicyId", $2::text AS capability
+      resource.enablement_id AS "enablementId", integration.write_policy_id AS "writePolicyId", $2::text AS capability, true AS cover
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
     WHERE resource.id = $1 AND resource.retired_at IS NULL AND integration.write_policy_id IS NOT NULL
@@ -176,11 +178,11 @@ export function createCommandStore(pool: Pool, isReady: IsReady, covers?: CoverS
         `, [target.resourceId, action, typeof args.member === 'string' ? args.member : ''])
         const { rows: [command] } = await db.query<Command>(`
           INSERT INTO haku_v1.runtime_commands (pairing_id, command_id, display_id, revision_id, instance_id, input_key,
-            enablement_id, write_policy_id, generation, resource_id, capability, action, args)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            enablement_id, write_policy_id, generation, resource_id, capability, action, args, position)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
           ON CONFLICT DO NOTHING RETURNING ${columns}
         `, [pairingId, commandId, displayId, revisionId, instanceId, inputKey, target.enablementId, target.writePolicyId, generation,
-          target.resourceId, target.capability, action, JSON.stringify(args)])
+          target.resourceId, target.capability, action, JSON.stringify(args), target.cover ? null : 0])
         if (!command) throw busy()
         return { command: present(command), superseded, resourceId: target.resourceId as string | undefined }
       })

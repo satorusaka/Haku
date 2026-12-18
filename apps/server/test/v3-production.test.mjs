@@ -317,8 +317,16 @@ test('a format 3 display publishes a Full Page page (HAK-326)', { skip: !databas
   await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: draft.configuration })
   const current = await call('GET', path)
   const revision = await call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, 201)
-  const { rows: pinned } = await pool.query('SELECT instance_id FROM haku_v1.display_revision_widgets WHERE revision_id = $1', [revision.id])
-  assert.deepEqual(pinned.map(row => row.instance_id), [id])
+  const { rows: pinned } = await pool.query('SELECT instance_id, version_id FROM haku_v1.display_revision_widgets WHERE revision_id = $1 ORDER BY instance_id', [revision.id])
+  // Publishing adds the built-in Now playing cover, pinned like any widget (HAK-417).
+  // Studio sees only what the person made; the display's revision holds the cover.
+  assert.ok(!revision.configuration.pages.some(item => item.cover))
+  const { rows: [stored] } = await pool.query('SELECT document FROM haku_v1.display_revisions WHERE id = $1', [revision.id])
+  const builtIn = stored.document.pages.find(item => item.id === 'built-in-cover:media.playing')
+  assert.equal(builtIn.cover, 'media.playing')
+  assert.equal(builtIn.widgets[0].definitionId, widgets['haku.now-playing'].id)
+  assert.ok(!stored.document.pageOrder.includes(builtIn.id))
+  assert.deepEqual(pinned.map(row => row.instance_id).sort(), [id, builtIn.fullPage.instanceId].sort())
 
   // A grid placement on a Full Page page, or a second widget, is refused.
   const again = await call('GET', path + '/draft')
@@ -367,8 +375,8 @@ test('a Full Page widget publishes with complications in its slots, each pinned 
   const top = slot(date.definitionId)
   const revision = await attempt({ ...face, complications: { top, bottom: slot(sunset.definitionId) } }, 201)
   const { rows } = await pool.query('SELECT instance_id, version_id FROM haku_v1.display_revision_widgets WHERE revision_id = $1', [revision.id])
-  // The face and each complication pin their own version.
-  assert.equal(rows.length, 3)
+  // The face and each complication pin their own version (beside the built-in Now playing cover, HAK-417).
+  assert.equal(rows.filter(row => !row.instance_id.startsWith('00000000-0000-4000-8000-')).length, 3)
   assert.ok(rows.some(row => row.instance_id === top.id && row.version_id === date.id))
 })
 
@@ -405,6 +413,7 @@ test('a cover page publishes for its event, stays out of the page order, and pre
   assert.ok(codes(await attempt(page => ({ ...page, widgets: [{ ...page.widgets[0], bindings: { player: resources['media_player.kitchen'] } }] }), 422)).includes('PRESENTED_INPUT'))
   assert.ok(codes(await attempt(page => ({ ...page, fullPage: undefined, widgets: [] }), 422)).includes('COVER_FULL_PAGE'))
   const revision = await attempt(undefined, 201)
+  assert.deepEqual(revision.configuration.pages.filter(item => item.cover).map(item => item.id), ['playing'], 'the display’s own cover, no built-in one')
 
   const device = await pair()
   const quiet = v1RuntimeSnapshotSchema.parse(await device('/runtime/snapshot?revisionId=' + revision.id))

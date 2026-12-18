@@ -35,7 +35,8 @@ nothing. Screen readers and keyboards get a Close button. Critical covers show n
 
 While someone is using the display (touched within the idle time), a normal event shows as a pill at the top centre
 instead (doc 35): its icon, title and source. Tap it to open the full cover, or swipe it up to dismiss the occurrence.
-When the display goes idle the pill becomes the full cover, which then stays until closed. Critical events always take
+When the display goes idle the pill becomes the full cover, which then stays until closed. Swiping a cover away shrinks
+it back to the pill (HAK-417), which stays, even when the display goes idle, until someone opens it or swipes it away. Critical events always take
 over. While nobody is using the display, a normal cover draws its widget's `ambient` variant (Now playing: the
 artwork and title, centred), and the first touch brings back the controls. Try it at `/display/fixture?covers`.
 
@@ -49,7 +50,16 @@ left if that page is still published and nobody navigated since, otherwise Home.
 
 There is no screen saver layer (doc 35, HAK-379): a Full Page Home is the screen saver. After the idle time on Home the
 display rests there in the widget's ambient variant, and the first touch only wakes it (`apps/display/src/resting.ts`).
-When no package presents an event kind, a plain built-in cover shows the event's title and source.
+A kind can name a built-in cover (`builtInCover` in `v3EventKinds`): publishing adds a cover page with it when the
+display has no cover of its own for the kind, so media covers every display with Now playing without anyone adding a
+cover (HAK-417). These pages live only in the display's revision; Studio's revision reads leave them out. When nothing
+presents an event kind, a plain built-in cover shows the event's title and source.
+
+## Bringing a cover back
+
+`modify(node, opensCover('media.playing', player))` makes a node, such as Media's artwork, bring back the display's cover
+for that event while the resource bound to `player` has one, even after someone dismissed it. Otherwise the node is not a
+button. The input's capability must match the kind's (`EVENT_INPUT`).
 
 ## Events
 

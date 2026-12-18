@@ -77,12 +77,12 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   })
 
   lifecycle = createIntegrationLifecycle(pool, randomBytes(32), {})
-  commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Command worker failed.'))
+  commands = createRuntimeCommands(pool, lifecycle, () => assert.fail('Command worker failed.'), (displayId, revisionId) => smartRotate.covers(displayId, revisionId))
   // Smart rotate runs on a test clock and is evaluated by hand.
   let clock = Date.now()
   const smartRotate = createDisplayEvents(pool, lifecycle.observations, { now: () => clock })
   const code = opaqueToken()
-  app = createV1App(() => true, false, {
+  app = createV1App(() => true, process.env.HAKU_TEST_LOG === '1', {
     pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, commands, displayEvents: smartRotate, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 },
   })
   await lifecycle.start()
@@ -211,6 +211,12 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   assert.equal(volume.statusCode, 202, volume.body)
   const volumeCall = await waitFor(() => fixture.serviceCalls.find(call => call.domain === 'media_player' && call.service === 'volume_set'))
   assert.equal(volumeCall.service_data.volume_level, 0.65)
+  // Every display has the built-in Now playing cover now (HAK-417), so this display asks for Rotate instead.
+  const rotate = async reactions => {
+    const current = await owner('GET', displayPath + '/settings')
+    await owner('PUT', displayPath + '/settings', { expectedVersion: current.version, settings: { ...current.settings, reactions } })
+  }
+  await rotate({ 'media.playing': 'rotate' })
   const navigation = async () => v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + second, undefined, device)).json()).navigation
   await smartRotate.evaluate()
   assert.equal(await navigation(), null, 'a signal must hold for 3 seconds')
@@ -224,7 +230,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   // The display's reaction for the kind turns it off and on.
   const settings = async on => {
     const current = await owner('GET', displayPath + '/settings')
-    await owner('PUT', displayPath + '/settings', { expectedVersion: current.version, settings: { ...current.settings, reactions: on ? {} : { 'media.playing': 'off' } } })
+    await owner('PUT', displayPath + '/settings', { expectedVersion: current.version, settings: { ...current.settings, reactions: { 'media.playing': on ? 'rotate' : 'off' } } })
     clock += 1000
     await smartRotate.evaluate()
   }
@@ -252,4 +258,18 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   assert.equal(dinner.signal, 'calendarEvent')
   assert.equal(dinner.returnPageId, other.id)
   assert.equal(dinner.expiresAt, new Date(soon + 10 * 60_000).toISOString())
+  // Back on Cover (the default), the built-in Now playing cover (HAK-417) shows the playing speaker and controls it.
+  await rotate({})
+  clock += 1000
+  await smartRotate.evaluate()
+  const covered = v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + second, undefined, device)).json())
+  const coverEvent = covered.events?.find(item => item.kind === 'media.playing')
+  assert.ok(coverEvent, JSON.stringify(covered.events))
+  const coverId = covered.configuration.pages.find(page => page.id === coverEvent.pageId).fullPage.instanceId
+  const coverState = covered.widgets.find(widget => widget.instanceId === coverId)
+  assert.equal(coverState.inputs.player.availability, 'ready')
+  assert.ok(coverState.availableActions.some(item => item.action === 'pause'), JSON.stringify(coverState.availableActions))
+  const paused = await inject('POST', '/runtime/commands', { commandId: randomUUID(), revisionId: second, instanceId: coverId, inputKey: 'player', action: 'pause', args: {} }, device)
+  assert.equal(paused.statusCode, 202, paused.body)
+  await waitFor(() => fixture.serviceCalls.find(call => call.domain === 'media_player' && call.service === 'media_pause'))
 })
