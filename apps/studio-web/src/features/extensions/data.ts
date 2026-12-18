@@ -25,6 +25,7 @@ export const extensionKeys = {
   preview: (repository: string, version: string | undefined) => ["extensions", "preview", repository, version ?? "latest"] as const,
   update: (id: string) => ["extensions", "installed", id, "update"] as const,
   github: ["extensions", "github"] as const,
+  updatePolicy: ["extensions", "update-policy"] as const,
 }
 
 /** The route for a repository's extension page, such as /extensions/example-public/haku-sample-temperature. */
@@ -122,6 +123,66 @@ export const useAvailableUpdate = (id: string) => useQuery({
   queryKey: extensionKeys.update(id), retry: false, staleTime: 600_000,
   queryFn: ({ signal }) => oneAtATime(() => extensionsV1.availableUpdate(id, signal)),
 })
+
+export type UpdatePolicy = InstalledExtension["update"]["policy"]
+export type UpdateState = InstalledExtension["update"]
+
+/** The household's rule for extension updates (HAK-399). */
+export const useUpdatePolicy = () => useQuery({ queryKey: extensionKeys.updatePolicy, queryFn: ({ signal }) => extensionsV1.updatePolicy(signal).then(result => result.policy) })
+
+export function useSetUpdatePolicy() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (policy: UpdatePolicy) => extensionsV1.setUpdatePolicy(policy),
+    onSuccess: ({ policy }) => {
+      client.setQueryData(extensionKeys.updatePolicy, policy)
+      return client.invalidateQueries({ queryKey: extensionKeys.installed })
+    },
+  })
+}
+
+/** Writes an extension's new update state into the installed list, then reads the list and its preview again. */
+function storeUpdateState(client: QueryClient, id: string, update: UpdateState) {
+  client.setQueryData<InstalledExtension[]>(extensionKeys.installed, items => items?.map(item => item.id === id ? { ...item, update } : item))
+  return Promise.all([
+    client.invalidateQueries({ queryKey: extensionKeys.installed }),
+    client.invalidateQueries({ queryKey: extensionKeys.update(id) }),
+    client.invalidateQueries({ queryKey: ["notifications"] }),
+  ])
+}
+
+/** One extension's own rule; null follows the household's. */
+export function useSetExtensionUpdatePolicy(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (policy: UpdatePolicy | null) => extensionsV1.setExtensionUpdatePolicy(id, policy),
+    onSuccess: update => storeUpdateState(client, id, update),
+  })
+}
+
+export function useSkipVersion(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ version, skip }: { version: string; skip: boolean }) =>
+      skip ? extensionsV1.skipVersion(id, version) : extensionsV1.unskipVersion(id, version),
+    onSuccess: update => storeUpdateState(client, id, update),
+  })
+}
+
+/** "Check for updates": asks the server to look now, one extension at a time, and refreshes what it found. */
+export function useCheckForUpdates() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      const failed: string[] = []
+      for (const id of ids) {
+        try { await storeUpdateState(client, id, await oneAtATime(() => extensionsV1.checkForUpdate(id))) }
+        catch { failed.push(id) }
+      }
+      return failed
+    },
+  })
+}
 
 /** Refreshes what an activation changes, including the published displays whose widgets moved to the new release. */
 function refreshActivation(client: QueryClient) {

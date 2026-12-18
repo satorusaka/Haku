@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
-import { v1ConfigurationSchema, v1PublicationIssues, withBuiltInCovers } from '@haku/contracts'
+import { v1ConfigurationSchema, v1PublicationIssues, withBuiltInCovers, withoutRemovedWidgets } from '@haku/contracts'
 import type { V1Configuration, V1DraftParking } from '@haku/contracts'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
@@ -49,7 +49,7 @@ export async function publishDisplay(
   // Authorize and read the candidate before opening the transaction that locks definitions before the Space.
   const draft = await inV1Transaction(pool, db => readDraft(db, accountId, displayId))
   checkPublicationVersion(draft.activeRevisionId, draft.version, expectedRevisionId, expectedVersion)
-  const configuration = v1ConfigurationSchema.parse(draft.configuration)
+  const configuration = await withoutRetiredWidgets(pool, v1ConfigurationSchema.parse(draft.configuration))
   const issues = v1PublicationIssues(configuration, true)
   // A background image must still exist; the draft keeps it from being deleted, but it may predate an upload's removal.
   const missing = new Set(await missingImages(pool, configurationImages(configuration)))
@@ -89,6 +89,18 @@ export async function publishDisplay(
     await recordAudit(db, audit, 'display.publish', [displayId, revision.id])
     return revision
   })
+}
+
+/** A retired widget, such as a built-in Haku no longer ships, leaves the display when it is next published. */
+async function withoutRetiredWidgets(pool: Pool, configuration: V1Configuration) {
+  const referenced = [...new Set(configuration.pages.flatMap(page => page.widgets.flatMap(widget =>
+    [widget.definitionId, ...Object.values(widget.complications ?? {}).map(item => item.definitionId)])))]
+  if (!referenced.length) return configuration
+  const { rows } = await pool.query<{ id: string }>(
+    'SELECT id FROM haku_v1.widget_definitions WHERE id = ANY($1::uuid[]) AND retired', [referenced],
+  )
+  const retired = new Set(rows.map(row => row.id))
+  return retired.size ? withoutRemovedWidgets(configuration, id => retired.has(id)) : configuration
 }
 
 export async function appendRevision(db: PoolClient, displayId: string, configuration: V1Configuration, bindings: Awaited<ReturnType<typeof prepareRevisionBindings>>) {

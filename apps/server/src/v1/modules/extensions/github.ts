@@ -181,13 +181,14 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
     lookupRepository: (repository: string) => bounded(signal => repo(repository, signal, true)),
     /**
      * The release to offer: the newest compatible one, a stable release unless `current` is itself a prerelease, and,
-     * given `current`, only one newer than it (null when there's none). Without `current`, when no listed release can
+     * given `current`, only one newer than it and not `skipped` (null when there's none). Without `current`, when no listed release can
      * run here, the newest stable one, so staging it explains why.
      */
-    async newestRelease(repository: string, current?: string) {
-      const items = await api.releases(repository)
+    async newestRelease(repository: string, current?: string, skipped: string[] = [], fresh = false) {
+      const items = await api.releases(repository, fresh)
       const prerelease = Boolean(current?.includes('-'))
-      const offered = items.filter(item => (prerelease || !item.prerelease) && (!current || isNewerVersion(item.version, current)))
+      const offered = items.filter(item => (prerelease || !item.prerelease) && (!current || isNewerVersion(item.version, current))
+        && !skipped.includes(item.version))
       const found = offered.find(item => item.compatibility === 'compatible') ?? (current ? undefined : offered[0])
       if (!found && !current) throw invalidSource()
       return found?.version ?? null
@@ -196,9 +197,9 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
      * The newest tagged releases with whether each can run on this server (K11). Reads only each manifest; a release
      * GitHub didn't answer for is `unknown` rather than failing the list.
      */
-    releases(repository: string) {
+    releases(repository: string, fresh = false) {
       const before = releaseLists.get(repository)
-      if (before && Date.now() < before.time + refreshAfter) return Promise.resolve(before.value)
+      if (!fresh && before && Date.now() < before.time + refreshAfter) return Promise.resolve(before.value)
       return bounded(async signal => {
         let response
         try { response = await get('/repos/' + repository + '/releases?per_page=' + releaseReadSize, 1024 * 1024, signal) }
@@ -253,11 +254,11 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
       if (cache && Date.now() < cache.time + retainCatalogFor) return { curatedStatus: 'stale', items: cache.value } as const
       return { curatedStatus: 'unavailable', items: [] } as const
     },
-    stage(repository: string, version: string, approvedDigest?: string) {
+    stage(repository: string, version: string, approvedDigest?: string, readAgain = false) {
       return bounded(async signal => {
         // Installing (an approved digest) reads the repository and tag again: a repository recreated under the same
-        // name, or a moved tag, must not install from what a preview cached.
-        const fresh = approvedDigest !== undefined
+        // name, or a moved tag, must not install from what a preview cached. So does the update check.
+        const fresh = readAgain || approvedDigest !== undefined
         const source = await repo(repository, signal, fresh)
         const tag = 'v' + version
         const commit = await cached(tagCommits, repository + '@' + tag, refreshAfter, async () => {
@@ -276,7 +277,11 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
         const load = (path: string, limit: number) => contents(repository, commit, path, limit, signal)
         const manifest = await load(manifestPath, manifestMaxBytes)
         if (approvedDigest && sha256(manifest) !== approvedDigest) throw new V1Problem(409, 'EXTENSION_RELEASE_CHANGED', 'Conflict')
-        try { return { ...await validateExtensionRelease(manifest, repository, version, load), source, commit } }
+        // A curated catalog pins the commit and manifest digest of the version it reviewed (HAK-401). A tag moved since,
+        // or a manifest rewritten, no longer matches: say so, and let the caller refuse it.
+        const pinned = curatedRepository ? (await api.browse()).items.find(item => item.repository === repository && item.version === version) : undefined
+        const pin = pinned ? (pinned.commit === commit && pinned.manifestDigest === sha256(manifest) ? 'match' as const : 'mismatch' as const) : null
+        try { return { ...await validateExtensionRelease(manifest, repository, version, load), source, commit, pin } }
         catch (error) {
           if (error instanceof ExtensionReleaseError) {
             const details = error.artifact ? { artifact: error.artifact } : error.issues ? { issues: error.issues } : undefined

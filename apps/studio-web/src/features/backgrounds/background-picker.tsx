@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type MouseEvent } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { keyRamp, shaderFallback } from "@haku/renderer-react"
-import type { V1Background } from "@haku/contracts"
+import { keyRamp, paintedWidth, shaderFallback } from "@haku/renderer-react"
+import { v1ImageBlurSigma, type V1Background } from "@haku/contracts"
 import { Delete02Icon, Image02Icon, Upload01Icon } from "@hugeicons/core-free-icons"
 import { backgroundImageUrl, studioApi, type BackgroundImage } from "@/api/client"
 import { problemMessage } from "@/api/errors"
@@ -98,6 +98,8 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
   const usage = useBackgroundImageUsage()
   const file = useRef<HTMLInputElement>(null)
   const [problem, setProblem] = useState("")
+  // The image as a slider being dragged would leave it, so the preview follows the drag.
+  const [draft, setDraft] = useState<Image | null>(null)
   const upload = useMutation({
     mutationFn: (picked: File) => studioApi.uploadBackgroundImage(picked, labelFromFile(picked.name)),
     onSuccess: image => {
@@ -126,7 +128,7 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
   }
 
   return <div className="grid gap-4">
-    {value && <ImageFocus value={value} readOnly={readOnly} onChange={onChange} />}
+    {value && <ImageFocus value={value} shown={draft ?? value} readOnly={readOnly} onChange={onChange} />}
     {value && <>
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm">Fit</span>
@@ -134,7 +136,9 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
           onChange={fit => onChange({ ...value, fit })} />
       </div>
       <Level label="Dim" min={0} max={80} step={5} value={value.dim} readOnly={readOnly} format={dim => `${dim}%`}
-        onCommit={dim => onChange({ ...value, dim })} />
+        onDraft={dim => setDraft(dim === null ? null : { ...value, dim })} onCommit={dim => onChange({ ...value, dim })} />
+      <Level label="Blur" min={0} max={100} step={5} value={value.blur} readOnly={readOnly} format={blur => `${blur}%`}
+        onDraft={blur => setDraft(blur === null ? null : { ...value, blur })} onCommit={blur => onChange({ ...value, blur })} />
     </>}
     <div className="flex items-center justify-between gap-3">
       <span className="text-sm">Library</span>
@@ -167,7 +171,13 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
 }
 
 /** The chosen image with its focus point. A click moves the point kept in view when the image is cropped. */
-function ImageFocus({ value, readOnly, onChange }: { value: Image; readOnly?: boolean; onChange: (value: V1Background) => void }) {
+function ImageFocus({ value, shown, readOnly, onChange }: {
+  value: Image; shown: Image; readOnly?: boolean; onChange: (value: V1Background) => void
+}) {
+  const [box, setBox] = useState<{ width: number; height: number }>({ width: 0, height: 0 })
+  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null)
+  // The same blur as the display's, scaled to the image as drawn here.
+  const sigma = shown.blur > 0 && natural && box.width ? v1ImageBlurSigma(shown.blur, paintedWidth(box, natural, shown.fit)) : 0
   function place(event: MouseEvent<HTMLButtonElement>) {
     const box = event.currentTarget.getBoundingClientRect()
     onChange({ ...value, focus: focusFromPoint(event.clientX - box.left, event.clientY - box.top, box.width, box.height) })
@@ -176,8 +186,13 @@ function ImageFocus({ value, readOnly, onChange }: { value: Image; readOnly?: bo
     <button type="button" disabled={readOnly} onClick={place} aria-label="Set the focus point"
       className="relative block aspect-video w-full cursor-crosshair overflow-hidden rounded-md border border-haku-divider bg-black">
       <img alt="" src={backgroundImageUrl(value.imageId, { width: 1280, height: 0 })} className="size-full"
-        style={{ objectFit: value.fit === "fill" ? "cover" : "contain", objectPosition: `${value.focus.x * 100}% ${value.focus.y * 100}%` }} />
-      {value.dim > 0 && <span className="absolute inset-0 bg-black" style={{ opacity: value.dim / 100 }} />}
+        ref={image => { if (image) setBox(current => current.width === image.clientWidth && current.height === image.clientHeight ? current : { width: image.clientWidth, height: image.clientHeight }) }}
+        onLoad={event => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+        style={{
+          objectFit: value.fit === "fill" ? "cover" : "contain", objectPosition: `${value.focus.x * 100}% ${value.focus.y * 100}%`,
+          filter: sigma > 0 ? `blur(${sigma}px)` : undefined, transform: sigma > 0 ? `scale(${1 + (4 * sigma) / Math.max(1, box.height)})` : undefined,
+        }} />
+      {shown.dim > 0 && <span className="absolute inset-0 bg-black" style={{ opacity: shown.dim / 100 }} />}
       <span aria-hidden className="absolute size-4 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_#0008]"
         style={{ left: `${value.focus.x * 100}%`, top: `${value.focus.y * 100}%` }} />
     </button>
@@ -239,11 +254,14 @@ function ShaderOptions({ value, keyColor, appearance, readOnly, onChange, rows }
   </div>
 }
 
-function Level({ label, min, max, step, value, readOnly, inline, format, onCommit }: {
+function Level({ label, min, max, step, value, readOnly, inline, format, onCommit, onDraft }: {
   label: string; min: number; max: number; step: number; value: number; readOnly?: boolean; inline?: boolean
   format: (value: number) => string; onCommit: (value: number) => void
+  /** The value while dragging, for a live preview, and null once it is committed. */
+  onDraft?: (value: number | null) => void
 }) {
-  const [draft, setDraft] = useState<number | null>(null)
+  const [draft, setLocalDraft] = useState<number | null>(null)
+  const setDraft = (next: number | null) => { setLocalDraft(next); onDraft?.(next) }
   const shown = draft ?? value
   const first = (next: number | readonly number[]) => typeof next === "number" ? next : next[0]!
   if (inline) return <div className="flex w-56 items-center gap-3">

@@ -63,8 +63,17 @@ export function queriesFor(change: V1StudioChange): ((key: QueryKey) => boolean)
       return [key => key[0] === "spaces" && key[2] === "displays", key => startsWith(key, keys.spaces)]
     case "household":
       return [key => startsWith(key, keys.household)]
+    case "extensions":
+      // Installed extensions, their update state and the household's update rule. An activation also changes the
+      // editor's widget catalog.
+      // Not the catalog or release lists: those come from GitHub, not from this server.
+      return [
+        key => startsWith(key, ["extensions", "installed"]),
+        key => startsWith(key, ["extensions", "update-policy"]),
+        key => startsWith(key, ["editor", "widgets"]),
+      ]
     default:
-      // Topics later issues wire up (integrations, resources, extensions, people) keep their polls until then.
+      // Topics later issues wire up (integrations, resources, people) keep their polls until then.
       return []
   }
 }

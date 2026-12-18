@@ -42,6 +42,8 @@ export const v1BackgroundSchema = z.discriminatedUnion('type', [
     focus: z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
     /** A black overlay from 0 to 80 percent, for legibility. */
     dim: z.int().min(0).max(80).multipleOf(5),
+    /** A Gaussian blur from 0 to 100; see `v1ImageBlurSigma`. Missing means none. */
+    blur: z.int().min(0).max(100).multipleOf(5).default(0),
   }),
   z.strictObject({
     type: z.literal('shader'),
@@ -52,6 +54,16 @@ export const v1BackgroundSchema = z.discriminatedUnion('type', [
   }),
 ])
 export type V1Background = z.infer<typeof v1BackgroundSchema>
+/** The blur standard deviation at 100, as a share of the image's width. */
+const blurSigmaAtFull = 0.04
+/**
+ * The Gaussian standard deviation of an image background's blur, in the same units as `paintedWidth`: the width the
+ * image is drawn at. The server blurs its copy for displays in rendition pixels and Studio previews with a CSS blur in
+ * CSS pixels; both scale with the image, so the two look the same at any size, crop or fit.
+ */
+export function v1ImageBlurSigma(blur: number, paintedWidth: number) {
+  return (Math.min(100, Math.max(0, blur)) / 100) * blurSigmaAtFull * paintedWidth
+}
 /** A page's surface and rendering mode, overriding the display's settings when published (ADR-027). */
 const pageAppearance = z.strictObject({
   surface: z.enum(['solid', 'glass']).optional(),
@@ -270,4 +282,38 @@ export function withBuiltInCovers(configuration: V1Configuration, definitionFor:
 /** What a person published, without the built-in cover pages publishing added (Studio shows and edits only these). */
 export function withoutBuiltInCovers(configuration: V1Configuration): V1Configuration {
   return configuration.pages.some(isBuiltInCover) ? { ...configuration, pages: configuration.pages.filter(page => !isBuiltInCover(page)) } : configuration
+}
+
+/**
+ * Takes out every widget whose definition is gone, such as a built-in Haku no longer ships: its instances, their
+ * placements and complications. A Full Page page whose widget is gone becomes an empty page (so Home and the page order
+ * still hold), and a cover page whose widget is gone is dropped. Returns the same object when nothing is gone.
+ */
+export function withoutRemovedWidgets(configuration: V1Configuration, removed: (definitionId: string) => boolean): V1Configuration {
+  let changed = false
+  const pages: V1Configuration['pages'] = []
+  for (const page of configuration.pages) {
+    const gone = new Set(page.widgets.filter(widget => removed(widget.definitionId)).map(widget => widget.id))
+    const complicated = page.widgets.some(widget => Object.values(widget.complications ?? {}).some(item => removed(item.definitionId)))
+    if (!gone.size && !complicated) {
+      pages.push(page)
+      continue
+    }
+    changed = true
+    if (page.cover && page.fullPage && gone.has(page.fullPage.instanceId)) continue
+    const { fullPage, ...rest } = page
+    const keepsFullPage = fullPage && !gone.has(fullPage.instanceId)
+    pages.push({
+      ...rest,
+      ...(keepsFullPage ? { fullPage } : {}),
+      widgets: page.widgets.filter(widget => !gone.has(widget.id)).map(widget => {
+        if (!widget.complications) return widget
+        const complications = Object.fromEntries(Object.entries(widget.complications).filter(([, item]) => !removed(item.definitionId)))
+        return { ...widget, complications }
+      }),
+      layouts: Object.fromEntries(Object.entries(page.layouts).map(([side, layout]) =>
+        [side, { ...layout, placements: layout.placements.filter(item => !gone.has(item.instanceId)) }])),
+    })
+  }
+  return changed ? { ...configuration, pages } : configuration
 }

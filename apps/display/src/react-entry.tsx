@@ -120,7 +120,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     for (const item of config.pages) {
       const background = pageBackground(settings, item)
       if (background?.type !== 'image') continue
-      const src = displayV1.imageUrl(background.imageId, size)
+      const src = displayV1.imageUrl(background.imageId, size, background.blur)
       const image = preloaded.current.get(src) ?? Object.assign(new Image(), { decoding: 'async', src })
       if (!preloaded.current.has(src)) void image.decode().catch(() => undefined)
       wanted.set(src, image)

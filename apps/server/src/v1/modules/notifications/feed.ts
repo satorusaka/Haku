@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { v1NotificationReadSchema, type V1Notification } from '@haku/contracts'
+
+type V1UpdateWaiting = 'major' | 'permissions' | 'settings' | 'releaseChanged' | 'releaseRemoved' | 'refused'
 import { validate } from '../../http.ts'
 import { requireSession } from '../identity/http.ts'
 import { listDisplayRequests } from '../displays/display-requests.ts'
@@ -8,7 +10,7 @@ import { noticeStudio } from '../studio/changes.ts'
 
 // Studio's notification tray (HAK-408, doc 01 in P-HAK-13). The server sends facts and Studio writes the words.
 // Display requests come first, then recent events from the audit log and displays that went quiet, newest first.
-// Extension update notices join when HAK-399 lands; Studio drops kinds it doesn't know, so they can be added freely.
+// Extension updates (HAK-393) are the Owner's: what Haku did on its own, and updates waiting for the Owner.
 
 const feedLimit = 50
 /** A paired display not seen for this long is offline in the tray (Studio's own badge says offline after 2 minutes). */
@@ -53,7 +55,39 @@ export async function readNotificationFeed(pool: Pool, account: { id: string; ro
     ORDER BY pairing.last_seen_at DESC LIMIT ${feedLimit}
   `, [account.id])
 
+  const owner = account.role === 'owner'
+  const { rows: updateEvents } = owner ? await pool.query<{ id: string; at: Date; kind: 'updated' | 'rolledBack'; from: string; to: string; extensionId: string; title: string; repository: string }>(`
+    SELECT event.id, event.at, event.kind, event.from_version AS from, event.to_version AS to, extension.id AS "extensionId", extension.repository,
+      release.manifest ->> 'title' AS title
+    FROM haku_v1.extension_update_events AS event
+    JOIN haku_v1.extensions AS extension ON extension.id = event.extension_id AND extension.active_version IS NOT NULL
+    JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
+    WHERE event.at > statement_timestamp() - interval '${eventDays} days'
+    ORDER BY event.at DESC LIMIT ${feedLimit}
+  `) : { rows: [] }
+  // An update waiting for the Owner: one that can't apply on its own, or any under the "notify" policy.
+  const { rows: waiting } = owner ? await pool.query<{ extensionId: string; title: string; repository: string; version: string; seenAt: Date; reason: V1UpdateWaiting | null }>(`
+    SELECT extension.id AS "extensionId", extension.repository, release.manifest ->> 'title' AS title, extension.candidate_version AS version,
+      extension.candidate_seen_at AS "seenAt", extension.candidate_waiting AS reason
+    FROM haku_v1.extensions AS extension
+    LEFT JOIN haku_v1.household_settings AS household ON household.singleton
+    JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
+    WHERE extension.candidate_version IS NOT NULL AND (extension.candidate_waiting IS NOT NULL
+      OR COALESCE(extension.update_policy, household.extension_update_policy, 'automatic') = 'notify')
+    ORDER BY extension.candidate_seen_at DESC LIMIT ${feedLimit}
+  `) : { rows: [] }
+
   const events: V1Notification[] = [
+    ...updateEvents.map(row => ({
+      id: `extension-event:${row.id}`, at: row.at.toISOString(), unread: unread(row.at),
+      kind: row.kind === 'updated' ? 'extensionUpdated' as const : 'extensionRolledBack' as const,
+      extension: { id: row.extensionId, label: row.title, repository: row.repository }, from: row.from, to: row.to,
+    })),
+    ...waiting.map(row => ({
+      // A new id when the reason changes, so a release that moved under Haku is news even if the version was known.
+      id: `extension-update:${row.extensionId}:${row.version}:${row.reason ?? 'notify'}`, at: row.seenAt.toISOString(), unread: unread(row.seenAt),
+      kind: 'extensionUpdateAvailable' as const, extension: { id: row.extensionId, label: row.title, repository: row.repository }, version: row.version, reason: row.reason,
+    })),
     ...paired.map(row => ({
       id: `paired:${row.sequence}`, at: row.at.toISOString(), unread: unread(row.at), kind: 'displayPaired' as const,
       display: { id: row.id, name: row.name }, code: null,

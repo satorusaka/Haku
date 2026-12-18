@@ -1,0 +1,353 @@
+import { runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
+import type { V1ExtensionManifest } from '@haku/contracts'
+import type { Pool } from 'pg'
+import { inV1Transaction } from '../../database.ts'
+import { V1Problem } from '../../problem.ts'
+import { recordAudit, systemAudit } from '../operations/audit.ts'
+import { noticeStudio } from '../studio/changes.ts'
+import { compareVersions, isNewerVersion } from './github.ts'
+import type { createGitHubExtensions, StagedExtension } from './github.ts'
+import { getExtension, getExtensionRelease, lockExtensions, rollbackExtension, updateExtension } from './store.ts'
+
+// Automatic extension updates (HAK-393, doc 13 in P-HAK-8). The server checks each installed extension once a day.
+// With the household's (or the extension's) policy at 'automatic', an update applies on its own between 3 and 5 AM
+// when it's safe: same major version, nothing new asked for, settings unchanged, the same commit and digest seen for a
+// day, and activation's own checks pass. Anything else waits for the Owner, who hears about it in the tray. For an
+// hour afterwards Haku watches the extension's connections and rolls back if the update broke them.
+
+export type UpdatePolicy = 'automatic' | 'notify'
+export type UpdateWaiting = 'major' | 'permissions' | 'settings' | 'releaseChanged' | 'releaseRemoved' | 'refused'
+
+export const coolingOffMs = 24 * 60 * 60_000
+export const checkEveryMs = 24 * 60 * 60_000
+/** How long after an automatic update Haku watches the extension's connections. */
+export const watchMs = 60 * 60_000
+/** Connections restart with the new release; give them this long before judging. */
+export const watchGraceMs = 10 * 60_000
+/** Quiet window, household time: from 3 AM up to 5 AM. */
+const quietFrom = 3
+const quietUntil = 5
+
+type Extension = Awaited<ReturnType<typeof getExtension>>
+type Activation = Awaited<ReturnType<typeof updateExtension>>
+type Github = ReturnType<typeof createGitHubExtensions>
+
+type UpdateRow = {
+  id: string; activeVersion: string; policy: UpdatePolicy; skipped: string[]
+  candidateVersion: string | null; candidateCommit: string | null; candidateDigest: string | null; candidateSeenAt: Date | null
+  candidateWaiting: UpdateWaiting | null; watchUntil: Date | null; watchFromVersion: string | null; watchHealthy: string[]
+}
+
+const updateFields = `extension.id, extension.active_version AS "activeVersion",
+  COALESCE(extension.update_policy, household.extension_update_policy, 'automatic') AS policy,
+  extension.skipped_versions AS skipped, extension.candidate_version AS "candidateVersion",
+  extension.candidate_commit AS "candidateCommit", extension.candidate_digest AS "candidateDigest",
+  extension.candidate_seen_at AS "candidateSeenAt", extension.candidate_waiting AS "candidateWaiting",
+  extension.watch_until AS "watchUntil", extension.watch_from_version AS "watchFromVersion", extension.watch_healthy AS "watchHealthy"`
+const updateFrom = `haku_v1.extensions AS extension LEFT JOIN haku_v1.household_settings AS household ON household.singleton`
+
+/** A major version change: the first number, or for 0.x versions the second (semver's "anything may change"). */
+export function majorChange(from: string, to: string) {
+  const [a, b] = [from, to].map(version => version.split(/[.-]/).slice(0, 2).map(Number))
+  return a[0] !== b[0] || (a[0] === 0 && a[1] !== b[1])
+}
+
+/** Settings the Owner would have to look at: a new required one, or one removed or of another type. */
+export function settingsChange(before: V1ExtensionManifest, after: V1ExtensionManifest) {
+  const old = new Map((before.adapter?.settings ?? []).map(setting => [setting.key, setting]))
+  const next = new Map((after.adapter?.settings ?? []).map(setting => [setting.key, setting]))
+  for (const [key, setting] of old) if (!next.has(key) || (next.get(key)!.type ?? 'text') !== (setting.type ?? 'text')) return true
+  for (const [key, setting] of next) if (!old.has(key) && setting.required !== false) return true
+  return false
+}
+
+/** The hour in a time zone, or the server's own when there's none (or it's unknown). */
+export function hourIn(at: number, timeZone: string | null) {
+  try {
+    return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', ...(timeZone ? { timeZone } : {}) }).format(at))
+  } catch {
+    return new Date(at).getHours()
+  }
+}
+export const inQuietWindow = (at: number, timeZone: string | null) => {
+  const hour = hourIn(at, timeZone)
+  return hour >= quietFrom && hour < quietUntil
+}
+
+const labelsOf = (manifest: V1ExtensionManifest) =>
+  Object.fromEntries((manifest.adapter?.settings ?? []).map(setting => [setting.key, setting.label]))
+
+export type ExtensionUpdateOptions = {
+  pool: Pool
+  github: Github
+  /** Sends what an activation changed to displays and connections. */
+  notify: (result: Activation) => Activation
+  now?: () => number
+  /** False keeps checking and notifying but never applies on its own (HAKU_V1_EXTENSION_AUTO_UPDATES=off). */
+  autoApply?: boolean
+}
+
+export function createExtensionUpdates({ pool, github, notify, now = Date.now, autoApply = true }: ExtensionUpdateOptions) {
+  let running: Promise<void> | undefined
+
+  const changed = (id: string) => noticeStudio(null,
+    { topic: 'extensions', ids: [id], audience: 'owner' }, { topic: 'notifications', ids: [], audience: 'owner' })
+
+  async function row(id: string) {
+    const { rows: [found] } = await pool.query<UpdateRow>(`SELECT ${updateFields} FROM ${updateFrom} WHERE extension.id = $1 AND extension.active_version IS NOT NULL`, [id])
+    return found
+  }
+
+  /** What the staged release's code may do beyond the installed release's (ADR-041, HAK-213). */
+  async function wideningFor(staged: StagedExtension, installed?: { id: string; activeVersion: string | null }) {
+    const current = installed ? await getExtensionRelease(pool, installed.id, installed.activeVersion) : undefined
+    // A stored manifest is read back as JSON, so fill its defaults before comparing.
+    const before = current?.manifest.runtime ? v1ExtensionRuntimeSchema.parse(current.manifest.runtime) : undefined
+    return runtimeWidening(before, staged.manifest.runtime, labelsOf(staged.manifest))
+  }
+
+  /**
+   * The version an installed extension should update to, or null when it's current (HAK-394). A curated extension
+   * follows the catalog's pin and stays put once it leaves the catalog; another follows its newest compatible
+   * release. Only a newer version counts, and never one the Owner or Haku rolled back from or skipped.
+   */
+  async function target(extension: Extension, skipped: string[] = [], fresh = false) {
+    const active = extension.activeVersion!
+    if (!extension.curated) return github.newestRelease(extension.repository, active, skipped, fresh)
+    const catalog = await github.browse()
+    if (catalog.curatedStatus === 'unavailable') throw new V1Problem(503, 'EXTENSION_CATALOG_UNAVAILABLE', 'Service Unavailable')
+    const pinned = catalog.items.find(item => item.repository === extension.repository)?.version
+    return pinned && isNewerVersion(pinned, active) && !skipped.includes(pinned) ? pinned : null
+  }
+
+  /** Why an update must wait for the Owner, or null when it may apply on its own. */
+  async function gate(extension: Extension, staged: StagedExtension): Promise<UpdateWaiting | null> {
+    if (majorChange(extension.activeVersion!, staged.manifest.version)) return 'major'
+    if ((await wideningFor(staged, extension)).length) return 'permissions'
+    const current = await getExtensionRelease(pool, extension.id, extension.activeVersion)
+    if (current && settingsChange(current.manifest, staged.manifest)) return 'settings'
+    return null
+  }
+
+  async function saveCandidate(id: string, candidate: { version: string; commit: string; digest: string; seenAt: Date } | null, waiting: UpdateWaiting | null) {
+    await pool.query(`
+      UPDATE haku_v1.extensions SET candidate_version = $2, candidate_commit = $3, candidate_digest = $4, candidate_seen_at = $5, candidate_waiting = $6
+      WHERE id = $1
+    `, [id, candidate?.version ?? null, candidate?.commit ?? null, candidate?.digest ?? null, candidate?.seenAt ?? null, candidate ? waiting : null])
+  }
+
+  /** Waiting reasons that stay until the Owner updates or skips: the release itself changed under Haku. */
+  const sticky = (waiting: UpdateWaiting | null) => waiting === 'releaseChanged' || waiting === 'releaseRemoved'
+
+  /** Looks for an update now and records what it found. Throws only for a missing extension. */
+  async function check(id: string) {
+    const extension = await getExtension(pool, id)
+    const state = await row(id)
+    if (!state) return
+    const at = now()
+    let next = at + checkEveryMs + Math.floor(Math.random() * 2 * 60 * 60_000) - 60 * 60_000
+    let problem: string | null = null
+    try {
+      const version = await target(extension, state.skipped, true)
+      const pending = state.candidateVersion
+      if (!version) {
+        // An update found earlier has gone: the release was deleted or withdrawn. The Owner should hear about it.
+        if (pending && isNewerVersion(pending, extension.activeVersion!) && !state.skipped.includes(pending)) {
+          await saveCandidate(id, { version: pending, commit: state.candidateCommit!, digest: state.candidateDigest!, seenAt: state.candidateSeenAt! }, 'releaseRemoved')
+        } else await saveCandidate(id, null, null)
+      } else {
+        const staged = await github.stage(extension.repository, version, undefined, true)
+        if (staged.source.githubId !== extension.githubId || staged.manifest.id !== extension.packageKey) {
+          throw new V1Problem(409, 'EXTENSION_SOURCE_CHANGED', 'Conflict')
+        }
+        if (pending === version) {
+          const moved = staged.commit !== state.candidateCommit || staged.manifestDigest !== state.candidateDigest || staged.pin === 'mismatch'
+          const waiting = moved ? 'releaseChanged' : sticky(state.candidateWaiting) || state.candidateWaiting === 'refused'
+            ? state.candidateWaiting : await gate(extension, staged)
+          await saveCandidate(id, { version, commit: state.candidateCommit!, digest: state.candidateDigest!, seenAt: state.candidateSeenAt! }, waiting)
+        } else if (pending && !state.skipped.includes(pending) && compareVersions(version, pending) > 0) {
+          // The newest release is now older than the one found before: that one was withdrawn.
+          await saveCandidate(id, { version: pending, commit: state.candidateCommit!, digest: state.candidateDigest!, seenAt: state.candidateSeenAt! }, 'releaseRemoved')
+        } else {
+          // A curated release that no longer matches the catalog's pin waits for the Owner, like a moved tag.
+          await saveCandidate(id, { version, commit: staged.commit, digest: staged.manifestDigest, seenAt: new Date(at) },
+            staged.pin === 'mismatch' ? 'releaseChanged' : await gate(extension, staged))
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof V1Problem)) throw error
+      problem = error.code
+      const retryAt = Date.parse(String((error.details as { retryAt?: string } | undefined)?.retryAt ?? ''))
+      next = error.code === 'GITHUB_RATE_LIMITED' && retryAt ? retryAt + 60_000 : at + 6 * 60 * 60_000
+    }
+    await pool.query('UPDATE haku_v1.extensions SET checked_at = $2, next_check_at = $3, check_problem = $4 WHERE id = $1',
+      [id, new Date(at), new Date(next), problem])
+    changed(id)
+  }
+
+  /** The ids of an extension's connections that are working now. */
+  async function healthyConnections(id: string) {
+    const { rows } = await pool.query<{ id: string }>(`
+      SELECT id FROM haku_v1.integrations WHERE extension_id = $1 AND enabled AND retired_at IS NULL AND status = 'ready'
+    `, [id])
+    return rows.map(item => item.id)
+  }
+
+  /** Applies the extension's waiting update on its own. Returns whether it switched releases. */
+  async function apply(id: string) {
+    const state = await row(id)
+    if (!state?.candidateVersion) return false
+    const extension = await getExtension(pool, id)
+    const wait = async (waiting: UpdateWaiting) => {
+      await saveCandidate(id, { version: state.candidateVersion!, commit: state.candidateCommit!, digest: state.candidateDigest!, seenAt: state.candidateSeenAt! }, waiting)
+      changed(id)
+      return false
+    }
+    let staged
+    try { staged = await github.stage(extension.repository, state.candidateVersion, state.candidateDigest!) }
+    catch (error) {
+      if (error instanceof V1Problem && ['EXTENSION_ARTIFACT_MISMATCH', 'EXTENSION_RELEASE_CHANGED', 'INVALID_EXTENSION_SOURCE'].includes(error.code)) return wait('releaseChanged')
+      throw error
+    }
+    if (staged.commit !== state.candidateCommit || staged.pin === 'mismatch') return wait('releaseChanged')
+    const waiting = await gate(extension, staged)
+    if (waiting) return wait(waiting)
+    const healthy = await healthyConnections(id)
+    const from = extension.activeVersion!
+    const audit = systemAudit()
+    let result
+    try {
+      result = await inV1Transaction(pool, async db => {
+        const activated = await updateExtension(db, id, from, staged)
+        await db.query(`
+          UPDATE haku_v1.extensions SET candidate_version = NULL, candidate_commit = NULL, candidate_digest = NULL, candidate_seen_at = NULL,
+            candidate_waiting = NULL, watch_until = $2, watch_from_version = $3, watch_healthy = $4
+          WHERE id = $1
+        `, [id, new Date(now() + watchMs), from, healthy])
+        await db.query('INSERT INTO haku_v1.extension_update_events (extension_id, kind, from_version, to_version, at) VALUES ($1, $2, $3, $4, $5)',
+          [id, 'updated', from, staged.manifest.version, new Date(now())])
+        await recordAudit(db, audit, 'extension.update', [id])
+        return activated
+      })
+    } catch (error) {
+      if (!(error instanceof V1Problem) || error.status >= 500) throw error
+      // Activation refused it, such as a display it would break. It waits for the Owner, who sees why on updating.
+      await recordAudit(pool, audit, 'extension.update', [id], 'refused')
+      return wait('refused')
+    }
+    notify(result)
+    changed(id)
+    return true
+  }
+
+  /**
+   * An automatic update is watched for an hour. If every connection that worked before it stops working after the
+   * grace period, while the household's other connections still work (so it isn't the network), Haku rolls back
+   * and skips that version. An extension with no working connection before the update has nothing to judge by.
+   */
+  async function watch(state: UpdateRow) {
+    const at = now()
+    const clear = () => pool.query('UPDATE haku_v1.extensions SET watch_until = NULL, watch_from_version = NULL, watch_healthy = $2 WHERE id = $1', [state.id, []])
+    if (state.watchUntil!.getTime() <= at || !state.watchHealthy.length) return void await clear()
+    if (at < state.watchUntil!.getTime() - watchMs + watchGraceMs) return
+    const { rows } = await pool.query<{ id: string; status: string; ours: boolean }>(`
+      SELECT id, status, extension_id IS NOT DISTINCT FROM $1 AS ours FROM haku_v1.integrations
+      WHERE enabled AND retired_at IS NULL AND (extension_id IS DISTINCT FROM $1 OR id = ANY($2::uuid[]))
+    `, [state.id, state.watchHealthy])
+    const broken = (status: string) => status === 'offline' || status === 'incompatible' || status === 'invalidCredentials'
+    const ours = rows.filter(item => item.ours)
+    const others = rows.filter(item => !item.ours)
+    if (!ours.length || !ours.every(item => broken(item.status))) return
+    if (others.length && !others.some(item => item.status === 'ready')) return
+    const audit = systemAudit()
+    const result = await inV1Transaction(pool, async db => {
+      const rolled = await rollbackExtension(db, state.id, state.activeVersion)
+      await db.query(`
+        UPDATE haku_v1.extensions SET watch_until = NULL, watch_from_version = NULL, watch_healthy = '{}',
+          skipped_versions = (SELECT array_agg(DISTINCT version) FROM unnest(array_append(skipped_versions, $2)) AS version)
+        WHERE id = $1
+      `, [state.id, state.activeVersion])
+      await db.query('INSERT INTO haku_v1.extension_update_events (extension_id, kind, from_version, to_version, at) VALUES ($1, $2, $3, $4, $5)',
+        [state.id, 'rolledBack', state.activeVersion, rolled.extension.activeVersion, new Date(now())])
+      await recordAudit(db, audit, 'extension.rollback', [state.id])
+      return rolled
+    })
+    notify(result)
+    changed(state.id)
+  }
+
+  /** One pass: a due check, the watches, and at most one automatic update. Runs once a minute; never overlaps. */
+  async function tick() {
+    if (running) return running
+    running = (async () => {
+      const at = new Date(now())
+      const { rows: [due] } = await pool.query<{ id: string }>(`
+        SELECT id FROM haku_v1.extensions WHERE active_version IS NOT NULL AND (next_check_at IS NULL OR next_check_at <= $1)
+        ORDER BY next_check_at NULLS FIRST LIMIT 1
+      `, [at])
+      if (due) await check(due.id)
+      const { rows: watched } = await pool.query<UpdateRow>(`SELECT ${updateFields} FROM ${updateFrom} WHERE extension.watch_until IS NOT NULL AND extension.active_version IS NOT NULL`)
+      for (const state of watched) await watch(state)
+      if (!autoApply) return
+      const { rows: [household] } = await pool.query<{ timeZone: string | null }>('SELECT time_zone AS "timeZone" FROM haku_v1.household_settings WHERE singleton')
+      if (!inQuietWindow(at.getTime(), household?.timeZone ?? null)) return
+      const { rows: [ready] } = await pool.query<{ id: string }>(`
+        SELECT extension.id FROM ${updateFrom}
+        WHERE extension.active_version IS NOT NULL AND extension.candidate_version IS NOT NULL AND extension.candidate_waiting IS NULL
+          AND extension.watch_until IS NULL AND extension.candidate_seen_at <= $1
+          AND COALESCE(extension.update_policy, household.extension_update_policy, 'automatic') = 'automatic'
+          AND NOT extension.candidate_version = ANY(extension.skipped_versions)
+        ORDER BY extension.candidate_seen_at LIMIT 1
+      `, [new Date(at.getTime() - coolingOffMs)])
+      if (ready) await apply(ready.id)
+    })().finally(() => { running = undefined })
+    return running
+  }
+
+  /** Skips a version: it isn't offered or applied until a newer one comes, unless the Owner takes the skip back. */
+  async function skip(db: Pick<Pool, 'query'>, id: string, version: string) {
+    await db.query(`
+      UPDATE haku_v1.extensions SET skipped_versions = (
+          SELECT COALESCE(array_agg(DISTINCT kept ORDER BY kept), '{}') FROM unnest(array_append(skipped_versions, $2)) AS kept),
+        candidate_version = CASE WHEN candidate_version = $2 THEN NULL ELSE candidate_version END,
+        candidate_commit = CASE WHEN candidate_version = $2 THEN NULL ELSE candidate_commit END,
+        candidate_digest = CASE WHEN candidate_version = $2 THEN NULL ELSE candidate_digest END,
+        candidate_seen_at = CASE WHEN candidate_version = $2 THEN NULL ELSE candidate_seen_at END,
+        candidate_waiting = CASE WHEN candidate_version = $2 THEN NULL ELSE candidate_waiting END,
+        next_check_at = NULL
+      WHERE id = $1
+    `, [id, version])
+  }
+
+  /** After the Owner switches releases: a candidate that isn't newer goes, and so does any watch. */
+  async function afterOwnerChange(db: Pick<Pool, 'query'>, id: string, active: string) {
+    const { rows: [state] } = await db.query<{ candidate: string | null }>('SELECT candidate_version AS candidate FROM haku_v1.extensions WHERE id = $1', [id])
+    const keep = state?.candidate && isNewerVersion(state.candidate, active)
+    await db.query(`
+      UPDATE haku_v1.extensions SET watch_until = NULL, watch_from_version = NULL, watch_healthy = '{}', next_check_at = NULL
+        ${keep ? '' : ', candidate_version = NULL, candidate_commit = NULL, candidate_digest = NULL, candidate_seen_at = NULL, candidate_waiting = NULL'}
+      WHERE id = $1
+    `, [id])
+  }
+
+  /** Starts the once-a-minute pass. Returns a stop function. */
+  function start(intervalMs = 60_000, report: (error: unknown) => void = () => {}) {
+    let stopped = false
+    const run = () => { if (!stopped) void tick().catch(report) }
+    // The first pass waits a little, so connections can come back after a restart before any watch judges them.
+    const first = setTimeout(run, Math.min(intervalMs, 2 * 60_000))
+    const timer = setInterval(run, intervalMs)
+    first.unref()
+    timer.unref()
+    return async () => {
+      stopped = true
+      clearTimeout(first)
+      clearInterval(timer)
+      await running?.catch(() => undefined)
+    }
+  }
+
+  return { target, wideningFor, check, apply, tick, skip, afterOwnerChange, start, changed, lock: lockExtensions }
+}
+
+export type ExtensionUpdates = ReturnType<typeof createExtensionUpdates>

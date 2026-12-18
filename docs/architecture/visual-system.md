@@ -9,7 +9,7 @@
 | Kind | Fields |
 | --- | --- |
 | Solid colour | `color` |
-| Image | `imageId` of an uploaded background image, `fit` (fill or fit), `focus` (0–1 on each axis, kept in view when cropped), `dim` (0–80%) |
+| Image | `imageId` of an uploaded background image, `fit` (fill or fit), `focus` (0–1 on each axis, kept in view when cropped), `dim` (0–80%), `blur` (0–100, a Gaussian blur of up to 4% of the image's drawn width; the server makes the blurred copy for displays, Studio previews it with CSS) |
 | Shader | A Paper Shaders `preset` (mesh gradient, grain gradient, warp or dot orbit), `colors` (2–4, or null for a ramp of the display key colour) and `speed` (0–2) |
 
 **Images.** Anyone signed in can upload JPEG, PNG, WebP or AVIF up to 20 MiB. The server never keeps the upload: it applies the orientation, removes metadata and stores WebP renditions (quality 90, smart chroma subsampling) at 640, 1280, 1920, 2560 and 3840 px wide plus the image's own width when that falls between them (never enlarged), in PostgreSQL so backup and restore cover them, under a 1 GiB household cap. Displays send their screen size in device pixels and get the smallest rendition that covers it once cropped to fill; Low power sends CSS pixels. A paired display can load only images its active revision shows, and caches them for offline use. An image can't be deleted while a draft or active revision shows it, and images uploaded more than 30 days ago that nothing refers to are removed by maintenance. HEIC isn't accepted because the image library the server uses can't decode it.

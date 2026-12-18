@@ -9,7 +9,7 @@ import {
   CheckmarkCircle02Icon as CircleCheckIcon,
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
@@ -33,7 +33,8 @@ import {
   useReleases, type ExtensionPreview, type ReleaseSummary,
 } from "./data"
 import { ExtensionActions } from "./lifecycle"
-import { AccessRating, CodeNotice, RuntimePermissions } from "./runtime-permissions"
+import { ExtensionUpdates } from "./updates"
+import { accessRating, CodeNotice, RuntimePermissions } from "./runtime-permissions"
 
 /** What the page shows about one release, whether it comes from GitHub (a preview) or from this server (installed). */
 type ReleaseView = {
@@ -146,7 +147,8 @@ export default function ExtensionDetail() {
     }
   }, [installAfterCheck, preview.data, installed])
 
-  return <LiveShell section="extensions" title={title} detail>
+  return <LiveShell section="extensions" page={installed ? "installed" : "discover"} title={title} detail
+    parent={installed ? { label: "Installed", to: "/extensions/installed" } : { label: "Discover", to: "/extensions" }}>
     <div className="px-4 pt-4 pb-10 sm:px-6 lg:px-10 lg:pt-7">
       {justInstalled && installed && <Alert variant="success" role="status" className="mb-6">
         <StudioIcon icon={CircleCheckIcon} aria-hidden />
@@ -210,7 +212,8 @@ export default function ExtensionDetail() {
         </div>
         <TabsPanel value="overview">
           {loading ? <p role="status" className="flex items-center gap-2 py-6"><Spinner />Checking the release…</p>
-            : view && <Overview view={view} repository={repository} />}
+            : view && <Overview view={view} repository={repository}
+              updates={installed && !wantsPreview ? <ExtensionUpdates extension={installed} onDone={setNotice} /> : null} />}
         </TabsPanel>
         <TabsPanel value="contents">{view && <Contents view={view} />}</TabsPanel>
         <TabsPanel value="releases">
@@ -225,7 +228,7 @@ export default function ExtensionDetail() {
   </LiveShell>
 }
 
-function Overview({ view, repository }: { view: ReleaseView; repository: string }) {
+function Overview({ view, repository, updates }: { view: ReleaseView; repository: string; updates?: React.ReactNode }) {
   return <div className="mt-3 grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
     <div className="grid gap-6">
       <DetailSection title="Contents">
@@ -247,14 +250,16 @@ function Overview({ view, repository }: { view: ReleaseView; repository: string 
       </DetailSection>
     </div>
     <div className="grid gap-6">
+      {updates}
       <DetailSection title="What it can do">
         <dl>
           {view.manifest.runtime ? <>
-            <DetailRow label="Runs code" meta="In Haku’s sandbox, on this server"><AccessRating manifest={view.manifest} /></DetailRow>
-            <DetailRow label="Reaches">{[
-              ...view.manifest.runtime.network.map(entry => entry.host),
-              ...view.manifest.runtime.local.map(() => "a device you enter"),
-            ].join(", ") || "Nothing outside Haku"}</DetailRow>
+            {/* Plain text, not badges: it has to wrap in the narrow column. */}
+            <DetailRow label="Runs code">{accessRating(view.manifest).join(" · ") || "In Haku’s sandbox"}</DetailRow>
+            <DetailRow label="Reaches">{view.manifest.runtime.network.length || view.manifest.runtime.local.length ? <ul>
+              {view.manifest.runtime.network.map(entry => <li key={entry.host}><Hostname host={entry.host} /></li>)}
+              {view.manifest.runtime.local.length > 0 && <li>A device you enter</li>}
+            </ul> : "Nothing outside Haku"}</DetailRow>
             <DetailRow label="Writes">{view.manifest.runtime.actions ? "Responds to its widgets’ controls" : "Nothing · read-only"}</DetailRow>
           </> : <>
             <DetailRow label="Reads">Only resources you share with a Space</DetailRow>
@@ -433,4 +438,10 @@ function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }:
     </Alert>}
     </>}
   </ResponsiveOverlay>
+}
+
+/** A host name that, when it has to wrap, breaks after a dot rather than mid-word. */
+function Hostname({ host }: { host: string }) {
+  const parts = host.split(".")
+  return <>{parts.map((part, index) => <Fragment key={index}>{part}{index < parts.length - 1 && <>.<wbr /></>}</Fragment>)}</>
 }

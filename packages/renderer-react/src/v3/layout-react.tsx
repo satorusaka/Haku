@@ -62,7 +62,7 @@ export function Grid({node,render,path,zoom}:{node:GridNode; render:Render; path
   </div>
 }
 
-function appearance(m:V3Modifier,tone:(index:V3Expr)=>string):CSSProperties {
+function appearance(m:V3Modifier,tone:(index:V3Expr,keep:boolean)=>string):CSSProperties {
   switch(m.op) {
     case 'padding': return {padding:m.all !== undefined ? units(m.all) : `${units(m.vertical ?? 0)} ${units(m.horizontal ?? 0)}`}
     // A concentric corner is resolved after layout from the measured boxes (concentric.ts), in the tile's corner shape.
@@ -71,7 +71,7 @@ function appearance(m:V3Modifier,tone:(index:V3Expr)=>string):CSSProperties {
     case 'background': return {background:m.paint==='accent' ? 'var(--hv3-color)' :
       m.paint==='accentWash' ? 'color-mix(in srgb, var(--hv3-tone, var(--hv3-color)) 17%, transparent)' :
       'var(--hv3-'+m.paint+')'}
-    case 'tone': return {'--hv3-tone':tone(m.index)} as CSSProperties
+    case 'tone': return {'--hv3-tone':tone(m.index,m.tinted === 'keep')} as CSSProperties
     case 'frame': return {
       width:m.width === undefined ? 'auto' : units(m.width),
       height:m.height === undefined ? 'auto' : units(m.height),
@@ -100,7 +100,7 @@ const bleedSides: Record<Extract<V3Modifier,{op:'bleed'}>['sides'], ('top'|'bott
  * `opener` says what tapping an `opensCover` node does now: bring the display's cover back, or nothing (undefined), in
  * which case the node is not a button. The wrapper is the same either way, so the layout never moves.
  */
-export function Modified({node,path,render,tone,opener}:{node:V3Node;path:string;render:Render;tone:(index:V3Expr)=>string
+export function Modified({node,path,render,tone,opener}:{node:V3Node;path:string;render:Render;tone:(index:V3Expr,keep:boolean)=>string
   opener?:(event:string,input:string)=>(()=>void)|undefined
 }) {
   const {modifiers,priority,...base} = node

@@ -290,6 +290,10 @@ test('grouped list date and tone expressions are scoped and typed', () => {
   assert.equal(validateManifest(withRoot(calendar,{type:'text',text:'bad tone',modifiers:[{op:'tone',index:'violet'}]}))[0].code,'FIELD_TYPE')
   // HAK-371: a calendar colour paints by name, and a string field only when it holds calendar colours.
   assert.deepEqual(validateManifest(withRoot(calendar,{type:'text',text:'blue tone',modifiers:[{op:'tone',index:'blue'}]})),[])
+  // A paint can keep its colour in tinted appearance (HAK-439); 'keep' is the only value.
+  assert.deepEqual(validateManifest(withRoot(calendar,{type:'text',text:'kept',modifiers:[{op:'tone',index:'blue',tinted:'keep'}]})),[])
+  assert.deepEqual(validateManifest(withRoot(calendar,{type:'strip',index:'blue',tinted:'keep'})),[])
+  assert.notDeepEqual(validateManifest(withRoot(calendar,{type:'strip',index:'blue',tinted:'key'})),[])
   assert.equal(validateManifest(withRoot(calendar,{...list,row:{type:'strip',index:ref('$item.title')}}))[0].code,'FIELD_TYPE')
 })
 

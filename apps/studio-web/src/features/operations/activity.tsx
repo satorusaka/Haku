@@ -89,6 +89,8 @@ export const actionLabels: Record<string, string> = {
   "extension.update": "Extension updated",
   "extension.rollback": "Extension rolled back",
   "extension.remove": "Extension removed",
+  "extension.update-policy": "Extension update rule changed",
+  "extension.skip": "Extension update skipped or allowed again",
   "widget.stage": "Widget staged",
   "widget.activate": "Widget version activated",
   "widget.retire": "Widget retired",
