@@ -54,6 +54,14 @@ A value's `format` takes `hour` (the bare hour on the household's clock: 08, or 
 `hourOfDay` (08:00, or 8 AM) and `weekday` (the short day name). `pad: 2` puts a figure space before a one-digit
 number, so a column lines up on its last digit, as v2's pad.
 
+## Weather now
+
+Besides the condition, temperature, high, low and humidity, a report carries what the temperature feels like
+(`feelsLike`, in `unit`), the wind (`windSpeed` in `windUnit`, which is `km/h`, `m/s`, `mph` or `kn`; `windBearing` in
+degrees and `windDirection`, one of the eight compass points) and the UV index (`uvIndex`), each null where the source
+has none (HAK-457). Home Assistant sends its weather entity's `apparent_temperature`, `wind_speed`, `wind_bearing` and
+`uv_index`. Today's chance of rain is the first daily item's, `daily.0.precipitation`.
+
 ## Condition tint
 
 `weatherTint(layout, condition)` paints the tile in the host's colour for the condition, from v2's Weather colours

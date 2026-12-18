@@ -54,6 +54,18 @@ test('a Home Assistant weather entity maps to weather.forecast.v1 with today\'s 
   assert.ok(validWeather.safeParse(report).success, JSON.stringify(validWeather.safeParse(report).error?.issues))
 })
 
+test('feels-like, wind and the UV index come from the weather entity (HAK-457)', () => {
+  const report = weatherReport(home('sunny', { apparent_temperature: 31.24, wind_speed: 12.3, wind_speed_unit: 'km/h', wind_bearing: 50, uv_index: 7 }),
+    forecasts([]), forecasts([]), '°C', 'Asia/Singapore', now)
+  assert.deepEqual([report.feelsLike, report.windSpeed, report.windUnit, report.windBearing, report.windDirection, report.uvIndex],
+    [31.24, 12.3, 'km/h', 50, 'NE', 7])
+  assert.ok(validWeather.safeParse(report).success, JSON.stringify(validWeather.safeParse(report).error?.issues))
+  // A bearing HA names as a compass word, knots, and readings it doesn't send.
+  const named = weatherReport(home('sunny', { wind_bearing: 'SSW', wind_speed: 8, wind_speed_unit: 'kt' }), forecasts([]), forecasts([]), '°C', 'Asia/Singapore', now)
+  assert.deepEqual([named.windBearing, named.windDirection, named.windUnit, named.feelsLike, named.uvIndex], [202.5, 'SW', 'kn', null, null])
+  assert.ok(validWeather.safeParse(named).success)
+})
+
 test('the daily forecast is today and the days after, one a day, each timed at midday where the household is', () => {
   const daily = forecasts([
     { datetime: '2026-11-29T16:00:00+00:00', condition: 'sunny', temperature: 30, templow: 24 }, // 30 Nov in Singapore: over
@@ -90,7 +102,7 @@ test('rainAt is the first hour ahead when rain is likely', () => {
 
 test('a weather entity without forecasts still reports the weather now', () => {
   const report = weatherReport(home('exceptional-new', { temperature_unit: 'K' }), null, { error: true }, '°F', 'UTC', now)
-  assert.deepEqual(report, { location: null, condition: null, temperature: 25.4, unit: '°F', high: null, low: null, humidity: 78, hourly: [], daily: [], rainAt: null })
+  assert.deepEqual(report, { location: null, condition: null, temperature: 25.4, unit: '°F', high: null, low: null, humidity: 78, feelsLike: null, windSpeed: null, windUnit: null, windBearing: null, windDirection: null, uvIndex: null, hourly: [], daily: [], rainAt: null })
   assert.ok(validWeather.safeParse(report).success)
 })
 

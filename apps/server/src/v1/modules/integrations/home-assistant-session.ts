@@ -91,7 +91,8 @@ const state = z.object({
     swing_mode: z.unknown().optional(), swing_modes: z.unknown().optional(),
     preset_mode: z.unknown().optional(), preset_modes: z.unknown().optional(),
     swing_horizontal_mode: z.unknown().optional(), swing_horizontal_modes: z.unknown().optional(),
-    temperature_unit: z.unknown().optional(), humidity: z.unknown().optional(),
+    temperature_unit: z.unknown().optional(), humidity: z.unknown().optional(), apparent_temperature: z.unknown().optional(),
+    wind_speed: z.unknown().optional(), wind_speed_unit: z.unknown().optional(), wind_bearing: z.unknown().optional(), uv_index: z.unknown().optional(),
     // Generic controls (ADR-033).
     supported_color_modes: z.unknown().optional(), color_mode: z.unknown().optional(), color_temp_kelvin: z.unknown().optional(),
     min_color_temp_kelvin: z.unknown().optional(), max_color_temp_kelvin: z.unknown().optional(), effect: z.unknown().optional(),
@@ -436,6 +437,23 @@ const forecastEntry = z.object({
   templow: z.unknown().optional(), precipitation_probability: z.unknown().optional(),
 })
 const forecastResponse = z.object({ response: z.record(z.string(), z.object({ forecast: z.array(forecastEntry).max(500) })) })
+const windUnits = ['km/h', 'm/s', 'mph', 'kn'] as const
+const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const
+const ranged = (value: unknown, min: number, max: number) =>
+  typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? Math.round(value * 10) / 10 : null
+/** Wind now (HAK-457): HA's speed in its own unit, the bearing in degrees (a compass word when HA gives one) and the 8-point direction. */
+function wind(attributes: Record<string, unknown>) {
+  const unit = attributes.wind_speed_unit === 'kt' ? 'kn' : attributes.wind_speed_unit
+  const word = typeof attributes.wind_bearing === 'string' ? attributes.wind_bearing.toUpperCase() : undefined
+  const named = word ? ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'].indexOf(word) : -1
+  const bearing = named >= 0 ? named * 22.5 : ranged(attributes.wind_bearing, 0, 360)
+  return {
+    windSpeed: ranged(attributes.wind_speed, 0, 500),
+    windUnit: windUnits.includes(unit as never) ? unit as typeof windUnits[number] : null,
+    windBearing: bearing,
+    windDirection: bearing === null ? null : compass[Math.round(bearing / 45) % 8]!,
+  }
+}
 const percent = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100 ? Math.round(value) : null
 
 /** The day a time falls on in a time zone, as YYYY-MM-DD. */
@@ -491,7 +509,8 @@ export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, 
     location, condition, temperature: temperature(value.attributes.temperature),
     unit: own === '°C' || own === '°F' ? own : unit,
     high: day ? temperature(day.temperature) : null, low: day ? temperature(day.templow) : null,
-    humidity: percent(value.attributes.humidity), hourly, daily, rainAt: rain?.time ?? null,
+    humidity: percent(value.attributes.humidity), feelsLike: temperature(value.attributes.apparent_temperature),
+    ...wind(value.attributes), uvIndex: ranged(value.attributes.uv_index, 0, 30), hourly, daily, rainAt: rain?.time ?? null,
   }
 }
 

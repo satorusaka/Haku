@@ -190,6 +190,7 @@ export function forecast(): Report {
   ] as const).map(([condition, high, low, precipitation], i) => ({ time: dayAt(i), condition, high, low, precipitation }))
   return {
     location: 'Singapore', condition: 'partly-cloudy', temperature: 28, unit: '°C', high: 31, low: 25, humidity: 78,
+    feelsLike: 33, windSpeed: 12, windUnit: 'km/h', windBearing: 45, windDirection: 'NE', uvIndex: 7,
     rainAt: hourly[4]!.time, hourly, daily,
   }
 }
