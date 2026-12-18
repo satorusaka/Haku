@@ -12,6 +12,7 @@ import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, type CatalogEntry } from "./catalog"
 import { useContext } from "react"
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { CalendarColor } from "@haku/contracts/v3"
 import { useSignedInOwner } from "@/session/session"
 import { useSetResourceColor } from "@/features/integrations/data"
@@ -186,7 +187,8 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
       </p>}
     </div>}
     {/* Only a widget that declares a label has one: publish refuses a setting the widget doesn't declare. */}
-    {(!entry || Object.hasOwn(entry.manifest.settings, "label")) && <Field className="items-stretch gap-1"><FieldLabel className={fieldLabel}>Widget label</FieldLabel>
+    {/* A Full Page widget shows no label of its own, so it has none to set. */}
+    {!fullPage && (!entry || Object.hasOwn(entry.manifest.settings, "label")) && <Field className="items-stretch gap-1"><FieldLabel className={fieldLabel}>Widget label</FieldLabel>
       <Input maxLength={120} defaultValue={widgetName(widget)} key={`${widget.id}-${widget.settings.label}`}
         onBlur={event => {
           const label = event.target.value.trim()
@@ -234,9 +236,14 @@ function SlotsSection({ widget, slots, resources, onEdit }: {
       const entry = current && complications.get(current.definitionId)
       const choices = [...(declared.required ? [] : [{ value: "none", label: "None" }]), ...fits.map(item => ({ value: item.id, label: item.title }))]
       return <div key={slot} className="grid gap-2">
-        {choices.length ? <SettingField name={`slot-${slot}`} context={{ boundValues: null }}
-          declaration={{ kind: "choice", label: slotLabel(slot), default: "none", choices }}
-          value={current?.definitionId ?? "none"} onChange={next => choose(slot, String(next))} />
+        {/* A dropdown row like Background: the list grows with every installed complication that fits. */}
+        {choices.length ? <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3">
+          <span id={`editor-slot-${slot}`} className="text-sm text-haku-secondary">{slotLabel(slot)}</span>
+          <Select items={choices} value={current?.definitionId ?? "none"} onValueChange={next => { if (next && next !== (current?.definitionId ?? "none")) choose(slot, next) }}>
+            <SelectTrigger aria-labelledby={`editor-slot-${slot}`} size="sm"><SelectValue /></SelectTrigger>
+            <SelectPopup alignItemWithTrigger={false}>{choices.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+          </Select>
+        </div>
           : <p className="text-xs text-haku-secondary" role="note">{slotLabel(slot)}: no installed complication fits this slot.</p>}
         {entry && Object.entries(entry.manifest.inputs).map(([key, input]) => {
           const labelId = `editor-slot-${slot}-${key}`

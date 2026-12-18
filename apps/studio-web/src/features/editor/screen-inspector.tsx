@@ -179,7 +179,9 @@ export function ScreenNeeded({ configuration, reportedScreen, readOnly, onChange
  * A page's own zoom (ADR-028): its grid is generated from the display's screen at that zoom, so a page can have bigger
  * or smaller cells than the rest. "Display" follows the display's zoom. A change that unplaces widgets asks first.
  */
-export function PageZoomControl({ configuration, pageId, readOnly, labelClassName, onChange }: {
+export function PageZoomControl({ configuration, pageId, readOnly, labelClassName, onChange, fullPage = false }: {
+  /** A Full Page has no cells: its zoom sizes the widget's type and layout instead. */
+  fullPage?: boolean
   configuration: V1Configuration
   pageId: string
   readOnly: boolean
@@ -209,7 +211,7 @@ export function PageZoomControl({ configuration, pageId, readOnly, labelClassNam
       <SelectTrigger aria-labelledby="editor-page-zoom"><SelectValue /></SelectTrigger>
       <SelectPopup alignItemWithTrigger={false}>{items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
     </Select>
-    <FieldDescription>Overrides the display's zoom on this page only. Larger zoom makes fewer, bigger cells.</FieldDescription>
+    <FieldDescription>Overrides the display's zoom on this page only. {fullPage ? "Larger zoom makes the page's text and layout bigger." : "Larger zoom makes fewer, bigger cells."}</FieldDescription>
     <AlertDialog open={pending !== null} onOpenChange={open => { if (!open) setPending(null) }}>
       {pending && <AlertDialogPopup>
         <AlertDialogHeader>

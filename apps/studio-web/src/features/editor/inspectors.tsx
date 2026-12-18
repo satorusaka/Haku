@@ -194,7 +194,11 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
       </div>
     </InspectorSection>
   }
-  if (embedded) return <InspectorSections>{appearanceSection()}</InspectorSections>
+  if (embedded) return <InspectorSections>
+    {configuration && onChangeConfiguration && <PageZoomControl fullPage={Boolean(page.fullPage)} configuration={configuration} pageId={page.id}
+      readOnly={readOnly} labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
+    {appearanceSection()}
+  </InspectorSections>
   return <InspectorSections>
     <div>
       <h2 className="wrap-anywhere text-xl font-normal">{page.name}</h2>
@@ -204,7 +208,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
     </div>
     <div className="grid gap-5">
       <Property icon={GridFourIcon} label="Layout" value={page.fullPage ? "Full Page" : "Grid"} />
-      {configuration && onChangeConfiguration && <PageZoomControl configuration={configuration} pageId={page.id} readOnly={readOnly}
+      {configuration && onChangeConfiguration && <PageZoomControl fullPage={Boolean(page.fullPage)} configuration={configuration} pageId={page.id} readOnly={readOnly}
         labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
     </div>
     {appearanceSection()}

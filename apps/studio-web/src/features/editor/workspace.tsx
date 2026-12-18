@@ -110,7 +110,6 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const fullPageOf = !readOnly && selected?.fullPage && (!picked || picked.widget.id === selected.fullPage.instanceId)
     ? (() => { const widget = selected.widgets.find(item => item.id === selected.fullPage!.instanceId); return widget ? { page: selected, widget } : undefined })()
     : undefined
-  const fullPageTabs = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("fptabs")
   const screenNeeded = needsScreen(configuration)
   const full = configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0) >= 100
   const unplaced = pages.reduce((total, page) => {
@@ -253,7 +252,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault()
       commit(removeWidgets(draft, widgetIds))
-      selectPage(picked.page.id)
+      // A Full Page widget takes its page with it (unless it was the last page).
+      selectPage(picked.page.fullPage?.instanceId === picked.widget.id ? undefined : picked.page.id)
       return
     }
     if (modifier && event.key.toLowerCase() === "d") {
@@ -364,9 +364,9 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     // Pages other than the one every target is already on.
     const homes = new Set(targets.map(target => findWidget(configuration, target)?.page.id))
     const destinations = pages.filter(page => !(homes.size === 1 && homes.has(page.id)) && !page.fullPage)
-    // A Full Page widget is its page: it can only be removed, which leaves an empty page.
-    if (found.page.fullPage?.instanceId === id) return [{ label: "Remove", icon: Delete02Icon, destructive: true,
-      onSelect: () => { commit(removeWidgets(draft, [id])); selectPage(found.page.id) } }]
+    // A Full Page widget is its page: removing it deletes the page, as the page's own menu does.
+    if (found.page.fullPage?.instanceId === id) return [{ label: found.page.cover ? "Delete cover" : "Delete page", icon: Delete02Icon, destructive: true,
+      onSelect: () => { commit(removeWidgets(draft, [id])); selectPage() } }]
     return [
       ...(findPlacement(found.page, orientation, id) ? [{ label: "Unplace", icon: DashboardSquareRemoveIcon, onSelect: () => unplace(id) }] : []),
       ...(destinations.length ? [{ label: "Move to page", icon: ArrowMoveUpRightIcon,
@@ -547,8 +547,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             </Toolbar>} />
         </ReactFlowProvider>}
       </section>
-      <aside aria-label={picked ? "Widget inspector" : selected ? "Page inspector" : "Display inspector"} className="w-[300px] shrink-0 overflow-y-auto border-s border-haku-divider-subtle bg-shell p-5">
-        {fullPageOf ? <FullPageInspector key={fullPageOf.page.id} tabs={fullPageTabs} pageName={fullPageOf.page.name}
+      <aside aria-label={fullPageOf ? "Full Page inspector" : picked ? "Widget inspector" : selected ? "Page inspector" : "Display inspector"} className="w-[300px] shrink-0 overflow-y-auto border-s border-haku-divider-subtle bg-shell p-5">
+        {fullPageOf ? <FullPageInspector key={fullPageOf.page.id} pageName={fullPageOf.page.name}
             home={configuration.homePageId === fullPageOf.page.id}
             subtitle={`${fullPageOf.page.cover ? "Cover" : `Page ${String(pages.indexOf(fullPageOf.page) + 1).padStart(2, "0")} · Full Page`} · ${catalog.get(fullPageOf.widget.definitionId)?.title ?? "Widget"}`}
             widget={<WidgetInspector headless selectedCount={1} widget={fullPageOf.widget} page={fullPageOf.page}
@@ -557,6 +557,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
                 ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
               onMove={() => undefined} />}
             page={<PageInspector embedded page={fullPageOf.page} index={pages.indexOf(fullPageOf.page)} orientation={orientation}
+              configuration={configuration} onChangeConfiguration={viewConfiguration ? undefined : next => change(next)}
               readOnly={readOnly} catalog={catalog} preview={displayStyle} onSelectWidget={() => undefined}
               onChangePage={viewConfiguration ? undefined : next => change({ ...configuration, pages: configuration.pages.map(page => page.id === next.id ? next : page) })} />} />
           : picked ? <WidgetInspector key={picked.widget.id}
