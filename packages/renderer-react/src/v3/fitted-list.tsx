@@ -5,7 +5,7 @@ import { itemTone } from './tones.ts'
 import { usePrefersReducedMotion } from './media.tsx'
 import { useMotionHost } from './motion.tsx'
 import { ScrollingList } from './scrolling-list.tsx'
-import { layoutRect, screenScale } from './measure.ts'
+import { layoutRect, observeResize, screenScale } from './measure.ts'
 
 type ListNode = Extract<V3Node,{type:'fitList'}>
 type Props = {
@@ -85,10 +85,9 @@ export function FittedList({node,scope,env,path,complete,until,render}:Props) {
         old.compact === selected.compact && old.overflow === selected.overflow ? old : selected)
     }
     measure()
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : undefined
-    observer?.observe(box)
+    const disconnect = observeResize(box,measure)
     document.fonts?.addEventListener('loadingdone',measure)
-    return () => {observer?.disconnect(); document.fonts?.removeEventListener('loadingdone',measure)}
+    return () => {disconnect(); document.fonts?.removeEventListener('loadingdone',measure)}
   },[rows.length,complete,limit,render])
   if (!available) return <span role="status">Unavailable</span>
   if (scrolls) return <ScrollingList node={node} rows={rows} path={path}

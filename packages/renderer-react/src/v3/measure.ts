@@ -19,3 +19,24 @@ export function layoutRect(element: Element, scale = screenScale(element)): DOMR
   const rect = element.getBoundingClientRect()
   return scale === 1 ? rect : new DOMRect(rect.x / scale, rect.y / scale, rect.width / scale, rect.height / scale)
 }
+
+/**
+ * Call `refit` when `element` changes size. A ResizeObserver reports every element once as soon as it is observed, and
+ * the fitting hooks have just measured at that size, so that first report is skipped when the box is still the size it
+ * was here: it ran the whole fit a second time on every render. Returns the disconnect.
+ */
+export function observeResize(element: Element, refit: () => void): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => {}
+  const start = element.getBoundingClientRect()
+  let first = true
+  const observer = new ResizeObserver(entries => {
+    if (first) {
+      first = false
+      const size = entries.at(-1)?.borderBoxSize?.[0]
+      if (size && Math.abs(size.inlineSize - start.width) < 0.5 && Math.abs(size.blockSize - start.height) < 0.5) return
+    }
+    refit()
+  })
+  observer.observe(element, { box: 'border-box' })
+  return () => observer.disconnect()
+}
