@@ -24,12 +24,15 @@ export function PublicationHistory({ display }: { display: Display }) {
   if (!entries.length) return <EmptyState icon={<StudioIcon icon={HistoryIcon} />} title="No publications yet"
     description="Revisions appear here when this display is published." />
 
-  return <section aria-label="Publication history" className="grid gap-4 py-3">
-    <ul aria-label="Published revisions" className="divide-y border-y border-haku-divider-subtle">
+  return <section aria-label="Publication history" className="grid gap-4">
+    <ul aria-label="Published revisions" className="divide-y divide-haku-divider-subtle">
       {entries.map(item => <li key={item.id} className="py-2">
         <div className="flex min-h-10 flex-wrap items-center gap-3 text-sm">
-          <time className="flex-1" dateTime={item.publishedAt}>{lastSeenLabel(item.publishedAt)}</time>
-          {item.id === display.activeRevisionId && <StatusBadge tone="positive">Active</StatusBadge>}
+          <span className="grid flex-1 gap-0.5">
+            <time dateTime={item.publishedAt}>{lastSeenLabel(item.publishedAt)}</time>
+            <span className="font-mono text-[11px] text-haku-tertiary">r·{item.id.slice(0, 7)}</span>
+          </span>
+          {item.id === display.activeRevisionId && <StatusBadge tone="positive">Live</StatusBadge>}
           <Button variant="outline" size="sm" aria-label={`${selected === item.id ? "Hide" : "View"} pages from revision ${item.id.slice(0, 8)}`}
             aria-expanded={selected === item.id} onClick={() => setSelected(selected === item.id ? null : item.id)}>
             {selected === item.id ? "Hide pages" : "View pages"}<StudioIcon icon={selected === item.id ? ArrowUp01Icon : ArrowDown01Icon} />

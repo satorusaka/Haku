@@ -168,9 +168,18 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   const reported = await body('GET', path)
   assert.deepEqual([reported.viewport.widthCssPx, reported.viewport.heightCssPx], [1024, 600])
 
-  // Calibration (ADR-028): a display created without a screen size gets one from its first calibration.
+  // A display created without a screen size takes the size its first screen reported when that screen is approved,
+  // so the screen needs no calibrating. Calibration (ADR-028) can still change it later.
   const bare = await body('POST', '/spaces/' + spaceId + '/displays', { name: 'Porch' }, 201)
   assert.deepEqual((await body('GET', '/displays/' + bare.id + '/draft')).configuration.profiles, {})
+  await pairDisplay(app, { origin, ownerCookie, displayId: bare.id })
+  const sized = (await body('GET', '/displays/' + bare.id + '/draft')).configuration
+  assert.deepEqual([sized.defaultOrientation, sized.profiles.landscape?.widthCssPx, sized.profiles.landscape?.heightCssPx, sized.profiles.portrait],
+    ['landscape', 1280, 800, undefined])
+  assert.ok((await body('GET', '/owner/audit')).items.some(item => item.action === 'display.calibrate' && item.targetIds[0] === bare.id))
+  // A display that already has a size keeps it when another screen is approved onto it.
+  await pairDisplay(app, { origin, ownerCookie, displayId: bare.id, screen: { widthCssPx: 800, heightCssPx: 480, devicePixelRatio: 1 } })
+  assert.equal((await body('GET', '/displays/' + bare.id + '/draft')).configuration.profiles.landscape?.widthCssPx, 1280)
   const barePairing = cookie(await pairDisplay(app, { origin, ownerCookie, displayId: bare.id }))
   const calibrated = await body('POST', '/runtime/calibration', { widthCssPx: 1024, heightCssPx: 600 }, 200, barePairing)
   assert.equal(calibrated.orientation, 'landscape')

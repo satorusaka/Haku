@@ -10,6 +10,10 @@
 @source "./";
 
 @custom-variant dark (&:where([data-hd-ui="dark"], [data-hd-ui="dark"] *));
+/* The Settings page's layout widths, after the display zoom (settings-page.tsx): narrow is a phone's, wide shows the
+   section list. Media queries can't see the zoom. */
+@custom-variant narrow (&:where([data-settings-width="narrow"] *));
+@custom-variant wide (&:where([data-settings-width="wide"] *));
 
 /* Displays are touch screens: keep coss's touch sizes everywhere by never matching its sm: (desktop) sizes. */
 @theme {

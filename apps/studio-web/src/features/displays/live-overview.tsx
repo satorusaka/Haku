@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useParams, useSearchParams } from "react-router"
+import { Link, useParams } from "react-router"
 import {
-  ArrowLeft02Icon, ArrowRight02Icon, CloudUploadIcon, Edit02Icon, Home01Icon, LinkOffIcon, ReloadIcon, Settings02Icon,
+  ArrowLeft02Icon, ArrowRight02Icon, CloudUploadIcon, Edit02Icon, HistoryIcon, Home01Icon, LinkOffIcon, ReloadIcon, Settings02Icon,
   Tv02Icon as DisplayIcon, WifiDisconnected01Icon,
 } from "@hugeicons/core-free-icons"
 import {
@@ -24,7 +24,8 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { OTPField, OTPFieldInput, OTPFieldSeparator } from "@/components/ui/otp-field"
 import { Spinner } from "@/components/ui/spinner"
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
+import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
+import { useMediaQuery } from "@/shell/use-media-query"
 import { publicationChanges } from "@/features/editor/publish-review"
 import { LiveShell } from "@/features/live-shell"
 import { actionLabels } from "@/features/operations/activity"
@@ -34,11 +35,10 @@ import { cn } from "@/lib/utils"
 import { useIsOwner } from "@/session/session"
 import { AddDisplayDialog } from "./add-display-dialog"
 import { DisplayActions } from "./display-actions"
-import { DisplayPages, useDisplayPages } from "./display-pages"
 import { PublicationHistory } from "./display-publications"
 import { appearanceSummary } from "./display-settings"
 import { DisplaySettingsSheet } from "./display-settings-sheet"
-import { orderedPages } from "./page-order"
+import { orderedPages, rotationPages } from "./page-order"
 import { PageMiniature } from "./page-miniature"
 import { ago, clientLabel, duration, screenSize } from "./screen-labels"
 
@@ -73,11 +73,6 @@ function DisplayOverview({ displayId }: { displayId: string }) {
     queryKey: ["overview", "live", displayId, display.data?.activeRevisionId], enabled: isOwner && Boolean(display.data?.activeRevisionId),
     refetchInterval: 15_000, queryFn: ({ signal }) => studioApi.ownerDisplayLive(displayId, signal),
   })
-  const [params, setParams] = useSearchParams()
-  const requested = params.get("tab")
-  const tab = requested === "pages" || requested === "history" ? requested : "overview"
-  const pages = useDisplayPages(display.data, config, tab === "pages")
-  const pageCount = pages.selected.data?.configuration.pages.length
   const [pairing, setPairing] = useState<{ code: string } | null>(null)
   const [pairingOpen, setPairingOpen] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -108,7 +103,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   return (
     <LiveShell title={current.name} detail>
       <div className="px-4 pt-4 pb-10 sm:px-6 lg:px-10 lg:pt-7">
-        <header className="mb-5 flex flex-wrap items-start justify-between gap-4">
+        <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div className="grid min-w-0 gap-2">
             <div className="flex flex-wrap items-center gap-3">
               <h1 tabIndex={-1} ref={heading} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">{current.name}</h1>
@@ -123,31 +118,18 @@ function DisplayOverview({ displayId }: { displayId: string }) {
           </div>
           <DisplaySettingsSheet displayId={current.id} displayName={current.name} open={settingsOpen} onOpenChange={setSettingsOpen} />
         </header>
-        <Tabs value={tab} onValueChange={value => setParams(value === "overview" ? {} : { tab: value }, { replace: true })}>
-          <div className="border-b border-haku-divider-subtle">
-            <TabsList variant="underline" aria-label="Display details">
-              <TabsTab value="overview">Overview</TabsTab>
-              <TabsTab value="pages">Pages{pageCount !== undefined && ` · ${pageCount}`}</TabsTab>
-              <TabsTab value="history">History</TabsTab>
-            </TabsList>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="grid min-w-0 gap-5">
+            <NowShowing display={current} state={state} screen={screen.data ?? null} snapshot={live.data?.snapshot ?? null}
+              loading={live.isPending && live.fetchStatus !== "idle"} owner={isOwner} />
+            <Publication display={current} configuration={config.data?.source === "published" ? config.data.configuration : undefined}
+              publishedAt={config.data?.publishedAt ?? null} screen={screen.data ?? null} />
           </div>
-          <TabsPanel value="overview">
-            <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-              <div className="grid min-w-0 gap-5">
-                <NowShowing display={current} state={state} screen={screen.data ?? null} snapshot={live.data?.snapshot ?? null}
-                  loading={live.isPending && live.fetchStatus !== "idle"} owner={isOwner} />
-                <Publication display={current} configuration={config.data?.source === "published" ? config.data.configuration : undefined}
-                  publishedAt={config.data?.publishedAt ?? null} screen={screen.data ?? null} />
-              </div>
-              {isOwner && <div className="grid min-w-0 gap-5">
-                <ScreenCard display={current} screen={screen} onPair={pair} />
-                <Activity displayId={current.id} />
-              </div>}
-            </div>
-          </TabsPanel>
-          <TabsPanel value="pages"><DisplayPages pages={pages} /></TabsPanel>
-          <TabsPanel value="history"><PublicationHistory display={current} /></TabsPanel>
-        </Tabs>
+          {isOwner && <div className="grid min-w-0 gap-5">
+            <ScreenCard display={current} screen={screen} onPair={pair} />
+            <Activity displayId={current.id} />
+          </div>}
+        </div>
       </div>
       {pairing && <AddDisplayDialog key={pairing.code} display={current} initialCode={pairing.code} spaces={fleet.spaces} displays={fleet.displays}
         open={pairingOpen} onOpenChange={setPairingOpen} onDismissed={() => setPairing(null)} />}
@@ -186,8 +168,9 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
   const onScreen = state === "none" ? configuration?.homePageId : showingPage ?? configuration?.homePageId
   const [selected, setSelected] = useState<string | null>(null)
   const shown = selected ?? onScreen ?? null
-  const list = configuration ? orderedPages(configuration) : []
-  const current = list.find(page => page.id === shown) ?? list[0]
+  // The strip shows the pages the screen rotates through; a cover it is showing still fills the frame.
+  const list = configuration ? rotationPages(configuration) : []
+  const current = (configuration ? orderedPages(configuration) : []).find(page => page.id === shown) ?? list[0]
   const since = screen?.showing?.since
   const caption = selected && selected !== onScreen ? "Preview · not on the screen"
     : state === "online" ? `On screen now${since ? ` · since ${time(since)}` : ""}`
@@ -240,7 +223,18 @@ function Publication({ display, configuration, publishedAt, screen }: {
   const draft = useQuery({ queryKey: keys.draft(display.id), queryFn: ({ signal }) => studioApi.draft(display.id, signal) })
   const changes = draft.data ? publicationChanges(draft.data.configuration, configuration).length : undefined
   const delivered = screen?.showing?.revisionId === display.activeRevisionId
-  return <Section title="Publication">
+  const [history, setHistory] = useState(false)
+  const historyButton = useRef<HTMLButtonElement>(null)
+  const phone = useMediaQuery("(width < 768px)")
+  return <Section title="Publication" aside={<>
+    <Button ref={historyButton} variant="ghost" size="xs" className="text-haku-secondary" disabled={!display.activeRevisionId}
+      onClick={() => setHistory(true)}><StudioIcon icon={HistoryIcon} />History</Button>
+    <ResponsiveOverlay phone={phone} open={history} onOpenChange={setHistory} onOpenChangeComplete={() => {}} finalFocus={historyButton}
+      title="Publication history" description={`Every version of ${display.name} that was published, newest first.`}
+      footer={<Button variant="ghost" onClick={() => setHistory(false)}>Close</Button>}>
+      <PublicationHistory display={display} />
+    </ResponsiveOverlay>
+  </>}>
     <div className="grid sm:grid-cols-2">
       <div className="grid content-start gap-1 border-b border-haku-divider-subtle px-4 py-3.5 sm:border-e sm:border-b-0">
         <span className={label}>{screen ? "On the screen" : "Published"}</span>
@@ -384,7 +378,8 @@ const activityTones: Record<string, "positive" | "warning" | "neutral"> = {
 function Activity({ displayId }: { displayId: string }) {
   const { day } = useClock()
   const activity = useQuery({
-    queryKey: ["owner", "activity", "display", displayId], refetchInterval: 60_000,
+    // Close to live: a light read every few seconds while the page is visible (TanStack pauses it in the background).
+    queryKey: ["owner", "activity", "display", displayId], refetchInterval: 5_000,
     queryFn: ({ signal }) => studioApi.displayActivity(displayId, null, signal, 6),
   })
   const events = activity.data?.items ?? []

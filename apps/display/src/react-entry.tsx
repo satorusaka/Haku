@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DisplayBackground, DisplayGrid, DisplaySurface, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
 import { complicationPackagesOf, packagesOf, registryOf, widgetResources } from '@haku/browser/v3-runtime'
@@ -30,11 +30,10 @@ const appVersion = typeof __HAKU_BUILD_VERSION__ === 'string' ? __HAKU_BUILD_VER
 
 /**
  * Every kiosk opens /display (HAK-406). The pairing cookie, or offline the display last shown, says which display this
- * browser is; a browser with neither shows the pairing screen, and a new display calibrates right after it's added.
+ * browser is; a browser with neither shows the pairing screen. Approving it in Studio sizes the display from this screen.
  */
 function DisplayApp() {
   const [phase, setPhase] = useState<Identity | { kind: 'resolving'; reason?: 'ended' | 'retired' }>({ kind: 'resolving' })
-  const [calibrate, setCalibrate] = useState(false)
   useEffect(() => {
     if (phase.kind !== 'resolving' && phase.kind !== 'unreachable') return
     const stop = new AbortController()
@@ -46,14 +45,11 @@ function DisplayApp() {
     return () => { stop.abort(); window.clearTimeout(timer) }
   }, [phase])
   if (phase.kind === 'paired') {
-    return <ReactDisplay key={phase.displayId} displayId={phase.displayId} calibrate={calibrate}
-      onUnpaired={reason => { setCalibrate(false); setPhase({ kind: 'resolving', reason }) }} />
+    return <ReactDisplay key={phase.displayId} displayId={phase.displayId}
+      onUnpaired={reason => setPhase({ kind: 'resolving', reason })} />
   }
   if (phase.kind === 'unpaired') {
-    return <PairingScreen reason={phase.reason} onPaired={session => {
-      setCalibrate(true)
-      setPhase({ kind: 'paired', displayId: session.displayId })
-    }} />
+    return <PairingScreen reason={phase.reason} onPaired={session => setPhase({ kind: 'paired', displayId: session.displayId })} />
   }
   return <DisplaySurface style={{ ...defaultDisplayStyle, appearance: 'dark' }}>
     <main className="react-display"><section className="react-display-message" data-mode="starting">
@@ -65,8 +61,8 @@ function DisplayApp() {
   </DisplaySurface>
 }
 
-function ReactDisplay({ displayId, calibrate, onUnpaired }: {
-  displayId: string; calibrate: boolean; onUnpaired: (reason?: 'ended' | 'retired') => void
+function ReactDisplay({ displayId, onUnpaired }: {
+  displayId: string; onUnpaired: (reason?: 'ended' | 'retired') => void
 }) {
   const [store] = useState(() => createV1SettingsStore(displayId))
   const [controller] = useState(() => createV1DisplayController(displayId, { onSettings: versions => void store.changed(versions) }))
@@ -84,10 +80,7 @@ function ReactDisplay({ displayId, calibrate, onUnpaired }: {
   const [onSettings, setOnSettings] = useState(false)
   const preference = settings.orientation
   const idleSeconds = settings.idleReturnSeconds
-  const [calibrating, setCalibrating] = useState(calibrate)
-  // Right after pairing, calibration waits for the display's pages, then skips itself when the screen is exactly the
-  // size the display already has for its shape, as when the same screen is paired again.
-  const [afterPairing, setAfterPairing] = useState(calibrate)
+  const [calibrating, setCalibrating] = useState(false)
   useEffect(() => {
     function resize() { setBounds({ width: window.innerWidth, height: window.innerHeight }) }
     window.addEventListener('resize', resize)
@@ -234,13 +227,6 @@ function ReactDisplay({ displayId, calibrate, onUnpaired }: {
       body: `The Owner retired ${state.displayName ?? 'this display'} in Studio, and its saved pages were cleared from this browser.`,
       note: 'Showing the pairing screen' },
   }[state.mode]
-  const settled = state.mode === 'live' || state.mode === 'waiting' || state.mode === 'offline' || state.mode === 'update'
-  useEffect(() => {
-    if (!afterPairing || !settled) return
-    setAfterPairing(false)
-    const known = config?.profiles[bounds.width >= bounds.height ? 'landscape' : 'portrait']
-    if (known && known.widthCssPx === Math.round(bounds.width) && known.heightCssPx === Math.round(bounds.height)) setCalibrating(false)
-  }, [afterPairing, settled, config, bounds.width, bounds.height])
   // Idle return and Smart rotate never land on Settings; idle return leaves it for Home.
   const idle = useIdleReturn({
     seconds: idleSeconds,
@@ -372,7 +358,8 @@ function ReactDisplay({ displayId, calibrate, onUnpaired }: {
         </Viewport>
   }
   return <DisplaySurface style={style}>
-    <main className="react-display" data-dimmed={dimmed || undefined} data-resting={resting || undefined} style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined}
+    <main className="react-display" data-dimmed={dimmed || undefined} data-resting={resting || undefined}
+      style={{ '--hd-zoom': (profile?.zoom ?? 100) / 100, ...(brightness < 100 ? { filter: `brightness(${brightness / 100})` } : {}) } as CSSProperties}
       {...paging.handlers}>
       {live && fixedBackground && <div className="react-display-fixed-background" aria-hidden>
         <Viewport profile={profile!} bounds={bounds} mismatch={false}>
@@ -395,7 +382,7 @@ function ReactDisplay({ displayId, calibrate, onUnpaired }: {
         : state.ruleActive && rotationShown && !onSettings ? 'rotation' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
       <DisplayToolbar toolbar={toolbar} live={live} position={position} pages={order} onSettings={onSettings}
         onMove={step => move(step)} onHome={goHome} onOpenSettings={() => setOnSettings(true)} />
-      {calibrating && !afterPairing && <Calibration profiles={config?.profiles ?? {}} bounds={bounds}
+      {calibrating && <Calibration profiles={config?.profiles ?? {}} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
       {config && profile && <CoverLayer id={pill ? undefined : coverEvent?.id} motion={coverMotion}
         cover={coverEvent && !pill ? <EventCover event={coverEvent} configuration={config} packages={versions} registry={registry} frames={frames}

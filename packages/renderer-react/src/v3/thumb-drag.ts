@@ -6,7 +6,7 @@ import { useRef, useState, type PointerEvent } from 'react'
 /** How far a finger moves before a press on the track becomes a drag, in px (v2's slop). */
 export const thumbDragSlop = 6
 
-type Start = { x: number; offset: number; slot: number; pointer: number; rtl: boolean }
+type Start = { x: number; offset: number; slot: number; pointer: number; rtl: boolean; scale: number }
 
 export function useThumbDrag(count: number, onDrop: (index: number) => void) {
   // Positions are the thumb's distance from its resting place at the first option, in px, along the reading direction.
@@ -15,7 +15,7 @@ export function useThumbDrag(count: number, onDrop: (index: number) => void) {
   const end = () => { start.current = null; setX(undefined) }
   const at = (clientX: number) => {
     const s = start.current!
-    const moved = (clientX - s.x) * (s.rtl ? -1 : 1)
+    const moved = (clientX - s.x) / s.scale * (s.rtl ? -1 : 1)
     return Math.min(s.slot * (count - 1), Math.max(0, s.offset + moved))
   }
   const handlers = {
@@ -31,7 +31,9 @@ export function useThumbDrag(count: number, onDrop: (index: number) => void) {
       const along = rtl ? origin - event.clientX : event.clientX - origin
       // Held on the thumb, it stays where the finger took it; held elsewhere, it centres under the finger once dragged.
       const onThumb = event.clientX >= box.left && event.clientX <= box.right
-      start.current = { x: event.clientX, offset: onThumb ? box.width * index : along - box.width / 2, slot: box.width, pointer: event.pointerId, rtl }
+      // Positions are in the track's own px, so a zoomed drawer (CSS zoom) or a scaled canvas moves the thumb with the finger.
+      const scale = thumb.offsetWidth ? box.width / thumb.offsetWidth : 1
+      start.current = { x: event.clientX, offset: (onThumb ? box.width * index : along - box.width / 2) / scale, slot: box.width / scale, pointer: event.pointerId, rtl, scale }
     },
     onPointerMove: (event: PointerEvent<HTMLElement>) => {
       const s = start.current

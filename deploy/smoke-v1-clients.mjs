@@ -327,9 +327,7 @@ try {
   const shownCode = await until('the pairing screen’s code', () => evaluate(
     '(document.querySelector(".pairing-code")?.getAttribute("aria-label") ?? "").replace(/^Code /, "").replaceAll(" ", "")'))
   await api('/display-requests/approve', 'POST', { code: shownCode, target: { kind: 'existing', displayId: display.id } })
-  // A new pairing opens screen calibration; this display already has its 800×480 profile.
-  await until('the calibration prompt', () => bodyContains('Keep current size'))
-  await click('Keep current size')
+  // Approving sizes a display from its screen, so a new pairing goes straight to its pages with no calibration prompt.
   await until('the Home page through the v1 stream', async () => await pageTitle() === 'Home')
   // The overview reads what the screen shows (HAK-412).
   await until('the screen’s presence report', async () => (await (await api(path + '/screen')).json())?.showing?.pageId === home.id)
