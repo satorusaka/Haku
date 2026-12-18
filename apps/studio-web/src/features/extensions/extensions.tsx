@@ -61,13 +61,15 @@ export default function Extensions({ page = "discover" }: { page?: ExtensionsPag
   }
   const { title, description } = pages[page]
   return <LiveShell section="extensions" page={page} title={title} detail parent={{ label: "Extensions", to: "/extensions" }}>
-    <PageHeader title={title} description={description && <p>{description}</p>} />
-    <div className="px-4 pb-10 sm:px-6 lg:px-10">
-      {page === "discover" && <Browse catalog={catalog} installed={installed.data ?? []} addButton={addButton} />}
-      {page === "installed" && <Installed query={installed} />}
-      {page === "updates" && <UpdatesPage query={installed} />}
-      {page === "sources" && <Sources query={sources} addButton={addButton} />}
-    </div>
+    <PageHeader title={title} description={description && <p>{description}</p>}
+      actions={(page === "discover" && catalog.data?.items.length) || (page === "sources" && sources.data?.length) ? addButton() : undefined} />
+    {/* Installed is a full-width table, like Displays; the other pages keep the page margins. */}
+    {page === "installed" ? <div className="pb-10"><Installed query={installed} /></div>
+      : <div className="px-4 pb-10 sm:px-6 lg:px-10">
+        {page === "discover" && <Browse catalog={catalog} installed={installed.data ?? []} addButton={addButton} />}
+        {page === "updates" && <UpdatesPage query={installed} />}
+        {page === "sources" && <Sources query={sources} addButton={addButton} />}
+      </div>}
     <AddRepository open={adding} onOpenChange={setAdding} finalFocus={() => addTrigger.current} />
   </LiveShell>
 }
@@ -108,7 +110,6 @@ function Browse({ catalog, installed, addButton }: {
       <SearchField label="Search extensions" value={search} onSearch={setSearch} className="w-full md:w-80" />
       <ChoiceSegments aria-label="Source" value={origin} onChange={setOrigin} itemClassName="text-haku-secondary hover:text-foreground"
         options={(["all", "curated", "custom"] as const).map(value => ({ value, label: `${value === "all" ? "All" : value === "curated" ? "Curated" : "Custom"} · ${counts[value]}` }))} />
-      <div className="ms-auto">{addButton()}</div>
     </div>}
     {!items.length ? <EmptyState icon={<StudioIcon icon={PackageIcon} />} title="No extensions to browse"
       description="Add a public GitHub repository that publishes Haku extensions, or set up a curated catalog on the server." action={addButton("jade")} />
@@ -162,21 +163,21 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
       action={<Button variant="jade" render={<Link to="/extensions" />}>Browse extensions</Button>} />
   }
   return <div className="grid gap-4">
-    {notice && <p role="status" className="text-sm text-haku-secondary">{notice}</p>}
+    {notice && <p role="status" className="px-4 text-sm text-haku-secondary sm:px-6 lg:px-10">{notice}</p>}
     <Table aria-label="Installed extensions" className={tableClasses}>
       <TableHeader className={tableHeadClasses}>
         <TableRow>
-          <TableHead scope="col" className={`w-2/5 ${columnLabel}`}>Name</TableHead>
+          <TableHead scope="col" className={`w-2/5 ps-4 sm:ps-6 lg:ps-10 ${columnLabel}`}>Name</TableHead>
           <TableHead scope="col" className={`hidden md:table-cell ${columnLabel}`}>Source</TableHead>
           <TableHead scope="col" className={`hidden md:table-cell ${columnLabel}`}>Contents</TableHead>
           <TableHead scope="col" className={`hidden sm:table-cell ${columnLabel}`}>Used by</TableHead>
           <TableHead scope="col" className={columnLabel}>Status</TableHead>
-          <TableHead scope="col"><span className="sr-only">Actions</span></TableHead>
+          <TableHead scope="col" className="pe-4 sm:pe-6 lg:pe-10"><span className="sr-only">Actions</span></TableHead>
         </TableRow>
       </TableHeader>
       <TableBody className={tableBodyClasses}>
         {query.data.map(item => <TableRow key={item.id}>
-          <TableCell className="whitespace-normal">
+          <TableCell className="whitespace-normal ps-4 sm:ps-6 lg:ps-10">
             <Link className="block wrap-anywhere hover:underline" to={extensionPath(item.repository)}>{item.manifest.title}</Link>
             <span className="block text-xs text-haku-secondary wrap-anywhere">{item.repository} · {item.activeVersion}</span>
           </TableCell>
@@ -186,7 +187,7 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
           </TableCell>
           <TableCell className="hidden text-haku-secondary sm:table-cell"><UsedBy id={item.id} /></TableCell>
           <TableCell><UpdateStatus extension={item} /></TableCell>
-          <TableCell className="w-12 text-end"><ExtensionActions extension={item} onDone={setNotice} /></TableCell>
+          <TableCell className="w-12 pe-4 text-end sm:pe-6 lg:pe-10"><ExtensionActions extension={item} onDone={setNotice} /></TableCell>
         </TableRow>)}
       </TableBody>
     </Table>
@@ -211,17 +212,19 @@ function Sources({ query, addButton }: { query: ReturnType<typeof useSources>; a
     {!query.data.length ? <EmptyState icon={<StudioIcon icon={PackageIcon} />} title="No repositories added"
       description="Add a public GitHub repository to browse its releases alongside the catalog." action={addButton("jade")} />
       : <>
-        <div className="flex justify-end">{addButton()}</div>
-        <ul aria-label="Sources" className="border-t border-haku-divider-subtle">
-          {query.data.map(source => <li key={source.id} className="flex min-h-14 items-center gap-3 border-b border-haku-divider-subtle">
+        <section aria-labelledby="sources-repositories" className="grid gap-2">
+          <h2 id="sources-repositories" className="font-mono text-xs tracking-[0.1em] text-haku-tertiary uppercase">Repositories · {query.data.length}</h2>
+          <ul className="rounded-xl border border-haku-divider-subtle bg-card px-3.5">
+          {query.data.map(source => <li key={source.id} className="flex min-h-14 items-center gap-3 border-b border-haku-divider-subtle last:border-b-0">
             <Link to={extensionPath(source.repository)} className="min-w-0 flex-1 wrap-anywhere hover:underline">github.com/{source.repository}</Link>
             <StatusBadge>Custom</StatusBadge>
             <Button variant="ghost" size="icon" aria-label={`Remove ${source.repository}`} loading={remove.isPending && remove.variables === source.id}
               onClick={() => remove.mutate(source.id)}><StudioIcon icon={Delete02Icon} /></Button>
           </li>)}
-        </ul>
+          </ul>
+          <p className="text-xs text-haku-secondary">Haku doesn’t review these. Add only ones you trust.</p>
+        </section>
         {remove.isError && <Alert variant="error" role="alert">{problemMessage(remove.error)}</Alert>}
-        <p className="text-sm text-haku-secondary">Haku doesn’t review these repositories. Add only ones you trust.</p>
       </>}
     <GitHubAccount />
   </div>

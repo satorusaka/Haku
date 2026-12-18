@@ -1,4 +1,4 @@
-import { ArrowTurnBackwardIcon, CheckmarkCircle02Icon, PuzzleIcon, ReloadIcon, Rocket01Icon, SkipForwardIcon } from "@hugeicons/core-free-icons"
+import { ArrowRight01Icon, ArrowTurnBackwardIcon, CheckmarkCircle02Icon, PuzzleIcon, ReloadIcon, Rocket01Icon, SkipForwardIcon } from "@hugeicons/core-free-icons"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 import { problemMessage } from "@/api/errors"
@@ -7,6 +7,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { SettingsRow, SettingsSection, SettingsSelectRow } from "@/components/haku/settings-card"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Spinner } from "@/components/ui/spinner"
 import { StatusBadge } from "@/shell/status-badge"
 import {
@@ -88,11 +89,25 @@ function UpdateRow({ extension, detail, children }: { extension: InstalledExtens
   </li>
 }
 
+const listLabel = "font-mono text-xs tracking-[0.1em] text-haku-tertiary uppercase"
+const listClasses = "rounded-xl border border-haku-divider-subtle bg-card px-3.5"
+
 function UpdateList({ label, children }: { label: string; children: ReactNode }) {
   return <section aria-label={label} className="grid gap-2">
-    <h2 className="font-mono text-xs tracking-[0.1em] text-haku-tertiary uppercase">{label}</h2>
-    <ul className="rounded-xl border border-haku-divider-subtle bg-card px-3.5">{children}</ul>
+    <h2 className={listLabel}>{label}</h2>
+    <ul className={listClasses}>{children}</ul>
   </section>
+}
+
+/** Recent and Skipped: history, so closed until asked for. */
+function CollapsedList({ label, count, children }: { label: string; count: number; children: ReactNode }) {
+  return <Collapsible render={<section aria-label={label} />} className="grid">
+    <h2><CollapsibleTrigger className={`group flex min-h-8 items-center gap-1.5 rounded-sm hover:text-haku-secondary ${listLabel}`}>
+      <StudioIcon icon={ArrowRight01Icon} className="size-3.5 transition-transform group-data-panel-open:rotate-90 motion-reduce:transition-none" aria-hidden />
+      {label} · {count}
+    </CollapsibleTrigger></h2>
+    <CollapsiblePanel><ul className={`mt-2 ${listClasses}`}>{children}</ul></CollapsiblePanel>
+  </Collapsible>
 }
 
 /** Extensions › Updates (HAK-399): what's available, what changed lately, what's skipped, and the household rule. */
@@ -127,18 +142,19 @@ export function UpdatesPage({ query }: { query: ReturnType<typeof useInstalledEx
       </UpdateList>
       : <EmptyState icon={<StudioIcon icon={CheckmarkCircle02Icon} />} title="Everything’s up to date" />}
 
-    {changes.length > 0 && <UpdateList label="Recent">
+    {(changes.length > 0 || skipped.length > 0) && <div className="-my-3 grid gap-1">
+    {changes.length > 0 && <CollapsedList label="Recent" count={changes.length}>
       {changes.map(item => {
         const event = item.update.lastEvent!
         return <UpdateRow key={item.id} extension={item} detail={event.kind === "rolledBack"
           ? `Rolled back from ${event.from} to ${event.to} · ${when(event.at)}`
           : `Updated from ${event.from} to ${event.to} · ${when(event.at)}`} />
       })}
-    </UpdateList>}
-
-    {skipped.length > 0 && <UpdateList label="Skipped">
+    </CollapsedList>}
+    {skipped.length > 0 && <CollapsedList label="Skipped" count={skipped.length}>
       {skipped.map(({ item, version }) => <SkippedRow key={item.id + version} extension={item} version={version} />)}
-    </UpdateList>}
+    </CollapsedList>}
+    </div>}
 
     <SettingsSection title="Settings">
       <SettingsSelectRow icon={Rocket01Icon} label="Install updates" disabled={!policy.data || setPolicy.isPending}

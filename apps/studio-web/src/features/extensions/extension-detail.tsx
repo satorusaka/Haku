@@ -9,7 +9,7 @@ import {
   CheckmarkCircle02Icon as CircleCheckIcon,
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
@@ -34,7 +34,7 @@ import {
 } from "./data"
 import { ExtensionActions } from "./lifecycle"
 import { ExtensionUpdates } from "./updates"
-import { AccessRating, CodeNotice, RuntimePermissions } from "./runtime-permissions"
+import { accessRating, CodeNotice, RuntimePermissions } from "./runtime-permissions"
 
 /** What the page shows about one release, whether it comes from GitHub (a preview) or from this server (installed). */
 type ReleaseView = {
@@ -254,11 +254,12 @@ function Overview({ view, repository, updates }: { view: ReleaseView; repository
       <DetailSection title="What it can do">
         <dl>
           {view.manifest.runtime ? <>
-            <DetailRow label="Runs code" meta="In Haku’s sandbox, on this server"><AccessRating manifest={view.manifest} /></DetailRow>
-            <DetailRow label="Reaches">{[
-              ...view.manifest.runtime.network.map(entry => entry.host),
-              ...view.manifest.runtime.local.map(() => "a device you enter"),
-            ].join(", ") || "Nothing outside Haku"}</DetailRow>
+            {/* Plain text, not badges: it has to wrap in the narrow column. */}
+            <DetailRow label="Runs code">{accessRating(view.manifest).join(" · ") || "In Haku’s sandbox"}</DetailRow>
+            <DetailRow label="Reaches">{view.manifest.runtime.network.length || view.manifest.runtime.local.length ? <ul>
+              {view.manifest.runtime.network.map(entry => <li key={entry.host}><Hostname host={entry.host} /></li>)}
+              {view.manifest.runtime.local.length > 0 && <li>A device you enter</li>}
+            </ul> : "Nothing outside Haku"}</DetailRow>
             <DetailRow label="Writes">{view.manifest.runtime.actions ? "Responds to its widgets’ controls" : "Nothing · read-only"}</DetailRow>
           </> : <>
             <DetailRow label="Reads">Only resources you share with a Space</DetailRow>
@@ -437,4 +438,10 @@ function InstallDialog({ preview, open, onOpenChange, onInstalled, finalFocus }:
     </Alert>}
     </>}
   </ResponsiveOverlay>
+}
+
+/** A host name that, when it has to wrap, breaks after a dot rather than mid-word. */
+function Hostname({ host }: { host: string }) {
+  const parts = host.split(".")
+  return <>{parts.map((part, index) => <Fragment key={index}>{part}{index < parts.length - 1 && <>.<wbr /></>}</Fragment>)}</>
 }
