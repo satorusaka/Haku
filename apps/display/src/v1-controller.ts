@@ -101,9 +101,10 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   let cacheTimer: number | undefined
   let cacheLatest: (() => void) | undefined
   function cacheSnapshot(identity: NonNullable<typeof session>, next: V1RuntimeSnapshot, now: boolean) {
-    cacheLatest = () => { cacheLatest = undefined; void saveV1Display(identity, next).catch(cacheError) }
-    if (now) { cancelCacheSave(); cacheLatest(); return }
-    cacheTimer ??= window.setTimeout(() => { cacheTimer = undefined; cacheLatest?.() }, 60_000)
+    const save = () => void saveV1Display(identity, next).catch(cacheError)
+    if (now) { cancelCacheSave(); save(); return }
+    cacheLatest = save
+    cacheTimer ??= window.setTimeout(() => { const latest = cacheLatest; cancelCacheSave(); latest?.() }, 60_000)
   }
   function cancelCacheSave() {
     window.clearTimeout(cacheTimer)
