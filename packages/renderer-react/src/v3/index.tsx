@@ -178,10 +178,11 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
   const chosen = chosenBy(context.redaction,node.when)
   if (chosen !== context.redaction) context = {...context, redaction:chosen}
   const child = (n:V3Node,i:number,p:string) => render(n,scope,context,i,p)
-  // A modified picture morphs on its outermost wrapper (Modified), so the picture itself doesn't take the name too.
+  // A modified picture or text morphs itself, not its wrapper: a wrapper can be wider than the picture it
+  // centres (a square cover in a wide row), and morphing that box would not resize the picture.
   if (node.modifiers?.length) return <Modified key={key} node={node} path={path}
-    render={node.type === 'image' && context.morph ? (n,i,p) => render(n,scope,p === path ? {...context,morph:undefined} : context,i,p) : child} tone={index => itemTone(read(index,scope),context.env)}
-    opener={context.env.active && context.variant !== 'ambient' && !context.cover ? context.openCover : undefined} morph={morphName(context,node)}/>
+    render={child} tone={index => itemTone(read(index,scope),context.env)}
+    opener={context.env.active && context.variant !== 'ambient' && !context.cover ? context.openCover : undefined}/>
   const font = node.type === 'text' || node.type === 'value' || node.type === 'countdown' ? node.typography : undefined
   const common = {
     'data-path':path, 'data-priority':node.priority, 'data-accent':node.accent,
@@ -271,7 +272,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     case 'image': {
       const src = context.resolveAsset?.(read(node.source,scope))
       const ratio = v3AspectRatio(node.aspect)
-      // A picture without modifiers morphs itself; with them, its outermost wrapper does (Modified), so a clip morphs too.
+      // The picture morphs itself, with or without modifiers, so the moving box is always the picture's own.
       const morph = morphName(context,node)
       const own = (common as {style?:CSSProperties}).style
       const style = {...own, ...(ratio ? {'--hv3-aspect':ratio} : {}), ...(morph ? {viewTransitionName:morph, viewTransitionClass:'hv3-morph'} : {})} as CSSProperties
