@@ -115,6 +115,21 @@ export function trayTime(at: string, now = Date.now()) {
   return date.toLocaleDateString(undefined, { day: "numeric", month: "short" })
 }
 
+const extensionsPage = (extension: { repository: string }) => `/extensions/${extension.repository}`
+
+/** Why an update waits for the Owner, in the tray's words. */
+export function updateReason(reason: Extract<V1Notification, { kind: "extensionUpdateAvailable" }>["reason"]) {
+  switch (reason) {
+    case "major": return "A new major version can change how it works, so it waits for you."
+    case "permissions": return "It asks for more access, so it waits for you to allow it."
+    case "settings": return "It changes the connection’s settings, so it waits for you."
+    case "releaseChanged": return "The release changed on GitHub after Haku first saw it. Check it before updating."
+    case "releaseRemoved": return "The release was deleted on GitHub after Haku found it. Nothing changed here."
+    case "refused": return "Haku couldn’t switch to it. The current version keeps running."
+    default: return "Your update rule is Notify me. Review it in Extensions."
+  }
+}
+
 /** The server sends facts; Studio writes the words. */
 export function trayItem(notification: V1Notification, review: (code: string) => void, owner: boolean): TrayItem {
   const base = { id: notification.id, unread: notification.unread, time: trayTime(notification.at) }
@@ -133,11 +148,16 @@ export function trayItem(notification: V1Notification, review: (code: string) =>
       return { ...base, icon: WifiDisconnected01Icon, title: `${notification.display.name} went offline`, to: `/displays/${notification.display.id}`,
         detail: `Last seen ${time(notification.lastSeenAt)}. It keeps showing its saved pages.` }
     case "extensionUpdated":
-      return { ...base, icon: PuzzleIcon, title: `${notification.extension.label} ${notification.to} installed`, to: owner ? "/extensions" : undefined,
+      return { ...base, icon: PuzzleIcon, title: `${notification.extension.label} updated to ${notification.to}`, to: owner ? extensionsPage(notification.extension) : undefined,
         detail: `Updated automatically from ${notification.from}.` }
+    case "extensionRolledBack":
+      return { ...base, icon: PuzzleIcon, tone: "attention", title: `${notification.extension.label} rolled back to ${notification.to}`, to: owner ? extensionsPage(notification.extension) : undefined,
+        detail: `${notification.from} stopped its connections working, so Haku went back and won’t install ${notification.from} again.` }
     case "extensionUpdateAvailable":
-      return { ...base, icon: PuzzleIcon, title: `${notification.extension.label} ${notification.version} is available`, to: owner ? "/extensions" : undefined,
-        detail: "Review the update in Extensions." }
+      return { ...base, icon: PuzzleIcon, tone: notification.reason ? "attention" : undefined,
+        title: notification.reason === "releaseRemoved" ? `${notification.extension.label} ${notification.version} was withdrawn`
+          : `${notification.extension.label} ${notification.version} is available`,
+        to: owner ? extensionsPage(notification.extension) : undefined, detail: updateReason(notification.reason) }
     case "integrationDisconnected":
       return { ...base, icon: PlugSocketIcon, title: `${notification.integration.name} disconnected`, to: owner ? `/integrations/${notification.integration.id}` : undefined,
         detail: "Widgets using it show as unavailable until it reconnects." }

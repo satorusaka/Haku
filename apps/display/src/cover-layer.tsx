@@ -17,8 +17,8 @@ const css = `
 .cover-layer[data-motion="off"] { transition:none; }
 /* The swipe zone (doc 35, HAK-383): the full width of the bottom 48 px. Its bar casts a soft shadow so it shows over
    any background. */
-.cover-handle { all:unset; position:absolute; left:0; right:0; bottom:0; height:48px; display:grid; place-items:center; cursor:grab; touch-action:none; z-index:2; zoom:var(--hd-zoom,1); }
-.cover-handle::after { content:""; position:relative; width:134px; height:5px; border-radius:3px; background:#fffc; box-shadow:0 1px 6px #00000059, 0 0 1px #00000040; }
+.cover-handle { all:unset; position:absolute; left:0; right:0; bottom:0; height:48px; display:grid; place-items:end center; padding-bottom:8px; box-sizing:border-box; cursor:grab; touch-action:none; z-index:2; zoom:var(--hd-zoom,1); }
+.cover-handle::after { content:""; position:relative; width:200px; height:5px; border-radius:3px; background:#fffc; box-shadow:0 1px 6px #00000059, 0 0 1px #00000040; }
 .cover-handle:focus-visible::after { background:#fff; outline:2px solid currentColor; outline-offset:4px; }
 /* The in-use pill (doc 35): a normal event while someone is using the display, at the top centre over the pages. */
 .cover-pill { all:unset; box-sizing:border-box; position:absolute; top:12px; left:50%; z-index:11; transform:translateX(-50%); max-width:min(560px,calc((100% - 32px) / var(--hd-zoom,1))); zoom:var(--hd-zoom,1);

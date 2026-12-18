@@ -72,8 +72,11 @@ export type V3Modifier =
    */
   | { op:'clip'; radius:number | 'concentric' }
   | { op:'background'; paint:'primary' | 'surface' | 'accent' | 'accentWash' }
-  /** A categorical paint for the node and its accent text: a slot 0–7, or a calendar colour such as `item.color` (HAK-371). */
-  | { op:'tone'; index:V3Expr }
+  /**
+   * A categorical paint for the node and its accent text: a slot 0–7, or a calendar colour such as `item.color` (HAK-371).
+   * In tinted appearance it turns into the key colour, unless `tinted: 'keep'` keeps it, as calendar events do (HAK-439).
+   */
+  | { op:'tone'; index:V3Expr; tinted?:'keep' }
   /**
    * Draw `content` over this node at a corner, `inset` in from it. `trailingTop` and `trailingBottom` place it just past
    * the trailing edge instead, `inset` away, aligned to the node's top or bottom (with `trim: 'cap'`, the cap top or
@@ -178,8 +181,8 @@ export type V3Node = V3Common & (
     overflow?: 'marquee'; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
   | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; /** `elapsed` reads an instant as the time since it, as v2: "12 min", "3 hr", "2 days". `hour` is the bare hour (08), `hourOfDay` the hour on the household's clock (08:00, 8 AM), `weekday` the short day (Sun), as v2's forecasts (HAK-313). `minutes`: whole minutes from now until an instant, rounded down and never below 0, counting down with the host's clock; `words.zero` names 0, such as Arr. */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number' | 'elapsed' | 'hour' | 'hourOfDay' | 'weekday' | 'minutes'; allDay?: V3Expr
     /** 2 puts a figure space before a one-digit number, so columns line up on the last digit (v2's pad). */ pad?: 2 }
-  /** A categorical bar: a slot 0–7, or a calendar colour such as `item.color` (HAK-371). */
-  | { type: 'strip'; index: V3Expr }
+  /** A categorical bar: a slot 0–7, or a calendar colour such as `item.color` (HAK-371). `tinted: 'keep'` as `tone`'s (HAK-439). */
+  | { type: 'strip'; index: V3Expr; tinted?: 'keep' }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued'
     /**
      * A host-drawn filled button, as v2's (HAK-310): `round` a 44-unit circle, `pill` a 30-unit capsule around its icon and
@@ -260,7 +263,7 @@ export type V3Node = V3Common & (
       ahead?: boolean; scale?: { low: string; high: string }; item: V3Node; leading?: V3Node; empty?: V3Node }
   /** A bar from `from` to `to` on a track running `min` to `max`, as v2's forecast bars (HAK-313). */
   | { type: 'span'; from: V3Ref; to: V3Ref; min: V3Ref; max: V3Ref }
-  | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; remainderNoun?:{one:string; other:string}; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:V3Predicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:V3Predicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false;
+  | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; /** `keep`: the "N more" marks keep their paints when tinted, as `tone`'s (HAK-439). */ remainderTinted?:'keep'; remainderNoun?:{one:string; other:string}; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:V3Predicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:V3Predicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false;
     /**
      * Only rows whose day (of `sortBy`, else `groupBy`; one under way counts as today) is within this many days from
      * today, 1–31, such as v2's Calendar agenda of the next 1, 3 or 7 days (HAK-354). A ref that reads 0 keeps every day.

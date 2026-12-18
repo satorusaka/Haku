@@ -6,7 +6,7 @@ import pg from 'pg'
 import sharp from 'sharp'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
-import { pruneUnusedImages, renderImage } from '../src/v1/modules/backgrounds/images.ts'
+import { blurRendition, pruneUnusedImages, renderImage } from '../src/v1/modules/backgrounds/images.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
@@ -37,6 +37,17 @@ test('uploads keep only WebP renditions, turned upright and without metadata', a
   assert.equal((await sharp(small.renditions[0].data).metadata()).width, 300)
   await assert.rejects(renderImage(Buffer.from('not an image')), { code: 'INVALID_IMAGE' })
   await assert.rejects(renderImage(await sharp({ create: { width: 10, height: 10, channels: 3, background: '#000' } }).gif().toBuffer()), { code: 'INVALID_IMAGE' })
+})
+
+test('a blurred background is made small, since its blur keeps no fine detail', async () => {
+  const [rendition] = (await renderImage(await sharp({ create: { width: 1920, height: 1080, channels: 3, background: '#224466' } }).png().toBuffer())).renditions.slice(-1)
+  assert.equal(await blurRendition(rendition.data, 0), rendition.data)
+  // At 100 the blur is 4% of the width (77 px at 1920), so the copy is made where it spans 8 px: 200 px wide.
+  const strong = await sharp(await blurRendition(rendition.data, 100)).metadata()
+  assert.deepEqual([strong.format, strong.width, strong.height], ['webp', 200, 112])
+  // A lighter blur keeps more pixels, never more than the rendition's.
+  assert.equal((await sharp(await blurRendition(rendition.data, 25)).metadata()).width, 800)
+  assert.equal((await sharp(await blurRendition(rendition.data, 5)).metadata()).width, 1920)
 })
 
 test('background images are shared by the household and shown only through published revisions', { skip: !database }, async t => {
@@ -101,6 +112,11 @@ test('background images are shared by the household and shown only through publi
   const tall = await call('GET', `/background-images/${image.id}/renditions/1000?height=2000`, undefined, 200, editor)
   assert.equal((await sharp(tall.rawPayload).metadata()).width, 1920)
   await call('GET', `/background-images/${image.id}/renditions/1000?height=-1`, undefined, 400, editor)
+  // A blurred background comes made by the server, at the size its blur needs.
+  const blurred = await call('GET', `/background-images/${image.id}/renditions/1280?blur=50`, undefined, 200, editor)
+  assert.equal(blurred.headers['content-type'], 'image/webp')
+  assert.ok((await sharp(blurred.rawPayload).metadata()).width < 1280)
+  await call('GET', `/background-images/${image.id}/renditions/1280?blur=7`, undefined, 400, editor)
 
   // A page shows the image; the display may load it only once that revision is published.
   const display = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
@@ -117,6 +133,7 @@ test('background images are shared by the household and shown only through publi
   await call('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null }, 201, editor)
   const runtimeRendition = await call('GET', runtimePath, undefined, 200, pairing)
   assert.equal((await sharp(runtimeRendition.rawPayload).metadata()).width, 640)
+  assert.ok((await sharp((await call('GET', runtimePath + '?blur=100', undefined, 200, pairing)).rawPayload).metadata()).width < 640)
   await call('GET', runtimePath, undefined, 401, editor)
 
   // A draft can't publish an image that was removed.
@@ -140,7 +157,7 @@ test('background images are shared by the household and shown only through publi
   await call('GET', widePath, undefined, 404, pairing)
   const settings = await body('GET', displayPath + '/settings', undefined, 200, editor)
   assert.equal(settings.settings.background, null)
-  const background = { type: 'image', imageId: wide.id, fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim: 0 }
+  const background = { type: 'image', imageId: wide.id, fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim: 0, blur: 30 }
   const saved = await body('PUT', displayPath + '/settings', { expectedVersion: settings.version, settings: { ...settings.settings, background } }, 200, editor)
   assert.deepEqual(saved.settings.background, background)
   await call('GET', widePath, undefined, 200, pairing)

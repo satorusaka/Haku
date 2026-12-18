@@ -1,5 +1,6 @@
 import { background, calendarInput, choiceSetting, clip, fitList, input, level, modify, optional, padding, paint, setting, stack, strip, text, textSetting, tone, value, when, widget } from '@haku/sdk/v3'
 import type { V3Ref } from '@haku/sdk/v3'
+import { keep } from './calendar-chip.ts'
 
 type V3Typography = NonNullable<Parameters<typeof text>[2]>
 const clock: V3Typography = { family:'mono', weight:'regular', size:11 }
@@ -16,13 +17,15 @@ type Fields = Readonly<Record<string,V3Ref>>
  */
 export function eventCard(item:Fields, compact:boolean|'inline', inset=4, paintBy:'color'|'calendarIndex'='color') {
   const hue = item[paintBy]!
+  // A calendar's colour stays when tinted (HAK-439); Deadlines' list places follow the tint.
+  const tinted = paintBy === 'color' ? keep : {}
   const focus = { typography:meta, accent:true, allDay:item.allDay }
   const title = { ...text(item.title,'title',compact === 'inline' ? {...titleType,size:13} : titleType), accent:true }
   if (compact === 'inline') {
     // One line beside a month: title and start time only (Up Next + Month).
     const line = stack({axis:'horizontal',align:'center',justify:'between',gap:6,fill:true},title,value(item.start,{...focus,format:'time'}))
-    return modify(stack({axis:'horizontal',align:'stretch',justify:'start',gap:6},strip(hue),line),
-      padding(inset),background('accentWash'),clip(5),tone(hue))
+    return modify(stack({axis:'horizontal',align:'stretch',justify:'start',gap:6},strip(hue,tinted),line),
+      padding(inset),background('accentWash'),clip(5),tone(hue,tinted))
   }
   const details = compact
     ? [title,value(item.start,{...focus,format:'relativeTime',typography:clock})]
@@ -33,8 +36,8 @@ export function eventCard(item:Fields, compact:boolean|'inline', inset=4, paintB
     when(value(item.end,{format:'time',typography:meta}),{field:item.allDay,equals:false}),
   )
   const card = stack({axis:'horizontal',align:'stretch',justify:'between',gap:6},
-    strip(hue),summary,...(compact ? [] : [time]))
-  return modify(card,padding(inset),background('accentWash'),clip(5),tone(hue))
+    strip(hue,tinted),summary,...(compact ? [] : [time]))
+  return modify(card,padding(inset),background('accentWash'),clip(5),tone(hue,tinted))
 }
 
 /** The Up Next list over any event source: compact cards at 2×2, day groups with a today header above that. */
@@ -53,6 +56,7 @@ export function agenda(events:V3Ref,noun:{one:string; other:string},limit:number
       emptyDay:level(text('No more events','label',small),'tertiary'),
     } : {}),
     remainderBy:item=>item[paintBy]!,
+    ...(paintBy === 'color' ? { remainderTinted:'keep' as const } : {}),
     remainderNoun:noun,
     row:item=>eventCard(item,compact,cardInset,paintBy),
     empty:text('No upcoming events','label',supporting),

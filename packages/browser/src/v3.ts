@@ -1,5 +1,5 @@
 // Transport for the loopback development hosts. Never fall through to the live API.
-import { canonicalJson, resolveComplication, v3DefaultPage, v3PageSize, validateManifest, type ResolvedComplication, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry, type V3Policy } from '@haku/contracts/v3'
+import { canonicalJson, resolveComplication, v3FootprintCovers, v3DefaultPage, v3PageSize, validateManifest, type ResolvedComplication, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry, type V3Policy } from '@haku/contracts/v3'
 import { offlineResources, reportCache, withCachedReports } from './v3/report-cache.ts'
 
 export { documentClock, documentMinuteClock } from './v3/minute-clock.ts'
@@ -107,7 +107,7 @@ async function createSession(hello: Handshake, registry: V3Registry) {
 
   async function checkRevision(revision: Revision) {
     if (!revision.evidence?.inputDigest || revision.profile !== 'development' || revision.registryDigest !== hello.registryDigest ||
-        revision.manifest.kind !== 'widget' || !revision.manifest.layouts.some(l => l.footprint === revision.footprint)) {
+        revision.manifest.kind !== 'widget' || !revision.manifest.layouts.some(l => v3FootprintCovers(l.footprint, revision.footprint))) {
       throw new Error('Incompatible development revision. Reconnect and republish.')
     }
     return verify(revision)

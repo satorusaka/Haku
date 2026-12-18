@@ -1,31 +1,36 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import type { V1Background } from '@haku/contracts'
-import { backdropTone, coverSize, type ImageSize, shaderAnimates, shaderColors, shaderFallback, type ShaderBackground } from './background.ts'
+import { v1ImageBlurSigma, type V1Background } from '@haku/contracts'
+import { backdropTone, coverSize, type ImageSize, paintedWidth, shaderAnimates, shaderColors, shaderFallback, type ShaderBackground } from './background.ts'
 import type { Appearance, DisplayStyle } from './style.ts'
 import { useImageColor } from './image-color.ts'
 import { useDisplayStyle } from './surface.tsx'
 
 /**
  * Where the host loads an image from, for a screen of `size` device pixels: the runtime route on a display, the Studio
- * route in Studio.
+ * route in Studio. A `blur` above 0 asks the server for its blurred copy.
  */
-export type BackgroundImageUrl = (imageId: string, size: ImageSize) => string
+export type BackgroundImageUrl = (imageId: string, size: ImageSize, blur?: number) => string
 
 /**
  * A page background behind the widgets (ADR-005, HAK-127): a colour, an uploaded image or a Paper shader. Without a
  * way to load images, or without WebGL 2, it falls back to the canvas colour or a gradient of the shader's colours.
  */
-export function DisplayBackground({ background, screenCssPx, imageUrl, paused }: {
+export function DisplayBackground({ background, screenCssPx, imageUrl, paused, blurInBrowser }: {
   background: V1Background | null | undefined
   /** The screen size, to choose an image rendition. */
   screenCssPx: ImageSize
   imageUrl?: BackgroundImageUrl
   /** Holds a shader on the frame it shows, for a page that is moving or off screen; it resumes from there. */
   paused?: boolean
+  /**
+   * Blurs an image background with CSS instead of loading the server's blurred copy: for Studio, so a blur shows the
+   * moment it changes. A display loads the copy, since a live blur over the whole screen is heavy on a Raspberry Pi.
+   */
+  blurInBrowser?: boolean
 }) {
   if (!background) return null
   if (background.type === 'solid') return <div className="hd-background" style={{ backgroundColor: background.color }} />
-  if (background.type === 'image') return <ImageBackground background={background} screenCssPx={screenCssPx} imageUrl={imageUrl} />
+  if (background.type === 'image') return <ImageBackground background={background} screenCssPx={screenCssPx} imageUrl={imageUrl} blurInBrowser={blurInBrowser} />
   return <ShaderLayer background={background} paused={paused} />
 }
 
@@ -40,17 +45,28 @@ export function useBackdropTone(background: V1Background | null | undefined, ima
   return backdropTone(background, style.appearance, style.keyColor, sampled)
 }
 
-function ImageBackground({ background, screenCssPx, imageUrl }: {
-  background: Extract<V1Background, { type: 'image' }>; screenCssPx: ImageSize; imageUrl?: BackgroundImageUrl
+function ImageBackground({ background, screenCssPx, imageUrl, blurInBrowser }: {
+  background: Extract<V1Background, { type: 'image' }>; screenCssPx: ImageSize; imageUrl?: BackgroundImageUrl; blurInBrowser?: boolean
 }) {
   const { lowPower } = useDisplayStyle()
-  const src = imageUrl?.(background.imageId, coverSize(screenCssPx, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, lowPower))
+  const { blur } = background
+  const size = coverSize(screenCssPx, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, lowPower)
+  const src = imageUrl?.(background.imageId, size, blurInBrowser ? 0 : blur)
   const [failed, setFailed] = useState<string | null>(null)
+  const [natural, setNatural] = useState<ImageSize | null>(null)
+  const placed = {
+    objectFit: background.fit === 'fill' ? 'cover' : 'contain',
+    objectPosition: `${background.focus.x * 100}% ${background.focus.y * 100}%`,
+  } as const
+  const sigma = blurInBrowser && blur > 0 && natural ? v1ImageBlurSigma(blur, paintedWidth(screenCssPx, natural, background.fit)) : 0
   return <div className="hd-background" data-background="image">
-    {src && failed !== src && <img alt="" src={src} decoding="async" draggable={false} onError={() => setFailed(src)} style={{
-      objectFit: background.fit === 'fill' ? 'cover' : 'contain',
-      objectPosition: `${background.focus.x * 100}% ${background.focus.y * 100}%`,
-    }} />}
+    {/* A CSS blur fades to transparent at the image's edges. A copy scaled past them sits behind, so the edges keep
+        their colour as the server's copy does. */}
+    {src && failed !== src && sigma > 0 && <img alt="" aria-hidden src={src} decoding="async" draggable={false}
+      style={{ ...placed, position: 'absolute', inset: 0, filter: `blur(${sigma}px)`, transform: `scale(${1 + (6 * sigma) / Math.max(1, Math.min(screenCssPx.width, screenCssPx.height))})` }} />}
+    {src && failed !== src && <img alt="" src={src} decoding="async" draggable={false} onError={() => setFailed(src)}
+      onLoad={event => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+      style={{ ...placed, position: 'relative', filter: sigma > 0 ? `blur(${sigma}px)` : undefined }} />}
     {background.dim > 0 && <div className="hd-background-dim" style={{ opacity: background.dim / 100 }} />}
   </div>
 }

@@ -52,6 +52,7 @@ async function githubFixture() {
   let reads = 0
   let available = true
   let sameNameId = 91
+  const pins = new Map()
   const base = JSON.parse(await sampleFile('releases/1.0.0/haku-extension.json'))
   const sourceWidget = JSON.parse(await sampleFile('releases/1.0.0/storage.widget.json'))
   // The sample's extension code, which reads the metrics endpoint the Owner types (HAK-235).
@@ -82,6 +83,7 @@ async function githubFixture() {
     if (connector) manifest.connector = { path: 'metrics.connector.json', sha256: '0'.repeat(64) }
     files.set(repository + '/haku-extension.json?ref=' + sha, fromFile(jsonBytes(manifest)))
     files.set(repository + '/haku-extension.json?ref=v' + version, fromFile(jsonBytes(manifest)))
+    pins.set(repository + '@' + version, { commit: sha, manifestDigest: sha256(jsonBytes(manifest)) })
     list(repository, version, { prerelease, draft })
     const commit = { type: 'commit', sha }
     let object = commit
@@ -110,7 +112,10 @@ async function githubFixture() {
   release(moduleRepository, '1.0.0', undefined, sourceModule, { id: 'example.module' })
   // A release from before HAK-235 that still ships a JSON connector.
   release(moduleRepository, '0.9.0', undefined, undefined, { id: 'example.module', connector: true })
-  files.set(curatedRepository + '/haku-catalog.json?ref=HEAD', fromFile(await sampleFile('haku-catalog.json')))
+  // The sample catalog, pinned to the commits and manifest digests these fake releases have (HAK-401).
+  const catalog = JSON.parse(await sampleFile('haku-catalog.json'))
+  for (const entry of catalog.repositories) Object.assign(entry, pins.get(entry.repository + '@' + entry.version))
+  files.set(curatedRepository + '/haku-catalog.json?ref=HEAD', fromFile(jsonBytes(catalog)))
 
   return {
     set available(value) { available = value },

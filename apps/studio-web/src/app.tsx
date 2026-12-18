@@ -22,7 +22,10 @@ const Integrations = lazy(() => import("@/features/integrations/integration-list
 const IntegrationDetail = lazy(() => import("@/features/integrations/integration-detail"))
 const AddIntegration = lazy(() => import("@/features/integrations/add-integration"))
 const Overview = lazy(() => import("@/features/overview/overview"))
-const Extensions = lazy(() => import("@/features/extensions/extensions"))
+const Extensions = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: () => <module.default /> })))
+const InstalledExtensions = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: module.InstalledExtensions })))
+const ExtensionUpdates = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: module.ExtensionUpdatesPage })))
+const ExtensionSources = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: module.ExtensionSources })))
 const ExtensionDetail = lazy(() => import("@/features/extensions/extension-detail"))
 const Spaces = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.Spaces })))
 const SpaceDetail = lazy(() => import("@/features/spaces/spaces").then(module => ({ default: module.SpaceDetail })))
@@ -94,6 +97,9 @@ export function App() {
         <Route path="/integrations/new" element={<OwnerRoute screen={AddIntegration} />} />
         <Route path="/integrations/:integrationId" element={<OwnerRoute screen={IntegrationDetail} />} />
         <Route path="/extensions" element={<OwnerRoute screen={Extensions} />} />
+        <Route path="/extensions/installed" element={<OwnerRoute screen={InstalledExtensions} />} />
+        <Route path="/extensions/updates" element={<OwnerRoute screen={ExtensionUpdates} />} />
+        <Route path="/extensions/sources" element={<OwnerRoute screen={ExtensionSources} />} />
         <Route path="/extensions/:owner/:repo" element={<OwnerRoute screen={ExtensionDetail} />} />
       </Route>
       <Route path="*" element={<NotFound />} />

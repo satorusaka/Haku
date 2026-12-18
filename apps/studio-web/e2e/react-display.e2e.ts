@@ -473,9 +473,13 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await expect(tile.getByText("Stale", { exact: true })).toHaveCount(0)
 
       // Update to the latest release (K29, K30): Haku moves the published widget to the new release and keeps its binding.
-      await page.goto(studio("extensions?tab=installed"))
+      // The daily check hasn't run yet in a fresh rehearsal, so look now (HAK-399). The household rule is Update automatically.
+      await page.goto(studio("extensions/updates"))
+      await page.getByRole("button", { name: "Check now" }).click()
+      await expect(page.getByText("Checked just now")).toBeVisible()
+      await page.goto(studio("extensions/installed"))
       const installedTable = page.getByRole("table", { name: "Installed extensions" })
-      await expect(installedTable.getByText("Update 1.1.0", { exact: true })).toBeVisible()
+      await expect(installedTable.getByText("Updates to 1.1.0", { exact: true })).toBeVisible()
       await expect(installedTable).toContainText("1 published display")
       const actions = installedTable.getByRole("button", { name: "Sample temperature readout actions" })
       await actions.click()
