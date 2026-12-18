@@ -48,7 +48,7 @@ type Options = { pause?: number; rtl?: boolean; axis?: 'x' | 'y' }
 /** A piecewise-linear value at `offset`, between the frames around it. */
 const at = (frames: { offset: number; value: number }[], offset: number) => {
   for (let i = 1; i < frames.length; i++) {
-    const a = frames[i - 1], b = frames[i]
+    const a = frames[i - 1]!, b = frames[i]!
     if (offset <= b.offset) return b.offset === a.offset ? b.value : a.value + (b.value - a.value) * (offset - a.offset) / (b.offset - a.offset)
   }
   return frames.at(-1)!.value
