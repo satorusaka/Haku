@@ -28,8 +28,8 @@ const placement = z.strictObject({
   complications: z.record(z.string(), z.strictObject({
     key: z.string(), release: z.string(), bindings: z.record(z.string(), z.string()).default({}), settings: z.record(z.string(), z.unknown()).default({}),
   })).optional(),
-  // HAK-262: publish as the page (the default) or as the screen saver, which must be a Full Page layout.
-  target: z.enum(['page', 'screenSaver', 'cover']).optional(),
+  // Publish as the page (the default) or as a cover (HAK-263). A Full Page page is the screen saver (doc 35).
+  target: z.enum(['page', 'cover']).optional(),
   // HAK-263: the event kind a cover target opens for. Its presenting input is filled from each event's resource.
   event: z.string().max(64).optional(),
 })
@@ -222,8 +222,6 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
 
   app.post('/api/v3/revisions', async request => {
     const body = parse(placement, request.body)
-    if (body.target === 'screenSaver' && body.footprint !== 'page')
-      throw new Problem(422, 'SCREEN_SAVER_PAGE_ONLY', 'Choose the Full Page layout for the screen saver.')
     if (body.target === 'cover') {
       if (body.footprint !== 'page') throw new Problem(422, 'COVER_PAGE_ONLY', 'Choose the Full Page layout for a cover.')
       if (!body.event || !isEventKind(body.event)) throw new Problem(422, 'EVENT_UNKNOWN', 'Choose a host event kind for the cover.')
@@ -256,10 +254,7 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       await db.query('INSERT INTO demo.revisions VALUES ($1,$2,$3,$4)', [revisionId, artifact.digest, registryDigest, { ...body, grants, complicationGrants, evidence: revision.evidence }])
       if (body.target === 'cover')
         await db.query('INSERT INTO demo.covers VALUES ($1,$2) ON CONFLICT (event) DO UPDATE SET revision=excluded.revision', [body.event, revisionId])
-      else {
-        const table = body.target === 'screenSaver' ? 'demo.screen_saver' : 'demo.active'
-        await db.query(`INSERT INTO ${table} VALUES (true,$1) ON CONFLICT (singleton) DO UPDATE SET revision=excluded.revision`, [revisionId])
-      }
+      else await db.query('INSERT INTO demo.active VALUES (true,$1) ON CONFLICT (singleton) DO UPDATE SET revision=excluded.revision', [revisionId])
       return { ...revision, revisionId }
     })
   })
@@ -271,7 +266,6 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
       SELECT r.id, r.instance, r.registry_digest, p.digest, p.manifest
       FROM ${table} a JOIN demo.revisions r ON a.revision = r.id JOIN demo.packages p ON r.digest = p.digest
       FOR UPDATE OF a`)
-    if (!row && table !== 'demo.active') throw new Problem(404, 'NO_SCREEN_SAVER', 'No screen saver is published.')
     if (!row) throw new Problem(404, 'NO_REVISION', 'Publish a development revision first.')
     const { grants, complicationGrants = {}, ...instance } = row.instance
     const result = resolve({ ...instance, registryDigest: row.registry_digest }, row, await resources(db, catalog), registryDigest, await complicationPackages(db, instance))
@@ -281,11 +275,6 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
     return { ...result, revisionId: row.id }
   }
   app.get('/api/v3/revisions/active', () => transaction(pool, active))
-  app.get('/api/v3/revisions/screen-saver', () => transaction(pool, db => active(db, 'demo.screen_saver')))
-  app.delete('/api/v3/revisions/screen-saver', async (_, reply) => {
-    await transaction(pool, db => db.query('DELETE FROM demo.screen_saver'))
-    return reply.code(204).send()
-  })
   // HAK-263/264: events. One occurrence per dedupe value: raising it again extends it, resolving starts the kind's
   // linger. The lab keeps them in memory. They come from Send test, or from the lab extension's ctx.events.
   const events = new Map()

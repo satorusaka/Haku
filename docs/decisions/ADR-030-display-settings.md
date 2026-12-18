@@ -14,7 +14,7 @@ All settings are stored on the server for each display, and a replacement browse
 | --- | --- |
 | Appearance | Appearance, surface and rendering mode ([ADR-027](ADR-027-display-appearance.md)); key colour; corners; the display-wide background; zoom, shown read-only ([ADR-028](ADR-028-display-zoom.md)) |
 | Screen | Brightness; night dimming (dim to a set level between sunset and sunrise); orientation; calibration |
-| Behaviour | Idle return; Smart rotate ([ADR-026](ADR-026-smart-rotate.md)); Low power; screen saver |
+| Behaviour | Idle return; Smart rotate ([ADR-026](ADR-026-smart-rotate.md)); Low power |
 | Security | Settings PIN (set in Studio) |
 | About | Display name, server, connection, version and last update; reload, check for update, unpair |
 
@@ -23,6 +23,7 @@ All settings are stored on the server for each display, and a replacement browse
 - **Calibration** is stored on the server too. If a device reports a different viewport from the stored calibration, it shows the Calibration notice and scales uniformly until it is recalibrated.
 - **Amended 6 December 2026.** Studio's settings sheet and the display's Settings page use the same sections in the same order: Appearance, Background, Screen, Behaviour, Security, and on the display About. Each section is one card of rows. Low power is in Behaviour, and so is the screen saver. On the display, Calibrate is a row in Screen, and Reload and Unpair are rows in About with the server and version. The display can change the background's type, colour and shader. Images are uploaded and picked in Studio: on the display, Image stays in the type list and points there, and a chosen image is shown read-only.
 - Screen saver and night dimming ship in the first release.
+- **Amended 17 December 2026 (doc 35, HAK-379).** The screen saver setting is retired. A Full Page Home does the same job: after the idle time the display returns Home and rests there in the widget's ambient variant, and the first touch only wakes it. Stored settings drop `screenSaver` when read.
 - Changes are audited.
 - **Amended 30 November 2026.** The display-wide background moved from the draft into these settings, so it changes live like the theme; page backgrounds stay in the layout and apply on publish. Fill screen was retired: calibration fits the grid to the screen, so a second fit option was redundant. Stored settings drop it when read.
 

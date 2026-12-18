@@ -3,7 +3,7 @@ import {
   div, glide, group, level, line, modify, mul, paint, path, rect, scale, scene, sceneSize, sceneText, select, stack, sub, sun, text,
   transform, value, when, widget,
 } from '@haku/sdk/v3'
-import { MONO_ADVANCE, TERTIARY, dayPeriod, frameScene, palette } from './clock-date.ts'
+import { MONO_ADVANCE, TERTIARY, dayPeriod, frameScene, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
 
 // Day dial (HAK-273): the day as a 24-hour picture with the sun on it. 2x1 is a ruler, 2x2 a dial with noon at the top
 // and midnight at the bottom, 4x2 the sun's path over the horizon. The daylight span is one even warm tone, the sun
@@ -11,6 +11,7 @@ import { MONO_ADVANCE, TERTIARY, dayPeriod, frameScene, palette } from './clock-
 // household location; without one the sun still shows the time of day.
 
 const round = (n: number) => Math.round(n * 100) / 100
+type V3SceneCommand = Parameters<typeof path>[0][number]
 const now = div(clock.minuteOfDay, 60)
 const rise = coalesce(sun.riseHour, 0), set = coalesce(sun.setHour, 0)
 const quiet = (...children: V3SceneMark[]) => group(children, { opacity: TERTIARY })
@@ -90,8 +91,8 @@ function dial(size: number): V3Node {
       sceneText([c + 2, timeY], clock.minutes, timeSize, 'ink', { ...face, anchor: 'start' }),
     ], { transforms: [transform('translate', shift, 0)] }),
     group([
-      sceneText([c - 1.6, round(c + 25.2)], clock.weekday, dateSize, 'quiet', { ...label, anchor: 'end' }),
-      sceneText([c + 1.6, round(c + 25.2)], clock.day, dateSize, 'quiet', { ...label, anchor: 'start' }),
+      sceneText([c - 1.6, round(c + size * 0.18)], clock.weekday, dateSize, 'quiet', { ...label, anchor: 'end' }),
+      sceneText([c + 1.6, round(c + size * 0.18)], clock.day, dateSize, 'quiet', { ...label, anchor: 'start' }),
     ], { transforms: [transform('translate', dateShift, 0)] }),
     quiet(sceneText([c, c - r + 23.5], '12', 7, 'quiet', { family: 'mono', anchor: 'middle' }),
       sceneText([c, c + r - 23.5], '00', 7, 'quiet', { family: 'mono', anchor: 'middle' })),
@@ -102,34 +103,39 @@ function dial(size: number): V3Node {
 
 // 4x2: the sun's path. Its height follows a cosine around solar noon, so the curve keeps its shape all year and only
 // slides with noon; the horizon rises and falls with the length of the day.
-function curve(h: number): V3Node {
-  const top = 8, depth = h - 22
+function curve(h: number, m = 1): V3Node {
+  // `m` scales the marks (labels, sun, stroke) for Full Page, where the curve spans a whole page.
+  const top = 8 * m, depth = h - 22 * m
   const horizon = sub(top + depth / 2, mul(depth / 2, cosDeg(mul(sub(set, rise), 7.5))))
   // Height above the curve's floor: cos(15° × (now − noon)), with the angle kept flat for the expression depth limit.
   const sunY = sub(top + depth / 2, mul(depth / 2, cosDeg(sub(div(clock.minuteOfDay, 4), mul(add(rise, set), 7.5)))))
   // The day runs between the sun's radius in from each end, so the sun stays whole at midnight: a scene clips to its box.
-  const inset = 6, hourWidth = div(sub(drawnWidth, 2 * inset), 24)
+  const inset = 6 * m, hourWidth = div(sub(drawnWidth, 2 * inset), 24)
   const X = (hour: V3SceneNumber) => add(inset, mul(hour, hourWidth))
   const daylight = mul(sub(set, rise), hourWidth)
-  // One cosine period either side of noon, at the origin; the group slides it to today's noon.
-  const points = Array.from({ length: 97 }, (_, i) => {
-    const hour = i / 2 - 24
-    return [X(hour), round(top + depth * (1 - Math.cos(hour * 15 * Math.PI / 180)) / 2)] as const
-  })
-  const wave = points.map(([x, y], i) => [i ? 'L' : 'M', x, y] as ['M' | 'L', V3SceneNumber, number])
+  // One cosine period either side of noon, at the origin; the group slides it to today's noon. Each quarter period is
+  // one cubic, its handles on the cosine's slope (Hermite), which keeps the package small: a polyline cost ~60 KB a layout.
+  const yAt = (hour: number) => round(top + depth * (1 - Math.cos(hour * 15 * Math.PI / 180)) / 2)
+  const slope = (hour: number) => depth / 2 * Math.sin(hour * 15 * Math.PI / 180) * 15 * Math.PI / 180
+  const ends = Array.from({ length: 9 }, (_, i) => i * 6 - 24)
+  const wave: V3SceneCommand[] = [['M', X(ends[0]!), yAt(ends[0]!)], ...ends.slice(1).map((hour): V3SceneCommand => {
+    const from = hour - 6
+    return ['C', X(from + 2), round(yAt(from) + slope(from) * 2), X(hour - 2), round(yAt(hour) - slope(hour) * 2), X(hour), yAt(hour)]
+  })]
+  const first = ends[0]!, last = ends.at(-1)!
   const atNoon = (...children: V3SceneMark[]) => group(children, { transforms: [transform('translate', mul(add(rise, set), div(hourWidth, 2)), 0)] })
   return fillScene(h, [
-    group([atNoon(path([...wave, ['L', points.at(-1)![0], h], ['L', points[0]![0], h], ['Z']], { fill: 'glow' }))], { clip: 'day' }),
-    group([atNoon(path(wave, { stroke: 2.2, paint: 'quiet', cap: 'round' }))], { opacity: 0.3, clip: 'frame' }),
-    group([atNoon(path(wave, { stroke: 2.2, paint: 'warm', cap: 'round' }))], { opacity: 0.55, clip: 'daylight' }),
-    group([line(0, horizon, drawnWidth, horizon, 1, 'quiet')], { opacity: 0.5 }),
+    group([atNoon(path([...wave, ['L', X(last), h], ['L', X(first), h], ['Z']], { fill: 'glow' }))], { clip: 'day' }),
+    group([atNoon(path(wave, { stroke: 2.2 * m, paint: 'quiet', cap: 'round' }))], { opacity: 0.3, clip: 'frame' }),
+    group([atNoon(path(wave, { stroke: 2.2 * m, paint: 'warm', cap: 'round' }))], { opacity: 0.55, clip: 'daylight' }),
+    group([line(0, horizon, drawnWidth, horizon, m, 'quiet')], { opacity: 0.5 }),
     quiet(
-      sceneText([sub(X(rise), 1), h - 2.7], '↑', 7, 'quiet', { family: 'mono', anchor: 'end' }),
-      sceneText([add(X(rise), 1), h - 2.7], sun.riseTime, 7, 'quiet', { family: 'mono', anchor: 'start', case: 'upper' }),
-      sceneText([sub(X(set), 1), h - 2.7], '↓', 7, 'quiet', { family: 'mono', anchor: 'end' }),
-      sceneText([add(X(set), 1), h - 2.7], sun.setTime, 7, 'quiet', { family: 'mono', anchor: 'start', case: 'upper' }),
+      sceneText([sub(X(rise), m), h - 2.7 * m], '↑', 7 * m, 'quiet', { family: 'mono', anchor: 'end' }),
+      sceneText([add(X(rise), m), h - 2.7 * m], sun.riseTime, 7 * m, 'quiet', { family: 'mono', anchor: 'start', case: 'upper' }),
+      sceneText([sub(X(set), m), h - 2.7 * m], '↓', 7 * m, 'quiet', { family: 'mono', anchor: 'end' }),
+      sceneText([add(X(set), m), h - 2.7 * m], sun.setTime, 7 * m, 'quiet', { family: 'mono', anchor: 'start', case: 'upper' }),
     ),
-    glide(group(disc(5.5, 10), { transforms: [transform('translate', X(now), sunY)] })),
+    glide(group(disc(5.5 * m, 10 * m), { transforms: [transform('translate', X(now), sunY)] })),
   ], {
     paints: { glow: { type: 'linear', from: [0, top], to: [0, top + depth], stops: [[0, 'warm', 0.22], [1, 'warm', 0]] } },
     // In the drawing's units: the groups they clip sit inside its scaled group.
@@ -159,6 +165,19 @@ const column = (...children: V3Node[]) => stack({ axis: 'vertical', justify: 'be
 // The ruler and the curve span the tile's inside, which runs from a few units under the mock's cols × 80 − 8 − 28 on the
 // smallest grids to a few over on the largest. The 2x1 is only 44 units tall inside the regular inset, so it takes a
 // shallower one top and bottom.
+/** The page's time; on a 12-hour clock a step smaller with AM/PM beside it. Value text stops at 200. */
+const pageTime = (k: number, size: number, h12: number) => stack({ axis: 'horizontal', gap: 0 },
+  when(time(Math.min(200, Math.round(size * k)), 300), { field: clock.h12, equals: false }),
+  when(modify(time(Math.min(200, Math.round(h12 * k)), 300), dayPeriod(Math.round(20 * k), Math.round(10 * k))), { field: clock.h12, equals: true }))
+/** The day and the next sunset (by day) or sunrise (by night) in mono capitals. */
+const pageSun = (k: number, align: 'start' | 'end') => {
+  const cap = (field: Parameters<typeof text>[0]) => pageCaption(field, 20 * k), gap = Math.round(8 * k)
+  return stack({ axis: 'vertical', align, gap: Math.round(4 * k) },
+    stack({ axis: 'horizontal', gap }, cap(clock.weekdayLong), cap(clock.day)),
+    when(stack({ axis: 'horizontal', gap }, paint(cap('Sunset'), 'warm'), paint(cap(sun.setTime), 'warm')), { field: sun.daylight, equals: true }),
+    when(stack({ axis: 'horizontal', gap }, cap('Sunrise'), cap(sun.riseTime)), { field: sun.daylight, equals: false }))
+}
+
 export default widget('haku.day-dial', '1.0.0', 'Day dial', [], {
   // A 12-hour sunrise or sunset ("↑ 6:58 AM") is three characters longer, so the time steps down beside it.
   '2x1': { padding: { vertical: 11, start: 14, end: 14 }, root: column(header(
@@ -170,4 +189,8 @@ export default widget('haku.day-dial', '1.0.0', 'Day dial', [], {
   // On a 12-hour clock the AM/PM beside the time and the longer "Sunrise 6:58 AM" caption need room, so the time steps down.
   '4x2': column(header(when(time(52, 350), { field: clock.h12, equals: false }),
     when(modify(time(46, 350), dayPeriod(11, 5)), { field: clock.h12, equals: true }), sunCaptions), curve(70)),
+  // Full Page: the 4x2's sun path across the page under a large time, its marks scaled up with the page.
+  ...pageLayouts(k => ({ padding: pageInset(k, 32, 48), root: column(header(pageTime(k, 120, 104), pageSun(k, 'end')), curve(Math.round(170 * k), 2 * k)) }),
+    k => ({ padding: pageInset(k, 48, 36), root: column(
+      stack({ axis: 'vertical', align: 'start', gap: Math.round(14 * k) }, pageTime(k, 104, 92), pageSun(k, 'start')), curve(Math.round(220 * k), 2 * k)) })),
 }, { label: textSetting('Name', 'Day dial'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette)

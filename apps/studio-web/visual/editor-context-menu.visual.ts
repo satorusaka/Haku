@@ -57,7 +57,7 @@ test("right-click menus act on pages and widgets", async ({ page }, info) => {
   if (!box) throw new Error("Expected the canvas.")
   await canvas.click({ button: "right", position: { x: 40, y: box.height - 120 } })
   const canvasMenu = page.getByRole("menu", { name: "Canvas actions" })
-  expect(await names(canvasMenu)).toEqual(["Undo", "Redo", "Add widget", "Add page", "Paste", "Auto arrange", "Fit canvas", "Actual size"])
+  expect(await names(canvasMenu)).toEqual(["Undo", "Redo", "Add widget", "Add page from picker…", "Add grid page", "Paste", "Auto arrange", "Fit canvas", "Actual size"])
   // Undo from the canvas menu takes back the last change, making Lights no longer Home.
   await canvasMenu.getByRole("menuitem", { name: "Undo" }).click()
   await expect(page.locator('[data-id="page:lights"] .editor-page-label').getByText("Home", { exact: true })).toHaveCount(0)

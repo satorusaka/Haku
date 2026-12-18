@@ -28,19 +28,28 @@ A cover places and styles these, and the host decides what they do. On a page th
 - `countdown()` shows "Back to Home in 0:42" once the cover's time is running out.
 - `dismissCover(label, style?)` is a labelled Dismiss.
 
-Every dismissible cover also gets the system handle bar at the bottom edge: tap it or swipe up to close. Screen readers
-and keyboards get a Close button. The screen saver and critical covers show none. A cover shows no complication slots.
+Every dismissible cover also gets the system swipe zone: the full width of the bottom 48 px, with a handle bar on a small
+scrim. The cover follows the finger up; past a quarter of its height, or a flick, it closes, otherwise it springs back.
+Reduced motion and low power don't follow the finger and fade on release. A tap closes too, and horizontal swipes do
+nothing. Screen readers and keyboards get a Close button. Critical covers show none. A cover shows no complication slots.
+
+While someone is using the display (touched within the idle time), a normal event shows as a pill at the top centre
+instead (doc 35): its icon, title and source. Tap it to open the full cover, or swipe it up to dismiss the occurrence.
+When the display goes idle the pill becomes the full cover, which then stays until closed. Critical events always take
+over. While nobody is using the display, a normal cover draws its widget's `ambient` variant (Now playing: the
+artwork and title, centred), and the first touch brings back the controls. Try it at `/display/fixture?covers`.
 
 ## On the Display
 
 The cover layer holds one cover at a time and the page to return to. Precedence, highest first: critical cover, cover,
-rotate, screen saver. A newer signal of the same rank supersedes the older one, a lower one waits and is dropped if it
+rotate. A newer signal of the same rank supersedes the older one, a lower one waits and is dropped if it
 expires while waiting, and a repeat of the showing occurrence extends it. On close the display returns to the page it
 left if that page is still published and nobody navigated since, otherwise Home. The rules live in
 `apps/display/src/cover-runtime.ts` with table tests.
 
-The screen saver is the lowest cover: idle opens it, and the first touch only wakes the display. When no package
-presents an event kind, a plain built-in cover shows the event's title and source.
+There is no screen saver layer (doc 35, HAK-379): a Full Page Home is the screen saver. After the idle time on Home the
+display rests there in the widget's ambient variant, and the first touch only wakes it (`apps/display/src/resting.ts`).
+When no package presents an event kind, a plain built-in cover shows the event's title and source.
 
 ## Events
 
@@ -56,13 +65,13 @@ and only the Owner can choose Off (`reactionChangeIssue`). A critical cover outr
 underneath, and has no handle bar: it stays until the integration resolves it. Smart rotate's media and calendar
 signals enter the same precedence as rotates (`smartRotateSignal`).
 
-In production (HAK-326) covers are published with the pages as cover pages, each display's reactions live in its settings, and the server's display events engine sends covers in the runtime snapshot. See [production](production.md#full-page-and-the-screen-saver-hak-326).
+In production (HAK-326) covers are published with the pages as cover pages, each display's reactions live in its settings, and the server's display events engine sends covers in the runtime snapshot. See [production](production.md#full-page-pages-and-covers-hak-326).
 
 ## In the lab
 
-- Publish a Full Page placement with **Set as screen saver** or **Set as cover for media.playing**.
+- Publish a Full Page placement as the page, or with **Set as cover for media.playing**.
 - **Send test** raises the event for the chosen resource and **Stop** resolves it.
-- Open the Display with `?idle=SECONDS` to shorten the screen saver delay, and `?display=living` or `?display=kitchen`
+- Open the Display with `?idle=SECONDS` to shorten the wait before a Full Page page rests, and `?display=living` or `?display=kitchen`
   to choose which lab display it is. The Kitchen player is **Media artwork**; the smoke alarm is in the Hall.
 - Pressing Play on a page or cover bound to **Media playing** or **Media artwork** runs the lab extension
   (`apps/server/dev/v3/lab-extension.js`) in the production sandbox, which raises `media.playing` with `ctx.events`.

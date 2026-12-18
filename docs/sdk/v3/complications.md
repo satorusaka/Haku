@@ -66,7 +66,19 @@ Validation measures each text form with the widest value every part can take: a 
 
 The host resolves a complication with its own grants and hands the face only the result, from `resolveComplication()`: `shape`, `icon`, `text`, `label`, `spoken`, `short` and `unavailable`. A face never sees a complication's inputs.
 
-Three reference faces take complications in a `top` slot (text, one line) and a `bottom` slot (inline or text, one line): the [watch face](../../../examples/widget-v3/watch-face.ts), the [Weather station](../../../examples/widget-v3/weather-station.ts) and the [Typography clock](../../../examples/widget-v3/typography-clock.ts). The Typography clock draws its numerals as scene text, so they scale with the display past the text size cap: hours in a palette `ink` that stays white on dark and near-black on light, minutes in the key colour, Google Sans Flex at weight 860 and width 40.
+Two reference faces take complications in a `top` slot (text, one line) and a `bottom` slot (inline or text, one line): the [watch face](../../../examples/widget-v3/watch-face.ts) and the [Weather station](../../../examples/widget-v3/weather-station.ts). The Typography clock that was the third is gone: the eight Clock and Date designs now fill a page themselves (doc 35), and they take no complications.
+
+## Page backgrounds
+
+A page never draws a tile surface. Each page layout says what fills the screen behind its content with `background` (doc 35):
+
+- `page` (the default): the page's wallpaper, or the display's when the page has none. The content draws bare on it and reads `$background.tone` (`light` or `dark`, from the wallpaper) to pick ink, like a bare tile. Clocks and the Weather station use this.
+- `theme`: the plain theme canvas, near-black in dark and near-white in light. For alarms, the doorbell and other covers that must read at a glance.
+- `own`: the layout's `backdrop` node fills the screen. Now playing draws its artwork shader this way.
+
+`shader(preset, { colors, speed })` draws one of the wallpaper's Paper shaders (`meshGradient`, `grainGradient`, `warp`, `dotOrbit`), and is allowed only as a page layout's whole backdrop (`SHADER_BACKDROP_ONLY`). `colors` are two to four hex colours, or `artworkColors(ref)`: the host samples the image's four most prominent hues and tunes them to 22–42% lightness and at most 75% saturation, so white text always reads, and fades over 0.8 s when the artwork changes. Without colours, or until the image loads, it uses the key colour's ramp tuned the same way. Content on a shader draws in the dark theme. The shader holds still under reduced motion and Low power.
+
+Studio shows the page's wallpaper picker only for `page`. For `theme` and `own` it shows who sets the background instead.
 
 ## Fitting pages to any display
 
@@ -93,4 +105,9 @@ The lab measures each layout a page shows at the smallest shapes of its class, 4
 | `ACTION_ARGUMENT` | `tap` names an undeclared command or wrong arguments. |
 | `PAGE_COMPACT_REQUIRED` | An orientation has no compact page layout and none without a size. |
 | `SIZE_PAGE_ONLY` | A tile layout names a size class. |
+| `BACKGROUND_PAGE_ONLY` | A tile layout chooses a page background. |
+| `PAGE_SURFACE` | A page layout asks for a tile surface. Pages show the wallpaper, the theme canvas or their own backdrop (doc 35). |
+| `BACKGROUND_OWN_BACKDROP` | `background: 'own'` without a backdrop. |
+| `PAGE_BACKDROP` | A page layout draws a backdrop without `background: 'own'`. |
+| `SHADER_BACKDROP_ONLY` | A shader is nested, or used outside a page layout's backdrop. |
 | `SCENE_TEXT_SMALL` | Measured: a page's scene draws text under 12 px at the smallest shape of a class. |

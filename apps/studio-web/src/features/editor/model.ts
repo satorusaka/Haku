@@ -22,7 +22,8 @@ export function pageOrigins(configuration: V1Configuration, profile: GridProfile
   ]))
 }
 
-export function addPage(configuration: V1Configuration, id: string, name: string): V1Configuration {
+/** Adds an empty grid page, last in the page order or straight after `after` (doc 35's page picker). */
+export function addPage(configuration: V1Configuration, id: string, name: string, after?: string): V1Configuration {
   const layouts: EditorPage["layouts"] = {}
   for (const orientation of ["landscape", "portrait"] as const) {
     if (configuration.profiles[orientation]) layouts[orientation] = { type: "grid", placements: [] }
@@ -30,14 +31,19 @@ export function addPage(configuration: V1Configuration, id: string, name: string
   return {
     ...configuration,
     pages: [...configuration.pages, { id, name, background: null, widgets: [], layouts }],
-    pageOrder: [...rotationPages(configuration).map(page => page.id), id],
+    pageOrder: insertAfter(rotationPages(configuration).map(page => page.id), id, after),
     homePageId: configuration.homePageId ?? id,
   }
 }
 
+function insertAfter(order: string[], id: string, after?: string) {
+  const index = after ? order.indexOf(after) : -1
+  return index < 0 ? [...order, id] : [...order.slice(0, index + 1), id, ...order.slice(index + 1)]
+}
+
 /** Adds a Full Page page (doc 29) whose one widget fills the screen in every orientation the display has. */
-export function addFullPage(configuration: V1Configuration, id: string, name: string, widget: DraftWidget): V1Configuration {
-  const next = addPage(configuration, id, name)
+export function addFullPage(configuration: V1Configuration, id: string, name: string, widget: DraftWidget, after?: string): V1Configuration {
+  const next = addPage(configuration, id, name, after)
   return { ...next, pages: next.pages.map(page => page.id === id ? { ...page, widgets: [widget], fullPage: { instanceId: widget.id } } : page) }
 }
 

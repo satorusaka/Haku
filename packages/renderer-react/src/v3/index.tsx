@@ -15,6 +15,9 @@ import { Columns } from './columns.tsx'
 import { Repeat, Span } from './repeat.tsx'
 import { iconData, iconsVersion, subscribeIcons, transportIconViewBoxes } from '../display/icons.ts'
 import { NamedIconSvg } from '../display/haku-icon.tsx'
+import { DisplayBackground } from '../display/background.tsx'
+import { keyRamp } from '../display/background.ts'
+import { tuneForWhite, useImagePalette } from '../display/image-color.ts'
 import { themedKey } from '../oklch.ts'
 import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
 import { warmthColor } from './warmth.ts'
@@ -60,6 +63,27 @@ class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
 }
 
 /** An image's picture, or its fallback while there is no source or the source fails to load (a broken artwork URL). */
+/**
+ * Doc 35 (HAK-382): a page's own shader background. Colours come from the node, the artwork's palette, or the key
+ * colour's ramp, all tuned for white text. A new palette fades in over the old one.
+ */
+function ShaderBackdrop({ node, src, keyColor }: { node: Extract<V3Node,{type:'shader'}>; src: string | undefined; keyColor: string }) {
+  const palette = useImagePalette(src)
+  const colors = Array.isArray(node.colors) ? node.colors : palette ?? tuneForWhite(keyRamp(keyColor, 'dark'))
+  const id = colors.join(',')
+  const [layers, setLayers] = useState([{ id, colors }])
+  useEffect(() => {
+    setLayers(current => current[current.length - 1]?.id === id ? current : [...current.slice(-1), { id, colors }])
+    const timer = setTimeout(() => setLayers(current => current.length > 1 ? current.slice(-1) : current), 900)
+    return () => clearTimeout(timer)
+  }, [id])
+  return <div className="hv3-shader" data-colors={id}>
+    {layers.map(layer => <div key={layer.id} className="hv3-shader-layer">
+      <DisplayBackground background={{ type: 'shader', preset: node.preset, colors: layer.colors, speed: node.speed ?? 1 }} sizeCssPx={0} />
+    </div>)}
+  </div>
+}
+
 function ImageOrFallback({ src, alt, fallback }: { src: string | undefined; alt: string; fallback: ReactNode }) {
   const [failed, setFailed] = useState<string>()
   return src && failed !== src ? <img src={src} alt={alt} onError={() => setFailed(src)}/> : <>{fallback}</>
@@ -151,6 +175,11 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         style={node.arrange?.gap===undefined ? undefined : {gap:'calc('+node.arrange.gap+' * var(--u))','--hv3-gap':'calc('+node.arrange.gap+' * var(--u))'} as CSSProperties}>
         {node.children.map((child,i) => render(child,scope,inner,i,path+'/children/'+i))}
       </div>
+    }
+    case 'shader': {
+      const source = node.colors && !Array.isArray(node.colors) ? read(node.colors.artwork,scope) : undefined
+      const src = typeof source === 'string' && source ? context.resolveAsset?.(source) : undefined
+      return <ShaderBackdrop key={key} node={node} src={src} keyColor={context.env.keyColor} />
     }
     case 'image': {
       const src = context.resolveAsset?.(read(node.source,scope))
@@ -448,13 +477,16 @@ export function WidgetV3(props: V3WidgetProps) {
   // Redraw when a drawing for one of its icons arrives after the bundle (Studio's catalog, or the server).
   useSyncExternalStore(subscribeIcons, iconsVersion, iconsVersion)
   const { manifest, footprint, variant, registry = standardRegistry } = props
-  // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
-  const bare = !showsBackground(manifest, props.settings)
   const household = environment(footprint,props.env)
   // ADR-040: a widget's own Clock setting overrides the household's Time format for its clock, sun and time values.
   const cycle = widgetHourCycle(manifest, props.settings, household.hourCycle)
   const supplied = cycle === household.hourCycle ? household : Object.freeze({...household,hourCycle:cycle})
   const layout = layoutFor(manifest,footprint,supplied.orientation,supplied.pageSize)
+  // Doc 35: a page never draws the tile surface. It shows the page's wallpaper (the default), the plain theme canvas, or
+  // its own backdrop. On the wallpaper it sits like a bare tile: it takes the wallpaper's tone and a legibility halo.
+  const pageBackground = footprint === 'page' ? layout?.background ?? 'page' : undefined
+  // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
+  const bare = pageBackground === 'page' || (!pageBackground && !showsBackground(manifest, props.settings))
   // Doc 30: a bound input with no report yet is loading. After 300 ms the host draws the layout from the widget's
   // preview with input data redacted, keeps it at least 300 ms, then fades the data in; after 10 s the input counts as
   // unavailable. A widget that reads `$status.loading` draws its own loading look instead.
@@ -475,7 +507,9 @@ export function WidgetV3(props: V3WidgetProps) {
       return resource ? [[alias, { ...resource, report: reports[alias] ?? null, availability: 'loading' as const, actions: [] }]] : []
     })) }
   }
-  const placed = bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? {...supplied,theme:supplied.backdrop} : supplied
+  // Doc 35 (HAK-382): a shader backdrop is tuned for white text, so the page's content draws in the dark theme on it.
+  const onShader = pageBackground === 'own' && layout?.backdrop?.type === 'shader'
+  const placed = onShader ? {...supplied,theme:'dark' as const} : bare && supplied.backdrop && supplied.backdrop !== supplied.theme ? {...supplied,theme:supplied.backdrop} : supplied
   // The key colour follows the theme the tile is drawn in: light themes darken a bright key so it stays readable.
   const toned = Object.freeze({...placed,keyColor:themedKey(placed.keyColor,placed.theme)})
   // A skeleton is inert, draws every state colour neutral and stands at the preview's moment, so its sample lines up.
@@ -531,6 +565,7 @@ export function WidgetV3(props: V3WidgetProps) {
   const status = tileStatus(manifest, resources, env.now)
   scope.$status = onIntent.failure ? {...status, ...onIntent.failure} : status
   scope.$surface = { bare }
+  scope.$background = { tone: env.theme }
   // Controls and the drawer read the reports as the device gave them; everything else reads held values over them.
   const aliases = Object.keys(manifest.inputs)
   const reports: Scope = Object.fromEntries(aliases.map(alias => [alias, scope[alias]]))
@@ -579,7 +614,7 @@ export function WidgetV3(props: V3WidgetProps) {
   {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hv3-color':style['--hv3-color' as never]} as CSSProperties} />}
   <article ref={attach} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
-    data-paint={bare ? layout.surface : paint} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
+    data-paint={bare ? layout.surface : paint} data-page-background={pageBackground} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded}

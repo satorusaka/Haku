@@ -143,7 +143,7 @@ test("editor page actions preserve Home independently of order", async ({ page }
     await expect(pages.getByRole("status").filter({ hasText: "moved" })).toHaveText("Home moved to position 2 of 3.")
     await expect(handle).toBeFocused()
     await expect.poll(cardNames).toEqual(["Climate, page 1", "Home, page 2", "Lights, Home, page 3"])
-    await page.getByRole("button", { name: "Add page" }).click()
+    await page.getByRole("button", { name: "Add grid page" }).click()
     const newName = page.locator('input[aria-label="Page name"]:focus')
     await expect(newName).toHaveValue("Page 4")
     await newName.fill("Morning")
@@ -157,8 +157,8 @@ test("editor page actions preserve Home independently of order", async ({ page }
     await empty.click()
     const picker = page.getByRole("dialog", { name: "Add widgets" })
     await expect(picker).toHaveAccessibleDescription("Choose widgets for Morning.")
-    // One choice per widget size. The old Light stays retired; the new Light (light.control.v1) and Warmth add 7, Fan 4.
-    await expect(picker.getByRole("checkbox")).toHaveCount(52)
+    // One choice per tile size of each v3 built-in; Full Page widgets and covers are in the page picker (doc 35).
+    await expect(picker.getByRole("checkbox")).toHaveCount(111)
     await picker.getByRole("button", { name: "Cancel" }).click()
     await page.getByRole("button", { name: "Undo" }).click()
     await clickEmptyCanvas()

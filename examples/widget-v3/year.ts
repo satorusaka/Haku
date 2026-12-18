@@ -2,7 +2,7 @@ import {
   type V3Node, type V3SceneMark, backgroundSetting, textSetting, caption, clock, compare, div, group, level, mul, paint, rect, scene, sceneText,
   select, stack, text, widget,
 } from '@haku/sdk/v3'
-import { frameScene, palette } from './clock-date.ts'
+import { frameScene, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
 
 // Year (HAK-273): the year in ISO weeks. 2x2 is a grid of rounded squares, 4x2 an uptime-style row of bars. Weeks gone
 // are a faded key colour, this week the full key colour, weeks to come faint. A 52-week year leaves the last cell out.
@@ -17,16 +17,29 @@ function week(n: number, draw: (paint: string) => V3SceneMark): V3SceneMark[] {
 }
 const weeks = Array.from({ length: 53 }, (_, i) => i + 1)
 
-function cells(columns: number, rows: number, w: number, h: number, gap: number): V3Node {
+function cellMarks(columns: number, rows: number, w: number, h: number, gap: number, top = 0): V3SceneMark[] {
   const cw = round((w - gap * (columns - 1)) / columns), ch = round((h - gap * (rows - 1)) / rows)
   const marks = weeks.flatMap(n => {
     const i = n - 1
-    return week(n, paint => rect(round((i % columns) * (cw + gap)), round(Math.floor(i / columns) * (ch + gap)), cw, ch, paint, 2.4))
+    return week(n, paint => rect(round((i % columns) * (cw + gap)), top + round(Math.floor(i / columns) * (ch + gap)), cw, ch, paint, 2.4))
   })
-  return frameScene(scene([w, h], marks, { equivalent: clock.weekNumber }), w, h)
+  return marks
+}
+function cells(columns: number, rows: number, w: number, h: number, gap: number): V3Node {
+  return frameScene(scene([w, h], cellMarks(columns, rows, w, h, gap), { equivalent: clock.weekNumber }), w, h)
+}
+/** Portrait: the percentage and "of year" right-aligned over the square grid, one scene so they scale together. */
+function portraitYear(): V3Node {
+  const w = 400, size = 80, top = 112
+  return scene([w, top + 349], [
+    sceneText([w - size * 0.72, size * 0.4], mul(div(clock.dayOfYear, clock.daysInYear), 100), size, 'ink', { weight: 300, anchor: 'end', digits: 0, numerals: 'proportional' }),
+    sceneText([w, size * 0.4], '%', size, 'ink', { weight: 300, anchor: 'end' }),
+    group([sceneText([w - 40, 92], 'OF', 13, 'ink', { family: 'mono', anchor: 'end' }), sceneText([w, 92], clock.year, 13, 'ink', { family: 'mono', anchor: 'end', grouping: false })], { opacity: 0.45 }),
+    ...cellMarks(8, 7, w, 349, 8, top),
+  ], { equivalent: clock.dayOfYear, align: 'end' })
 }
 
-function bars(w: number, h: number): V3Node {
+function bars(w: number, h: number, bare = false): V3Node {
   const gap = 1.6, bw = round((w - gap * 52) / 53), bh = h - 11
   const months = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
   const marks: V3SceneMark[] = [
@@ -35,7 +48,8 @@ function bars(w: number, h: number): V3Node {
     group(months.map((m, i) => sceneText([round(Math.floor((i * 30.44 + 3) / 7) * (bw + gap)), h - 2.5], m, 6.5, 'quiet',
       { family: 'mono', anchor: 'start' })), { opacity: 0.58 }),
   ]
-  return frameScene(scene([w, h], marks, { equivalent: clock.weekNumber }), w, h)
+  // Bare on a page: it scales to the page's width, at the foot of the room under the words.
+  return bare ? scene([w, h], marks, { equivalent: clock.weekNumber, align: 'end' }) : frameScene(scene([w, h], marks, { equivalent: clock.weekNumber }), w, h)
 }
 
 /** How far through the year today is, as a whole percentage. */
@@ -61,4 +75,12 @@ export default widget('haku.year', '1.0.0', 'Year', [], {
   '4x2': page(heading(clock.weekdayLong, clock.monthLong, 24),
     stack({ axis: 'vertical', align: 'end', gap: 2 }, percent(24), quiet(caption('of'), caption(clock.year))),
     bars(280, 56)),
+  // Full Page: the 4x2's bars across the page, as wide as the words over them and kept at its foot; portrait sets the
+  // percentage right-aligned over a grid of square weeks, drawn together so they scale as one.
+  ...pageLayouts(k => ({ padding: pageInset(k, 40, 48), root: page(heading(clock.weekdayLong, clock.monthLong, Math.round(52 * k)),
+    stack({ axis: 'vertical', align: 'end', gap: Math.round(6 * k) }, percent(Math.round(64 * k)),
+      stack({ axis: 'horizontal', gap: Math.round(8 * k) }, level(pageCaption('of', 20 * k), 'tertiary'), level(pageCaption(clock.year, 20 * k), 'tertiary'))),
+    bars(280, 68, true)) }),
+  k => ({ padding: pageInset(k, 48, 40), root: stack({ axis: 'vertical', align: 'stretch', gap: Math.round(48 * k), fill: true },
+    heading(clock.weekdayLong, clock.monthLong, Math.round(52 * k)), portraitYear()) })),
 }, { label: textSetting('Name', 'Year'), background: backgroundSetting() }, palette)

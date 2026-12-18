@@ -1,5 +1,5 @@
-import { type V3Node, backgroundSetting, hourCycleSetting, textSetting, clock, modify, paint, stack, value, widget } from '@haku/sdk/v3'
-import { dayPeriod, palette, weekColumn } from './clock-date.ts'
+import { scene, sceneText, type V3Node, backgroundSetting, hourCycleSetting, textSetting, clock, modify, paint, stack, text, value, when, widget } from '@haku/sdk/v3'
+import { dayPeriod, pageInset, pageLayouts, palette, weekColumn } from './clock-date.ts'
 
 // Stacked (HAK-273): tall StandBy-style numerals in Google Sans Flex at roundness 40, minutes in the key colour, no
 // colon at any size. The week runs down the right side with today lit; its date glides to the new day at midnight.
@@ -22,6 +22,20 @@ const line = (size: number, gap: number, cut: Cut): V3Node => modify(
 const face = (digits: V3Node, week: V3Node) =>
   stack({ axis: 'horizontal', align: 'center', justify: 'between', fill: true }, digits, week)
 
+// Full Page: the 4x2's light cut drawn as scene text, so the numerals scale to fill the page past the text cap; the week
+// down the right. Landscape keeps the 4x2's one line; portrait stacks hours over minutes.
+const S = 100, G = 3.5, W = 190, H = 76
+type Anchor = 'start' | 'middle' | 'end'
+const time = (size: [number, number], h: [number, number, Anchor], m: [number, number, Anchor]) => scene(size, [
+  sceneText([h[0], h[1]], clock.hours, S, 'ink', { family: 'sans', roundness: 40, width: 25, weight: 520, anchor: h[2] }),
+  sceneText([m[0], m[1]], clock.minutes, S, 'accent', { family: 'sans', roundness: 40, width: 25, weight: 520, anchor: m[2] }),
+], { equivalent: clock.shortTime, cadence: 'minute' })
+/** The numerals fill the room beside the week. */
+const numerals = (digits: V3Node) => stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, digits)
+/** The week down the side, AM/PM over it on 12-hour households (an overlay on the numerals would stop them filling). */
+const pageWeek = (k: number, size: number, gap: number) => stack({ axis: 'vertical', justify: 'center', gap: Math.round(14 * k) },
+  when(text(clock.dayPeriod, 'caption', { family: 'mono', weight: 600, size: Math.round(size * k), transform: 'uppercase', tracking: 'wide' }), { field: clock.h12, equals: true }),
+  weekColumn(Math.round(300 * k), Math.round(size * k), 3, Math.round(gap * k)))
 export default widget('haku.stacked', '1.0.0', 'Stacked clock', [], {
   // A 1x1 tile is only about 53 units inside the regular inset at 75% zoom, so it takes the tight one.
   '1x1': { padding: 'tight', root: face(stack({ axis: 'vertical', gap: 5 }, hours(32), minutes(32)), weekColumn(50, 6.5, 2, 2)) },
@@ -31,4 +45,8 @@ export default widget('haku.stacked', '1.0.0', 'Stacked clock', [], {
   '2x2': face(stack({ axis: 'vertical', justify: 'center', gap: 8 },
     hours(78), modify(minutes(78), dayPeriod(13, 3.9))), weekColumn(124, 9, 3, 3)),
   '4x2': face(line(168, 8, light), weekColumn(126, 11, 3, 5)),
+  ...pageLayouts(k => ({ padding: pageInset(k, 32, 48), root: stack({ axis: 'horizontal', align: 'stretch', gap: Math.round(48 * k), fill: true },
+    numerals(time([W, H], [W / 2 - G, H / 2, 'end'], [W / 2 + G, H / 2, 'start'])), pageWeek(k, 22, 10)) }),
+  k => ({ padding: pageInset(k, 48, 36), root: stack({ axis: 'horizontal', align: 'stretch', gap: Math.round(28 * k), fill: true },
+    numerals(time([100, 172], [50, 42, 'middle'], [50, 130, 'middle'])), pageWeek(k, 20, 8)) })),
 }, { label: textSetting('Name', 'Stacked clock'), hourCycle: hourCycleSetting(), background: backgroundSetting() }, palette)

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { RequestError } from "@haku/browser"
 import {
-  Alert02Icon, ColorPickerIcon, ComputerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Layers01Icon, Leaf01Icon, LockPasswordIcon, Moon02Icon, Notification01Icon,
+  Alert02Icon, ColorPickerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Layers01Icon, Leaf01Icon, LockPasswordIcon, Moon02Icon, Notification01Icon,
   PaintBoardIcon, ScreenRotationIcon, SquareRoundCornerIcon, Sun03Icon,
 } from "@hugeicons/core-free-icons"
 import { suggestedReaction, type V1DisplaySettings } from "@haku/contracts"
@@ -21,12 +21,11 @@ import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
 import { SettingsChoiceRow, SettingsLinkRow, SettingsRow, SettingsSection, SettingsSelectRow, SettingsSubRow } from "@/components/haku/settings-card"
 import { BackgroundPicker } from "@/features/backgrounds/background-picker"
-import { useWidgetCatalog } from "@/features/editor/use-widget-catalog"
 import { lastSeenLabel } from "@/lib/display-profile"
 import { useIsOwner } from "@/session/session"
 import { useMediaQuery } from "@/shell/use-media-query"
 import {
-  appearanceLabels, currentAppearance, idleChoices, keyColorName, keyColors, screenSaverDelays, screenSaverWidgets, surfaceLabels, todaySchedule,
+  appearanceLabels, currentAppearance, idleChoices, keyColorName, keyColors, surfaceLabels, todaySchedule,
 } from "./display-settings"
 import { cn } from "@/lib/utils"
 import { HouseholdDialog } from "./household-dialog"
@@ -116,12 +115,9 @@ function SettingsForm({ displayId, document, onDialog }: {
   const owner = useIsOwner()
   const household = useHousehold()
   const save = useSettingsSaver(displayId)
-  const { catalog } = useWidgetCatalog()
   const settings = document.settings
   const change = (value: Change) => save.mutate(value)
   const issues = fieldIssues(save.error)
-  const savers = screenSaverWidgets(catalog)
-  const saver = settings.screenSaver
   const formats = useHouseholdFormats()
   const today = todaySchedule(document.schedule, new Date(), studioHourCycle(formats))
   const location = household.data?.location
@@ -195,7 +191,8 @@ function SettingsForm({ displayId, document, onDialog }: {
     </SettingsSection>
 
     <SettingsSection title="Behaviour">
-      <SettingsSelectRow icon={Home01Icon} label="Return to Home" value={settings.idleReturnSeconds}
+      {/* Doc 35: a Full Page Home is the screen saver. Idle, the display rests on it and the first touch only wakes it. */}
+      <SettingsSelectRow icon={Home01Icon} label="Return to Home" note="A Full Page Home is the screen saver" value={settings.idleReturnSeconds}
         items={idleChoices(settings.idleReturnSeconds)} onChange={idleReturnSeconds => change({ idleReturnSeconds })} />
       {/* HAK-326: per-display Cover, Rotate or Off for each event kind (Extension Runtime doc 11). Unset kinds follow the
           kind's suggestion; only the Owner can turn an alarm off. */}
@@ -211,20 +208,6 @@ function SettingsForm({ displayId, document, onDialog }: {
       <SettingsRow icon={Leaf01Icon} label="Low power" note="For older tablets">
         <Switch aria-label="Low power" checked={settings.lowPower} onCheckedChange={lowPower => change({ lowPower })} />
       </SettingsRow>
-      <SettingsRow icon={ComputerIcon} label="Screen saver" note={savers.length ? undefined : "Needs a Full Page widget without resources, such as Clock"}>
-        <Switch aria-label="Screen saver" checked={saver.enabled} disabled={!saver.enabled && !savers.length}
-          onCheckedChange={enabled => change({
-            screenSaver: { ...saver, enabled, widget: saver.widget ?? (savers[0] ? { definitionId: savers[0].id, settings: {} } : null) },
-          })} />
-      </SettingsRow>
-      {saver.enabled && <>
-        <SettingsSelectRow label="Show" value={saver.widget?.definitionId ?? null}
-          items={savers.map(entry => ({ value: entry.id, label: entry.title }))}
-          onChange={definitionId => change({ screenSaver: { ...saver, widget: { definitionId, settings: {} } } })} />
-        <SettingsSelectRow label="After" value={saver.idleMinutes}
-          items={screenSaverDelays.map(value => ({ value, label: value === 1 ? "1 minute" : `${value} minutes` }))}
-          onChange={idleMinutes => change({ screenSaver: { ...saver, idleMinutes } })} />
-      </>}
     </SettingsSection>
 
     <SettingsSection title="Security">

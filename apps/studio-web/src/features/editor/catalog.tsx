@@ -115,6 +115,15 @@ export function isFullPageWidget(entry?: CatalogEntry) {
   return Boolean(entry?.manifest.layouts.length && entry.manifest.layouts.every(layout => layout.footprint === "page"))
 }
 
+/**
+ * Who paints a Full Page widget's background (doc 35): `theme` or `own` when its page layouts say so, else the
+ * page's wallpaper (undefined). The first page layout that sets one decides, as size classes share one choice.
+ */
+export function pageBackgroundOf(entry?: CatalogEntry) {
+  const set = entry?.manifest.layouts.find(layout => layout.footprint === "page" && layout.background && layout.background !== "page")
+  return set?.background as "theme" | "own" | undefined
+}
+
 /** The footprint a Full Page widget is drawn at: 0×0, the whole screen. */
 export const fullPageFootprint: Footprint = { cols: 0, rows: 0 }
 

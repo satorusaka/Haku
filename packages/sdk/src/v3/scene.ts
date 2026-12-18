@@ -11,6 +11,8 @@ export type SceneOptions = {
   fallback?: string
   unit?: string
   cadence?: 'minute'
+  /** Where a fixed size sits in a box of other proportions: centred (default), or at the start or end of the spare axis. */
+  align?: 'start' | 'end'
   paints?: Record<string, V3ScenePaint>
   clips?: Record<string, V3SceneClip>
 }
@@ -67,7 +69,7 @@ export const select = (condition:boolean|V3Ref|V3SceneComparison,yes:V3SceneNumb
 export function scene(size:readonly [number,number] | 'fill', marks:V3SceneMark[], options:SceneOptions):Scene {
   return record({type:'scene',size:size==='fill' ? 'fill' : [...size],equivalent:options.equivalent,marks:[...marks],
     ...(options.fallback ? {fallback:options.fallback}:{}),
-    ...(options.unit ? {unit:options.unit}:{}), ...(options.cadence ? {cadence:options.cadence}:{}),
+    ...(options.unit ? {unit:options.unit}:{}), ...(options.cadence ? {cadence:options.cadence}:{}), ...(options.align ? {align:options.align}:{}),
     ...(options.paints ? {paints:options.paints}:{}), ...(options.clips ? {clips:options.clips}:{})}) as Scene
 }
 export type StrokeStyle = { cap?: 'round' | 'butt' | 'square'; dash?: V3SceneNumber[] }
@@ -85,7 +87,7 @@ export const circle = (center:Point,radius:V3SceneNumber,fill:string):V3SceneMar
  * curated `family`, a `weight` and `width` by name or number, and `numerals` when the default is wrong.
  */
 export const sceneText = (at:Point,text:string|V3SceneNumber,size:V3SceneNumber,paint='primary',
-  options:V3Font&{anchor?:'start'|'middle'|'end';digits?:number;case?:'upper'}={}):V3SceneMark =>
+  options:V3Font&{anchor?:'start'|'middle'|'end';digits?:number;grouping?:false;case?:'upper'}={}):V3SceneMark =>
   record({type:'text',at:[...at],text,size,paint,...options}) as V3SceneMark
 export const path = (commands:Extract<V3SceneMark,{type:'path'}>['commands'], options:Partial<Omit<Extract<V3SceneMark,{type:'path'}>,'type'|'commands'>>={}):V3SceneMark =>
   record({type:'path',commands:[...commands],...options}) as V3SceneMark

@@ -23,12 +23,15 @@ export default function EditorFixture() {
   const [params] = useSearchParams()
   const initial = editorSample()
   if (params.has("fullpage")) {
-    // A Full Page page: the Typography clock with Date in its top slot (doc 29).
-    const clock = [...sampleCatalog.values()].find(entry => entry.key === "haku.typography-clock")!
+    // A Full Page page: the Weather station with Date in its top slot (doc 29).
+    const clock = [...sampleCatalog.values()].find(entry => entry.key === "haku.weather-station")!
     const date = [...sampleComplications.values()].find(entry => entry.key === "demo.date")!
     const widget = { id: "00000000-0000-4000-8000-0000000003a0", definitionId: clock.id, bindings: {}, settings: {},
       complications: { top: { id: "00000000-0000-4000-8000-0000000003a1", definitionId: date.id, settings: {}, bindings: {} } } }
     const configuration = addFullPage(initial.configuration, "clock", "Clock", widget)
+    // `wallpaper`: the page has its own wallpaper, which the clock draws bare on (doc 35).
+    if (params.has("wallpaper")) configuration.pages.find(page => page.fullPage)!.background =
+      { type: "shader", preset: "meshGradient", colors: null, speed: 1 }
     return <ComplicationCatalogContext.Provider value={sampleComplications}>
       <EditorWorkspace name="Kitchen panel" initial={{ ...initial, configuration }} catalog={sampleCatalog} resources={sampleResources} />
     </ComplicationCatalogContext.Provider>
