@@ -36,6 +36,13 @@ can't nest inside another list, a control style or a decoration (`NESTED_LIST`).
   lowest low and highest high of the items shown, for a `span` bar (`SCALE_FIELD` otherwise).
 - `leading` (such as a rule) sits before the items in the parent stack, and only while there are items. `empty` takes
   their place while there are none, such as "No daily forecast". Both read the scope outside the list.
+- `fill: true` takes the parent's room and splits it into equal shares, one per item, with each item's content centred
+  in its share, so the first and last rows are as tall as the middle ones (HAK-454).
+- `separator` (such as `rule()`) sits between items only: never before the first or after the last. It reads the scope
+  outside the list and is decoration.
+- `fit: true` shows as many whole items as the room holds, up to `limit`, like SwiftUI's `ViewThatFits`; `list.low` and
+  `list.high` then cover the items shown. Use it with `fill` for a day list that grows with its tile:
+  `repeatList(daily, { limit: 10, ahead: true, fill: true, fit: true, separator: rule(), item })`.
 
 `span(from, to, min, max)` draws v2's forecast bar: a pill from `from` to `to` on a faint track from `min` to `max`,
 in the key colour (white on a painted tile). It draws an empty track while any of the four is unknown.
@@ -61,5 +68,4 @@ grid so its first and last points land on the first and last column centres.
 
 ## Gaps
 
-- Refs can't index a list, so "tomorrow" (`daily[1]`) or "rain in the next hour" (`hourly[0]`) can't be shown on their own.
 - The curve lines up with the columns only when the forecast has as many hours as columns are shown.

@@ -1,32 +1,66 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { V3Node } from '@haku/contracts/v3'
 import { read, type Scope, type V3Environment } from './model.ts'
-import { repeatedItems } from './repeat-model.ts'
+import { repeatedItems, repeatFitCount } from './repeat-model.ts'
+import { layoutRect, observeResize, screenScale } from './measure.ts'
 
 type RepeatNode = Extract<V3Node,{type:'repeat'}>
 type SpanNode = Extract<V3Node,{type:'span'}>
 
 /**
  * v2's Repeat (HAK-313): the first items of a list down a column, or across a row spread edge to edge. Unlike `columns`,
- * the count is the author's, never the width's; a daily forecast keeps only the days ahead.
+ * the count is the author's, never the width's; a daily forecast keeps only the days ahead. With `fill` the items share
+ * the room equally, `separator` sits between them, and `fit` keeps as many whole items as the room holds (HAK-454).
  */
 export function Repeat({node,scope,env,path,render}:{node:RepeatNode; scope:Scope; env:V3Environment; path:string
   render:(node:V3Node, scope:Scope, path:string)=>ReactNode}) {
-  const shown = repeatedItems(node, scope, env)
+  const [count,setCount] = useState(node.limit)
+  const shown = repeatedItems(node, scope, env, node.fit ? count : node.limit)
   if (!shown?.items.length) return node.empty ? render(node.empty, scope, path + '/empty') : null
-  const items = <Items node={node} shown={shown} scope={scope} path={path} render={render}/>
+  const items = <Items node={node} shown={shown} scope={scope} path={path} render={render} count={node.fit ? count : shown.items.length} setCount={setCount}/>
   return node.leading ? <>{render(node.leading, scope, path + '/leading')}{items}</> : items
 }
 
-function Items({node,shown,scope,path,render}:{node:RepeatNode; shown:NonNullable<ReturnType<typeof repeatedItems>>; scope:Scope; path:string
-  render:(node:V3Node, scope:Scope, path:string)=>ReactNode}) {
+function Items({node,shown,scope,path,render,count,setCount}:{node:RepeatNode; shown:NonNullable<ReturnType<typeof repeatedItems>>; scope:Scope; path:string
+  render:(node:V3Node, scope:Scope, path:string)=>ReactNode; count:number; setCount:(count:number)=>void}) {
+  const box = useRef<HTMLDivElement>(null)
   const horizontal = node.axis === 'horizontal'
   const style = { gap: 'calc(' + (node.gap ?? 0) + ' * var(--u))' } as CSSProperties
-  return <div className="hv3-repeat" data-path={path} data-axis={horizontal ? 'horizontal' : 'vertical'} data-justify={node.justify}
-    data-fill={node.fill || undefined} data-visible={shown.items.length} style={style}>
-    {shown.items.map(($item,$index) => <div className="hv3-repeat-item" key={$index}>
-      {render(node.item, {...scope, $item, $index, $list: shown.list}, path + '/item')}
-    </div>)}
+  const total = shown.items.length
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!node.fit || !element) return
+    const measure = () => {
+      // Every item at its own size first, then as many whole items as the room holds.
+      element.dataset.measuring = ''
+      const children = Array.from(element.children) as HTMLElement[]
+      for (const child of children) child.hidden = false
+      const scale = screenScale(element)
+      const along = (el: Element) => { const r = layoutRect(el, scale); return horizontal ? r.width : r.height }
+      const items = children.filter(child => child.classList.contains('hv3-repeat-item')).map(along)
+      const separator = children.find(child => child.classList.contains('hv3-repeat-separator'))
+      const gap = parseFloat(getComputedStyle(element)[horizontal ? 'columnGap' : 'rowGap']) / scale || 0
+      delete element.dataset.measuring
+      const room = along(element)
+      const fits = repeatFitCount(items, room, gap, separator ? along(separator) : undefined)
+      children.forEach(child => { child.hidden = Number(child.dataset.index) >= fits })
+      setCount(fits)
+    }
+    measure()
+    const disconnect = observeResize(element, measure)
+    document.fonts?.addEventListener('loadingdone', measure)
+    return () => { disconnect(); document.fonts?.removeEventListener('loadingdone', measure) }
+  }, [node, total, horizontal, setCount])
+  return <div className="hv3-repeat" ref={box} data-path={path} data-axis={horizontal ? 'horizontal' : 'vertical'} data-justify={node.justify}
+    data-fill={node.fill || node.fit || undefined} data-equal={node.fill || undefined} data-visible={Math.min(count, total)} style={style}>
+    {shown.items.map(($item,$index) => <Fragment key={$index}>
+      {$index > 0 && node.separator && <div className="hv3-repeat-separator" data-index={$index} hidden={node.fit && $index >= count} aria-hidden>
+        {render(node.separator, scope, path + '/separator')}
+      </div>}
+      <div className="hv3-repeat-item" data-index={$index} hidden={node.fit && $index >= count}>
+        {render(node.item, {...scope, $item, $index, $list: shown.list}, path + '/item')}
+      </div>
+    </Fragment>)}
   </div>
 }
 

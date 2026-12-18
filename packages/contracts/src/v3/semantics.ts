@@ -731,6 +731,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           visit(n.item,path+'/item',{...scope,list:true,item:source.items,scale},copies * Math.min(source.maxItems,n.limit),depth+1)
           if (n.leading) visit(n.leading,path+'/leading',scope,copies,depth+1)
           if (n.empty) visit(n.empty,path+'/empty',scope,copies,depth+1)
+          // A separator reads the scope outside the list, like leading, and is drawn once between each pair of items.
+          if (n.separator) visit(n.separator,path+'/separator',{...scope,decoration:true},copies * Math.max(1,Math.min(source.maxItems,n.limit) - 1),depth+1)
           break
         }
         case 'fitList': {

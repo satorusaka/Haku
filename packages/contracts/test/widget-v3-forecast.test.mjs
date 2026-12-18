@@ -54,3 +54,11 @@ test('a chart plots a forecast over its own instants', () => {
   assert.deepEqual(codes(widget(curve('window'))), ['FIELD_TYPE /layouts/0/root/marks/0/x'])
   assert.deepEqual(codes(widget(curve('items', 'condition'))), ['FIELD_TYPE /layouts/0/root/marks/0/x'])
 })
+
+test('a repeat takes a separator from outside the list, and fills and fits (HAK-454)', () => {
+  const days = extra => ({ type: 'repeat', source: { ref: 'weather.daily' }, limit: 10, fill: true, fit: true, item: { type: 'text', text: { ref: '$item.time' } }, ...extra })
+  assert.deepEqual(codes(widget(days({ separator: { type: 'rule', axis: 'horizontal' } }))), [])
+  // The separator sits between items, so it can't read one.
+  assert.deepEqual(codes(widget(days({ separator: { type: 'text', text: { ref: '$item.time' } } }))), ['SCOPE_INVALID /layouts/0/root/separator/text'])
+  assert.ok(codes(widget(days({ fit: 'yes' }))).length)
+})

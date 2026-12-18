@@ -146,7 +146,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({
     ...common, type: z.literal('repeat'), source: ref, limit: z.int().min(1).max(24), axis: z.enum(['vertical','horizontal']).optional(),
     gap: z.number().min(0).max(40).optional(), justify: z.enum(['start','between']).optional(), fill: z.boolean().optional(),
-    ahead: z.boolean().optional(), scale: z.strictObject({ low: name, high: name }).optional(), item: node,
+    fit: z.boolean().optional(), separator: node.optional(), ahead: z.boolean().optional(), scale: z.strictObject({ low: name, high: name }).optional(), item: node,
     leading: node.optional(), empty: node.optional(),
   }),
   z.strictObject({ ...common, type: z.literal('span'), from: ref, to: ref, min: ref, max: ref }),

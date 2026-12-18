@@ -249,10 +249,11 @@ export type V3Node = V3Common & (
    * 'between'`. `ahead` keeps only items whose day is after today (a daily forecast's days ahead). `scale` names an item's
    * low and high fields; the shown items' lowest low and highest high are `$list.low` and `$list.high`, for a span bar.
    * `leading` (such as a rule) sits before the items in the parent stack, and only while there are items; `empty` takes
-   * their place while there are none.
+   * their place while there are none. `fill` takes the parent's room and splits it into equal shares, one per item;
+   * `separator` sits between items only; `fit` shows as many whole items as fit the room, up to `limit` (HAK-454).
    */
   | { type: 'repeat'; source: V3Ref; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'between'; fill?: boolean
-      ahead?: boolean; scale?: { low: string; high: string }; item: V3Node; leading?: V3Node; empty?: V3Node }
+      fit?: boolean; separator?: V3Node; ahead?: boolean; scale?: { low: string; high: string }; item: V3Node; leading?: V3Node; empty?: V3Node }
   /** A bar from `from` to `to` on a track running `min` to `max`, as v2's forecast bars (HAK-313). */
   | { type: 'span'; from: V3Ref; to: V3Ref; min: V3Ref; max: V3Ref }
   | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; /** `keep`: the "N more" marks keep their paints when tinted, as `tone`'s (HAK-439). */ remainderTinted?:'keep'; remainderNoun?:{one:string; other:string}; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:V3Predicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:V3Predicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false;
