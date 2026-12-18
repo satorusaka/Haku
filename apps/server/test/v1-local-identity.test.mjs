@@ -1025,7 +1025,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const first = await snapshot()
           assert.equal(first.statusCode, 200, first.body)
           const projection = v1RuntimeSnapshotSchema.parse(first.json())
-          assert.equal(projection.definitions[0].id, widget.id)
+          // Beside the built-in Now playing cover publishing adds (HAK-417).
+          assert.ok(projection.definitions.some(definition => definition.id === widget.id))
           assert.equal(projection.widgets[0].inputs.device.availability, 'ready')
           assert.deepEqual(projection.widgets[0].inputs.device.value, { isOn: false })
           assert.deepEqual(projection.widgets[0].availableActions, [])

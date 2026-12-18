@@ -211,6 +211,12 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   assert.equal(volume.statusCode, 202, volume.body)
   const volumeCall = await waitFor(() => fixture.serviceCalls.find(call => call.domain === 'media_player' && call.service === 'volume_set'))
   assert.equal(volumeCall.service_data.volume_level, 0.65)
+  // Every display has the built-in Now playing cover now (HAK-417), so this display asks for Rotate instead.
+  const rotate = async reactions => {
+    const current = await owner('GET', displayPath + '/settings')
+    await owner('PUT', displayPath + '/settings', { expectedVersion: current.version, settings: { ...current.settings, reactions } })
+  }
+  await rotate({ 'media.playing': 'rotate' })
   const navigation = async () => v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + second, undefined, device)).json()).navigation
   await smartRotate.evaluate()
   assert.equal(await navigation(), null, 'a signal must hold for 3 seconds')
@@ -224,7 +230,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   // The display's reaction for the kind turns it off and on.
   const settings = async on => {
     const current = await owner('GET', displayPath + '/settings')
-    await owner('PUT', displayPath + '/settings', { expectedVersion: current.version, settings: { ...current.settings, reactions: on ? {} : { 'media.playing': 'off' } } })
+    await owner('PUT', displayPath + '/settings', { expectedVersion: current.version, settings: { ...current.settings, reactions: { 'media.playing': on ? 'rotate' : 'off' } } })
     clock += 1000
     await smartRotate.evaluate()
   }
