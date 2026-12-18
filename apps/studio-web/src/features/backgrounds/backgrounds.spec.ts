@@ -6,6 +6,7 @@ describe("backgrounds in Studio", () => {
     expect(describeBackground(null, "Display default")).toBe("Display default")
     expect(describeBackground({ type: "solid", color: "#101216" })).toBe("#101216")
     expect(describeBackground({ ...backgroundOf("image", "00000000-0000-4000-8000-000000000001"), dim: 20 } as never)).toBe("Image · Fill · dim 20%")
+    expect(describeBackground({ ...backgroundOf("image", "00000000-0000-4000-8000-000000000001"), blur: 40 } as never)).toBe("Image · Fill · blur 40%")
     expect(describeBackground(backgroundOf("shader"))).toBe("Mesh gradient")
     expect(describeBackground({ type: "shader", preset: "warp", colors: null, speed: 1 })).toBe("Warp")
   })

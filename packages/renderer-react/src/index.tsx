@@ -15,7 +15,7 @@ export function DisplaySurface({ theme, style, children }: { theme?: 'dark' | 'l
   return <StyledSurface style={resolved}>{children}</StyledSurface>
 }
 
-export function DisplayGrid({ page, layout, profile, renderWidget, background = page.background, backdrop = background, imageUrl, transparent, backgroundPaused }: {
+export function DisplayGrid({ page, layout, profile, renderWidget, background = page.background, backdrop = background, imageUrl, transparent, backgroundPaused, blurInBrowser }: {
   page: Page
   layout: Layout | undefined
   profile: GridProfile
@@ -33,6 +33,8 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
   transparent?: boolean
   /** Holds a shader background on its frame while the page moves or is off screen. */
   backgroundPaused?: boolean
+  /** Blurs an image background with CSS, for Studio's live preview, instead of loading the server's blurred copy. */
+  blurInBrowser?: boolean
 }) {
   const widgets = new Map(page.widgets.map(widget => [widget.id, widget]))
   const placements = [...(layout?.placements ?? [])].sort((a, b) => a.row - b.row || a.col - b.col)
@@ -46,7 +48,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
     ...styleVariables(style) as CSSProperties,
     width: profile.widthCssPx, height: profile.heightCssPx,
   }}>
-    <DisplayBackground background={background} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} paused={backgroundPaused} />
+    <DisplayBackground background={background} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} paused={backgroundPaused} blurInBrowser={blurInBrowser} />
     {/* A Full Page page's one widget fills the screen (doc 29); renderWidget gets 0×0 for it. */}
     {page.fullPage && widgets.get(page.fullPage.instanceId) && <div className="hd-placement" style={{ left: 0, top: 0, width: profile.widthCssPx, height: profile.heightCssPx }}>
       {renderWidget(widgets.get(page.fullPage.instanceId)!, 0, 0)}
@@ -68,7 +70,7 @@ export { StyledSurface, useDisplayStyle } from './display/surface.tsx'
 export { DisplayBackground, useBackdropTone } from './display/background.tsx'
 export type { BackgroundImageUrl } from './display/background.tsx'
 export type { ImageSize } from './display/background.ts'
-export { backdropTone, keyRamp, coverSize, shaderAnimates, shaderFallback, shaderFrame } from './display/background.ts'
+export { backdropTone, keyRamp, coverSize, paintedWidth, shaderAnimates, shaderFallback, shaderFrame } from './display/background.ts'
 export { defaultDisplayStyle, referenceCellPitch, squircleCornerBoost, styleVariables, supportsSquircleCorners, tintColor, typeRoles } from './display/style.ts'
 export type { Appearance, DisplayStyle, RenderingMode, Surface, TypeRole } from './display/style.ts'
 /** The Material Symbols the renderer bundles, by name, and Studio's suggested icons (ADR-037). */

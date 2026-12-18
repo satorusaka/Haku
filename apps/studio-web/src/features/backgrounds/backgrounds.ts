@@ -21,15 +21,15 @@ export function backgroundOf(kind: "solid" | "shader"): V1Background
 export function backgroundOf(kind: "image", imageId: string): V1Background
 export function backgroundOf(kind: "solid" | "image" | "shader", imageId?: string): V1Background {
   if (kind === "solid") return { type: "solid", color: solidColors[1] }
-  if (kind === "image") return { type: "image", imageId: imageId!, fit: "fill", focus: { x: 0.5, y: 0.5 }, dim: 0 }
+  if (kind === "image") return { type: "image", imageId: imageId!, fit: "fill", focus: { x: 0.5, y: 0.5 }, dim: 0, blur: 0 }
   return { type: "shader", preset: "meshGradient", colors: null, speed: 1 }
 }
 
-/** "Mesh gradient", "Image · Fit", "#101216", or the fallback when there's none. */
+/** "Mesh gradient", "Image · Fit · blur 40%", "#101216", or the fallback when there's none. */
 export function describeBackground(background: V1Background | null | undefined, none = "None") {
   if (!background) return none
   if (background.type === "solid") return background.color.toLowerCase()
-  if (background.type === "image") return `Image · ${background.fit === "fill" ? "Fill" : "Fit"}${background.dim ? ` · dim ${background.dim}%` : ""}`
+  if (background.type === "image") return `Image · ${background.fit === "fill" ? "Fill" : "Fit"}${background.dim ? ` · dim ${background.dim}%` : ""}${background.blur ? ` · blur ${background.blur}%` : ""}`
   const preset = shaderPresets.find(item => item.id === background.preset)?.label ?? "Shader"
   return background.speed === 0 ? `${preset} · still` : preset
 }
