@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import pg from 'pg'
 import { v1WidgetVersionSchema } from '@haku/contracts'
@@ -126,6 +126,19 @@ test('extensions register capabilities that imported widgets can use, and names 
     widgets: [widget('example.invalid.graph', '1.0.0')],
   })
 
+  // A favourites setting that changes from text to a list (SG bus 2.3.0).
+  const listed = 'example-public/listed'
+  const count = { name: 'example.listed.count.v1', report: { type: 'object', properties: { count: { type: 'integer', minimum: 0 } } }, actions: {} }
+  const listedWidget = (release, favourites) => ({
+    formatVersion: 3, kind: 'widget', key: 'example.listed.count', release, title: 'Count',
+    inputs: { counter: { capability: count.name, optional: true } }, settings: { favourites, size: { kind: 'text', label: 'Size', default: '' } },
+    layouts: [{ footprint: '4x2', root: { type: 'value', value: { ref: 'counter.count' } } }],
+  })
+  github.release(listed, 'example.listed', '1.0.0', { capabilities: [count], widgets: [listedWidget('1.0.0', { kind: 'text', label: 'Favourites', default: '' })] })
+  github.release(listed, 'example.listed', '1.1.0', {
+    capabilities: [count], widgets: [listedWidget('1.1.0', { kind: 'list', label: 'Favourites', default: [], max: 12, options: [{ value: '85', label: '85' }] })],
+  })
+
   const code = opaqueToken()
   const key = randomBytes(32)
   app = createV1App(() => true, false, {
@@ -142,7 +155,7 @@ test('extensions register capabilities that imported widgets can use, and names 
   ownerCookie = login.headers['set-cookie'].split(';')[0]
   const preview = (repository, version, status) => call('GET', `/extensions/catalog/release?repository=${repository}&version=${version}`, undefined, status)
   const approval = ({ repository, version, manifestDigest, githubId, commit }) => ({ repository, version, manifestDigest, githubId, commit })
-  for (const repository of [contrib, third, clash, invalid]) await call('POST', '/extensions/sources', { url: 'https://github.com/' + repository }, 201)
+  for (const repository of [contrib, third, clash, invalid, listed]) await call('POST', '/extensions/sources', { url: 'https://github.com/' + repository }, 201)
   const install = async (repository, version, status = 201) => call('POST', '/extensions/installed', approval(await preview(repository, version)), status)
   const update = async (extension, version, status = 200) => {
     const { repository: _repository, ...pin } = approval(await call('GET', `/extensions/installed/${extension.id}/release?version=${version}`))
@@ -198,4 +211,26 @@ test('extensions register capabilities that imported widgets can use, and names 
   assert.deepEqual(rows.map(row => row.name), [feed.name, graph.name], 'a dropped name stays reserved')
   const rolledBack = await call('POST', `/extensions/installed/${contribution.id}/rollback`, { expectedVersion: '1.2.0' })
   assert.equal(rolledBack.extension.activeVersion, '1.1.0')
+
+  // An update that changes a setting's kind drops placed values the new version refuses; the widget uses its default.
+  const counter = (await install(listed, '1.0.0')).extension
+  const definition = (await call('GET', '/widgets')).items.find(item => item.key === 'example.listed.count')
+  const spaceId = (await call('GET', '/spaces')).items[0].id
+  const display = await call('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Bus' }, 201)
+  const draft = await call('GET', '/displays/' + display.id + '/draft')
+  const instanceId = randomUUID()
+  draft.configuration.pages[0].widgets.push({ id: instanceId, definitionId: definition.id, settings: { favourites: '858, 85', size: 'big' }, bindings: {} })
+  draft.configuration.pages[0].layouts.landscape.placements.push({ instanceId, col: 0, row: 0, cols: 4, rows: 2 })
+  await call('PUT', '/displays/' + display.id + '/draft', { expectedVersion: 0, configuration: draft.configuration })
+  const first = await call('POST', '/displays/' + display.id + '/publications', { expectedVersion: 1, expectedRevisionId: null }, 201)
+  assert.equal((await update(counter, '1.1.0')).extension.activeVersion, '1.1.0')
+  const { rows: [active] } = await pool.query(`
+    SELECT revision.id, revision.document FROM haku_v1.displays AS display
+    JOIN haku_v1.display_revisions AS revision ON revision.display_id = display.id AND revision.id = display.active_revision_id
+    WHERE display.id = $1`, [display.id])
+  assert.notEqual(active.id, first.id)
+  assert.deepEqual(active.document.pages[0].widgets[0].settings, { size: 'big' })
+  const cleaned = await call('GET', '/displays/' + display.id + '/draft')
+  assert.deepEqual(cleaned.configuration.pages[0].widgets[0].settings, { size: 'big' })
+  assert.equal(cleaned.version, 2)
 })

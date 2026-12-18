@@ -1,5 +1,6 @@
 import { v1ConfigurationSchema } from '@haku/contracts'
-import type { FieldIssue } from '@haku/contracts'
+import type { FieldIssue, V1Configuration } from '@haku/contracts'
+import { validateSettings, type V3Manifest } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { appendRevision } from '../displays/publications.ts'
@@ -23,6 +24,48 @@ const currentUse = `NOT display.archived AND EXISTS (
   WHERE widget.definition_id = ANY($1::uuid[]) AND widget.display_id = display.id AND widget.revision_id = display.active_revision_id
 )`
 
+/**
+ * A new widget version may change a setting's kind (such as text to a list). A placed widget's value for a setting
+ * the new version no longer accepts is dropped, so the widget uses that setting's default instead of refusing the update.
+ */
+function dropRefusedSettings(configuration: V1Configuration, targets: Map<string, WidgetVersion<WidgetPackage>>) {
+  let changed = false
+  const clean = <T extends Record<string, unknown>>(definitionId: string, settings: T): T => {
+    const target = targets.get(definitionId)
+    if (!target) return settings
+    const refused = new Set(validateSettings(target.package as unknown as V3Manifest, settings)
+      .map(issue => issue.path.match(/^\/settings\/([^/]+)$/)?.[1]?.replaceAll('~1', '/').replaceAll('~0', '~'))
+      .filter(key => key !== undefined))
+    if (!refused.size) return settings
+    changed = true
+    return Object.fromEntries(Object.entries(settings).filter(([key]) => !refused.has(key))) as T
+  }
+  const pages = configuration.pages.map(page => ({
+    ...page,
+    widgets: page.widgets.map(widget => ({
+      ...widget,
+      settings: clean(widget.definitionId, widget.settings),
+      ...(widget.complications ? {
+        complications: Object.fromEntries(Object.entries(widget.complications)
+          .map(([slot, item]) => [slot, { ...item, settings: clean(item.definitionId, item.settings) }])),
+      } : {}),
+    })),
+  }))
+  return changed ? { ...configuration, pages } : configuration
+}
+
+/** The display's draft drops the same values, so the next publish from Studio doesn't refuse them. */
+async function dropRefusedDraftSettings(db: PoolClient, displayId: string, targets: Map<string, WidgetVersion<WidgetPackage>>) {
+  const { rows: [draft] } = await db.query<{ document: unknown }>(
+    'SELECT document FROM haku_v1.display_drafts WHERE display_id = $1 FOR UPDATE', [displayId],
+  )
+  const parsed = v1ConfigurationSchema.safeParse(draft?.document)
+  if (!parsed.success) return
+  const cleaned = dropRefusedSettings(parsed.data, targets)
+  if (cleaned === parsed.data) return
+  await db.query('UPDATE haku_v1.display_drafts SET document = $2, version = version + 1 WHERE display_id = $1', [displayId, cleaned])
+}
+
 async function republishAffectedDisplays(db: PoolClient, targets: WidgetVersion<WidgetPackage>[]) {
   if (!targets.length) return []
   const definitionIds = targets.map(target => target.definitionId)
@@ -44,7 +87,8 @@ async function republishAffectedDisplays(db: PoolClient, targets: WidgetVersion<
       'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2',
       [display.id, display.active_revision_id],
     )
-    const configuration = v1ConfigurationSchema.parse(revision.document)
+    const byDefinition = new Map(targets.map(target => [target.definitionId, target]))
+    const configuration = dropRefusedSettings(v1ConfigurationSchema.parse(revision.document), byDefinition)
     const { rows: pinned } = await db.query<WidgetVersion<WidgetPackage>>(`
       SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
         version.artifact AS "package", version.created_at AS "createdAt"
@@ -57,6 +101,7 @@ async function republishAffectedDisplays(db: PoolClient, targets: WidgetVersion<
     try {
       const bindings = await prepareRevisionBindings(db, display.id, configuration, [...versions.values()])
       await appendRevision(db, display.id, configuration, bindings)
+      await dropRefusedDraftSettings(db, display.id, byDefinition)
     } catch (error) {
       if (!(error instanceof V1Problem) || error.status !== 422) throw error
       if (incompatibleDisplays.length < 500) incompatibleDisplays.push(display.id)
