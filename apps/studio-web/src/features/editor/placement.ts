@@ -1,7 +1,7 @@
 import { gridFits, gridRect, overlaps, pageProfile, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { orderedPages } from "@/features/displays/page-order"
 import type { DraftWidget, EditorDraft, EditorPage, GridPlacement, Point } from "./model"
-import { pageOrigins } from "./model"
+import { pageOrigins, removePage } from "./model"
 
 export type Footprint = Pick<GridPlacement, "cols" | "rows">
 /** Where a widget goes: a page cell, or a point off the pages, optionally at a new size. */
@@ -194,11 +194,16 @@ export function insertWidget(draft: EditorDraft, pageId: string, widget: DraftWi
 }
 
 export function removeWidgets(draft: EditorDraft, ids: string[]) {
-  const next = structuredClone(draft)
   const remove = new Set(ids)
+  // A Full Page (or cover) page and its widget are one thing: removing the widget removes the page.
+  let trimmed = draft
+  for (const page of draft.configuration.pages) {
+    if (page.fullPage && remove.has(page.fullPage.instanceId)) trimmed = removePage(trimmed, page.id)
+  }
+  const next = structuredClone(trimmed)
   for (const page of next.configuration.pages) {
     page.widgets = page.widgets.filter(widget => !remove.has(widget.id))
-    // Without its widget a Full Page page becomes an empty grid page.
+    // Only the display's last page stays when its widget goes, as an empty grid page: a display always has a page.
     if (page.fullPage && remove.has(page.fullPage.instanceId)) delete page.fullPage
     for (const layout of Object.values(page.layouts)) {
       layout.placements = layout.placements.filter(placement => !remove.has(placement.instanceId))
