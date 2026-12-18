@@ -60,9 +60,9 @@ export const displayV1 = {
   }),
   /** Unpairs this display from its settings page (ADR-029). */
   unpair: () => api<void>('/runtime/session', { method: 'DELETE' }),
-  /** The address of a background image rendition this display's active revision shows. */
-  imageUrl: (imageId: string, size: { width: number; height: number }) =>
-    `/api/v1/runtime/background-images/${encodeURIComponent(imageId)}/renditions/${size.width}?height=${size.height}`,
+  /** The address of a background image rendition this display's active revision shows, blurred by the server when asked. */
+  imageUrl: (imageId: string, size: { width: number; height: number }, blur = 0) =>
+    `/api/v1/runtime/background-images/${encodeURIComponent(imageId)}/renditions/${size.width}?height=${size.height}${blur > 0 ? `&blur=${blur}` : ''}`,
 }
 
 export { extensionsV1 } from './extensions-v1.ts'

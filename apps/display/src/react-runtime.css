@@ -4,6 +4,9 @@
 html { -webkit-tap-highlight-color: transparent; touch-action: pan-x pan-y; overscroll-behavior: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 body { overscroll-behavior: none; }
 img { -webkit-user-drag: none; }
+/* No browser scroll bars anywhere on the display, Settings included: lists still scroll by touch, wheel and keys. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
 input, textarea, [contenteditable="true"] { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
 body { margin: 0; background: #0b0c0e; }
 .react-display { position: relative; display: grid; place-items: center; width: 100vw; height: 100dvh; overflow: hidden; background: var(--hd-canvas); touch-action: none; }

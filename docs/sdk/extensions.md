@@ -8,11 +8,11 @@ Use a public GitHub repository and publish a GitHub Release whose tag is `v<vers
 
 GitHub resolves the tag to a commit before Haku reads artifacts. The preview includes the repository's numeric GitHub ID, pinned commit, exact manifest digest and the verified package contents. Confirm the repository and those identifiers on install or update. A repository rename or different numeric ID must be reviewed separately. Haku checks artifact digests as integrity evidence for the selected source. Add only repositories you trust. [GitHub Git references](https://docs.github.com/en/rest/git/refs#get-a-reference) · [GitHub repository contents](https://docs.github.com/en/rest/repos/contents#get-repository-content)
 
-Optionally set `HAKU_V1_EXTENSION_CATALOG` to a public GitHub repository URL. Haku reads `haku-catalog.json` from its default branch and caches discovery results. The catalog lists recommended public repositories and versions. Owners can add sources through the API with or without a curated catalog. A custom repository can publish a GitHub release to make its latest version discoverable. Owners can also inspect a specific tagged version.
+Optionally set `HAKU_V1_EXTENSION_CATALOG` to a public GitHub repository URL. Haku reads `haku-catalog.json` from its default branch and caches discovery results. The catalog lists recommended public repositories and versions, and pins each recommended version to the commit its tag pointed at and its manifest's SHA-256 (`commit`, `manifestDigest`). Haku refuses a curated release that no longer matches its pin (`EXTENSION_PIN_MISMATCH`, 409), so a moved tag or rewritten manifest waits until the catalog reviews it again; the catalog repository's `scripts/pin.mjs` fills the pins in. Owners can add sources through the API with or without a curated catalog. A custom repository can publish a GitHub release to make its latest version discoverable. Owners can also inspect a specific tagged version.
 
 Haku reads file contents (the catalog, manifests and release files) from `raw.githubusercontent.com` and uses GitHub's API only for a repository's id, its release list and a tag's commit, each cached. Without an account GitHub allows 60 API calls an hour for the whole network; when they run out, Studio says when to try again. With `HAKU_V1_GITHUB_CLIENT_ID` set to a GitHub OAuth app that has device flow enabled, the Owner can connect a GitHub account under Extensions › Sources. Its token, sealed with the server's key, goes only with API calls, and Haku drops it if GitHub refuses it.
 
-For the Studio acceptance flow, set `HAKU_V1_EXTENSION_CATALOG=https://github.com/satorusaka/haku-extension-catalog` on a test instance. The catalog recommends `v1.1.0` of the sample storage metrics bundle. Use the tagged `v1.0.0` release to exercise an update to `v1.1.0` and rollback. [Public catalog](https://github.com/satorusaka/haku-extension-catalog) · [Metrics sample and provider](https://github.com/satorusaka/haku-sample-metrics)
+For the Studio acceptance flow, set `HAKU_V1_EXTENSION_CATALOG=https://github.com/satorusaka/haku-extension-catalog` on a test instance. The catalog recommends `v2.0.0` of the sample storage metrics bundle. Install an older tagged release to exercise an update and rollback. [Public catalog](https://github.com/satorusaka/haku-extension-catalog) · [Metrics sample and provider](https://github.com/satorusaka/haku-sample-metrics)
 
 ## Capabilities
 
@@ -78,11 +78,35 @@ Use the same-origin authenticated API. The OpenAPI document specifies request an
 | `GET /installed`, `GET /installed/{packageId}` | Read the local installation and retained rollback metadata. |
 | `POST /installed` | Install using the preview's repository, version, GitHub ID, commit and manifest digest. |
 | `GET /installed/{packageId}/update` | Find and verify the update an installed extension should take, or `null` when it's current. A curated extension follows the catalog's pinned version and stays put once it leaves the catalog. Another follows its newest compatible release, stable unless the active one is a prerelease. Only a newer version is offered. |
+| `GET /update-policy`, `PUT /update-policy` | Read or set the household rule for updates: `automatic` (the default) or `notify`. |
+| `PUT /installed/{packageId}/update-policy` | Set one extension's own rule, or `null` to follow the household's. |
+| `POST /installed/{packageId}/check` | Look for an update now, as the daily check does, and answer with the extension's update state. |
+| `POST /installed/{packageId}/skips`, `DELETE /installed/{packageId}/skips/{version}` | Skip a version, so Haku doesn't install it on its own or offer it again, or allow it again. |
 | `GET /installed/{packageId}/release?version=`, `PUT /installed/{packageId}/release` | Preview a specific release and apply it with the preview identifiers and expected active version. |
 | `POST /installed/{packageId}/rollback` | Activate the retained local release using the expected active version. |
 | `GET /installed/{packageId}/impact`, `DELETE /installed/{packageId}` | See attached connections and affected published displays, or remove an unused extension. |
 
 The package lifecycle validates all artifacts before staging. Activation republishes affected displays atomically after checking layout and binding compatibility. A failed update preserves the active release and the rollback release. An extension keeps one locally activatable rollback version. Installed metadata, the active widget definitions, running connections, and local rollback work during a GitHub outage. Remove dependent published uses and configured connections before uninstalling. Use the extension lifecycle for its managed widgets.
+
+## Automatic updates
+
+Haku checks each installed extension for updates once a day, about a day apart for each, and once soon after it starts. The update it looks for is the same one `GET /installed/{packageId}/update` offers. `GET /installed` returns each extension's `update` state: the rule in effect, when it last checked, the update it found and whether it waits, skipped versions, and the last automatic change. The household's rule applies to every extension without its own. [Plan: Linear doc 13](https://linear.app/haku-displays/document/13-automatic-extension-updates-direction-8386cb148162)
+
+Under **Update automatically**, an update applies on its own only when all of these hold:
+
+- It's the same major version (for a `0.x` version, the same minor version).
+- It asks for nothing new: no runtime permission widening (see [extension code](runtime-modules.md)).
+- It doesn't add a required adapter setting, or remove or retype one.
+- Its tag still points at the commit, and its manifest has the digest, that Haku saw when it found the update; for a curated extension, they also match the catalog's pin.
+- Haku found it at least 24 hours ago, and it isn't a skipped version.
+
+It applies between 3 and 5 AM in the household's time zone (the server's when none is set), one extension at a time; a server that was off then waits for the next night. An update that misses any rule waits for the Owner with a reason (`major`, `permissions`, `settings`, `releaseChanged`, `releaseRemoved` for a release deleted after Haku found it, or `refused` when activation itself failed), and Studio's notifications say why. Under **Notify me**, every update waits.
+
+For an hour after an automatic update, Haku watches the extension's connections. If every connection of the extension that worked before is offline, incompatible or rejecting its credentials 10 minutes after the switch, while the server's other integrations still work (so it isn't the network), Haku rolls back, skips that version and tells the Owner. Rolling back by hand skips the version rolled back from as well; allow it again from the extension's page. Each automatic change is in Activity under the System actor. `HAKU_V1_EXTENSION_AUTO_UPDATES=off` stops every automatic update while checks and notifications go on.
+
+For authors: treat a published tag as permanent. Moving it, or rewriting its manifest, stops automatic updates until the Owner looks. Use semantic versions: a change that needs the Owner's attention belongs in a new major version (or a new minor version while you're on `0.x`). A rollback runs the previous release's code against the storage the newer one left, so keep a module's stored data readable by the release before it.
+
+A daily check costs a few GitHub API calls for each extension. With many extensions on an anonymous network, some checks wait for GitHub's limit to reset; Studio then suggests connecting a GitHub account.
 
 ## Reading a JSON endpoint
 

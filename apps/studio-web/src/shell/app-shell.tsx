@@ -8,6 +8,8 @@ import {
   Sun01Icon,
   ComputerIcon,
   Cancel01Icon as CloseIcon,
+  ArrowDown01Icon as ChevronDownIcon,
+  ArrowRight01Icon as ChevronRightIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Link } from "react-router"
@@ -16,14 +18,14 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { Kbd } from "@/components/ui/kbd"
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem,
-  SidebarProvider, useSidebar,
+  SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarProvider, useSidebar,
 } from "@/components/ui/sidebar"
 import { Menu, MenuItem, MenuPopup, MenuPrimitive, MenuRadioGroup, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
 import { toggleVariants } from "@/components/ui/toggle"
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useTheme, type ThemePreference } from "@/theme/theme"
 import { cn } from "@/lib/utils"
-import { visibleNav, type NavGroup } from "./nav"
+import { visibleNav, type NavGroup, type NavItem } from "./nav"
 import mark from "./haku-mark.svg"
 
 interface ShellProps {
@@ -105,6 +107,39 @@ export function ShellHeaderActions({ children }: { children: ReactNode }) {
   return <div className="ml-auto flex items-center gap-2">{children}</div>
 }
 
+/**
+ * A section with its own pages (Extensions): the row opens and closes the list, like a disclosure, and the pages sit
+ * under it on a guide line. It starts open while one of its pages is showing. In the icon rail it's a plain link.
+ */
+function NavSection({ item, active, counts, onNavigate }: {
+  item: NavItem; active?: string; counts?: Record<string, number | undefined>; onNavigate: () => void
+}) {
+  const inside = active === item.id || Boolean(active?.startsWith(item.id + "/"))
+  const [open, setOpen] = useState(inside)
+  useEffect(() => { if (inside) setOpen(true) }, [inside])
+  const list = useId()
+  return <SidebarMenuItem>
+    <SidebarMenuButton aria-expanded={open} aria-controls={list} onClick={() => setOpen(value => !value)}
+      className={cn(railItem, inside && !open && "text-haku-primary")}>
+      <StudioIcon icon={item.icon} strokeWidth={1.5} aria-hidden />
+      <span>{item.label}</span>
+      <StudioIcon icon={open ? ChevronDownIcon : ChevronRightIcon} size={16} strokeWidth={1.5} aria-hidden className="ms-auto text-haku-tertiary" />
+    </SidebarMenuButton>
+    {open && <SidebarMenuSub id={list} className="mx-[18px] me-0 mt-0.5 gap-0.5 border-haku-divider ps-3 pe-0">
+      {item.children!.map(child => {
+        const count = counts?.[child.id]
+        return <SidebarMenuSubItem key={child.id}>
+          <SidebarMenuSubButton isActive={active === child.id} className="h-8 text-haku-secondary hover:text-haku-primary data-[active=true]:text-haku-primary sm:h-8"
+            render={<Link to={child.to} aria-current={active === child.id ? "page" : undefined} onClick={onNavigate} />}>
+            <span className="flex-1">{child.label}</span>
+            {count ? <span className="font-mono text-xs text-haku-tertiary" aria-label={`${count}`}>{count}</span> : null}
+          </SidebarMenuSubButton>
+        </SidebarMenuSubItem>
+      })}
+    </SidebarMenuSub>}
+  </SidebarMenuItem>
+}
+
 export function AppShell(props: ShellProps) {
   // The coss Sidebar keeps the open state; Studio remembers it across visits in local storage.
   const [open, setOpen] = useState(() => {
@@ -136,11 +171,14 @@ function Shell({ children, groups, role = "editor", preview = false, title, work
       {/* The first group (Workspace) has no visible heading, so its first item sits at the top. */}
       {index > 0 && <SidebarGroupLabel render={<h2 />} className="group-data-[collapsible=icon]:pointer-events-none group-data-[collapsible=icon]:mt-0 font-mono font-normal tracking-[0.1em] text-haku-tertiary uppercase">{group.label}</SidebarGroupLabel>}
       <SidebarMenu className="gap-0.5">
-        {group.items.map(item => {
+        {group.items.map(item => item.children && !rail
+          ? <NavSection key={item.id} item={item} active={active} counts={counts} onNavigate={() => setOpenMobile(false)} />
+          : (() => {
           const count = counts?.[item.id]
           const countId = `${countPrefix}-${item.id}-count`
+          const current = active === item.id || Boolean(active?.startsWith(item.id + "/"))
           return <SidebarMenuItem key={item.id}>
-            <SidebarMenuButton isActive={active === item.id} tooltip={{ role: "tooltip", sideOffset: 10, children: count === undefined ? item.label : `${item.label} · ${count}` }}
+            <SidebarMenuButton isActive={current} tooltip={{ role: "tooltip", sideOffset: 10, children: count === undefined ? item.label : `${item.label} · ${count}` }}
               render={<Link to={item.to} aria-current={active === item.id ? "page" : undefined} aria-label={item.label}
                 aria-describedby={count !== undefined ? countId : undefined} onClick={() => setOpenMobile(false)} />}
               className={railItem}>
@@ -149,7 +187,7 @@ function Shell({ children, groups, role = "editor", preview = false, title, work
             </SidebarMenuButton>
             {count !== undefined && <SidebarMenuBadge id={countId} className="font-mono font-normal text-haku-tertiary transition-opacity duration-150 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:opacity-0 motion-reduce:transition-none">{count}</SidebarMenuBadge>}
           </SidebarMenuItem>
-        })}
+        })())}
       </SidebarMenu>
     </SidebarGroup>)}
   </nav></SidebarContent>

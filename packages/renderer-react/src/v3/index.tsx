@@ -181,7 +181,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
   // A modified picture or text morphs itself, not its wrapper: a wrapper can be wider than the picture it
   // centres (a square cover in a wide row), and morphing that box would not resize the picture.
   if (node.modifiers?.length) return <Modified key={key} node={node} path={path}
-    render={child} tone={index => itemTone(read(index,scope),context.env)}
+    render={child} tone={(index,keep) => itemTone(read(index,scope),context.env,keep)}
     opener={context.env.active && context.variant !== 'ambient' && !context.cover ? context.openCover : undefined}/>
   const font = node.type === 'text' || node.type === 'value' || node.type === 'countdown' ? node.typography : undefined
   const common = {
@@ -347,7 +347,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       return node.transition==='none' || rolls ? <Fragment key={key}>{span({})}</Fragment> : <FadingText key={key} text={formatted}>{span}</FadingText>
     }
     case 'strip': {
-      const color = itemTone(read(node.index,scope),context.env)
+      const color = itemTone(read(node.index,scope),context.env,node.tinted === 'keep')
       return <span key={key} aria-hidden className="hv3-strip" style={{backgroundColor:color}}/>
     }
     case 'scene':

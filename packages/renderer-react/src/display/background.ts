@@ -19,6 +19,13 @@ export function coverSize(screenCssPx: ImageSize, pixelRatio: number, lowPower: 
   return { width: Math.ceil(screenCssPx.width * ratio), height: Math.ceil(screenCssPx.height * ratio) }
 }
 
+/** The width an image is drawn at in a box, cropped to fill it or fitted inside it. */
+export function paintedWidth(box: ImageSize, image: ImageSize, fit: 'fill' | 'fit') {
+  if (!image.width || !image.height) return box.width
+  const scale = (fit === 'fill' ? Math.max : Math.min)(box.width / image.width, box.height / image.height)
+  return image.width * scale
+}
+
 /** Four colours around the key colour's hue, dark on a dark display and light on a light one. */
 export function keyRamp(keyHex: string, appearance: Appearance) {
   const key = hexToOklch(keyHex)

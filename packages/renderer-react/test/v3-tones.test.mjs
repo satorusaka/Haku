@@ -19,3 +19,12 @@ test('a calendar colour paints as its slot, in light and dark', () => {
   assert.equal(itemTone('blue', { ...env('dark'), tinted: true }), '#123456')
   assert.equal(itemTone('blue', { ...env('dark'), skeleton: true }), 'var(--hv3-skeleton)')
 })
+
+test('a kept paint stays its colour when tinted, but not in a skeleton (HAK-439)', () => {
+  const tinted = theme => ({ ...env(theme), tinted: true })
+  assert.equal(itemTone('blue', tinted('dark'), true), '#5ebcfd')
+  assert.equal(itemTone('blue', tinted('light'), true), '#005e94')
+  assert.equal(itemTone(2, tinted('dark'), true), itemTone(2, env('dark')))
+  assert.equal(itemTone('blue', tinted('dark'), false), '#123456')
+  assert.equal(itemTone('blue', { ...tinted('dark'), skeleton: true }, true), 'var(--hv3-skeleton)')
+})

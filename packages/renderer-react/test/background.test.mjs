@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { coverSize, keyRamp, oklchToHex, shaderAnimates, shaderColors, shaderFrame, stillFrame } from '../src/display/background.ts'
+import { coverSize, keyRamp, oklchToHex, paintedWidth, shaderAnimates, shaderColors, shaderFrame, stillFrame } from '../src/display/background.ts'
 import { hexToOklch } from '../src/display/style.ts'
 
 test('a display asks for its screen in device pixels, and in CSS pixels in Low power', () => {
@@ -61,4 +61,13 @@ test('a bare tile reads the page behind it as light or dark (ADR-032 amendment, 
   assert.equal(backdropTone(image(60), 'light', '#54d8f4', '#d8d4c8'), 'dark')
   assert.equal(backdropTone(image(60), 'light', '#54d8f4'), 'dark')
   assert.equal(backdropTone(image(0), 'light', '#54d8f4'), 'light')
+})
+
+test('an image is drawn as wide as it fills or fits its box', () => {
+  // A 3:2 image on a 16:9 screen: filling crops its top and bottom, fitting leaves bars at the sides.
+  assert.equal(paintedWidth({ width: 1600, height: 900 }, { width: 3000, height: 2000 }, 'fill'), 1600)
+  assert.equal(paintedWidth({ width: 1600, height: 900 }, { width: 3000, height: 2000 }, 'fit'), 1350)
+  // A portrait image filling a landscape screen is drawn at the screen's width.
+  assert.equal(paintedWidth({ width: 1600, height: 900 }, { width: 1000, height: 2000 }, 'fill'), 1600)
+  assert.equal(paintedWidth({ width: 1600, height: 900 }, { width: 1000, height: 2000 }, 'fit'), 450)
 })

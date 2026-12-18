@@ -42,6 +42,8 @@ export const v1BackgroundSchema = z.discriminatedUnion('type', [
     focus: z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
     /** A black overlay from 0 to 80 percent, for legibility. */
     dim: z.int().min(0).max(80).multipleOf(5),
+    /** A Gaussian blur from 0 to 100; see `v1ImageBlurSigma`. Missing means none. */
+    blur: z.int().min(0).max(100).multipleOf(5).default(0),
   }),
   z.strictObject({
     type: z.literal('shader'),
@@ -52,6 +54,16 @@ export const v1BackgroundSchema = z.discriminatedUnion('type', [
   }),
 ])
 export type V1Background = z.infer<typeof v1BackgroundSchema>
+/** The blur standard deviation at 100, as a share of the image's width. */
+const blurSigmaAtFull = 0.04
+/**
+ * The Gaussian standard deviation of an image background's blur, in the same units as `paintedWidth`: the width the
+ * image is drawn at. The server blurs its copy for displays in rendition pixels and Studio previews with a CSS blur in
+ * CSS pixels; both scale with the image, so the two look the same at any size, crop or fit.
+ */
+export function v1ImageBlurSigma(blur: number, paintedWidth: number) {
+  return (Math.min(100, Math.max(0, blur)) / 100) * blurSigmaAtFull * paintedWidth
+}
 /** A page's surface and rendering mode, overriding the display's settings when published (ADR-027). */
 const pageAppearance = z.strictObject({
   surface: z.enum(['solid', 'glass']).optional(),

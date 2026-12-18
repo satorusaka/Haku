@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
@@ -21,9 +22,15 @@ type Action =
   | 'integration.write.enable' | 'integration.write.disable'
   | 'integration.disable' | 'integration.runtime-location' | 'integration.certificate-trust' | 'integration.certificate-forget' | 'integration.oauth-sign-in' | 'integration.oauth-sign-out' | 'integration.reconnect' | 'integration.retire'
   | 'extension.source.add' | 'extension.source.remove' | 'extension.github.connect' | 'extension.github.disconnect' | 'extension.install' | 'extension.update' | 'extension.rollback' | 'extension.remove'
+  | 'extension.update-policy' | 'extension.skip'
   | 'widget.stage' | 'widget.activate' | 'widget.retire'
 
 export type AuditActor = { actorType: ActorType; actorId: string | null; requestId: string }
+
+/** A change Haku makes on its own, such as an automatic extension update. */
+export function systemAudit(): AuditActor {
+  return { actorType: 'system', actorId: null, requestId: randomUUID() }
+}
 
 export function humanAudit(actor: { id: string; role: 'owner' | 'editor' }, requestId: string): AuditActor {
   return { actorType: actor.role, actorId: actor.id, requestId }
@@ -31,11 +38,13 @@ export function humanAudit(actor: { id: string; role: 'owner' | 'editor' }, requ
 
 export async function recordAudit(
   db: Pick<PoolClient, 'query'>, actor: AuditActor, action: Action, targetIds: string[],
+  /** 'success', or why a change Haku tried on its own didn't happen, such as 'refused'. */
+  result = 'success',
 ) {
   const { rows: [{ sequence }] } = await db.query<{ sequence: string }>(`
     INSERT INTO haku_v1.audit_history (actor_type, actor_id, action, target_ids, result, request_id)
-    VALUES ($1, $2, $3, $4, 'success', $5) RETURNING sequence
-  `, [actor.actorType, actor.actorId, action, targetIds, actor.requestId])
+    VALUES ($1, $2, $3, $4, $5, $6) RETURNING sequence
+  `, [actor.actorType, actor.actorId, action, targetIds, result, actor.requestId])
   await db.query('DELETE FROM haku_v1.audit_history WHERE sequence <= $1::bigint - 50000', [sequence])
   // Activity and the pages that show this change update live once it commits (HAK-424).
   noticeStudio(db, ...auditNotices(action, targetIds))

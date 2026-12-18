@@ -155,12 +155,20 @@ export const v1NotificationSchema = z.discriminatedUnion('kind', [
   z.object({ ...notificationBase, kind: z.literal('displayPaired'), display: displayRef, code: displayRequestCodeSchema.nullable() }),
   /** Derived: a paired display not seen for 10 minutes. Disappears when it's back. */
   z.object({ ...notificationBase, kind: z.literal('displayOffline'), display: displayRef, lastSeenAt: date }),
-  z.object({ ...notificationBase, kind: z.literal('extensionUpdated'), extension: z.object({ id: z.string().min(1).max(200), label: name }), from: z.string().max(64), to: z.string().max(64) }),
-  z.object({ ...notificationBase, kind: z.literal('extensionUpdateAvailable'), extension: z.object({ id: z.string().min(1).max(200), label: name }), version: z.string().max(64) }),
+  /** Haku updated an extension on its own (HAK-397). Owners only. */
+  z.object({ ...notificationBase, kind: z.literal('extensionUpdated'), extension: z.object({ id: z.string().min(1).max(200), label: name, repository: z.string().max(200) }), from: z.string().max(64), to: z.string().max(64) }),
+  /** Haku rolled an automatic update back because it broke the extension's connections (HAK-398). Owners only. */
+  z.object({ ...notificationBase, kind: z.literal('extensionRolledBack'), extension: z.object({ id: z.string().min(1).max(200), label: name, repository: z.string().max(200) }), from: z.string().max(64), to: z.string().max(64) }),
+  /**
+   * Derived: an update waiting for the Owner, with why (null when the extension's policy is "notify"). Disappears once
+   * it's applied or skipped. Owners only.
+   */
+  z.object({ ...notificationBase, kind: z.literal('extensionUpdateAvailable'), extension: z.object({ id: z.string().min(1).max(200), label: name, repository: z.string().max(200) }), version: z.string().max(64),
+    reason: z.enum(['major', 'permissions', 'settings', 'releaseChanged', 'releaseRemoved', 'refused']).nullable() }),
   z.object({ ...notificationBase, kind: z.literal('integrationDisconnected'), integration: z.object({ id, name }) }),
 ])
 export type V1Notification = z.infer<typeof v1NotificationSchema>
-export const v1NotificationKinds = ['displayRequest', 'displayPaired', 'displayOffline', 'extensionUpdated', 'extensionUpdateAvailable', 'integrationDisconnected'] as const
+export const v1NotificationKinds = ['displayRequest', 'displayPaired', 'displayOffline', 'extensionUpdated', 'extensionRolledBack', 'extensionUpdateAvailable', 'integrationDisconnected'] as const
 
 /** GET /api/v1/notifications: newest first, display requests first of all. */
 export const v1NotificationFeedSchema = z.object({

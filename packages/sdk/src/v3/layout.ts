@@ -34,8 +34,12 @@ export const clip = (radius:number | 'concentric'):V3Modifier => ({op:'clip',rad
 export const opensCover = (event:string, input:{alias:string}):V3Modifier => ({op:'opensCover',event,input:input.alias})
 export const frame = (size:{width?:number;height?:number}):V3Modifier => ({op:'frame',...size})
 export const background = (paint:'primary'|'accent'|'surface'|'accentWash'):V3Modifier => ({op:'background',paint})
-/** A categorical paint: a slot 0–7, or a calendar's colour, `tone(item.color)` (HAK-371). */
-export const tone = (index:V3Expr):V3Modifier => ({op:'tone',index})
+/**
+ * A categorical paint: a slot 0–7, or a calendar's colour, `tone(item.color)` (HAK-371). Tinted appearance paints it in
+ * the key colour; `{tinted: 'keep'}` keeps the colour there too, for colours that carry meaning, such as a calendar's (HAK-439).
+ */
+export const tone = (index:V3Expr, options:{tinted?:'keep'} = {}):V3Modifier =>
+  ({op:'tone',index,...(options.tinted === 'keep' ? {tinted:'keep' as const} : {})})
 /**
  * Draw content over a node at a corner, or beside it with `trailingTop`/`trailingBottom` (for AM/PM next to a time).
  * It takes no layout space: leave room for it, or the fit check reports it once it leaves the tile.
