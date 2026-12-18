@@ -2,18 +2,29 @@
 
 /* A line too long for its box loops like iOS's marquee (HAK-342): the track holds the text and, while it moves, a second
    copy after a gap; media.tsx drives it. Still lines (reduced motion, Low power) end with an ellipsis. The trailing edge
-   fades while the line moves; the leading edge only while it is under way (--hv3-marquee-lead, animated). */
-@property --hv3-marquee-lead { syntax: '<length>'; inherits: false; initial-value: 0px; }
+   fades while the line moves, from a mask that never changes. The leading edge fades only while the line is under way:
+   that mask sits on .hv3-marquee-edge, parked one fade's width outside the box and slid in and out by a transform, with
+   the track moving the other way inside it. Only transforms animate, so the compositor runs the whole loop with no
+   restyle or repaint per frame. */
 .hv3 .hv3-text[data-marquee] { display: block; min-width: 0; overflow: hidden; }
 .hv3 .hv3-marquee { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hv3 .hv3-marquee > .hv3-marquee-edge { display: contents; }
 .hv3 .hv3-marquee[data-moving] { text-overflow: clip;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-marquee-fade)), transparent);
-  mask-image: linear-gradient(to right, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-marquee-fade)), transparent); }
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--hv3-marquee-fade)), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--hv3-marquee-fade)), transparent); }
 .hv3 .hv3-marquee[data-moving]:dir(rtl) {
-  -webkit-mask-image: linear-gradient(to left, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-marquee-fade)), transparent);
-  mask-image: linear-gradient(to left, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-marquee-fade)), transparent); }
-.hv3 .hv3-marquee[data-moving] > .hv3-marquee-track { display: inline-flex; will-change: transform; }
-.hv3 .hv3-marquee[data-moving] > .hv3-marquee-track > span { flex: none; padding-inline-end: var(--hv3-marquee-gap); }
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - var(--hv3-marquee-fade)), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - var(--hv3-marquee-fade)), transparent); }
+.hv3 .hv3-marquee[data-moving] > .hv3-marquee-edge {
+  display: block; margin-inline-start: calc(-1 * var(--hv3-marquee-fade)); padding-inline-start: var(--hv3-marquee-fade);
+  will-change: transform;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--hv3-marquee-fade));
+  mask-image: linear-gradient(to right, transparent, #000 var(--hv3-marquee-fade)); }
+.hv3 .hv3-marquee[data-moving]:dir(rtl) > .hv3-marquee-edge {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 var(--hv3-marquee-fade));
+  mask-image: linear-gradient(to left, transparent, #000 var(--hv3-marquee-fade)); }
+.hv3 .hv3-marquee[data-moving] > .hv3-marquee-edge > .hv3-marquee-track { display: inline-flex; will-change: transform; }
+.hv3 .hv3-marquee[data-moving] > .hv3-marquee-edge > .hv3-marquee-track > span { flex: none; padding-inline-end: var(--hv3-marquee-gap); }
 
 /* The track position: a 4-unit bar, the times 4 units under it in the caption size; a 44-unit band scrubs it. */
 .hv3 .hv3-progress-group { display: flex; flex-direction: column; gap: calc(4 * var(--u)); align-self: stretch; min-width: 0; }

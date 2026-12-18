@@ -42,29 +42,49 @@ export const marqueeCycle = (trips: Iterable<MarqueeTrip>) => {
   return time > 0 ? { cycle: pause + time, pause } : { cycle: 0, pause: 0 }
 }
 
-type Keyframe = { offset: number; transform?: string; '--hv3-marquee-lead'?: string }
+type Keyframe = { offset: number; transform: string }
 type Options = { pause?: number; rtl?: boolean; axis?: 'x' | 'y' }
+
+/** A piecewise-linear value at `offset`, between the frames around it. */
+const at = (frames: { offset: number; value: number }[], offset: number) => {
+  for (let i = 1; i < frames.length; i++) {
+    const a = frames[i - 1], b = frames[i]
+    if (offset <= b.offset) return b.offset === a.offset ? b.value : a.value + (b.value - a.value) * (offset - a.offset) / (b.offset - a.offset)
+  }
+  return frames.at(-1)!.value
+}
 
 /**
  * Keyframes for one line in a cycle of `cycle` seconds: still for the pause, then `travel` px in `travelTime` seconds
  * (leftwards, rightwards when `rtl`, or upwards on the `y` axis), then still at its start until the cycle ends. The
- * leading fade eases in over the first moments of the trip. As the start comes back it shrinks with the distance still
- * to go, so its edge never reaches the returning first letter or row, and the pause shows a clean start.
+ * leading fade eases in over the first moments of the trip. As the start comes back it slides out with the distance
+ * still to go, so its edge never reaches the returning first letter or row, and the pause shows a clean start.
+ *
+ * Everything is a transform, so the browser runs it on the compositor and never restyles or repaints the line while
+ * it moves (a mask animated through a custom property cost a style recalc every frame on a display). `motion` is where
+ * the text shows. `edge` moves the element carrying the leading fade, a mask parked just outside the box, `lead` px
+ * into view. `track` moves the text inside that element, `motion` less the edge's own move, so the text lands where
+ * `motion` puts it.
  */
 export function marqueeKeyframes(travel: number, travelTime: number, cycle: number, fade: number, options: Options = {}) {
   const { pause = marqueePause, rtl = false, axis = 'x' } = options
   const start = pause / cycle, end = Math.min(1, (pause + travelTime) / cycle)
   const move = (px: number) => axis === 'y' ? `translateY(${px}px)` : `translateX(${px}px)`
-  const to = move(axis === 'x' && rtl ? travel : -travel)
-  const motion: Keyframe[] = [{ offset: 0, transform: move(0) }, { offset: start, transform: move(0) }, { offset: end, transform: to }]
-  if (end < 1) motion.push({ offset: 1, transform: to })
+  // The direction the text travels, and the opposite one, which the fade comes in from.
+  const sign = axis === 'x' && rtl ? 1 : -1
+  const position = [{ offset: 0, value: 0 }, { offset: start, value: 0 }, { offset: end, value: sign * travel }]
+  if (end < 1) position.push({ offset: 1, value: sign * travel })
   // The fade comes in over a fifth of a second, or a quarter of a short trip. It goes out over the last `fade` px of the
-  // trip, at the speed of the motion, so it is exactly as wide as the gap still left before the start: never over it.
+  // trip, at the speed of the motion, so its opaque side is exactly where the start still has to come: never over it.
   const ramp = Math.min(0.2 / cycle, (end - start) / 4)
   const land = Math.min((end - start) * Math.min(1, fade / Math.max(travel, 1)), end - start - ramp)
-  const lead: Keyframe[] = [{ offset: 0, '--hv3-marquee-lead': '0px' }, { offset: start, '--hv3-marquee-lead': '0px' },
-    { offset: start + ramp, '--hv3-marquee-lead': `${fade}px` }, { offset: end - land, '--hv3-marquee-lead': `${fade}px` },
-    { offset: end, '--hv3-marquee-lead': '0px' }]
-  if (end < 1) lead.push({ offset: 1, '--hv3-marquee-lead': '0px' })
-  return { motion, lead }
+  const lead = [{ offset: 0, value: 0 }, { offset: start, value: 0 }, { offset: start + ramp, value: fade },
+    { offset: end - land, value: fade }, { offset: end, value: 0 }]
+  if (end < 1) lead.push({ offset: 1, value: 0 })
+  const offsets = [...new Set([...position, ...lead].map(frame => frame.offset))].sort((a, b) => a - b)
+  const round = (px: number) => Math.round(px * 1000) / 1000 + 0
+  const motion: Keyframe[] = position.map(({ offset, value }) => ({ offset, transform: move(value) }))
+  const edge: Keyframe[] = lead.map(({ offset, value }) => ({ offset, transform: move(round(-sign * value)) }))
+  const track: Keyframe[] = offsets.map(offset => ({ offset, transform: move(round(at(position, offset) + sign * at(lead, offset))) }))
+  return { motion, edge, track, lead: lead.map(({ offset, value }) => ({ offset, lead: value })) }
 }

@@ -26,13 +26,18 @@
 .hv3-columns { display:grid; width:100%; min-width:0; align-items:start; }
 .hv3-columns-cell { display:flex; flex-direction:column; align-items:center; min-width:0; }
 /* A list that scrolls (HAK-347): pinned rows stay, the rest loop in a clip that takes the space left. The bottom edge
-   fades while rows overflow; the top only while they move (--hv3-marquee-lead, animated as the marquee's). */
+   fades while rows overflow, from a fixed mask; the top only while they move, from a mask on .hv3-list-edge parked
+   one fade's height above the clip and slid in by a transform, as the marquee's leading edge is (media.css). */
 .hv3 .hv3-list[data-scroll] { flex:1 1 auto; overflow:hidden; }
 .hv3-list[data-scroll] > .hv3-entry { flex:none; }
 .hv3-list-scroll { flex:1 1 0; min-height:0; overflow:hidden; }
 .hv3-list[data-scroll="moving"] .hv3-list-scroll {
-  -webkit-mask-image:linear-gradient(to bottom, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-list-fade)), transparent);
-  mask-image:linear-gradient(to bottom, transparent, #000 var(--hv3-marquee-lead), #000 calc(100% - var(--hv3-list-fade)), transparent); }
+  -webkit-mask-image:linear-gradient(to bottom, #000 calc(100% - var(--hv3-list-fade)), transparent);
+  mask-image:linear-gradient(to bottom, #000 calc(100% - var(--hv3-list-fade)), transparent); }
+.hv3-list[data-scroll="moving"] .hv3-list-edge { margin-block-start:calc(-1 * var(--hv3-list-fade)); padding-block-start:var(--hv3-list-fade);
+  will-change:transform;
+  -webkit-mask-image:linear-gradient(to bottom, transparent, #000 var(--hv3-list-fade));
+  mask-image:linear-gradient(to bottom, transparent, #000 var(--hv3-list-fade)); }
 .hv3-list[data-scroll="moving"] .hv3-list-track { will-change:transform; }
 .hv3-list[data-scroll="moving"] .hv3-list-copy { padding-block-end:var(--hv3-list-gap); }
 /* A hairline under the pinned rows while the rest move, so the still rows read as held. */
