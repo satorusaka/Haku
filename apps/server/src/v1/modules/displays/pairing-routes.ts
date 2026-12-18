@@ -82,6 +82,7 @@ export function registerPairingRoutes(app: FastifyInstance, pool: Pool, cursorKe
         const result = await approveDisplayRequest(db, owner.id, input)
         if (result.created) await recordAudit(db, humanAudit(owner, request.id), 'display.create', [result.displayId, result.spaceId!])
         await recordAudit(db, humanAudit(owner, request.id), 'display.request.approve', [result.requestId, result.displayId])
+        if (result.calibrated) await recordAudit(db, humanAudit(owner, request.id), 'display.calibrate', [result.displayId])
         return result
       })
       return { requestId: approved.requestId, displayId: approved.displayId, created: approved.created }

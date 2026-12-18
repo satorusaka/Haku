@@ -308,7 +308,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
 
   const publishedView = view === "published" ? published?.configuration : undefined
   const readOnly = unsupported || Boolean(publishedView)
-  const pagesLink = `/displays/${displayId}?tab=pages`
+  const pagesLink = `/displays/${displayId}`
   // Save state sits beside the display name in the top bar, where editors look for document status.
   const saveState = (dirty || status) ? <span role="status" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-haku-secondary">
     {dirty && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}{dirty ? "Unsaved changes" : status}
