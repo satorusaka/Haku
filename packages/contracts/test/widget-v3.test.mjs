@@ -679,7 +679,7 @@ test('scaleToFill grows a node into its stack, outermost and once per branch (do
   const tile = root => widget('demo.fill', '1.0.0', 'Fill', [], { '2x2': { root } })
   const digits = value(42, { typography: { size: 40, trim: 'cap' } })
   const codes = root => validateManifest(tile(root)).map(d => [d.code, d.path])
-  assert.deepEqual(codes(stack({ axis: 'horizontal', fill: true }, modify(digits, padding(4), scaleToFill({ max: 3, align: 'start' })))), [])
+  assert.deepEqual(codes(stack({ axis: 'horizontal', fill: true }, modify(digits, padding(4), scaleToFill({ max: 3, align: 'start', vertical: 'end' })))), [])
   assert.deepEqual(codes(stack({ axis: 'horizontal' }, modify(digits, scaleToFill(), padding(4)))),
     [['SCALE_TO_FILL', '/layouts/0/root/children/0/modifiers/0']])
   assert.deepEqual(codes(modify(stack({ axis: 'vertical' }, modify(digits, scaleToFill())), scaleToFill())),

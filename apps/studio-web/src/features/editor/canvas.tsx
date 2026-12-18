@@ -345,11 +345,15 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
       onPointerUp={event => resizeAt(event, true)}
       onLostPointerCapture={() => { start.current = null; resize.preview() }}
       onKeyDown={event => {
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return
         event.preventDefault()
         event.stopPropagation()
-        const current = resize.options.findIndex(size => size.cols === resize.size.cols && size.rows === resize.size.rows)
-        const next = resize.options[current + (event.key === "ArrowRight" ? 1 : -1)]
+        // Inside a range (doc 36) arrows grow and shrink one side; elsewhere Left and Right step through the sizes.
+        const { cols, rows } = resize.size
+        const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key]!
+        const beside = resize.options.find(size => size.cols === cols + step[0]! && size.rows === rows + step[1]!)
+        const current = resize.options.findIndex(size => size.cols === cols && size.rows === rows)
+        const next = beside ?? (step[1] ? undefined : resize.options[current + step[0]!])
         if (next) resize.preview(next, true)
       }}><ResizeArc zoom={zoom} offset={data.ringOffset ?? 4} corner={corner} /></button>}
     {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}

@@ -189,7 +189,7 @@ function ScaleToFill({modifier,path,priority,children}:{modifier:Extract<V3Modif
     document.fonts?.addEventListener('loadingdone',fit)
     return ()=>{resize?.disconnect(); mutation?.disconnect(); document.fonts?.removeEventListener('loadingdone',fit)}
   },[modifier.min,modifier.max])
-  return <div ref={box} className="hv3-modifier" data-op="scaleToFill" data-path={path} data-priority={priority} data-align={modifier.align ?? 'center'}>
+  return <div ref={box} className="hv3-modifier" data-op="scaleToFill" data-path={path} data-priority={priority} data-align={modifier.align ?? 'center'} data-vertical={modifier.vertical ?? 'center'}>
     <div ref={content} className="hv3-fill-content">{children}</div>
   </div>
 }

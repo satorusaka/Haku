@@ -354,10 +354,10 @@ export function fitList(source: V3Ref, options: {
   })
 }
 /** Items side by side in equal columns, as many as fit at minWidth up to limit (HAK-296). */
-export function columns(source: V3Ref, options: { limit: number; minWidth: number; gap?: number; item: (item: Fields) => V3Node }): V3Node {
+export function columns(source: V3Ref, options: { limit: number; minWidth: number; gap?: number; ahead?: boolean; item: (item: Fields) => V3Node }): V3Node {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
   return record({ type: 'columns', source, limit: options.limit, minWidth: options.minWidth,
-    ...(options.gap !== undefined ? { gap: options.gap } : {}), item: options.item(item) })
+    ...(options.gap !== undefined ? { gap: options.gap } : {}), ...(options.ahead ? { ahead: true } : {}), item: options.item(item) })
 }
 /**
  * The first `limit` items of a list, as v2's Repeat (HAK-313): down a column, or across a row with `justify: 'between'`

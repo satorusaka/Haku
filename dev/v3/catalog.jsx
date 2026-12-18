@@ -3,7 +3,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { WidgetPreview, inspectLayout } from '@haku/renderer-react/v3'
-import { previewData, standardRegistry, v3FootprintCorners } from '@haku/contracts/v3'
+import { previewData, standardRegistry, v3FootprintCorners, v3FootprintLabel, v3IsFootprintRange } from '@haku/contracts/v3'
 import '@haku/renderer-react/v3.css'
 const root = createRoot(document.getElementById('root'))
 window.inspectTiles = () => Array.from(document.querySelectorAll('article.hv3'),el=>({
@@ -19,14 +19,14 @@ window.catalog = ({manifests,theme}) => {
     {manifests.map(manifest=><section key={manifest.key} data-catalog={manifest.key}>
       <div style={{fontSize:14,marginBottom:10}}>{manifest.title} <span style={{opacity:.5,fontSize:12}}>{manifest.key}</span></div>
       <div style={{display:'flex',gap:14,alignItems:'flex-end',flexWrap:'wrap',maxWidth:1320}}>
-      {manifest.layouts.flatMap(layout=>v3FootprintCorners(layout.footprint).map(footprint=>({...layout,footprint}))).map(({footprint,orientation,size})=>{
+      {manifest.layouts.flatMap(layout=>v3FootprintCorners(layout.footprint).map(footprint=>({...layout,footprint,range:v3IsFootprintRange(layout.footprint)?layout.footprint:undefined}))).map(({footprint,orientation,size,range})=>{
         const {width,height,scale} = boardSize(footprint,orientation,size)
         const generated = previewData(manifest,footprint,standardRegistry).generated
         return <figure key={footprint+(size??'')+(orientation??'')} style={{margin:0}} data-generated={generated.join(',') || undefined}>
           <div style={{width:width*scale,height:height*scale}}><div style={{width,height,transform:`scale(${scale})`,transformOrigin:'0 0'}}>
             <WidgetPreview manifest={manifest} footprint={footprint}
               env={{width,height,zoom:100,pitch:80,theme:light?'light':'dark',keyColor:'#28C697',locale:'en-GB',...(orientation?{orientation}:{})}}/></div></div>
-          <figcaption style={{opacity:.55,fontSize:11,marginTop:5}}>{footprint === 'page' ? ['page',size,orientation].filter(Boolean).join(' · ') : footprint.replace('x',' × ')}{generated.length?' · generated '+generated.join(', '):''}</figcaption>
+          <figcaption style={{opacity:.55,fontSize:11,marginTop:5}}>{footprint === 'page' ? ['page',size,orientation].filter(Boolean).join(' · ') : footprint.replace('x',' × ')}{range?' · '+v3FootprintLabel(range):''}{generated.length?' · generated '+generated.join(', '):''}</figcaption>
         </figure>
       })}
       </div>

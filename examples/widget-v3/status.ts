@@ -1,4 +1,4 @@
-import { icon, iconSetting, input, lit, preview, setting, stack, text, textSetting, widget } from '@haku/sdk/v3'
+import { icon, iconSetting, input, lit, modify, preview, scaleToFill, setting, stack, text, textSetting, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
 import { readoutLayouts } from './readouts.ts'
 import { moment } from './samples.ts'
@@ -22,7 +22,7 @@ const base = widget('demo.status', '1.0.0', 'Status', [sensor], {
     { ...icon(glyph, undefined, 24, true), when: [useIcon] },
     { ...word(13, 3), when: useWords },
   ) }, { when: isActive }),
-  ...Object.fromEntries(Object.entries(readoutLayouts(setting(settings, 'label'), glyph, size => size === 'large' ? word(16, 2) : word(14, 1), active))
+  ...Object.fromEntries(Object.entries(readoutLayouts(setting(settings, 'label'), glyph, size => size === 'fill' ? modify(word(16, 1), scaleToFill({ min: 0.5, max: 2, align: 'start', vertical: 'end' })) : size === 'large' ? word(16, 2) : word(14, 1), active))
     .map(([footprint, root]) => [footprint, lit(root, { when: isActive })])),
 }, settings)
 

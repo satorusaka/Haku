@@ -3,7 +3,7 @@
 // bars, the condition glyphs filled: 24 in headers, 18 in lists. Day lists show the days ahead, never today; numbers are
 // tabular and one-digit ones padded, so columns line up on the last digit. Horizontal lists run flush with the content
 // edges. v2's spacing unit was 4 px, so its gap 1.5 is 6 here.
-import { icon, input, paint, repeatList, rule, setting, span, stack, text, textSetting, value, weatherCondition, weatherTint } from '@haku/sdk/v3'
+import { alternatives, columns, icon, input, paint, repeatList, rule, setting, span, stack, text, textSetting, value, weatherCondition, weatherTint } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 
 export const weather = input('weather', 'weather.forecast.v1')
@@ -50,6 +50,9 @@ export function parts(name: V3Ref) {
   const condition = (): V3Node[] => weatherWords.map(([id, words]) => shown(label(words), { field: field('condition'), equals: id }))
   const conditionLine = stack({ axis: 'vertical', gap: 0, align: 'start' }, ...condition())
   const big = shown(value(field('temperature'), { unit: '°', digits: 0, typography: { size: 40, weight: 'thin', leading: 'tight' } }), present(field('temperature')))
+  // Lists that fit as many rows as the tile holds measure with the big temperature at normal leading: tight leading reads
+  // as overflow (HAK-459) and would make every fit choose the shortest list.
+  const bigFit = shown(value(field('temperature'), { unit: '°', digits: 0, typography: { size: 40, weight: 'thin', leading: 'normal' } }), present(field('temperature')))
   const title = shown(value(field('temperature'), { unit: '°', digits: 0, typography: { size: 16, weight: 'medium' } }), present(field('temperature')))
   const small = shown(value(field('temperature'), { unit: '°', digits: 0, typography: { size: 14, weight: 'medium' } }), present(field('temperature')))
   const highLow = shown(line(7, line(3.5, label('H'), degrees(field('high'))), line(3.5, label('L'), degrees(field('low')))), present(field('high')))
@@ -60,10 +63,12 @@ export function parts(name: V3Ref) {
 
   /** Place and glyph, the big temperature, the condition and the rain hint or high and low (2×4). */
   const nowTall = column(2, 'stretch', line(4, placeColumn(1), glyphNow), big, conditionLine, rainElse(highLow))
+  const nowTallFit = column(2, 'stretch', line(4, placeColumn(1), glyphNow), bigFit, conditionLine, rainElse(highLow))
   /** Place and big temperature left; glyph, condition and the rain hint or high and low right (6×3, 4×4, 4×6). */
-  const header = stack({ axis: 'horizontal', gap: 8, align: 'start', justify: 'between' },
-    column(2, 'start', ...place(1), big),
+  const headerOf = (temperature: V3Node) => stack({ axis: 'horizontal', gap: 8, align: 'start', justify: 'between' },
+    column(2, 'start', ...place(1), temperature),
     column(2, 'end', line(4, glyphNow, ...condition()), rainElse(highLow, 'end')))
+  const header = headerOf(big), headerFit = headerOf(bigFit)
   /** 4×2: one summary line under the glyph (rain hint, else condition), so the hours fit beneath. */
   const header42 = stack({ axis: 'horizontal', gap: 8, align: 'start', justify: 'between' },
     column(0, 'start', ...place(1), big),
@@ -90,11 +95,19 @@ export function parts(name: V3Ref) {
       stack({ axis: 'horizontal', gap: 0, justify: 'end', fill: true }, degrees(item.temperature!, 2))),
   })
   /** A horizontal hour column: the bare hour (08), glyph, the chance of rain (Forecast), temperature. */
-  const hours = (withChance: boolean, leading?: V3Node) => repeatList(hourly, {
-    limit: 6, axis: 'horizontal', gap: 0, justify: 'between', empty: noHours, ...(leading ? { leading } : {}),
+  const hours = (withChance: boolean, leading?: V3Node) => hoursOf(6, withChance, leading)
+  const hoursOf = (limit: number, withChance: boolean, leading?: V3Node) => repeatList(hourly, {
+    limit, axis: 'horizontal', gap: 0, justify: 'between', empty: noHours, ...(leading ? { leading } : {}),
     item: item => column(withChance ? 4 : 2, 'center', caption(item.time!, { format: 'hour' }), glyph(item.condition!, 18),
       ...(withChance ? chance(item, false) : []), degrees(item.temperature!)),
   })
+
+  /** Hour columns, as many as fit at 40 wide up to `most` (doc 36: wider tiles show more hours, never bigger ones). */
+  const hourColumns = (withChance: boolean, leading?: V3Node, most = 10): V3Node => {
+    const strip = columns(hourly, { limit: most, minWidth: 40, item: item => column(withChance ? 4 : 2, 'center',
+      caption(item.time!, { format: 'hour' }), glyph(item.condition!, 18), ...(withChance ? chance(item, false) : []), degrees(item.temperature!)) })
+    return leading ? stack({ axis: 'vertical', gap: 6, align: 'stretch' }, leading, strip) : strip
+  }
 
   // Days.
   const noDays = label('No daily forecast')
@@ -124,7 +137,23 @@ export function parts(name: V3Ref) {
       glyph(item.condition!, 18), ...(withChance ? chance(item, false) : []), degrees(item.high!), caption(item.low!, { unit: '°', digits: 0 })),
   })
 
-  return { place, placeColumn, glyphNow, condition, conditionLine, big, title, small, highLow, rainElse, nowTall, header, header42, titleRow,
+  /** Day columns, as many as fit at 40 wide up to `most`: wider tiles show more days (doc 36). */
+  const dayColumnsFit = (withChance: boolean, leading?: V3Node, most = 10): V3Node => {
+    const strip = columns(daily, { limit: most, minWidth: 40, ahead: true, item: item => column(4, 'center', caption(item.time!, { format: 'weekday' }, true),
+      glyph(item.condition!, 18), ...(withChance ? chance(item, false) : []), degrees(item.high!), caption(item.low!, { unit: '°', digits: 0 })) })
+    return leading ? stack({ axis: 'vertical', gap: 6, align: 'stretch' }, leading, strip) : strip
+  }
+  /** Day rows, as many as fit from `most` down to `least`; `spread` spaces the rows down the tile. */
+  const dayRowsFit = (spread: boolean, leading?: V3Node, most = 10, least = 4) => alternatives(
+    ...[10, 9, 8, 7, 6, 5, 4, 3].filter(limit => limit <= most && limit >= least).map(limit => dayRows(limit, spread, leading)))
+  /** Day list rows (Daily tall tiles), as many as fit. */
+  const dayListFit = (gap: number, leading?: V3Node, most = 10, least = 4) => alternatives(
+    ...[10, 9, 8, 7, 6, 5, 4].filter(limit => limit <= most && limit >= least).map(limit => dayList(limit, gap, leading)))
+  /** Hour list rows (Hourly tall tiles), as many as fit. */
+  const hourListFit = (gap: number, leading?: V3Node, most = 12, least = 4) => alternatives(
+    ...[12, 11, 10, 9, 8, 7, 6, 5, 4].filter(limit => limit <= most && limit >= least).map(limit => hourList(limit, gap, leading)))
+
+  return { nowTallFit, headerFit, hourColumns, dayColumnsFit, dayRowsFit, dayListFit, hourListFit, place, placeColumn, glyphNow, condition, conditionLine, big, title, small, highLow, rainElse, nowTall, header, header42, titleRow,
     nowLine, hourList, hours, dayList, dayRows, dayColumns, rule: () => rule() }
 }
 

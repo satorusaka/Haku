@@ -2,7 +2,7 @@ import "@haku/renderer-react/v3.css"
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
-import { calendarRangeCapability, civilDateOf, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
+import { calendarRangeCapability, civilDateOf, v3FootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
 import { displayFirstWeekday, useDisplayStyle } from "@haku/renderer-react"
 import { WidgetV3, type V3Environment } from "@haku/renderer-react/v3"
 import { useHousehold, useHouseholdFormats } from "@/api/queries"
@@ -43,16 +43,32 @@ export function catalogOf(entries: (Omit<CatalogEntry, "manifest"> & { manifest:
   return new Map(entries.flatMap(entry => isWidget(entry.manifest) ? [[entry.id, { ...entry, manifest: entry.manifest }] as const] : []))
 }
 
-const gridFootprint = /^(\d+)x(\d+)$/
-/** The grid footprints a widget's layouts offer, in package order. A Full Page layout isn't one (see isFullPageWidget). */
+/**
+ * The grid footprints a widget's layouts offer, in package order. A range (doc 36) offers every size it covers, row by
+ * row, so a tile resizes freely inside it. A Full Page layout isn't one (see isFullPageWidget).
+ */
 export function footprintsFor(entry?: CatalogEntry): Footprint[] {
   if (!entry) return [lightFootprint]
   const sizes = new Map<string, Footprint>()
   for (const { footprint } of entry.manifest.layouts) {
-    const match = gridFootprint.exec(footprint)
-    if (match) sizes.set(footprint, { cols: Number(match[1]), rows: Number(match[2]) })
+    const span = v3FootprintSpan(footprint)
+    if (!span) continue
+    for (let rows = span.rows[0]; rows <= span.rows[1]; rows++)
+      for (let cols = span.cols[0]; cols <= span.cols[1]; cols++) sizes.set(`${cols}x${rows}`, { cols, rows })
   }
   return sizes.size ? [...sizes.values()] : [lightFootprint]
+}
+
+/** A size choice in the inspector: one exact size, or a range the tile resizes freely inside (doc 36). */
+export type SizeChoice = { key: string; cols: [number, number]; rows: [number, number] }
+
+/** The size choices a widget's layouts offer, in package order. */
+export function sizeChoicesFor(entry?: CatalogEntry): SizeChoice[] {
+  if (!entry) return [{ key: "2x2", cols: [2, 2], rows: [2, 2] }]
+  return entry.manifest.layouts.flatMap(({ footprint }) => {
+    const span = v3FootprintSpan(footprint)
+    return span ? [{ key: footprint, ...span }] : []
+  })
 }
 
 /** The size a new widget gets first: 2×2 when offered, otherwise the smallest declared footprint. */

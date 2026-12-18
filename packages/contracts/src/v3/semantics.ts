@@ -735,6 +735,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           if (scope.control || scope.list || scope.decoration) fail('NESTED_LIST',path,'standalone list',n.type,'Move the list outside repeated or styled content.')
           const source = read(n.source,'source',['array'])
           if (source?.type !== 'array') break
+          const columnItems = source.items as Schema & { properties?: Record<string, Schema> }
+          if (n.ahead && !(columnItems.properties && Object.hasOwn(columnItems.properties,'time')))
+            fail('AHEAD_TIME',path+'/ahead','items with a time','no time field','Only lists whose items carry a time can keep the days ahead.')
           visit(n.item,path+'/item',{...scope,list:true,item:source.items},copies * Math.min(source.maxItems,n.limit),depth+1)
           break
         }
