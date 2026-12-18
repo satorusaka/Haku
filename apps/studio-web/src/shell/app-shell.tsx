@@ -91,7 +91,15 @@ export function ShellBrand({ className, style, children }: { className?: string;
 }
 
 /** How long the sidebar takes to collapse or expand, matching the coss Sidebar; the top bar's brand cell moves with it. */
-const sidebarMotion = "transition-[width] duration-200 ease-linear motion-reduce:transition-none"
+const sidebarMotion = "transition-[width] duration-200 ease-(--haku-sidebar-ease) motion-reduce:transition-none"
+
+// Rail items follow the sidebar's width instead of snapping to a 32 px square on their own timing, so each label is
+// clipped by the narrowing rail and fades, rather than squashing into an ellipsis ahead of it.
+const railItem = cn(
+  "text-haku-secondary hover:text-haku-primary data-[active=true]:font-normal data-[active=true]:text-haku-primary",
+  "group-data-[collapsible=icon]:h-8! group-data-[collapsible=icon]:w-full! group-data-[collapsible=icon]:min-w-8",
+  "[&>span:last-child]:text-clip! [&>span:last-child]:transition-opacity [&>span:last-child]:duration-150 group-data-[collapsible=icon]:[&>span:last-child]:opacity-0 motion-reduce:[&>span:last-child]:transition-none",
+)
 
 export function ShellHeaderActions({ children }: { children: ReactNode }) {
   return <div className="ml-auto flex items-center gap-2">{children}</div>
@@ -126,7 +134,7 @@ function Shell({ children, groups, role = "editor", preview = false, title, work
   const navigation = <SidebarContent><nav aria-label="Main" className="flex flex-col gap-3 py-4">
     {visibleNav(groups, role, preview).map((group, index) => <SidebarGroup key={group.id} role="group" aria-label={group.label} className="py-0">
       {/* The first group (Workspace) has no visible heading, so its first item sits at the top. */}
-      {index > 0 && <SidebarGroupLabel render={<h2 />} className="group-data-[collapsible=icon]:pointer-events-none font-mono font-normal tracking-[0.1em] text-haku-tertiary uppercase">{group.label}</SidebarGroupLabel>}
+      {index > 0 && <SidebarGroupLabel render={<h2 />} className="group-data-[collapsible=icon]:pointer-events-none group-data-[collapsible=icon]:mt-0 font-mono font-normal tracking-[0.1em] text-haku-tertiary uppercase">{group.label}</SidebarGroupLabel>}
       <SidebarMenu className="gap-0.5">
         {group.items.map(item => {
           const count = counts?.[item.id]
@@ -135,11 +143,11 @@ function Shell({ children, groups, role = "editor", preview = false, title, work
             <SidebarMenuButton isActive={active === item.id} tooltip={{ role: "tooltip", sideOffset: 10, children: count === undefined ? item.label : `${item.label} · ${count}` }}
               render={<Link to={item.to} aria-current={active === item.id ? "page" : undefined} aria-label={item.label}
                 aria-describedby={count !== undefined ? countId : undefined} onClick={() => setOpenMobile(false)} />}
-              className="text-haku-secondary hover:text-haku-primary data-[active=true]:font-normal data-[active=true]:text-haku-primary">
+              className={railItem}>
               <StudioIcon icon={item.icon} strokeWidth={1.5} aria-hidden />
               <span>{item.label}</span>
             </SidebarMenuButton>
-            {count !== undefined && <SidebarMenuBadge id={countId} className="font-mono font-normal text-haku-tertiary">{count}</SidebarMenuBadge>}
+            {count !== undefined && <SidebarMenuBadge id={countId} className="font-mono font-normal text-haku-tertiary transition-opacity duration-150 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:opacity-0 motion-reduce:transition-none">{count}</SidebarMenuBadge>}
           </SidebarMenuItem>
         })}
       </SidebarMenu>
