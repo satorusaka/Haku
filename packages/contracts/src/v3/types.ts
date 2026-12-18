@@ -87,6 +87,14 @@ export type V3Modifier =
    * `input`, such as a player's cover after someone swiped it away. Elsewhere, or with no such cover, it does nothing.
    */
   | { op:'opensCover'; event:string; input:string }
+  /**
+   * Take all the room the node's stack gives it, on both axes, and scale everything inside (type, gaps, frames, scenes)
+   * by one factor so the node fills that room without spilling: as large as fits, from `min` (default 1, the authored
+   * size) up to `max` (default 4) times the authored size. Author the node at its smallest size; it grows with the
+   * tile, so a clock's digits fill a 2×2 and a 6×3 alike (doc 36). `align` places it across the room (default
+   * `center`); it is always centred down. Outermost modifier only, and never inside another `scaleToFill`.
+   */
+  | { op:'scaleToFill'; min?:number; max?:number; align?:'start'|'center'|'end' }
 export type V3OverlayAnchor = 'topStart'|'topEnd'|'bottomStart'|'bottomEnd'|'trailingTop'|'trailingBottom'
 export type V3BleedSides = 'all'|'horizontal'|'vertical'|'top'|'bottom'|'leading'|'trailing'
 /** Named tile insets in reference px: tight 8, regular 14 (the default), loose 20; capsules add 2. */

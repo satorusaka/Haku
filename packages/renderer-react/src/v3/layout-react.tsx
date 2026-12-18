@@ -76,7 +76,7 @@ function appearance(m:V3Modifier,tone:(index:V3Expr)=>string):CSSProperties {
       width:m.width === undefined ? 'auto' : units(m.width),
       height:m.height === undefined ? 'auto' : units(m.height),
     }
-    case 'overlay': case 'opensCover': return {}
+    case 'overlay': case 'opensCover': case 'scaleToFill': return {}
     case 'bleed': {
       // Pull out by the tile inset on the chosen sides; the bled amounts are published so a chart can keep its text inside.
       const sides = bleedSides[m.sides]
@@ -110,6 +110,10 @@ export function Modified({node,path,render,tone,opener}:{node:V3Node;path:string
   modifiers?.forEach((m,i)=>{
     const pointer = path+'/modifiers/'+i
     const open = m.op === 'opensCover' ? opener?.(m.event,m.input) : undefined
+    if (m.op === 'scaleToFill') {
+      output = <ScaleToFill key={pointer} modifier={m} path={pointer} priority={i===modifiers.length-1 ? priority : undefined}>{output}</ScaleToFill>
+      return
+    }
     const button = open ? {role:'button',tabIndex:0,'aria-label':'Open cover',onClick:(event:MouseEvent)=>{event.stopPropagation();open()},
       onKeyDown:(event:KeyboardEvent)=>{if (event.key==='Enter'||event.key===' ') {event.preventDefault();open()}}} : {}
     output = <div {...button} className="hv3-modifier" data-image={node.type === 'image' || undefined} data-aspect={aspect ? true : undefined} data-flex-content={['fitList','dateGrid','dayColumns'].includes(node.type) || undefined}
@@ -132,6 +136,62 @@ export function Modified({node,path,render,tone,opener}:{node:V3Node;path:string
     </div>
   })
   return output
+}
+
+/**
+ * Doc 36: the box takes all the room its stack gives it; the content inside is laid out at its authored size and every
+ * unit in it scaled by one factor, the largest from `min` to `max` at which it fits the box. Lengths inside are
+ * `--u`-based, so one measurement gives the factor; a second pass absorbs rounding and px floors.
+ */
+/**
+ * The content's layout size, plus what it draws outside that box and must keep in the room: AM/PM beside a time
+ * (an outside overlay). A trimmed numeral's ink padding is not counted (it hangs into its own negative margin), as in
+ * the fit check. Screen rects are turned back into layout px by the content's own ratio, so a zoomed canvas is fine.
+ */
+function measureFill(inner:HTMLElement) {
+  const box = inner.getBoundingClientRect()
+  if (!box.width || !box.height) return { width:0, height:0 }
+  let left = box.left, right = box.right, top = box.top, bottom = box.bottom
+  inner.querySelectorAll('.hv3-decoration[data-outside]').forEach(element => {
+    const rect = element.getBoundingClientRect()
+    if (!rect.width) return
+    left = Math.min(left,rect.left); right = Math.max(right,rect.right); top = Math.min(top,rect.top); bottom = Math.max(bottom,rect.bottom)
+  })
+  return { width: inner.offsetWidth * (right - left) / box.width, height: inner.offsetHeight * (bottom - top) / box.height }
+}
+
+function ScaleToFill({modifier,path,priority,children}:{modifier:Extract<V3Modifier,{op:'scaleToFill'}>;path:string;priority?:string;children:ReactNode}) {
+  const box = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  useLayoutEffect(()=>{
+    const outer = box.current!, inner = content.current!
+    const min = modifier.min ?? 1, max = modifier.max ?? 4
+    let scale = Number(inner.style.getPropertyValue('--hv3-fill-scale')) || 1
+    const fit = () => {
+      const width = outer.clientWidth, height = outer.clientHeight
+      if (!width || !height) return
+      for (let pass = 0; pass < 2; pass++) {
+        const needed = measureFill(inner)
+        if (!needed.width || !needed.height) return
+        const next = Math.min(max, Math.max(min, scale * Math.min(width / needed.width, height / needed.height)))
+        const rounded = Math.floor(next * 1000) / 1000
+        if (Math.abs(rounded - scale) < 0.001) break
+        scale = rounded
+        inner.style.setProperty('--hv3-fill-scale', String(scale))
+      }
+    }
+    fit()
+    const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : undefined
+    resize?.observe(outer)
+    // A new value (the next minute) can be wider: tabular digits keep it steady, words don't.
+    const mutation = typeof MutationObserver !== 'undefined' ? new MutationObserver(fit) : undefined
+    mutation?.observe(inner,{subtree:true,childList:true,characterData:true})
+    document.fonts?.addEventListener('loadingdone',fit)
+    return ()=>{resize?.disconnect(); mutation?.disconnect(); document.fonts?.removeEventListener('loadingdone',fit)}
+  },[modifier.min,modifier.max])
+  return <div ref={box} className="hv3-modifier" data-op="scaleToFill" data-path={path} data-priority={priority} data-align={modifier.align ?? 'center'}>
+    <div ref={content} className="hv3-fill-content">{children}</div>
+  </div>
 }
 
 /** No cached result survives a changed environment, tree, data, font load or resize. */

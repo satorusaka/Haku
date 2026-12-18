@@ -669,3 +669,17 @@ test('v2 parity settings: text maxLength, one hourCycle setting, a range meter a
   const { sortBy: _s, groupBy: _g, heading: _h, emptyDay: _e, ...unsorted } = agenda
   assert.equal(validateManifest({...calendar,layouts:[{footprint:'4x4',root:{...unsorted,days:3}}]})[0].code,'LIST_DAYS')
 })
+
+test('scaleToFill grows a node into its stack, outermost and once per branch (doc 36)', async () => {
+  const { widget, value, stack, modify, padding, scaleToFill } = await import('@haku/sdk/v3')
+  const tile = root => widget('demo.fill', '1.0.0', 'Fill', [], { '2x2': { root } })
+  const digits = value(42, { typography: { size: 40, trim: 'cap' } })
+  const codes = root => validateManifest(tile(root)).map(d => [d.code, d.path])
+  assert.deepEqual(codes(stack({ axis: 'horizontal', fill: true }, modify(digits, padding(4), scaleToFill({ max: 3, align: 'start' })))), [])
+  assert.deepEqual(codes(stack({ axis: 'horizontal' }, modify(digits, scaleToFill(), padding(4)))),
+    [['SCALE_TO_FILL', '/layouts/0/root/children/0/modifiers/0']])
+  assert.deepEqual(codes(modify(stack({ axis: 'vertical' }, modify(digits, scaleToFill())), scaleToFill())),
+    [['SCALE_TO_FILL', '/layouts/0/root/children/0/modifiers/0']])
+  assert.equal(codes(modify(digits, scaleToFill({ min: 3, max: 2 })))[0]?.[0], 'INVALID_SHAPE')
+  assert.equal(codes(modify(digits, scaleToFill({ max: 9 })))[0]?.[0], 'INVALID_SHAPE')
+})

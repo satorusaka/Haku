@@ -118,6 +118,12 @@ It is a soft guideline: nothing here blocks validation or publishing.
   bleeds for two sides, for example `bleed('horizontal'), bleed('bottom')` for a trend along the bottom. A bled chart
   keeps its legend, axis labels and status text at the inset; only the plot reaches the edge. Bleed is for graphics, media
   and controls. Text that bleeds gets `GUIDE_TEXT_BLEED`, and `padding: 0` gets `GUIDE_EDGE`.
+- `modify(node, scaleToFill({min, max, align}))` grows the node into all the room its stack gives it, on both axes, and
+  scales everything inside it (type, gaps, frames, scenes) by one factor, the largest from `min` (default 1) to `max`
+  (default 4) at which it fits. Author the node at its smallest size: a clock's digits then fill a 2×2 and a 6×3 alike,
+  and follow the real tile on every display (doc 36). AM/PM beside a time counts toward the fit. `align` (`start`,
+  `center`, `end`) places it across the room; it is always centred down. It must be the node's last modifier and can't
+  sit inside another (`SCALE_TO_FILL`). Grid fixed tracks inside it don't scale.
 - `overlay(content, anchor, inset)` draws content over a node without taking layout space: at a corner (`topStart`,
   `topEnd`, `bottomStart`, `bottomEnd`, `inset` in from it) as decoration, or beside the node (`trailingTop`,
   `trailingBottom`, `inset` past its trailing edge, aligned to its top or bottom) as readable content, such as AM/PM next
