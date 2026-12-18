@@ -123,8 +123,7 @@ async function githubFixture() {
       const repoIds = { [sampleRepository]: sameNameId, [curatedRepository]: 92, [customRepository]: 93,
         [widgetRepository]: 94, [moduleRepository]: 95 }
       if (!tail && Object.hasOwn(repoIds, repo)) return { id: repoIds[repo], full_name: repo, private: false, default_branch: 'main' }
-      if (tail === '/releases/latest') return { tag_name: 'v1.0.0', draft: false }
-      if (tail === '/releases?per_page=10') return listed.get(repo) ?? []
+      if (tail === '/releases?per_page=30') return listed.get(repo) ?? []
       const found = tail.startsWith('/contents/') ? files.get(repo + '/' + tail.slice('/contents/'.length)) : tags.get(repo + tail)
       if (!found) throw new HttpReadError('httpStatus', 404)
       return found
@@ -234,11 +233,12 @@ test('extensions verify GitHub releases and retain published bindings through up
   assert.equal((await body('GET', releases(customRepository), undefined, 404)).code, 'EXTENSION_SOURCE_NOT_REGISTERED')
   await call('POST', prefix + '/sources', { url: 'https://github.com.evil.test/' + customRepository }, 400)
   const custom = await body('POST', prefix + '/sources', { url: 'https://github.com/' + customRepository }, 201)
-  assert.equal((await preview(customRepository)).manifest.runtime, undefined)
   github.failing.add('/repos/' + customRepository + '/contents/haku-extension.json?ref=v1.1.0')
   assert.deepEqual((await body('GET', releases(customRepository))).items.map(item => item.compatibility), ['unknown', 'compatible'])
   github.failing.clear()
   assert.deepEqual((await body('GET', releases(customRepository))).items.map(item => item.compatibility), ['compatible', 'compatible'])
+  // Without a version, a repository the Owner added offers its newest compatible stable release.
+  assert.equal((await preview(customRepository)).version, '1.1.0')
   assert.equal((await preview(customRepository, '1.1.0')).widgets.length, 0)
 
   for (const [repository, runsCode] of [[widgetRepository, false], [moduleRepository, true]]) {
@@ -269,6 +269,9 @@ test('extensions verify GitHub releases and retain published bindings through up
   const path = installed + '/' + packageId
   assert.equal(initial.extension.activeVersion, '1.0.0')
   assert.equal(initial.extension.curated, true)
+  // A curated extension follows the catalog's pin (1.1.0), not the newest compatible release (3.0.0 is listed).
+  assert.equal((await body('GET', path + '/update')).update.version, '1.1.0')
+  await call('GET', path + '/release', undefined, 400)
   const fromOther = await preview(customRepository, '1.0.0')
   assert.equal((await body('POST', installed, approval(fromOther), 409)).code, 'EXTENSION_SOURCE_CONFLICT')
   const bundleWidget = (await body('GET', '/widgets', undefined, 200, editor)).items.find(item => item.key === 'example.metrics.storage')
@@ -377,6 +380,7 @@ test('extensions verify GitHub releases and retain published bindings through up
   assert.deepEqual(changes.map(change => change.statusCode).sort(), [200, 409], changes.map(change => change.body).join('\n'))
   // The new release's code reads another field, and the binding keeps its resource.
   const updatedRevision = await expectBinding('1.1.0', 3)
+  assert.equal((await body('GET', path + '/update')).update, null, 'The pinned release is current.')
   assert.notEqual(updatedRevision, published.id)
   assert.equal((await resources()).items.find(item => item.label === 'Media disk').id, resource.id)
   const volumes = fixture.state.volumes

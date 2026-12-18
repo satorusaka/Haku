@@ -12,7 +12,7 @@ import { auditedChange, humanAudit, recordAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { createGitHubAccount } from './github-account.ts'
 import type { GitHubDeviceTransport } from './github-account.ts'
-import { createGitHubExtensions, parseRepositoryUrl } from './github.ts'
+import { createGitHubExtensions, isNewerVersion, parseRepositoryUrl } from './github.ts'
 import type { GitHubRawReader, GitHubReader, StagedExtension } from './github.ts'
 import {
   addExtensionSource, extensionImpact, getExtension, getExtensionRelease, installExtension, listExtensionSources,
@@ -25,6 +25,7 @@ const packageParams = z.strictObject({ packageId: id })
 const sourceParams = z.strictObject({ sourceId: id })
 const sourceRequest = z.strictObject({ url: z.string().max(160) })
 const versionQuery = z.strictObject({ version: extensionVersionSchema.optional() })
+const requiredVersionQuery = z.strictObject({ version: extensionVersionSchema })
 const repositoryQuery = z.strictObject({ repository: extensionRepositorySchema })
 const releaseQuery = versionQuery.extend(repositoryQuery.shape)
 const approval = z.strictObject({
@@ -153,7 +154,8 @@ export function registerExtensionRoutes(
     await requireOwner(pool, request)
     const { repository, version } = validate(releaseQuery, request.query)
     const source = await sourceFor(repository)
-    const resolvedVersion = version ?? (source.curated ? source.version : await github.latestVersion(repository))
+    // newestRelease throws rather than answer null when it isn't given a current version.
+    const resolvedVersion = version ?? (source.curated ? source.version : (await github.newestRelease(repository))!)
     const staged = await github.stage(repository, resolvedVersion)
     if (!source.curated && source.githubId !== staged.source.githubId) throw conflict()
     return presentRelease(staged, source.curated, await codeNoticeSeen(), await wideningFor(staged))
@@ -200,14 +202,39 @@ export function registerExtensionRoutes(
     return { extension, release, rollback: rollback ?? null }
   })
 
+  /**
+   * The version an installed extension should update to, or null when it's current (HAK-394). A curated extension
+   * follows the catalog's pin and stays put once it leaves the catalog; another follows its newest compatible
+   * release. Either way only a newer version counts, so a rolled-back or newer active release isn't offered a downgrade.
+   */
+  async function updateTarget(extension: Awaited<ReturnType<typeof getExtension>>) {
+    const active = extension.activeVersion!
+    if (!extension.curated) return github.newestRelease(extension.repository, active)
+    const catalog = await github.browse()
+    if (catalog.curatedStatus === 'unavailable') throw new V1Problem(503, 'EXTENSION_CATALOG_UNAVAILABLE', 'Service Unavailable')
+    const pinned = catalog.items.find(item => item.repository === extension.repository)?.version
+    return pinned && isNewerVersion(pinned, active) ? pinned : null
+  }
+
+  async function presentInstalled(extension: Awaited<ReturnType<typeof getExtension>>, version: string) {
+    const staged = await github.stage(extension.repository, version)
+    if (staged.source.githubId !== extension.githubId || staged.manifest.id !== extension.packageKey) throw conflict()
+    return presentRelease(staged, extension.curated, await codeNoticeSeen(), await wideningFor(staged, extension))
+  }
+
+  app.get(base + '/installed/:packageId/update', async request => {
+    await requireOwner(pool, request)
+    const { packageId } = validate(packageParams, request.params)
+    const extension = await getExtension(pool, packageId)
+    const version = await updateTarget(extension)
+    return { update: version ? await presentInstalled(extension, version) : null }
+  })
+
   app.get(base + '/installed/:packageId/release', async request => {
     await requireOwner(pool, request)
     const { packageId } = validate(packageParams, request.params)
-    const { version } = validate(versionQuery, request.query)
-    const extension = await getExtension(pool, packageId)
-    const staged = await github.stage(extension.repository, version ?? await github.latestVersion(extension.repository))
-    if (staged.source.githubId !== extension.githubId || staged.manifest.id !== extension.packageKey) throw conflict()
-    return presentRelease(staged, extension.curated, await codeNoticeSeen(), await wideningFor(staged, extension))
+    const { version } = validate(requiredVersionQuery, request.query)
+    return presentInstalled(await getExtension(pool, packageId), version)
   })
 
   app.put(base + '/installed/:packageId/release', { bodyLimit: 4096 }, async request => {

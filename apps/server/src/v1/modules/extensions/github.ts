@@ -12,6 +12,8 @@ const refreshAfter = 5 * 60 * 1000
 const repositoryRetainedFor = 60 * 60 * 1000
 const retainCatalogFor = 24 * 60 * 60 * 1000
 const releaseListSize = 10
+// GitHub lists releases by date, so read more than are shown: a run of prereleases or backports can't hide the newest stable.
+const releaseReadSize = 30
 const compatibilityRetainedFor = 24 * 60 * 60 * 1000
 const releaseResponse = z.array(z.object({
   tag_name: z.string().max(256), draft: z.boolean(), prerelease: z.boolean(), published_at: z.iso.datetime().nullable(),
@@ -22,20 +24,34 @@ export type ExtensionReleaseSummary = {
   version: string; publishedAt: string | null; prerelease: boolean; compatibility: Compatibility; serverMajor: number | null
 }
 
-/** Newest first by semantic version; a prerelease sorts below its release. */
-function compareVersions(left: string, right: string) {
+/** Compares two versions by semantic version precedence: negative when `left` is newer, so it sorts newest first. */
+export function compareVersions(left: string, right: string) {
   const parse = (version: string) => {
     const [core, pre] = version.split(/-(.*)/s)
-    return { parts: core.split('.').map(Number), pre }
+    return { parts: core.split('.').map(Number), pre: pre?.split('.') }
   }
   const a = parse(left)
   const b = parse(right)
   for (let index = 0; index < 3; index++) if (a.parts[index] !== b.parts[index]) return b.parts[index] - a.parts[index]
-  if (a.pre === b.pre) return 0
-  if (a.pre === undefined) return -1
-  if (b.pre === undefined) return 1
-  return b.pre.localeCompare(a.pre, 'en', { numeric: true })
+  // A prerelease sorts below its release; identifiers compare one by one, numbers below names (semver 11.4).
+  if (!a.pre || !b.pre) return a.pre ? 1 : b.pre ? -1 : 0
+  for (let index = 0; index < Math.max(a.pre.length, b.pre.length); index++) {
+    const x = a.pre[index]
+    const y = b.pre[index]
+    if (x === y) continue
+    if (x === undefined) return 1
+    if (y === undefined) return -1
+    const xNumber = /^\d+$/.test(x)
+    const yNumber = /^\d+$/.test(y)
+    if (xNumber && yNumber) return Number(y) - Number(x)
+    if (xNumber !== yNumber) return xNumber ? 1 : -1
+    return x < y ? 1 : -1
+  }
+  return 0
 }
+
+/** Whether `version` is newer than `than`. */
+export const isNewerVersion = (version: string, than: string) => compareVersions(version, than) < 0
 
 /**
  * Reads GitHub's REST API, which allows 60 unauthenticated requests an hour for each public IP address, shared by
@@ -92,7 +108,6 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
   const releaseLists = new Map<string, { time: number; value: ExtensionReleaseSummary[] }>()
   const compatibilities = new Map<string, { time: number; value: ReturnType<typeof releaseCompatibility> }>()
   const repositories = new Map<string, { time: number; value: { repository: string; githubId: string; branch: string } }>()
-  const latestVersions = new Map<string, { time: number; value: string }>()
   const tagCommits = new Map<string, { time: number; value: string }>()
   // When GitHub takes requests again, separately for anonymous reads and a connected account's: they have their own limits.
   const limitedUntil = { anonymous: 0, account: 0 }
@@ -161,17 +176,21 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
     return result.data.repositories
   }
 
-  return {
+  const api = {
     /** Adding a source records the repository's id, so it reads GitHub again rather than a cached lookup. */
     lookupRepository: (repository: string) => bounded(signal => repo(repository, signal, true)),
-    latestVersion(repository: string) {
-      return bounded(signal => cached(latestVersions, repository, refreshAfter, async () => {
-        const response = z.object({ tag_name: z.string().startsWith('v'), draft: z.literal(false) }).safeParse(
-          await get('/repos/' + repository + '/releases/latest', 64 * 1024, signal))
-        const version = extensionVersionSchema.safeParse(response.success ? response.data.tag_name.slice(1) : undefined)
-        if (!version.success) throw invalidSource()
-        return version.data
-      }))
+    /**
+     * The release to offer: the newest compatible one, a stable release unless `current` is itself a prerelease, and,
+     * given `current`, only one newer than it (null when there's none). Without `current`, when no listed release can
+     * run here, the newest stable one, so staging it explains why.
+     */
+    async newestRelease(repository: string, current?: string) {
+      const items = await api.releases(repository)
+      const prerelease = Boolean(current?.includes('-'))
+      const offered = items.filter(item => (prerelease || !item.prerelease) && (!current || isNewerVersion(item.version, current)))
+      const found = offered.find(item => item.compatibility === 'compatible') ?? (current ? undefined : offered[0])
+      if (!found && !current) throw invalidSource()
+      return found?.version ?? null
     },
     /**
      * The newest tagged releases with whether each can run on this server (K11). Reads only each manifest; a release
@@ -182,7 +201,7 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
       if (before && Date.now() < before.time + refreshAfter) return Promise.resolve(before.value)
       return bounded(async signal => {
         let response
-        try { response = await get('/repos/' + repository + '/releases?per_page=' + releaseListSize, 1024 * 1024, signal) }
+        try { response = await get('/repos/' + repository + '/releases?per_page=' + releaseReadSize, 1024 * 1024, signal) }
         catch (error) {
           // A list GitHub won't give now is still worth showing as it was.
           if (before && error instanceof V1Problem && error.code !== 'INVALID_EXTENSION_SOURCE') return before.value
@@ -193,9 +212,12 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
         const tagged = listed.data.flatMap(release => {
           const version = extensionVersionSchema.safeParse(release.tag_name.startsWith('v') ? release.tag_name.slice(1) : undefined)
           return !release.draft && version.success ? [{ version: version.data, publishedAt: release.published_at, prerelease: release.prerelease }] : []
-        }).sort((left, right) => compareVersions(left.version, right.version)).slice(0, releaseListSize)
+        }).sort((left, right) => compareVersions(left.version, right.version))
+        // When there are too many, the oldest prereleases go first, so a run of them can't push stable releases off.
+        const dropped = new Set(tagged.filter(release => release.prerelease).slice(Math.max(0, releaseListSize - tagged.filter(release => !release.prerelease).length)))
+        const kept = tagged.filter(release => !dropped.has(release)).slice(0, releaseListSize)
         const items: ExtensionReleaseSummary[] = []
-        for (const release of tagged) {
+        for (const release of kept) {
           const key = repository + '@' + release.version
           let known = compatibilities.get(key)
           if (!known || Date.now() >= known.time + compatibilityRetainedFor) {
@@ -265,6 +287,7 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
       })
     },
   }
+  return api
 }
 
 export type StagedExtension = Awaited<ReturnType<ReturnType<typeof createGitHubExtensions>['stage']>>

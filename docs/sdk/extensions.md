@@ -74,10 +74,11 @@ Use the same-origin authenticated API. The OpenAPI document specifies request an
 | --- | --- |
 | `GET /catalog` | Browse curated and custom repositories with the curated availability status. |
 | `GET /sources`, `POST /sources`, `DELETE /sources/{sourceId}` | List sources, add a verified public GitHub URL, or remove it from discovery. |
-| `GET /catalog/release` | Inspect a repository's recommended, latest, or explicitly versioned release. |
+| `GET /catalog/release` | Inspect a repository's recommended, newest compatible, or explicitly versioned release. |
 | `GET /installed`, `GET /installed/{packageId}` | Read the local installation and retained rollback metadata. |
 | `POST /installed` | Install using the preview's repository, version, GitHub ID, commit and manifest digest. |
-| `GET /installed/{packageId}/release`, `PUT /installed/{packageId}/release` | Preview an update and apply it with the preview identifiers and expected active version. |
+| `GET /installed/{packageId}/update` | Find and verify the update an installed extension should take, or `null` when it's current. A curated extension follows the catalog's pinned version and stays put once it leaves the catalog. Another follows its newest compatible release, stable unless the active one is a prerelease. Only a newer version is offered. |
+| `GET /installed/{packageId}/release?version=`, `PUT /installed/{packageId}/release` | Preview a specific release and apply it with the preview identifiers and expected active version. |
 | `POST /installed/{packageId}/rollback` | Activate the retained local release using the expected active version. |
 | `GET /installed/{packageId}/impact`, `DELETE /installed/{packageId}` | See attached connections and affected published displays, or remove an unused extension. |
 
