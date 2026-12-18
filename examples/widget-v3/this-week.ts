@@ -1,8 +1,8 @@
 import {
   type V3Node, background, backgroundSetting, textSetting, caption, cell, clip, clock, clockWeekDay, flex, frame, grid, intrinsic, level, modify,
-  paint, scene, sceneText, stack, text, value, when, widget,
+  paint, stack, text, value, when, widget,
 } from '@haku/sdk/v3'
-import { frameScene, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
+import { pageNumeral, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
 
 // This week (HAK-273): today inside its week. A strip of seven days in the household's week order, today in a key-colour
 // capsule, the weekend quieter. It moves to the next week when the week starts. `big` scales the strip (a number on pages).
@@ -36,12 +36,6 @@ const fill = { axis: 'vertical', align: 'stretch', justify: 'between', fill: tru
 
 const weekLine = (k: number) => stack({ axis: 'horizontal', justify: 'start', gap: Math.round(8 * k) },
   level(pageCaption('Week', 20 * k), 'tertiary'), level(pageCaption(clock.weekNumber, 20 * k), 'tertiary'))
-/** The day as scene text in a box its cap height tall, left-aligned, so it isn't held to the 200 text cap. */
-const pageNumeral = (size: number) => {
-  const w = Math.round(size * 1.3), h = Math.round(size * 0.72)
-  return frameScene(scene([w, h], [sceneText([0, h / 2], clock.dayPadded, size, 'ink', { weight: 430, anchor: 'start', numerals: 'proportional' })],
-    { equivalent: clock.dayPadded }), w, h)
-}
 
 export default widget('haku.this-week', '1.0.0', 'This week', [], {
   '2x1': stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, strip(false)),
@@ -69,6 +63,6 @@ export default widget('haku.this-week', '1.0.0', 'This week', [], {
     stack({ axis: 'vertical', align: 'stretch', gap: Math.round(12 * k) }, weekLine(k),
       stack({ axis: 'vertical', gap: Math.round(2 * k) }, name(clock.weekdayLong, Math.round(64 * k)), paint(name(clock.monthLong, Math.round(64 * k)), 'accentSecondary')),
       // In a row of its own: a framed scene in a column centres across it.
-      stack({ axis: 'horizontal', justify: 'start' }, pageNumeral(200 * k))),
+      stack({ axis: 'horizontal', justify: 'start' }, pageNumeral(clock.dayPadded, 200 * k, { weight: 430 }, 'start'))),
     strip(1.9 * k)) })),
 }, { label: textSetting('Name', 'This week'), background: backgroundSetting() }, palette)

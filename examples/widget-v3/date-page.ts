@@ -1,5 +1,5 @@
-import { type V3Node, background, backgroundSetting, textSetting, bleed, clock, frame, modify, paint, scene, sceneText, stack, text, value, widget } from '@haku/sdk/v3'
-import { frameScene, pageLayouts, palette } from './clock-date.ts'
+import { type V3Node, background, backgroundSetting, textSetting, bleed, clock, frame, modify, paint, stack, text, value, widget } from '@haku/sdk/v3'
+import { pageLayouts, pageNumeral, palette } from './clock-date.ts'
 
 // Date page (HAK-273): a tear-off calendar page. A key-colour band bleeds to the tile edge with the month on it; the day
 // sits on the page below and rolls at midnight. In tinted mode the band takes the tint.
@@ -13,16 +13,10 @@ const topBand = (height: number, label: V3Node) => modify(
   stack({ axis: 'vertical', align: 'center', justify: 'center', fill: true }, label),
   frame({ height }), background('accent'), bleed('horizontal'), bleed('top'))
 
-/** The day as scene text in a box its cap height tall, so it isn't held to the 200 text cap. */
-const pageDay = (size: number) => {
-  const w = Math.round(size * 1.3), h = Math.round(size * 0.72)
-  return frameScene(scene([w, h], [sceneText([w / 2, h / 2], clock.day, size, 'ink', { weight: 640, width: 96, anchor: 'middle', numerals: 'proportional' })],
-    { equivalent: clock.day }), w, h)
-}
 const pageOf = (k: number, band: number, weekday: number, gap: number) => stack({ axis: 'vertical', align: 'stretch', fill: true },
   topBand(Math.round(band * k), onBand(clock.monthLong, Math.round(30 * k))),
   stack({ axis: 'vertical', align: 'center', justify: 'center', gap: Math.round(gap * k), fill: true },
-    pageDay(200 * k), text(clock.weekdayLong, 'label', { size: Math.round(weekday * k), weight: 500 })))
+    pageNumeral(clock.day, 200 * k, { weight: 640, width: 96 }), text(clock.weekdayLong, 'label', { size: Math.round(weekday * k), weight: 500 })))
 
 export default widget('haku.date-page', '1.0.0', 'Date page', [], {
   '1x1': stack({ axis: 'vertical', align: 'stretch', fill: true },
