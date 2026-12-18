@@ -1,5 +1,10 @@
-/* Chrome draws a grey tap highlight over anything tappable on touch. Haku has its own press feedback, so turn it off for the whole display (the property inherits). */
-html { -webkit-tap-highlight-color: transparent; }
+/* The display is a kiosk, not a web page: turn off the browser's own touch effects everywhere (HAK-432).
+   Grey tap highlight, overscroll bounce/glow and pull-to-refresh, long-press text selection and callout, image drag.
+   Pinch and double-tap zoom: touch-action here, plus the viewport meta in index.html for Chrome and gesturestart in main.ts for Safari. Haku's own press feedback is unchanged. */
+html { -webkit-tap-highlight-color: transparent; touch-action: pan-x pan-y; overscroll-behavior: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+body { overscroll-behavior: none; }
+img { -webkit-user-drag: none; }
+input, textarea, [contenteditable="true"] { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
 body { margin: 0; background: #0b0c0e; }
 .react-display { position: relative; display: grid; place-items: center; width: 100vw; height: 100dvh; overflow: hidden; background: var(--hd-canvas); touch-action: none; }
 .react-display-viewport { overflow: hidden; }
@@ -83,7 +88,7 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-pane[data-slot="parked"] { visibility: hidden; transform: translateX(-300%); }
 
 /* Settings page (ADR-029): coss UI controls (src/ui) in grouped rows, then actions. */
-.react-display-settings-page { touch-action: pan-y; box-sizing: border-box; background: transparent; width: 100vw; height: 100dvh; overflow: auto; padding: 28px 32px 88px; color: var(--hd-text); }
+.react-display-settings-page { touch-action: pan-y; overscroll-behavior: none; box-sizing: border-box; background: transparent; width: 100vw; height: 100dvh; overflow: auto; padding: 28px 32px 88px; color: var(--hd-text); }
 @media (max-width: 479px) { .react-display-settings-page { padding: 24px 16px 88px; } }
 /* The page itself is clear: its scrim sits in the background stack behind the pager, fading in like a page's own
    background, so the display's background shows faintly through. */
@@ -123,8 +128,6 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-dots { display: flex; align-items: center; gap: 6px; padding-inline: 10px; }
 .react-display-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--hd-label); opacity: 0.5; transition: width 160ms ease-out; }
 .react-display-dots span[data-current] { width: 16px; border-radius: 3px; background: var(--hd-led); opacity: 1; }
-.react-display { user-select: none; -webkit-user-select: none; }
-.react-display input, .react-display textarea { user-select: text; -webkit-user-select: text; }
 /* The pairing screen every new browser shows at /display (HAK-406). */
 .pairing-backdrop { position: fixed; inset: 0; overflow: hidden; }
 .pairing-backdrop-fill { position: absolute; inset: 0; display: grid; place-items: center; }
