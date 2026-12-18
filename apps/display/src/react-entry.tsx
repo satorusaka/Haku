@@ -12,6 +12,7 @@ import { createV1SettingsStore } from './v1-settings.ts'
 import { resolveIdentity, type Identity } from './identity.ts'
 import { PairingScreen } from './pairing-screen.tsx'
 import { Calibration } from './calibration.tsx'
+import { useScreenBounds } from './screen-bounds.ts'
 import { clearV1Display } from './v1Cache.ts'
 import { V3Tile, type TileHost } from './v3-tile.tsx'
 import { useInUse, useResting } from './resting.ts'
@@ -74,16 +75,13 @@ function ReactDisplay({ displayId, onUnpaired }: {
   // Times, dates and the clock follow the household (ADR-040); settings cached before it keep the device's own.
   const formats = useMemo(() => householdFormats(runtime?.household), [runtime?.household])
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const [bounds, setBounds] = useState({ width: window.innerWidth, height: window.innerHeight })
+  const bounds = useScreenBounds()
   const [banners, setBanners] = useState(false)
   // Settings is the last page (ADR-029), shown by the display itself rather than navigated on the server.
   const [onSettings, setOnSettings] = useState(false)
-  const preference = settings.orientation
   const idleSeconds = settings.idleReturnSeconds
   const [calibrating, setCalibrating] = useState(false)
   useEffect(() => {
-    function resize() { setBounds({ width: window.innerWidth, height: window.innerHeight }) }
-    window.addEventListener('resize', resize)
     void controller.start()
     void store.refresh()
     // The schedule covers a week of sunrises and sunsets; read it again before it runs out.
@@ -92,7 +90,6 @@ function ReactDisplay({ displayId, onUnpaired }: {
       controller.stop()
       store.stop()
       window.clearInterval(schedule)
-      window.removeEventListener('resize', resize)
     }
   }, [controller])
 
@@ -102,7 +99,8 @@ function ReactDisplay({ displayId, onUnpaired }: {
   const index = order.indexOf(page?.id ?? '')
   // Positions run over the published pages, then Settings.
   const position = onSettings ? order.length : Math.max(0, index)
-  const wanted = preference === 'auto' ? bounds.height > bounds.width ? 'portrait' : 'landscape' : preference
+  // The layout matching the screen's shape, when the display has one (the Orientation setting is retired).
+  const wanted = bounds.height > bounds.width ? 'portrait' : 'landscape'
   const orientation = config?.profiles[wanted] && page?.layouts[wanted] ? wanted : (config?.defaultOrientation ?? 'landscape')
   const profile = config?.profiles[orientation]
   const layout = page?.layouts[orientation]
@@ -325,7 +323,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     if (view === settingsView) return <Suspense fallback={<section className="react-display-settings-page" aria-label="Display settings" />}><SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
           displayName={state.displayName ?? 'Haku display'}
           revision={state.snapshot ? state.snapshot.revisionId.slice(0, 7) : null} live={state.mode === 'live'} server={location.host} appearance={style.appearance}
-          bounds={bounds} profile={profile} orientations={Boolean(config?.profiles.landscape && config.profiles.portrait)}
+          bounds={bounds} profile={profile}
           banners={banners} onBanners={setBanners} onCalibrate={() => setCalibrating(true)} onUnpair={unpair} /></Suspense>
     const shownLayout = shown?.layouts[orientation]
     if (!shown || !shownLayout) return null
