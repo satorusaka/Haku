@@ -40,7 +40,11 @@ import {
   v1OwnerDisplayLiveSchema,
   v1OwnerOverviewSchema,
   v1PairingPageSchema,
-  v1PairLinkSchema,
+  v1DisplayRequestListSchema,
+  v1DisplayRequestApprovedSchema,
+  v1DisplayScreenSchema,
+  parseNotificationFeed,
+  type V1DisplayRequestApprove,
   v1ResourcePageSchema,
   v1SessionListSchema,
   v1SpaceMemberPageSchema,
@@ -63,7 +67,9 @@ export type Display = ReturnType<typeof v1DisplaySummarySchema.parse>
 export type Draft = ReturnType<typeof v1DisplayDraftSchema.parse>
 export type Revision = ReturnType<typeof v1DisplayRevisionSchema.parse>
 export type Pairing = ReturnType<typeof v1PairingPageSchema.parse>["items"][number]
-export type PairLink = ReturnType<typeof v1PairLinkSchema.parse>
+export type DisplayRequest = ReturnType<typeof v1DisplayRequestListSchema.parse>["items"][number]
+export type DisplayScreen = ReturnType<typeof v1DisplayScreenSchema.parse>
+export type NotificationFeed = ReturnType<typeof parseNotificationFeed>
 export type Configuration = Draft["configuration"]
 export type Integration = ReturnType<typeof v1IntegrationSchema.parse>
 export type IntegrationRuntime = ReturnType<typeof v1IntegrationRuntimeSchema.parse>
@@ -192,11 +198,22 @@ export const studioApi = {
 
   /** Owner only. */
   pairings: (displayId: string, signal?: AbortSignal) => all(`/displays/${path(displayId)}/pairings`, v1PairingPageSchema, signal),
-  /** Owner only. Creating a link leaves the current browser paired until the link is redeemed. */
-  createPairingLink: (displayId: string) => apiV1(`/displays/${path(displayId)}/pairing-links`, v1PairLinkSchema, { method: "POST" }),
+  /** Owner only. The screen a display is paired with, what it shows and whether it is online; null with no screen. */
+  displayScreen: (displayId: string, signal?: AbortSignal) => apiV1(`/displays/${path(displayId)}/screen`, v1DisplayScreenSchema, { signal }),
   /** Owner only. Revokes the selected browser's pairing. */
   revokePairing: (displayId: string, pairingId: string) =>
     apiNoContent(`/displays/${path(displayId)}/pairings/${path(pairingId)}`, { method: "DELETE" }),
+
+  /** Owner only. Screens showing a code and waiting to be added, newest first (at most 20). */
+  displayRequests: (signal?: AbortSignal) => apiV1("/display-requests", v1DisplayRequestListSchema, { signal }),
+  /** Owner only. Adds the screen showing this code as a new display or onto an existing one; the screen then claims it. */
+  approveDisplayRequest: (body: V1DisplayRequestApprove) =>
+    apiV1("/display-requests/approve", v1DisplayRequestApprovedSchema, { method: "POST", body }),
+  denyDisplayRequest: (requestId: string) => apiNoContent(`/display-requests/${path(requestId)}/deny`, { method: "POST" }),
+
+  /** The tray's feed: display requests first, then newest first. Rows of kinds this Studio doesn't know are dropped. */
+  notifications: (signal?: AbortSignal) => apiV1("/notifications", { parse: parseNotificationFeed }, { signal }),
+  markNotificationsRead: (readThrough: string) => apiNoContent("/notifications/read", { method: "PUT", body: { readThrough } }),
 
   integrations: (signal?: AbortSignal) => all("/integrations", v1IntegrationPageSchema, signal),
   integration: (id: string, signal?: AbortSignal) => apiV1(integrationPath(id), v1IntegrationSchema, { signal }),
@@ -252,8 +269,8 @@ export const studioApi = {
   ownerDiagnostics: (signal?: AbortSignal) => apiV1("/owner/diagnostics", v1OwnerDiagnosticsSchema, { signal }),
   ownerOverview: (range: "24h" | "7d" | "30d", signal?: AbortSignal) => apiV1(`/owner/overview?range=${range}`, v1OwnerOverviewSchema, { signal }),
   ownerDisplayLive: (displayId: string, signal?: AbortSignal) => apiV1(`/owner/displays/${path(displayId)}/live`, v1OwnerDisplayLiveSchema, { signal }),
-  ownerActivity: (cursor: string | null, signal?: AbortSignal) => {
-    const params = new URLSearchParams({ limit: "20" })
+  ownerActivity: (cursor: string | null, signal?: AbortSignal, limit = 20) => {
+    const params = new URLSearchParams({ limit: String(limit) })
     if (cursor) params.set("cursor", cursor)
     return apiV1(`/owner/audit?${params}`, v1OwnerAuditPageSchema, { signal })
   },
@@ -277,5 +294,5 @@ export async function serverReady(signal?: AbortSignal) {
 export const backgroundImageUrl = (imageId: string, width: number) =>
   `/api/v1/background-images/${encodeURIComponent(imageId)}/renditions/${width}`
 
-/** The stable display address. The server builds the same URL for pairing links. */
-export const launchUrl = (displayId: string) => new URL(`/display/${encodeURIComponent(displayId)}`, window.location.origin).href
+/** The one kiosk address every screen opens; the pairing cookie, not the URL, says which display it is. */
+export const kioskUrl = () => new URL("/display", window.location.origin).href

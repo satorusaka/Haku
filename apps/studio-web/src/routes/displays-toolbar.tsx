@@ -23,7 +23,7 @@ export function NewDisplayButton({ buttonRef, disabled, onClick, className, desc
 }) {
   return (
     <Button ref={buttonRef} variant="jade" className={className} disabled={disabled} onClick={onClick} aria-describedby={describedBy}>
-      <StudioIcon icon={PlusIcon} aria-hidden />New display
+      <StudioIcon icon={PlusIcon} aria-hidden />Add display
     </Button>
   )
 }

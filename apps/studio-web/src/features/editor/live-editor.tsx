@@ -6,7 +6,7 @@ import { ArrowLeft02Icon as ArrowLeftIcon, ReloadIcon as ArrowsClockwiseIcon, Up
 import { RequestError } from "@haku/browser"
 import { studioApi, type Draft, type Revision } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import { keys, useDisplay, useDisplayConfiguration, useDisplaySettings, useServerReady } from "@/api/queries"
+import { keys, useDisplay, useDisplayConfiguration, useDisplaySettings } from "@/api/queries"
 import { ActionMenu } from "@/components/haku/action-menu"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
@@ -18,7 +18,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
 import { lastSeenLabel } from "@/lib/display-profile"
 import { initials, useSession } from "@/session/session"
-import { ServerStatus, StudioPreferences } from "@/shell/app-shell"
+import { StudioPreferences } from "@/shell/app-shell"
+import { LiveNotificationTray } from "@/features/notifications/notification-tray"
 import { LiveShell } from "@/features/live-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { useStore } from "zustand"
@@ -59,7 +60,6 @@ function EditorLoader({ displayId }: { displayId: string }) {
     enabled: Boolean(spaceId),
   })
   const current = useDisplayConfiguration(display.data)
-  const ready = useServerReady()
   const error = display.error ?? draft.error ?? catalogError ?? resources.error
 
   if (!display.data || !draft.data || !catalog || !resources.data) {
@@ -81,7 +81,6 @@ function EditorLoader({ displayId }: { displayId: string }) {
     catalog={catalog}
     published={current.data?.source === "published" && display.data.activeRevisionId
       ? { id: display.data.activeRevisionId, ...current.data } : undefined}
-    ready={ready.data}
     copyTargets={(siblings.data ?? []).filter(item => item.id !== displayId).map(item => ({ id: item.id, name: item.name }))} /></ComplicationCatalogContext.Provider></StudioSpaceContext.Provider>
 }
 
@@ -92,10 +91,10 @@ function fromServer(draft: Draft): EditorDraft {
 type SaveSnapshot = { document: EditorDraft; version: number; revision: string | null }
 type ReviewSnapshot = { document: EditorDraft; expectedRevision: string | null; published?: Draft["configuration"] }
 
-function LiveDraft({ name, displayId, initial, resources, catalog, published, ready, copyTargets }: {
+function LiveDraft({ name, displayId, initial, resources, catalog, published, copyTargets }: {
   name: string; displayId: string; initial: Draft; resources: Awaited<ReturnType<typeof studioApi.spaceResourceValues>>
   catalog: WidgetCatalog
-  published?: Pick<Revision, "id" | "configuration" | "publishedAt">; ready?: boolean
+  published?: Pick<Revision, "id" | "configuration" | "publishedAt">
   copyTargets: { id: string; name: string }[]
 }) {
   const queryClient = useQueryClient()
@@ -346,7 +345,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, re
         summary: settings.data ? appearanceSummary(settings.data.settings) : null, open: () => setSettingsOpen(true),
         background: settings.data?.settings.background,
       }} readOnly={readOnly || publishing} viewConfiguration={publishedView} target={target} header={<>
-        <ServerStatus status={ready === undefined ? "checking" : ready ? "online" : "offline"} />
+        <LiveNotificationTray />
         {wide && <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />}
       </>}
       controls={wide ? <>

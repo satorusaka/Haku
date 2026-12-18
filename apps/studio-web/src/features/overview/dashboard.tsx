@@ -1,6 +1,4 @@
-import { pageProfile, type V1OwnerOverview, type V1RuntimeSnapshot } from "@haku/contracts"
-import { packagesOf, widgetResources } from "@haku/browser/v3-runtime"
-import { DisplayGrid, DisplaySurface, displayFirstWeekday, registerIcons } from "@haku/renderer-react"
+import type { V1OwnerOverview } from "@haku/contracts"
 import "@haku/renderer-react/style.css"
 import {
   Add01Icon,
@@ -11,22 +9,21 @@ import {
   Tv02Icon as DisplayIcon,
 } from "@hugeicons/core-free-icons"
 import { useQueries, useQuery } from "@tanstack/react-query"
-import { useEffect, useMemo, useState } from "react"
+import { useState } from "react"
 import { Link } from "react-router"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { studioApi, type Display, type Integration } from "@/api/client"
-import { useHousehold, useHouseholdFormats } from "@/api/queries"
 import { problemMessage } from "@/api/errors"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { HouseholdTile } from "@/features/editor/catalog"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Spinner } from "@/components/ui/spinner"
 import { ConnectionStatus } from "@/features/integrations/integration-state"
 import { actionLabels } from "@/features/operations/activity"
 import { StatusBadge } from "@/shell/status-badge"
+import { PageMiniature } from "@/features/displays/page-miniature"
 
 export type Range = V1OwnerOverview["range"]
 const rangeLabels: Record<Range, string> = { "24h": "24 hours", "7d": "7 days", "30d": "30 days" }
@@ -331,7 +328,7 @@ function WallTile({ display, space }: { display: Display; space?: string }) {
   const online = isOnline(display)
   return <Link to={`/displays/${display.id}`} className="group grid gap-2 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
     <div className="overflow-hidden rounded-xl border border-haku-divider bg-[#0b0c0e] transition-colors group-hover:border-haku-secondary">
-      {live.data?.snapshot ? <Miniature snapshot={live.data.snapshot} />
+      {live.data?.snapshot ? <PageMiniature snapshot={live.data.snapshot} />
         : <div className="grid aspect-[5/3] place-items-center text-xs text-haku-secondary">
           {display.activeRevisionId ? (live.isError ? "Preview unavailable" : <Spinner />) : "Not published yet"}
         </div>}
@@ -343,39 +340,3 @@ function WallTile({ display, space }: { display: Display; space?: string }) {
     <p className="-mt-1 truncate text-xs text-haku-secondary">{[space, live.data?.snapshot && `r·${live.data.snapshot.revisionId.slice(0, 7)}`].filter(Boolean).join(" · ")}</p>
   </Link>
 }
-
-/** Renders a display's Home page at its profile size, scaled into the tile. */
-function Miniature({ snapshot }: { snapshot: V1RuntimeSnapshot }) {
-  const { configuration } = snapshot
-  const orientation = configuration.defaultOrientation
-  const profile = configuration.profiles[orientation]
-  const page = configuration.pages.find(item => item.id === configuration.homePageId) ?? configuration.pages[0]
-  const layout = page?.layouts[orientation]
-  const states = new Map(snapshot.widgets.map(widget => [widget.instanceId, widget]))
-  // Histories and calendar ranges are read on request; the wall leaves those inputs loading. An unbound optional
-  // calendar draws its dates (HAK-353).
-  const packages = useMemo(() => packagesOf(snapshot), [snapshot])
-  const timeZone = useHousehold().data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-  const firstWeekday = displayFirstWeekday(useHouseholdFormats())
-  const [width, setWidth] = useState(0)
-  // The snapshot carries the drawings its icons need, as the display gets them.
-  useEffect(() => { if (snapshot.icons) registerIcons(snapshot.icons) }, [snapshot.icons])
-  if (!profile || !page || !layout) return <div className="grid aspect-[5/3] place-items-center text-xs text-haku-secondary">No page for this orientation</div>
-  const scale = width / profile.widthCssPx
-  return <div ref={element => { if (element && element.clientWidth !== width) setWidth(element.clientWidth) }} aria-hidden
-    style={{ height: width ? profile.heightCssPx * scale : undefined, aspectRatio: width ? undefined : `${profile.widthCssPx} / ${profile.heightCssPx}` }}>
-    {width > 0 && <div style={{ width: profile.widthCssPx, height: profile.heightCssPx, transform: `scale(${scale})`, transformOrigin: "top left" }}
-      className="[&>[data-haku-display-theme]]:size-full">
-      <DisplaySurface>
-        <DisplayGrid page={page} layout={layout} profile={pageProfile(configuration, page, orientation) ?? profile} renderWidget={(widget, rows, cols) => {
-          const manifest = packages.get(widget.definitionId)
-          const grid = pageProfile(configuration, page, orientation) ?? profile
-          return manifest ? <HouseholdTile manifest={manifest} settings={widget.settings} cols={cols} rows={rows} profile={grid}
-            resources={widgetResources(manifest, states.get(widget.id), widget.bindings, {},
-              { settings: widget.settings, now: Date.now(), timeZone, firstWeekday })} /> : null
-        }} />
-      </DisplaySurface>
-    </div>}
-  </div>
-}
-

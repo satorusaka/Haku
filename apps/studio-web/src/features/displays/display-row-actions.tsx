@@ -1,4 +1,4 @@
-import { ArrowRight02Icon, QrCode01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
+import { ArrowRight02Icon, Settings02Icon, Tv02Icon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
 import { Link } from "react-router"
@@ -20,7 +20,7 @@ export function DisplayRowActions({ display, isOwner, onPair }: {
     </MenuLinkItem>
     <MenuItem closeOnClick onClick={() => setSettings(true)}><StudioIcon icon={Settings02Icon} />Display settings</MenuItem>
     <MenuItem disabled={!isOwner} onClick={() => onPair(display, trigger.current)}>
-      <StudioIcon icon={QrCode01Icon} />Pair display
+      <StudioIcon icon={Tv02Icon} />Pair a screen
       {!isOwner && <span className="ms-auto text-xs">Owner only</span>}
     </MenuItem>
   </ActionMenu>
