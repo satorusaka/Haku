@@ -33,3 +33,13 @@
    clip past the node, rounding empty space and leaving the node's own far corners square (Media 4×2's small cover). */
 .hv3 .hv3-row > .hv3-modifier[data-op="clip"]:has(> .hv3-modifier[data-op="frame"]) { height: max-content; }
 .hv3 .hv3-column > .hv3-modifier[data-op="clip"]:has(> .hv3-modifier[data-op="frame"]) { width: max-content; }
+
+/* HAK-455: frame('fill'). A filling wrapper takes its parent's room on that axis: the main axis of a row or column (a
+   grid cell and a repeated item lay out as rows), the cross axis by stretching. Wrappers inside the filling frame stretch
+   their content to it, so padding, background and clip fill the cell with the node inside. */
+.hv3 :is(.hv3-row,.hv3-cell,.hv3-repeat-item,.hv3-modifier[data-stretch]) > [data-fill-width] { flex:1 1 0; min-width:0; }
+.hv3 :is(.hv3-row,.hv3-cell,.hv3-repeat-item,.hv3-modifier[data-stretch]) > [data-fill-height] { align-self:stretch; min-height:0; }
+.hv3 :is(.hv3-column,.hv3) > [data-fill-height] { flex:1 1 0; min-height:0; }
+.hv3 :is(.hv3-column,.hv3) > [data-fill-width] { align-self:stretch; min-width:0; }
+.hv3 .hv3-modifier[data-stretch] { display:flex; }
+.hv3 .hv3-modifier[data-stretch] > :not(.hv3-decoration) { flex:1 1 auto; align-self:stretch; min-width:0; min-height:0; }

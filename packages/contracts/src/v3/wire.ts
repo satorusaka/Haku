@@ -46,7 +46,7 @@ const coordinate = z.int().positive().max(40)
 const modifiers = z.array(z.discriminatedUnion('op',[
   z.strictObject({op:z.literal('padding'),all:length.optional(),horizontal:length.optional(),vertical:length.optional()})
     .refine(x => x.all !== undefined ? x.horizontal === undefined && x.vertical === undefined : x.horizontal !== undefined && x.vertical !== undefined),
-  z.strictObject({op:z.literal('frame'),width:length.optional(),height:length.optional()}).refine(x => x.width !== undefined || x.height !== undefined),
+  z.strictObject({op:z.literal('frame'),width:z.union([length,z.literal('fill')]).optional(),height:z.union([length,z.literal('fill')]).optional()}).refine(x => x.width !== undefined || x.height !== undefined),
   z.strictObject({op:z.literal('clip'),radius:z.union([length,z.literal('concentric')])}),
   z.strictObject({op:z.literal('background'),paint:z.enum(['primary','surface','accent','accentWash'])}),
   z.strictObject({op:z.literal('tone'),index:expr,tinted:z.literal('keep').optional()}),

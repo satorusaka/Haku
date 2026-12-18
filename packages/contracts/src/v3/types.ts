@@ -64,7 +64,8 @@ export type V3Cell = { row:number; column:number; rowSpan:number; columnSpan:num
 export type V3Modifier =
   /** Either `all`, or `horizontal` and `vertical` for different insets across and down (HAK-312). */
   | { op:'padding'; all?:number; horizontal?:number; vertical?:number }
-  | { op:'frame'; width?:number; height?:number }
+  /** A size in units, or `fill`: take all the room the parent offers on that axis, as SwiftUI's `.frame(maxWidth: .infinity)` (HAK-455). */
+  | { op:'frame'; width?:number | 'fill'; height?:number | 'fill' }
   /**
    * Round and clip the node. `concentric` (doc 31 §2b) takes the corner of its container (the tile, or the nearest
    * concentric ancestor) minus its inset from that container's edges, the same on every corner (a node flush with an

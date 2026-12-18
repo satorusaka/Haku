@@ -52,7 +52,7 @@ function Items({node,shown,scope,path,render,count,setCount}:{node:RepeatNode; s
     return () => { disconnect(); document.fonts?.removeEventListener('loadingdone', measure) }
   }, [node, total, horizontal, setCount])
   return <div className="hv3-repeat" ref={box} data-path={path} data-axis={horizontal ? 'horizontal' : 'vertical'} data-justify={node.justify}
-    data-fill={node.fill || node.fit || undefined} data-equal={node.fill || undefined} data-visible={Math.min(count, total)} style={style}>
+    data-fill={node.fill || node.fit || undefined} data-fit={node.fit || undefined} data-equal={node.fill || undefined} data-visible={Math.min(count, total)} style={style}>
     {shown.items.map(($item,$index) => <Fragment key={$index}>
       {$index > 0 && node.separator && <div className="hv3-repeat-separator" data-index={$index} hidden={node.fit && $index >= count} aria-hidden>
         {render(node.separator, scope, path + '/separator')}

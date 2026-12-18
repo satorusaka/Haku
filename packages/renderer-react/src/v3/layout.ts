@@ -6,28 +6,48 @@ type Need = { start:number; span:number; minimum:number; preferred:number }
 /** One axis. Place shorter spans first, preserving source order at equal lengths. */
 export function allocateTracks(tracks:V3Track[], needs:Need[], available:number, gap:number) {
   const sizes = tracks.map(track => track.kind === 'fixed' ? track.size : 0)
-  const weights = tracks.map(track => track.kind === 'fixed' ? 0 : track.kind === 'flex' ? track.weight : 1)
   const free = () => available - gap*(tracks.length-1) - sizes.reduce((a,b) => a+b,0)
   let feasible = true
   const sorted = [...needs].sort((a,b) => a.span-b.span)
+  const isFlex = (i:number) => tracks[i]!.kind === 'flex'
+  // Content sizes intrinsic tracks: first to its minimum, then towards its preferred size while room is left.
   for (const intrinsic of [false,true]) {
     for (const need of sorted) {
       const indices = Array.from({length:need.span},(_,i)=>need.start+i)
+      if (indices.some(isFlex)) continue
       const used = indices.reduce((sum,i)=>sum+sizes[i]!,gap*(need.span-1))
       const deficit = Math.max(0,(intrinsic ? need.preferred : need.minimum)-used)
-      const eligible = indices.filter(i => !intrinsic || tracks[i]!.kind === 'intrinsic')
-      const weight = eligible.reduce((sum,i)=>sum+weights[i]!,0)
-      if (!weight && deficit && !intrinsic) feasible = false
-      if (!weight) continue
+      const eligible = indices.filter(i => tracks[i]!.kind === 'intrinsic')
+      if (!eligible.length) { if (deficit && !intrinsic) feasible = false; continue }
       const growth = intrinsic ? Math.min(deficit,Math.max(0,free())) : deficit
-      for (const i of eligible) sizes[i] = sizes[i]! + growth*weights[i]!/weight
+      for (const i of eligible) sizes[i] = sizes[i]! + growth/eligible.length
     }
   }
-  const weight = tracks.reduce((sum,t)=>sum+(t.kind === 'flex' ? t.weight : 0),0)
+  // Flex tracks share what is left by weight, like CSS 1fr (HAK-455): each takes its share, unless content in it can't
+  // get that small, when it keeps its content's minimum and the others share the rest. So weights hold whenever the
+  // content fits its share; lists that fit their room don't push.
+  const floors = tracks.map(() => 0)
+  for (const need of sorted) {
+    const indices = Array.from({length:need.span},(_,i)=>need.start+i)
+    if (!indices.every(isFlex)) continue
+    // A cell across several flex tracks spreads its minimum over them by weight.
+    const weight = indices.reduce((sum,i) => sum + (tracks[i] as {weight:number}).weight, 0)
+    const content = need.minimum - gap*(need.span-1)
+    for (const i of indices) floors[i] = Math.max(floors[i]!, content*(tracks[i] as {weight:number}).weight/weight)
+  }
+  const flexible = tracks.flatMap((t,i) => t.kind === 'flex' ? [i] : [])
+  const frozen = new Set<number>()
+  let room = Math.max(0, free())
+  for (;;) {
+    const open = flexible.filter(i => !frozen.has(i))
+    const weight = open.reduce((sum,i) => sum + (tracks[i] as {weight:number}).weight, 0)
+    const share = weight ? room/weight : 0
+    const pinned = open.filter(i => floors[i]! > (tracks[i] as {weight:number}).weight*share)
+    if (!pinned.length) { for (const i of open) sizes[i] = (tracks[i] as {weight:number}).weight*share; break }
+    for (const i of pinned) { frozen.add(i); sizes[i] = floors[i]!; room -= floors[i]! }
+    if (room < 0) { for (const i of flexible.filter(i => !frozen.has(i))) sizes[i] = 0; break }
+  }
   const remaining = free()
-  tracks.forEach((t,i) => {
-    if (t.kind === 'flex' && remaining > 0) sizes[i] = sizes[i]! + remaining*t.weight/weight
-  })
   // Hosts measure the box in whole CSS px (clientWidth), while fixed tracks scale by a fractional zoom: a shortfall
   // under one pixel is rounding, not overflow (a 120 px row at 87.8% is 105.36 px in a 105 px box).
   return { sizes, feasible: feasible && remaining > -1 }

@@ -32,7 +32,13 @@ export const clip = (radius:number | 'concentric'):V3Modifier => ({op:'clip',rad
  * swiped it away, while the event's resource is the one bound to `input`. Otherwise the node is not a button.
  */
 export const opensCover = (event:string, input:{alias:string}):V3Modifier => ({op:'opensCover',event,input:input.alias})
-export const frame = (size:{width?:number;height?:number}):V3Modifier => ({op:'frame',...size})
+/**
+ * A size in units, or `'fill'`: take all the room the parent offers on that axis (a grid cell, a stack's share), like
+ * SwiftUI's `.frame(maxWidth: .infinity)`. The modifiers before it and the node stretch to the filled box, so a tile made
+ * of padding, background and clip fills its cell (HAK-455). `frame('fill')` fills both axes.
+ */
+export const frame = (size:{width?:number | 'fill';height?:number | 'fill'} | 'fill'):V3Modifier =>
+  size === 'fill' ? {op:'frame',width:'fill',height:'fill'} : {op:'frame',...size}
 export const background = (paint:'primary'|'accent'|'surface'|'accentWash'):V3Modifier => ({op:'background',paint})
 /**
  * A categorical paint: a slot 0–7, or a calendar's colour, `tone(item.color)` (HAK-371). Tinted appearance paints it in
