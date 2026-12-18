@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DisplayBackground, DisplayGrid, DisplaySurface, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
-import { complicationPackagesOf, packagesOf, registryOf, widgetResources } from '@haku/browser/v3-runtime'
+import { complicationPackagesOf, packagesOf, registryOf, widgetResources, type SlotFill } from '@haku/browser/v3-runtime'
+import type { V3Intent } from '@haku/renderer-react/v3'
 import { displayV1 } from '@haku/browser/v1'
 import { pageProfile, type GridProfile, type V1AppearanceSchedule, type V1DisplaySettings } from '@haku/contracts'
 import '@haku/renderer-react/style.css'
@@ -251,10 +252,16 @@ function ReactDisplay({ displayId, onUnpaired }: {
   useEffect(() => { if (coverKey && !inUse && !minimised) setOpened(coverKey) }, [coverKey, inUse, minimised])
   const pill = Boolean(coverEvent && coverEvent.urgency !== 'critical' && (minimised || (inUse && opened !== coverKey)))
   // A Media widget's artwork brings its player's cover back (opensCover), full screen.
-  const openCoverFor = (kind: string, resourceId: string) => {
-    const reopen = reopenCover(kind, resourceId)
+  // Kept the same function while the events are, so tiles (memoised) don't redraw for a new one each render: whether a
+  // cover can come back only depends on the events.
+  const latestReopen = useRef(reopenCover)
+  latestReopen.current = reopenCover
+  const events = state.snapshot?.events
+  const openCoverFor = useMemo(() => (kind: string, resourceId: string) => {
+    const reopen = latestReopen.current(kind, resourceId)
     return reopen && (() => setOpened(reopen()))
-  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events])
   useEffect(() => { if (state.ruleActive) setOnSettings(false) }, [state.ruleActive, state.pageId])
   const mismatch = useMismatch(profile, bounds)
   const rotationShown = useRotationLabel(state.ruleActive, state.pageId, state.rotationSignal)
@@ -267,6 +274,33 @@ function ReactDisplay({ displayId, onUnpaired }: {
   const registry = useMemo(() => state.snapshot ? registryOf(state.snapshot) : undefined, [state.snapshot?.revisionId])
   const versions = useMemo(() => state.snapshot && registry ? packagesOf(state.snapshot, registry) : new Map(), [state.snapshot?.revisionId, registry])
   const slotPackages = useMemo(() => state.snapshot ? complicationPackagesOf(state.snapshot) : new Map(), [state.snapshot?.revisionId])
+  // Props that stay the same object while nothing they hold changes, so V3Tile's memo can skip a tile on a state frame
+  // that didn't touch it (the frame's unchanged widget states are already the earlier objects; see v1Sync).
+  const intents = useMemo(() => new Map<string, (intent: V3Intent) => Promise<void>>(), [controller])
+  const intentFor = (instanceId: string) => {
+    let send = intents.get(instanceId)
+    if (!send) intents.set(instanceId, send = intent => controller.command({ instanceId, inputKey: intent.input, action: intent.action, args: intent.args }))
+    return send
+  }
+  const profiles = useMemo(() => new Map<string, GridProfile | undefined>(), [config, orientation])
+  const profileFor = (shown: NonNullable<typeof page>) => {
+    if (!profiles.has(shown.id)) profiles.set(shown.id, pageProfile(config!, shown, orientation))
+    return profiles.get(shown.id) ?? profile!
+  }
+  const slotCache = useRef(new Map<string, { deps: unknown[]; value: Record<string, SlotFill> | undefined }>())
+  const slotsFor = (widget: NonNullable<typeof page>['widgets'][number]) => {
+    const items = widget.complications ? Object.entries(widget.complications) : []
+    const deps = [widget.complications, slotPackages, ...items.map(([, item]) => frames.get(item.id))]
+    const cached = slotCache.current.get(widget.id)
+    if (cached && cached.deps.length === deps.length && cached.deps.every((dep, index) => dep === deps[index])) return cached.value
+    const value = widget.complications && Object.fromEntries(items.flatMap(([slot, item]) => {
+      const slotManifest = slotPackages.get(item.definitionId)
+      return slotManifest ? [[slot, { manifest: slotManifest, settings: item.settings,
+        resources: widgetResources(slotManifest as never, frames.get(item.id), item.bindings) }]] : []
+    }))
+    slotCache.current.set(widget.id, { deps, value })
+    return value
+  }
   const now = useMinute()
   const host = useMemo((): TileHost => {
     const zone = runtime?.household?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -299,7 +333,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     if (view === settingsView) return <DisplaySurface style={paneStyle(undefined)}><div className="react-display-settings-scrim" /></DisplaySurface>
     const shown = config?.pages.find(item => item.id === view)
     if (!shown || !blends(shown.background) || !shown.layouts[orientation]) return null
-    const shownProfile = pageProfile(config!, shown, orientation) ?? profile!
+    const shownProfile = profileFor(shown)
     return <DisplaySurface style={paneStyle(shown)}>
       <Viewport profile={shownProfile} bounds={bounds} mismatch={false}>
         <div style={{ position: 'relative', overflow: 'hidden', width: shownProfile.widthCssPx, height: shownProfile.heightCssPx, background: 'var(--hd-canvas)' }}>
@@ -331,7 +365,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     // both, so a page without a background of its own never slides a canvas over a wallpaper fading in.
     const behind = !(shown.background && !blends(shown.background))
     return <Viewport profile={profile!} bounds={bounds} mismatch={mismatch}>
-          <DisplayGrid page={shown} layout={shownLayout} profile={pageProfile(config!, shown, orientation) ?? profile!} background={behind ? null : pageBackground(settings, shown)} backdrop={pageBackground(settings, shown)}
+          <DisplayGrid page={shown} layout={shownLayout} profile={profileFor(shown)} background={behind ? null : pageBackground(settings, shown)} backdrop={pageBackground(settings, shown)}
             transparent={behind} imageUrl={displayV1.imageUrl} backgroundPaused={!animated} renderWidget={(widget, rows, cols) => {
             const live = frames.get(widget.id)
             const data = live && !state.ready ? {
@@ -342,15 +376,9 @@ function ReactDisplay({ displayId, onUnpaired }: {
             const manifest = versions.get(widget.definitionId)
             // Commands go through the server, which checks each action and its arguments against the capability.
             if (manifest && registry) {
-              return <V3Tile widget={widget} manifest={manifest} registry={registry} profile={pageProfile(config!, shown, orientation) ?? profile!}
+              return <V3Tile widget={widget} manifest={manifest} registry={registry} profile={profileFor(shown)}
                 cols={cols} rows={rows} state={data} host={host} ambient={dimmed || (resting && shown.id === page?.id)} live={state.ready}
-                slots={widget.complications && Object.fromEntries(Object.entries(widget.complications).flatMap(([slot, item]) => {
-                  const slotManifest = slotPackages.get(item.definitionId)
-                  return slotManifest ? [[slot, { manifest: slotManifest, settings: item.settings,
-                    resources: widgetResources(slotManifest as never, frames.get(item.id), item.bindings) }]] : []
-                }))}
-                onIntent={state.ready ? intent => controller.command({ instanceId: widget.id, inputKey: intent.input, action: intent.action, args: intent.args }) : undefined}
-                openCover={openCoverFor} />
+                slots={slotsFor(widget)} onIntent={state.ready ? intentFor(widget.id) : undefined} openCover={openCoverFor} />
             }
             const title = widget.settings.label
             return <article className="react-display-placeholder">{typeof title === 'string' && title ? title : 'Widget'}<small>Preview unavailable</small></article>

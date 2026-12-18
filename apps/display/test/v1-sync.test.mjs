@@ -157,3 +157,20 @@ test('v1 display synchronization keeps every icon drawing a snapshot and its sta
   sync.receive(stateFrame(revision, 5, ['d']))
   assert.deepEqual(Object.keys(views.at(-1).icons).sort(), ['bed', 'eco', 'home', 'lightbulb'])
 })
+
+test('a state frame keeps the earlier object for every widget whose state did not change', async () => {
+  const { sync, views, loads } = fixture()
+  const revision = randomUUID()
+  const widget = (instanceId, value) => ({ instanceId, inputs: { now: { availability: 'ready', value } }, availableActions: [] })
+  sync.receive(syncFrame(revision, 1))
+  loads[0].resolve(snapshot(revision, 1, [widget('a', 1), widget('b', 1)]))
+  await tick()
+  sync.receive(stateFrame(revision, 2, [widget('a', 1), widget('b', 2)]))
+  const [first, second] = views
+  assert.equal(second.widgets[0], first.widgets[0])
+  assert.notEqual(second.widgets[1], first.widgets[1])
+  assert.equal(second.widgets[1].inputs.now.value, 2)
+  // Nothing changed: the same list comes back.
+  sync.receive(stateFrame(revision, 3, [widget('a', 1), widget('b', 2)]))
+  assert.equal(views[2].widgets, second.widgets)
+})
