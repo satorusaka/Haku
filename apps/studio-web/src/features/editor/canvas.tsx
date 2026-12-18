@@ -513,7 +513,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           data: { widget, rows: size.rows, cols: size.cols, profile: grid,
             entry, resources, parked: !placement, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources, presentedInput(page, widget, entry)),
             menu: widgetMenu?.(widget.id), ringOffset: grid.gapCssPx / 2, style: styleFor(page),
-            backdrop: placement ? page.background ?? displayBackground : null,
+            backdrop: placement || fullPage ? page.background ?? displayBackground : null,
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }
         // An unplaced widget resizes in place: the outline follows the drag and the new size is kept on release.

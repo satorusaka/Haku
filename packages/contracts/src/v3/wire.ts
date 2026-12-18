@@ -115,6 +115,8 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     args:z.record(name,scalar).optional(), ...buttonFace,
   }).refine(n => n.sendValue === undefined ? n.arg === undefined : n.args === undefined && !!n.arg && !!n.value),
   z.strictObject({ ...common, type:z.literal('image'), source:ref, label:title.optional(), fallback:node, aspect:aspect.optional() }),
+  z.strictObject({ ...common, type:z.literal('shader'), preset:z.enum(['meshGradient','grainGradient','warp','dotOrbit']),
+    colors:z.union([z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).min(2).max(4), z.strictObject({ artwork:ref })]).optional(), speed:z.number().min(0).max(2).optional() }),
   z.strictObject({ ...control, type: z.literal('stepper'), plain:z.boolean().optional(), controls:z.enum(['leading','trailing']).optional(), axis:z.enum(['horizontal','vertical']).optional(), decrement:node.optional(), increment:node.optional(),
     domain:z.union([z.strictObject({choices:ref}),z.strictObject({
       min:z.union([z.number(),ref]),max:z.union([z.number(),ref]),step:z.union([z.number().positive(),ref]),
@@ -238,6 +240,8 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
     attention: conditions.min(1).optional(),
     artwork: z.strictObject({ image:ref, when:conditions.min(1).optional(), fill:z.enum(['tint','image']).optional() }).optional(),
     tint: z.strictObject({ map: z.literal('weather'), value: ref }).optional(),
+    // Doc 35: where a page layout's background comes from. Pages never draw the tile surface.
+    background: z.enum(['page','theme','own']).optional(),
     backdrop: node.optional(), root: node, ambient: node.optional(), interactive: node.optional(),
   })).min(1),
 })

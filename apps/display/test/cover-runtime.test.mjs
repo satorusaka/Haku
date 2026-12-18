@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { close, emptyCovers, eventSignal, navigated, raise, republished, restoreTarget, smartRotateSignal, tick, wake } from '../src/cover-runtime.ts'
+import { close, emptyCovers, eventSignal, navigated, raise, restoreTarget, smartRotateSignal, tick } from '../src/cover-runtime.ts'
 
 const publication = { pages: ['home', 'kitchen', 'music'], home: 'home' }
-const saver = { id: 'saver', rank: 'screenSaver', at: 0 }
 const music = (at, more = {}) => ({ id: 'music-' + at, rank: 'cover', at, dedupe: 'player.living', ...more })
 const alarm = { id: 'smoke', rank: 'critical', at: 5, dedupe: 'smoke.hall' }
 const rotate = (page, at = 3) => ({ id: 'rotate-' + page, rank: 'rotate', at, page })
@@ -12,8 +11,6 @@ const showing = effect => effect.state.showing?.id
 test('precedence: who shows when a signal arrives over another', () => {
   const cases = [
     // [showing first, then arriving, expected showing, expected waiting ids]
-    [saver, music(1), 'music-1', []],
-    [music(1), saver, 'music-1', []],
     [music(1), alarm, 'smoke', ['music-1']],
     [alarm, music(1), 'smoke', ['music-1']],
     [music(1), { ...music(2), dedupe: 'player.kitchen' }, 'music-2', []],
@@ -50,11 +47,7 @@ test('waiting signals show next, and expire while they wait', () => {
   assert.equal(tick(soon.state, 11, publication).navigate, 'music')
 })
 
-test('rotate ends the screen saver, moves free pages and steers where covers return', () => {
-  const asleep = raise(emptyCovers, saver, 'home', 0).state
-  const woken = raise(asleep, rotate('music'), 'home', 3)
-  assert.equal(showing(woken), undefined)
-  assert.equal(woken.navigate, 'music')
+test('rotate moves free pages and steers where covers return', () => {
   assert.equal(raise(emptyCovers, rotate('kitchen'), 'home', 3).navigate, 'kitchen')
   const covered = raise(raise(emptyCovers, music(1), 'home', 1).state, rotate('kitchen'), 'home', 3)
   assert.equal(showing(covered), 'music-1')
@@ -69,23 +62,6 @@ test('restore goes back to a published page, else Home, and deliberate navigatio
   const covered = raise(emptyCovers, music(1), 'kitchen', 1).state
   assert.equal(close(navigated(covered, 'music'), 'music-1', 2, publication).navigate, 'music')
   assert.equal(close(covered, 'music-1', 2, { pages: ['home'], home: 'home' }).navigate, 'home')
-})
-
-test('the first touch wakes the screen saver and goes no further', () => {
-  const asleep = raise(emptyCovers, saver, 'kitchen', 0).state
-  const woken = wake(asleep, 1, publication)
-  assert.equal(woken.consumed, true)
-  assert.equal(woken.navigate, 'kitchen')
-  const covered = raise(emptyCovers, music(1), 'kitchen', 1).state
-  assert.equal(wake(covered, 2, publication).consumed, false)
-})
-
-test('a publication change keeps a showing screen saver unless it was removed', () => {
-  const asleep = raise(emptyCovers, saver, 'kitchen', 0).state
-  assert.equal(showing(republished(asleep, true, 1, publication)), 'saver')
-  const gone = republished(asleep, false, 1, { pages: ['home'], home: 'home' })
-  assert.equal(showing(gone), undefined)
-  assert.equal(gone.navigate, 'home')
 })
 
 test('smart rotate and events feed the same precedence (HAK-264)', () => {
@@ -108,4 +84,13 @@ test('smart rotate and events feed the same precedence (HAK-264)', () => {
   // A rotate reaction is a rotate to the page that shows the resource.
   const rotate = eventSignal({ id: 'e3', at: new Date(0).toISOString(), dedupe: 'media.playing:b', reaction: 'rotate', urgency: 'normal', page: 'music' })
   assert.deepEqual([rotate.rank, rotate.page], ['rotate', 'music'])
+})
+
+test('a cover swipe closes past a quarter of the height or on an upward flick (doc 35)', async () => {
+  const { swipeCloses } = await import('../src/cover-runtime.ts')
+  assert.equal(swipeCloses(-130, 480, -0.1), true)
+  assert.equal(swipeCloses(-100, 480, -0.1), false)
+  assert.equal(swipeCloses(-40, 480, -0.9), true)
+  assert.equal(swipeCloses(-8, 480, -0.9), false)
+  assert.equal(swipeCloses(60, 480, 0.4), false)
 })

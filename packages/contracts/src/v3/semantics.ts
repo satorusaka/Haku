@@ -210,6 +210,11 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     const page = footprint === 'page'
     if (layout.orientation && !page) fail('ORIENTATION_PAGE_ONLY',base+'/orientation','page layout',footprint,'Only page layouts choose an orientation. Tiles keep their footprint in both.')
     if (layout.size && !page) fail('SIZE_PAGE_ONLY',base+'/size','page layout',footprint,'Only page layouts choose a size class. A tile is sized by its footprint.')
+    // Doc 35: a page never draws the tile surface; it shows the page's wallpaper, the theme canvas or its own backdrop.
+    if (layout.background && !page) fail('BACKGROUND_PAGE_ONLY',base+'/background','page layout',footprint,'Only page layouts choose a background. A tile draws its surface.')
+    if (page && layout.surface) fail('PAGE_SURFACE',base+'/surface','background',`surface: ${layout.surface}`,'A page draws no tile surface. Use background: \'own\' with a backdrop, or show the page\'s wallpaper.')
+    if (page && layout.background === 'own' && !layout.backdrop) fail('BACKGROUND_OWN_BACKDROP',base+'/background','a backdrop','no backdrop','Draw your own background in the layout\'s backdrop, or use the page\'s wallpaper.')
+    if (page && layout.backdrop && layout.background !== 'own') fail('PAGE_BACKDROP',base+'/backdrop',"background: 'own'",layout.background ?? 'page','A page shows the wallpaper or the theme canvas. Set background: \'own\' to draw a backdrop.')
     const orientations = page && !layout.orientation ? ['landscape','portrait'] : [layout.orientation]
     const keys = orientations.map(orientation => [footprint, layout.size, orientation].filter(Boolean).join(':'))
     if (keys.some(key => seen.has(key))) fail('DUPLICATE_FOOTPRINT',base+'/footprint','unique layout',[footprint,layout.size,layout.orientation].filter(Boolean).join(' '),'Remove the duplicate layout.')
@@ -260,6 +265,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           }
           // Doc 31 §3: whether the Owner turned the tile surface off. Always false without a background setting.
           case '$surface': if (parts.shift() === 'bare') field = boolean; break
+          // Doc 35: the tone of what the widget is drawn on (a page's wallpaper, the theme canvas, or its own tile), for
+          // faces that pick their ink. Text already takes the matching theme.
+          case '$background': if (parts.shift() === 'tone') field = {type:'string',enum:['light','dark']} as Schema; break
           // HAK-287: the host clock. Hand angles belong to scenes; every other field reads anywhere.
           case '$clock': {
             const clock = clockField(expr.ref)
@@ -552,6 +560,12 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         }
         case 'column': case 'row':
           n.children.forEach((child,i) => visit(child,path+'/children/'+i,scope,copies,depth+1))
+          break
+        // Doc 35: a shader is a page's own background, the whole backdrop and nothing else.
+        case 'shader':
+          if (!/^\/layouts\/\d+\/backdrop$/.test(path) || manifest.layouts[Number(path.split('/')[2])]?.footprint !== 'page')
+            fail('SHADER_BACKDROP_ONLY',path,'a page layout\'s backdrop','nested or tile shader','Use a shader as the whole backdrop of a page layout with background: \'own\'.')
+          if (n.colors && !Array.isArray(n.colors)) read(n.colors.artwork,'colors/artwork',['string'])
           break
         case 'image':
           read(n.source,'source',['string'])

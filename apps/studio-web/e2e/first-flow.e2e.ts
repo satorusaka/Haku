@@ -1434,8 +1434,8 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   const targetDraft = await (await page.request.get(`${origin}/api/v1/displays/${target.id}/draft`)).json()
   expect(targetDraft.configuration.pages.some((item: { name: string }) => item.name.endsWith(" (copy)"))).toBe(true)
 
-  // Add page adds the page at once and focuses its name on the canvas.
-  await page.getByRole("button", { name: "Add page" }).click()
+  // Add grid page adds the page at once and focuses its name on the canvas.
+  await page.getByRole("button", { name: "Add grid page" }).click()
   const newName = page.locator('input[aria-label="Page name"]:focus')
   await expect(newName).toHaveCount(1)
   await newName.fill("Discard this page")
@@ -1520,7 +1520,7 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     const reviewToggle = studio.getByRole("button", { name: /^Review & publish/ })
     await expect(studio.getByText("No unpublished changes", { exact: false })).toBeVisible()
     await expect(reviewToggle).toBeDisabled()
-    await studio.getByRole("button", { name: "Add page" }).click()
+    await studio.getByRole("button", { name: "Add grid page" }).click()
     const newName = studio.locator('input[aria-label="Page name"]:focus')
     await expect(newName).toHaveCount(1)
     await newName.fill("Lights")

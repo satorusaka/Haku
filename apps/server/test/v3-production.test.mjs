@@ -307,10 +307,10 @@ test('each calendar has one colour: automatic, its provider\'s, or the Owner\'s 
     [['Club', null, null, 'green'], ['School', null, 'blue', 'green']])
 })
 
-test('a format 3 display publishes a Full Page page and saves a v3 screen saver (HAK-326)', { skip: !database }, async t => {
-  const { pool, call, display, pair } = await server(t, { format: 3 })
+test('a format 3 display publishes a Full Page page (HAK-326)', { skip: !database }, async t => {
+  const { pool, call, display } = await server(t, { format: 3 })
   const widgets = await catalog(call)
-  const clock = widgets['haku.typography-clock']
+  const clock = widgets['haku.stacked']
   const id = randomUUID()
   const path = '/displays/' + display.id
   const draft = await call('GET', path + '/draft')
@@ -331,18 +331,6 @@ test('a format 3 display publishes a Full Page page and saves a v3 screen saver 
   const refused = await call('POST', path + '/publications', { expectedVersion: again.version + 1, expectedRevisionId: live.activeRevisionId }, 422)
   assert.ok(refused.issues.some(issue => issue.code === 'INVALID_PLACEMENT'))
 
-  // The screen saver takes a v3 Full Page widget without inputs, and the display reads its v3 package.
-  const settings = await call('GET', path + '/settings')
-  const weather = widgets['haku.weather-station']
-  const saver = (definitionId, enabled = true) => ({ ...settings.settings, screenSaver: { ...settings.settings.screenSaver, enabled, widget: { definitionId, settings: {} } } })
-  assert.equal((await call('PUT', path + '/settings', { expectedVersion: settings.version, settings: saver(weather.id) }, 422)).issues[0].code, 'SCREEN_SAVER_WIDGET')
-  assert.equal((await call('PUT', path + '/settings', { expectedVersion: settings.version, settings: saver(widgets['haku.light'].id) }, 422)).issues[0].code, 'SCREEN_SAVER_WIDGET')
-  await call('PUT', path + '/settings', { expectedVersion: settings.version, settings: saver(clock.id) })
-  const device = await pair()
-  const runtime = v1RuntimeSettingsSchema.parse(await device('/runtime/settings'))
-  assert.equal(runtime.screenSaver.definitionId, clock.id)
-  assert.equal(runtime.screenSaver.package.formatVersion, 3)
-  assert.equal(runtime.screenSaver.package.key, 'haku.typography-clock')
 })
 
 test('a Full Page widget publishes with complications in its slots, each pinned and checked (HAK-326)', { skip: !database }, async t => {
@@ -360,7 +348,16 @@ test('a Full Page widget publishes with complications in its slots, each pinned 
     const current = await call('GET', path)
     return call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, status)
   }
-  const face = { id: randomUUID(), definitionId: widgets['haku.typography-clock'].id, bindings: {}, settings: {} }
+  // A face with a text-only top slot and an inline-or-text bottom one, as the watch face's (the built-in Typography clock
+  // that this used went when the Clock and Date designs became pages).
+  const slotted = name => ({ type: 'slot', slot: name, style: { type: 'text', text: { ref: '$complication.text' }, role: 'caption', typography: { lines: 1 } } })
+  const clock = await install(call, {
+    formatVersion: 3, kind: 'widget', key: 'test.face', release: '1.0.0', title: 'Face', inputs: {}, settings: {},
+    slots: { top: { accepts: ['text'], lines: 1 }, bottom: { accepts: ['inline', 'text'], lines: 1 } },
+    layouts: [{ footprint: 'page', root: { type: 'column', arrange: { gap: 8, align: 'stretch', fill: true },
+      children: [slotted('top'), { type: 'text', text: { ref: '$clock.shortTime' }, role: 'body' }, slotted('bottom')] } }],
+  })
+  const face = { id: randomUUID(), definitionId: clock.definitionId ?? clock.id, bindings: {}, settings: {} }
   const slot = (definitionId, id = randomUUID()) => ({ id, definitionId, settings: {}, bindings: {} })
   // The top slot takes text complications only; a complication can't be placed as a widget.
   const shape = await attempt({ ...face, complications: { top: slot(sunset.definitionId) } }, 422)
@@ -407,7 +404,7 @@ test('a cover page publishes for its event, stays out of the page order, and pre
     return call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, status)
   }
   const codes = result => result.issues.map(issue => issue.code)
-  assert.ok(codes(await attempt(page => ({ ...page, widgets: [{ ...page.widgets[0], definitionId: widgets['haku.typography-clock'].id }] }), 422)).includes('NOT_A_COVER'))
+  assert.ok(codes(await attempt(page => ({ ...page, widgets: [{ ...page.widgets[0], definitionId: widgets['haku.stacked'].id }] }), 422)).includes('NOT_A_COVER'))
   assert.ok(codes(await attempt(page => ({ ...page, widgets: [{ ...page.widgets[0], bindings: { player: resources['media_player.kitchen'] } }] }), 422)).includes('PRESENTED_INPUT'))
   assert.ok(codes(await attempt(page => ({ ...page, fullPage: undefined, widgets: [] }), 422)).includes('COVER_FULL_PAGE'))
   const revision = await attempt(undefined, 201)

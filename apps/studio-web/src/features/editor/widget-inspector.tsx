@@ -41,8 +41,9 @@ export type BindableLight = {
   colorChosen?: boolean
 }
 
-export function widgetName(widget: DraftWidget) {
-  return typeof widget.settings.label === "string" && widget.settings.label.trim() ? widget.settings.label : "Light"
+/** The widget's label setting, else `fallback` (pass the catalog title where the widget may not be a light). */
+export function widgetName(widget: DraftWidget, fallback = "Light") {
+  return typeof widget.settings.label === "string" && widget.settings.label.trim() ? widget.settings.label : fallback
 }
 
 

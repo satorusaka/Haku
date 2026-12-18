@@ -34,8 +34,8 @@ export type Placement = {
   settings: Record<string, unknown>
   bindings: Record<string, string>
   complications?: Record<string, SlotChoice>
-  /** HAK-262: publish as the page (the default) or as the display's screen saver, a Full Page layout. */
-  target?: 'page' | 'screenSaver' | 'cover'
+  /** Publish as the page (the default) or as a cover (HAK-263). A Full Page page is the screen saver (doc 35). */
+  target?: 'page' | 'cover'
   /** With target 'cover': the event kind it opens for (HAK-263). */
   event?: string
 }
@@ -121,9 +121,6 @@ async function createSession(hello: Handshake, registry: V3Registry) {
     publish: async (manifest: V3Manifest, placement: Placement) =>
       request<Revision>('revisions', JSON.stringify({ key: manifest.key, release: manifest.release, digest: await digest(manifest), registryDigest: hello.registryDigest, ...placement })).then(checkRevision),
     active: () => request<Revision>('revisions/active').then(checkRevision),
-    /** The published screen saver, or null when there is none (HAK-262). */
-    screenSaver: () => request<Revision>('revisions/screen-saver').then(checkRevision)
-      .catch(error => { if (/NO_SCREEN_SAVER/.test(String(error))) return null; throw error }),
     /** The published cover for each event kind, as a revision whose presenting input is filled per event. */
     covers: async () => Promise.all((await request<(Revision & { event: string })[]>('revisions/covers'))
       .map(async item => ({ ...await checkRevision(item), event: item.event }))),

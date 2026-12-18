@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { v3LayoutFor, v3PageSize, validateManifest } from '@haku/contracts/v3'
 import watchFace from '../../../examples/widget-v3/watch-face.ts'
-import typographyClock from '../../../examples/widget-v3/typography-clock.ts'
+import stacked from '../../../examples/widget-v3/stacked.ts'
 
 const codes = manifest => validateManifest(manifest).map(d => d.code + ' ' + d.path)
 const text = { type: 'text', text: 'Face' }
@@ -19,15 +19,20 @@ test('the watch face publishes as a page in both orientations with two slots', (
   assert.deepEqual(Object.keys(watchFace.slots), ['top', 'bottom'])
 })
 
-test('the Typography clock draws hours and minutes from the host clock on both page orientations', () => {
-  assert.deepEqual(validateManifest(typographyClock), [])
-  assert.deepEqual(typographyClock.layouts.map(layout => layout.footprint + '/' + layout.orientation), ['page/landscape', 'page/portrait'])
-  assert.deepEqual(Object.keys(typographyClock.slots), ['top', 'bottom'])
-  const marks = JSON.stringify(typographyClock.layouts.map(layout => layout.root))
-  // Hours in the face's own ink, minutes in the key colour; Flex Heavy at a condensed width (round 1, option B).
+test('the Clock and Date designs fill a page at each size class and orientation, numerals as scene text', async () => {
+  for (const name of ['stacked', 'words', 'day-dial', 'big-date', 'date-page', 'this-week', 'serif-date', 'year']) {
+    const { default: widget } = await import(`../../../examples/widget-v3/${name}.ts`)
+    assert.deepEqual(validateManifest(widget).filter(item => item.severity === 'error'), [], name)
+    const pages = widget.layouts.filter(layout => layout.footprint === 'page')
+    assert.deepEqual(pages.map(layout => layout.size + '/' + layout.orientation), ['compact/landscape', 'compact/portrait', 'regular/landscape',
+      'regular/portrait', 'expanded/landscape', 'expanded/portrait'], name)
+    // Pages show the page background, never the tile surface.
+    assert.ok(pages.every(layout => layout.background === undefined), name)
+  }
+  // Stacked: hours in the face's own ink, minutes in the key colour, scaled past the text cap.
+  const marks = JSON.stringify(stacked.layouts.filter(layout => layout.footprint === 'page').map(layout => layout.root))
   assert.match(marks, /"text":\{"ref":"\$clock.hours"\},"size":\d+,"paint":"ink"/)
   assert.match(marks, /"text":\{"ref":"\$clock.minutes"\},"size":\d+,"paint":"accent"/)
-  assert.equal((marks.match(/"weight":860,"width":40/g) ?? []).length, 4)
 })
 
 test('page layouts take an orientation, once each', () => {
@@ -112,4 +117,26 @@ test('every page has a compact layout in each orientation, and only pages choose
   assert.deepEqual(codes(sized({ size: 'compact' }, { size: 'compact', orientation: 'portrait' })), ['DUPLICATE_FOOTPRINT /layouts/1/footprint'])
   const { slots: _unused, ...bare } = face(placed)
   assert.deepEqual(codes({ ...bare, layouts: [{ footprint: '4x2', size: 'compact', root: text }] }), ['SIZE_PAGE_ONLY /layouts/0/size'])
+})
+
+test('only pages choose a background, and only an own background draws a backdrop (doc 35)', () => {
+  const { slots: _unused, ...bare } = face(placed)
+  const backdrop = { type: 'text', text: '' }
+  const layouts = layout => codes({ ...bare, layouts: [{ footprint: 'page', root: text, ...layout }] })
+  assert.deepEqual(layouts({}), [])
+  assert.deepEqual(layouts({ background: 'theme' }), [])
+  assert.deepEqual(layouts({ background: 'own', backdrop }), [])
+  assert.deepEqual(layouts({ background: 'own' }), ['BACKGROUND_OWN_BACKDROP /layouts/0/background'])
+  assert.deepEqual(layouts({ backdrop }), ['PAGE_BACKDROP /layouts/0/backdrop'])
+  assert.deepEqual(layouts({ surface: 'brand' }), ['PAGE_SURFACE /layouts/0/surface'])
+  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: '4x2', background: 'theme', root: text }] }), ['BACKGROUND_PAGE_ONLY /layouts/0/background'])
+})
+
+test('a shader is only a page layout\'s whole backdrop (HAK-382)', () => {
+  const { slots: _unused, ...bare } = face(placed)
+  const shader = { type: 'shader', preset: 'meshGradient', colors: ['#112233', '#445566'] }
+  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: 'page', background: 'own', backdrop: shader, root: text }] }), [])
+  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: 'page', background: 'own', backdrop: { type: 'column', children: [shader, text] }, root: text }] }),
+    ['SHADER_BACKDROP_ONLY /layouts/0/backdrop/children/0'])
+  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: 'page', root: { type: 'column', children: [shader, text] } }] }), ['SHADER_BACKDROP_ONLY /layouts/0/root/children/0'])
 })

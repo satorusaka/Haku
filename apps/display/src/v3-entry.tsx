@@ -6,13 +6,14 @@ import { connect, offlineSnapshot, remember, rememberReports, withCache, fixture
 import { WidgetV3, inspectLayout, motionLevel, sceneClockDemand } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
 import { CoverLayer, HandleBar } from './cover-layer.tsx'
-import { close, emptyCovers, eventSignal, raise, republished, tick, wake, type CoverState } from './cover-runtime.ts'
+import { close, emptyCovers, eventSignal, raise, tick, type CoverState } from './cover-runtime.ts'
+import { useResting } from './resting.ts'
 
 // The lab has one page. A real publication lists its pages and Home; restore falls back to Home (doc 29).
 const publication = { pages: ['page'], home: 'page' }
 const search = new URLSearchParams(location.search)
-// ?idle=SECONDS sets the screen saver delay; the lab default is one minute.
-const idleMs = Math.max(5, Number(search.get('idle') ?? 60)) * 1000
+// ?idle=SECONDS sets how long a Full Page page waits before it rests (doc 35); the lab default is one minute.
+const idleSeconds = Math.max(5, Number(search.get('idle') ?? 60))
 // ?display=living|kitchen picks which lab display this is, so it reacts only to events in its own Space (HAK-264).
 const displayId = search.get('display') ?? 'living'
 
@@ -26,7 +27,7 @@ const viewportSize = (snapshot: string) => {
   const [width = 0, height = 0] = snapshot.split('x').map(Number)
   return { width, height }
 }
-/** The window a page, screen saver or cover fills. */
+/** The window a page or cover fills. */
 const useViewport = () => viewportSize(useSyncExternalStore(subscribeViewport, viewportSnapshot))
 // Polls return fresh arrays every time; keeping the old one when nothing changed keeps the page from redrawing.
 const same = <T,>(previous: T, next: T) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next
@@ -35,7 +36,6 @@ function DevelopmentDisplay() {
   const [current, setCurrent] = useState<{ session: Connection; revision: Revision }>()
   /** Whether `current` was drawn from the display's cache (starting or offline) rather than the server (HAK-283). */
   const cached = useRef(false)
-  const [saver, setSaver] = useState<Revision | null>(null)
   const [covers, setCovers] = useState<CoverState>(emptyCovers)
   // HAK-263: published covers by event kind, live simulated events, and the resources events point at.
   const [coverRevisions, setCoverRevisions] = useState<(Revision & { event: string })[]>([])
@@ -64,7 +64,7 @@ function DevelopmentDisplay() {
       starting = false
       try {
         const session = await connect()
-        const [revision, screenSaver, published] = await Promise.all([session.active().then(withCache), session.screenSaver(), session.covers()])
+        const [revision, published] = await Promise.all([session.active().then(withCache), session.covers()])
         live = true
         if (ticket === generation) {
           setCoverRevisions(previous => previous.map(item => item.revisionId).join() === published.map(item => item.revisionId).join() ? previous : published)
@@ -73,7 +73,6 @@ function DevelopmentDisplay() {
           const fromCache = cached.current
           cached.current = false
           setCurrent(previous => !fromCache && previous?.revision.revisionId === revision.revisionId ? previous : { session, revision })
-          setSaver(previous => previous?.revisionId === screenSaver?.revisionId ? previous : screenSaver)
           setError('')
         }
       } catch (e) {
@@ -103,26 +102,11 @@ function DevelopmentDisplay() {
     if (current && !error) void remember(current.session, current.revision).catch(() => undefined)
   }, [current, error])
 
-  // Idle opens the screen saver as the lowest cover; any touch or key restarts the wait (HAK-262).
-  const lastActivity = useRef(Date.now())
+  // Lingering covers close themselves when their time is up.
   useEffect(() => {
-    const active = () => { lastActivity.current = Date.now() }
-    window.addEventListener('pointerdown', active, true)
-    window.addEventListener('keydown', active, true)
-    const timer = setInterval(() => setCovers(state => {
-      const now = Date.now()
-      let next = tick(state, now, publication).state
-      if (!next.showing && saver && now - lastActivity.current >= idleMs)
-        next = raise(next, { id: 'screen-saver', rank: 'screenSaver', at: now }, 'page', now).state
-      return next
-    }), 1000)
-    return () => {
-      clearInterval(timer)
-      window.removeEventListener('pointerdown', active, true)
-      window.removeEventListener('keydown', active, true)
-    }
-  }, [saver])
-  useEffect(() => { setCovers(state => republished(state, saver !== null, Date.now(), publication).state) }, [saver])
+    const timer = setInterval(() => setCovers(state => tick(state, Date.now(), publication).state), 1000)
+    return () => clearInterval(timer)
+  }, [])
 
   // The lab's event source: poll every two seconds and raise each live occurrence on the cover layer. A repeat keeps
   // its id and extends the showing cover; resolving starts the kind's linger, after which the cover closes itself.
@@ -145,7 +129,7 @@ function DevelopmentDisplay() {
     // An event this display no longer lists ended, or someone turned its reaction off: close it here too.
     function ended(state: CoverState, list: LabEvent[]) {
       const ids = new Set(list.map(item => item.id))
-      const gone = [state.showing, ...state.waiting].filter(signal => signal && signal.rank !== 'screenSaver' && !ids.has(signal.id))
+      const gone = [state.showing, ...state.waiting].filter(signal => signal && !ids.has(signal.id))
       return gone.reduce((next, signal) => close(next, signal!.id, Date.now(), publication).state, state)
     }
     void poll()
@@ -155,7 +139,6 @@ function DevelopmentDisplay() {
   function dismiss(id: string) {
     const item = events.find(event => event.id === id)
     if (item) dismissed.current.add(item.id + item.at)
-    lastActivity.current = Date.now()
     setCovers(state => close(state, id, Date.now(), publication).state)
   }
 
@@ -190,6 +173,10 @@ function DevelopmentDisplay() {
     } : previous)
   }, [])
 
+  // A Full Page page is the screen saver (doc 35): idle, it rests in its ambient variant, and the first touch only wakes
+  // it. A cover over it takes touches itself.
+  const resting = useResting(current?.revision.footprint === 'page' && !covers.showing, idleSeconds)
+
   // A live clock has no time until it is subscribed; drawing before that would show the fixture time, then jump.
   const clockPending = live && demand !== undefined && !sceneNow
   if (!current || clockPending) return <p role="status">{error || 'Loading the development revision…'}</p>
@@ -198,13 +185,9 @@ function DevelopmentDisplay() {
   if (failed === revision) return <p role="status">{manifest.title} · Content cannot fit this display</p>
   const env = { ...fixtureEnvironment(session, footprint, search, viewportSize(viewport)), ...revision.environment, sceneNow }
   return <>
-    <PageView host={host} session={session} revision={revision} sceneNow={sceneNow} viewport={viewport} offline={error !== ''} onError={setError} onResource={updateResource} />
-    <CoverLayer id={covers.showing?.id} motion={motionLevel(env)} onTouch={() => {
-      const woken = wake(covers, Date.now(), publication)
-      if (woken.consumed) { lastActivity.current = Date.now(); setCovers(woken.state) }
-      return woken.consumed
-    }} standby={saver ? { id: 'screen-saver', node: <ScreenSaver session={session} revision={saver} /> } : undefined}
-      cover={covers.showing && covers.showing.rank !== 'screenSaver' ? <EventCover session={session} showing={covers.showing.id} events={events}
+    <PageView host={host} session={session} revision={revision} sceneNow={sceneNow} viewport={viewport} offline={error !== ''} resting={resting} onError={setError} onResource={updateResource} />
+    <CoverLayer id={covers.showing?.id} motion={motionLevel(env)}
+      cover={covers.showing ? <EventCover session={session} showing={covers.showing.id} events={events}
         revisions={coverRevisions} resources={eventResources} onDismiss={dismiss} /> : null} />
     <small style={{ position: 'absolute', bottom: 16 }}>{error || 'Development display · Simulated data · Uncalibrated'}</small>
   </>
@@ -214,15 +197,15 @@ function DevelopmentDisplay() {
  * The published page. Memoized: covers, events and polls change the Display's state often, and re-rendering a whole page
  * for them froze the Pi for a frame (doc 29, HAK-265).
  */
-const PageView = memo(function PageView({ host, session, revision, sceneNow, viewport, offline, onError, onResource }: {
+const PageView = memo(function PageView({ host, session, revision, sceneNow, viewport, offline, resting, onError, onResource }: {
   host: RefObject<HTMLDivElement | null>; session: Connection; revision: Revision; sceneNow: number | undefined; viewport: string
-  offline: boolean; onError: (message: string) => void
+  offline: boolean; resting: boolean; onError: (message: string) => void
   onResource: (session: Connection, revisionId: string, input: string, resource: Resource) => void
 }) {
   const { revisionId, digest, manifest, resources, settings, footprint } = revision
   const env = { ...fixtureEnvironment(session, footprint, search, viewportSize(viewport)), ...revision.environment, sceneNow }
-  return <div ref={host} data-artifact={digest} data-revision={revisionId} style={{ width: env.width, height: env.height }}>
-    <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} complications={slotContent(revision, env)} registry={session.registry}
+  return <div ref={host} data-artifact={digest} data-revision={revisionId} data-resting={resting || undefined} style={{ width: env.width, height: env.height }}>
+    <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} {...(resting ? { variant: 'ambient' as const } : {})} complications={slotContent(revision, env)} registry={session.registry}
       onIntent={offline ? undefined : async intent => {
         const { resource } = await session.send(revisionId, intent).catch(e => {
           if (e instanceof TypeError || /STALE_REVISION|ACTION_DENIED/.test(String(e))) {
@@ -232,20 +215,6 @@ const PageView = memo(function PageView({ host, session, revision, sceneNow, vie
         })
         onResource(session, revisionId, intent.input, resource)
       }} />
-  </div>
-})
-
-/** The published screen saver: a Full Page widget drawn ambient, with its slots filled, that takes no input. */
-const ScreenSaver = memo(function ScreenSaver({ session, revision }: { session: Connection; revision: Revision }) {
-  const { revisionId, manifest, resources, settings, footprint } = revision
-  const base = { ...fixtureEnvironment(session, footprint, search, useViewport()), ...revision.environment }
-  // The screen saver keeps its own clock: the page's may be off (a weather page) or wake only at midnight.
-  const clock = documentClock(document, search.get('clock') === 'live' ? sceneClockDemand(manifest, footprint, 'ambient', base.orientation, base.pageSize) : undefined, base.timeZone)
-  const sceneNow = useSyncExternalStore(clock.subscribe, clock.getSnapshot)
-  const env = { ...base, sceneNow }
-  return <div data-screen-saver={revisionId} style={{ width: env.width, height: env.height }}>
-    <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} variant="ambient"
-      complications={slotContent(revision, env)} registry={session.registry} />
   </div>
 })
 

@@ -1,23 +1,9 @@
 import { describe, expect, it } from "vitest"
 import { defaultDisplaySettings } from "@haku/contracts"
-import type { CatalogEntry } from "@/features/editor/catalog"
-import { appearanceSummary, currentAppearance, editorStyle, idleChoices, parseCoordinates, screenSaverWidgets, todaySchedule, validPin } from "./display-settings"
+import { appearanceSummary, currentAppearance, editorStyle, idleChoices, parseCoordinates, todaySchedule, validPin } from "./display-settings"
 
-const entry = (title: string, footprints: string[], inputs: Record<string, unknown> = {}) =>
-  ({ id: title, key: title, title, manifest: { layouts: footprints.map(footprint => ({ footprint })), inputs } }) as unknown as CatalogEntry
 
 describe("display settings in Studio", () => {
-  it("offers only Full Page widgets without resources as screen savers", () => {
-    const catalog = new Map([
-      ["Light", entry("Light", ["2x2", "page"], { light: {} })],
-      ["Clock", entry("Clock", ["2x2", "page"])],
-      ["Text", entry("Text", ["2x2"])],
-      ["Art", entry("Art", ["page"])],
-    ])
-    expect(screenSaverWidgets(catalog).map(item => item.title)).toEqual(["Art", "Clock"])
-    expect(screenSaverWidgets(undefined)).toEqual([])
-  })
-
   it("summarises the look and keeps an unlisted idle time", () => {
     expect(appearanceSummary({ ...defaultDisplaySettings, surface: "glass" })).toBe("Dark · Glass")
     expect(idleChoices(60)[0]).toEqual({ value: 60, label: "After 1 minute" })

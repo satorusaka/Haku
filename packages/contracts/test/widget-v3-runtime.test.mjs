@@ -47,14 +47,14 @@ test('a calendar range input asks for its span, widened to the month a setting s
 test('built-ins keep what their v2 versions offered: Name, Days, Clock, level meter, body cap and full previews (HAK-354)', () => {
   const named = ['haku.up-next', 'haku.up-next-month', 'haku.month', 'haku.two-months', 'haku.week', 'haku.three-days',
     'haku.stacked', 'haku.words', 'haku.day-dial', 'haku.big-date', 'haku.date-page', 'haku.this-week', 'haku.serif-date', 'haku.year',
-    'haku.weather-station', 'haku.typography-clock', 'haku.now-playing', 'haku.light']
+    'haku.weather-station', 'haku.now-playing', 'haku.light']
   for (const key of named) {
     const { settings, title } = builtin(key)
     assert.deepEqual(settings.label, { kind: 'text', label: 'Name', default: title }, key)
   }
   // Every built-in has a Name.
   assert.deepEqual(builtins.filter(item => item.settings.label?.kind !== 'text').map(item => item.key), [])
-  for (const key of ['haku.stacked', 'haku.words', 'haku.day-dial', 'haku.typography-clock'])
+  for (const key of ['haku.stacked', 'haku.words', 'haku.day-dial'])
     assert.deepEqual(builtin(key).settings.hourCycle, { kind: 'hourCycle', label: 'Clock', default: 'auto' }, key)
   assert.deepEqual(builtin('haku.light').settings.showLevelMeter, { kind: 'toggle', label: 'Show level meter', default: true })
   for (const layout of builtin('haku.light').layouts.filter(layout => ['1x2', '2x2', '4x1', '4x2'].includes(layout.footprint)))

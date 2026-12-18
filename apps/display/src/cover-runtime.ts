@@ -2,12 +2,12 @@
 // return to. This module is pure so precedence, supersede, waiting, expiry, dedupe and restore are table-tested; the
 // React layer only renders `showing` and follows `navigate`.
 
-/** Highest first: a critical cover, a cover, a rotate, the screen saver. */
-export type CoverRank = 'critical' | 'cover' | 'rotate' | 'screenSaver'
-const order: Record<CoverRank, number> = { critical: 3, cover: 2, rotate: 1, screenSaver: 0 }
+/** Highest first: a critical cover, a cover, a rotate. A Full Page Home is the screen saver now (doc 35). */
+export type CoverRank = 'critical' | 'cover' | 'rotate'
+const order: Record<CoverRank, number> = { critical: 3, cover: 2, rotate: 1 }
 
 /**
- * One signal for the layer. A cover or the screen saver shows a Full Page widget; a rotate moves the pages to `page`.
+ * One signal for the layer. A cover shows a Full Page widget; a rotate moves the pages to `page`.
  * `dedupe` names the same occurrence across repeats, such as one player starting again. `expiresAt` (ms) ends it.
  */
 export type CoverSignal = { id: string; rank: CoverRank; at: number; dedupe?: string; expiresAt?: number; page?: string }
@@ -47,8 +47,8 @@ function next(state: CoverState, now: number, publication: Publication): CoverEf
 
 /**
  * A signal arrives while the pages show `page`. A repeat of the showing occurrence extends it; a newer signal of the
- * same or higher rank supersedes; a lower one waits (the screen saver never waits). Rotate is never drawn: it ends the
- * screen saver, moves the pages when nothing covers them, and otherwise only changes where a closing cover returns.
+ * same or higher rank supersedes; a lower one waits. Rotate is never drawn: it moves the pages when nothing covers them,
+ * and otherwise only changes where a closing cover returns.
  */
 export function raise(state: CoverState, signal: CoverSignal, page: string, now: number): CoverEffect {
   const current = state.showing && live(state.showing, now) ? state.showing : undefined
@@ -60,17 +60,16 @@ export function raise(state: CoverState, signal: CoverSignal, page: string, now:
     return { state: { ...state, showing: { ...current, expiresAt: signal.expiresAt, at: signal.at }, waiting }, changed: false }
   }
   if (signal.rank === 'rotate') {
-    if (!current || current.rank === 'screenSaver') return { state: { waiting }, changed: !!current, navigate: signal.page }
+    if (!current) return { state: { waiting }, changed: false, navigate: signal.page }
     return { state: { ...state, waiting, returnTo: signal.page ?? state.returnTo }, changed: false }
   }
   if (!current) return { state: { showing: signal, waiting, returnTo: page }, changed: true }
   if (rank(signal) >= rank(current)) {
-    // A cover under a critical one waits for it; an older signal of the same rank and the screen saver are dropped.
-    const keep = rank(signal) > rank(current) && current.rank !== 'screenSaver' ? [current] : []
+    // A cover under a critical one waits for it; an older signal of the same rank is dropped.
+    const keep = rank(signal) > rank(current) ? [current] : []
     const rest = waiting.filter(item => !sameOccurrence(item, signal))
     return { state: { ...state, showing: signal, waiting: [...keep, ...rest].sort(better) }, changed: true }
   }
-  if (signal.rank === 'screenSaver') return { state: { ...state, waiting }, changed: false }
   const rest = waiting.filter(item => !sameOccurrence(item, signal))
   return { state: { ...state, waiting: [...rest, signal].sort(better) }, changed: false }
 }
@@ -88,32 +87,14 @@ export function tick(state: CoverState, now: number, publication: Publication): 
   return { state: waiting.length === state.waiting.length ? state : { ...state, waiting }, changed: false }
 }
 
-/**
- * The first touch on the screen saver only wakes the display: the layer closes and the touch goes no further.
- * Returns whether the touch was used up.
- */
-export function wake(state: CoverState, now: number, publication: Publication): CoverEffect & { consumed: boolean } {
-  if (state.showing?.rank !== 'screenSaver') return { state, changed: false, consumed: false }
-  return { ...close(state, state.showing.id, now, publication), consumed: true }
-}
-
 /** Someone chose a page on purpose while the layer was busy: that choice wins over the remembered page. */
 export function navigated(state: CoverState, page: string): CoverState {
   return state.showing ? { ...state, returnTo: page } : state
 }
 
 /**
- * A new publication arrived. A showing screen saver or cover keeps showing; the host swaps in the published screen
- * saver's new revision. If the screen saver was removed, it closes. The return page is checked again on restore.
- */
-export function republished(state: CoverState, screenSaver: boolean, now: number, publication: Publication): CoverEffect {
-  if (state.showing?.rank === 'screenSaver' && !screenSaver) return close(state, state.showing.id, now, publication)
-  return { state, changed: false }
-}
-
-/**
  * Smart rotate (ADR-026) as a cover-layer signal (HAK-264): media starting or a calendar event beginning moves the pages
- * like any rotate, so a cover or an alarm outranks it, it ends the screen saver, and repeats of the same navigation only
+ * like any rotate, so a cover or an alarm outranks it, and repeats of the same navigation only
  * extend it.
  */
 export function smartRotateSignal(navigation: { navigationId: string; pageId: string; expiresAt: string; signal?: string }, now: number): CoverSignal {
@@ -124,4 +105,9 @@ export function smartRotateSignal(navigation: { navigationId: string; pageId: st
 export function eventSignal(event: { id: string; at: string; dedupe: string; reaction: 'cover' | 'rotate'; urgency: 'normal' | 'critical'; expiresAt?: number; page?: string }): CoverSignal {
   const rank: CoverRank = event.reaction === 'rotate' ? 'rotate' : event.urgency === 'critical' ? 'critical' : 'cover'
   return { id: event.id, rank, at: Date.parse(event.at), dedupe: event.dedupe, expiresAt: event.expiresAt, ...(rank === 'rotate' ? { page: event.page } : {}) }
+}
+
+/** How a release ends a cover swipe (doc 35): past a quarter of the height, or an upward flick (px/ms), closes it. */
+export function swipeCloses(dy: number, height: number, velocity: number) {
+  return -dy > height * 0.25 || (velocity < -0.5 && dy < -12)
 }

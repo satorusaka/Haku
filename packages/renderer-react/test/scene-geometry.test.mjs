@@ -210,3 +210,11 @@ test('waits read as hours and minutes', () => {
     assert.equal(shortDuration(45,'en-GB'),'45 m')
   } else assert.match(shortDuration(496,'en-GB'),/8.*16/)
 })
+
+test('a fixed scene sits centred, or at the start or end of the spare axis with align (Year page bars)',async()=>{
+  const { sceneViewport }=await import('../src/v3/scene-geometry.ts')
+  assert.equal(sceneViewport([280,68],{width:700,height:400}).preserve,'xMidYMid meet')
+  assert.equal(sceneViewport([280,68],{width:700,height:400},'end').preserve,'xMaxYMax meet')
+  assert.equal(sceneViewport([280,68],{width:700,height:400},'start').preserve,'xMinYMin meet')
+  assert.equal(sceneViewport('fill',{width:700,height:400},'end').preserve,'none')
+})

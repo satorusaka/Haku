@@ -33,7 +33,7 @@ export function SettingsFixture({ light, dialog, paged, backdrop }: { light: boo
   useEffect(() => {
     if (dialog) Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Unpair…')?.click()
   }, [dialog])
-  const runtime = { schedule: { source: 'custom', timeZone: 'UTC', days: [] }, pin: null, screenSaver: null } as unknown as V1RuntimeSettings
+  const runtime = { schedule: { source: 'custom', timeZone: 'UTC', days: [] }, pin: null } as unknown as V1RuntimeSettings
   const { ref: _wheel, ...swipe } = paging.handlers
   return <DisplaySurface style={{ ...defaultDisplayStyle, appearance, keyColor: settings.keyColor }}>
     {backdrop && <div style={{ position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', overflow: 'hidden' }}>

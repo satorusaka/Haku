@@ -60,3 +60,40 @@ export const frameScene = (node: V3Node, width: number, height: number): V3Node 
 export const showWhen = (on: Parameters<typeof select>[0], ...children: V3SceneMark[]) =>
   group(children, { opacity: select(on, 1, 0) })
 export const isEqual = (a: Parameters<typeof compare>[1], b: Parameters<typeof compare>[2]) => compare('eq', a, b)
+
+/**
+ * Full Page (17 Dec): each Clock and Date design also fills a page, replacing the Typography clock. The page layouts are
+ * drawn once at the compact size and stepped up by size class (doc 32): `k` scales every size, inset and gap, so type
+ * grows with the display instead of staying tile-sized. The steps are the classes' 4:3 shapes over compact's (640 × 480 to
+ * 800 × 600 and 1280 × 960), so a layout that fits compact fits each class. Numerals past the text cap are scene text, which has no cap.
+ * The pages show the page background (the default), as every Full Page page does.
+ */
+export const pageScales = { compact: 1, regular: 1.25, expanded: 2 } as const
+export function pageLayouts<L>(landscape: (k: number) => L, portrait: (k: number) => L): Record<string, L> {
+  const layouts: Record<string, L> = {}
+  for (const [size, k] of Object.entries(pageScales)) {
+    layouts[`page/${size}/landscape`] = landscape(k)
+    layouts[`page/${size}/portrait`] = portrait(k)
+  }
+  return layouts
+}
+/** A page inset scaled by `k`. */
+export const pageInset = (k: number, vertical: number, side: number) =>
+  ({ vertical: Math.round(vertical * k), start: Math.round(side * k), end: Math.round(side * k) })
+/**
+ * The quiet mono capitals the pages caption with: weekday, week number, sunset. Wide tracking only up to 24: above it
+ * the last letter's .04em hangs past the end of a right-aligned line by a unit or more.
+ */
+export const pageCaption = (field: Parameters<typeof text>[0], size: number) =>
+  text(field, 'caption', { family: 'mono', size: Math.round(size), transform: 'uppercase', ...(size <= 24 ? { tracking: 'wide' as const } : {}) })
+
+/**
+ * A page's big numeral as scene text, so it isn't held to the 200 text cap. The box is the digits' height plus their
+ * overshoot (Google Sans Flex figures stand .725 em tall, their middle .025 em under the em box's), so round tops and
+ * bottoms aren't cut off and the digits centre in the box like trimmed text.
+ */
+export function pageNumeral(field: Parameters<typeof sceneText>[1], size: number, font: Parameters<typeof sceneText>[4] = {}, anchor: 'start' | 'middle' = 'middle'): V3Node {
+  const w = Math.round(size * 1.4), h = Math.round(size * 0.78)
+  return frameScene(scene([w, h], [sceneText([anchor === 'start' ? 0 : w / 2, h / 2 + size * 0.025], field, size, 'ink', { numerals: 'proportional', ...font, anchor })],
+    { equivalent: field as Parameters<typeof scene>[2]['equivalent'] }), w, h)
+}

@@ -48,6 +48,8 @@ type Animated = { transition?: V3SceneTransition }
 export type V3SceneText = V3Font & {
   type: 'text'; at: V3ScenePoint; text: string | V3SceneNumber; size: V3SceneNumber; paint: string
   anchor?: 'start' | 'middle' | 'end'; digits?: number
+  /** `false` drops thousands separators from a number, for a year: 2026, not 2,026. */
+  grouping?: false
   /** Upper-case the drawn text in the display's locale, for labels such as a weekday. */
   case?: 'upper'
 }
@@ -86,6 +88,11 @@ export type V3Scene = V3Common & {
   fallback?: string
   unit?: string
   cadence?: 'minute'
+  /**
+   * Where a fixed-size drawing sits in a box of other proportions: centred (default), or at the start or end of the
+   * spare axis (top or bottom, left or right), such as a chart kept at the foot of the space it fills.
+   */
+  align?: 'start' | 'end'
   paints?: Record<string,V3ScenePaint>
   clips?: Record<string,V3SceneClip>
 }

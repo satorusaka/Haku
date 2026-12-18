@@ -52,7 +52,8 @@ test('settings fill in defaults and reject values outside the agreed ranges', ()
   assert.equal(defaults.appearance.mode, 'dark')
   assert.equal(defaults.surface, 'solid')
   assert.equal(defaults.idleReturnSeconds, 60)
-  assert.equal(defaults.screenSaver.enabled, false)
+  // The screen saver was retired (doc 35): a Full Page Home is it. Settings saved before are dropped when read.
+  assert.ok(!('screenSaver' in v1DisplaySettingsSchema.parse({ screenSaver: { enabled: true } })))
   assert.equal(v1DisplaySettingsSchema.parse({ keyColor: '#ABCDEF' }).keyColor, '#abcdef')
   assert.equal(defaults.background, null)
   // Retired settings, such as Fill screen, are dropped when read.
@@ -127,13 +128,6 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.equal(saved.settings.surface, 'glass')
   assert.equal((await body('PUT', path, { expectedVersion: 0, settings: glass }, 409, editor)).code, 'SETTINGS_CHANGED')
   await call('PUT', path, { expectedVersion: 1, settings: { ...glass, brightness: 12 } }, 400, editor)
-  // A screen saver needs a Full Page widget that needs no resources: Typography clock has one, Light doesn't.
-  const builtins = (await body('GET', '/widgets?limit=100')).items
-  const clock = builtins.find(item => item.key === 'haku.typography-clock')
-  const light = builtins.find(item => item.key === 'haku.light')
-  const saverWith = widget => ({ ...glass, screenSaver: { enabled: true, idleMinutes: 5, widget: { definitionId: widget.definitionId ?? widget.id, settings: {} } } })
-  assert.equal((await body('PUT', path, { expectedVersion: 1, settings: saverWith(light) }, 422, editor)).code, 'INVALID_SETTINGS')
-  assert.equal((await body('PUT', path, { expectedVersion: 1, settings: { ...glass, screenSaver: { enabled: true, idleMinutes: 5, widget: null } } }, 422, editor)).code, 'INVALID_SETTINGS')
 
   // Only the Owner sets the PIN. The display gets a verifier it can check offline.
   await call('PUT', path + '/pin', { pin: '2468' }, 403, editor)
@@ -320,22 +314,6 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   const cleared = await body('DELETE', path + '/pin')
   assert.equal(cleared.pinSet, false)
   assert.equal((await body('GET', '/runtime/settings', undefined, 200, pairing)).pin, null)
-
-  // The screen saver's widget settings must fit what the widget declares, as a published widget's do (ADR-035).
-  const withSaverSettings = settings => ({ ...glass, screenSaver: { enabled: true, idleMinutes: 5, widget: { definitionId: clock.definitionId ?? clock.id, settings } } })
-  const unknownKey = await body('PUT', path, { expectedVersion: (await body('GET', path)).version, settings: withSaverSettings({ nonsense: true }) }, 422, editor)
-  assert.equal(unknownKey.code, 'INVALID_SETTINGS')
-  assert.deepEqual(unknownKey.issues.map(issue => [issue.path, issue.code]), [['/settings/screenSaver/widget/settings/nonsense', 'INVALID_WIDGET_SETTING']])
-  const wrongType = await body('PUT', path, { expectedVersion: (await body('GET', path)).version, settings: withSaverSettings({ hourCycle: 'not-a-cycle' }) }, 422, editor)
-  assert.deepEqual(wrongType.issues.map(issue => issue.code), ['INVALID_WIDGET_SETTING'])
-
-  // The display gets the screen saver widget's package with its settings, to show it offline.
-  const current = await body('GET', path)
-  await body('PUT', path, { expectedVersion: current.version, settings: { ...current.settings, screenSaver: saverWith(clock).screenSaver } }, 200, editor)
-  const saver = v1RuntimeSettingsSchema.parse(await body('GET', '/runtime/settings', undefined, 200, pairing)).screenSaver
-  assert.equal(saver.package.key, 'haku.typography-clock')
-  assert.ok(saver.package.layouts.some(layout => layout.footprint === 'page'))
-  assert.equal(runtime.screenSaver, null)
 
   // Saved widget settings must fit what the widget declares (ADR-035).
   const modes = ['heat', 'cool', 'auto'].map(value => ({ value, label: value }))

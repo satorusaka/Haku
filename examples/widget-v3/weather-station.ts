@@ -5,7 +5,7 @@ import {
 } from '@haku/sdk/v3'
 import { forecast, moment } from './samples.ts'
 
-// Weather station (Milestone 6, doc 29): a Full Page widget that also serves as the screen saver. One weather input,
+// Weather station (Milestone 6, doc 29): a Full Page widget that, set as Home, also serves as the screen saver. One weather input,
 // read only through fields weather.forecast.v1 reports. The hourly strip is twelve equal columns; the temperature
 // curve sits over their centres, so its plot spans the middle 22 of 24 half-columns (HAK-296).
 const weather = input('weather', 'weather.forecast.v1')

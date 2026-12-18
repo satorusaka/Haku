@@ -117,7 +117,7 @@ export function sceneText(mark: V3SceneText, resolve: SceneResolver): string | u
   const format = (value: number) => {
     const locale = resolve('$env.locale')
     const digits = mark.digits ?? 0
-    try { return new Intl.NumberFormat(typeof locale === 'string' ? locale : undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value) }
+    try { return new Intl.NumberFormat(typeof locale === 'string' ? locale : undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits, ...(mark.grouping === false ? { useGrouping: false } : {}) }).format(value) }
     catch { return value.toFixed(digits) }
   }
   let text: string | undefined
@@ -251,7 +251,7 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   const affordable=useMemo(()=>sceneWithinBudget(scene),[scene])
   if (!affordable) return <span data-render-failed="true" data-path={path} hidden/>
   if (![width,height].every(Number.isFinite)||width<=0||height<=0) return null
-  const viewport=sceneViewport(scene.size,measured)
+  const viewport=sceneViewport(scene.size,measured,scene.align)
   // A fill scene draws nothing until its box is measured, so marks never resolve against a guessed size.
   if (!viewport) return fill ? <svg ref={svgRef} className={className} width="100%" height="100%" aria-hidden data-scene="true" data-path={path} data-fit="fill"/> : null
   const {width:logicalWidth,height:logicalHeight}=viewport

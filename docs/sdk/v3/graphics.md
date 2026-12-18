@@ -21,6 +21,8 @@ export default widget('demo.watch','1.0.0','Watch',[],{'4x4':{
 
 `scene(size, marks, options)` emits one leaf. `repeat` requires a literal count and gives its callback the scoped `$index` reference. `rotate(angle,cx,cy,...marks)` emits a group whose children rotate around the supplied pivot. `hand(angle,endpointY,stroke,paint)` emits a line from the 50,50 center to 50,endpointY. Time angles use clockwise degrees from +X; the hand starts pointing up, so 10:09 resolves to 304.5° and 54°.
 
+A fixed-size scene scales to fit its box, centred. `align: 'start'` or `'end'` puts it at the start or end of whichever axis has room left over (top or bottom, left or right), such as the Year page's week bars kept at the foot of the page.
+
 The equivalent and visible caption both use host-localized `$clock.shortTime`, while hour and minute angles use the same host civil-time snapshot. Text outside the scene can read every clock field except the hand angles (see [Clock fields](#clock-fields)). Minute cadence asks the host scheduler for updates at minute boundaries; callbacks are not used to advance time. `fallback` supplies a readable equivalent when the host value is unavailable.
 
 ### Sweeping hands
@@ -100,7 +102,7 @@ const at = i => [add(50, mul(36, sinDeg(mul(add(i, 1), 30)))), sub(50, mul(36, c
 repeat(12, i => sceneText(at(i), add(i, 1), 9, 'primary', { weight: 'medium' }))
 ```
 
-* The `text` argument can be a literal of up to 32 characters, a bound string or number field such as `clock.shortTime`, or a number expression. Numbers are formatted in the display's locale with `digits` decimals (default 0). `digits` is rejected on literal text.
+* The `text` argument can be a literal of up to 32 characters, a bound string or number field such as `clock.shortTime`, or a number expression. Numbers are formatted in the display's locale with `digits` decimals (default 0). `digits` is rejected on literal text. `grouping: false` drops the thousands separator, for a year (2026, not 2,026).
 * `size` is in scene units, so text scales with the scene. The host sets optical size from the drawn pixel size, so a numeral drawn large gets the display cut.
 * `family`, `weight`, `width` and `numerals` work as they do on text nodes (see [Type](README.md#type)). The default family is the tile's.
 * Bound and computed text uses tabular figures, so a changing number does not shift; literal text uses proportional ones. Text is centred vertically on `at`, and `anchor` (start, middle or end) sets the horizontal edge.

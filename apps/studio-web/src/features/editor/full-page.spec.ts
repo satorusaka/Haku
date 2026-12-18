@@ -5,7 +5,7 @@ import { addCoverPage, addFullPage, removePage } from "./model"
 import { findPlacement, insertWidget, removeWidgets, unplacedWidgets } from "./placement"
 import { editorSample, sampleCatalog } from "./sample"
 
-const clock = [...sampleCatalog.values()].find(entry => entry.key === "haku.typography-clock")!
+const clock = [...sampleCatalog.values()].find(entry => entry.key === "haku.now-playing")!
 const widget = { id: "00000000-0000-4000-8000-0000000004a0", definitionId: clock.id, bindings: {}, settings: {} }
 
 it("adds a Full Page widget as a page of its own that publishes", () => {
