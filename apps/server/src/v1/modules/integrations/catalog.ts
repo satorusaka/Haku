@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { adapterV1BatchSize, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema } from '@haku/contracts'
+import { adapterV1BatchSize, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterSettingsMax } from '@haku/contracts'
 import type { AdapterV1Resource } from '@haku/contracts'
 import { nearestCalendarColor } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
@@ -29,8 +29,8 @@ export const integrationConfigurationSchema = z.strictObject({
 })
 
 /** The Owner's values for the adapter settings a linked extension declares, by key (ADR-016 amendment, 14 December 2026). */
-export const adapterSettingsInputSchema = z.record(z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), z.string().max(512))
-  .refine(values => Object.keys(values).length <= 8, 'An extension declares at most 8 adapter settings.')
+export const adapterSettingsInputSchema = z.record(z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), z.string().max(16_384))
+  .refine(values => Object.keys(values).length <= adapterSettingsMax, `An extension declares at most ${adapterSettingsMax} adapter settings.`)
 /**
  * An update may leave out the credential to keep the stored one, but only while the endpoint stays the same. Adapter
  * settings left out keep their stored values on the same terms.

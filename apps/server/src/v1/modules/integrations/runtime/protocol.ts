@@ -25,7 +25,7 @@ export const defaultRunnerLimits: RunnerLimits = {
   responseBytes: 2 * 1024 * 1024, requestMs: 10_000, inFlight: 4, burst: 300, perMinute: 600,
 }
 
-export type RunnerHandler = 'catalog' | 'refresh' | 'invoke' | 'message' | 'history'
+export type RunnerHandler = 'catalog' | 'refresh' | 'invoke' | 'message' | 'history' | 'options'
 
 /** Messages from the server to a runner. */
 export type RunnerRequest =

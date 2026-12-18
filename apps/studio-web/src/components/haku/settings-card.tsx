@@ -3,6 +3,7 @@ import { Radio } from "@base-ui/react/radio"
 import { RadioGroup } from "@base-ui/react/radio-group"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { ArrowRight01Icon, UnfoldMoreIcon } from "@hugeicons/core-free-icons"
+import { HakuIcon } from "@haku/renderer-react"
 import { StudioIcon, type StudioGlyph } from "@/components/haku/icon"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Select, SelectItem, SelectPopup } from "@/components/ui/select"
@@ -22,15 +23,24 @@ export function SettingsSection({ title, caption, children }: { title: string; c
   </section>
 }
 
+/** A row's icon: one of Studio's own, or a Material Symbols name an extension declared (doc 12). */
+export type SettingsIcon = StudioGlyph | string
+
+function RowIcon({ icon }: { icon: SettingsIcon }) {
+  return typeof icon === "string"
+    ? <HakuIcon name={icon} width={18} height={18} className="shrink-0 text-haku-secondary" />
+    : <StudioIcon icon={icon} size={18} strokeWidth={1.5} className="shrink-0 text-haku-secondary" />
+}
+
 export function SettingsRow({ icon, label, note, children, className }: {
-  icon: StudioGlyph
+  icon: SettingsIcon
   label: ReactNode
   note?: ReactNode
   children?: ReactNode
   className?: string
 }) {
   return <div className={cn("flex min-h-11 items-center gap-3 px-3.5 py-2", className)}>
-    <StudioIcon icon={icon} size={18} strokeWidth={1.5} className="shrink-0 text-haku-secondary" />
+    <RowIcon icon={icon} />
     <div className="me-auto min-w-0">
       <p>{label}</p>
       {note && <p className="mt-0.5 text-xs text-haku-secondary">{note}</p>}
@@ -50,10 +60,10 @@ const pressableRow = "flex min-h-11 w-full cursor-pointer items-center gap-3 px-
 /** The leading part of a pressable row: the icon and label of a top-level row, or an indented secondary label for a
  * follow-on row (no icon), with an optional note under the label. */
 function RowLead({ icon, label, labelId, note, alone }: {
-  icon?: StudioGlyph; label: ReactNode; labelId?: string; note?: ReactNode; alone?: boolean
+  icon?: SettingsIcon; label: ReactNode; labelId?: string; note?: ReactNode; alone?: boolean
 }) {
   return <>
-    {icon ? <StudioIcon icon={icon} size={18} strokeWidth={1.5} className="shrink-0 text-haku-secondary" /> : <span aria-hidden className="w-[18px] shrink-0" />}
+    {icon ? <RowIcon icon={icon} /> : <span aria-hidden className="w-[18px] shrink-0" />}
     <span className={cn("min-w-0", alone ? "truncate" : "max-w-[65%] shrink-0")}>
       <span id={labelId} className={cn("block", !icon && "text-haku-secondary")}>{label}</span>
       {note && <span className="mt-0.5 block text-xs text-haku-secondary">{note}</span>}
@@ -64,7 +74,7 @@ function RowLead({ icon, label, labelId, note, alone }: {
 /** A pick-one setting: the whole row opens the menu, which lines up with the value. Leave out the icon for a
  * follow-on row. */
 export function SettingsSelectRow<T extends string | number>({ icon, label, note, value, items, onChange, placeholder = "Choose", disabled, className }: {
-  icon?: StudioGlyph
+  icon?: SettingsIcon
   label: string
   note?: ReactNode
   value: T | null
@@ -93,7 +103,7 @@ export function SettingsSelectRow<T extends string | number>({ icon, label, note
 
 /** A setting that opens something else (a dialog, a page): the whole row is the button, with a chevron. */
 export function SettingsLinkRow({ icon, label, note, value, onClick, className }: {
-  icon?: StudioGlyph
+  icon?: SettingsIcon
   label: string
   note?: ReactNode
   value?: ReactNode

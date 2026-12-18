@@ -25,7 +25,11 @@ const keysPerCall = 20
 /** Connection events per `message` call, and the most Haku queues while the module catches up. */
 const eventsPerCall = 50
 const eventQueue = 500
-const frameKinds = new Set(['catalog', 'observations', 'baseline.end', 'result', 'ready'])
+const frameKinds = new Set(['catalog', 'resources.changed', 'observations', 'baseline.end', 'result', 'ready'])
+/** The most capabilities an adapter's ready frame advertises. */
+const adapterReadyCapabilities = 16
+/** The most search results a module's `options` handler returns (doc 12). */
+const optionsMax = 50
 export type { RuntimeHistoryOutcome } from './history.ts'
 import type { EventSink } from './events.ts'
 
@@ -67,7 +71,7 @@ export type RuntimeStatus = {
   module: string
   startedAt: string
   lastRefreshAt: string | null
-  calls: Record<'catalog' | 'refresh' | 'invoke' | 'message' | 'history', number>
+  calls: Record<'catalog' | 'refresh' | 'invoke' | 'message' | 'history' | 'options', number>
   failedCalls: number
   budgetHits: number
   requests: number
@@ -101,6 +105,27 @@ export function grantedRuntime(runtime: RuntimeModuleDefinition['runtime'], loca
   return location === 'coarse' && runtime.household === 'precise' ? { ...runtime, household: 'coarse' as const } : runtime
 }
 
+/** What a module's `options` handler returned, kept to items Studio can show. Anything else is dropped. */
+function readOptions(value: unknown) {
+  if (!Array.isArray(value)) throw new RuntimeModuleError('options must return a list.')
+  const text = (item: unknown, max: number) => typeof item === 'string' && item.trim() && item.length <= max && !/[\p{Cc}\p{Cs}]/u.test(item) ? item.trim() : undefined
+  const out: { value: string; label: string; detail?: string; meta?: string; group?: string }[] = []
+  const seen = new Set<string>()
+  for (const item of value.slice(0, optionsMax)) {
+    if (!item || typeof item !== 'object') continue
+    const entry = item as Record<string, unknown>
+    const value = text(entry.value, 64)
+    const label = text(entry.label, 120)
+    if (!value || !label || seen.has(value)) continue
+    seen.add(value)
+    const detail = text(entry.detail, 120)
+    const meta = text(entry.meta, 32)
+    const group = text(entry.group, 40)
+    out.push({ value, label, ...(detail ? { detail } : {}), ...(meta ? { meta } : {}), ...(group ? { group } : {}) })
+  }
+  return out
+}
+
 /** A stable provider identity per module, so the connection's test and its later sessions agree. */
 export function providerInstanceFor(name: string) {
   const hex = createHash('sha256').update(`haku-runtime:${name}`).digest('hex')
@@ -131,7 +156,7 @@ export async function connectRuntimeModule(
   let emitting: Promise<unknown> = Promise.resolve()
   const startedAt = new Date().toISOString()
   let lastRefreshAt: string | null = null
-  const calls = { catalog: 0, refresh: 0, invoke: 0, message: 0, history: 0 }
+  const calls = { catalog: 0, refresh: 0, invoke: 0, message: 0, history: 0, options: 0 }
   let failedCalls = 0
   let budgetHits = 0
   let droppedTotal = 0
@@ -144,9 +169,9 @@ export async function connectRuntimeModule(
   }
 
   /** Calls a handler, counting it, its failures and its budget hits for the status page. */
-  async function call(handler: keyof typeof calls, args: unknown[]) {
+  async function call(handler: keyof typeof calls, args: unknown[], values?: Record<string, string>) {
     calls[handler]++
-    const result = await runner!.call(handler, args)
+    const result = await runner!.call(handler, args, values)
     if (result.error) {
       failedCalls++
       if (/CPU budget|No answer within|Result over/.test(result.error)) budgetHits++
@@ -248,6 +273,14 @@ export async function connectRuntimeModule(
     }
   }
 
+  /** The resource keys the module listed last, refreshed in turn. A settings change can list others (doc 12). */
+  let keys: string[] = []
+  /** The resources the catalog listed, as the module described them. */
+  function listedResources(value: unknown) {
+    if (!Array.isArray(value)) throw new RuntimeModuleError('catalog must return a list.')
+    return value as { key: string; capabilities?: unknown }[]
+  }
+
   const closed = (async (): Promise<AdapterSessionOutcome> => {
     try {
       const store = saved ? await saved.load(connection.integrationId) : new Map<string, string>()
@@ -259,23 +292,25 @@ export async function connectRuntimeModule(
       })
       signal.throwIfAborted()
       const listed = await call('catalog', [])
-      if (listed.error || !Array.isArray(listed.value)) throw new RuntimeModuleError(listed.error ?? 'catalog must return a list.')
-      const resources = listed.value as { key: string; capabilities?: unknown }[]
-      const named = [...new Set(resources.flatMap(resource => Array.isArray(resource?.capabilities) ? resource.capabilities : []))]
-      // A module with nothing to list yet, such as one waiting for the Owner to sign in, still provides its extension's
-      // capabilities, so the connection tests and saves and the Owner can sign in on its page.
-      const capabilities = named.length ? named
-        : Object.keys(connection.capabilities ?? {}).filter(name => !Object.hasOwn(v2StandardCapabilities, name))
+      if (listed.error) throw new RuntimeModuleError(listed.error)
+      const resources = listedResources(listed.value)
+      const named = resources.flatMap(resource => Array.isArray(resource?.capabilities) ? resource.capabilities : [])
+      // The module advertises what it lists now, its extension's own capabilities, and then standard ones as room
+      // allows: a module with nothing to list yet, such as one waiting for the Owner to sign in or to add stops in
+      // Settings (doc 12), can list them later without a reconnect.
+      const offered = Object.keys(connection.capabilities ?? {})
+      const own = offered.filter(name => !Object.hasOwn(v2StandardCapabilities, name))
+      const capabilities = [...new Set([...own, ...named, ...offered])].filter(name => typeof name === 'string').slice(0, adapterReadyCapabilities)
       await emit({
         type: 'ready', major: 1, adapterName: `Haku runtime · ${definition.name}`, adapterVersion: '1',
-        providerInstanceId: providerInstanceFor(definition.name), capabilities: capabilities.slice(0, 64),
+        providerInstanceId: providerInstanceFor(definition.name), capabilities,
       })
       const snapshotId = randomUUID()
       for (let batch = 0; batch === 0 || batch * adapterV1BatchSize < resources.length; batch++) {
         const slice = resources.slice(batch * adapterV1BatchSize, (batch + 1) * adapterV1BatchSize)
         await emit({ type: 'catalog', snapshotId, batch, final: (batch + 1) * adapterV1BatchSize >= resources.length, resources: slice })
       }
-      const keys = resources.map(resource => resource.key)
+      keys = resources.map(resource => resource.key)
       await refresh(keys)
       await emit({ type: 'baseline.end', snapshotId })
       baseline = true
@@ -315,6 +350,42 @@ export async function connectRuntimeModule(
       return true
     },
     close: () => lifetime.abort(),
+    /**
+     * Search results for a `choices` setting as the Owner types (doc 12): at most 50 items the module offers, each a
+     * value, label and optional detail, meta and group. `values` are the settings as the Owner has them on screen,
+     * unsaved, so a search can use a location they just picked. Undefined while the module isn't running.
+     */
+    async options(key: string, query: string, values: Record<string, string>) {
+      if (!baseline || signal.aborted || !runner || runner.exited) return undefined
+      const result = await call('options', [key, { query }], values)
+      if (result.error) throw new RuntimeModuleError(moduleProblem(result.error) ?? 'The extension could not search.')
+      return readOptions(result.value)
+    },
+    /**
+     * Applies settings the Owner saved without reconnecting (doc 12): the module lists its resources again, the ones it
+     * no longer lists retire, the rest report at once, and resources it keeps stay bound. False when the session
+     * can't, such as before its baseline; the caller then restarts the connection.
+     */
+    async applySettings(values: Record<string, string>) {
+      if (!baseline || signal.aborted || !runner || runner.exited) return false
+      runner.setValues(values)
+      const listed = await call('catalog', [])
+      if (listed.error) return false
+      let resources
+      try { resources = listedResources(listed.value) } catch { return false }
+      const next = resources.map(resource => resource.key)
+      const retiredKeys = keys.filter(key => !next.includes(key))
+      try {
+        for (let start = 0; start === 0 || start < resources.length; start += adapterV1BatchSize) {
+          const upserts = resources.slice(start, start + adapterV1BatchSize)
+          await emit({ type: 'resources.changed', upserts, retiredKeys: start === 0 ? retiredKeys : [] })
+        }
+      } catch { return false }
+      // A changed resource reads again from its next report, so every listed one reports now.
+      keys = next
+      if (keys.length) await refresh(keys)
+      return true
+    },
     /**
      * A bounded history report for one resource (HAK-211, Widget Framework doc 16). The request is negotiated against
      * the module's declared offer first, so the module never sees a kind, window or size it didn't promise. Haku fills

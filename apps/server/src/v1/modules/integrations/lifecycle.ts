@@ -8,7 +8,7 @@ import { auditedChange, recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
-import { adapterContext, readActiveManifest, readAdapterDeclaration, readHouseholdForAdapters, readRuntimeModule, resolveAdapterSettings } from './adapter-context.ts'
+import { adapterContext, readActiveManifest, readAdapterDeclaration, readHouseholdForAdapters, readRuntimeModule, readSettingsDeclaration, resolveAdapterSettings } from './adapter-context.ts'
 import type { AdapterContext } from './external-session.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
 import { AdapterEndpointError, resolveAdapterEndpoint } from './adapter-socket.ts'
@@ -24,7 +24,7 @@ import {
   readHomeAssistantCredential, requestHomeAssistantTokens, revokeHomeAssistantSignIn,
 } from './home-assistant-oauth.ts'
 import { isRuntimeEndpoint } from './runtime/registry.ts'
-import { connectRuntimeModule } from './runtime/session.ts'
+import { connectRuntimeModule, moduleProblem } from './runtime/session.ts'
 import type { RuntimeHistoryOutcome, RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
 import { standardRegistry } from '@haku/contracts/v3'
 import type { CivilRange, HistoryRequest } from '@haku/contracts/v3'
@@ -35,7 +35,7 @@ import { testDeviceAddress } from './runtime/address-test.ts'
 import { testEndpoint } from './endpoint-test.ts'
 import { defaultRunnerLimits } from './runtime/protocol.ts'
 import {
-  createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration,
+  createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration, replaceIntegrationSettings,
   requestIntegrationReconnect, resetIntegrations, retireIntegration, setIntegrationEnabled,
 } from './lifecycle-store.ts'
 import type { Status } from './lifecycle-store.ts'
@@ -55,7 +55,14 @@ type Session = Awaited<ReturnType<typeof connectExternalAdapter>> & {
   calendarRange?: (key: string, range: CivilRange, maxItems: number, zone: string) => Promise<CalendarRangeOutcome>
   /** An extension runtime module's own words for why it stopped (HAK-363). */
   problem?: () => string | undefined
+  /** Search results for a `choices` setting from an extension runtime module (doc 12). */
+  options?: (key: string, query: string, values: Record<string, string>) => Promise<SettingOption[] | undefined>
+  /** Applies saved settings without reconnecting, or false when the connection must restart (doc 12). */
+  applySettings?: (values: Record<string, string>) => Promise<boolean>
 }
+type SettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string }
+/** Searches one connection runs at once: the Owner types faster than a module answers. */
+const maximumSearches = 2
 type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome'] | 'unavailable'
 type Connected = {
   generation: string
@@ -123,6 +130,8 @@ export function createIntegrationLifecycle(
   // OAuth sign-ins started in Studio and not yet finished, by state (HAK-212). In memory: a restart just means signing in again.
   const signIns = new Map<string, { integrationId: string; ownerId: string; verifier: string; redirectUri: string; expiresAt: number }>()
   const signInMs = 10 * 60_000
+  // Setting searches running per connection (doc 12).
+  const searches = new Map<string, number>()
   // Sign in with Home Assistant, started in Studio and not yet back: the address and what to do with the sign-in.
   const homeAssistantSignIns = new Map<string, HomeAssistantSignIn & { ownerId: string; verifier: string; expiresAt: number }>()
 
@@ -346,7 +355,7 @@ export function createIntegrationLifecycle(
 
   /** The linked extension's adapter settings with the Owner's values checked, stored ones filling in what's left out. */
   async function enrollmentSettings(input: ExternalEnrollment, stored?: Record<string, string>) {
-    const declaration = input.kind === 'external' ? await readAdapterDeclaration(pool, input.extensionId) : undefined
+    const declaration = await readSettingsDeclaration(pool, input.kind, input.extensionId)
     if (!declaration?.settings?.length && !input.settings) return { declaration, settings: undefined }
     return { declaration, settings: resolveAdapterSettings(declaration, input.settings, stored) }
   }
@@ -394,7 +403,8 @@ export function createIntegrationLifecycle(
   ) {
     if (!current.providerInstanceId || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
     // Stored adapter settings, secrets included, only go back to the same endpoint, like the stored credential.
-    const stored = current.settingsEnvelope && input.endpoint === current.endpoint
+    // Home Assistant's settings hold no secrets, so they move with the connection to a new address (HAK-390).
+    const stored = current.settingsEnvelope && (input.endpoint === current.endpoint || current.kind === 'home-assistant')
       ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : undefined
     // The extension link is fixed for the connection's life.
     const { providerInstanceId, settings } = await requireTestedProvider({ ...input, extensionId: current.extensionId }, stored)
@@ -729,6 +739,59 @@ export function createIntegrationLifecycle(
       for (const id of integrationIds) {
         changed(id)
         wake(id)
+      }
+    },
+    /**
+     * Saves an extension's settings from the integration's Settings tab (doc 12). Values left out keep what's stored.
+     * Plain settings apply to the running module without a reconnect; a new secret, or a connection that isn't running,
+     * reconnects so the module starts with them.
+     */
+    async updateSettings(id: string, input: Record<string, string>, audit: AuditActor) {
+      const current = await readIntegrationConfiguration(pool, id)
+      const declaration = await readSettingsDeclaration(pool, current.kind, current.extensionId)
+      if (!declaration?.settings?.length) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}
+      const settings = resolveAdapterSettings(declaration, input, stored)
+      const secretChanged = declaration.settings.some(setting => setting.secret && (settings[setting.key] ?? '') !== (stored[setting.key] ?? ''))
+      const settingsEnvelope = Object.keys(settings).length ? cipher.seal(id, JSON.stringify(settings), 'settings') : null
+      const updated = await auditedChange(pool, audit, 'integration.update', [id], db => replaceIntegrationSettings(db, id, current.version, settingsEnvelope))
+      const live = connected.get(id)
+      const applied = !secretChanged && isRuntimeEndpoint(current.endpoint) && live?.session.applySettings
+        ? await live.session.applySettings(settings).catch(() => false) : false
+      if (!applied && updated.enabled) await restart(id)
+      else changed(id)
+      return updated
+    },
+    /**
+     * Search results for a `choices` setting, from the connection's running module (doc 12). `draft` holds the plain
+     * settings as the Owner has them on screen; secrets always come from what's stored.
+     */
+    async searchSettingOptions(id: string, key: string, query: string, draft: Record<string, string>) {
+      const current = await readIntegrationConfiguration(pool, id)
+      const declaration = await readSettingsDeclaration(pool, current.kind, current.extensionId)
+      const setting = declaration?.settings?.find(entry => entry.key === key)
+      if (!setting || setting.type !== 'choices') throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}
+      const plain = Object.fromEntries(Object.entries(draft).filter(([name]) => declaration!.settings!.some(entry => entry.key === name && !entry.secret)))
+      let values: Record<string, string>
+      try { values = resolveAdapterSettings({ ...declaration!, settings: declaration!.settings!.map(entry => ({ ...entry, required: false })) }, plain, stored) }
+      catch { values = stored }
+      const session = connected.get(id)?.session
+      if (!session?.options) throw new V1Problem(409, 'INTEGRATION_NOT_CONNECTED', 'Conflict')
+      const running = searches.get(id) ?? 0
+      if (running >= maximumSearches) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
+      searches.set(id, running + 1)
+      try {
+        const options = await session.options(key, query, values)
+        if (!options) throw new V1Problem(409, 'INTEGRATION_NOT_CONNECTED', 'Conflict')
+        return { options }
+      } catch (error) {
+        if (error instanceof V1Problem) throw error
+        throw new V1Problem(422, 'SETTING_SEARCH_FAILED', 'Unprocessable Content', undefined, { testMessage: moduleProblem(error) ?? 'The extension could not search.' })
+      } finally {
+        const left = (searches.get(id) ?? 1) - 1
+        if (left) searches.set(id, left)
+        else searches.delete(id)
       }
     },
     /** A connection's stored adapter settings, for the Owner's edit form. */

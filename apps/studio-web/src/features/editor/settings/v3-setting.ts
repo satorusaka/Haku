@@ -18,7 +18,7 @@ export function fieldDeclaration(setting: V3Setting): V2SettingDeclaration {
     case "number": return { kind: "number", label: setting.label, default: setting.default, min: setting.min, max: setting.max, step: setting.step }
     case "list": return { kind: "list", label: setting.label, default: setting.default, max: setting.max,
       of: { choices: Array.isArray(setting.options) ? setting.options : { from: optionSource(setting.options) } },
-      ...(setting.offeredBy ? { offeredBy: optionSource(setting.offeredBy) } : {}) }
+      ...(setting.offeredBy ? { offeredBy: optionSource(setting.offeredBy) } : {}), ...(setting.names ? { names: setting.names } : {}) }
     case "optionIcons": return { kind: "optionIcons", label: setting.label, default: setting.default, of: { choices: { from: optionSource(setting.options) } } }
     default: return setting as V2SettingDeclaration
   }

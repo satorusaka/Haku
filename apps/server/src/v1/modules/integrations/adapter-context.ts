@@ -1,4 +1,4 @@
-import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue } from '@haku/contracts'
+import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue, homeAssistantSettings } from '@haku/contracts'
 import type { FieldIssue, V1ExtensionManifest } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import type { AdapterContext } from './external-session.ts'
@@ -29,6 +29,15 @@ export async function readAdapterDeclaration(db: Pool | PoolClient, extensionId:
     WHERE extension.id = $1
   `, [extensionId])
   return row?.manifest.adapter
+}
+
+/**
+ * The settings a connection declares for its Settings tab: a linked extension's adapter settings, or the built-in
+ * Home Assistant connection's own (HAK-390).
+ */
+export async function readSettingsDeclaration(db: Pool | PoolClient, kind: string, extensionId: string | null | undefined): Promise<AdapterDeclaration | undefined> {
+  if (kind === 'home-assistant') return { settings: homeAssistantSettings }
+  return kind === 'external' ? readAdapterDeclaration(db, extensionId) : undefined
 }
 
 /**

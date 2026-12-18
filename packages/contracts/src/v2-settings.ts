@@ -36,6 +36,8 @@ const background = z.strictObject({ kind: z.literal('background'), label, defaul
 const list = z.strictObject({
   kind: z.literal('list'), label, of: z.strictObject({ choices }), max: z.int().min(1).max(16), min: z.int().min(0).optional(),
   default: z.array(z.string()).nullable(), offeredBy: inputField.optional(),
+  /** What Studio calls the two cards (HAK-388), in place of Shown and Hidden. */
+  names: z.strictObject({ shown: label, hidden: label }).optional(),
 })
 // The icon the Owner picks for each option an input reports (HAK-151), read by a segmented control's iconSetting.
 const optionIcons = z.strictObject({

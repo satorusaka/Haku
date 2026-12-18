@@ -3,7 +3,7 @@ import { fork } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseAdapterSettingValue } from '@haku/contracts'
+import { adapterSettingType, parseAdapterSettingValue, readLocation } from '@haku/contracts'
 import { createBroker } from './broker.ts'
 import { createConnections } from './connections.ts'
 import type { ConnectionEvent } from './connections.ts'
@@ -62,11 +62,15 @@ export async function startRunner(options: {
   const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event))
   const store = options.store ?? new Map()
   const events = createEventGate({ declared: options.runtime.events, sink: options.events })
-  const settings = Object.fromEntries(options.runtime.settings.filter(setting => !setting.secret).map(setting => {
-    const value = options.values[setting.key]
-    return [setting.key, value === undefined ? null : parseAdapterSettingValue(setting, value)]
-  }))
   const household = grantedHousehold(options.runtime.household, options.household)
+  /** The plain settings as the module reads them in `ctx.settings`. A location comes through the location grant. */
+  const readSettings = (values: Record<string, string>) => Object.fromEntries(options.runtime.settings.filter(setting => !setting.secret).map(setting => {
+    const value = values[setting.key]
+    if (value === undefined) return [setting.key, null]
+    if (adapterSettingType(setting) === 'location') return [setting.key, grantedPlace(options.runtime.household, readLocation(value), household)]
+    return [setting.key, parseAdapterSettingValue(setting, value)]
+  }))
+  let settings = readSettings(options.values)
   const child = fork(`${here}/runner.ts`, [], {
     execArgv: ['--permission', ...readable.map(path => `--allow-fs-read=${path}`), '--max-old-space-size=64', '--disable-wasm-trap-handler'],
     env: {}, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'json',
@@ -136,15 +140,24 @@ export async function startRunner(options: {
     get exited() { return exited },
     /** Resolves when the runner process ends for any reason. */
     stopped: new Promise<void>(resolve => { if (exited) resolve(); else onExit = resolve }),
-    call(handler: RunnerHandler, args: unknown[]): Promise<CallResult> {
+    /**
+     * Calls a handler. `values` stands in for the saved settings during this call only, such as the Owner's unsaved
+     * location while they search for a stop (doc 12).
+     */
+    call(handler: RunnerHandler, args: unknown[], values?: Record<string, string>): Promise<CallResult> {
       if (exited) return Promise.resolve({ error: 'The runner stopped.', cpuMs: 0, wallMs: 0 })
       const id = `c${nextCall++}`
       // A history report can carry hundreds of items to shape, so it gets the catalog's budget.
       const cpuMs = handler === 'catalog' || handler === 'history' ? limits.catalogCpuMs : limits.callCpuMs
       const done = new Promise<CallResult>(resolve => pending.set(id, resolve))
       const signIn = broker.oauth()
-      send({ type: 'call', id, handler, args, data: { settings, household, oauth: signIn ? { signedIn: signIn.signedIn } : null }, cpuMs })
+      const data = { settings: values ? readSettings(values) : settings, household, oauth: signIn ? { signedIn: signIn.signedIn } : null }
+      send({ type: 'call', id, handler, args, data, cpuMs })
       return done
+    },
+    /** New plain settings for the calls that follow. Secrets stay as the runner started with them. */
+    setValues(values: Record<string, string>) {
+      settings = readSettings(values)
     },
     async memory() {
       const reply = next('memory')
@@ -164,6 +177,19 @@ function grantedHousehold(precision: RuntimeDeclaration['household'], place: { l
   if (!place || precision === 'none') return null
   if (precision === 'precise') return place
   return { latitude: Math.round(place.latitude * 100) / 100, longitude: Math.round(place.longitude * 100) / 100, timeZone: place.timeZone }
+}
+
+/**
+ * A location setting's place at the precision the Owner granted (doc 12): the household's place for Household, the
+ * Owner's latitude and longitude for Custom, rounded like the household for an approximate grant, and null for None or
+ * without a location grant.
+ */
+function grantedPlace(precision: RuntimeDeclaration['household'], value: ReturnType<typeof readLocation>,
+  household: { latitude: number; longitude: number } | null) {
+  if (!value || value.mode === 'none' || precision === 'none') return null
+  if (value.mode === 'household') return household && { latitude: household.latitude, longitude: household.longitude }
+  if (precision === 'precise') return { latitude: value.latitude, longitude: value.longitude }
+  return { latitude: Math.round(value.latitude * 100) / 100, longitude: Math.round(value.longitude * 100) / 100 }
 }
 
 const entryBytes = (key: string, value: string) => Buffer.byteLength(key) + Buffer.byteLength(value)

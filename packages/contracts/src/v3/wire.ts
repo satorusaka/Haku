@@ -202,7 +202,9 @@ const setting = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('list'), label: title, default: z.array(optionValue).max(v3ChoiceBudgets.maxOptions).nullable(),
     max: z.int().min(1).max(v3ChoiceBudgets.maxOptions),
     options: z.union([ref, z.array(z.strictObject({ value: optionValue, label: title, icon: iconNameSchema.optional() })).min(1).max(v3ChoiceBudgets.maxOptions)]),
-    offeredBy: ref.optional() })
+    offeredBy: ref.optional(),
+    // HAK-388: what Studio calls the two cards, such as Favourites and Other services, in place of Shown and Hidden.
+    names: z.strictObject({ shown: title, hidden: title }).optional() })
     .refine(s => Array.isArray(s.options) || s.offeredBy === undefined, 'offeredBy narrows fixed options; options from an input are already what it offers.')
     .refine(s => !Array.isArray(s.options) || new Set(s.options.map(o => o.value)).size === s.options.length, 'Use distinct option values.'),
   z.strictObject({ kind: z.literal('optionIcons'), label: title, default: z.record(optionValue, iconNameSchema), options: ref }),

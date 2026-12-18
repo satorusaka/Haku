@@ -42,11 +42,11 @@ export {
 } from './v1-http.ts'
 export {
   v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,
-  v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationRuntimeOAuthSchema, v1IntegrationRuntimeOAuthStartSchema, v1IntegrationAddressTestSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1PairLinkSchema, v1ResourcePageSchema,
+  v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationSettingOptionsSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationRuntimeOAuthSchema, v1IntegrationRuntimeOAuthStartSchema, v1IntegrationAddressTestSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1PairLinkSchema, v1ResourcePageSchema,
   v1BackgroundImagePageSchema, v1BackgroundImageSchema, v1BackgroundImageUsageSchema,
   v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1ResourceColorSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema,
 } from './v1-studio.ts'
-export type { V1OwnerOverview, V1IntegrationAddressTest } from './v1-studio.ts'
+export type { V1OwnerOverview, V1IntegrationAddressTest, V1IntegrationSettingOption } from './v1-studio.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8, zoom: 100 as const }
 
@@ -54,8 +54,9 @@ export {
   extensionDigestSchema, extensionIdSchema, extensionLabelSchema, extensionRepositorySchema, extensionVersionSchema,
   v1ExtensionAdapterSettingValueSchema, v1ExtensionCatalogSchema, v1ExtensionManifestSchema,
   v1ExtensionAdapterSettingTypes, adapterSettingType, adapterSettingDefault, adapterSettingValueIssue, parseAdapterSettingValue, readSettingAddress,
+  adapterSettingsMax, choicesMaxItems, readChoices, readLocation, settingChoiceSchema,
 } from './v1-extensions.ts'
-export type { V1ExtensionAdapterSetting, V1ExtensionAdapterSettingType, V1ExtensionManifest } from './v1-extensions.ts'
+export type { V1ExtensionAdapterSetting, V1ExtensionAdapterSettingType, V1ExtensionManifest, V1LocationSettingValue, V1SettingChoice } from './v1-extensions.ts'
 export {
   runtimeHistorySchema,
   runtimeHostSchema, runtimeIssues, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimeRefreshSecondsSchema,
@@ -88,3 +89,5 @@ export type {
 } from './v1-display-settings.ts'
 export { v1CombineInputs, v1MergeCalendars } from './v1-combine.ts'
 export type { V1CombineSource } from './v1-combine.ts'
+export { homeAssistantKindOf, homeAssistantKinds, homeAssistantSettings, readHomeAssistantSettings } from './v1-home-assistant-settings.ts'
+export type { HomeAssistantSettingValues } from './v1-home-assistant-settings.ts'

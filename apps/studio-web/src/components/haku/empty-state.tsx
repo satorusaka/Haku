@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 export function EmptyState({ icon, title, description, action }: {
   icon: ReactNode
   title: string
-  description: string
+  description?: string
   action?: ReactNode
 }) {
   return (
@@ -12,7 +12,7 @@ export function EmptyState({ icon, title, description, action }: {
         {icon}
       </div>
       <h2 className="wrap-anywhere text-base">{title}</h2>
-      <p className="mt-2 text-sm text-haku-secondary">{description}</p>
+      {description && <p className="mt-2 text-sm text-haku-secondary">{description}</p>}
       {action && <div className="mt-6">{action}</div>}
     </section>
   )

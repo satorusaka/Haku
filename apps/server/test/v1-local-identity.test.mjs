@@ -482,7 +482,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const resource = catalog.json().items.find(item => item.label === sensor.label)
       assert.deepEqual(resource, {
         id: resource.id, integrationId: integration.id, label: sensor.label, capabilities: sensor.capabilities,
-        availability: 'unavailable', allowDeviceControl: false, enabled: true, disabledAt: null, publishedWidgetCount: 0,
+        availability: 'unavailable', allowDeviceControl: false, enabled: true, disabledAt: null, publishedWidgetCount: 0, key: sensor.key,
       })
       const summary = { id: resource.id, integrationId: integration.id, label: sensor.label, capabilities: sensor.capabilities,
         availability: 'unavailable', allowDeviceControl: false, integrationName: 'Fixture adapter', icon: null }

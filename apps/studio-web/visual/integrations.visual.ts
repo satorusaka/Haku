@@ -173,12 +173,14 @@ for (const theme of ["dark", "light"] as const) {
     await expect(page.getByRole("heading", { name: "Home Assistant · Home", level: 1 })).toBeFocused()
     await expect(page.getByText("Every Space", { exact: true })).toBeVisible()
     await expect(page).toHaveScreenshot(`I6-${theme}.png`, { scale: "css" })
-    await page.getByRole("button", { name: "Review device controls" }).click()
+    // Home Assistant's device control sits on its Settings tab (HAK-390).
+    await page.getByRole("tab", { name: "Settings" }).click()
+    await page.getByRole("switch", { name: "Device control" }).click()
     const confirmation = page.getByRole("dialog", { name: "Allow device control for Home Assistant · Home?" })
     await expect(confirmation.getByText("Hallway clock", { exact: false })).toBeVisible()
     await expect(page).toHaveScreenshot(`I15-${theme}.png`, { scale: "css" })
     await confirmation.getByRole("button", { name: "Cancel" }).click()
-    await expect(page.getByRole("button", { name: "Review device controls" })).toBeFocused()
+    await expect(page.getByRole("switch", { name: "Device control" })).toBeFocused()
     await page.getByRole("tab", { name: "Resources" }).click()
     const catalog = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Resources", exact: true })
     await expect(catalog.getByText("Front light", { exact: true })).toBeVisible()
@@ -515,7 +517,8 @@ test("a runtime connection reads as its extension and edits only its name and se
   await expect(page.getByRole("button", { name: "Rotate token" })).toHaveCount(0)
   await page.getByRole("button", { name: "Edit connection" }).click()
   const dialog = page.getByRole("dialog", { name: "Edit connection" })
-  await expect(dialog.getByText("Rename this connection or change the extension’s settings.")).toBeVisible()
+  await expect(dialog.getByText("Rename this connection.")).toBeVisible()
+  await expect(dialog.getByLabel("LTA account key")).toHaveCount(0)
   await expect(dialog.getByLabel("Adapter endpoint")).toHaveCount(0)
   await expect(dialog.getByLabel(/Adapter token/)).toHaveCount(0)
 })
@@ -567,4 +570,205 @@ test("extension settings ask for a choice, a number, a toggle and a testable add
   await dialog.getByRole("button", { name: "Add integration" }).click()
   await expect(page.getByRole("dialog", { name: "Integration added" })).toBeVisible()
   expect(state.tests.at(-1)).toMatchObject({ settings: { address: "https://nas.lan:5001", apiKey: "fixture-api-key", every: "90", history: "false" } })
+})
+
+// The Settings tab (doc 12, HAK-387): sections of settings, a location, and bus stops searched by the extension.
+test("an extension's Settings tab adds bus stops from a search and saves without a reconnect", async ({ page }, info) => {
+  const state = await mockIntegrations(page)
+  const stopsExtension = structuredClone(busExtension)
+  stopsExtension.manifest.adapter = { household: true, settings: [
+    { key: "accountKey", label: "Account key", section: "LTA DataMall", secret: true, required: true, maxLength: 256 },
+    { key: "place", label: "Location", type: "location", section: "Location", secret: false, required: false, maxLength: 128 },
+    { key: "stops", label: "Bus stops", type: "choices", maxItems: 30, placeholder: "Add a bus stop by name or code", secret: false, required: false, maxLength: 256 },
+  ] } as unknown as typeof stopsExtension.manifest.adapter
+  state.installed = [stopsExtension]
+  const stops = [
+    { value: "59009", label: "Yishun Int", detail: "Yishun Ave 2", latitude: 1.4280, longitude: 103.8360 },
+    { value: "59008", label: "Yishun Int", detail: "Yishun Ave 2 · alighting", latitude: 1.4282, longitude: 103.8358 },
+    { value: "59011", label: "Opp Yishun Int", detail: "Yishun Ave 2", latitude: 1.4277, longitude: 103.8366 },
+    { value: "59519", label: "Northpoint City", detail: "Yishun Ave 2", latitude: 1.4297, longitude: 103.8360 },
+    { value: "59073", label: "Blk 846", detail: "Yishun Ring Rd", latitude: 1.4330, longitude: 103.8330 },
+    { value: "83139", label: "Opp Blk 1", detail: "Joo Chiat Rd", latitude: 1.3100, longitude: 103.9000 },
+  ]
+  const saved: Record<string, string | null> = { place: '{"mode":"none"}', stops: null }
+  const saves: Record<string, string>[] = []
+  const searches: { query: string; settings: Record<string, string> }[] = []
+  const metres = (stop: typeof stops[number], place: { latitude: number; longitude: number }) =>
+    Math.round(Math.hypot((stop.latitude - place.latitude) * 111_000, (stop.longitude - place.longitude) * 111_000))
+  const household = { version: 4, location: { label: "Home", latitude: 1.4296, longitude: 103.8354, timeZone: "Asia/Singapore" },
+    timeZone: "Asia/Singapore", timeZoneSet: true, formats: { locale: "en-SG", hourCycle: "h23", units: "metric", weekStart: "monday" } }
+  const placeOf = (value: string | null | undefined) => {
+    const parsed = JSON.parse(value ?? '{"mode":"none"}')
+    return parsed.mode === "custom" ? parsed : parsed.mode === "household" ? household.location : null
+  }
+  await page.route("**/api/v1/household", route => route.fulfill({ json: household }))
+  await page.route(`**/api/v1/integrations/${buses}**`, async route => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
+    const method = route.request().method()
+    const summary = { id: buses, name: "Bus arrivals", kind: "external", enabled: true, status: "ready", allowDeviceControl: false, lastGoodAt, extensionId: stopsExtension.id }
+    if (path === `/integrations/${buses}` && method === "GET") return route.fulfill({ json: summary })
+    if (path.endsWith("/connection")) return route.fulfill({ json: { id: buses, name: "Bus arrivals", kind: "external", endpoint: "haku-runtime://example.bus",
+      settings: { accountKey: { set: true }, place: { value: saved.place }, stops: { value: saved.stops } } } })
+    if (path.endsWith("/resources")) {
+      const listed = JSON.parse(saved.stops ?? "[]") as { value: string; label: string }[]
+      return route.fulfill({ json: { items: listed.map((stop, order) => ({ id: `b4ffb968-75ff-40f1-ad0f-6219840${stop.value}`, integrationId: buses, key: stop.value,
+        label: stop.label, capabilities: ["example.bus.arrivals.v1"], availability: "ready", allowDeviceControl: false, order, enabled: true, disabledAt: null,
+        publishedWidgetCount: stop.value === "59009" ? 2 : stop.value === "59519" ? 1 : 0 })), nextCursor: null } })
+    }
+    if (path.endsWith("/settings") && method === "PUT") {
+      const body = route.request().postDataJSON().settings as Record<string, string>
+      saves.push(body)
+      Object.assign(saved, Object.fromEntries(Object.entries(body).filter(([key]) => key !== "accountKey")))
+      return route.fulfill({ json: summary })
+    }
+    if (path.endsWith("/settings/stops/options")) {
+      const body = route.request().postDataJSON() as { query: string; settings: Record<string, string> }
+      searches.push(body)
+      const place = placeOf(body.settings.place ?? saved.place)
+      const query = body.query.toLowerCase()
+      const found = stops.filter(stop => !query || stop.value.startsWith(query) || stop.label.toLowerCase().includes(query))
+      const options = place
+        ? found.sort((a, b) => metres(a, place) - metres(b, place)).map(stop => ({ value: stop.value, label: stop.label, detail: stop.detail,
+          meta: metres(stop, place) < 1000 ? `${metres(stop, place)} m` : `${(metres(stop, place) / 1000).toFixed(1)} km`, ...query ? {} : { group: "Nearest first" } }))
+        : found.map(stop => ({ value: stop.value, label: stop.label, detail: stop.detail }))
+      return route.fulfill({ json: { options } })
+    }
+    return route.fallback()
+  })
+
+  // Empty to start: the Resources tab points at Settings.
+  await page.goto(`integrations/${buses}?tab=resources`)
+  await expect(page.getByRole("heading", { name: "No bus stops yet" })).toBeVisible()
+  await capture(page, info, "K14a-no-stops-yet")
+  await page.getByRole("button", { name: "Open Settings" }).click()
+  await expect(page).toHaveURL(/tab=settings/)
+  await expect(page.getByText("Set", { exact: true })).toBeVisible()
+  await expect(page.getByText("0 of 30")).toBeVisible()
+  await capture(page, info, "K14b-settings-empty")
+
+  // No location: search by name or code.
+  const search = page.getByRole("combobox", { name: "Add a bus stop by name or code" })
+  await search.fill("yishun int")
+  await expect(page.getByRole("option", { name: /59009/ })).toBeVisible()
+  await capture(page, info, "K14c-search-by-name")
+  await page.getByRole("option", { name: /59009/ }).click()
+  await expect(page.getByRole("list", { name: "Bus stops" }).getByText("Yishun Int")).toBeVisible()
+
+  // A location sorts the search by distance, before it's saved.
+  await page.getByRole("button", { name: "Change…" }).click()
+  const location = page.getByRole("dialog", { name: "Location" })
+  await location.getByLabel("Household location").check()
+  await capture(page, info, "K14d-location-dialog")
+  await location.getByRole("button", { name: "Done" }).click()
+  await expect(page.getByText("Household", { exact: true })).toBeVisible()
+  await search.fill("")
+  await search.click()
+  await expect(page.getByText("Nearest first")).toBeVisible()
+  expect(searches.at(-1)?.settings).toMatchObject({ place: '{"mode":"household"}' })
+  await capture(page, info, "K14e-nearest-first")
+  await page.getByRole("option", { name: /59519/ }).click()
+  await search.click()
+  await page.getByRole("option", { name: /59073/ }).click()
+  await page.keyboard.press("Escape")
+
+  // Reorder with the keyboard, then save.
+  await page.getByRole("button", { name: "Reorder Blk 846" }).focus()
+  await page.keyboard.press("ArrowUp")
+  await expect(page.getByRole("list", { name: "Bus stops" }).locator("li").nth(1)).toContainText("Blk 846")
+  await capture(page, info, "K14f-stops-draft")
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible()
+  expect(saves.at(-1)).toEqual({ stops: JSON.stringify([
+    { value: "59009", label: "Yishun Int", detail: "Yishun Ave 2" }, { value: "59073", label: "Blk 846", detail: "Yishun Ring Rd" },
+    { value: "59519", label: "Northpoint City", detail: "Yishun Ave 2" }]), place: '{"mode":"household"}' })
+  await expect(page.getByText("Yishun Ave 2 · Used by 2 widgets")).toBeVisible()
+  await capture(page, info, "K14g-stops-saved")
+
+  // A stop in use asks before it goes.
+  await page.getByRole("button", { name: "Remove Yishun Int" }).click()
+  const confirm = page.getByRole("dialog", { name: "Remove Yishun Int?" })
+  await expect(confirm.getByText("Used by 2 widgets. They show as unavailable after you save.")).toBeVisible()
+  await capture(page, info, "K14h-remove-in-use")
+  await confirm.getByRole("button", { name: "Remove" }).click()
+  await expect(page.getByRole("button", { name: "Discard" })).toBeVisible()
+  await page.getByRole("button", { name: "Discard" }).click()
+  await expect(page.getByRole("list", { name: "Bus stops" }).getByText("Yishun Int")).toBeVisible()
+
+  // The Resources tab lists the saved stops.
+  await page.getByRole("tab", { name: "Resources" }).click()
+  await expect(page.getByLabel("Resources").getByText("Northpoint City").filter({ visible: true })).toBeVisible()
+})
+
+test("Home Assistant's Settings tab chooses what comes in, names and read ahead, and holds device control (HAK-390)", async ({ page }, info) => {
+  await mockIntegrations(page)
+  const saved: Record<string, string | null> = {}
+  const saves: Record<string, string>[] = []
+  const areas = [{ value: "kitchen", label: "Kitchen" }, { value: "living_room", label: "Living room" }, { value: "bedroom", label: "Bedroom" }, { value: "garden", label: "Garden" }]
+  const entities = [
+    { value: "a1b2c3d4e5f60718293a4b5c6d7e8f90", label: "Garden temperature", detail: "sensor.garden_temperature" },
+    { value: "b1b2c3d4e5f60718293a4b5c6d7e8f90", label: "Garden lights", detail: "light.garden" },
+    { value: "c1b2c3d4e5f60718293a4b5c6d7e8f90", label: "Garage door", detail: "cover.garage_door" },
+  ]
+  await page.route(`**/api/v1/integrations/${incumbent}/**`, async route => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
+    const method = route.request().method()
+    if (path.endsWith("/connection")) return route.fulfill({ json: { id: incumbent, name: "Home Assistant · Home", kind: "home-assistant",
+      endpoint: "http://192.168.1.20:8123", signedIn: true, settings: Object.fromEntries(Object.entries(saved).map(([key, value]) => [key, { value }])) } })
+    if (path.endsWith("/settings") && method === "PUT") {
+      const body = route.request().postDataJSON().settings as Record<string, string>
+      saves.push(body)
+      Object.assign(saved, body)
+      return route.fulfill({ json: { id: incumbent, name: "Home Assistant · Home", kind: "home-assistant", enabled: true, status: "connecting", allowDeviceControl: false, lastGoodAt } })
+    }
+    const options = path.match(/\/settings\/(\w+)\/options$/)
+    if (options) {
+      const query = String(route.request().postDataJSON().query).toLowerCase()
+      const pool = options[1] === "areas" ? areas : options[1] === "labels" ? [] : query ? entities : []
+      return route.fulfill({ json: { options: pool.filter(item => item.label.toLowerCase().includes(query) || ("detail" in item && String(item.detail).includes(query))) } })
+    }
+    return route.fallback()
+  })
+
+  await page.goto(`integrations/${incumbent}?tab=settings`)
+  await expect(page.getByRole("switch", { name: "Device control" })).not.toBeChecked()
+  await expect(page.getByRole("switch", { name: "Lights", exact: true })).toBeChecked()
+  await expect(page.getByRole("combobox", { name: "Add an area" })).toHaveCount(0)
+  await capture(page, info, "K16a-home-assistant-settings")
+
+  // Chosen areas shows the area list; the search lists every area.
+  await page.getByRole("combobox", { name: "Bring in", exact: true }).click()
+  await page.getByRole("option", { name: "Chosen areas" }).click()
+  const areaSearch = page.getByRole("combobox", { name: "Add an area" })
+  await areaSearch.click()
+  await page.getByRole("option", { name: "Kitchen" }).click()
+  await areaSearch.click()
+  await page.getByRole("option", { name: "Living room" }).click()
+  await page.keyboard.press("Escape")
+  await page.getByRole("switch", { name: "Sensors", exact: true }).click()
+
+  // Entities by name or entity ID, without Home Assistant's IDs on show.
+  const include = page.getByRole("combobox", { name: "Add an entity" })
+  await include.fill("garden")
+  await expect(page.getByRole("option", { name: /Garden temperature/ })).toBeVisible()
+  await expect(page.getByRole("option", { name: /a1b2c3d4/ })).toHaveCount(0)
+  await capture(page, info, "K16b-home-assistant-entity-search")
+  await page.getByRole("option", { name: /Garden temperature/ }).click()
+  await page.keyboard.press("Escape")
+
+  await page.getByRole("combobox", { name: "Names", exact: true }).click()
+  await page.getByRole("option", { name: "Area · name" }).click()
+  await page.getByRole("combobox", { name: "Read ahead" }).click()
+  await page.getByRole("option", { name: "1 month" }).click()
+  await capture(page, info, "K16c-home-assistant-settings-draft")
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible()
+  expect(saves.at(-1)).toEqual({
+    bringIn: "areas", areas: JSON.stringify([{ value: "kitchen", label: "Kitchen" }, { value: "living_room", label: "Living room" }]),
+    kindSensors: "false", include: JSON.stringify([entities[0]]), names: "area", calendarDays: "31",
+  })
+  await capture(page, info, "K16d-home-assistant-settings-saved")
+
+  // The Overview keeps the connection; device control lives on Settings.
+  await page.getByRole("tab", { name: "Overview" }).click()
+  await expect(page.getByRole("switch", { name: "Device control" })).toHaveCount(0)
 })

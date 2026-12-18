@@ -65,6 +65,16 @@ export async function replaceIntegrationConfiguration(
   return integration
 }
 
+/** Replaces a connection's adapter settings without touching its endpoint, credential or live session (doc 12). */
+export async function replaceIntegrationSettings(db: PoolClient, id: string, version: string, settingsEnvelope: string | null) {
+  const { rows: [integration] } = await db.query<Integration>(`
+    UPDATE haku_v1.integrations SET settings_envelope = $3, configuration_version = configuration_version + 1
+    WHERE id = $1 AND configuration_version = $2 AND retired_at IS NULL RETURNING ${summary}
+  `, [id, version, settingsEnvelope])
+  if (!integration) throw new V1Problem(409, 'INTEGRATION_CHANGED', 'Conflict')
+  return integration
+}
+
 /** Renames a connection without touching its endpoint, credential or live session. */
 export async function renameIntegration(db: PoolClient, id: string, version: string, name: string) {
   const { rows: [integration] } = await db.query<Integration>(`

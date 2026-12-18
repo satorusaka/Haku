@@ -271,7 +271,8 @@ function NeedsAttention({ displays, integrations }: { displays: Display[]; integ
       return controls ? [{
         key: `readonly-${readOnly[index]!.id}`, icon: LockIcon, tone: "neutral" as const,
         title: `${controls} published ${controls === 1 ? "control is" : "controls are"} read-only`,
-        detail: `Device control is off for ${readOnly[index]!.name}`, to: `/integrations/${readOnly[index]!.id}`,
+        detail: `Device control is off for ${readOnly[index]!.name}`,
+        to: `/integrations/${readOnly[index]!.id}${readOnly[index]!.kind === "home-assistant" ? "?tab=settings" : ""}`,
       }] : []
     }),
   ]

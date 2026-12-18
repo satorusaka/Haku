@@ -52,7 +52,7 @@ export type V3Setting =
    * is an input's list of strings, such as a mode list's `modes`, or fixed options, which `offeredBy` (an input's list)
    * narrows to the ones the device offers. A list from an input may default to null: follow the device's options and order.
    */
-  | { kind: 'list'; default: string[] | null; label: string; max: number; options: V3Ref | V3SettingOption[]; offeredBy?: V3Ref }
+  | { kind: 'list'; default: string[] | null; label: string; max: number; options: V3Ref | V3SettingOption[]; offeredBy?: V3Ref; names?: { shown: string; hidden: string } }
   /** An icon the Owner picks for each option of an input's list of strings (HAK-352), drawn by a choice's `owner.icons`. */
   | { kind: 'optionIcons'; default: Record<string, IconName>; label: string; options: V3Ref }
 /** A fixed option of a list setting: its value, its name in Studio and, optionally, its glyph there. */

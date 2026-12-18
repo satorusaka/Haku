@@ -68,12 +68,15 @@ export const iconSetting = (label: string, initial: Extract<NodeOf<'icon'>['name
  * The options the Owner shows, in their order (HAK-352), for a choice's `owner.order`: Studio draws Shown and Hidden lists
  * to drag between. `options` is an input's list of strings, such as `control.field('modes')`, or fixed options, which
  * `offeredBy` (an input's list) narrows to what the device offers. `initial` defaults to null for a list from an input:
- * follow the device's options and order until the Owner changes them. Fixed options need an `initial` list.
+ * follow the device's options and order until the Owner changes them; `initial: []` starts with none, for favourites
+ * the Owner picks (HAK-388). Fixed options need an `initial` list. `cards` names Studio's two cards, such as
+ * `['Favourites', 'Other services']`. Read the list with `among` to pick out or pin its items, in its order.
  */
-export function listSetting(label: string, options: V3Ref | readonly V3SettingOption[], { max, initial = null, offeredBy }:
-  { max: number; initial?: readonly string[] | null; offeredBy?: V3Ref }) {
+export function listSetting(label: string, options: V3Ref | readonly V3SettingOption[], { max, initial = null, offeredBy, cards }:
+  { max: number; initial?: readonly string[] | null; offeredBy?: V3Ref; cards?: readonly [shown: string, hidden: string] }) {
   return record({ kind: 'list' as const, label, default: initial === null ? null : [...initial], max,
-    options: Array.isArray(options) ? options.map(option => ({ ...option })) : options as V3Ref, ...(offeredBy ? { offeredBy } : {}) })
+    options: Array.isArray(options) ? options.map(option => ({ ...option })) : options as V3Ref, ...(offeredBy ? { offeredBy } : {}),
+    ...(cards ? { names: { shown: cards[0], hidden: cards[1] } } : {}) })
 }
 /**
  * An icon the Owner picks for each option of an input's list of strings (HAK-352), for a choice's `owner.icons`: Studio

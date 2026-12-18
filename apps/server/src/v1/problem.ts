@@ -5,7 +5,7 @@ export type ProblemDetails = {
   artifact?: { path: string, expectedSha256: string, receivedSha256: string }
   /** With INTEGRATION_TEST_FAILED or CONNECTOR_TEST_FAILED: why the connection couldn't be verified. */
   testResult?: 'unreachable' | 'invalidCredentials' | 'incompatible' | 'restrictedEndpoint'
-  /** With INTEGRATION_TEST_FAILED: an extension module's own words for why it stopped (HAK-363). */
+  /** With INTEGRATION_TEST_FAILED or SETTING_SEARCH_FAILED: an extension module's own words for why it stopped or couldn't search (HAK-363, doc 12). */
   testMessage?: string
   /** With CLIENT_UPDATE_REQUIRED: the widget format this server runs. */
   widgetFormat?: 2 | 3

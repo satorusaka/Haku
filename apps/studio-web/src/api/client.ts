@@ -2,6 +2,7 @@ import { api, apiNoContent, apiV1, RequestError } from "@haku/browser"
 import type { CalendarColor } from "@haku/contracts/v3"
 import {
   v1IntegrationAddressTestSchema,
+  v1IntegrationSettingOptionsSchema,
   v1AccountSchema,
   v1AccountPageSchema,
   v1AuthStateSchema,
@@ -220,6 +221,12 @@ export const studioApi = {
     apiV1(`${integrationPath(id)}/enabled`, v1IntegrationSchema, { method: "PUT", body: { enabled } }),
   /** Owner only. The endpoint stays out of integration summaries, so the edit dialog reads it here. */
   integrationConnection: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/connection`, v1IntegrationConnectionSchema, { signal }),
+  /** Owner only. Saves the Settings tab: plain changes apply to the running module, a new secret reconnects. */
+  updateIntegrationSettings: (id: string, settings: Record<string, string>) =>
+    apiV1(`${integrationPath(id)}/settings`, v1IntegrationSchema, { method: "PUT", body: { settings } }),
+  /** Owner only. The running module's matches for a list setting, with the unsaved plain values. */
+  searchIntegrationSettingOptions: (id: string, key: string, query: string, settings: Record<string, string>, signal?: AbortSignal) =>
+    apiV1(`${integrationPath(id)}/settings/${path(key)}/options`, v1IntegrationSettingOptionsSchema, { method: "POST", body: { query, settings }, signal }),
   /** Owner only. A runtime module's live counters and recent log lines; 404 for other connections. */
   integrationRuntime: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/runtime`, v1IntegrationRuntimeSchema, { signal }),
   /** Owner only. Gives the module an approximate location (about 1 km) when it asks for a precise one; it restarts. */

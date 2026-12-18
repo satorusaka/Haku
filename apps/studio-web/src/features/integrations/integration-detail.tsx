@@ -6,8 +6,10 @@ import {
   Search01Icon as SearchIcon,
   Alert02Icon as TriangleAlertIcon,
   ArrowLeft02Icon as ArrowLeftIcon,
+  TouchInteraction01Icon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
+import { homeAssistantSettings } from "@haku/contracts"
 import { useEffect, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 import { studioApi, type Integration, type IntegrationResource } from "@/api/client"
@@ -21,6 +23,7 @@ import { Button } from "@/components/ui/button"
 import { MenuItem } from "@/components/ui/menu"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
+import { SettingsRow, SettingsSection } from "@/components/haku/settings-card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { LiveShell } from "@/features/live-shell"
@@ -33,7 +36,8 @@ import {
   columnLabel, ConnectionStatus, withParts, IntegrationToolbar, useKindLabel, lastContact, resourceCount, ResourceStatus,
   tableBodyClasses, tableClasses, tableHeadClasses,
 } from "./integration-state"
-import { IntegrationAddressRow } from "./integration-connection"
+import { IntegrationAddressRow, useIntegrationConnection } from "./integration-connection"
+import { IntegrationSettings } from "./integration-settings"
 import { IntegrationLifecycle } from "./integration-lifecycle"
 import { RuntimeStatusSection } from "./runtime-status"
 import { clearHomeAssistantSignInDraft, homeAssistantSignInOutcome, withoutSignInOutcome } from "./home-assistant-sign-in"
@@ -80,8 +84,20 @@ function IntegrationContent({ integration, heading, error }: {
   const [policyOpen, setPolicyOpen] = useState(false)
   const [policyTarget, setPolicyTarget] = useState<boolean | null>(null)
   const policyButton = useRef<HTMLButtonElement>(null)
+  const policySwitch = useRef<HTMLElement>(null)
   const reconnect = useReconnectIntegration(integration.id)
-  const active = params.get("tab") === "resources" ? "resources" : "overview"
+  // The linked extension's settings get their own tab (doc 12).
+  const linked = useInstalledExtensions().data?.find(item => item.id === integration.extensionId)
+  // Home Assistant declares its own (HAK-390), and its device control moves there.
+  const homeAssistant = integration.kind === "home-assistant"
+  const declared = homeAssistant ? homeAssistantSettings : integration.kind === "external" ? linked?.manifest.adapter?.settings ?? [] : []
+  const connection = useIntegrationConnection(integration)
+  const tabs = ["overview", ...declared.length ? ["settings"] : [], "resources"]
+  const requested = params.get("tab") ?? "overview"
+  const active = tabs.includes(requested) ? requested : "overview"
+  const openTab = (value: string) => setParams(value === "overview" ? {} : { tab: value }, { replace: true })
+  // A list setting makes the resources (a bus stop per item), so an empty catalog points there.
+  const listSetting = homeAssistant ? undefined : declared.find(setting => setting.type === "choices")
   // Back from Sign in with Home Assistant: say how it went once, then drop it from the address.
   const [signInOutcome] = useState(() => homeAssistantSignInOutcome(params))
   useEffect(() => {
@@ -93,6 +109,25 @@ function IntegrationContent({ integration, heading, error }: {
   const policyAction = integration.allowDeviceControl ? "Turn off device control" : "Review device controls"
   const canChangePolicy = integration.allowDeviceControl || integration.kind === "home-assistant" ||
     (integration.kind === "external" && catalog.data?.some(supportsControl))
+
+  const deviceControl = <DetailSection title="Device control" compact={phone}
+    footer={canChangePolicy && <Button ref={policyButton} variant="outline"
+      onClick={() => { setPolicyTarget(!integration.allowDeviceControl); setPolicyOpen(true) }}>{policyAction}</Button>}>
+    <dl>
+      <DetailRow label="Allow device control">
+        <StatusBadge tone={integration.allowDeviceControl ? "positive" : "neutral"}>{integration.allowDeviceControl ? "On" : "Off"}</StatusBadge>
+      </DetailRow>
+    </dl>
+    <p className="px-4 py-3 text-sm text-haku-secondary">{canChangePolicy ? "Resources can show state with device control off. Turning it on lets people use eligible controls on paired displays as soon as their resources report fresh state."
+      : "Device control is available when a compatible resource is reported."}</p>
+  </DetailSection>
+  // On Home Assistant's Settings tab, device control is one more settings row (HAK-390). The switch still asks first.
+  const deviceControlSetting = <SettingsSection title="Device control">
+    <SettingsRow icon={TouchInteraction01Icon} label="Allow device control" note="Lets people use controls on paired displays.">
+      <Switch ref={policySwitch} aria-label="Device control" checked={integration.allowDeviceControl}
+        onCheckedChange={checked => { setPolicyTarget(checked === true); setPolicyOpen(true) }} />
+    </SettingsRow>
+  </SettingsSection>
 
   return <LiveShell section="integrations" title={integration.name} detail>
     <header className="px-4 pt-4 pb-3 sm:px-6 lg:px-10 lg:pt-7">
@@ -116,17 +151,18 @@ function IntegrationContent({ integration, heading, error }: {
       {reconnect.isSuccess && <p className="mt-2 text-sm text-haku-secondary" role="status">Reconnect requested. Status updates when the provider responds.</p>}
     </header>
 
-    <Tabs value={active} onValueChange={value => setParams(value === "resources" ? { tab: "resources" } : {}, { replace: true })}>
+    <Tabs value={active} onValueChange={value => openTab(String(value))}>
       <div className="mx-4 border-b border-haku-divider-subtle sm:mx-6 lg:mx-10">
         <TabsList variant="underline" aria-label="Integration details">
           <TabsTab value="overview">Overview</TabsTab>
+          {declared.length > 0 && <TabsTab value="settings">Settings</TabsTab>}
           <TabsTab value="resources">Resources</TabsTab>
           {/* HAK-264: the kinds this integration raises, with Send test. Disabled until the v3 cutover. */}
           <TabsTab value="events" disabled title="With SDK v3">Events</TabsTab>
         </TabsList>
       </div>
       <TabsPanel value="overview">
-        <div className="grid items-start gap-5 px-4 pt-3 pb-8 sm:px-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] lg:px-10">
+        <div className={`grid items-start gap-5 px-4 pt-3 pb-8 sm:px-6 lg:px-10 ${homeAssistant ? "max-w-3xl" : "lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]"}`}>
           <DetailSection title="Connection" compact={phone} footer={<IntegrationLifecycle integration={integration} phone={phone} fallbackFocus={heading} />}>
             <dl>
               <DetailRow label="Status"><ConnectionStatus status={integration.status} /></DetailRow>
@@ -148,22 +184,21 @@ function IntegrationContent({ integration, heading, error }: {
               <Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={RefreshIcon} />Retry resource details</Button>
             </div>}
           </DetailSection>
-          <div className="grid gap-5">
-          <DetailSection title="Device control" compact={phone}
-            footer={canChangePolicy && <Button ref={policyButton} variant="outline"
-              onClick={() => { setPolicyTarget(!integration.allowDeviceControl); setPolicyOpen(true) }}>{policyAction}</Button>}>
-            <dl>
-              <DetailRow label="Allow device control">
-                <StatusBadge tone={integration.allowDeviceControl ? "positive" : "neutral"}>{integration.allowDeviceControl ? "On" : "Off"}</StatusBadge>
-              </DetailRow>
-            </dl>
-            <p className="px-4 py-3 text-sm text-haku-secondary">{canChangePolicy ? "Resources can show state with device control off. Turning it on lets people use eligible controls on paired displays as soon as their resources report fresh state."
-              : "Device control is available when a compatible resource is reported."}</p>
-          </DetailSection>
+          {!homeAssistant && <div className="grid gap-5">
+            {deviceControl}
             {integration.kind === "external" && <RuntimeStatusSection integration={integration} compact={phone} />}
-          </div>
+          </div>}
         </div>
       </TabsPanel>
+      {declared.length > 0 && (linked || homeAssistant) && <TabsPanel value="settings">
+        {connection.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading settings…</p>
+          : connection.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load settings" description={problemMessage(connection.error)}
+            action={<Button variant="outline" onClick={() => void connection.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />
+          : <IntegrationSettings integration={integration} declared={declared} title={linked?.manifest.title ?? integration.name}
+            extension={linked} saved={connection.data?.settings} resources={catalog.data} phone={phone}>
+            {homeAssistant && deviceControlSetting}
+          </IntegrationSettings>}
+      </TabsPanel>}
       <TabsPanel value="resources">
         <div className="px-4 pb-4 sm:px-6 lg:px-10">
           <IntegrationToolbar label="Search resources" search={resourceSearch} onSearch={setResourceSearch}
@@ -175,11 +210,12 @@ function IntegrationContent({ integration, heading, error }: {
           : catalog.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load resources" description={problemMessage(catalog.error)}
             action={<Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />
           : <ResourceList integration={integration} resources={catalog.data ?? []} search={resourceSearch} phone={phone}
-            clearSearch={() => setResourceSearch("")} />}
+            clearSearch={() => setResourceSearch("")}
+            empty={listSetting ? { title: `No ${listSetting.label.toLowerCase()} yet`, action: "Open Settings", onAction: () => openTab("settings") } : undefined} />}
       </TabsPanel>
     </Tabs>
     {policyTarget !== null && <PolicyDialog integration={integration} enabled={policyTarget} phone={phone}
-      open={policyOpen} onOpenChange={setPolicyOpen} afterClose={() => setPolicyTarget(null)} finalFocus={() => policyButton.current} />}
+      open={policyOpen} onOpenChange={setPolicyOpen} afterClose={() => setPolicyTarget(null)} finalFocus={() => homeAssistant ? policySwitch.current : policyButton.current} />}
   </LiveShell>
 }
 
@@ -187,12 +223,14 @@ const editorReach = "Editors can use every enabled resource on displays in their
 
 const widgetCount = (count: number | undefined) => count === undefined ? "—" : count === 1 ? "1 widget" : `${count} widgets`
 
-export function ResourceList({ integration, resources, search, clearSearch, phone }: {
+export function ResourceList({ integration, resources, search, clearSearch, phone, empty }: {
   integration: Integration
   resources: IntegrationResource[]
   search: string
   clearSearch: () => void
   phone: boolean
+  /** What an empty catalog says when the resources come from a setting. */
+  empty?: { title: string; action: string; onAction: () => void }
 }) {
   const toggle = useSetResourceEnabled(integration.id)
   const recolor = useSetResourceColor()
@@ -209,6 +247,8 @@ export function ResourceList({ integration, resources, search, clearSearch, phon
     const prefix = part && resource.partOf ? `${byId.get(resource.partOf)?.label} · ` : ""
     return prefix && resource.label.startsWith(prefix) ? resource.label.slice(prefix.length) : resource.label
   }
+  if (!resources.filter(resource => resource.availability !== "retired").length && empty) return <EmptyState icon={<StudioIcon icon={PlugIcon} />}
+    title={empty.title} action={<Button variant="outline" onClick={empty.onAction}>{empty.action}</Button>} />
   if (!resources.length) return <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="No resources yet"
     description="Resources will appear when the connection reports its catalog." />
   if (!visible.length) return <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No resources match your search"
@@ -326,7 +366,7 @@ function PolicyDialog({ integration, enabled, phone, open, onOpenChange, afterCl
   open: boolean
   onOpenChange: (open: boolean) => void
   afterClose: () => void
-  finalFocus: () => HTMLButtonElement | null
+  finalFocus: () => HTMLElement | null
 }) {
   const client = useQueryClient()
   const pending = useRef(false)

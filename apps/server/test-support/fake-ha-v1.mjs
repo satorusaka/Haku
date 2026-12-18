@@ -134,6 +134,9 @@ export async function fakeHomeAssistant(t, address) {
         get_config: { time_zone: fixture.timeZone, ...(fixture.locationName ? { location_name: fixture.locationName } : {}), ...(fixture.temperatureUnit ? { unit_system: { temperature: fixture.temperatureUnit } } : {}) },
         subscribe_events: null,
         'frontend/get_icons': fixture.icons ?? { resources: {} },
+        'config/area_registry/list': fixture.areas ?? [],
+        'config/label_registry/list': fixture.labels ?? [],
+        'config/device_registry/list': fixture.devices ?? [],
       }
       assert.ok(Object.hasOwn(results, type), 'unexpected Home Assistant request: ' + type)
       if (type === 'subscribe_events') {

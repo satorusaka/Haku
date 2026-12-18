@@ -175,7 +175,8 @@ function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocu
   // The linked extension's adapter settings, such as a service's API key.
   const [settings, setSettings] = useState<Record<string, string>>({})
   const linked = runtime ?? providers.find(item => item.id === config.extensionId)
-  const declared = linked?.manifest.adapter?.settings ?? []
+  // Adding asks only for required settings; the rest are on the Settings tab (doc 12).
+  const declared = (linked?.manifest.adapter?.settings ?? []).filter(setting => setting.required)
   // ADR-025: writable connections start with device control on. The Owner can turn it off before saving.
   // A module that declares no actions has no controls, so its connection starts with device control off and doesn't ask.
   const controls = !runtime || runtime.manifest.runtime?.actions !== false
