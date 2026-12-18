@@ -438,4 +438,5 @@
 .hv3 .hv3-image img.hv3-image-out { animation: hv3-image-out 520ms linear both; }
 @keyframes hv3-image-in { from { opacity: 0; transform: scale(1.06); } }
 @keyframes hv3-image-out { to { opacity: 0; } }
+.hv3 .hv3-image img.hv3-image-wait { opacity: 0; }
 .hv3[data-motion="reduced"] .hv3-image img.hv3-image-in { animation-name: hv3-fade-in; }
