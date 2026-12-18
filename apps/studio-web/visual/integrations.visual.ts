@@ -657,7 +657,7 @@ test("an extension's Settings tab adds bus stops from a search and saves without
   // A location sorts the search by distance, before it's saved.
   await page.getByRole("button", { name: "Change…" }).click()
   const location = page.getByRole("dialog", { name: "Location" })
-  await location.getByLabel("Household location").check()
+  await location.getByRole("radio", { name: "Household location" }).click()
   await capture(page, info, "K14d-location-dialog")
   await location.getByRole("button", { name: "Done" }).click()
   await expect(page.getByText("Household", { exact: true })).toBeVisible()

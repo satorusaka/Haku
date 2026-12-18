@@ -1,4 +1,5 @@
 import type { DisplayStyle } from "@haku/renderer-react"
+import { ParentCrumb } from "@/components/haku/parent-crumb"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { Fragment, useCallback, useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
@@ -448,12 +449,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const narrowContent = screenNeeded ? <ScreenNeeded configuration={configuration} reportedScreen={reportedScreen}
     readOnly={readOnly || Boolean(viewConfiguration)} onChange={change} /> : <div className="mx-auto grid w-full max-w-xl content-start gap-4 px-4 pt-4 pb-10">
     <div>
-      {pagesLink && <Breadcrumb aria-label="Breadcrumb" className="mb-2">
-        <BreadcrumbList className="gap-2 text-xs text-haku-secondary sm:gap-2">
-          <BreadcrumbItem><BreadcrumbLink render={<Link to={pagesLink} />} className="hover:underline">{name}</BreadcrumbLink></BreadcrumbItem>
-          <BreadcrumbSeparator>/</BreadcrumbSeparator>
-        </BreadcrumbList>
-      </Breadcrumb>}
+      {pagesLink && <ParentCrumb to={pagesLink} label={name} />}
       <Heading className="text-2xl leading-8 font-normal">Pages</Heading>
       <div className="mt-1 flex min-h-8 flex-wrap items-center justify-between gap-2 text-sm text-haku-secondary">
         {narrowStatus ?? <p>{viewConfiguration ? "Published preview" : "Draft preview"}</p>}

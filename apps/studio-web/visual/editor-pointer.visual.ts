@@ -82,7 +82,7 @@ test("canvas drop moves the same widget, while overlap keeps its position", asyn
   await expect.poll(async () => (await bounds(tile)).y).toBeCloseTo(placed.y, 1)
 
   await page.getByRole("button", { name: "Undo", exact: true }).click()
-  await page.getByRole("button", { name: "Portrait", exact: true }).click()
+  await page.getByRole("radio", { name: "Portrait", exact: true }).click()
   const portrait = home.getByRole("region", { name: "Home", exact: true })
   await expect.poll(async () => (await bounds(portrait)).width).toBeCloseTo(480, 1)
   await expectEvenGridPadding(home, 480)
@@ -99,6 +99,6 @@ test("canvas drop moves the same widget, while overlap keeps its position", asyn
   await drag(handle.x + 2 * ((480 - 24 + 8) / 6) * portraitScale, handle.y, async () => {
     await expect(home.locator(".editor-grid-guides")).toBeVisible()
   }, resize)
-  await expect(inspector.getByRole("button", { name: "4×2" })).toHaveAttribute("aria-pressed", "true")
+  await expect(inspector.getByRole("radio", { name: "4×2" })).toHaveAttribute("aria-checked", "true")
   await expect.poll(async () => (await bounds(tile)).width).toBeGreaterThan(beforeWidth * 1.8)
 })
