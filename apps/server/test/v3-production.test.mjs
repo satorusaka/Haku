@@ -190,6 +190,42 @@ test('a format 3 publication grants placed actions', { skip: !database }, async 
 
 })
 
+test('a built-in Haku no longer ships is retired: it leaves the catalog, drafts and the next publish', { skip: !database }, async t => {
+  const { pool, call, display } = await server(t, { format: 3 })
+  const widgets = await catalog(call)
+  const ids = { words: randomUUID(), stacked: randomUUID() }
+  const published = await publish(call, display, [
+    { id: ids.words, definitionId: widgets['haku.words'].id, bindings: {}, at: { col: 0, row: 0, cols: 2, rows: 2 } },
+    { id: ids.stacked, definitionId: widgets['haku.stacked'].id, bindings: {}, at: { col: 2, row: 0, cols: 2, rows: 2 } },
+  ])
+  const path = '/displays/' + display.id
+  const before = await call('GET', path + '/draft')
+
+  // The next server start ships without Words.
+  const builtins = JSON.parse(readFileSync(new URL('../src/v1/modules/widgets/v3-builtins.json', import.meta.url), 'utf8'))
+  const result = await seedV3Builtins(pool, builtins.filter(item => item.key !== 'haku.words'))
+  assert.deepEqual(result.retired, ['haku.words'])
+  assert.equal((await catalog(call))['haku.words'], undefined)
+  // Studio's draft drops it; the display keeps its published revision until the next publish.
+  const draft = await call('GET', path + '/draft')
+  assert.equal(draft.version, before.version + 1)
+  assert.deepEqual(draft.configuration.pages[0].widgets.map(item => item.id), [ids.stacked])
+  assert.deepEqual(draft.configuration.pages[0].layouts.landscape.placements.map(item => item.instanceId), [ids.stacked])
+  assert.equal((await call('GET', path)).activeRevisionId, published.id)
+
+  // A draft that still holds it (saved before the retirement reached it) publishes without it.
+  const stale = structuredClone(draft.configuration)
+  stale.pages[0].widgets.push({ id: ids.words, definitionId: widgets['haku.words'].id, bindings: {}, settings: {} })
+  stale.pages[0].layouts.landscape.placements.push({ instanceId: ids.words, col: 0, row: 0, cols: 2, rows: 2 })
+  await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: stale })
+  const revision = await call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: published.id }, 201)
+  assert.deepEqual(revision.configuration.pages[0].widgets.map(item => item.id), [ids.stacked])
+
+  // A retired built-in that ships again comes back.
+  assert.deepEqual((await seedV3Builtins(pool, builtins)).retired, [])
+  assert.ok((await catalog(call))['haku.words'])
+})
+
 test('a format 3 publication goes through when a widget overflows', { skip: !database }, async t => {
   const { call, display, resources } = await server(t, { format: 3 })
   const sensor = resources['sensor.kitchen']
