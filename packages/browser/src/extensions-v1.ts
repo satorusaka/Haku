@@ -1,8 +1,11 @@
 import {
   v1ExtensionActivationSchema, v1ExtensionDetailSchema, v1ExtensionImpactSchema, v1ExtensionBrowseSchema, v1ExtensionInstalledListSchema, v1ExtensionPreviewSchema, v1ExtensionReleaseListSchema, v1ExtensionUpdateCheckSchema,
+  v1ExtensionUpdateStateSchema, v1ExtensionHouseholdPolicySchema,
   v1ExtensionSourceListSchema, v1ExtensionSourceSchema, v1GitHubAccountSchema, v1GitHubDeviceFlowSchema, v1GitHubDeviceStatusSchema,
 } from '@haku/contracts'
 import type { V1ExtensionPreview } from '@haku/contracts'
+
+type UpdatePolicy = 'automatic' | 'notify'
 import { api, apiV1 } from './index.ts'
 
 const base = '/extensions'
@@ -56,4 +59,18 @@ export const extensionsV1 = {
   rollback: (packageId: string, expectedVersion: string, signal?: AbortSignal) =>
     apiV1(installedPath(packageId) + '/rollback', v1ExtensionActivationSchema, { method: 'POST', body: { expectedVersion }, signal }),
   remove: (packageId: string, signal?: AbortSignal) => api<void>(installedPath(packageId), { method: 'DELETE', signal }),
+  /** The household's rule for extension updates: apply safe ones on their own, or only tell the Owner. */
+  updatePolicy: (signal?: AbortSignal) => apiV1(base + '/update-policy', v1ExtensionHouseholdPolicySchema, { signal }),
+  setUpdatePolicy: (policy: UpdatePolicy, signal?: AbortSignal) =>
+    apiV1(base + '/update-policy', v1ExtensionHouseholdPolicySchema, { method: 'PUT', body: { policy }, signal }),
+  /** One extension's own rule; null follows the household's. */
+  setExtensionUpdatePolicy: (packageId: string, policy: UpdatePolicy | null, signal?: AbortSignal) =>
+    apiV1(installedPath(packageId) + '/update-policy', v1ExtensionUpdateStateSchema, { method: 'PUT', body: { policy }, signal }),
+  /** Looks for an update now, as the daily check does. */
+  checkForUpdate: (packageId: string, signal?: AbortSignal) =>
+    apiV1(installedPath(packageId) + '/check', v1ExtensionUpdateStateSchema, { method: 'POST', signal }),
+  skipVersion: (packageId: string, version: string, signal?: AbortSignal) =>
+    apiV1(installedPath(packageId) + '/skips', v1ExtensionUpdateStateSchema, { method: 'POST', body: { version }, signal }),
+  unskipVersion: (packageId: string, version: string, signal?: AbortSignal) =>
+    apiV1(installedPath(packageId) + '/skips/' + encodeURIComponent(version), v1ExtensionUpdateStateSchema, { method: 'DELETE', signal }),
 }

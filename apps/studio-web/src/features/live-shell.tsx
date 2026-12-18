@@ -7,6 +7,7 @@ import { AppShell } from "@/shell/app-shell"
 import { navGroups, type NavItem } from "@/shell/nav"
 import { useIntegrationCount } from "./integrations/data"
 import { useAccounts } from "./people/data"
+import { useInstalledExtensions } from "./extensions/data"
 import { LiveNotificationTray } from "./notifications/notification-tray"
 
 const sectionLabels = {
@@ -23,10 +24,14 @@ const groups = navGroups.map(group => ({
   ],
 }))
 
-export function LiveShell({ title, detail, section = "displays", children }: {
+export function LiveShell({ title, detail, section = "displays", page, parent, children }: {
   title: string
   detail?: boolean
   section?: keyof typeof sectionLabels
+  /** A page inside a section with sub-items, such as "installed" under Extensions. */
+  page?: string
+  /** Where a detail page's breadcrumb leads, when not the section itself. */
+  parent?: { label: string; to: string }
   children: ReactNode
 }) {
   const session = useSession()
@@ -34,14 +39,18 @@ export function LiveShell({ title, detail, section = "displays", children }: {
   const fleet = useFleet()
   const integrations = useIntegrationCount(owner)
   const accounts = useAccounts(owner)
+  const extensions = useInstalledExtensions(owner)
+  const waiting = extensions.data?.filter(item => item.update.candidate).length
   return (
-    <AppShell title={title} groups={groups} active={section} role={session.account.role}
-      parentCrumb={detail ? { label: sectionLabels[section], to: `/${section}` } : undefined}
+    <AppShell title={title} groups={groups} active={page ? `${section}/${page}` : section} role={session.account.role}
+      parentCrumb={detail ? parent ?? { label: sectionLabels[section], to: `/${section}` } : undefined}
       counts={{
         displays: !fleet.pending && !fleet.error ? fleet.displays.length : undefined,
         spaces: fleet.spaceCount,
         integrations: owner && integrations.isSuccess ? integrations.data : undefined,
         people: owner && accounts.isSuccess ? accounts.data.length : undefined,
+        "extensions/installed": extensions.data?.length,
+        "extensions/updates": waiting,
       }}
       tray={<LiveNotificationTray />}
       account={initials(session.account.username)} accountSettings onSignOut={session.signOut}>

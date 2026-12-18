@@ -10,7 +10,7 @@ import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
  *
  * A release may be re-tagged under another `version` to stage failures: `tamper` serves its first widget with bytes
  * that no longer match the manifest digest, and `serverMajor` declares an incompatible server.
- * `catalog` publishes a curated haku-catalog.json listing the given repositories.
+ * `catalog` publishes a curated haku-catalog.json listing the given repositories, pinned to their fake releases.
  */
 export async function fakeGitHubExtensions(releases, { catalog } = {}) {
   const files = new Map()
@@ -18,6 +18,7 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
   const repositories = new Map()
   const latest = new Map()
   const listed = new Map()
+  const pins = new Map()
   const file = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
   const register = repository => { if (!repositories.has(repository)) repositories.set(repository, String(9000 + repositories.size)) }
   for (const { directory, version, tamper = false, serverMajor, latest: isLatest = true } of releases) {
@@ -32,7 +33,9 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
       if (tamper && index === 0) bytes = Buffer.concat([bytes, Buffer.from(' ')])
       files.set(manifest.repository + '/' + artifact.path + '?ref=' + sha, file(bytes))
     }
-    const manifestFile = file(Buffer.from(JSON.stringify(manifest, null, 2)))
+    const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 2))
+    pins.set(manifest.repository + '@' + manifest.version, { commit: sha, manifestDigest: sha256(manifestBytes) })
+    const manifestFile = file(manifestBytes)
     files.set(manifest.repository + '/haku-extension.json?ref=' + sha, manifestFile)
     files.set(manifest.repository + '/haku-extension.json?ref=v' + manifest.version, manifestFile)
     const published = listed.get(manifest.repository) ?? []
@@ -46,7 +49,9 @@ export async function fakeGitHubExtensions(releases, { catalog } = {}) {
   if (catalog) {
     register(catalog.repository)
     files.set(catalog.repository + '/haku-catalog.json?ref=HEAD',
-      file(Buffer.from(JSON.stringify({ formatVersion: 1, repositories: catalog.entries }))))
+      // Entries are pinned to the fake releases' commits and manifest digests unless they give their own (HAK-401).
+      file(Buffer.from(JSON.stringify({ formatVersion: 1, repositories: catalog.entries.map(entry =>
+        ({ ...pins.get(entry.repository + '@' + entry.version), ...entry })) }))))
   }
   const state = { available: true }
   return {

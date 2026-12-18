@@ -51,7 +51,8 @@ test('the Extensions browser client discovers and installs only the inspected re
       const { githubId: _, ...release } = pin
       return response({ extension: installed, release: { ...release, manifest }, affectedDisplayIds: [], integrationIds: [] }, 201)
     }
-    return response({ items: [{ ...installed, manifest, commit: pin.commit, manifestDigest: pin.manifestDigest }] })
+    const update = { policy: 'automatic', override: null, checkedAt: null, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null }
+    return response({ items: [{ ...installed, manifest, commit: pin.commit, manifestDigest: pin.manifestDigest, update }] })
   })
   const catalog = await extensionsV1.browse(signal)
   const found = catalog.items[0]
