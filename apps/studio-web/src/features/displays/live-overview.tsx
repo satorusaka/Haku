@@ -38,7 +38,7 @@ import { DisplayActions } from "./display-actions"
 import { PublicationHistory } from "./display-publications"
 import { appearanceSummary } from "./display-settings"
 import { DisplaySettingsSheet } from "./display-settings-sheet"
-import { orderedPages } from "./page-order"
+import { orderedPages, rotationPages } from "./page-order"
 import { PageMiniature } from "./page-miniature"
 import { ago, clientLabel, duration, screenSize } from "./screen-labels"
 
@@ -168,8 +168,9 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
   const onScreen = state === "none" ? configuration?.homePageId : showingPage ?? configuration?.homePageId
   const [selected, setSelected] = useState<string | null>(null)
   const shown = selected ?? onScreen ?? null
-  const list = configuration ? orderedPages(configuration) : []
-  const current = list.find(page => page.id === shown) ?? list[0]
+  // The strip shows the pages the screen rotates through; a cover it is showing still fills the frame.
+  const list = configuration ? rotationPages(configuration) : []
+  const current = (configuration ? orderedPages(configuration) : []).find(page => page.id === shown) ?? list[0]
   const since = screen?.showing?.since
   const caption = selected && selected !== onScreen ? "Preview · not on the screen"
     : state === "online" ? `On screen now${since ? ` · since ${time(since)}` : ""}`
