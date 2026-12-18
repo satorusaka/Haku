@@ -73,7 +73,7 @@ export function NewDisplayDialog({ spaces, defaultSpace, open, onOpenChange, onD
             onChange={event => { setName(event.target.value); if (create.isError) create.reset() }}
             placeholder="Desk clock" required />
           {nameError ? <FieldError match>{nameError}</FieldError> :
-            <FieldDescription>Shown in Studio. Renaming never changes the launch address.</FieldDescription>}
+            <FieldDescription>Shown in Studio. Renaming keeps its screen paired.</FieldDescription>}
         </Field>
         {defaultSpace === null && <Field invalid={Boolean(spaceError)}>
           <FieldLabel>Space</FieldLabel>

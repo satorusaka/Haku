@@ -262,7 +262,9 @@ function Publication({ display, configuration, publishedAt, screen }: {
 function ScreenCard({ display, screen, onPair }: { display: Display; screen: ReturnType<typeof useDisplayScreen>; onPair: (code?: string) => void }) {
   const [code, setCode] = useState("")
   const [copied, setCopied] = useState("")
-  const [unpairOpen, setUnpairOpen] = useState(false)
+  // The pairing the Owner reviewed when the confirmation opened, so a screen paired meanwhile isn't the one unpaired.
+  const [unpairing, setUnpairing] = useState<string | null>(null)
+  const unpairOpen = unpairing !== null
   const input = useRef<HTMLInputElement>(null)
   const settings = useDisplaySettings(display.id)
   const { day } = useClock()
@@ -271,10 +273,14 @@ function ScreenCard({ display, screen, onPair }: { display: Display; screen: Ret
     mutationFn: (pairingId: string) => studioApi.revokePairing(display.id, pairingId),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: keys.screen(display.id) })
-      setUnpairOpen(false)
+      void client.invalidateQueries({ queryKey: ["owner", "activity"] })
+      setUnpairing(null)
     },
   })
-  const reload = useMutation({ mutationFn: () => studioApi.reloadScreen(display.id) })
+  const reload = useMutation({
+    mutationFn: () => studioApi.reloadScreen(display.id),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["owner", "activity"] }),
+  })
   const address = kioskUrl()
   const kiosk = <div className="grid gap-2 border-t border-haku-divider-subtle px-4 py-3">
     <span className="text-xs text-haku-secondary">Kiosk address, the same for every screen</span>
@@ -319,7 +325,7 @@ function ScreenCard({ display, screen, onPair }: { display: Display; screen: Ret
     ["Brightness", settings.data ? `${settings.data.settings.brightness}%` : "…"],
     ["App version", paired.appVersion ?? "Not reported yet"],
   ]
-  return <AlertDialog open={unpairOpen} onOpenChange={next => { if (!unpair.isPending) setUnpairOpen(next) }}>
+  return <AlertDialog open={unpairOpen} onOpenChange={next => { if (!unpair.isPending) setUnpairing(next ? screen.data?.pairingId ?? null : null) }}>
     <Section title="Screen">
       <div className="flex items-center gap-3 px-4 py-3.5">
         <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg border",
@@ -363,7 +369,7 @@ function ScreenCard({ display, screen, onPair }: { display: Display; screen: Ret
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogClose render={<Button variant="ghost" disabled={unpair.isPending} />}>Cancel</AlertDialogClose>
-        <Button variant="destructive-outline" loading={unpair.isPending} onClick={() => unpair.mutate(paired.pairingId)}>Unpair screen</Button>
+        <Button variant="destructive-outline" loading={unpair.isPending} onClick={() => { if (unpairing) unpair.mutate(unpairing) }}>Unpair screen</Button>
       </AlertDialogFooter>
     </AlertDialogPopup>
   </AlertDialog>
