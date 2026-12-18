@@ -24,7 +24,7 @@ it("says how many options the size shows, from the choice's limit at each footpr
     selectedCount={1} onEdit={onEdit} onMove={onMove} />
   const { rerender } = render(draw(4, 2))
   expect(screen.getByText("Shows 10 of 11 available options at this size.")).toBeInTheDocument()
-  fireEvent.click(screen.getByRole("button", { name: "1×1" }))
+  fireEvent.click(screen.getByRole("radio", { name: "1×1" }))
   expect(onMove).toHaveBeenCalledWith({ pageId: page.id, placement: { ...placement, cols: 1, rows: 1 } })
   rerender(draw(1, 1))
   expect(screen.getByText("Shows 1 of 11 available options at this size.")).toBeInTheDocument()
@@ -75,16 +75,16 @@ it("defaults to Icon and label and reloads the saved Show choice", () => {
     entry={{ id: instance.definitionId, key: manifest.key, title: manifest.title, manifest }}
     selectedCount={1} onEdit={onEdit} onMove={() => {}} />
   const { unmount } = render(draw(widget))
-  const show = within(screen.getByRole("group", { name: "Show" }))
-  expect(show.getByRole("button", { name: "Both" })).toHaveAttribute("aria-pressed", "true")
-  fireEvent.click(show.getByRole("button", { name: "Icon" }))
+  const show = within(screen.getByRole("radiogroup", { name: "Show" }))
+  expect(show.getByRole("radio", { name: "Both" })).toHaveAttribute("aria-checked", "true")
+  fireEvent.click(show.getByRole("radio", { name: "Icon" }))
   const saved = onEdit.mock.calls[0]![0]
   expect(saved.settings).toEqual({ ...widget.settings, show: "icon" })
   unmount()
   render(draw(saved))
-  const reloadedShow = within(screen.getByRole("group", { name: "Show" }))
-  expect(reloadedShow.getByRole("button", { name: "Icon" })).toHaveAttribute("aria-pressed", "true")
-  fireEvent.click(reloadedShow.getByRole("button", { name: "Label" }))
+  const reloadedShow = within(screen.getByRole("radiogroup", { name: "Show" }))
+  expect(reloadedShow.getByRole("radio", { name: "Icon" })).toHaveAttribute("aria-checked", "true")
+  fireEvent.click(reloadedShow.getByRole("radio", { name: "Label" }))
   expect(onEdit.mock.lastCall?.[0].settings).toEqual({ ...widget.settings, show: "label" })
 })
 
@@ -134,9 +134,9 @@ it("offers a v3 clock's own Clock setting as Household, 24-hour or 12-hour (ADR-
     entry={{ id: instance.definitionId, key: clock.key, title: clock.title, manifest: clock }}
     selectedCount={1} onEdit={onEdit} onMove={() => {}} />)
   expect(screen.getByRole("heading", { name: "Kitchen clock" })).toBeInTheDocument()
-  const group = screen.getByRole("group", { name: "Clock" })
+  const group = screen.getByRole("radiogroup", { name: "Clock" })
   expect(group.textContent).toBe("Household24-hour12-hour")
-  fireEvent.click(screen.getByRole("button", { name: "12-hour" }))
+  fireEvent.click(screen.getByRole("radio", { name: "12-hour" }))
   expect(onEdit.mock.lastCall?.[0].settings.hourCycle).toBe("h12")
 })
 

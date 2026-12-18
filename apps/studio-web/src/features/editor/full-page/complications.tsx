@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from "react"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem } from "@/components/ui/menu"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { V3SlotDeclaration } from "@haku/contracts/v3"
@@ -21,15 +22,15 @@ export function ComplicationsSection({ slots, catalog, value, onChange, disabled
     <h3 id="complications-heading" className="font-medium">Complications</h3>
     {slots.map(([name, slot]) => {
       const options = slotOptions(slot, catalog)
-      return <label key={name} className="grid grid-cols-[6rem_1fr] items-center gap-3">
-        <span className="text-haku-secondary">{slotLabel(name)}</span>
+      return <Field key={name} className="grid grid-cols-[6rem_1fr] items-center gap-3">
+        <FieldLabel className="font-normal text-haku-secondary">{slotLabel(name)}</FieldLabel>
         <Select items={options} value={value[name] ?? (slot.required ? null : noComplication)} disabled={disabled}
           onValueChange={next => { if (next) onChange(name, next) }}>
           <SelectTrigger aria-label={`${slotLabel(name)} complication`}><SelectValue placeholder="Choose…" /></SelectTrigger>
           <SelectPopup alignItemWithTrigger={false}>{options.map(option =>
             <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectPopup>
         </Select>
-      </label>
+      </Field>
     })}
   </section>
 }

@@ -167,6 +167,12 @@
   --sidebar-ring: var(--color-neutral-400);
 }
 
+/* The coss Sidebar sits on the Haku shell, so its surface and edge use the shell colour and divider. */
+[data-haku-studio][data-theme] {
+  --sidebar: var(--haku-studio-shell-background);
+  --sidebar-border: var(--haku-studio-divider);
+}
+
 /* Studio overrides. Coss owns the generic component roles. */
 :where([data-haku-studio]) {
   --haku-studio-shell-background: #0b0c0e;

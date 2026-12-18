@@ -1,4 +1,5 @@
 import { assetSource } from '@haku/browser/v3'
+import { Field, FieldLabel } from "@/components/ui/field"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentClock, slotContent, type Artifact, type Connection, type LabReactions as LabReactionsState, type PublishedSlot, type Resource } from "@haku/browser/v3"
 import { guidelineHints, isWidget, previewHints, resolveComplication, v3EventKinds, v3PagePresets, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
@@ -190,11 +191,11 @@ function ComplicationPreview({ manifest, digest, lab }: { manifest: V3Complicati
     </div>
     <aside className="space-y-3" aria-label="Inputs">
       {Object.keys(manifest.inputs).length === 0 && <p className="text-muted-foreground">No inputs. This complication reads host scopes only.</p>}
-      {Object.entries(manifest.inputs).map(([key, input]) => <label key={key} className="grid gap-1">
-        <span>{key}</span>
+      {Object.entries(manifest.inputs).map(([key, input]) => <Field key={key} className="items-stretch gap-1">
+        <FieldLabel className="font-normal">{key}</FieldLabel>
         <Choice name={key} value={bindings[key]} change={id => setBindings({ ...bindings, [key]: id })}
           options={lab.resources.filter(r => r.capability === input.capability).map(r => ({ value: r.id, label: r.label }))} />
-      </label>)}
+      </Field>)}
     </aside>
   </section>
 }

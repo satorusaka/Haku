@@ -4,10 +4,10 @@ import {
   ReloadIcon as RefreshIcon,
   Search01Icon as SearchIcon,
 } from "@hugeicons/core-free-icons"
+import { SearchField } from "@/components/haku/search-field"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useId, useRef, useState, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
@@ -90,13 +90,8 @@ export function DisplaysToolbar({ space, setSpace, search, setSearch, isOwner, c
           </MenuPopup>
         </Menu>
       </div>
-      <div className={cn("relative order-last w-full lg:order-none lg:block lg:w-80", !searchOpen && "hidden")}>
-        <Input ref={searchInput} type="search" aria-label="Search displays" placeholder="Search displays" aria-keyshortcuts="Meta+K Control+K"
-          value={search} onChange={event => setSearch(event.target.value)}
-          className="[&_input]:ps-8 lg:[&_input]:pe-10" />
-        <StudioIcon icon={SearchIcon} className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded-sm bg-muted px-1 font-mono text-xs text-muted-foreground lg:block">⌘K</kbd>
-      </div>
+      <SearchField label="Search displays" value={search} onSearch={setSearch} inputRef={searchInput} aria-keyshortcuts="Meta+K Control+K"
+        shortcut="⌘K" className={cn("order-last w-full lg:order-none lg:inline-flex lg:w-80", !searchOpen && "hidden")} />
       <Button variant="outline" size="icon" aria-label="Refresh displays" loading={refreshing} onClick={() => {
         if (onRefresh) void onRefresh()
         else setNotice("Display preview refreshed.")
