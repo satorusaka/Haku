@@ -3,17 +3,17 @@ import { InspectorSections } from "./inspector-sections"
 import type { GridProfile, Orientation, V1Background, V1Configuration } from "@haku/contracts"
 import {
   Add01Icon,
-  ArrowRight01Icon,
   BulbIcon as LightbulbIcon,
   DashboardSquare01Icon as SquaresFourIcon,
   GridViewIcon as GridFourIcon,
   Image01Icon as ImageIcon,
   Maximize01Icon as CornersOutIcon,
   Rotate01Icon as DeviceRotateIcon,
+  Settings02Icon,
 } from "@hugeicons/core-free-icons"
 import type { StudioGlyph } from "@/components/haku/icon"
 import { StudioIcon } from "@/components/haku/icon"
-import { Button } from "@/components/ui/button"
+import { SettingsLinkRow } from "@/components/haku/settings-card"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { BackgroundPicker } from "@/features/backgrounds/background-picker"
 import { describeBackground } from "@/features/backgrounds/backgrounds"
@@ -22,7 +22,7 @@ import { orientationLabel, type DraftWidget, type EditorPage } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName } from "./widget-inspector"
 import { isLight, pageBackgroundOf, type WidgetCatalog } from "./catalog"
-import { PageZoomControl, ScreenControls } from "./screen-inspector"
+import { LayoutsControl, PageZoomControl, ScreenControls } from "./screen-inspector"
 import { InspectorCard, inspectorList, PageCards } from "./page-cards"
 import type { Screen } from "./screen"
 
@@ -89,18 +89,13 @@ function Property({ icon, label, value }: { icon: StudioGlyph; label: string; va
   </div>
 }
 
-/** The display's look in one line, opening the settings sheet: theme and surface, then the background. */
+/** The display's look in one settings row, opening the settings sheet: theme and surface, then the background, with
+ * the key colour on the right. */
 function DisplaySettingsCard({ entry, keyColor }: { entry: DisplaySettingsEntry; keyColor: string }) {
   const detail = [entry.summary, entry.background !== undefined ? describeBackground(entry.background, "No background") : null].filter(Boolean).join(" · ")
-  return <div className="rounded-lg border border-haku-divider bg-haku-raised p-1">
-    <Button variant="ghost" className="h-auto min-w-0 justify-start gap-3 px-2.5 py-2 text-start font-normal" onClick={entry.open}>
-      <span aria-hidden className="size-4 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: keyColor }} />
-      <span className="grid min-w-0 flex-1">
-        <span className="truncate">Display settings</span>
-        {detail && <span className="truncate text-xs text-haku-secondary" title={detail}>{detail}</span>}
-      </span>
-      <StudioIcon icon={ArrowRight01Icon} className="ms-auto shrink-0 text-haku-secondary" />
-    </Button>
+  return <div className="overflow-hidden rounded-lg border border-haku-divider bg-haku-raised">
+    <SettingsLinkRow icon={Settings02Icon} label="Display settings" note={detail || undefined} onClick={entry.open}
+      value={<span aria-hidden className="block size-4 rounded-full border border-black/10" style={{ backgroundColor: keyColor }} />} />
   </div>
 }
 
@@ -126,13 +121,14 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
       <p className="mt-1 font-mono text-xs text-haku-secondary">Display · {pages.length} {pages.length === 1 ? "page" : "pages"}</p>
     </div>
     <InspectorSection title="Screen">
-      <Property icon={DeviceRotateIcon} label="Orientation" value={enabled.length ? enabled.map(item => orientationLabel[item]).join(" · ")
-        : <span className="text-haku-tertiary">Not measured yet</span>} />
+      {!(onChangeConfiguration && enabled.length) && <Property icon={DeviceRotateIcon} label="Orientation" value={enabled.length ? enabled.map(item => orientationLabel[item]).join(" · ")
+        : <span className="text-haku-tertiary">Not measured yet</span>} />}
       {profile && !onChangeConfiguration && <Property icon={CornersOutIcon} label="Resolution" value={`${profile.widthCssPx} × ${profile.heightCssPx}`} />}
       {profile && <Property icon={GridFourIcon} label="Grid" value={`${profile.cols} × ${profile.rows}`} />}
       {onChangeConfiguration && enabled.length > 0 && <div className="mt-2 grid gap-3">
         <ScreenControls configuration={configuration} orientation={orientation} reportedScreen={reportedScreen} readOnly={readOnly}
           labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />
+        <LayoutsControl configuration={configuration} readOnly={readOnly} labelClassName="text-sm text-haku-secondary" onChange={onChangeConfiguration} />
       </div>}
     </InspectorSection>
     {displaySettings && <InspectorSection title="Appearance">

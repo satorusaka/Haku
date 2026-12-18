@@ -439,7 +439,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await addScreen(page, display, id, origin)
 
       // Add, bind and publish it in the editor.
-      await page.goto(studio(`displays/${id}?tab=pages`))
+      await page.goto(studio(`displays/${id}`))
       await page.getByRole("link", { name: "Open editor" }).click()
       await page.getByRole("button", { name: "Add widget", exact: true }).first().click()
       const picker = page.getByRole("dialog", { name: "Add widgets" })

@@ -1,9 +1,9 @@
 import { ReloadIcon as RefreshIcon, Search01Icon as SearchIcon } from "@hugeicons/core-free-icons"
+import { SearchField } from "@/components/haku/search-field"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import type { Integration, IntegrationResource } from "@/api/client"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { useInstalledExtensions } from "@/features/extensions/data"
 import { StatusBadge } from "@/shell/status-badge"
 
@@ -85,11 +85,8 @@ export function IntegrationToolbar({ label, search, onSearch, refreshing, onRefr
   return <div className="mt-4 flex flex-wrap items-center gap-2 sm:mt-6">
     <Button className="md:hidden" size="icon" variant="outline" aria-label={label} aria-expanded={showSearch}
       onClick={() => setShowSearch(show => !show)}><StudioIcon icon={SearchIcon} aria-hidden /></Button>
-    <div className={`relative order-last w-full md:order-none md:block md:w-80 ${showSearch ? "" : "hidden"}`}>
-      <Input ref={searchInput} type="search" aria-label={label} placeholder={label} value={search}
-        onChange={event => onSearch(event.currentTarget.value)} className="[&_input]:ps-8" />
-      <StudioIcon icon={SearchIcon} className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" aria-hidden />
-    </div>
+    <SearchField label={label} value={search} onSearch={onSearch} inputRef={searchInput}
+      className={`order-last w-full md:order-none md:inline-flex md:w-80 ${showSearch ? "" : "hidden"}`} />
     {filter}
     <Button variant="outline" size="icon" loading={refreshing} onClick={onRefresh}
       aria-label={label.replace("Search", "Refresh")}><StudioIcon icon={RefreshIcon} aria-hidden /></Button>

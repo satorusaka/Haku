@@ -15,7 +15,7 @@ import { useCommand } from './command.ts'
 import { useThumbDrag } from './thumb-drag.ts'
 import { warmthGradient } from './warmth.ts'
 
-/** The drawer's width at 100% zoom; it scales with the page zoom and never comes closer than 15 px to the screen's sides. */
+/** The drawer's width at 100% zoom; the whole drawer scales with the zoom and never comes closer than 15 px to the screen's sides. */
 export const drawerWidth = 462
 /** A list row's height: the touch target. */
 const optionHeight = 44
@@ -307,8 +307,12 @@ export function MoreDrawer({ title, subtitle, sections, context, open, onOpenCha
     clearTimeout(back.current)
     back.current = setTimeout(() => go(null), returnAfterMs)
   }
+  // The whole drawer follows the zoom (HAK-433): it is drawn at its 100% size and scaled with CSS zoom, never coming
+  // closer than 15 px to the screen's sides.
+  const scale = env.zoom / 100
   const layer = {
-    '--hv3-drawer-width': `min(${drawerWidth * env.zoom / 100}px, 100vw - 30px)`,
+    '--hv3-drawer-zoom': scale,
+    '--hv3-drawer-width': `min(${drawerWidth}px, (100vw - 30px) / ${scale})`,
     '--hv3-color': env.keyColor,
   } as CSSProperties
   const root = !listed && !single

@@ -7,20 +7,25 @@ import { backgroundImageUrl, studioApi, type BackgroundImage } from "@/api/clien
 import { problemMessage } from "@/api/errors"
 import { keys, useBackgroundImageUsage, useBackgroundImages } from "@/api/queries"
 import { StudioIcon } from "@/components/haku/icon"
+import { ChoiceSegments } from "@/components/haku/choice-segments"
+import { ColorInput } from "@/components/haku/color-input"
+import { SwatchPicker } from "@/components/haku/swatch-picker"
 import { SettingsBlock, SettingsSelectRow, SettingsSubRow } from "@/components/haku/settings-card"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Radio } from "@base-ui/react/radio"
-import { RadioGroup } from "@base-ui/react/radio-group"
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
+import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { Spinner } from "@/components/ui/spinner"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 import {
   backgroundOf, focusFromPoint, labelFromFile, shaderPresets, solidColors, uploadProblem, uploadTypes, usageLabel, type BackgroundKind,
 } from "./backgrounds"
+
+/** The selection ring on a picture tile, and the focus ring keyboard users see while moving between tiles. */
+const tileRing = "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-checked:ring-2 data-checked:ring-foreground data-checked:ring-offset-2 data-checked:ring-offset-background data-disabled:cursor-not-allowed"
+const fitOptions = [{ value: "fill", label: "Fill" }, { value: "fit", label: "Fit" }] as const
+const colourOptions = [{ value: "key", label: "Key colour" }, { value: "custom", label: "Custom" }] as const
 
 type Image = Extract<V1Background, { type: "image" }>
 type Shader = Extract<V1Background, { type: "shader" }>
@@ -84,29 +89,7 @@ export function BackgroundPicker({ value, onChange, noneLabel, keyColor, appeara
 }
 
 function SolidOptions({ value, readOnly, onChange }: { value: string; readOnly?: boolean; onChange: (value: string) => void }) {
-  return <div role="radiogroup" aria-label="Colour" className="flex flex-wrap items-center gap-2">
-    {solidColors.map(color => <button key={color} type="button" role="radio" aria-checked={value.toLowerCase() === color} aria-label={color}
-      disabled={readOnly} className={cn("size-7 rounded-full border border-white/15", value.toLowerCase() === color && "ring-2 ring-foreground ring-offset-2 ring-offset-background")}
-      style={{ backgroundColor: color }} onClick={() => onChange(color)} />)}
-    <ColorInput label="Custom colour" value={value} readOnly={readOnly} onChange={onChange} />
-  </div>
-}
-
-/** A native colour picker that saves once it settles, so dragging in the picker makes one change. */
-function ColorInput({ label, value, readOnly, onChange, className }: {
-  label: string; value: string; readOnly?: boolean; onChange: (value: string) => void; className?: string
-}) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  return <input type="color" aria-label={label} disabled={readOnly} value={draft ?? value}
-    className={cn("size-7 cursor-pointer rounded-full border border-input bg-transparent p-0.5 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0", className)}
-    onChange={(event: ChangeEvent<HTMLInputElement>) => {
-      const next = event.target.value.toLowerCase()
-      setDraft(next)
-      window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(() => { setDraft(null); if (next !== value) onChange(next) }, 400)
-    }} />
+  return <SwatchPicker label="Colour" value={value} swatches={solidColors.map(color => ({ value: color }))} disabled={readOnly} onChange={onChange} />
 }
 
 function ImageOptions({ value, readOnly, onChange }: { value: Image | null; readOnly?: boolean; onChange: (value: V1Background) => void }) {
@@ -147,11 +130,8 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
     {value && <>
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm">Fit</span>
-        <ToggleGroup aria-label="Image fit" variant="outline" size="sm" value={[value.fit]} disabled={readOnly}
-          onValueChange={next => { const fit = next.at(-1) as Image["fit"] | undefined; if (fit && fit !== value.fit) onChange({ ...value, fit }) }}>
-          <ToggleGroupItem value="fill">Fill</ToggleGroupItem>
-          <ToggleGroupItem value="fit">Fit</ToggleGroupItem>
-        </ToggleGroup>
+        <ChoiceSegments aria-label="Image fit" value={value.fit} disabled={readOnly} size="sm" options={fitOptions}
+          onChange={fit => onChange({ ...value, fit })} />
       </div>
       <Level label="Dim" min={0} max={80} step={5} value={value.dim} readOnly={readOnly} format={dim => `${dim}%`}
         onCommit={dim => onChange({ ...value, dim })} />
@@ -162,14 +142,13 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
     </div>
     {images.isPending ? <p role="status" className="flex items-center gap-2 text-sm"><Spinner />Loading images…</p>
       : images.isError ? <Alert variant="error">{problemMessage(images.error)}</Alert>
-      : <div role="radiogroup" aria-label="Images" className="grid grid-cols-3 gap-2">
+      : <RadioGroup aria-label="Images" value={value?.imageId ?? ""} disabled={readOnly} className="grid grid-cols-3 gap-2"
+        onValueChange={id => { if (typeof id === "string" && id !== value?.imageId) onChange(value ? { ...value, imageId: id } : backgroundOf("image", id)) }}>
         {images.data.map(image => <div key={image.id} className="group relative">
-          <button type="button" role="radio" aria-checked={value?.imageId === image.id} aria-label={image.label} disabled={readOnly}
-            className={cn("block aspect-video w-full overflow-hidden rounded-md border border-haku-divider bg-haku-raised",
-              value?.imageId === image.id && "ring-2 ring-foreground ring-offset-2 ring-offset-background")}
-            onClick={() => onChange(value ? { ...value, imageId: image.id } : backgroundOf("image", image.id))}>
+          <RadioPrimitive.Root value={image.id} aria-label={image.label} nativeButton render={<button type="button" />}
+            className={cn("block aspect-video w-full cursor-pointer overflow-hidden rounded-md border border-haku-divider bg-haku-raised outline-none", tileRing)}>
             <img alt="" src={backgroundImageUrl(image.id, { width: 640, height: 0 })} loading="lazy" className="size-full object-cover" />
-          </button>
+          </RadioPrimitive.Root>
           {!readOnly && value?.imageId !== image.id && <Button variant="ghost" size="icon-xs" aria-label={`Delete ${image.label}`}
             className="absolute end-1 top-1 bg-black/60 text-white opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
             loading={remove.isPending && remove.variables === image.id} onClick={() => { setProblem(""); remove.mutate(image.id) }}>
@@ -180,7 +159,7 @@ function ImageOptions({ value, readOnly, onChange }: { value: Image | null; read
           className="grid aspect-video place-content-center justify-items-center gap-1 rounded-md border border-dashed border-haku-divider text-xs text-haku-secondary hover:bg-accent">
           {upload.isPending ? <Spinner /> : <StudioIcon icon={Upload01Icon} />}{upload.isPending ? "Uploading…" : "Upload"}
         </button>}
-      </div>}
+      </RadioGroup>}
     <input ref={file} type="file" accept={uploadTypes.join(",")} className="hidden" onChange={picked} />
     {problem && <Alert variant="error">{problem}</Alert>}
     {images.data?.length === 0 && !readOnly && <p className="text-xs text-haku-secondary">Upload a photo: JPEG, PNG, WebP or AVIF up to 20 MB. Haku keeps resized copies for displays, not the original.</p>}
@@ -213,10 +192,10 @@ function ShaderOptions({ value, keyColor, appearance, readOnly, onChange, rows }
 }) {
   const ramp = keyRamp(keyColor, appearance)
   const colors = value.colors ?? ramp
-  const presets = <div role="radiogroup" aria-label="Shader" className={cn("grid gap-2", rows ? "grid-cols-4" : "grid-cols-2")}>
-      {shaderPresets.map(preset => <button key={preset.id} type="button" role="radio" aria-checked={value.preset === preset.id} disabled={readOnly}
-        className={cn("grid gap-1.5 rounded-md border border-haku-divider p-1.5 text-start text-xs", value.preset === preset.id && "ring-2 ring-foreground ring-offset-2 ring-offset-background")}
-        onClick={() => onChange({ ...value, preset: preset.id })}>
+  const presets = <RadioGroup aria-label="Shader" value={value.preset} disabled={readOnly} className={cn("grid gap-2", rows ? "grid-cols-4" : "grid-cols-2")}
+      onValueChange={preset => { if (preset !== value.preset) onChange({ ...value, preset: preset as Shader["preset"] }) }}>
+      {shaderPresets.map(preset => <RadioPrimitive.Root key={preset.id} value={preset.id} nativeButton render={<button type="button" />}
+        className={cn("grid cursor-pointer gap-1.5 rounded-md border border-haku-divider p-1.5 text-start text-xs outline-none", tileRing)}>
         {/* A still picture of the real shader, recoloured toward the chosen colours: four live shaders beside the
             canvas would cost more than they show. */}
         <span aria-hidden className="relative block aspect-video overflow-hidden rounded-sm bg-cover bg-center"
@@ -224,19 +203,16 @@ function ShaderOptions({ value, keyColor, appearance, readOnly, onChange, rows }
           <span className="absolute inset-0 mix-blend-color" style={{ backgroundImage: shaderFallback(colors) }} />
         </span>
         {preset.label}
-      </button>)}
-    </div>
-  const colourChoice = <ToggleGroup aria-label="Shader colours" variant="outline" size="sm" value={[value.colors ? "custom" : "key"]} disabled={readOnly}
-        onValueChange={next => {
-          const picked = next.at(-1)
-          if (picked === "key" && value.colors) onChange({ ...value, colors: null })
-          if (picked === "custom" && !value.colors) onChange({ ...value, colors: [...ramp] })
-        }}>
-        <ToggleGroupItem value="key">Key colour</ToggleGroupItem>
-        <ToggleGroupItem value="custom">Custom</ToggleGroupItem>
-      </ToggleGroup>
+      </RadioPrimitive.Root>)}
+    </RadioGroup>
+  const pickColours = (picked: "key" | "custom") => {
+    if (picked === "key" && value.colors) onChange({ ...value, colors: null })
+    if (picked === "custom" && !value.colors) onChange({ ...value, colors: [...ramp] })
+  }
+  const colourChoice = <ChoiceSegments aria-label="Shader colours" value={value.colors ? "custom" : "key"} disabled={readOnly}
+    options={colourOptions} onChange={pickColours} />
   const customColours = value.colors && <div className="flex gap-2.5">
-    {value.colors.map((color, index) => <ColorInput key={index} label={`Shader colour ${index + 1}`} value={color} readOnly={readOnly}
+    {value.colors.map((color, index) => <ColorInput key={index} label={`Shader colour ${index + 1}`} value={color} disabled={readOnly}
       onChange={next => onChange({ ...value, colors: value.colors!.map((item, at) => at === index ? next : item) })} />)}
   </div>
   const speed = (inline?: boolean) => <Level label="Speed" min={0} max={2} step={0.25} value={value.speed} readOnly={readOnly} inline={inline}
@@ -245,14 +221,7 @@ function ShaderOptions({ value, keyColor, appearance, readOnly, onChange, rows }
   if (rows) return <>
     <SettingsBlock>{presets}</SettingsBlock>
     <SettingsSubRow label="Colours">
-      <RadioGroup aria-label="Shader colours" value={value.colors ? "custom" : "key"} disabled={readOnly} render={<SegmentedControl />}
-        onValueChange={picked => {
-          if (picked === "key" && value.colors) onChange({ ...value, colors: null })
-          if (picked === "custom" && !value.colors) onChange({ ...value, colors: [...ramp] })
-        }}>
-        <Radio.Root value="key" nativeButton render={<SegmentedControlItem />}>Key colour</Radio.Root>
-        <Radio.Root value="custom" nativeButton render={<SegmentedControlItem />}>Custom</Radio.Root>
-      </RadioGroup>
+      {colourChoice}
     </SettingsSubRow>
     {customColours && <SettingsSubRow>{customColours}</SettingsSubRow>}
     <SettingsSubRow label="Speed">{speed(true)}</SettingsSubRow>

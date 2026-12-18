@@ -112,6 +112,9 @@ async function pairFromScreenCard(page: Page, name: string, screen: Page, code: 
   expect((await claim).status()).toBe(201)
   await expect(dialog).toBeHidden()
   await expect(card.getByRole("button", { name: "Unpair" })).toBeVisible({ timeout: 15_000 })
+  // The screen goes straight to its pages: approving it sized the display, so there is nothing to calibrate.
+  await expect(screen.locator(".pairing-code")).toHaveCount(0, { timeout: 15_000 })
+  await expect(screen.locator(".react-display-calibration")).toHaveCount(0)
 }
 
 async function activePairings(page: Page, displayId: string) {
@@ -170,7 +173,7 @@ test("local sign-in, then a new screen is added from its code and the QR opens S
     // The QR opens Studio with the code filled in.
     await page.goto(target!)
     await expect(add.getByText("Check that the screen in front of you shows", { exact: false })).toBeVisible()
-    await expect(add.getByRole("button", { name: "New display", pressed: true })).toBeVisible()
+    await expect(add.getByRole("radio", { name: "New display", checked: true })).toBeVisible()
     await add.getByLabel("Display name").fill("Desk clock")
     await capture(page, info, "F2-add-display-dark-desktop")
     const claim = claimed(screen)
@@ -182,6 +185,13 @@ test("local sign-in, then a new screen is added from its code and the QR opens S
     await expect(card.getByRole("textbox", { name: "Kiosk address" })).toHaveValue(`${origin}/display`)
     await expect(screen.locator(".pairing-code")).toHaveCount(0, { timeout: 15_000 })
     await capture(page, info, "F4-display-overview-dark-desktop")
+
+    // Studio is live (HAK-425): a change made elsewhere shows on the open page without reloading or polling.
+    const displayId = new URL(page.url()).pathname.split("/").at(-1)!
+    const renamed = await page.request.patch(`${origin}/api/v1/displays/${displayId}`, { data: { name: "Desk clock II" }, headers: { origin } })
+    expect(renamed.ok()).toBe(true)
+    await expect(page.getByRole("heading", { name: "Desk clock II", level: 1 })).toBeVisible({ timeout: 3_000 })
+    await expect(page.getByRole("list", { name: "Activity" }).getByText("Display renamed")).toBeVisible({ timeout: 3_000 })
   } finally {
     await kiosk.close()
   }
@@ -347,6 +357,10 @@ test("Unpair still targets the reviewed screen after a different browser pairs",
   const first = await newScreen(browser)
   try {
     await pairFromScreenCard(page, name, first.screen, first.code)
+    // A display created without a screen takes the size of the first screen approved onto it.
+    const viewport = first.screen.viewportSize()!
+    const { configuration } = await (await page.request.get(`${origin}/api/v1/displays/${displayId}/draft`)).json()
+    expect(configuration.profiles.landscape).toMatchObject({ widthCssPx: viewport.width, heightCssPx: viewport.height })
     const [firstId] = await activePairings(page, displayId)
     await page.getByRole("region", { name: "Screen" }).getByRole("button", { name: "Unpair" }).click()
     const confirmation = page.getByRole("alertdialog", { name: "Unpair this screen?" })
@@ -478,31 +492,20 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
     await expect(page.getByRole("list", { name: "Audit events" })).not.toContainText("Space created")
     await page.goBack()
 
-    const pages = page.getByRole("tab", { name: "Pages · 3", exact: true })
-    await pages.click()
-    const table = page.getByRole("table", { name: "Display pages" })
-    const names = table.getByRole("rowheader")
-    await expect(names).toHaveText([/01.*Lights/, /02.*Home/, /03.*Climate/])
-    await expect(table.getByRole("row").nth(2).getByRole("cell").getByText("Home", { exact: true })).toBeVisible()
-    await expect(table.getByRole("columnheader", { name: "Portrait layout" })).toBeVisible()
-    await expect(table.getByRole("row").filter({ hasText: "Climate" })).toContainText("Published")
-    await capture(page, info, "X1-display-published-pages")
-    await page.getByRole("button", { name: "Draft", exact: true }).press("Space")
-    await expect(page.getByRole("tab", { name: "Pages · 4", exact: true })).toHaveAttribute("aria-selected", "true")
-    await expect(names).toHaveText([/01.*Lights/, /02.*Home/, /03.*Climate/, /04.*Morning schedule/])
-    const edited = table.getByRole("row").filter({ hasText: "Climate" })
-    await expect(edited).toContainText("Edited")
-    await expect(edited).toContainText("1 placed · 1 unplaced")
-    await expect(edited).toContainText("2 widgets")
-    const added = table.getByRole("row").filter({ hasText: "Morning schedule" })
-    await expect(added).toContainText("New")
-    await expect(added).toContainText("No layout")
-    await capture(page, info, "X1-display-draft-pages")
-    await page.getByRole("tab", { name: "History", exact: true }).click()
-    await expect(page.getByRole("list", { name: "Published revisions" })).toContainText("Active")
-    await page.getByRole("button", { name: /View pages from revision/ }).click()
-    await expect(page.getByRole("list", { name: "Display pages" })).toContainText("Home")
+    // The page strip stands in for the old Pages tab; the draft shows as unpublished changes.
+    await expect(page.getByRole("list", { name: "Pages" }).getByRole("listitem")).toHaveCount(3)
+    await expect(page.getByRole("region", { name: "Publication" })).toContainText("unpublished changes")
+    await capture(page, info, "X1-display-pages")
+    const historyButton = page.getByRole("region", { name: "Publication" }).getByRole("button", { name: "History" })
+    await historyButton.click()
+    const history = page.getByRole("dialog", { name: "Publication history" })
+    await expect(history.getByRole("list", { name: "Published revisions" })).toContainText("Live")
+    await history.getByRole("button", { name: /View pages from revision/ }).click()
+    await expect(history.getByRole("list", { name: "Display pages" })).toContainText("Home")
     await capture(page, info, "display-publication-history")
+    await history.getByRole("button", { name: "Close" }).last().click()
+    await expect(history).toBeHidden()
+    await expect(historyButton).toBeFocused()
 
     if (editor.username) {
       const context = await browser.newContext({ baseURL: new URL("/studio/", origin).href, ignoreHTTPSErrors: insecure })
@@ -511,15 +514,11 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
         await signIn(editorPage, editor)
         await editorPage.setViewportSize({ width: 390, height: 844 })
         await editorPage.evaluate(() => localStorage.setItem("haku.studio.theme", "light"))
-        await editorPage.goto(`displays/${id}?tab=pages`)
-        const phonePages = editorPage.getByRole("list", { name: "Display pages" })
-        await expect(phonePages.getByRole("listitem")).toHaveCount(3)
-        await editorPage.getByRole("button", { name: "Draft", exact: true }).click()
-        await expect(phonePages.getByRole("listitem")).toHaveCount(4)
-        await expect(phonePages).toContainText("1 placed · 1 unplaced")
-        await capture(editorPage, info, "X1-display-draft-pages-phone")
-        await editorPage.getByRole("tab", { name: "History", exact: true }).click()
-        await expect(editorPage.getByRole("list", { name: "Published revisions" })).toBeVisible()
+        await editorPage.goto(`displays/${id}`)
+        await editorPage.getByRole("region", { name: "Publication" }).getByRole("button", { name: "History" }).click()
+        await expect(editorPage.getByRole("dialog", { name: "Publication history" }).getByRole("list", { name: "Published revisions" })).toBeVisible()
+        await capture(editorPage, info, "display-publication-history-phone")
+        await editorPage.keyboard.press("Escape")
         await expect(editorPage.getByRole("button", { name: "Display actions" })).toHaveCount(0)
         expect((await editorPage.request.delete(api, { headers })).status()).toBe(403)
       } finally {
@@ -528,7 +527,6 @@ test("Owner manages a display while Editors can inspect its pages and publicatio
     }
 
     // Moving to another Space keeps the screen paired.
-    await page.getByRole("tab", { name: "Overview" }).click()
     const { spaceId: originalSpace } = await (await page.request.get(api)).json()
     await displayActions.click()
     await page.getByRole("menuitem", { name: "Move to another Space" }).click()
@@ -1338,7 +1336,7 @@ test("Owner can inspect diagnostics and page through activity while Editors are 
   const rename = items.find((entry: { action: string }) => entry.action === "display.rename")
   expect(rename.targetIds).toEqual([displayId])
   const row = events.filter({ hasText: "Display renamed" }).first()
-  await row.locator("summary").click()
+  await row.getByRole("button").first().click()
   await expect(row.getByText(rename.requestId, { exact: true })).toBeVisible()
   await expect(row.getByText(displayId, { exact: true })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
@@ -1379,7 +1377,7 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   expect(registered.status()).toBe(201)
   const { id } = await registered.json()
   const draftUrl = `${origin}/api/v1/displays/${id}/draft`
-  const launch = `displays/${id}?tab=pages`
+  const launch = `displays/${id}`
   async function saveFromMenu() {
     await page.getByRole("button", { name: "More editor actions" }).click()
     await page.getByRole("menuitem", { name: "Save draft", exact: true }).click()
@@ -1438,7 +1436,7 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   await expect(newName).toHaveCount(1)
   await newName.fill("Discard this page")
   await newName.press("Enter")
-  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Displays, back to Pages", exact: true }).click()
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Back to the display", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "Leave the editor?" })).toBeVisible()
   await page.getByRole("button", { name: "Keep editing" }).click()
 
@@ -1462,8 +1460,8 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   await page.getByRole("button", { name: "Reload and discard" }).click()
   await expect(page.getByRole("button", { name: "Discard this page" })).toHaveCount(0)
   await page.getByRole("button", { name: "Generate missing layouts" }).click()
-  await page.getByRole("button", { name: "Portrait", exact: true }).click()
-  await expect(page.getByRole("button", { name: "Portrait", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("radio", { name: "Portrait", exact: true }).click()
+  await expect(page.getByRole("radio", { name: "Portrait", exact: true })).toHaveAttribute("aria-checked", "true")
   await expect(page.getByText("1 unplaced", { exact: true })).toHaveCount(0)
   await saveFromMenu()
   await expect(page.getByText("Draft saved.", { exact: true })).toBeVisible()
@@ -1511,7 +1509,7 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await expect.poll(async () => (await (await kiosk.request.get(`${origin}/api/v1/runtime/session`)).json()).activeRevisionId).toBe(baseline.id)
     const studio = await author.newPage()
     await signIn(studio, editor)
-    await studio.goto(`displays/${id}?tab=pages`)
+    await studio.goto(`displays/${id}`)
     await expect(studio.getByRole("button", { name: "Display actions" })).toHaveCount(0)
     await studio.getByRole("link", { name: "Open editor" }).click()
     const reviewToggle = studio.getByRole("button", { name: /^Review & publish/ })
@@ -1548,7 +1546,7 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await studio.getByRole("menuitem", { name: "Unplace", exact: true }).click()
     const tabletActions = studio.getByRole("group", { name: "Editor actions" })
     await expect(tabletActions.getByText("1 unplaced", { exact: true })).toBeVisible()
-    const orientationBounds = await studio.getByRole("group", { name: "Orientation", exact: true }).boundingBox()
+    const orientationBounds = await studio.getByRole("radiogroup", { name: "Orientation", exact: true }).boundingBox()
     const actionsBounds = await tabletActions.boundingBox()
     expect(orientationBounds?.y).toBe(80)
     expect(actionsBounds?.y).toBe(80)
@@ -1576,11 +1574,11 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await expect(studio.getByText("No unpublished changes", { exact: false })).toBeVisible()
     await expect(reviewToggle).toBeDisabled()
     await capture(studio, info, "published-no-changes")
-    await studio.getByRole("button", { name: "Live", exact: true }).click()
+    await studio.getByRole("radio", { name: "Live", exact: true }).click()
     await expect(studio.locator(".editor-grid-guides")).toHaveCount(0)
     await expect(reviewToggle).toHaveCount(0)
     await capture(studio, info, "editor-live-view")
-    await studio.getByRole("button", { name: "Draft", exact: true }).click()
+    await studio.getByRole("radio", { name: "Draft", exact: true }).click()
 
     await studio.locator(".react-flow__node-widget .editor-widget[data-selected=true]").click({ button: "right" })
     await studio.getByRole("menuitem", { name: "Move to page" }).click()
@@ -1634,10 +1632,10 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await expectReadOnly()
     expect((await ownerCall("GET", displayPath, 200)).activeRevisionId).toBe(active.activeRevisionId)
     await studio.setViewportSize({ width: 1440, height: 900 })
-    await studio.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Displays, back to Pages", exact: true }).click()
-    await expect(studio).toHaveURL(`/studio/displays/${id}?tab=pages`)
-    await studio.getByRole("tab", { name: "History", exact: true }).click()
-    await expect(studio.getByRole("list", { name: "Published revisions" }).getByRole("listitem")).toHaveCount(2)
+    await studio.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Back to the display", exact: true }).click()
+    await expect(studio).toHaveURL(`/studio/displays/${id}`)
+    await studio.getByRole("region", { name: "Publication" }).getByRole("button", { name: "History" }).click()
+    await expect(studio.getByRole("dialog", { name: "Publication history" }).getByRole("list", { name: "Published revisions" }).getByRole("listitem")).toHaveCount(2)
   } finally {
     await author.close()
     await kiosk.close()

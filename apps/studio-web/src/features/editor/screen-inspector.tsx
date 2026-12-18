@@ -9,7 +9,7 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { changeScreen, firstScreen, orientScreen, presetFor, screenPresets, unplacedSummary, type Screen, type ScreenChange } from "./screen"
+import { addOrientation, changeScreen, firstScreen, orientScreen, placementsIn, removeOrientation, presetFor, screenPresets, unplacedSummary, type Screen, type ScreenChange } from "./screen"
 
 // The Display inspector's Screen rows (ADR-028): the screen size and zoom are part of the draft, so a change shows on
 // the display after publishing. A change that moves placements to Unplaced asks first.
@@ -223,6 +223,68 @@ export function PageZoomControl({ configuration, pageId, readOnly, labelClassNam
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
           <Button variant="jade" onClick={() => { onChange(pending.configuration); setPending(null) }}>Change zoom</Button>
+        </AlertDialogFooter>
+      </AlertDialogPopup>}
+    </AlertDialog>
+  </Field>
+}
+
+const layoutNames = { landscape: "Landscape", portrait: "Portrait" } as const
+
+/**
+ * The display's layouts, one per orientation. Most screens need one; a second is for a screen that rotates, like a
+ * tablet. Removing a layout asks first, since every page loses its placements in it.
+ */
+export function LayoutsControl({ configuration, readOnly, labelClassName, onChange }: {
+  configuration: V1Configuration
+  readOnly: boolean
+  labelClassName: string
+  onChange: (configuration: V1Configuration) => void
+}) {
+  const [removing, setRemoving] = useState<Orientation | null>(null)
+  const enabled = (["landscape", "portrait"] as const).filter(item => configuration.profiles[item])
+  const missing = (["landscape", "portrait"] as const).find(item => !configuration.profiles[item])
+  const added = missing ? addOrientation(configuration, missing) : null
+  const lost = removing ? placementsIn(configuration, removing) : 0
+  const keeps = removing === "landscape" ? "portrait" : "landscape"
+  return <Field className="items-stretch gap-1.5">
+    <FieldLabel id="editor-screen-layouts" className={labelClassName}>Layouts</FieldLabel>
+    <ul aria-labelledby="editor-screen-layouts" className="divide-y divide-haku-divider-subtle rounded-lg border border-haku-divider">
+      {enabled.map(item => {
+        const grid = configuration.profiles[item]!
+        return <li key={item} className="flex min-h-11 items-center gap-2 ps-3 pe-1.5">
+          <span className="text-sm">{layoutNames[item]}</span>
+          <span className="font-mono text-xs whitespace-nowrap text-haku-secondary">{grid.cols} × {grid.rows}</span>
+          {item === configuration.defaultOrientation && enabled.length > 1 &&
+            <span className="rounded-full border border-haku-divider px-1.5 py-px font-mono text-[10px] tracking-wide text-haku-secondary uppercase">Default</span>}
+          {enabled.length > 1 && !readOnly &&
+            <Button variant="ghost" size="sm" className="ms-auto text-haku-secondary" onClick={() => setRemoving(item)}
+              aria-label={`Remove ${layoutNames[item].toLowerCase()} layout`}>Remove</Button>}
+        </li>
+      })}
+      {missing && added && !readOnly && <li className="flex min-h-11 items-center ps-1.5 pe-1.5">
+        <Button variant="ghost" size="sm" className="text-haku-secondary" onClick={() => onChange(added)}>
+          + Add {layoutNames[missing].toLowerCase()} layout</Button>
+      </li>}
+    </ul>
+    <FieldDescription>{enabled.length > 1
+      ? "The display shows the layout that matches its screen. Keep two only for a screen that rotates."
+      : "Add a second layout only for a screen that rotates, like a tablet."}</FieldDescription>
+
+    <AlertDialog open={removing !== null} onOpenChange={open => { if (!open) setRemoving(null) }}>
+      {removing && <AlertDialogPopup>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Remove the {removing} layout?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {lost > 0 ? `Every page loses its ${removing} arrangement (${lost} ${lost === 1 ? "placement" : "placements"}). ` : ""}
+            Widgets stay on their pages in {keeps}{removing === configuration.defaultOrientation ? `, which becomes the default` : ""}.
+            The display changes after you publish.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
+          <Button variant="destructive" onClick={() => { const next = removeOrientation(configuration, removing); if (next) onChange(next); setRemoving(null) }}>
+            Remove {removing} layout</Button>
         </AlertDialogFooter>
       </AlertDialogPopup>}
     </AlertDialog>

@@ -11,14 +11,18 @@ import {
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Link } from "react-router"
-import { Button, buttonVariants } from "@/components/ui/button"
-import { Drawer, DrawerPopup, DrawerTrigger, DrawerTitle, DrawerClose } from "@/components/ui/drawer"
+import { Button } from "@/components/ui/button"
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
+import { Kbd } from "@/components/ui/kbd"
+import {
+  Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem,
+  SidebarProvider, useSidebar,
+} from "@/components/ui/sidebar"
 import { Menu, MenuItem, MenuPopup, MenuPrimitive, MenuRadioGroup, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
 import { toggleVariants } from "@/components/ui/toggle"
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useTheme, type ThemePreference } from "@/theme/theme"
 import { cn } from "@/lib/utils"
-import { useMediaQuery } from "./use-media-query"
 import { visibleNav, type NavGroup } from "./nav"
 import mark from "./haku-mark.svg"
 
@@ -86,109 +90,97 @@ export function ShellBrand({ className, style, children }: { className?: string;
   return <div className={cn("relative flex shrink-0 px-[18px] after:absolute after:top-1/2 after:right-0 after:h-5 after:w-px after:-translate-y-1/2 after:bg-haku-divider", className)} style={style}>{children}</div>
 }
 
-/** How long the sidebar takes to collapse or expand; the top bar's brand cell moves with it. */
-const sidebarMotion = "transition-[width] duration-200 ease-out motion-reduce:transition-none"
-// Navigation keeps one layout in both states and animates it, so icons slide into the rail.
-// The icon sits 12 px into a 40 px link either way: 10 px padding plus Coss's -2 px icon margin
-// when expanded, 14 px when collapsed.
-const navMotion = "duration-200 ease-out motion-reduce:transition-none"
+/** How long the sidebar takes to collapse or expand, matching the coss Sidebar; the top bar's brand cell moves with it. */
+const sidebarMotion = "transition-[width] duration-200 ease-(--haku-sidebar-ease) motion-reduce:transition-none"
+
+// Rail items follow the sidebar's width instead of snapping to a 32 px square on their own timing, so each label is
+// clipped by the narrowing rail and fades, rather than squashing into an ellipsis ahead of it.
+const railItem = cn(
+  "text-haku-secondary hover:text-haku-primary data-[active=true]:font-normal data-[active=true]:text-haku-primary",
+  "group-data-[collapsible=icon]:h-8! group-data-[collapsible=icon]:w-full! group-data-[collapsible=icon]:min-w-8",
+  "[&>span:last-child]:text-clip! [&>span:last-child]:transition-opacity [&>span:last-child]:duration-150 group-data-[collapsible=icon]:[&>span:last-child]:opacity-0 motion-reduce:[&>span:last-child]:transition-none",
+)
 
 export function ShellHeaderActions({ children }: { children: ReactNode }) {
   return <div className="ml-auto flex items-center gap-2">{children}</div>
 }
 
-export function AppShell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, accountSettings, tray, parentCrumb, onSignOut }: ShellProps) {
-  const desktop = useMediaQuery("(min-width: 1024px)")
-  const [open, setOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState(() => {
-    try { return localStorage.getItem(preference) === "collapsed" } catch { return false }
+export function AppShell(props: ShellProps) {
+  // The coss Sidebar keeps the open state; Studio remembers it across visits in local storage.
+  const [open, setOpen] = useState(() => {
+    try { return localStorage.getItem(preference) !== "collapsed" } catch { return true }
   })
+  useEffect(() => {
+    try { localStorage.setItem(preference, open ? "expanded" : "collapsed") } catch { /* Optional preference storage. */ }
+  }, [open])
+  return <SidebarProvider open={open} onOpenChange={setOpen} className="studio-shell-type min-h-dvh flex-col text-sm text-haku-primary"
+    style={{ "--sidebar-width": "15rem" } as CSSProperties}>
+    <Shell {...props} />
+  </SidebarProvider>
+}
+
+const shortcut = () => /Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘B" : "Ctrl+B"
+
+function Shell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, accountSettings, tray, parentCrumb, onSignOut }: ShellProps) {
+  const { isMobile, state, toggleSidebar, setOpenMobile } = useSidebar()
+  const rail = !isMobile && state === "collapsed"
   const countPrefix = useId()
-  function toggle() { setCollapsed(value => !value) }
-  useEffect(() => {
-    try { localStorage.setItem(preference, collapsed ? "collapsed" : "expanded") } catch { /* Optional preference storage. */ }
-  }, [collapsed])
-  useEffect(() => {
-    if (!desktop) return
-    setOpen(false)
-    function shortcut(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "b") {
-        event.preventDefault()
-        toggle()
-      }
-    }
-    window.addEventListener("keydown", shortcut)
-    return () => window.removeEventListener("keydown", shortcut)
-  }, [desktop])
-  const rail = desktop && collapsed
   const brand = useRef<HTMLSpanElement>(null)
   const [brandWidth, setBrandWidth] = useState<number>()
   useLayoutEffect(() => {
     // Collapsed, the cell keeps the logo, 18 px before it, an 8 px gap, the 32 px collapse button and 8 px after it.
-    if (desktop && brand.current) setBrandWidth(brand.current.offsetWidth + 18 + 8 + 32 + 8)
-  }, [desktop])
-  const width = rail ? "w-14" : "w-60"
-  const navigation = <nav aria-label="Main" className="flex flex-1 flex-col gap-5 overflow-y-auto px-2 py-6">
-    {visibleNav(groups, role, preview).map((group, index) => <section key={group.id} aria-label={group.label}>
+    if (!isMobile && brand.current) setBrandWidth(brand.current.offsetWidth + 18 + 8 + 32 + 8)
+  }, [isMobile])
+  const navigation = <SidebarContent><nav aria-label="Main" className="flex flex-col gap-3 py-4">
+    {visibleNav(groups, role, preview).map((group, index) => <SidebarGroup key={group.id} role="group" aria-label={group.label} className="py-0">
       {/* The first group (Workspace) has no visible heading, so its first item sits at the top. */}
-      {index > 0 && <div className={cn("grid transition-[grid-template-rows,opacity]", navMotion, rail ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
-        <h2 className="min-h-0 overflow-hidden whitespace-nowrap px-2.5 font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase">
-          <span className="block pb-2">{group.label}</span>
-        </h2>
-      </div>}
-      {group.items.map(item => {
-        const count = counts?.[item.id]
-        const countId = `${countPrefix}-${item.id}-count`
-        const link = <Link to={item.to}
-          aria-current={active === item.id ? "page" : undefined} aria-label={item.label}
-          aria-describedby={count !== undefined ? countId : undefined}
-          onClick={() => setOpen(false)} className={cn(buttonVariants({ variant: "ghost" }),
-            "mb-0.5 flex justify-start overflow-hidden whitespace-nowrap text-sm font-normal text-haku-secondary transition-[width,height,padding] hover:text-haku-primary aria-[current=page]:bg-accent aria-[current=page]:text-active-tool",
-            navMotion, rail ? "h-10 w-10 ps-3.5 pe-0 sm:h-10" : "h-8 w-full ps-2.5 pe-2.5",
-          )}>
-          <StudioIcon icon={item.icon} strokeWidth={1.5} aria-hidden />
-          <span className={cn("transition-opacity", navMotion, rail && "opacity-0")}>{item.label}</span>
-          {count !== undefined && <span id={countId} className={cn("ml-auto font-mono text-xs text-haku-tertiary transition-opacity", navMotion, rail && "opacity-0")}>{count}</span>}
-        </Link>
-        return <Tooltip key={item.id} disabled={!rail}>
-          <TooltipTrigger render={link} />
-          <TooltipPopup role="tooltip" side="right" sideOffset={10}>{count === undefined ? item.label : `${item.label} · ${count}`}</TooltipPopup>
-        </Tooltip>
-      })}
-    </section>)}
-  </nav>
+      {index > 0 && <SidebarGroupLabel render={<h2 />} className="group-data-[collapsible=icon]:pointer-events-none group-data-[collapsible=icon]:mt-0 font-mono font-normal tracking-[0.1em] text-haku-tertiary uppercase">{group.label}</SidebarGroupLabel>}
+      <SidebarMenu className="gap-0.5">
+        {group.items.map(item => {
+          const count = counts?.[item.id]
+          const countId = `${countPrefix}-${item.id}-count`
+          return <SidebarMenuItem key={item.id}>
+            <SidebarMenuButton isActive={active === item.id} tooltip={{ role: "tooltip", sideOffset: 10, children: count === undefined ? item.label : `${item.label} · ${count}` }}
+              render={<Link to={item.to} aria-current={active === item.id ? "page" : undefined} aria-label={item.label}
+                aria-describedby={count !== undefined ? countId : undefined} onClick={() => setOpenMobile(false)} />}
+              className={railItem}>
+              <StudioIcon icon={item.icon} strokeWidth={1.5} aria-hidden />
+              <span>{item.label}</span>
+            </SidebarMenuButton>
+            {count !== undefined && <SidebarMenuBadge id={countId} className="font-mono font-normal text-haku-tertiary transition-opacity duration-150 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:opacity-0 motion-reduce:transition-none">{count}</SidebarMenuBadge>}
+          </SidebarMenuItem>
+        })}
+      </SidebarMenu>
+    </SidebarGroup>)}
+  </nav></SidebarContent>
   // The collapse button sits at the end of the top bar's brand cell, above the sidebar it controls.
-  const toggleButton = <Button variant="ghost" size="icon-sm" aria-expanded={!rail}
-    aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggle} className="text-haku-secondary hover:text-haku-primary">
+  const toggleButton = <Button variant="ghost" size="icon-sm" aria-expanded={!rail} aria-keyshortcuts="Meta+B Control+B"
+    aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} onClick={toggleSidebar} className="text-haku-secondary hover:text-haku-primary">
     <StudioIcon icon={SidebarIcon} strokeWidth={1.5} /></Button>
-  return <div className="studio-shell-type flex min-h-dvh flex-col text-sm text-haku-primary">
+  return <>
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-popover focus:p-2">Skip to content</a>
     <ShellHeader>
-      {desktop ? <>
+      {!isMobile ? <>
         <ShellBrand className={cn(sidebarMotion, "items-center justify-between gap-2 pe-2")} style={{ width: rail ? brandWidth : 240 }}><span ref={brand} className="inline-flex">{preview ? <Brand label="Haku" />
           : <Link to="/overview" aria-label="Haku, go to Overview" className="inline-flex rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"><Brand label="Haku" /></Link>}</span>
           <TooltipProvider delay={250}><Tooltip>
             <TooltipTrigger render={toggleButton} />
-            <TooltipPopup role="tooltip" side="bottom" sideOffset={6}>{rail ? "Expand sidebar" : "Collapse sidebar"} · {/Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘B" : "Ctrl+B"}</TooltipPopup>
+            <TooltipPopup role="tooltip" side="bottom" sideOffset={6}>{rail ? "Expand sidebar" : "Collapse sidebar"} <Kbd className="ms-1">{shortcut()}</Kbd></TooltipPopup>
           </Tooltip></TooltipProvider>
         </ShellBrand>
-        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 px-4 text-[13px]">
-          {parentCrumb
-            ? <Link to={parentCrumb.to} className="shrink-0 rounded-sm text-haku-secondary hover:underline focus-visible:ring-2 focus-visible:ring-ring">{parentCrumb.label}</Link>
-            : <span className="truncate text-haku-secondary">{workspace}</span>}
-          <span aria-hidden className="text-haku-tertiary">/</span>
-          <span aria-current="page" className="truncate">{title}</span>
-        </nav>
+        <Breadcrumb aria-label="Breadcrumb" className="min-w-0 px-4">
+          <BreadcrumbList className="flex-nowrap gap-2 text-[13px] sm:gap-2">
+            <BreadcrumbItem className="shrink-0">{parentCrumb
+              ? <BreadcrumbLink render={<Link to={parentCrumb.to} />} className="text-haku-secondary hover:underline">{parentCrumb.label}</BreadcrumbLink>
+              : <span className="truncate text-haku-secondary">{workspace}</span>}</BreadcrumbItem>
+            <BreadcrumbSeparator className="text-haku-tertiary">/</BreadcrumbSeparator>
+            <BreadcrumbItem className="min-w-0"><BreadcrumbPage className="truncate">{title}</BreadcrumbPage></BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       </> : <>
-        <Drawer open={open} onOpenChange={setOpen} position="left">
-          <DrawerTrigger render={<Button variant="ghost" size="icon" className="ml-2 mr-2 size-10" aria-label="Open navigation" />}><StudioIcon icon={SidebarIcon} strokeWidth={1.5} /></DrawerTrigger>
-          <DrawerPopup variant="straight" className="studio-shell-type w-[min(300px,90vw)] border-haku-divider bg-shell text-sm text-haku-primary shadow-none" backdropClassName="bg-black/60 backdrop-blur-none">
-            <div className="flex h-14 shrink-0 items-center justify-between border-b border-haku-divider-subtle pl-[18px] pr-2">
-              <DrawerTitle><Brand label="Haku" /></DrawerTitle>
-              <DrawerClose render={<Button variant="ghost" size="icon" aria-label="Close navigation" />}><StudioIcon icon={CloseIcon} strokeWidth={1.5} /></DrawerClose>
-            </div>{navigation}
-          </DrawerPopup>
-        </Drawer>
+        <Button variant="ghost" size="icon" className="ml-2 mr-2 size-10" aria-label="Open navigation" onClick={toggleSidebar}>
+          <StudioIcon icon={SidebarIcon} strokeWidth={1.5} />
+        </Button>
         <Brand label={workspace} />
       </>}
       <ShellHeaderActions>
@@ -197,10 +189,17 @@ export function AppShell({ children, groups, role = "editor", preview = false, t
       </ShellHeaderActions>
     </ShellHeader>
     <div className="flex flex-1">
-      {desktop && <TooltipProvider delay={250}><aside className={cn("sticky top-14 flex h-[calc(100dvh-3.5rem)] shrink-0 flex-col overflow-hidden border-r border-haku-divider", sidebarMotion, width)}>
-        {navigation}
-      </aside></TooltipProvider>}
+      {/* Below the top bar on wide screens; on phones the coss Sidebar is a sheet with the brand and a close button. */}
+      <TooltipProvider delay={250}>
+        <Sidebar collapsible="icon" className="top-14 h-[calc(100svh-3.5rem)] group-data-[side=left]:border-haku-divider">
+          {isMobile && <SidebarHeader className="h-14 shrink-0 flex-row items-center justify-between border-b border-haku-divider-subtle py-0 pl-[18px] pr-2">
+            <Brand label="Haku" />
+            <Button variant="ghost" size="icon" aria-label="Close navigation" onClick={() => setOpenMobile(false)}><StudioIcon icon={CloseIcon} strokeWidth={1.5} /></Button>
+          </SidebarHeader>}
+          {navigation}
+        </Sidebar>
+      </TooltipProvider>
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 bg-haku-canvas">{children}</main>
     </div>
-  </div>
+  </>
 }

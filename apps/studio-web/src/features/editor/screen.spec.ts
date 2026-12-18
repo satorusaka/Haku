@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { referenceProfile, withProfile, type V1Configuration } from "@haku/contracts"
-import { changeScreen, firstScreen, needsScreen, orientScreen, presetFor, recalibration, unplacedSummary } from "./screen"
+import { addOrientation, changeScreen, firstScreen, needsScreen, orientScreen, placementsIn, presetFor, recalibration, removeOrientation, unplacedSummary } from "./screen"
 import { editorSample } from "./sample"
 
 const widget = (id: string) => ({ id, definitionId: "00000000-0000-4000-8000-000000000001", bindings: {}, settings: {} })
@@ -90,5 +90,27 @@ describe("changing a display's screen", () => {
     expect(Object.keys(portrait.profiles)).toEqual(["portrait"])
     expect(portrait.pages.every(page => page.layouts.portrait?.placements.length === 0)).toBe(true)
     expect(needsScreen(portrait)).toBe(false)
+  })
+})
+
+describe("a display's layouts", () => {
+  it("removes a layout with its placements, and the other becomes the default", () => {
+    const before = configuration()
+    expect(placementsIn(before, "landscape")).toBe(2)
+    const next = removeOrientation(before, "landscape")!
+    expect(next.defaultOrientation).toBe("portrait")
+    expect(Object.keys(next.profiles)).toEqual(["portrait"])
+    expect(Object.keys(next.pages[0]!.layouts)).toEqual(["portrait"])
+    expect(next.pages[0]!.widgets).toHaveLength(2)
+    expect(removeOrientation(next, "portrait")).toBeNull()
+  })
+
+  it("adds the other layout from the display's screen turned, with empty pages", () => {
+    const portraitOnly = removeOrientation(configuration(), "landscape")!
+    const next = addOrientation(portraitOnly, "landscape")!
+    expect(next.defaultOrientation).toBe("portrait")
+    expect(next.profiles.landscape).toMatchObject({ widthCssPx: 800, heightCssPx: 480 })
+    expect(next.pages[0]!.layouts.landscape).toEqual({ type: "grid", placements: [] })
+    expect(addOrientation(next, "landscape")).toBeNull()
   })
 })

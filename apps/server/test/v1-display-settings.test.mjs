@@ -168,19 +168,29 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   const reported = await body('GET', path)
   assert.deepEqual([reported.viewport.widthCssPx, reported.viewport.heightCssPx], [1024, 600])
 
-  // Calibration (ADR-028): a display created without a screen size gets one from its first calibration.
+  // A display created without a screen size takes the size its first screen reported when that screen is approved,
+  // so the screen needs no calibrating. Calibration (ADR-028) can still change it later.
   const bare = await body('POST', '/spaces/' + spaceId + '/displays', { name: 'Porch' }, 201)
   assert.deepEqual((await body('GET', '/displays/' + bare.id + '/draft')).configuration.profiles, {})
+  await pairDisplay(app, { origin, ownerCookie, displayId: bare.id })
+  const sized = (await body('GET', '/displays/' + bare.id + '/draft')).configuration
+  assert.deepEqual([sized.defaultOrientation, sized.profiles.landscape?.widthCssPx, sized.profiles.landscape?.heightCssPx, sized.profiles.portrait],
+    ['landscape', 1280, 800, undefined])
+  assert.ok((await body('GET', '/owner/audit')).items.some(item => item.action === 'display.calibrate' && item.targetIds[0] === bare.id))
+  // A display that already has a size keeps it when another screen is approved onto it.
+  await pairDisplay(app, { origin, ownerCookie, displayId: bare.id, screen: { widthCssPx: 800, heightCssPx: 480, devicePixelRatio: 1 } })
+  assert.equal((await body('GET', '/displays/' + bare.id + '/draft')).configuration.profiles.landscape?.widthCssPx, 1280)
   const barePairing = cookie(await pairDisplay(app, { origin, ownerCookie, displayId: bare.id }))
   const calibrated = await body('POST', '/runtime/calibration', { widthCssPx: 1024, heightCssPx: 600 }, 200, barePairing)
   assert.equal(calibrated.orientation, 'landscape')
+  assert.equal(calibrated.change, 'resized')
   assert.deepEqual([calibrated.profile.widthCssPx, calibrated.profile.heightCssPx, calibrated.profile.zoom, calibrated.unplaced], [1024, 600, 100, 0])
   const bareDraft = await body('GET', '/displays/' + bare.id + '/draft')
   assert.equal(bareDraft.version, calibrated.version)
   assert.equal(bareDraft.configuration.defaultOrientation, 'landscape')
   assert.deepEqual(bareDraft.configuration.pages[0].layouts.landscape, { type: 'grid', placements: [] })
   // Recalibrating moves widgets with the grid: one at the right edge stays at the right edge of a smaller screen.
-  // A widget too big for the new grid moves to Unplaced. The other orientation is added, not swapped.
+  // A widget too big for the new grid moves to Unplaced.
   const page = bareDraft.configuration.pages[0]
   const widgetId = '44444444-4444-4444-8444-444444444444'
   const bigId = '66666666-6666-4666-8666-666666666666'
@@ -191,13 +201,23 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   await call('PUT', '/displays/' + bare.id + '/draft', { expectedVersion: bareDraft.version, configuration: bareDraft.configuration }, 200)
   const smaller = await body('POST', '/runtime/calibration', { widthCssPx: 800, heightCssPx: 480 }, 200, barePairing)
   assert.equal(smaller.unplaced, 1)
+  assert.equal(smaller.change, 'resized')
   const remapped = (await body('GET', '/displays/' + bare.id + '/draft')).configuration.pages[0].layouts.landscape.placements
   assert.deepEqual(remapped, [{ instanceId: widgetId, col: smaller.profile.cols - 2, row: 0, cols: 2, rows: 2 }])
+  // A screen of the other shape switches the display to it: the landscape layout moves onto the portrait grid and goes.
   const portrait = await body('POST', '/runtime/calibration', { widthCssPx: 600, heightCssPx: 1024 }, 200, barePairing)
-  assert.equal(portrait.orientation, 'portrait')
+  assert.deepEqual([portrait.orientation, portrait.change], ['portrait', 'switched'])
+  const switched = (await body('GET', '/displays/' + bare.id + '/draft')).configuration
+  assert.deepEqual([switched.defaultOrientation, Object.keys(switched.profiles)], ['portrait', ['portrait']])
+  assert.deepEqual(Object.keys(switched.pages[0].layouts), ['portrait'])
+  assert.deepEqual(switched.pages[0].layouts.portrait.placements.map(placement => placement.instanceId), [widgetId])
+  assert.equal(switched.pages[0].widgets.length, 2)
+  // Keeping both layouts, for a screen that rotates, adds the other shape and keeps the default.
+  const rotated = await body('POST', '/runtime/calibration', { widthCssPx: 800, heightCssPx: 480, layouts: 'add' }, 200, barePairing)
+  assert.deepEqual([rotated.orientation, rotated.change], ['landscape', 'added'])
   const both = (await body('GET', '/displays/' + bare.id + '/draft')).configuration
-  assert.deepEqual([both.defaultOrientation, Object.keys(both.profiles).sort()], ['landscape', ['landscape', 'portrait']])
-  assert.equal(both.pages[0].widgets.length, 2)
+  assert.deepEqual([both.defaultOrientation, Object.keys(both.profiles).sort()], ['portrait', ['landscape', 'portrait']])
+  assert.deepEqual(both.pages[0].layouts.landscape, { type: 'grid', placements: [] })
   const calibrations = await body('GET', '/owner/audit')
   assert.ok(calibrations.items.some(item => item.action === 'display.calibrate' && item.actorType === 'pairing'))
 

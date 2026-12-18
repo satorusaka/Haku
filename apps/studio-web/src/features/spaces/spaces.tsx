@@ -1,4 +1,5 @@
 import { Home01Icon as HomeIcon, ReloadIcon, ArrowLeft02Icon } from "@hugeicons/core-free-icons"
+import { ParentCrumb } from "@/components/haku/parent-crumb"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
@@ -49,9 +50,7 @@ function PresentSpace({ space }: { space: Space }) {
 
   return <LiveShell title={space.name} section="spaces" detail>
     <header className="px-4 pt-4 pb-4 sm:px-6 lg:px-10 lg:pt-7">
-      <nav aria-label="Breadcrumb" className="mb-2 text-xs text-haku-secondary lg:hidden">
-        <Link to="/spaces" className="hover:underline">Spaces</Link><span aria-hidden className="ms-2">/</span>
-      </nav>
+      <ParentCrumb to="/spaces" label="Spaces" className="lg:hidden" />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h1 tabIndex={-1} ref={heading} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">{space.name}</h1>

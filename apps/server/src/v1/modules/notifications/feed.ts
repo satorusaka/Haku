@@ -4,6 +4,7 @@ import { v1NotificationReadSchema, type V1Notification } from '@haku/contracts'
 import { validate } from '../../http.ts'
 import { requireSession } from '../identity/http.ts'
 import { listDisplayRequests } from '../displays/display-requests.ts'
+import { noticeStudio } from '../studio/changes.ts'
 
 // Studio's notification tray (HAK-408, doc 01 in P-HAK-13). The server sends facts and Studio writes the words.
 // Display requests come first, then recent events from the audit log and displays that went quiet, newest first.
@@ -79,6 +80,8 @@ export function registerNotificationRoutes(app: FastifyInstance, pool: Pool) {
       INSERT INTO haku_v1.account_notification_reads (account_id, read_through) VALUES ($1, LEAST($2::timestamptz, statement_timestamp()))
       ON CONFLICT (account_id) DO UPDATE SET read_through = GREATEST(account_notification_reads.read_through, EXCLUDED.read_through)
     `, [account.id, readThrough])
+    // The account's other tabs clear their badge too.
+    noticeStudio(null, { topic: 'notifications', ids: [], audience: { accountId: account.id } })
     return reply.code(204).send()
   })
 }

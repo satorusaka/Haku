@@ -266,8 +266,8 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
             {missingPlacement && <p>Place or remove every unplaced widget in each enabled orientation before publishing.</p>}
             <ul className="grid gap-1">
               {allIssues.map((issue, index) => <li key={index}>
-                {issue.target ? <button className="text-left underline underline-offset-2" type="button" disabled={busy}
-                  onClick={() => onGoTo(issue.target!)}>{issue.message}</button> : issue.message}
+                {issue.target ? <Button variant="link" className="h-auto min-h-0 p-0 text-start whitespace-normal text-inherit underline sm:h-auto" disabled={busy}
+                  onClick={() => onGoTo(issue.target!)}>{issue.message}</Button> : issue.message}
               </li>)}
             </ul>
           </Alert>}

@@ -74,6 +74,13 @@ export const v1ViewportSchema = z.strictObject({
   heightCssPx: z.int().min(100).max(8192),
 })
 
+/**
+ * Calibrating a screen (ADR-028). `layouts` only matters for a screen of a shape the display has no layout for while it
+ * has one for the other shape: `switch` moves the pages to the new shape and drops the old layout, `add` keeps both.
+ */
+export const v1CalibrationRequestSchema = v1ViewportSchema.extend({ layouts: z.enum(['switch', 'add']).default('switch') })
+export type V1CalibrationRequest = z.input<typeof v1CalibrationRequestSchema>
+
 const version = z.int().min(0).max(2_147_483_646)
 
 /** What calibrating a display returns: the draft's new grid for the measured screen (ADR-028). */
@@ -83,6 +90,11 @@ export const v1CalibrationSchema = z.strictObject({
   profile: gridProfileSchema,
   /** Placements that no longer fit and moved to Unplaced. */
   unplaced: z.int().min(0),
+  /**
+   * What happened to the layouts: `first` for a display with no screen size yet, `resized` for the shape it already
+   * had, `switched` when its pages moved to this new shape, `added` when this shape joined the other one.
+   */
+  change: z.enum(['first', 'resized', 'switched', 'added']),
 })
 export type V1Calibration = z.infer<typeof v1CalibrationSchema>
 export const v1DisplaySettingsWriteSchema = z.strictObject({ expectedVersion: version, settings: v1DisplaySettingsSchema })

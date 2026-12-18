@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
   Activity01Icon as ActivityIcon,
   ArrowRight01Icon as ChevronRightIcon,
@@ -103,6 +104,8 @@ export default function OwnerActivity() {
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }): Promise<{ items: Event[]; nextCursor: string | null }> => target ? studioApi.displayActivity(target, pageParam, signal) : studioApi.ownerActivity(pageParam, signal),
     getNextPageParam: last => last.nextCursor ?? undefined,
+    // New entries arrive while the page is open; only the newest page is likely to change.
+    refetchInterval: query => (query.state.data?.pages.length ?? 0) <= 1 ? 60_000 : false,
   })
   const events = query.data?.pages.flatMap(page => page.items) ?? []
   const error = query.isError && !query.isFetchNextPageError
@@ -135,21 +138,21 @@ export default function OwnerActivity() {
 }
 
 function ActivityEntry({ event }: { event: Event }) {
-  return <details className="group">
-    <summary className="flex min-h-14 cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:px-6 lg:px-10 [&::-webkit-details-marker]:hidden">
+  return <Collapsible className="group">
+    <CollapsibleTrigger className="flex min-h-14 w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-start text-sm outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:px-6 lg:px-10">
       <span className="min-w-32 flex-1 wrap-anywhere font-medium">{Object.hasOwn(actionLabels, event.action) ? actionLabels[event.action] : event.action}</span>
       <span className="text-xs text-haku-secondary">{"actorName" in event && event.actorName ? `${actorLabels[event.actorType]} · ${event.actorName}` : actorLabels[event.actorType]}</span>
       <time dateTime={event.at} className="text-xs text-haku-secondary">{lastSeenLabel(event.at)}</time>
-      <StudioIcon icon={ChevronRightIcon} aria-hidden className="size-4 shrink-0 text-haku-secondary group-open:rotate-90" />
-    </summary>
-    <dl className="grid gap-2 px-4 pt-1 pb-4 text-xs sm:px-6 lg:px-10">
+      <StudioIcon icon={ChevronRightIcon} aria-hidden className="size-4 shrink-0 text-haku-secondary transition-transform duration-200 in-data-[panel-open]:rotate-90 motion-reduce:transition-none" />
+    </CollapsibleTrigger>
+    <CollapsiblePanel render={<dl />} className="grid gap-2 px-4 pt-1 pb-4 text-xs sm:px-6 lg:px-10">
       <EventField label="Action code" value={event.action} />
       {event.result && <EventField label="Result" value={event.result} />}
       {event.actorId && <EventField label="Actor ID" value={event.actorId} />}
       {event.targetIds.length > 0 && <EventField label="Target IDs" value={event.targetIds.join(", ")} />}
       {event.requestId && <EventField label="Request ID" value={event.requestId} />}
-    </dl>
-  </details>
+    </CollapsiblePanel>
+  </Collapsible>
 }
 
 function EventField({ label, value }: { label: string; value: string }) {

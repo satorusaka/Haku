@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { withProfile, type FieldIssue } from "@haku/contracts"
 import { Link, useBeforeUnload, useBlocker, useHref, useParams } from "react-router"
@@ -13,7 +14,6 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { MenuItem } from "@/components/ui/menu"
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
 import { lastSeenLabel } from "@/lib/display-profile"
@@ -308,7 +308,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
 
   const publishedView = view === "published" ? published?.configuration : undefined
   const readOnly = unsupported || Boolean(publishedView)
-  const pagesLink = `/displays/${displayId}?tab=pages`
+  const pagesLink = `/displays/${displayId}`
   // Save state sits beside the display name in the top bar, where editors look for document status.
   const saveState = (dirty || status) ? <span role="status" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-haku-secondary">
     {dirty && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}{dirty ? "Unsaved changes" : status}
@@ -330,12 +330,12 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
       throw new Error(problemMessage(cause))
     }
   }
-  const versionSwitch = <SegmentedControl role="group" aria-label="Editor version" className="editor-versions">
-    <SegmentedControlItem aria-pressed={view === "published"} data-pressed={view === "published" || undefined} className="aria-pressed:text-active-tool"
-      onClick={() => setView("published")}><span aria-hidden className="size-1.5 rounded-full bg-haku-positive" />Live</SegmentedControlItem>
-    <SegmentedControlItem aria-pressed={view === "draft"} data-pressed={view === "draft" || undefined} className="aria-pressed:text-active-tool"
-      onClick={() => setView("draft")}>Draft</SegmentedControlItem>
-  </SegmentedControl>
+  const editorVersions = [
+    { value: "published" as const, label: <><span aria-hidden className="size-1.5 rounded-full bg-haku-positive" />Live</> },
+    { value: "draft" as const, label: "Draft" },
+  ]
+  const versionSwitch = <ChoiceSegments aria-label="Editor version" className="editor-versions" itemClassName="data-checked:text-active-tool"
+    value={view} onChange={setView} options={editorVersions} />
   return <>
     <EditorWorkspace name={name} initial={saved.document} store={store} catalog={catalog} resources={resources}
       editorLink={new URL(editorHref, window.location.origin).href}

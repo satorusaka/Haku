@@ -163,9 +163,9 @@ test("editor page actions preserve Home independently of order", async ({ page }
     await page.getByRole("button", { name: "Undo" }).click()
     await clickEmptyCanvas()
     await expect(pages.getByRole("button", { name: /Morning/ })).toHaveCount(0)
-    await page.getByRole("button", { name: "Portrait", exact: true }).click()
-    await expect(page.getByRole("button", { name: "Portrait", exact: true })).toHaveAttribute("aria-pressed", "true")
-    await page.getByRole("button", { name: "Landscape", exact: true }).click()
+    await page.getByRole("radio", { name: "Portrait", exact: true }).click()
+    await expect(page.getByRole("radio", { name: "Portrait", exact: true })).toHaveAttribute("aria-checked", "true")
+    await page.getByRole("radio", { name: "Landscape", exact: true }).click()
     await page.getByRole("button", { name: "Fit pages" }).click()
   }
   await page.screenshot({ path: info.outputPath("editor-pages.png"), scale: "css", animations: "disabled" })

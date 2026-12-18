@@ -104,3 +104,34 @@ export function recalibration(base: V1Configuration, next: V1Configuration, same
   }
   return null
 }
+
+/**
+ * A display's layout for one orientation (doc: re-pair alternate layouts). Adding one generates its grid from the
+ * display's screen turned to that shape, and gives every page an empty layout; removing one drops the grid and every
+ * page's placements in it. The widgets stay on their pages. Removing the default makes the other one the default.
+ */
+export function addOrientation(configuration: V1Configuration, orientation: Orientation): V1Configuration | null {
+  const other = configuration.profiles[orientation === "landscape" ? "portrait" : "landscape"]
+  if (!other || configuration.profiles[orientation]) return null
+  const grid = generateGrid(orientScreen(other, orientation), other.zoom ?? 100)
+  return grid ? withProfile(configuration, orientation, grid).configuration : null
+}
+
+export function removeOrientation(configuration: V1Configuration, orientation: Orientation): V1Configuration | null {
+  const other: Orientation = orientation === "landscape" ? "portrait" : "landscape"
+  if (!configuration.profiles[other]) return null
+  const { [orientation]: _, ...profiles } = configuration.profiles
+  return {
+    ...configuration,
+    defaultOrientation: other,
+    profiles,
+    pages: configuration.pages.map(page => {
+      const { [orientation]: _layout, ...layouts } = page.layouts
+      return { ...page, layouts }
+    }),
+  }
+}
+
+/** How many placements a layout holds across every page. */
+export const placementsIn = (configuration: V1Configuration, orientation: Orientation) =>
+  configuration.pages.reduce((total, page) => total + (page.layouts[orientation]?.placements.length ?? 0), 0)

@@ -1,14 +1,14 @@
 import { useMemo, useState } from "react"
+import { SearchField } from "@/components/haku/search-field"
 import { referenceProfile } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
 import { WidgetPreview as PackagePreview } from "@haku/renderer-react/v3"
-import { BulbIcon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, PuzzleIcon, Search01Icon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
+import { BulbIcon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, PuzzleIcon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { defaultFootprint, footprintKey, footprintsFor, isFullPageWidget, isTimeWidget, lightKey, placementSizes, tileEnvironment, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import type { Footprint } from "./placement"
@@ -120,11 +120,7 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
       {/* A fixed height keeps the footer in view; the nav and the widget list scroll on their own. */}
       <div className="grid h-[min(640px,calc(100dvh-2rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
         <nav aria-label="Widget categories" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
-          <label className="relative mb-2 block">
-            <span className="sr-only">Search widgets</span>
-            <StudioIcon icon={Search01Icon} className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" />
-            <Input type="search" placeholder="Search widgets" className="ps-8" value={query} onChange={event => setQuery(event.target.value)} />
-          </label>
+          <SearchField label="Search widgets" value={query} onSearch={setQuery} className="mb-2" />
           {[{ id: "all", label: "All widgets", icon: GridViewIcon }, ...allCategories].map(item => {
             const count = item.id === "all" ? entries.length : counts.get(item.id) ?? 0
             if (item.id !== "all" && !count) return null

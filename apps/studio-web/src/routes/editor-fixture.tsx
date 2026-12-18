@@ -9,6 +9,7 @@ import { EditorWorkspace } from "@/features/editor/workspace"
 import { editorSample, sampleCatalog, sampleComplications, sampleLightId, sampleResources } from "@/features/editor/sample"
 import { ComplicationCatalogContext, StudioSpaceContext } from "@/features/editor/catalog"
 import { addCoverPage, addFullPage } from "@/features/editor/model"
+import { removeOrientation } from "@/features/editor/screen"
 import { PublishReview, reviewIssues } from "@/features/editor/publish-review"
 
 /** The Space's resources from the query cache, as the live editor has them, so a colour set from a chip shows at once. */
@@ -90,6 +91,11 @@ export default function EditorFixture() {
         serverIssues={[overflow(75, "interactive", 163), overflow(75, "ambient", 158), overflow(100, "interactive", 154)]}
         error="" busy={false} blocked={false} onClose={() => {}} onPublish={() => {}} onGoTo={() => {}} />
     </>
+  }
+  if (params.get("layouts") === "portrait") {
+    // A display with only a portrait layout, so the Display inspector's Layouts row offers to add landscape.
+    const configuration = removeOrientation(initial.configuration, "landscape")!
+    return <EditorWorkspace name="Kitchen panel" initial={{ ...initial, configuration }} catalog={sampleCatalog} resources={sampleResources} />
   }
   if (!params.has("long-labels")) {
     // `settings` adds the display's settings entry, as the live editor has: the canvas bar button and the Appearance card.

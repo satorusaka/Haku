@@ -40,6 +40,24 @@ sequenceDiagram
     K->>S: Reconnect and obtain fresh snapshot
 ```
 
+## Studio channel
+
+Studio connects to `GET /api/v1/studio/stream` with the `haku_session` cookie, the configured Origin and subprotocol `haku.studio.v1` ([plan](https://linear.app/haku-displays/document/00-studio-live-connection-plan-d012a414fd4e), HAK-421). Schemas are in `packages/contracts/src/v1-studio-stream.ts`. A missing or expired session gets HTTP 401 and a wrong Origin 403 before the upgrade. Frames are at most 64 KiB, carry `v:1` and a `seq` starting at 1, and only Haku sends; a client frame closes the socket with 1008. Heartbeats come every 15 seconds. Studio reconnects after 45 seconds of silence with capped jittered backoff, and refetches the queries it shows on every `sync`, because the server doesn't replay what a closed connection missed. One session keeps at most 8 connections (one per Studio tab); a ninth closes the oldest with code 4409, and that tab stays on its slow fallback poll instead of reconnecting.
+
+Frames say what changed, not the data. Studio reads the REST routes again, so access checks stay in the routes.
+
+| Type | Fields | Receiver |
+| --- | --- | --- |
+| `sync` | none | First frame on every connection. Refetch every active query. |
+| `changed` | `topics`: up to 32 `{topic, ids}`; `ids` up to 64 UUIDs, empty meaning anything under the topic | Invalidate the queries mapped to each topic (and id). Changes within about 250 ms arrive as one frame. |
+| `access` | none | The account's role or Spaces changed. Refetch everything. |
+| `session.ended` | none | The session was signed out, revoked or expired, or the account was disabled. The server closes with 4401; go to sign-in. |
+| `heartbeat` | none | Refresh connection liveness. |
+
+Topics: `activity` (an audited change; ids are its targets), `displayRequests` (screens waiting to be added), `screen` (a display's paired browser, its presence and what it shows; display ids), `notifications`, `display` (a display's draft, publication, settings or name; display ids), `displays` (the displays of a Space; Space ids), and, as later issues add them, `integration`, `resources`, `extensions`, `people`, `household`, `space`.
+
+The server sends a change only after its transaction commits. Every `recordAudit` call announces `activity` and the topics its action touches, so audited changes need no other wiring. Display requests announce a new code, a screen announces what it shows when that changes and when it comes back online, and marking notifications read reaches the account's other tabs. Owner connections hear every topic. Editor connections never hear `activity`, `displayRequests`, `screen`, `people`, `extensions` or `integration`, and hear display and Space topics only for their own Spaces. A sign-out, session revocation, account change or Space membership change makes every connection check its session at once instead of at its next heartbeat. The bus lives in the server process, like the display channel; several processes would move it to PostgreSQL `LISTEN/NOTIFY` with the same frames.
+
 ## External adapters
 
 For v1, Haku dials a private WebSocket endpoint using subprotocol `haku.adapter.v1` and an integration-specific bearer credential. An external adapter can run in a separate Compose service or host. Configure each endpoint and token through the Owner. Require TLS for connections outside the dedicated private Docker link and keep the adapter outside the database network. Home Assistant implements the same application-facing operations through an in-process adapter against its own upstream protocol. External adapter configuration and provider secrets live with the adapter operator.

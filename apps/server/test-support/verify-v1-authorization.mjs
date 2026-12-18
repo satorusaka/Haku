@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 
 const spec = JSON.parse(await readFile(new URL('../../../docs/proposals/server-v1/openapi.json', import.meta.url)))
-const stream = '/api/v1/runtime/stream'
+const streams = new Set(['/api/v1/runtime/stream', '/api/v1/studio/stream'])
 const publicAuthorization = 'Public'
 const pairingAuthorization = 'Pairing'
 const humanAuthorization = new Set([
@@ -57,7 +57,7 @@ export async function verifyV1Authorization(server, actual, actors) {
     }
 
     // The socket handshake and wrong-origin, actor and protocol cases use an actual upgrade in the runtime test.
-    if (path === stream) continue
+    if (streams.has(path)) continue
     if (method !== 'get') await refuse(undefined, 403, 'https://foreign-origin.test')
     if (auth === publicAuthorization) continue
     await refuse(undefined, 401)
