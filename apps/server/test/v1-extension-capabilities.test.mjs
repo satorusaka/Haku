@@ -81,7 +81,7 @@ function githubFixture() {
   }
 }
 
-test('extensions register capabilities that imported widgets can use, and names keep their owner and schema', { skip: !database }, async t => {
+test('extensions register capabilities that imported widgets can use, and names keep their owner', { skip: !database }, async t => {
   const suffix = randomBytes(8).toString('hex')
   const name = 'haku_capabilities_' + suffix
   const role = 'haku_capability_serve_' + suffix
@@ -187,10 +187,15 @@ test('extensions register capabilities that imported widgets can use, and names 
   assert.equal((await call('DELETE', '/extensions/installed/' + contribution.id, undefined, 409)).code, 'EXTENSION_CAPABILITY_IN_USE')
   await call('DELETE', '/widgets/' + stored.definitionId, undefined, 204)
 
-  const updated = await update(contribution, '1.2.0')
+  // With no widget from elsewhere reading it, the extension may change its own capability (HAK-389 follow-up).
+  const reshaped = await update(contribution, '1.1.0')
+  assert.equal(reshaped.extension.activeVersion, '1.1.0')
+  assert.equal((await call('GET', '/capabilities')).items.find(item => item.name === graph.name).report.properties.total.maximum, 1000)
+
+  const updated = await update(reshaped.extension, '1.2.0')
   assert.equal(updated.extension.activeVersion, '1.2.0')
   const { rows } = await pool.query('SELECT name FROM haku_v1.extension_capabilities ORDER BY name')
   assert.deepEqual(rows.map(row => row.name), [feed.name, graph.name], 'a dropped name stays reserved')
   const rolledBack = await call('POST', `/extensions/installed/${contribution.id}/rollback`, { expectedVersion: '1.2.0' })
-  assert.equal(rolledBack.extension.activeVersion, '1.0.0')
+  assert.equal(rolledBack.extension.activeVersion, '1.1.0')
 })
