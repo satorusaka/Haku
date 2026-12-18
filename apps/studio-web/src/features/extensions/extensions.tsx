@@ -7,6 +7,7 @@ import {
   ReloadIcon,
   Search01Icon as SearchIcon,
 } from "@hugeicons/core-free-icons"
+import { SearchField } from "@/components/haku/search-field"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { useQueryClient } from "@tanstack/react-query"
 import { useId, useRef, useState, type FormEvent } from "react"
@@ -102,11 +103,7 @@ function Browse({ catalog, installed, addButton }: {
       <AlertTitle>{notice.title}</AlertTitle><AlertDescription>{notice.detail}</AlertDescription>
     </Alert>}
     {items.length > 0 && <div className="flex flex-wrap items-center gap-2">
-      <div className="relative w-full md:w-80">
-        <Input type="search" aria-label="Search extensions" placeholder="Search extensions" value={search}
-          onChange={event => setSearch(event.currentTarget.value)} className="[&_input]:ps-8" />
-        <StudioIcon icon={SearchIcon} className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-haku-secondary" aria-hidden />
-      </div>
+      <SearchField label="Search extensions" value={search} onSearch={setSearch} className="w-full md:w-80" />
       <ChoiceSegments aria-label="Source" value={origin} onChange={setOrigin} itemClassName="text-haku-secondary hover:text-foreground"
         options={(["all", "curated", "custom"] as const).map(value => ({ value, label: `${value === "all" ? "All" : value === "curated" ? "Curated" : "Custom"} · ${counts[value]}` }))} />
       <div className="ms-auto">{addButton()}</div>

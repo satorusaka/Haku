@@ -1338,7 +1338,7 @@ test("Owner can inspect diagnostics and page through activity while Editors are 
   const rename = items.find((entry: { action: string }) => entry.action === "display.rename")
   expect(rename.targetIds).toEqual([displayId])
   const row = events.filter({ hasText: "Display renamed" }).first()
-  await row.locator("summary").click()
+  await row.getByRole("button").first().click()
   await expect(row.getByText(rename.requestId, { exact: true })).toBeVisible()
   await expect(row.getByText(displayId, { exact: true })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
