@@ -157,7 +157,7 @@ test("Browse lists curated and custom extensions and keeps the saved catalog whe
   const cards = page.getByRole("list", { name: "Extensions" })
   await expect(cards.getByRole("link")).toHaveCount(2)
   await shot(page, info, "K2-extensions-browse-stale.png")
-  await page.getByRole("button", { name: /^Custom · 1/ }).click()
+  await page.getByRole("radio", { name: /^Custom · 1/ }).click()
   await expect(cards.getByRole("link")).toHaveCount(1)
   await page.getByRole("searchbox", { name: "Search extensions" }).fill("nothing like this")
   await expect(page.getByRole("heading", { name: "No extensions match" })).toBeVisible()

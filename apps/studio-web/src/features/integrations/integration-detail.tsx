@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ParentCrumb } from "@/components/haku/parent-crumb"
 import {
   InformationCircleIcon as InfoIcon,
   Plug01Icon as PlugIcon,
@@ -131,9 +132,7 @@ function IntegrationContent({ integration, heading, error }: {
 
   return <LiveShell section="integrations" title={integration.name} detail>
     <header className="px-4 pt-4 pb-3 sm:px-6 lg:px-10 lg:pt-7">
-      {!desktop && <nav aria-label="Breadcrumb" className="mb-2 text-xs text-haku-secondary">
-        <Link to="/integrations" className="hover:underline">Integrations</Link><span aria-hidden className="ms-2">/</span>
-      </nav>}
+      {!desktop && <ParentCrumb to="/integrations" label="Integrations" />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 ref={heading} tabIndex={-1} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">{integration.name}</h1>

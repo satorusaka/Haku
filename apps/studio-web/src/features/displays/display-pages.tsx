@@ -1,4 +1,5 @@
 import { pageProfile } from "@haku/contracts"
+import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { LayoutPanelTopIcon as PagesIcon, ReloadIcon } from "@hugeicons/core-free-icons"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
@@ -9,7 +10,6 @@ import { EmptyState } from "@/components/haku/empty-state"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "./page-order"
@@ -35,14 +35,9 @@ export function DisplayPages({ pages }: { pages: ReturnType<typeof useDisplayPag
     <section aria-labelledby="display-pages-heading" className="mt-5 overflow-hidden rounded-xl border border-haku-divider-subtle bg-card">
       <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-haku-divider-subtle px-4 py-2.5">
         <h2 id="display-pages-heading" className="text-base font-medium">{hasPublication ? "Pages" : "Draft pages"}</h2>
-        {hasPublication && <SegmentedControl size="sm" role="group" aria-label="Page version">
-          <SegmentedControlItem className="text-haku-secondary hover:text-foreground" aria-pressed={!showDraft} data-pressed={!showDraft || undefined} onClick={() => setView("published")}>
-            Published
-          </SegmentedControlItem>
-          <SegmentedControlItem className="text-haku-secondary hover:text-foreground" aria-pressed={showDraft} data-pressed={showDraft || undefined} onClick={() => setView("draft")}>
-            Draft
-          </SegmentedControlItem>
-        </SegmentedControl>}
+        {hasPublication && <ChoiceSegments size="sm" aria-label="Page version" itemClassName="text-haku-secondary hover:text-foreground"
+          value={showDraft ? "draft" : "published"} onChange={setView}
+          options={[{ value: "published", label: "Published" }, { value: "draft", label: "Draft" }]} />}
       </div>
       {selected.isPending ? <p role="status" className="px-4 py-5 text-sm text-haku-secondary">Loading pages…</p> :
         selected.isError ? <div className="grid gap-3 p-4">

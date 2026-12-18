@@ -4,9 +4,9 @@ import {
   LinkOffIcon,
   QrCode01Icon as QrCodeIcon,
 } from "@hugeicons/core-free-icons"
+import { ParentCrumb } from "@/components/haku/parent-crumb"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState } from "react"
-import { Link } from "react-router"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
 import {
   AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
@@ -161,10 +161,7 @@ export function DisplayOverview({ display, displaysPath, isOwner, onRevoke }: {
 
   return (
     <div className="px-4 pt-4 pb-10 sm:px-6 lg:px-10 lg:pt-7">
-      {!desktop && <nav aria-label="Breadcrumb" className="mb-2 text-xs text-haku-secondary">
-        <Link to={displaysPath} className="rounded-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring">Displays</Link>
-        <span aria-hidden className="ms-2">/</span>
-      </nav>}
+      {!desktop && <ParentCrumb to={displaysPath} label="Displays" />}
       <header className="mb-4 sm:mb-5 sm:flex sm:items-center sm:justify-between sm:gap-4">
         <div className="min-w-0">
           <h1 tabIndex={-1} ref={heading} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">{display.name}</h1>

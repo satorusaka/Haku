@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from "react"
+import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router"
 import { AlertCircleIcon, Tv02Icon as DisplayIcon } from "@hugeicons/core-free-icons"
@@ -16,7 +17,6 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { OTPField, OTPFieldInput, OTPFieldSeparator } from "@/components/ui/otp-field"
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { useMediaQuery } from "@/shell/use-media-query"
@@ -153,11 +153,8 @@ export function AddDisplayDialog({ open, onOpenChange, onDismissed, finalFocus, 
 
         {!display && <div className="grid gap-2">
           <span className="text-sm">Add it as</span>
-          <SegmentedControl size="sm" role="group" aria-label="Add it as" className="w-full">
-            <SegmentedControlItem className="flex-1" aria-pressed={target === "new"} data-pressed={target === "new" || undefined} onClick={() => setTarget("new")}>New display</SegmentedControlItem>
-            <SegmentedControlItem className="flex-1" aria-pressed={target === "existing"} data-pressed={target === "existing" || undefined}
-              disabled={!displays.length} onClick={() => setTarget("existing")}>Existing display</SegmentedControlItem>
-          </SegmentedControl>
+          <ChoiceSegments size="sm" aria-label="Add it as" className="w-full" itemClassName="flex-1" value={target} onChange={setTarget}
+            options={[{ value: "new", label: "New display" }, { value: "existing", label: "Existing display", disabled: !displays.length }]} />
         </div>}
 
         {target === "new" ? <div className={cn("grid gap-4", !phone && spaces.length > 1 && "grid-cols-[1fr_180px]")}>
