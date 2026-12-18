@@ -104,6 +104,8 @@ It applies between 3 and 5 AM in the household's time zone (the server's when no
 
 For an hour after an automatic update, Haku watches the extension's connections. If every connection of the extension that worked before is offline, incompatible or rejecting its credentials 10 minutes after the switch, while the server's other integrations still work (so it isn't the network), Haku rolls back, skips that version and tells the Owner. Rolling back by hand skips the version rolled back from as well; allow it again from the extension's page. Each automatic change is in Activity under the System actor. `HAKU_V1_EXTENSION_AUTO_UPDATES=off` stops every automatic update while checks and notifications go on.
 
+For authors: treat a published tag as permanent. Moving it, or rewriting its manifest, stops automatic updates until the Owner looks. Use semantic versions: a change that needs the Owner's attention belongs in a new major version (or a new minor version while you're on `0.x`). A rollback runs the previous release's code against the storage the newer one left, so keep a module's stored data readable by the release before it.
+
 A daily check costs a few GitHub API calls for each extension. With many extensions on an anonymous network, some checks wait for GitHub's limit to reset; Studio then suggests connecting a GitHub account.
 
 ## Reading a JSON endpoint
