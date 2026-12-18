@@ -22,6 +22,8 @@ const fixedNow = Date.parse('2026-12-18T10:00:00Z')
 const pairingView: PairingView = params.has('approved') ? { kind: 'approved', displayName: 'Living room' }
   : params.has('denied') ? { kind: 'denied' } : params.has('busy') ? { kind: 'busy' } : params.has('unreachable') ? { kind: 'unreachable' }
     : { kind: 'waiting', code: 'K7Q4MX', codeExpiresAt: fixedNow + 521_000 }
+// &zoom=150 draws the chrome at a display zoom, as the display's <main> sets it (HAK-433).
+if (params.has('zoom')) document.documentElement.style.setProperty('--hd-zoom', String(Number(params.get('zoom')) / 100))
 createRoot(document.getElementById('app')!).render(params.has('toolbar') ? <ToolbarFixture light={params.has('light')} />
   : params.has('pairing')
   ? <PairingLayout view={pairingView} appearance={params.has('light') ? 'light' : 'dark'} host="haku.home" now={fixedNow}

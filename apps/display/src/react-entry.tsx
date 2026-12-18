@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DisplayBackground, DisplayGrid, DisplaySurface, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
 import { complicationPackagesOf, packagesOf, registryOf, widgetResources } from '@haku/browser/v3-runtime'
@@ -361,7 +361,8 @@ function ReactDisplay({ displayId, calibrate, onUnpaired }: {
         </Viewport>
   }
   return <DisplaySurface style={style}>
-    <main className="react-display" data-dimmed={dimmed || undefined} data-resting={resting || undefined} style={brightness < 100 ? { filter: `brightness(${brightness / 100})` } : undefined}
+    <main className="react-display" data-dimmed={dimmed || undefined} data-resting={resting || undefined}
+      style={{ '--hd-zoom': (profile?.zoom ?? 100) / 100, ...(brightness < 100 ? { filter: `brightness(${brightness / 100})` } : {}) } as CSSProperties}
       {...paging.handlers}>
       {live && fixedBackground && <div className="react-display-fixed-background" aria-hidden>
         <Viewport profile={profile!} bounds={bounds} mismatch={false}>
