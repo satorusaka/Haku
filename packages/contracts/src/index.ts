@@ -5,7 +5,7 @@ export { targetFits, targetFloor, targetRowsFit } from './target-fit.ts'
 export { fieldIssues } from './messages.ts'
 export type { FieldIssue } from './messages.ts'
 
-export { builtInCoverId, isBuiltInCover, withBuiltInCovers, withoutBuiltInCovers, v1BackgroundSchema, v1BoundResourceIds, v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
+export { builtInCoverId, isBuiltInCover, withBuiltInCovers, withoutBuiltInCovers, withoutRemovedWidgets, v1BackgroundSchema, v1BoundResourceIds, v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
 export type { V1Background, V1Binding, V1Configuration, V1DraftParking } from './v1-publication.ts'
 export {
   adapterV1ArgumentsSchema, adapterV1BatchSize, adapterV1CapabilityNameSchema, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,

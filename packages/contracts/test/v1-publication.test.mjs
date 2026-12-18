@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { referenceProfile, v1BackgroundSchema, v1BoundResourceIds, v1ConfigurationSchema, v1PublicationIssues } from '@haku/contracts'
+import { referenceProfile, v1BackgroundSchema, v1BoundResourceIds, v1ConfigurationSchema, v1PublicationIssues, withoutRemovedWidgets } from '@haku/contracts'
 
 const definitionId = randomUUID()
 const widgets = [randomUUID(), randomUUID()].map(id => ({ id, definitionId, bindings: {}, settings: {} }))
@@ -111,4 +111,32 @@ test('cover pages are Full Page pages outside the page order, one per event kind
   assert.deepEqual(check([cover('playing', 'media.playing', false)]), [['/configuration/pages/1/cover', 'COVER_FULL_PAGE']])
   assert.equal(v1ConfigurationSchema.safeParse({ formatVersion: 1, defaultOrientation: 'landscape', profiles: {}, homePageId: null, pageOrder: [],
     pages: [cover('x', 'doorbell.ring')] }).success, false, 'only host event kinds')
+})
+
+test('takes out removed widgets: grid instances, complications, Full Page widgets and covers', () => {
+  const gone = randomUUID(), kept = randomUUID()
+  const instance = (definition, extra = {}) => ({ id: randomUUID(), definitionId: definition, bindings: {}, settings: {}, ...extra })
+  const onGrid = [instance(gone), instance(kept)]
+  const face = instance(kept, { complications: { top: { id: randomUUID(), definitionId: gone, settings: {}, bindings: {} } } })
+  const lost = instance(gone), cover = instance(gone)
+  const empty = { landscape: { type: 'grid', placements: [] } }
+  const config = v1ConfigurationSchema.parse({
+    formatVersion: 1, defaultOrientation: 'landscape', profiles: { landscape: referenceProfile }, homePageId: 'home', pageOrder: ['home', 'face', 'clock'],
+    pages: [
+      { id: 'home', name: 'Home', background: null, widgets: onGrid, layouts: { landscape: { type: 'grid', placements: onGrid.map((item, index) => ({ instanceId: item.id, col: index * 2, row: 0, cols: 2, rows: 2 })) } } },
+      { id: 'face', name: 'Face', background: null, widgets: [face], layouts: empty, fullPage: { instanceId: face.id } },
+      { id: 'clock', name: 'Clock', background: null, widgets: [lost], layouts: empty, fullPage: { instanceId: lost.id } },
+      { id: 'playing', name: 'Playing', background: null, widgets: [cover], layouts: empty, fullPage: { instanceId: cover.id }, cover: 'media.playing' },
+    ],
+  })
+  const result = withoutRemovedWidgets(config, id => id === gone)
+  assert.deepEqual(result.pages.map(page => page.id), ['home', 'face', 'clock'])
+  assert.deepEqual(result.pages[0].widgets.map(item => item.id), [onGrid[1].id])
+  assert.deepEqual(result.pages[0].layouts.landscape.placements.map(item => item.instanceId), [onGrid[1].id])
+  assert.deepEqual(result.pages[1].widgets[0].complications, {})
+  assert.equal(result.pages[1].fullPage.instanceId, face.id)
+  // The Full Page page stays, empty, so Home and the page order still hold.
+  assert.deepEqual([result.pages[2].widgets, result.pages[2].fullPage], [[], undefined])
+  assert.deepEqual(v1PublicationIssues(result), [])
+  assert.equal(withoutRemovedWidgets(config, () => false), config)
 })
