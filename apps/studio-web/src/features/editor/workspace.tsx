@@ -37,6 +37,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip"
 import { ScreenNeeded } from "./screen-inspector"
 import { needsScreen } from "./screen"
 import { DisplayInspector, PageInspector, type DisplaySettingsEntry } from "./inspectors"
+import { FullPageInspector } from "./full-page/full-page-inspector"
 import { PhonePreview } from "./phone-preview"
 
 const orientations = ["landscape", "portrait"] as const
@@ -105,6 +106,11 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   const picked = !readOnly && widgetIds[0] ? findWidget(configuration, widgetIds[0]) : undefined
   const selected = picked?.page ?? pages.find(page => page.id === selection)
   const profile = configuration.profiles[orientation]
+  // A Full Page (or cover) page and its one widget share an inspector, whichever of the two is picked.
+  const fullPageOf = !readOnly && selected?.fullPage && (!picked || picked.widget.id === selected.fullPage.instanceId)
+    ? (() => { const widget = selected.widgets.find(item => item.id === selected.fullPage!.instanceId); return widget ? { page: selected, widget } : undefined })()
+    : undefined
+  const fullPageTabs = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("fptabs")
   const screenNeeded = needsScreen(configuration)
   const full = configuration.pages.reduce((sum, page) => sum + page.widgets.length, 0) >= 100
   const unplaced = pages.reduce((total, page) => {
@@ -542,7 +548,18 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         </ReactFlowProvider>}
       </section>
       <aside aria-label={picked ? "Widget inspector" : selected ? "Page inspector" : "Display inspector"} className="w-[300px] shrink-0 overflow-y-auto border-s border-haku-divider-subtle bg-shell p-5">
-        {picked ? <WidgetInspector key={picked.widget.id}
+        {fullPageOf ? <FullPageInspector key={fullPageOf.page.id} tabs={fullPageTabs} pageName={fullPageOf.page.name}
+            home={configuration.homePageId === fullPageOf.page.id}
+            subtitle={`${fullPageOf.page.cover ? "Cover" : `Page ${String(pages.indexOf(fullPageOf.page) + 1).padStart(2, "0")} · Full Page`} · ${catalog.get(fullPageOf.widget.definitionId)?.title ?? "Widget"}`}
+            widget={<WidgetInspector headless selectedCount={1} widget={fullPageOf.widget} page={fullPageOf.page}
+              profile={pageProfile(configuration, fullPageOf.page, orientation)} resources={resources} entry={catalog.get(fullPageOf.widget.definitionId)}
+              onEdit={widget => change({ ...configuration, pages: configuration.pages.map(page => page.id === fullPageOf.page.id
+                ? { ...page, widgets: page.widgets.map(item => item.id === widget.id ? widget : item) } : page) })}
+              onMove={() => undefined} />}
+            page={<PageInspector embedded page={fullPageOf.page} index={pages.indexOf(fullPageOf.page)} orientation={orientation}
+              readOnly={readOnly} catalog={catalog} preview={displayStyle} onSelectWidget={() => undefined}
+              onChangePage={viewConfiguration ? undefined : next => change({ ...configuration, pages: configuration.pages.map(page => page.id === next.id ? next : page) })} />} />
+          : picked ? <WidgetInspector key={picked.widget.id}
             selectedCount={widgetIds.length}
             widget={picked.widget} page={picked.page}
             profile={pageProfile(configuration, picked.page, orientation)}

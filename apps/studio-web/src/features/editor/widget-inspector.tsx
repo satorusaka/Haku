@@ -52,7 +52,9 @@ const capabilityLabel: Record<string, string> = {
   "control.mode.v1": "mode list", "cover.position.v1": "cover", "fan.control.v1": "fan", "light.control.v1": "light", "light.power.v1": "light", "light.warmth.v1": "light with warmth", "sensor.number.v1": "sensor", "sensor.state.v1": "state sensor", "media.playback.v1": "media player", "calendar.events.v1": "calendar", "calendar.range.v1": "calendar", "climate.control.v1": "climate", "weather.forecast.v1": "weather",
 }
 
-export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove }: {
+export function WidgetInspector({ widget, page, placement, parked, parkedAt, profile, resources, entry, selectedCount, onEdit, onMove, headless = false }: {
+  /** Leaves out the heading, for the Full Page inspector that heads the page and widget together. */
+  headless?: boolean
   widget: DraftWidget
   page: EditorPage
   placement?: GridPlacement
@@ -108,11 +110,11 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
   const fullPage = page.fullPage?.instanceId === widget.id
   const presented = presentedInput(page, widget, entry)
   return <InspectorSections>
-    <div>
+    {!headless && <div>
       <h2 className="min-w-0 wrap-anywhere text-xl font-normal">{typeof widget.settings.label === "string" && widget.settings.label.trim() ? widget.settings.label : kind}</h2>
       <p className="mt-1 wrap-anywhere font-mono text-xs text-haku-secondary">{page.name} · {fullPage ? `${kind} · ${page.cover ? "Cover" : "Full Page"}` : placement ? `${kind} ${width}×${height} · col ${placement.col + 1}, row ${placement.row + 1}` : "Unplaced"}</p>
       {selectedCount > 1 && <p className="mt-1 text-xs text-haku-secondary">{selectedCount} widgets selected. Edits here apply to this one.</p>}
-    </div>
+    </div>}
     {fullPage && entry?.manifest.slots && <SlotsSection widget={widget} slots={entry.manifest.slots} resources={resources} onEdit={onEdit} />}
     {!fullPage && (placement || parkedAt) && <div className="grid gap-1.5">
       <div className="flex items-baseline justify-between">

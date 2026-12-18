@@ -147,7 +147,9 @@ export function DisplayInspector({ name, configuration, orientation, pages, onRe
 }
 
 /** The inspector shown when a page is selected. */
-export function PageInspector({ page, index, profile, orientation, readOnly, catalog, onSelectWidget, onAddWidget, onChangePage, configuration, onChangeConfiguration, preview = fallbackPreview }: {
+export function PageInspector({ page, index, profile, orientation, readOnly, catalog, onSelectWidget, onAddWidget, onChangePage, configuration, onChangeConfiguration, preview = fallbackPreview, embedded = false }: {
+  /** Only the page's appearance, for the Full Page inspector. */
+  embedded?: boolean
   page: EditorPage
   /** For the page's zoom, which moves its placements onto a new grid. */
   configuration?: V1Configuration
@@ -173,19 +175,8 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
   const fullPage = page.fullPage && page.widgets.find(widget => widget.id === page.fullPage!.instanceId)
   const fullPageEntry = fullPage ? catalog.get(fullPage.definitionId) : undefined
   const owner = pageBackgroundOf(fullPageEntry)
-  return <InspectorSections>
-    <div>
-      <h2 className="wrap-anywhere text-xl font-normal">{page.name}</h2>
-      {profile && <p className="mt-1 font-mono text-xs text-haku-secondary">
-        Page {String(index + 1).padStart(2, "0")} · {page.fullPage ? "Full Page" : <>Grid {profile.cols}×{profile.rows}{!placed && " · empty"}</>}
-      </p>}
-    </div>
-    <div className="grid gap-5">
-      <Property icon={GridFourIcon} label="Layout" value={page.fullPage ? "Full Page" : "Grid"} />
-      {configuration && onChangeConfiguration && <PageZoomControl configuration={configuration} pageId={page.id} readOnly={readOnly}
-        labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
-    </div>
-    <InspectorSection title="Appearance">
+  function appearanceSection() {
+    return <InspectorSection title="Appearance">
       <div className="grid gap-4">
         {owner ? <div className="grid gap-1">
           <Property icon={ImageIcon} label="Background" value={owner === "theme" ? "Theme colour" : "Widget's own"} />
@@ -202,6 +193,21 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
         </>}
       </div>
     </InspectorSection>
+  }
+  if (embedded) return <InspectorSections>{appearanceSection()}</InspectorSections>
+  return <InspectorSections>
+    <div>
+      <h2 className="wrap-anywhere text-xl font-normal">{page.name}</h2>
+      {profile && <p className="mt-1 font-mono text-xs text-haku-secondary">
+        Page {String(index + 1).padStart(2, "0")} · {page.fullPage ? "Full Page" : <>Grid {profile.cols}×{profile.rows}{!placed && " · empty"}</>}
+      </p>}
+    </div>
+    <div className="grid gap-5">
+      <Property icon={GridFourIcon} label="Layout" value={page.fullPage ? "Full Page" : "Grid"} />
+      {configuration && onChangeConfiguration && <PageZoomControl configuration={configuration} pageId={page.id} readOnly={readOnly}
+        labelClassName={inspectorLabel} onChange={onChangeConfiguration} />}
+    </div>
+    {appearanceSection()}
     {(page.widgets.length > 0 || onAddWidget) && <InspectorSection title="Widgets">
       <ul aria-label="Widgets" className={inspectorList}>{page.widgets.map(widget => <li key={widget.id}>
         <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? LightbulbIcon : SquaresFourIcon} label={widgetName(widget, catalog.get(widget.definitionId)?.title)}
