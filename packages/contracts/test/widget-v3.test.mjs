@@ -683,3 +683,32 @@ test('scaleToFill grows a node into its stack, outermost and once per branch (do
   assert.equal(codes(modify(digits, scaleToFill({ min: 3, max: 2 })))[0]?.[0], 'INVALID_SHAPE')
   assert.equal(codes(modify(digits, scaleToFill({ max: 9 })))[0]?.[0], 'INVALID_SHAPE')
 })
+
+test('range layouts cover every size between their corners, and no two layouts share a size (doc 36)', async () => {
+  const { widget, text, capsule } = await import('@haku/sdk/v3')
+  const { v3LayoutFor, v3FootprintCovers, v3FootprintCorners, v3FootprintLabel, previewData } = await import('@haku/contracts/v3')
+  const face = label => text(label, 'body')
+  const good = widget('demo.range', '1.0.0', 'Range', [], { '2x2': face('small'), '3x2..8x3': face('list'), '3x4..8x10': face('groups'),
+    '3x1..6x1': capsule(face('capsule')) })
+  assert.deepEqual(validateManifest(good), [])
+  const pick = footprint => v3LayoutFor(good.layouts, footprint)?.root.text
+  assert.deepEqual(['2x2', '3x2', '5x3', '8x3', '7x9', '8x10', '4x1', '9x3', '2x3'].map(pick),
+    ['small', 'list', 'list', 'list', 'groups', 'groups', 'capsule', undefined, undefined])
+  assert.equal(v3FootprintCovers('4x4..6x8', '5x7'), true)
+  assert.equal(v3FootprintCovers('4x4..6x8', '7x7'), false)
+  assert.deepEqual(v3FootprintCorners('3x2..8x3'), ['3x2', '8x2', '3x3', '8x3'])
+  assert.deepEqual(v3FootprintCorners('3x1..6x1'), ['3x1', '6x1'])
+  assert.equal(v3FootprintLabel('4x4..6x8'), '4×4 to 6×8')
+  const codes = layouts => validateManifest(widget('demo.range', '1.0.0', 'Range', [], layouts)).map(d => [d.code, d.path])
+  // An exact size inside a range overlaps it, and so do two ranges that share a size, whatever their order.
+  assert.deepEqual(codes({ '4x4..6x8': face('a'), '5x5': face('b') }), [['FOOTPRINT_OVERLAP', '/layouts/1/footprint']])
+  assert.deepEqual(codes({ '2x2..4x4': face('a'), '4x3..6x6': face('b') }), [['FOOTPRINT_OVERLAP', '/layouts/1/footprint']])
+  assert.deepEqual(codes({ '2x2..3x3': face('a'), '4x2..6x3': face('b') }), [])
+  for (const key of ['6x8..4x4', '4x4..4x4', '4x4..41x8', '4x4-6x8'])
+    assert.equal(codes({ [key]: face('a') })[0]?.[0], 'INVALID_SHAPE', key)
+  assert.deepEqual(codes({ '3x2..6x2': capsule(face('a')) }), [['CAPSULE_FOOTPRINT', '/layouts/0/shape']])
+  // A preview sample keyed by the range serves every size in it; a size's own sample wins.
+  const sampled = { ...good, preview: { settings: {}, reports: {}, footprints: { '3x2..8x3': { settings: {} }, '5x3': { settings: {} } } } }
+  assert.deepEqual(validateManifest(sampled), [])
+  assert.ok(previewData(sampled, '4x2', standardRegistry))
+})

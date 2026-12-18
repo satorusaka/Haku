@@ -1,4 +1,5 @@
 import { iconNameSchema } from '../icons.ts'
+import { v3FootprintPattern, v3FootprintSpan, v3IsFootprintRange } from './footprints.ts'
 import { z } from 'zod'
 import { v2CapabilityNameSchema, v2ActionNameSchema } from '../v2-capabilities.ts'
 import { sceneSchema } from './scene-wire.ts'
@@ -225,7 +226,7 @@ const settingValue = z.union([scalar, z.null(), z.array(z.string().max(64)).max(
 const previewSample = { reports: z.record(name, z.record(z.string(), z.unknown())).optional(), settings: z.record(name, settingValue).optional() }
 const preview = z.strictObject({
   ...previewSample, at: z.string().max(19).optional(), zone: z.string().max(64).optional(),
-  footprints: z.record(z.string().max(5), z.strictObject(previewSample)).optional(),
+  footprints: z.record(z.string().max(12), z.strictObject(previewSample)).optional(),
 })
 export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   formatVersion: z.literal(3), kind: z.literal('widget'), key: packageKey, release,
@@ -237,7 +238,11 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   presents: z.array(z.strictObject({ event: z.string().min(1).max(64), input: name })).min(1).max(8).optional(),
   preview: preview.optional(),
   layouts: z.array(z.strictObject({
-    footprint: z.string().regex(/^(?:(?:[1-9]|[1-3]\d|40)x(?:[1-9]|[1-3]\d|40)|page)$/),
+    footprint: z.string().regex(v3FootprintPattern).refine(key => {
+      // A range runs from its smaller corner to a larger one (doc 36).
+      const span = v3IsFootprintRange(key) ? v3FootprintSpan(key) : undefined
+      return !span || span.cols[0] <= span.cols[1] && span.rows[0] <= span.rows[1] && (span.cols[0] < span.cols[1] || span.rows[0] < span.rows[1])
+    }, 'A range runs from its smaller corner to a larger one, such as 4x4..6x8.'),
     orientation: z.enum(['landscape','portrait']).optional(),
     size: z.enum(['compact','regular','expanded']).optional(),
     shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose']), z.strictObject({vertical:length,start:length,end:length})]).optional(),

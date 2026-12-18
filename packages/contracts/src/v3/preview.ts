@@ -1,5 +1,6 @@
 // Widget previews (doc 30, HAK-278). A package can carry made-up sample data that the catalog, the gallery and the CLI
 // draw it with, and that the host redacts into a loading skeleton. Previews never hold the household's real data.
+import { v3FootprintCovers, v3FootprintKey, v3IsFootprintRange } from './footprints.ts'
 import { v2ReportValidator, v2SampleValue } from '../v2-capabilities.ts'
 import type { V3Diagnostic, V3Manifest, V3Preview, V3PreviewSample, V3Registry } from './types.ts'
 import { validSetting } from './semantics.ts'
@@ -80,7 +81,10 @@ export type V3PreviewData = {
 /** The sample a footprint draws: the widget's preview, with the footprint's own reports and settings over it. */
 export function previewData(manifest: V3Manifest, footprint: string, registry: V3Registry): V3PreviewData {
   const preview = manifest.preview ?? {}
-  const own = preview.footprints && Object.hasOwn(preview.footprints, footprint) ? preview.footprints[footprint] : undefined
+  // A placed size takes its own sample, else the sample of the range that covers it (doc 36).
+  const key = preview.footprints && (Object.hasOwn(preview.footprints, footprint) ? footprint
+    : v3FootprintKey(Object.keys(preview.footprints).filter(key => v3IsFootprintRange(key)), footprint))
+  const own = key ? preview.footprints![key] : undefined
   const timeZone = preview.zone ?? previewDefaults.zone
   const now = previewInstant(preview.at, timeZone)
   const authored = { ...preview.reports, ...own?.reports }
@@ -141,8 +145,8 @@ export function checkPreview(manifest: V3Manifest, registry: V3Registry): V3Diag
   sample(preview, '/preview')
   for (const [footprint, part] of Object.entries(preview.footprints ?? {})) {
     const path = '/preview/footprints/' + pointerPart(footprint)
-    if (!manifest.layouts.some(layout => layout.footprint === footprint)) {
-      issues.push(issue('PREVIEW_FOOTPRINT', path, 'declared footprint', footprint, 'Give a footprint sample only for a declared layout.'))
+    if (!manifest.layouts.some(layout => layout.footprint === footprint || v3FootprintCovers(layout.footprint, footprint))) {
+      issues.push(issue('PREVIEW_FOOTPRINT', path, 'declared footprint', footprint, 'Give a footprint sample only for a declared layout or a size inside one.'))
     } else sample(part, path)
   }
   return issues
