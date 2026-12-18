@@ -7,7 +7,9 @@ import { build } from 'vite'
 import watchFace from '../../../examples/widget-v3/watch-face.ts'
 import sunset from '../../../examples/widget-v3/sunset.ts'
 import date from '../../../examples/widget-v3/date.ts'
-import weatherStation from '../../../examples/widget-v3/weather-station.ts'
+import weatherStandby from '../../../examples/widget-v3/weather-standby.ts'
+import weatherSentence from '../../../examples/widget-v3/weather-sentence.ts'
+import weatherWeek from '../../../examples/widget-v3/weather-week.ts'
 import nowPlaying from '../../../examples/widget-v3/now-playing.ts'
 import { clock, fixtures, registry, sun, zone } from '../../../apps/server/dev/v3/fixtures.mjs'
 import { canonicalJson, parseManifest, resolveComplication, worstCaseComplication } from '@haku/contracts/v3'
@@ -63,9 +65,8 @@ try {
   }
   console.log('Full Page watch face rendered in', cases.length, 'cases.')
 
-  // Weather station (HAK-296): one weather input, condition icons, the hourly curve over twelve columns.
-  const station = parseManifest(canonicalJson(weatherStation),registry)
-  assert.deepEqual(station.diagnostics,[])
+  // The weather pages (HAK-296, HAK-460): StandBy, Sentence (the hourly curve over twelve columns) and Week.
+  const weatherPages = { standby: weatherStandby, sentence: weatherSentence, week: weatherWeek }
   const resource = id => { const { report, availability, label } = fixtures.find(item => item.id === id); return { weather: { capability: 'weather.forecast.v1', report, availability, label, complete: true, actions: [] } } }
   const stations = [
     ['landscape-dark', {width:1180,height:820,theme:'dark'}, 'weather'],
@@ -75,21 +76,25 @@ try {
     ['sparse', {width:1180,height:820,theme:'dark'}, 'weather-sparse'],
     ['landscape-75', {width:1180*.75,height:820*.75,zoom:75,theme:'dark'}, 'weather'],
   ]
-  for (const [name, env, id] of stations) {
-    const report = await page.evaluate(async props=>{
-      window.mount(props)
-      await document.fonts.ready
-      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
-      return window.report()
-    },{manifest:station.manifest,registry,footprint:'page',resources:resource(id),complications:filled,env:{timeZone:zone,now:Date.parse(clock),...env}})
-    assert.equal(report.status,'ok',name+' '+JSON.stringify(report))
-    await page.locator('.hv3').screenshot({path:`${out}/weather-station-${name}.png`})
-    if (id === 'weather') {
-      assert.equal(await page.locator('.hv3-columns').getAttribute('data-visible'),'12',name)
-      assert.ok(await page.locator('.hv3-chart path').count() > 0, name)
+  for (const [key, widget] of Object.entries(weatherPages)) {
+    const station = parseManifest(canonicalJson(widget),registry)
+    assert.deepEqual(station.diagnostics,[],key)
+    for (const [name, env, id] of stations) {
+      const report = await page.evaluate(async props=>{
+        window.mount(props)
+        await document.fonts.ready
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+        return window.report()
+      },{manifest:station.manifest,registry,footprint:'page',resources:resource(id),complications:filled,env:{timeZone:zone,now:Date.parse(clock),...env}})
+      assert.equal(report.status,'ok',key+' '+name+' '+JSON.stringify(report))
+      await page.locator('.hv3').screenshot({path:`${out}/weather-${key}-${name}.png`})
+      if (key === 'sentence' && id === 'weather') {
+        assert.equal(await page.locator('.hv3-columns').getAttribute('data-visible'),'12',name)
+        assert.ok(await page.locator('.hv3-chart path').count() > 0, name)
+      }
     }
   }
-  console.log('Weather station rendered in', stations.length, 'cases.')
+  console.log('Weather pages rendered in', stations.length * 3, 'cases.')
 
   // Now playing (HAK-263): the same package as a page widget and as the media.playing cover.
   const playingPackage = parseManifest(canonicalJson(nowPlaying),registry)

@@ -1,0 +1,52 @@
+import { chart, clock, columns, fit, frame, itemsTime, level, modify, overlay, padding, paint, plot, preview, rule, text, value, verticalFade, widget } from '@haku/sdk/v3'
+import type { V3Node } from '@haku/sdk/v3'
+import { forecast, moment } from './samples.ts'
+import { column, conditionText, degrees, field, glyph, hourly, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
+
+// Sentence (HAK-460): the weather said in large serif words, over a faded curve of the next twelve hours that runs from
+// edge to edge, the hours in equal columns under it. The chart pads half a step at each end, so each point sits over its
+// hour's column. The words float over the chart's top; the curve starts lower down, so its peak clears them.
+function page(k: number, portrait: boolean) {
+  const r = scaler(k)
+  const serif = (size: number) => ({ family: 'serif' as const, size: r(size), weight: 'regular' as const, leading: 'normal' as const })
+  const lead = 52, rest = 30
+  const side = (node: V3Node) => modify(node, padding({ horizontal: r(32), vertical: 0 }))
+  const header = row({ justify: 'between', align: 'center' },
+    level(text(field('location'), 'caption', { lines: 1, size: r(11), family: 'mono', transform: 'uppercase', tracking: 'wide' }), 'tertiary'),
+    level(text(clock.shortTime, 'caption', { size: r(11), family: 'mono' }), 'tertiary'))
+  const words = column({ gap: r(3), align: 'start' },
+    // Portrait screens are narrow: the condition takes its own line under the temperature.
+    ...(portrait
+      ? [paint(degrees(field('temperature'), serif(lead)), 'accent'), row({ gap: 0, align: 'baseline' as never }, ...conditionText(serif(lead)))]
+      : [row({ gap: r(11), align: 'baseline' as never }, paint(degrees(field('temperature'), serif(lead)), 'accent'), ...conditionText(serif(lead)))]),
+    row({ gap: r(10), align: 'baseline' as never },
+      level(text('rain from', 'title', serif(rest)), 'secondary'),
+      value(field('rainAt'), { format: 'hourOfDay', typography: serif(rest), level: 'secondary', fallback: '—' })),
+    row({ gap: r(9), align: 'baseline' as never },
+      level(text('high', 'title', serif(rest)), 'tertiary'), degrees(field('high'), serif(rest), 'secondary'),
+      level(text('low', 'title', serif(rest)), 'tertiary'), degrees(field('low'), serif(rest), 'secondary')))
+  const curve = chart({
+    sources: { hours: hourly }, scales: { x: itemsTime({ padding: 'halfStep' }), y: fit(undefined, { padding: 'auto' }) }, summary: 'extrema',
+    paints: { wash: verticalFade('accent', 0.1, 0), faded: verticalFade('accent', 0.5, 0.5) },
+  }, plot.area('hours', 'time', 'temperature', { paint: 'wash', gaps: 'break', curve: 'monotone' }),
+     plot.line('hours', 'time', 'temperature', { paint: 'faded', gaps: 'break', curve: 'monotone', stroke: 3 }))
+  // The curve's top sits this far under the words' top, so the peak lands just under the sentence.
+  const clearance = r(portrait ? 220 : 120)
+  const sky = modify(column({ gap: 0, align: 'stretch', fill: true }, modify(text('', 'caption'), frame({ height: clearance })), curve),
+    overlay(side(words), 'topStart', 0), frame('fill'))
+  const strip = columns(hourly, {
+    limit: 12, minWidth: r(portrait ? 30 : 44), gap: 0,
+    item: item => column({ align: 'center', gap: r(4) },
+      value(item.time, { format: 'hour', typography: { size: r(10), family: 'mono' }, level: 'tertiary' }),
+      glyph(item.condition, r(16)),
+      degrees(item.temperature, { size: r(12) }, 'secondary')),
+  })
+  return {
+    padding: { vertical: r(20), start: 0, end: 0 }, background: 'theme' as const,
+    root: column({ align: 'stretch', fill: true, gap: r(10) }, side(header), sky, column({ gap: r(10), align: 'stretch' }, side(rule()), strip)),
+  }
+}
+
+const base = widget('haku.weather-sentence', '1.0.0', 'Sentence', [weather], pageLayouts(k => page(k, false), k => page(k, true)), settings('Sentence'))
+
+export default preview(base, { ...moment, reports: { weather: forecast() } })

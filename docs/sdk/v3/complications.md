@@ -66,13 +66,13 @@ Validation measures each text form with the widest value every part can take: a 
 
 The host resolves a complication with its own grants and hands the face only the result, from `resolveComplication()`: `shape`, `icon`, `text`, `label`, `spoken`, `short` and `unavailable`. A face never sees a complication's inputs.
 
-Two reference faces take complications in a `top` slot (text, one line) and a `bottom` slot (inline or text, one line): the [watch face](../../../examples/widget-v3/watch-face.ts) and the [Weather station](../../../examples/widget-v3/weather-station.ts). The Typography clock that was the third is gone: the eight Clock and Date designs now fill a page themselves (doc 35), and they take no complications.
+The reference face that takes complications is the [watch face](../../../examples/widget-v3/watch-face.ts), with a `top` slot (text, one line) and a `bottom` slot (inline or text, one line). No built-in Full Page takes slots: the Clock and Date designs and the weather pages fill the page themselves.
 
 ## Page backgrounds
 
 A page never draws a tile surface. Each page layout says what fills the screen behind its content with `background` (doc 35):
 
-- `page` (the default): the page's wallpaper, or the display's when the page has none. The content draws bare on it and reads `$background.tone` (`light` or `dark`, from the wallpaper) to pick ink, like a bare tile. Clocks and the Weather station use this.
+- `page` (the default): the page's wallpaper, or the display's when the page has none. The content draws bare on it and reads `$background.tone` (`light` or `dark`, from the wallpaper) to pick ink, like a bare tile. Clocks and the weather pages use this.
 - `theme`: the plain theme canvas, near-black in dark and near-white in light. For alarms, the doorbell and other covers that must read at a glance.
 - `own`: the layout's `backdrop` node fills the screen. Now playing draws its artwork shader this way.
 
