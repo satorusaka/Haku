@@ -18,6 +18,7 @@ import { lastSeenLabel } from "@/lib/display-profile"
 
 const key = ["owner", "activity"] as const
 type Event = Awaited<ReturnType<typeof studioApi.ownerActivity>>["items"][number]
+  | (Awaited<ReturnType<typeof studioApi.displayActivity>>["items"][number] & { result?: undefined; requestId?: undefined })
 const actorLabels = {
   owner: "Owner", editor: "Editor", pairing: "Display browser", rule: "Context rule", integration: "Integration", system: "System",
 }
@@ -45,6 +46,8 @@ export const actionLabels: Record<string, string> = {
   "display.create": "Display created",
   "display.rename": "Display renamed",
   "display.archive": "Display retired",
+  "display.move": "Moved to another Space",
+  "display.reload": "Screen reloaded",
   "display.publish": "Display published",
   "display.settings": "Display settings changed",
   "display.settings.import": "Display settings imported",
@@ -98,7 +101,7 @@ export default function OwnerActivity() {
   const query = useInfiniteQuery({
     queryKey: [...key, target ?? null],
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam, signal }) => studioApi.ownerActivity(pageParam, signal, { target }),
+    queryFn: ({ pageParam, signal }): Promise<{ items: Event[]; nextCursor: string | null }> => target ? studioApi.displayActivity(target, pageParam, signal) : studioApi.ownerActivity(pageParam, signal),
     getNextPageParam: last => last.nextCursor ?? undefined,
   })
   const events = query.data?.pages.flatMap(page => page.items) ?? []
@@ -135,16 +138,16 @@ function ActivityEntry({ event }: { event: Event }) {
   return <details className="group">
     <summary className="flex min-h-14 cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] sm:px-6 lg:px-10 [&::-webkit-details-marker]:hidden">
       <span className="min-w-32 flex-1 wrap-anywhere font-medium">{Object.hasOwn(actionLabels, event.action) ? actionLabels[event.action] : event.action}</span>
-      <span className="text-xs text-haku-secondary">{actorLabels[event.actorType]}</span>
+      <span className="text-xs text-haku-secondary">{"actorName" in event && event.actorName ? `${actorLabels[event.actorType]} · ${event.actorName}` : actorLabels[event.actorType]}</span>
       <time dateTime={event.at} className="text-xs text-haku-secondary">{lastSeenLabel(event.at)}</time>
       <StudioIcon icon={ChevronRightIcon} aria-hidden className="size-4 shrink-0 text-haku-secondary group-open:rotate-90" />
     </summary>
     <dl className="grid gap-2 px-4 pt-1 pb-4 text-xs sm:px-6 lg:px-10">
       <EventField label="Action code" value={event.action} />
-      <EventField label="Result" value={event.result} />
+      {event.result && <EventField label="Result" value={event.result} />}
       {event.actorId && <EventField label="Actor ID" value={event.actorId} />}
       {event.targetIds.length > 0 && <EventField label="Target IDs" value={event.targetIds.join(", ")} />}
-      <EventField label="Request ID" value={event.requestId} />
+      {event.requestId && <EventField label="Request ID" value={event.requestId} />}
     </dl>
   </details>
 }

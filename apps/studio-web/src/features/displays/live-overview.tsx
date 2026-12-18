@@ -350,7 +350,7 @@ function ScreenCard({ display, screen, onPair }: { display: Display; screen: Ret
         </Button>}
       </div>
       {(reload.isSuccess || reload.isError) && <p role="status" className={cn("m-0 px-4 pb-3 text-xs", reload.isError ? "text-destructive-foreground" : "text-haku-secondary")}>
-        {reload.isError ? problemMessage(reload.error) : "The screen is reloading."}
+        {reload.isError ? problemMessage(reload.error) : reload.data.delivered ? "The screen is reloading." : "The screen is offline, so nothing was sent."}
       </p>}
     </Section>
     <AlertDialogPopup>
@@ -378,7 +378,7 @@ function Activity({ displayId }: { displayId: string }) {
   const { day } = useClock()
   const activity = useQuery({
     queryKey: ["owner", "activity", "display", displayId], refetchInterval: 60_000,
-    queryFn: ({ signal }) => studioApi.ownerActivity(null, signal, { limit: 6, target: displayId }),
+    queryFn: ({ signal }) => studioApi.displayActivity(displayId, null, signal, 6),
   })
   const events = activity.data?.items ?? []
   return <Section title="Activity" aside={<Button variant="ghost" size="xs" className="text-haku-secondary" render={<Link to={`/activity?target=${displayId}`} />}>See all<StudioIcon icon={ArrowRight02Icon} /></Button>}>
@@ -386,7 +386,7 @@ function Activity({ displayId }: { displayId: string }) {
       : activity.isPending ? <p role="status" className="m-0 p-4 text-xs text-haku-secondary">Loading activity…</p>
         : events.length ? <ul aria-label="Activity" className="m-0 grid list-none gap-3 p-4 text-xs">
           {events.map(event => {
-            const tone = event.result !== "success" ? "neutral" : activityTones[event.action] ?? "neutral"
+            const tone = activityTones[event.action] ?? "neutral"
             return <li key={event.id} className="flex items-baseline gap-2.5">
               <span aria-hidden className={cn("size-1.5 shrink-0 self-center rounded-full", tone === "positive" ? "bg-haku-positive" : tone === "warning" ? "bg-warning" : "bg-haku-tertiary")} />
               <span className="min-w-0 flex-1 text-haku-secondary">{Object.hasOwn(actionLabels, event.action) ? actionLabels[event.action] : event.action}</span>

@@ -53,6 +53,7 @@ import {
   v1ResourceColorSchema,
   v1SpacePageSchema,
   v1SpaceSchema,
+  v1DisplayActivityPageSchema, v1DisplayReloadSchema,
 } from "@haku/contracts"
 
 // Studio talks only to the Server v1 API (docs/proposals/server-v1/openapi.json). Every response is
@@ -150,9 +151,16 @@ export const studioApi = {
     apiV1(`/spaces/${path(spaceId)}/displays`, v1DisplaySummarySchema, { method: "POST", body: { name } }),
   display: (displayId: string, signal?: AbortSignal) => apiV1(`/displays/${path(displayId)}`, v1DisplaySummarySchema, { signal }),
   /** Owner only. Moves a display, its pages and its screen to another Space. */
+  /** Owner only. Moving keeps the screen paired. */
   moveDisplay: (id: string, spaceId: string) => apiV1(`/displays/${path(id)}`, v1DisplaySummarySchema, { method: "PATCH", body: { spaceId } }),
-  /** Owner only. Asks the paired screen to reload Haku over its stream. */
-  reloadScreen: (id: string) => apiNoContent(`/displays/${path(id)}/screen/reload`, { method: "POST" }),
+  /** Owner only. Asks the paired screen to reload Haku over its stream; `delivered` 0 means it is offline. */
+  reloadScreen: (id: string) => apiV1(`/displays/${path(id)}/reload`, v1DisplayReloadSchema, { method: "POST" }),
+  /** Owner only. Audit entries that name the display, newest first, last 30 days. */
+  displayActivity: (id: string, cursor: string | null, signal?: AbortSignal, limit = 20) => {
+    const params = new URLSearchParams({ limit: String(limit) })
+    if (cursor) params.set("cursor", cursor)
+    return apiV1(`/displays/${path(id)}/activity?${params}`, v1DisplayActivityPageSchema, { signal })
+  },
   renameDisplay: (id: string, name: string) => apiV1(`/displays/${path(id)}`, v1DisplaySummarySchema, { method: "PATCH", body: { name } }),
   retireDisplay: (id: string) => apiNoContent(`/displays/${path(id)}`, { method: "DELETE" }),
   draft: (displayId: string, signal?: AbortSignal) => apiV1(`/displays/${path(displayId)}/draft`, v1DisplayDraftSchema, { signal }),
@@ -274,10 +282,9 @@ export const studioApi = {
   ownerOverview: (range: "24h" | "7d" | "30d", signal?: AbortSignal) => apiV1(`/owner/overview?range=${range}`, v1OwnerOverviewSchema, { signal }),
   ownerDisplayLive: (displayId: string, signal?: AbortSignal) => apiV1(`/owner/displays/${path(displayId)}/live`, v1OwnerDisplayLiveSchema, { signal }),
   /** The audit log, newest first; with target, only events that name that display, Space or other record. */
-  ownerActivity: (cursor: string | null, signal?: AbortSignal, { limit = 20, target }: { limit?: number; target?: string } = {}) => {
-    const params = new URLSearchParams({ limit: String(limit) })
+  ownerActivity: (cursor: string | null, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ limit: "20" })
     if (cursor) params.set("cursor", cursor)
-    if (target) params.set("target", target)
     return apiV1(`/owner/audit?${params}`, v1OwnerAuditPageSchema, { signal })
   },
   integrationWriteImpact: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/write-impact`, v1IntegrationWriteImpactPageSchema, signal),
