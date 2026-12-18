@@ -1684,6 +1684,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         SELECT display.id, display.active_revision_id, widget.version_id
         FROM haku_v1.displays AS display JOIN haku_v1.display_revision_widgets AS widget
           ON widget.display_id = display.id AND widget.revision_id = display.active_revision_id
+        -- Leave out the built-in Now playing cover publishing adds (HAK-417).
+          AND widget.instance_id::text NOT LIKE '00000000-0000-4000-8000-%'
         WHERE display.id = ANY($1::uuid[]) ORDER BY display.id
       `, [ids])).rows
       const count = async () => (await setupDb.query(

@@ -3,7 +3,7 @@ import { gridFits, isGeneratedGrid } from './grid-geometry.ts'
 import { displayZoomSchema, gridProfileSchema, overlaps } from './display.ts'
 import { pageProfile, pageZoomAvailable } from './page-grid.ts'
 import type { FieldIssue } from './messages.ts'
-import { v3EventKindNames, type V3EventKind } from './v3/events.ts'
+import { v3EventKindNames, v3EventKinds, type V3EventKind } from './v3/events.ts'
 
 const orientation = z.enum(['landscape', 'portrait'])
 const uuid = z.uuid()
@@ -235,4 +235,39 @@ export function v1PublicationIssues(config: V1Configuration, requireEnabledLayou
   }
   if (count > 100) add('/configuration/pages', 'TOO_MANY_WIDGETS', 'A display can contain up to 100 widget instances.')
   return issues
+}
+
+/** The id of the cover page publishing adds for a kind with a built-in cover. */
+export const builtInCoverId = (kind: V3EventKind) => `built-in-cover:${kind}`
+/** Its widget's instance id: fixed per kind (ids are per display), so grants and bindings stay put across publishes. */
+const builtInWidgetId = (kind: V3EventKind) => `00000000-0000-4000-8000-${String(v3EventKindNames.indexOf(kind) + 1).padStart(12, '0')}`
+const builtInIds = new Set(v3EventKindNames.map(builtInCoverId))
+export const isBuiltInCover = (page: { id: string }) => builtInIds.has(page.id)
+
+/**
+ * Publishing gives each event kind with a built-in cover (Now playing for media) a cover page when the display has none
+ * of its own (doc 35, HAK-417), so a playing player covers every display without anyone adding a cover. `definitionFor`
+ * gives the installed definition id of a widget key, if any; a page past the page limit is left out.
+ */
+export function withBuiltInCovers(configuration: V1Configuration, definitionFor: (key: string) => string | undefined): V1Configuration {
+  const covered = new Set(configuration.pages.flatMap(page => page.cover ? [page.cover] : []))
+  const added: V1Configuration['pages'] = []
+  for (const kind of v3EventKindNames) {
+    const key = (v3EventKinds[kind] as { builtInCover?: string }).builtInCover
+    const definitionId = key && !covered.has(kind) ? definitionFor(key) : undefined
+    if (!definitionId) continue
+    if (configuration.pages.length + added.length >= 32) break
+    const id = builtInCoverId(kind), instanceId = builtInWidgetId(kind)
+    added.push({
+      id, name: v3EventKinds[kind].title, background: null, cover: kind, fullPage: { instanceId },
+      widgets: [{ id: instanceId, definitionId, settings: {}, bindings: {} }],
+      layouts: Object.fromEntries((['landscape', 'portrait'] as const).filter(side => configuration.profiles[side]).map(side => [side, { type: 'grid' as const, placements: [] }])),
+    })
+  }
+  return added.length ? { ...configuration, pages: [...configuration.pages, ...added] } : configuration
+}
+
+/** What a person published, without the built-in cover pages publishing added (Studio shows and edits only these). */
+export function withoutBuiltInCovers(configuration: V1Configuration): V1Configuration {
+  return configuration.pages.some(isBuiltInCover) ? { ...configuration, pages: configuration.pages.filter(page => !isBuiltInCover(page)) } : configuration
 }

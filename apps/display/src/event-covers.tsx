@@ -11,11 +11,22 @@ import { close, emptyCovers, eventSignal, raise, tick, type CoverState } from '.
 import { HandleBar } from './cover-layer.tsx'
 import { V3Tile, type TileHost } from './v3-tile.tsx'
 
-/** The event showing as a cover now, if any, and how a person closes it. */
+/** An occurrence across snapshots: the same id and start. */
+const occurrence = (item: V1DisplayEvent) => item.id + item.at
+
+/**
+ * The event showing as a cover now, if any, and how a person handles it. Swiping a cover away minimises it to the pill
+ * (doc 35); swiping the pill away dismisses the occurrence. `reopen` brings either back, such as from a Media widget's
+ * artwork while the same player plays.
+ */
 export function useEventCovers(events: readonly V1DisplayEvent[], configuration: V1Configuration | undefined) {
   const [covers, setCovers] = useState<CoverState>(emptyCovers)
-  /** Occurrences a person closed, by id and start, so a repeat of the same one stays closed. */
+  /** Occurrences a person dismissed, by id and start, so a repeat of the same one stays closed. */
   const dismissed = useRef(new Set<string>())
+  /** Occurrences a person swiped away: they show as the pill until opened again. */
+  const [minimised, setMinimised] = useState<ReadonlySet<string>>(() => new Set())
+  /** Bumped when a dismissed occurrence comes back, so it is raised again. */
+  const [revived, setRevived] = useState(0)
   const publication = { pages: configuration?.pageOrder ?? [], home: configuration?.homePageId ?? '' }
   const key = JSON.stringify(events)
   useEffect(() => {
@@ -26,12 +37,17 @@ export function useEventCovers(events: readonly V1DisplayEvent[], configuration:
       let next = [state.showing, ...state.waiting].filter(signal => signal && !ids.has(signal.id))
         .reduce((current, signal) => close(current, signal!.id, now, publication).state, state)
       for (const item of events) {
-        if (dismissed.current.has(item.id + item.at)) continue
+        if (dismissed.current.has(occurrence(item))) continue
         next = raise(next, eventSignal({ ...item, dedupe: item.id, reaction: 'cover', expiresAt: item.expiresAt ? Date.parse(item.expiresAt) : undefined }), '', now).state
       }
       return next
     })
-  }, [key])
+    // Forget minimised occurrences that ended.
+    setMinimised(current => {
+      const live = new Set(events.map(occurrence))
+      return [...current].every(item => live.has(item)) ? current : new Set([...current].filter(item => live.has(item)))
+    })
+  }, [key, revived])
   // Lingering covers close themselves when their time is up.
   useEffect(() => {
     if (!covers.showing && !covers.waiting.length) return
@@ -41,10 +57,28 @@ export function useEventCovers(events: readonly V1DisplayEvent[], configuration:
   const showing = covers.showing ? events.find(item => item.id === covers.showing!.id) : undefined
   function dismiss(id: string) {
     const item = events.find(event => event.id === id)
-    if (item) dismissed.current.add(item.id + item.at)
+    if (item) dismissed.current.add(occurrence(item))
     setCovers(state => close(state, id, Date.now(), publication).state)
   }
-  return { showing, dismiss }
+  function minimise(id: string) {
+    const item = events.find(event => event.id === id)
+    if (item) setMinimised(current => new Set(current).add(occurrence(item)))
+  }
+  /** Brings back the cover of `kind` for this resource, if the display has one now; undefined when it hasn't. */
+  function reopen(kind: string, resourceId: string): (() => string) | undefined {
+    const item = events.find(event => event.kind === kind && event.resourceId === resourceId && event.urgency !== 'critical')
+    if (!item) return undefined
+    const id = occurrence(item)
+    return () => {
+      if (dismissed.current.delete(id)) setRevived(count => count + 1)
+      setMinimised(current => current.has(id) ? new Set([...current].filter(other => other !== id)) : current)
+      // Above any other cover: someone asked for this one.
+      setCovers(state => raise(state.showing?.id === item.id ? state : { ...state, showing: undefined, waiting: state.showing ? [state.showing, ...state.waiting] : state.waiting },
+        eventSignal({ ...item, dedupe: item.id, reaction: 'cover', expiresAt: item.expiresAt ? Date.parse(item.expiresAt) : undefined }), '', Date.now()).state)
+      return id
+    }
+  }
+  return { showing, dismiss, minimise, minimised: showing ? minimised.has(occurrence(showing)) : false, reopen }
 }
 
 /**

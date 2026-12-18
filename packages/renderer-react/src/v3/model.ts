@@ -74,6 +74,11 @@ export interface V3WidgetProps {
    * `neutral`) names why in its message ("No reply"), which the tile shows as `$status.message` (doc 27).
    */
   onIntent?: (intent: V3Intent) => Promise<void>
+  /**
+   * What tapping an `opensCover` node does: the display gives a function that brings back its cover for `event` when the
+   * resource bound to `input` has one it can show again, else undefined (the node is not a button then).
+   */
+  openCover?: (event: string, input: string) => (() => void) | undefined
 }
 
 export interface V3CoverContext {

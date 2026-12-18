@@ -94,7 +94,8 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
   const chosen = chosenBy(context.redaction,node.when)
   if (chosen !== context.redaction) context = {...context, redaction:chosen}
   const child = (n:V3Node,i:number,p:string) => render(n,scope,context,i,p)
-  if (node.modifiers?.length) return <Modified key={key} node={node} render={child} path={path} tone={index => itemTone(read(index,scope),context.env)}/>
+  if (node.modifiers?.length) return <Modified key={key} node={node} render={child} path={path} tone={index => itemTone(read(index,scope),context.env)}
+    opener={context.env.active && context.variant !== 'ambient' && !context.cover ? context.openCover : undefined}/>
   const font = node.type === 'text' || node.type === 'value' || node.type === 'countdown' ? node.typography : undefined
   const common = {
     'data-path':path, 'data-priority':node.priority, 'data-accent':node.accent,

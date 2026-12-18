@@ -27,6 +27,11 @@ export const bleed = (sides:Extract<V3Modifier,{op:'bleed'}>['sides']='all'):V3M
  * for images, wells and chips that sit near the tile edge.
  */
 export const clip = (radius:number | 'concentric'):V3Modifier => ({op:'clip',radius})
+/**
+ * Tapping this node brings back the display's cover for `event`, such as the player's Now playing cover after someone
+ * swiped it away, while the event's resource is the one bound to `input`. Otherwise the node is not a button.
+ */
+export const opensCover = (event:string, input:{alias:string}):V3Modifier => ({op:'opensCover',event,input:input.alias})
 export const frame = (size:{width?:number;height?:number}):V3Modifier => ({op:'frame',...size})
 export const background = (paint:'primary'|'accent'|'surface'|'accentWash'):V3Modifier => ({op:'background',paint})
 /** A categorical paint: a slot 0–7, or a calendar's colour, `tone(item.color)` (HAK-371). */
