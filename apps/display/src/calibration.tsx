@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { displayV1 } from '@haku/browser/v1'
+import { measureScreen } from './screen-bounds.ts'
 import { generateGrid, type GridProfile, type Orientation, type V1Calibration } from '@haku/contracts'
 
 type Screen = { widthCssPx: number; heightCssPx: number }
@@ -27,7 +28,9 @@ export function Calibration({ profiles, bounds, onClose }: {
   async function use(layouts: CalibrationLayouts) {
     setState({ kind: 'saving' })
     try {
-      const result = await displayV1.calibrate(Math.round(bounds.width), Math.round(bounds.height), layouts)
+      // Measured again now, so a rotation that just settled is what gets saved.
+      const screen = measureScreen()
+      const result = await displayV1.calibrate(Math.round(screen.width), Math.round(screen.height), layouts)
       setState({ kind: 'done', result })
     } catch (error) {
       setState({ kind: 'failed', message: error instanceof Error ? error.message : 'Calibration failed.' })

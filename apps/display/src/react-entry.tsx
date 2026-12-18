@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayBackground, DisplayGrid, DisplaySurface, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
+import { DisplayBackground, DisplayGrid, DisplaySurface, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, coverSize } from '@haku/renderer-react'
 import { complicationPackagesOf, packagesOf, registryOf, widgetResources, type SlotFill } from '@haku/browser/v3-runtime'
 import type { V3Intent } from '@haku/renderer-react/v3'
 import { displayV1 } from '@haku/browser/v1'
@@ -13,6 +13,7 @@ import { createV1SettingsStore } from './v1-settings.ts'
 import { resolveIdentity, type Identity } from './identity.ts'
 import { PairingScreen } from './pairing-screen.tsx'
 import { Calibration } from './calibration.tsx'
+import { useScreenBounds } from './screen-bounds.ts'
 import { clearV1Display } from './v1Cache.ts'
 import { V3Tile, type TileHost } from './v3-tile.tsx'
 import { useInUse, useResting } from './resting.ts'
@@ -75,16 +76,13 @@ function ReactDisplay({ displayId, onUnpaired }: {
   // Times, dates and the clock follow the household (ADR-040); settings cached before it keep the device's own.
   const formats = useMemo(() => householdFormats(runtime?.household), [runtime?.household])
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const [bounds, setBounds] = useState({ width: window.innerWidth, height: window.innerHeight })
+  const bounds = useScreenBounds()
   const [banners, setBanners] = useState(false)
   // Settings is the last page (ADR-029), shown by the display itself rather than navigated on the server.
   const [onSettings, setOnSettings] = useState(false)
-  const preference = settings.orientation
   const idleSeconds = settings.idleReturnSeconds
   const [calibrating, setCalibrating] = useState(false)
   useEffect(() => {
-    function resize() { setBounds({ width: window.innerWidth, height: window.innerHeight }) }
-    window.addEventListener('resize', resize)
     void controller.start()
     void store.refresh()
     // The schedule covers a week of sunrises and sunsets; read it again before it runs out.
@@ -93,7 +91,6 @@ function ReactDisplay({ displayId, onUnpaired }: {
       controller.stop()
       store.stop()
       window.clearInterval(schedule)
-      window.removeEventListener('resize', resize)
     }
   }, [controller])
 
@@ -103,7 +100,8 @@ function ReactDisplay({ displayId, onUnpaired }: {
   const index = order.indexOf(page?.id ?? '')
   // Positions run over the published pages, then Settings.
   const position = onSettings ? order.length : Math.max(0, index)
-  const wanted = preference === 'auto' ? bounds.height > bounds.width ? 'portrait' : 'landscape' : preference
+  // The layout matching the screen's shape, when the display has one (the Orientation setting is retired).
+  const wanted = bounds.height > bounds.width ? 'portrait' : 'landscape'
   const orientation = config?.profiles[wanted] && page?.layouts[wanted] ? wanted : (config?.defaultOrientation ?? 'landscape')
   const profile = config?.profiles[orientation]
   const layout = page?.layouts[orientation]
@@ -111,21 +109,24 @@ function ReactDisplay({ displayId, onUnpaired }: {
 
   // Every page's background image is fetched and decoded up front, so a page change shows its image at once.
   const preloaded = useRef(new Map<string, HTMLImageElement>())
-  const longSide = profile ? Math.max(profile.widthCssPx, profile.heightCssPx) : 0
+  const screenWidth = profile?.widthCssPx ?? 0
+  const screenHeight = profile?.heightCssPx ?? 0
+  // The same Low power as the display style, so the preloaded rendition is the one the page shows.
+  const lowPower = settings.lowPower || reducedMotion
   useEffect(() => {
-    if (!config || !longSide) return
-    const width = renditionWidth(longSide, window.devicePixelRatio || 1, settings.lowPower)
+    if (!config || !screenWidth || !screenHeight) return
+    const size = coverSize({ width: screenWidth, height: screenHeight }, window.devicePixelRatio || 1, lowPower)
     const wanted = new Map<string, HTMLImageElement>()
     for (const item of config.pages) {
       const background = pageBackground(settings, item)
       if (background?.type !== 'image') continue
-      const src = displayV1.imageUrl(background.imageId, width)
+      const src = displayV1.imageUrl(background.imageId, size)
       const image = preloaded.current.get(src) ?? Object.assign(new Image(), { decoding: 'async', src })
       if (!preloaded.current.has(src)) void image.decode().catch(() => undefined)
       wanted.set(src, image)
     }
     preloaded.current = wanted
-  }, [config, longSide, settings.lowPower, settings.background])
+  }, [config, screenWidth, screenHeight, lowPower, settings.background])
 
   // The toolbar (HAK-414) opens on a swipe up from the bottom edge and shows the page dots on a page change. It stays
   // open on Settings and before any page is published, as the way out.
@@ -337,7 +338,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     return <DisplaySurface style={paneStyle(shown)}>
       <Viewport profile={shownProfile} bounds={bounds} mismatch={false}>
         <div style={{ position: 'relative', overflow: 'hidden', width: shownProfile.widthCssPx, height: shownProfile.heightCssPx, background: 'var(--hd-canvas)' }}>
-          <DisplayBackground background={shown.background} sizeCssPx={Math.max(shownProfile.widthCssPx, shownProfile.heightCssPx)}
+          <DisplayBackground background={shown.background} screenCssPx={{ width: shownProfile.widthCssPx, height: shownProfile.heightCssPx }}
             imageUrl={displayV1.imageUrl} paused={!current || paging.moving} />
         </div>
       </Viewport>
@@ -356,7 +357,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     if (view === settingsView) return <Suspense fallback={<section className="react-display-settings-page" aria-label="Display settings" />}><SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
           displayName={state.displayName ?? 'Haku display'}
           revision={state.snapshot ? state.snapshot.revisionId.slice(0, 7) : null} live={state.mode === 'live'} server={location.host} appearance={style.appearance}
-          bounds={bounds} profile={profile} orientations={Boolean(config?.profiles.landscape && config.profiles.portrait)}
+          bounds={bounds} profile={profile}
           banners={banners} onBanners={setBanners} onCalibrate={() => setCalibrating(true)} onUnpair={unpair} /></Suspense>
     const shownLayout = shown?.layouts[orientation]
     if (!shown || !shownLayout) return null
@@ -392,7 +393,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
       {live && fixedBackground && <div className="react-display-fixed-background" aria-hidden>
         <Viewport profile={profile!} bounds={bounds} mismatch={false}>
           <div style={{ position: 'relative', width: profile!.widthCssPx, height: profile!.heightCssPx }}>
-            <DisplayBackground background={settings.background} sizeCssPx={longSide} imageUrl={displayV1.imageUrl} />
+            <DisplayBackground background={settings.background} screenCssPx={{ width: profile!.widthCssPx, height: profile!.heightCssPx }} imageUrl={displayV1.imageUrl} />
           </div>
         </Viewport>
       </div>}

@@ -3,6 +3,7 @@ import { encode } from 'uqr'
 import { RequestError } from '@haku/browser'
 import { displayV1 } from '@haku/browser/v1'
 import { defaultDisplaySettings, formatDisplayRequestCode, type V1DisplaySettings } from '@haku/contracts'
+import { measureScreen, useScreenBounds } from './screen-bounds.ts'
 import { DisplayBackground, DisplaySurface, defaultDisplayStyle } from '@haku/renderer-react'
 
 // The pairing screen (HAK-406, doc 01 in P-HAK-13): a browser at /display that isn't a display yet asks to be added,
@@ -23,9 +24,10 @@ export type PairingView =
 type Session = Awaited<ReturnType<typeof displayV1.claim>>
 
 function screenReport() {
+  const screen = measureScreen()
   return {
-    widthCssPx: Math.min(10000, Math.max(160, Math.round(window.innerWidth))),
-    heightCssPx: Math.min(10000, Math.max(160, Math.round(window.innerHeight))),
+    widthCssPx: Math.min(10000, Math.max(160, Math.round(screen.width))),
+    heightCssPx: Math.min(10000, Math.max(160, Math.round(screen.height))),
     devicePixelRatio: Math.min(8, Math.max(0.5, window.devicePixelRatio || 1)),
   }
 }
@@ -120,15 +122,7 @@ function useNow(active: boolean) {
   return now
 }
 
-function useBounds() {
-  const [bounds, setBounds] = useState({ width: window.innerWidth, height: window.innerHeight })
-  useEffect(() => {
-    const resize = () => setBounds({ width: window.innerWidth, height: window.innerHeight })
-    window.addEventListener('resize', resize)
-    return () => window.removeEventListener('resize', resize)
-  }, [])
-  return bounds
-}
+const useBounds = useScreenBounds
 
 const notes = {
   ended: 'This screen was unpaired in Studio.',
@@ -148,7 +142,7 @@ export function PairingLayout({ view, appearance, host, reason, now, onStartOver
   return <DisplaySurface style={{ ...defaultDisplayStyle, appearance }}>
     <div className="pairing-backdrop" aria-hidden>
       <div className="pairing-backdrop-fill">
-        <DisplayBackground background={background} sizeCssPx={Math.max(bounds.width, bounds.height)} imageUrl={() => ''} />
+        <DisplayBackground background={background} screenCssPx={bounds} imageUrl={() => ''} />
       </div>
       <div className="react-display-settings-scrim pairing-backdrop-fill" />
     </div>

@@ -38,13 +38,13 @@ export function SettingsFixture({ light, dialog, paged, backdrop, zoom }: { ligh
   return <DisplaySurface style={{ ...defaultDisplayStyle, appearance, keyColor: settings.keyColor }}>
     {backdrop && <div style={{ position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
       <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
-        <DisplayBackground background={settings.background} sizeCssPx={Math.max(bounds.width, bounds.height)} imageUrl={() => ''} />
+        <DisplayBackground background={settings.background} screenCssPx={bounds} imageUrl={() => ''} />
       </div>
       <div className="react-display-settings-scrim" style={{ position: 'absolute', inset: 0 }} />
     </div>}
     <div style={{ position: 'relative' }} {...(paged ? swipe : {})}><SettingsPage settings={settings} runtime={runtime} save={change => setSettings(current => ({ ...current, ...change }))} saving={false} error=""
       displayName="Hallway clock" revision="c63ba2e" live server="haku.local:8443" appearance={appearance} bounds={bounds}
       profile={{ cols: 14, rows: 6, widthCssPx: bounds.width, heightCssPx: bounds.height, paddingCssPx: 12, gapCssPx: 8, ...(zoom ? { zoom } : {}) }}
-      orientations banners={banners} onBanners={setBanners} onCalibrate={() => undefined} onUnpair={() => new Promise(() => undefined)} /></div>
+      banners={banners} onBanners={setBanners} onCalibrate={() => undefined} onUnpair={() => new Promise(() => undefined)} /></div>
   </DisplaySurface>
 }

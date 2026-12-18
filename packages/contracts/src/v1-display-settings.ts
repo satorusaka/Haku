@@ -17,7 +17,7 @@ export const v1AppearanceSchema = z.strictObject({
 })
 
 /** Settings a server or display may still hold from before they were retired, dropped when read. */
-const retiredSettings = ['fill', 'screenSaver'] as const
+const retiredSettings = ['fill', 'screenSaver', 'orientation'] as const
 const withoutRetired = (value: unknown) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value
   const kept: Record<string, unknown> = { ...value }
@@ -38,7 +38,6 @@ export const v1DisplaySettingsSchema = z.preprocess(withoutRetired, z.strictObje
   }).default({ enabled: false, level: 40 }),
   /** The display-wide background, behind pages that don't choose their own. Changes live, without publishing. */
   background: v1BackgroundSchema.nullable().default(null),
-  orientation: z.enum(['auto', 'landscape', 'portrait']).default('auto'),
   /**
    * Seconds without a touch before returning Home, or 0 for never. A Full Page Home is the screen saver: the display
    * rests there, and the first touch only wakes it (doc 35, HAK-379).
@@ -135,6 +134,7 @@ export const v1LocalSettingsImportSchema = z.strictObject({
   brightness: z.int().min(30).max(100).optional(),
   /** Retired with Fill screen; still accepted from older displays and ignored. */
   fill: z.enum(['profile', 'screen']).optional(),
+  /** Retired: the display always shows the layout matching its screen's shape. Accepted and ignored. */
   orientation: z.enum(['auto', 'landscape', 'portrait']).optional(),
   idleReturnSeconds: z.union([z.literal(0), z.int().min(15).max(3600)]).optional(),
 })

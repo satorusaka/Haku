@@ -13,7 +13,7 @@ All settings are stored on the server for each display, and a replacement browse
 | Group | Settings |
 | --- | --- |
 | Appearance | Appearance, surface and rendering mode ([ADR-027](ADR-027-display-appearance.md)); key colour; corners; the display-wide background; zoom, shown read-only ([ADR-028](ADR-028-display-zoom.md)) |
-| Screen | Brightness; night dimming (dim to a set level between sunset and sunrise); orientation; calibration |
+| Screen | Brightness; night dimming (dim to a set level between sunset and sunrise); calibration. (Orientation was removed on 19 December 2026: a display always shows the layout matching its screen's shape.) |
 | Behaviour | Idle return; Smart rotate ([ADR-026](ADR-026-smart-rotate.md)); Low power |
 | Security | Settings PIN (set in Studio) |
 | About | Display name, server, connection, version and last update; reload, check for update, unpair |

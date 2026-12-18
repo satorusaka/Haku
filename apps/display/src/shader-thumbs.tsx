@@ -11,7 +11,7 @@ export function ShaderThumbs({ appearance }: { appearance: 'dark' | 'light' }) {
     {v1ShaderPresets.map(preset => <div key={preset} data-shader={preset} style={{ position: 'relative', width: 240, height: 135, overflow: 'hidden' }}>
       <DisplaySurface style={style}>
         <div style={{ position: 'absolute', inset: 0 }}>
-          <DisplayBackground background={{ type: 'shader', preset, colors: null, speed: 1 }} sizeCssPx={240} />
+          <DisplayBackground background={{ type: 'shader', preset, colors: null, speed: 1 }} screenCssPx={{ width: 240, height: 240 }} />
         </div>
       </DisplaySurface>
     </div>)}

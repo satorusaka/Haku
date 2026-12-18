@@ -303,9 +303,9 @@ export async function serverReady(signal?: AbortSignal) {
   }
 }
 
-/** Where Studio loads a background image rendition from. */
-export const backgroundImageUrl = (imageId: string, width: number) =>
-  `/api/v1/background-images/${encodeURIComponent(imageId)}/renditions/${width}`
+/** Where Studio loads a background image rendition from, for a screen of `size` device pixels. */
+export const backgroundImageUrl = (imageId: string, size: { width: number; height: number }) =>
+  `/api/v1/background-images/${encodeURIComponent(imageId)}/renditions/${size.width}?height=${size.height}`
 
 /** The one kiosk address every screen opens; the pairing cookie, not the URL, says which display it is. */
 export const kioskUrl = () => new URL("/display", window.location.origin).href

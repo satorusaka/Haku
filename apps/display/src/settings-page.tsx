@@ -4,7 +4,7 @@ import { v3EventKindNames, v3EventKinds, type V3Reaction } from '@haku/contracts
 import { clockTime, householdFormats, keyRamp, shaderFallback } from '@haku/renderer-react'
 import {
   ColorPickerIcon, ComputerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Image02Icon, InformationCircleIcon, Layers01Icon, Leaf01Icon,
-  LockPasswordIcon, Moon02Icon, PaintBoardIcon, PaintBrush01Icon, RefreshIcon, ScreenRotationIcon, ServerStack01Icon, Shield01Icon,
+  LockPasswordIcon, Moon02Icon, PaintBoardIcon, PaintBrush01Icon, RefreshIcon, ServerStack01Icon, Shield01Icon,
   SlidersHorizontalIcon, SparklesIcon, SquareRoundCornerIcon, Sun03Icon, Tablet01Icon, Tag01Icon, Unlink03Icon, Wifi01Icon,
 } from '@hugeicons/core-free-icons'
 import { pinMatches } from './pin.ts'
@@ -43,7 +43,6 @@ export type SettingsPageProps = {
   appearance: 'light' | 'dark'
   bounds: { width: number; height: number }
   profile: GridProfile | undefined
-  orientations: boolean
   banners: boolean
   onBanners: (value: boolean) => void
   onCalibrate: () => void
@@ -98,7 +97,7 @@ const shaderLabels: Record<ShaderPreset, string> = { meshGradient: 'Mesh gradien
 const shaderPictures = Object.fromEntries(Object.entries(import.meta.glob<string>('./shaders/*.webp', { eager: true, import: 'default' }))
   .map(([path, url]) => [path.slice('./shaders/'.length, -'.webp'.length), url]))
 
-function SettingsList({ settings, runtime, save, saving, error, displayName, revision, live, server, appearance: shown, bounds, profile, orientations, banners, onBanners, onCalibrate, onUnpair }: SettingsPageProps) {
+function SettingsList({ settings, runtime, save, saving, error, displayName, revision, live, server, appearance: shown, bounds, profile, banners, onBanners, onCalibrate, onUnpair }: SettingsPageProps) {
   const zoom = useContext(SettingsZoom)
   const [confirming, setConfirming] = useState(false)
   const [unpairing, setUnpairing] = useState('')
@@ -169,10 +168,6 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, rev
           <Level label="Night level" min={10} max={100} step={5} value={settings.nightDimming.level} format={value => `${value}%`}
             onCommit={level => save({ nightDimming: { ...settings.nightDimming, level } })} />
         </SubRow>}
-        {orientations && <Row icon={ScreenRotationIcon} label="Orientation" wraps>
-          <Choice label="Orientation" value={settings.orientation} onChange={orientation => save({ orientation })}
-            options={[['auto', 'Auto'], ['landscape', 'Landscape'], ['portrait', 'Portrait']] as [V1DisplaySettings['orientation'], string][]} />
-        </Row>}
         <Row icon={FullScreenIcon} label="Calibration"
           note={`${bounds.width} × ${bounds.height}${profile ? ` · ${profile.cols} × ${profile.rows} grid` : ''}`}>
           {profile && <Button variant="outline" size="lg" onClick={onCalibrate}>Calibrate…</Button>}

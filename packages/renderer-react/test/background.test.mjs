@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { keyRamp, oklchToHex, renditionWidth, shaderAnimates, shaderColors, shaderFrame, stillFrame } from '../src/display/background.ts'
+import { coverSize, keyRamp, oklchToHex, shaderAnimates, shaderColors, shaderFrame, stillFrame } from '../src/display/background.ts'
 import { hexToOklch } from '../src/display/style.ts'
 
-test('a display loads the smallest rendition that covers its screen, and 640 in Low power', () => {
-  assert.equal(renditionWidth(800, 1, false), 1280)
-  assert.equal(renditionWidth(1280, 1, false), 1280)
-  assert.equal(renditionWidth(1024, 2, false), 2560)
-  assert.equal(renditionWidth(1920, 2, false), 2560)
-  assert.equal(renditionWidth(600, 1, false), 640)
-  assert.equal(renditionWidth(1920, 2, true), 640)
+test('a display asks for its screen in device pixels, and in CSS pixels in Low power', () => {
+  assert.deepEqual(coverSize({ width: 800, height: 480 }, 1, false), { width: 800, height: 480 })
+  assert.deepEqual(coverSize({ width: 1366, height: 1024 }, 2, false), { width: 2732, height: 2048 })
+  assert.deepEqual(coverSize({ width: 1024, height: 768 }, 0.5, false), { width: 1024, height: 768 })
+  assert.deepEqual(coverSize({ width: 1366, height: 1024 }, 2, true), { width: 1366, height: 1024 })
+  assert.deepEqual(coverSize({ width: 1180.5, height: 820 }, 2, false), { width: 2361, height: 1640 })
 })
 
 test('OKLCH converts back to the hex it came from', () => {

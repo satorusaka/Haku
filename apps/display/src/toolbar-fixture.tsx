@@ -27,7 +27,7 @@ export function ToolbarFixture({ light }: { light: boolean }) {
   return <DisplaySurface style={{ ...defaultDisplayStyle, appearance, keyColor: '#54d8f4' }}>
     <main className="react-display" data-hd-ui={appearance} style={{ position: 'fixed', inset: 0 }}>
       <div style={{ position: 'absolute', inset: 0 }}>
-        <DisplayBackground background={{ type: 'shader', preset: 'meshGradient', colors: null, speed: 0 }} sizeCssPx={Math.max(innerWidth, innerHeight)} imageUrl={() => ''} />
+        <DisplayBackground background={{ type: 'shader', preset: 'meshGradient', colors: null, speed: 0 }} screenCssPx={{ width: innerWidth, height: innerHeight }} imageUrl={() => ''} />
       </div>
       <div style={{ position: 'absolute', inset: 8, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gridTemplateRows: 'repeat(2, 1fr)', gap: 8 }}>
         {tiles.map(name => <button key={name} type="button" data-tile={name} onClick={() => setPresses(all => ({ ...all, [name]: (all[name] ?? 0) + 1 }))}

@@ -23,7 +23,7 @@ const photo = () => sharp({ create: { width: 3000, height: 2000, channels: 3, ba
 test('uploads keep only WebP renditions, turned upright and without metadata', async () => {
   const rendered = await renderImage(await photo())
   assert.deepEqual([rendered.width, rendered.height], [2000, 3000])
-  assert.deepEqual(rendered.renditions.map(item => item.width), [640, 1280, 1920])
+  assert.deepEqual(rendered.renditions.map(item => item.width), [640, 1280, 1920, 2000])
   for (const rendition of rendered.renditions) {
     const meta = await sharp(rendition.data).metadata()
     assert.equal(meta.format, 'webp')
@@ -32,8 +32,8 @@ test('uploads keep only WebP renditions, turned upright and without metadata', a
     assert.ok(!rendition.data.includes(Buffer.from('secret location')))
   }
   const small = await renderImage(await sharp({ create: { width: 300, height: 200, channels: 3, background: '#000' } }).png().toBuffer())
-  // Small images are never enlarged: one rendition, filed under the 640 px slot, at the image's own size.
-  assert.deepEqual(small.renditions.map(item => [item.width, item.height]), [[640, 200]])
+  // Small images are never enlarged: one rendition at the image's own size.
+  assert.deepEqual(small.renditions.map(item => [item.width, item.height]), [[300, 200]])
   assert.equal((await sharp(small.renditions[0].data).metadata()).width, 300)
   await assert.rejects(renderImage(Buffer.from('not an image')), { code: 'INVALID_IMAGE' })
   await assert.rejects(renderImage(await sharp({ create: { width: 10, height: 10, channels: 3, background: '#000' } }).gif().toBuffer()), { code: 'INVALID_IMAGE' })
@@ -86,7 +86,7 @@ test('background images are shared by the household and shown only through publi
   }).then(response => { assert.equal(response.statusCode, status, response.body); return response.json() })
 
   const image = await upload(await photo(), 'image/jpeg')
-  assert.deepEqual([image.width, image.height, image.renditions], [2000, 3000, [640, 1280, 1920]])
+  assert.deepEqual([image.width, image.height, image.renditions], [2000, 3000, [640, 1280, 1920, 2000]])
   assert.equal((await upload(Buffer.from('nope'), 'image/png', 'Broken', 422)).code, 'INVALID_IMAGE')
   assert.equal((await upload(Buffer.from('<svg/>'), 'image/svg+xml', 'Vector', 415)).code, 'UNSUPPORTED_CONTENT_TYPE')
   assert.equal((await body('GET', '/background-images')).items[0].id, image.id)
@@ -94,9 +94,13 @@ test('background images are shared by the household and shown only through publi
   const studioRendition = await call('GET', `/background-images/${image.id}/renditions/1280`, undefined, 200, editor)
   assert.equal(studioRendition.headers['content-type'], 'image/webp')
   assert.match(studioRendition.headers['cache-control'], /immutable/)
-  // A width the image is too small for gets the largest smaller rendition.
+  // A screen the image is too small for gets the largest rendition.
   const fallback = await call('GET', `/background-images/${image.id}/renditions/2560`, undefined, 200, editor)
-  assert.equal((await sharp(fallback.rawPayload).metadata()).width, 1920)
+  assert.equal((await sharp(fallback.rawPayload).metadata()).width, 2000)
+  // The height counts too: 1280 × 1920 doesn't cover 1000 × 2000, so cropping to fill needs the 1920 one.
+  const tall = await call('GET', `/background-images/${image.id}/renditions/1000?height=2000`, undefined, 200, editor)
+  assert.equal((await sharp(tall.rawPayload).metadata()).width, 1920)
+  await call('GET', `/background-images/${image.id}/renditions/1000?height=-1`, undefined, 400, editor)
 
   // A page shows the image; the display may load it only once that revision is published.
   const display = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
