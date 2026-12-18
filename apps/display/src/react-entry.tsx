@@ -312,8 +312,8 @@ function ReactDisplay({ displayId, onUnpaired }: {
     }
   }, [formats, runtime?.household, now, reducedMotion])
   // Page overrides apply to the page on screen; light and dark stay per display (ADR-027).
-  // Night dimming lowers brightness and shows widgets' Ambient variants (ADR-030), and lit tiles take their night tint
-  // with no glows (ADR-032).
+  // Night dimming lowers brightness (ADR-030), and lit tiles take their night tint with no glows (ADR-032). Widgets
+  // stay interactive: dimming no longer draws their Ambient variants.
   const { brightness, dimmed } = screenBrightness(settings, night)
   const style = { ...displayStyle(settings, night, onSettings ? undefined : page, reducedMotion), cellPitch: referenceCellPitch, night: dimmed }
   // The settings page's coss controls and their portals take the display's appearance and key colour from <html>.
@@ -377,7 +377,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
             // Commands go through the server, which checks each action and its arguments against the capability.
             if (manifest && registry) {
               return <V3Tile widget={widget} manifest={manifest} registry={registry} profile={profileFor(shown)}
-                cols={cols} rows={rows} state={data} host={host} ambient={dimmed || (resting && shown.id === page?.id)} live={state.ready}
+                cols={cols} rows={rows} state={data} host={host} ambient={resting && shown.id === page?.id} live={state.ready}
                 slots={slotsFor(widget)} onIntent={state.ready ? intentFor(widget.id) : undefined} openCover={openCoverFor} />
             }
             const title = widget.settings.label

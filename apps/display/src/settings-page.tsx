@@ -161,7 +161,7 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, rev
         <Row icon={Sun03Icon} label="Brightness" wraps>
           <Level label="Brightness" min={30} max={100} step={5} value={settings.brightness} format={value => `${value}%`} onCommit={brightness => save({ brightness })} />
         </Row>
-        <Row icon={Moon02Icon} label="Night dimming" note="Dims and switches to ambient widgets after dark">
+        <Row icon={Moon02Icon} label="Night dimming" note="Dims the screen after dark">
           <Switch aria-label="Night dimming" checked={settings.nightDimming.enabled}
             onCheckedChange={enabled => save({ nightDimming: { ...settings.nightDimming, enabled } })} />
         </Row>
