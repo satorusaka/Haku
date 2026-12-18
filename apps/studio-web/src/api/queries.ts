@@ -16,6 +16,9 @@ export const keys = {
   household: ["household"] as const,
   backgroundImages: ["background-images"] as const,
   health: ["health"] as const,
+  displayRequests: ["display-requests"] as const,
+  notifications: ["notifications"] as const,
+  screen: (displayId: string) => ["displays", displayId, "screen"] as const,
 }
 
 export const useAuthState = () => useQuery({ queryKey: keys.auth, queryFn: ({ signal }) => studioApi.authState(signal), staleTime: 60_000 })
@@ -80,6 +83,18 @@ export const usePairings = (displayId: string, enabled: boolean) =>
     queryFn: ({ signal }) => studioApi.pairings(displayId, signal),
 
   })
+
+/** Owner only. Screens waiting to be added; polled every 3 s while the Add display dialog is open. */
+export const useDisplayRequests = (enabled: boolean) =>
+  useQuery({ enabled, queryKey: keys.displayRequests, queryFn: ({ signal }) => studioApi.displayRequests(signal), refetchInterval: 3_000 })
+
+/** The tray's feed, every 20 s while the tab is visible. */
+export const useNotifications = () =>
+  useQuery({ queryKey: keys.notifications, queryFn: ({ signal }) => studioApi.notifications(signal), refetchInterval: 20_000, staleTime: 10_000 })
+
+/** Owner only. The screen paired with a display, refreshed every 15 s. */
+export const useDisplayScreen = (displayId: string, enabled: boolean) =>
+  useQuery({ enabled, queryKey: keys.screen(displayId), queryFn: ({ signal }) => studioApi.displayScreen(displayId, signal), refetchInterval: 15_000 })
 
 export const useServerReady = () =>
   useQuery({ queryKey: keys.health, queryFn: ({ signal }) => serverReady(signal), refetchInterval: 30_000, staleTime: 25_000, retry: false })

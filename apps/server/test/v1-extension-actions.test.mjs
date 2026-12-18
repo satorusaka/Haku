@@ -18,6 +18,7 @@ import { createRuntimeCommands } from '../src/v1/modules/runtime/commands.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { githubExtensions } from '../test-support/fake-github-extensions.mjs'
+import { pairDisplay } from '../test-support/pairing.mjs'
 
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
@@ -237,10 +238,7 @@ test('external adapters serve extension capabilities and actions for linked conn
   await owner('PUT', displayPath + '/draft', { expectedVersion: 1, configuration: placeWidget(resource.id) })
   const revisionId = (await owner('POST', displayPath + '/publications', { expectedVersion: 2, expectedRevisionId: null }, 201)).id
 
-  const link = await owner('POST', displayPath + '/pairing-links', undefined, 201)
-  const pairCode = new URLSearchParams(new URL(link.pairingUrl).hash.slice(1)).get('pair')
-  const paired = await inject('POST', '/pairings/redeem', { displayId: display.id, code: pairCode })
-  assert.equal(paired.statusCode, 201, paired.body)
+  const paired = await pairDisplay(app, { origin, ownerCookie, displayId: display.id })
   const device = paired.headers['set-cookie'].split(';')[0]
   const snapshot = v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + revisionId, undefined, device)).json())
   assert.deepEqual(snapshot.capabilities, [graph], 'displays receive the contracts their widgets use')

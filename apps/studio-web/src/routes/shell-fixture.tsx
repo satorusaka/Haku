@@ -1,3 +1,4 @@
+import { NotificationTray } from "@/features/notifications/notification-tray"
 import { Tv02Icon as DisplayIcon, ArrowLeft02Icon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef, useState } from "react"
@@ -61,7 +62,7 @@ function ShellFixtureContent({ destination, displayId, editor, empty }: {
 
   return <AppShell groups={groups} role={role} preview active={current?.id} title={title} workspace="Home lab"
     parentCrumb={displayId && current?.id === "displays" ? { label: "Displays", to: displaysPath } : undefined}
-    counts={displays.length ? { displays: displays.length } : undefined} status="online" account={editor ? "ED" : "KA"} showNotifications>
+    counts={displays.length ? { displays: displays.length } : undefined} account={editor ? "ED" : "KA"} tray={<NotificationTray items={[]} />}>
     {selected ? <DisplayOverview key={selected.id} display={selected} isOwner={!editor} displaysPath={displaysPath}
       onRevoke={() => revokePairing(selected.id)} /> :
       current?.id === "displays" && displayId ? <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Display unavailable"

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   generateGrid, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol,
-  v1PairingPageSchema, v1RuntimeSnapshotSchema,
+  v1DisplayRequestCreatedSchema, v1DisplayRequestListSchema, v1DisplayScreenSchema, v1PairingPageSchema, v1RuntimeSnapshotSchema,
 } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -28,6 +28,7 @@ import { collectV1Routes, verifyV1Authorization } from '../test-support/verify-v
 import { fakeOidcIssuer } from '../test-support/fake-oidc.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 import { dropTestDatabase } from '../test-support/database.mjs'
+import { pairDisplay } from '../test-support/pairing.mjs'
 
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const origin = 'https://haku.test'
@@ -284,7 +285,34 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal(renamed.statusCode, 200)
       assert.equal(renamed.json().id, display.id)
       assert.equal(renamed.json().name, 'Renamed screen')
+
+      // The Owner moves a display to another Space; it keeps its name and pairing (HAK-412).
+      assert.equal((await request('PATCH', path, { session: ownerSession, payload: {} })).statusCode, 400)
+      assert.equal((await request('PATCH', path, { session: editorCookie, payload: { spaceId: homeId } })).statusCode, 403)
+      assert.equal((await request('PATCH', path, { session: ownerSession, payload: { spaceId: randomUUID() } })).statusCode, 404)
+      const moved = await request('PATCH', path, { session: ownerSession, payload: { spaceId: homeId } })
+      assert.equal(moved.statusCode, 200, moved.body)
+      assert.deepEqual([moved.json().spaceId, moved.json().name], [homeId, 'Renamed screen'])
+      assert.equal((await request('GET', path, { session: editorCookie })).statusCode, 404)
+      assert.equal((await request('PATCH', path, { session: ownerSession, payload: { spaceId: homeId } })).json().spaceId, homeId)
+      const both = await request('PATCH', path, { session: ownerSession, payload: { name: 'Desk screen', spaceId: office } })
+      assert.deepEqual([both.json().spaceId, both.json().name], [office, 'Desk screen'])
+
+      // Its Activity card reads only the audit entries that name it, newest first, Owner only.
+      assert.equal((await request('GET', path + '/activity', { session: editorCookie })).statusCode, 403)
+      const activity = (await request('GET', path + '/activity', { session: ownerSession })).json()
+      assert.deepEqual(activity.items.map(entry => entry.action),
+        ['display.move', 'display.rename', 'display.move', 'display.rename', 'display.create'])
+      assert.ok(activity.items.every(entry => entry.targetIds.includes(display.id)))
+      assert.equal(activity.items[0].actorName, 'HomeOwner')
+      assert.deepEqual(activity.items[0].targetIds, [display.id, homeId, office])
+      const firstActivity = (await request('GET', path + '/activity?limit=2', { session: ownerSession })).json()
+      assert.equal(firstActivity.items.length, 2)
+      const restActivity = (await request('GET', path + '/activity?limit=10&cursor=' + encodeURIComponent(firstActivity.nextCursor), { session: ownerSession })).json()
+      assert.deepEqual(restActivity.items.map(entry => entry.id), activity.items.slice(2).map(entry => entry.id))
+      assert.equal(restActivity.nextCursor, null)
       assert.equal((await request('DELETE', path, { session: ownerSession })).statusCode, 204)
+      assert.equal((await request('GET', path + '/activity', { session: ownerSession })).statusCode, 404)
       assert.equal((await request('GET', path + '/draft', { session: ownerSession })).statusCode, 404)
       assert.equal((await setupDb.query('SELECT count(*) FROM haku_v1.display_drafts WHERE display_id = $1', [display.id])).rows[0].count, '1')
       assert.equal((await request('DELETE', '/spaces/' + office + '/members/' + editorId, { session: ownerSession })).statusCode, 204)
@@ -298,72 +326,159 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.ok([[201, 409], [404, 204]].some(([a, b]) => displayRace.statusCode === a && spaceRace.statusCode === b))
     })
 
-    await t.test('display pairing is single-use, display-scoped and replaceable without changing identity', async () => {
+    await t.test('a screen asks to be added, the Owner approves its code, and only that screen collects the pairing', async () => {
       const home = (await request('GET', '/spaces', { session: ownerSession })).json().items.find(space => space.name === 'Home')
-      const register = '/spaces/' + home.id + '/displays'
-      const primary = (await request('POST', register, { session: ownerSession, payload: { name: 'Kitchen screen' } })).json()
-      const other = (await request('POST', register, { session: ownerSession, payload: { name: 'Other screen' } })).json()
+      const primary = (await request('POST', '/spaces/' + home.id + '/displays', { session: ownerSession, payload: { name: 'Kitchen screen' } })).json()
       const path = '/displays/' + primary.id
-      const pair = async () => {
-        const result = await request('POST', path + '/pairing-links', { session: ownerSession })
-        assert.equal(result.statusCode, 201, result.body)
-        const link = result.json()
-        assert.equal(link.launchUrl, origin + '/display/' + primary.id)
-        assert.equal(new URL(link.pairingUrl).search, '')
-        return new URLSearchParams(new URL(link.pairingUrl).hash.slice(1)).get('pair')
-      }
-      const redeem = (code, displayId = primary.id, requestOrigin = origin) =>
-        request('POST', '/pairings/redeem', { payload: { displayId, code }, requestOrigin })
+      const screen = { widthCssPx: 1280, heightCssPx: 800, devicePixelRatio: 2 }
+      const ask = (remoteAddress = '10.0.0.5') => app.inject({
+        method: 'POST', url: '/api/v1/display-requests', payload: { screen }, remoteAddress,
+        headers: { origin, 'user-agent': 'Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chromium/131.0.0.0 Chrome/131.0.0.0 Safari/537.36' },
+      })
+      const withSecret = (method, url, secret) => app.inject({
+        method, url: '/api/v1' + url, headers: { origin, ...(secret ? { 'x-haku-display-request': secret } : {}) },
+      })
+      const checkIn = secret => withSecret('GET', '/display-requests/current', secret)
+      const claim = secret => withSecret('POST', '/display-requests/current/claim', secret)
+      const approve = (code, target, session = ownerSession) => request('POST', '/display-requests/approve', { session, payload: { code, target } })
       const runtime = session => request('GET', '/runtime/session', { session })
-      assert.equal((await runtime(ownerSession)).statusCode, 401)
-      assert.equal((await request('POST', path + '/pairing-links', { session: editorCookie })).statusCode, 403)
-      const expired = await pair()
-      await setupDb.query("UPDATE haku_v1.display_pairing_links SET expires_at = now() - interval '1 second' WHERE display_id = $1", [primary.id])
-      assert.equal((await redeem(expired)).statusCode, 403)
-      const superseded = await pair()
-      const code = await pair()
-      assert.equal((await redeem(superseded)).statusCode, 403)
-      assert.equal((await redeem(code, other.id)).statusCode, 403)
-      assert.equal((await redeem(code, primary.id, 'https://wrong.test')).statusCode, 403)
-      const { rows: [link] } = await setupDb.query('SELECT code_digest FROM haku_v1.display_pairing_links WHERE display_id = $1', [primary.id])
-      assert.deepEqual(link.code_digest, digestToken(code))
-      const racing = await Promise.all([redeem(code), redeem(code)])
-      assert.deepEqual(racing.map(response => response.statusCode).sort(), [201, 403])
+
+      // Asking needs no sign-in; the code reads without doubt and the secret is the screen's alone.
+      const asked = await ask()
+      assert.equal(asked.statusCode, 201, asked.body)
+      const created = v1DisplayRequestCreatedSchema.parse(asked.json())
+      assert.match(created.code, /^[2-9A-HJKMNP-Z]{6}$/)
+      assert.equal((await setupDb.query('SELECT count(*) FROM haku_v1.display_requests WHERE code = $1', [created.code])).rows[0].count, '1')
+      assert.equal((await checkIn()).statusCode, 410)
+      assert.equal((await checkIn('not-a-secret')).json().code, 'DISPLAY_REQUEST_ENDED')
+      assert.deepEqual((await checkIn(created.secret)).json(), { state: 'waiting', code: created.code, codeExpiresAt: created.codeExpiresAt })
+      assert.equal((await claim(created.secret)).statusCode, 409)
+
+      // Only the Owner sees and decides waiting screens; the tray shows the code.
+      assert.equal((await request('GET', '/display-requests', { session: editorCookie })).statusCode, 403)
+      assert.equal((await request('GET', '/display-requests')).statusCode, 401)
+      const waiting = v1DisplayRequestListSchema.parse((await request('GET', '/display-requests', { session: ownerSession })).json()).items
+      assert.equal(waiting.length, 1)
+      assert.equal(waiting[0].code, created.code)
+      assert.deepEqual(waiting[0].client, { browser: 'Chromium 131', os: 'Linux', address: '10.0.0.5' })
+      assert.deepEqual(waiting[0].screen, screen)
+      assert.equal((await approve(created.code, { kind: 'existing', displayId: primary.id }, editorCookie)).statusCode, 403)
+      const wrong = created.code === '222222' ? '333333' : '222222'
+      assert.equal((await approve(wrong, { kind: 'existing', displayId: primary.id })).json().code, 'DISPLAY_REQUEST_NOT_FOUND')
+
+      // A code turns over while its screen keeps checking in.
+      await setupDb.query("UPDATE haku_v1.display_requests SET code_expires_at = now() - interval '1 second' WHERE id = $1", [created.id])
+      const rotated = (await checkIn(created.secret)).json()
+      assert.equal(rotated.state, 'waiting')
+      assert.notEqual(rotated.code, created.code)
+      assert.equal((await approve(created.code, { kind: 'existing', displayId: primary.id })).statusCode, 404)
+
+      // Approving onto an existing display; the screen then collects its pairing, once.
+      const approved = await approve(rotated.code, { kind: 'existing', displayId: primary.id })
+      assert.equal(approved.statusCode, 200, approved.body)
+      assert.deepEqual(approved.json(), { requestId: created.id, displayId: primary.id, created: false })
+      assert.equal((await approve(rotated.code, { kind: 'existing', displayId: primary.id })).statusCode, 404)
+      assert.deepEqual((await checkIn(created.secret)).json(), { state: 'approved', displayId: primary.id, displayName: primary.name })
+      const racing = await Promise.all([claim(created.secret), claim(created.secret)])
+      assert.deepEqual(racing.map(response => response.statusCode).sort(), [201, 410])
       const first = racing.find(response => response.statusCode === 201)
       const firstCookie = authCookie(first)
       const firstPairing = first.json().pairingId
       assert.match(firstCookie, /^haku_display=/)
       assert.match(first.headers['set-cookie'], /Secure/)
       assert.match(first.headers['set-cookie'], /HttpOnly/)
+      assert.equal((await checkIn(created.secret)).statusCode, 410)
       const freshPairings = await request('GET', path + '/pairings', { session: ownerSession })
-      assert.equal(freshPairings.statusCode, 200)
       const { items: [freshPairing] } = v1PairingPageSchema.parse(freshPairings.json())
       assert.equal(freshPairing.id, firstPairing)
-      assert.equal(freshPairing.lastSeenAt, freshPairing.createdAt)
       assert.deepEqual((await runtime(firstCookie)).json(), { displayId: primary.id, pairingId: firstPairing, displayName: primary.name, activeRevisionId: null })
       assert.equal((await request('GET', path, { session: firstCookie })).statusCode, 401)
-      assert.ok((await request('GET', path, { session: ownerSession })).json().lastSeenAt)
-      const replacement = await pair()
+
+      // The overview reads the paired browser and what it shows.
+      const screenPath = path + '/screen'
+      assert.equal((await request('GET', screenPath, { session: editorCookie })).statusCode, 403)
+      let paired = v1DisplayScreenSchema.parse((await request('GET', screenPath, { session: ownerSession })).json())
+      assert.equal(paired.pairingId, firstPairing)
+      assert.equal(paired.online, true)
+      assert.deepEqual(paired.client, { browser: 'Chromium 131', os: 'Linux', address: '10.0.0.5' })
+      assert.equal(paired.showing, null)
+      const pageId = randomUUID()
+      const report = { revisionId: null, pageId, screen, appVersion: '0.9.0' }
+      assert.equal((await request('POST', '/runtime/presence', { session: ownerSession, payload: report })).statusCode, 401)
+      assert.equal((await request('POST', '/runtime/presence', { session: firstCookie, payload: { ...report, extra: 1 } })).statusCode, 400)
+      assert.equal((await request('POST', '/runtime/presence', { session: firstCookie, payload: report })).statusCode, 204)
+      paired = v1DisplayScreenSchema.parse((await request('GET', screenPath, { session: ownerSession })).json())
+      assert.deepEqual({ ...paired.showing, since: undefined }, { revisionId: null, pageId, since: undefined })
+      assert.equal(paired.appVersion, '0.9.0')
+      const since = paired.showing.since
+      assert.equal((await request('POST', '/runtime/presence', { session: firstCookie, payload: report })).statusCode, 204)
+      assert.equal(v1DisplayScreenSchema.parse((await request('GET', screenPath, { session: ownerSession })).json()).showing.since, since)
+
+      // Another screen onto the same display replaces the first; a denied screen is told so.
+      const replacement = v1DisplayRequestCreatedSchema.parse((await ask('10.0.0.6')).json())
+      assert.equal((await approve(replacement.code, { kind: 'existing', displayId: primary.id })).statusCode, 200)
       assert.equal((await runtime(firstCookie)).statusCode, 200)
-      const second = await redeem(replacement)
+      const second = await claim(replacement.secret)
       assert.equal(second.statusCode, 201, second.body)
-      assert.notEqual(second.json().pairingId, firstPairing)
-      const secondCookie = authCookie(second)
       assert.equal((await runtime(firstCookie)).statusCode, 410)
-      assert.equal((await runtime(secondCookie)).json().displayId, primary.id)
-      const listed = (await request('GET', path + '/pairings', { session: ownerSession })).json().items
-      assert.equal(listed.length, 2)
-      assert.equal(listed.filter(item => item.revokedAt === null).length, 1)
-      assert.equal((await request('DELETE', '/displays/' + other.id + '/pairings/' + second.json().pairingId, { session: ownerSession })).statusCode, 404)
-      assert.equal((await request('DELETE', path + '/pairings/' + second.json().pairingId, { session: ownerSession })).statusCode, 204)
-      assert.equal((await runtime(secondCookie)).statusCode, 410)
-      const third = await redeem(await pair())
-      assert.equal(third.statusCode, 201, third.body)
-      const outstanding = await pair()
+      const denied = v1DisplayRequestCreatedSchema.parse((await ask('10.0.0.7')).json())
+      assert.equal((await request('POST', '/display-requests/' + denied.id + '/deny', { session: editorCookie })).statusCode, 403)
+      assert.equal((await request('POST', '/display-requests/' + denied.id + '/deny', { session: ownerSession })).statusCode, 204)
+      assert.deepEqual((await checkIn(denied.secret)).json(), { state: 'denied' })
+      assert.equal((await claim(denied.secret)).statusCode, 409)
+      assert.equal((await approve(denied.code, { kind: 'existing', displayId: primary.id })).statusCode, 404)
+
+      // A new display sized from the screen's report.
+      const portrait = { widthCssPx: 800, heightCssPx: 1280, devicePixelRatio: 1 }
+      const fresh = v1DisplayRequestCreatedSchema.parse((await app.inject({
+        method: 'POST', url: '/api/v1/display-requests', payload: { screen: portrait }, remoteAddress: '10.0.0.8', headers: { origin },
+      })).json())
+      const added = await approve(fresh.code, { kind: 'new', name: 'Hall screen', spaceId: home.id })
+      assert.equal(added.statusCode, 200, added.body)
+      assert.equal(added.json().created, true)
+      const draft = (await request('GET', '/displays/' + added.json().displayId + '/draft', { session: ownerSession })).json()
+      assert.equal(draft.configuration.defaultOrientation, 'portrait')
+      assert.ok(draft.configuration.profiles.portrait)
+
+      // An approval nobody collects lapses, and a screen that stops checking in ends.
+      await setupDb.query("UPDATE haku_v1.display_requests SET approved_at = now() - interval '3 minutes' WHERE id = $1", [fresh.id])
+      assert.equal((await claim(fresh.secret)).statusCode, 410)
+      const quiet = v1DisplayRequestCreatedSchema.parse((await ask('10.0.0.9')).json())
+      await setupDb.query("UPDATE haku_v1.display_requests SET last_seen_at = now() - interval '2 minutes', created_at = now() - interval '2 minutes' WHERE id = $1", [quiet.id])
+      assert.equal((await checkIn(quiet.secret)).statusCode, 410)
+      assert.ok(!v1DisplayRequestListSchema.parse((await request('GET', '/display-requests', { session: ownerSession })).json()).items.some(item => item.id === quiet.id))
+
+      // Retiring the display ends its pairing.
       assert.equal((await request('DELETE', path, { session: ownerSession })).statusCode, 204)
-      assert.equal((await runtime(authCookie(third))).statusCode, 410)
-      assert.equal((await redeem(outstanding)).statusCode, 403)
-      assert.equal((await setupDb.query('SELECT count(*) FROM haku_v1.display_pairing_links WHERE display_id = $1', [primary.id])).rows[0].count, '0')
+      assert.equal((await runtime(authCookie(second))).statusCode, 410)
+    })
+
+    await t.test('unauthenticated requests are capped per address and in total, and wrong codes are limited', async () => {
+      // A server of its own, so its limits start fresh and don't hold up the other tests.
+      const limited = createV1App(() => true, false, { pool, origin, cursorKey, setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600000 } })
+      t.after(() => limited.close())
+      const ask = remoteAddress => limited.inject({
+        method: 'POST', url: '/api/v1/display-requests', remoteAddress, headers: { origin },
+        payload: { screen: { widthCssPx: 1024, heightCssPx: 600, devicePixelRatio: 1 } },
+      })
+      await setupDb.query('DELETE FROM haku_v1.display_requests')
+      const burst = []
+      for (let index = 0; index < 11; index++) burst.push((await ask('10.1.0.1')).statusCode)
+      assert.deepEqual(burst, [...Array(10).fill(201), 429])
+      const spread = []
+      for (let index = 0; index < 12; index++) spread.push((await ask('10.2.0.' + index)).statusCode)
+      assert.deepEqual(spread, [...Array(10).fill(201), 429, 429])
+      assert.equal((await ask('10.2.0.99')).json().code, 'TOO_MANY_DISPLAY_REQUESTS')
+      await setupDb.query('DELETE FROM haku_v1.display_requests')
+      const home = (await request('GET', '/spaces', { session: ownerSession })).json().items.find(space => space.name === 'Home')
+      const target = { kind: 'new', name: 'Guess', spaceId: home.id }
+      const guesses = []
+      for (let index = 0; index < 11; index++) {
+        guesses.push((await request('POST', '/display-requests/approve', {
+          server: limited, session: ownerSession, payload: { code: '22222' + 'ABCDEFGHJKM'[index], target },
+        })).statusCode)
+      }
+      assert.deepEqual(guesses, [...Array(10).fill(404), 429])
     })
 
     await t.test('Editors publish immutable revisions only within their assigned Space', async () => {
@@ -403,10 +518,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal(conflict.code, 'REVISION_CHANGED')
       assert.equal(conflict.currentRevisionId, revision.id)
 
-      const link = await request('POST', path + '/pairing-links', { session: ownerSession })
-      const code = new URLSearchParams(new URL(link.json().pairingUrl).hash.slice(1)).get('pair')
-      const device = await request('POST', '/pairings/redeem', { payload: { displayId: display.id, code } })
-      assert.equal(device.statusCode, 201, device.body)
+      const device = await pairDisplay(app, { origin, ownerCookie: ownerSession, displayId: display.id })
       const deviceCookie = authCookie(device)
       assert.equal((await request('GET', '/owner/audit', { session: deviceCookie })).statusCode, 401)
       const activeRevision = async () => (await request('GET', '/runtime/session', { session: deviceCookie })).json().activeRevisionId
@@ -890,11 +1002,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(published.statusCode, 201, published.body)
           let revisionId = published.json().id
           const pair = async displayId => {
-            const link = await owner('POST', '/displays/' + displayId + '/pairing-links')
-            const code = new URLSearchParams(new URL(link.json().pairingUrl).hash.slice(1)).get('pair')
-            const paired = await request('POST', '/pairings/redeem', { server, payload: { displayId, code } })
-            assert.equal(paired.statusCode, 201, paired.body)
-            return authCookie(paired)
+            return authCookie(await pairDisplay(server, { origin, ownerCookie: ownerSession, displayId }))
           }
           const cookie = await pair(display.id)
           await t.test('every v1 route matches OpenAPI and denies the wrong actor or origin', async () => {
@@ -989,6 +1097,13 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.deepEqual(initialSync, { type: 'sync', v: 1, seq: 1, revisionId, projectionVersion: projection.projectionVersion })
           t.mock.timers.tick(15000)
           assert.equal((await live.wait(frame => frame.type === 'heartbeat')).seq, 2)
+          // Reload screen reaches only that display's open streams (HAK-412).
+          assert.equal((await request('POST', displayPath + '/reload', { server, session: editorCookie })).statusCode, 403)
+          const reloaded = await owner('POST', displayPath + '/reload')
+          assert.equal(reloaded.statusCode, 200, reloaded.body)
+          assert.deepEqual(reloaded.json(), { delivered: 1 })
+          assert.equal((await live.wait(frame => frame.type === 'reload')).seq, 3)
+          assert.ok(!privateStream.frames.some(frame => frame.type === 'reload'))
 
           const policy = enabled => owner('PUT', path + '/write-policy', { allowDeviceControl: enabled })
           assert.equal((await policy(true)).statusCode, 200)

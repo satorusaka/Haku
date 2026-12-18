@@ -215,17 +215,13 @@ function isPagePointer(event: PointerEvent<HTMLElement>) {
  * `order[target]` current; a change of position that didn't come from here (Smart rotate, idle return, a republish)
  * shows at once and ends any drag in progress. Two-finger trackpad swipes page the same way.
  */
-export function usePaging({ order, position, home, live, reducedMotion, navigate, onTap, onIdleMove }: {
+export function usePaging({ order, position, home, live, reducedMotion, navigate }: {
   order: string[]
   position: number
   home?: string
   live: boolean
   reducedMotion: boolean
   navigate: (target: number) => void
-  /** A press and release that didn't move. */
-  onTap?: (event: PointerEvent<HTMLElement>) => void
-  /** Pointer movement with no swipe under way, such as a mouse near the bottom edge. */
-  onIdleMove?: (event: PointerEvent<HTMLElement>) => void
 }) {
   const pager = useRef<PagerHandle>(null)
   const swipe = useRef<Swipe | null>(null)
@@ -337,7 +333,7 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
   function move(event: PointerEvent<HTMLElement>) {
     if (!isPagePointer(event)) return
     const first = swipe.current
-    if (!first) { onIdleMove?.(event); return }
+    if (!first) return
     if (first.id !== event.pointerId || !live) return
     const x = event.clientX - first.x
     const y = event.clientY - first.y
@@ -378,11 +374,7 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
       if (first.horizontal !== undefined) dragged.current = true
     }
     const paging = first.horizontal || first.base !== 0
-    if (!paging) {
-      setDragging(false)
-      if (Math.hypot(x, y) < 10) onTap?.(event)
-      return
-    }
+    if (!paging) { setDragging(false); return }
     release(first.base, first.horizontal ? x : 0, first.horizontal ? releaseVelocity(first.samples, event.timeStamp) : 0)
   }
   /** Where the track lets go: the page the release rule picks, or back to rest. The drag ends with it. */

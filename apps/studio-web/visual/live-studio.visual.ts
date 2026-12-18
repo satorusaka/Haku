@@ -62,6 +62,13 @@ async function mockStudio(page: Page, signedIn = false) {
     if (path === `/displays/${display.id}/publications/${display.activeRevisionId}`) {
       return ok({ id: display.activeRevisionId, displayId: display.id, publishedAt: "2026-11-21T09:40:00Z", configuration: state.revision })
     }
+    if (path === "/notifications") return ok({ items: [], unreadCount: 0, readThrough: null })
+    if (path === `/displays/${display.id}/screen`) {
+      return ok({
+        pairingId: "c0ffee00-0000-4000-8000-000000000001", pairedAt: "2026-11-12T09:00:00Z", lastSeenAt: display.lastSeenAt, online: false,
+        client: { browser: "Chromium 131", os: "Linux", address: "192.168.1.42" }, screen: null, appVersion: null, showing: null,
+      })
+    }
     if (path === `/displays/${display.id}/pairings`) {
       return ok(list([{
         id: "c0ffee00-0000-4000-8000-000000000001", displayId: display.id,
@@ -101,8 +108,8 @@ for (const theme of ["dark", "light"] as const) {
     await expect(page).toHaveScreenshot(`F1-${theme}.png`, { scale: "css" })
     await kitchen.click()
     await expect(page.getByRole("heading", { name: "Kitchen panel" })).toBeFocused()
-    await expect(page.getByText("Paired since")).toBeVisible()
-    await expect(page.getByText("1 page · Home is Today")).toBeVisible()
+    await expect(page.getByRole("region", { name: "Screen" }).getByText("Chromium 131 on Linux")).toBeVisible()
+    await expect(page.getByRole("region", { name: "Publication" })).toBeVisible()
     await expect(page).toHaveScreenshot(`F4-${theme}.png`, { scale: "css" })
   })
 }

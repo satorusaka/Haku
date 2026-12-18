@@ -92,10 +92,21 @@ export async function renameDisplay(db: PoolClient, accountId: string, displayId
   return display
 }
 
+/** Move a display to another Space. The pairing stays; the stream reads the new Space's shares on the next change. */
+export async function moveDisplay(db: PoolClient, accountId: string, displayId: string, spaceId: string) {
+  const current = await readDisplay(db, accountId, displayId)
+  if (current.spaceId === spaceId) return { display: current, from: null }
+  await requireSpaceAccess(db, accountId, spaceId)
+  const { rows: [display] } = await db.query<Display>(
+    `UPDATE haku_v1.displays SET space_id = $2 WHERE id = $1 RETURNING ${displayColumns}`, [displayId, spaceId],
+  )
+  return { display, from: current.spaceId }
+}
+
 export async function archiveDisplay(db: PoolClient, accountId: string, displayId: string) {
   await readDisplay(db, accountId, displayId)
   await db.query('UPDATE haku_v1.displays SET archived = true WHERE id = $1', [displayId])
-  await db.query('DELETE FROM haku_v1.display_pairing_links WHERE display_id = $1', [displayId])
+  await db.query('DELETE FROM haku_v1.display_requests WHERE display_id = $1', [displayId])
   await db.query('UPDATE haku_v1.display_pairings SET revoked_at = clock_timestamp() WHERE display_id = $1 AND revoked_at IS NULL', [displayId])
 }
 

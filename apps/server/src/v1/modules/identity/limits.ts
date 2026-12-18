@@ -18,11 +18,17 @@ export function createAuthLimits() {
     return true
   }
 
+  /** True while key has used up its limit this minute, without counting another attempt. */
+  function exhausted(key: string, limit: number) {
+    const current = attempts.get(key)
+    return Boolean(current && current.expiresAt > Date.now() && current.count >= limit)
+  }
+
   function reserve() {
     if (running >= 4) return null
     running++
     return () => { running-- }
   }
 
-  return { allow, reserve }
+  return { allow, exhausted, reserve }
 }

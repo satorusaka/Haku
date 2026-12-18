@@ -91,3 +91,9 @@ export async function clearV1Display(pairingId?: string, keepIdentity = false) {
     return request
   })
 }
+
+/** The display this browser last showed, for starting offline: the one URL (/display) no longer names it. */
+export async function cachedDisplayId() {
+  const record: StoredDisplay | undefined = await access('readonly', store => store.get('active'))
+  return typeof record?.displayId === 'string' && typeof record.pairingId === 'string' ? record.displayId : undefined
+}

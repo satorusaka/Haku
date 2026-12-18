@@ -1,12 +1,13 @@
 import type { ReactNode } from "react"
 import { StethoscopeIcon as DiagnosticsIcon } from "@hugeicons/core-free-icons"
-import { useFleet, useServerReady } from "@/api/queries"
+import { useFleet } from "@/api/queries"
 import { Alert } from "@/components/ui/alert"
 import { useSession, initials } from "@/session/session"
 import { AppShell } from "@/shell/app-shell"
 import { navGroups, type NavItem } from "@/shell/nav"
 import { useIntegrationCount } from "./integrations/data"
 import { useAccounts } from "./people/data"
+import { LiveNotificationTray } from "./notifications/notification-tray"
 
 const sectionLabels = {
   displays: "Displays", integrations: "Integrations", spaces: "Spaces", people: "People", account: "Account settings",
@@ -29,7 +30,6 @@ export function LiveShell({ title, detail, section = "displays", children }: {
   children: ReactNode
 }) {
   const session = useSession()
-  const ready = useServerReady()
   const owner = session.account.role === "owner"
   const fleet = useFleet()
   const integrations = useIntegrationCount(owner)
@@ -43,7 +43,7 @@ export function LiveShell({ title, detail, section = "displays", children }: {
         integrations: owner && integrations.isSuccess ? integrations.data : undefined,
         people: owner && accounts.isSuccess ? accounts.data.length : undefined,
       }}
-      status={ready.isPending ? "checking" : ready.data ? "online" : "offline"}
+      tray={<LiveNotificationTray />}
       account={initials(session.account.username)} accountSettings onSignOut={session.signOut}>
       {session.signOutError && <Alert variant="error" className="m-4 w-auto">{session.signOutError}</Alert>}
       {children}

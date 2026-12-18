@@ -46,13 +46,13 @@ test('v1 browser transport validates same-origin authentication, paging, and pai
     assert.equal(options.cache, 'no-store')
     if (url === '/api/v1/auth/session') return reply(account)
     if (url === '/api/v1/spaces?cursor=two%20words') return reply({ items: [{ id, name: 'Home', archived: false }], nextCursor: null })
-    assert.equal(url, '/api/v1/pairings/redeem')
-    assert.deepEqual(JSON.parse(options.body), { displayId, code: 'fixture pairing code' })
+    assert.equal(url, '/api/v1/display-requests/current/claim')
+    assert.equal(options.headers['x-haku-display-request'], 'fixture request secret')
     return reply(session, 201)
   })
   assert.deepEqual(await studioV1.signIn('Local owner', 'fixture password'), account)
   assert.equal((await studioV1.spaces('two words')).items[0].name, 'Home')
-  assert.deepEqual(await displayV1.pair(displayId, 'fixture pairing code'), session)
+  assert.deepEqual(await displayV1.claim('fixture request secret'), session)
   assert.equal(fetch.mock.calls[0].arguments[1].method, 'POST')
 
   const redirectUrl = 'https://issuer.example/authorize'

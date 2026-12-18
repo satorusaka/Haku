@@ -18,6 +18,7 @@ import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifec
 import { invalidateV1RestoredAccess } from '../src/v1/restore.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { githubRawFromContents } from '../test-support/fake-github-extensions.mjs'
+import { pairDisplay } from '../test-support/pairing.mjs'
 
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
@@ -334,10 +335,7 @@ test('extensions verify GitHub releases and retain published bindings through up
   await call('PUT', displayPath + '/draft', { expectedVersion: 0, configuration: draft.configuration }, 200, editor)
   const published = await body('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null }, 201, editor)
   const pair = async () => {
-    const link = await body('POST', displayPath + '/pairing-links', undefined, 201)
-    return cookie(await call('POST', '/pairings/redeem', {
-      displayId: display.id, code: new URLSearchParams(new URL(link.pairingUrl).hash.slice(1)).get('pair'),
-    }, 201, ''))
+    return cookie(await pairDisplay(app, { origin, ownerCookie, displayId: display.id }))
   }
   let pairing = await pair()
   assert.equal((await body('GET', '/runtime' + history, undefined, 422, pairing)).code, 'HISTORY_KIND', 'a display reads what it binds')

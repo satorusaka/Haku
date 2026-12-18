@@ -5,6 +5,8 @@
 | Installation | One independently deployed Haku server and its resources. |
 | Space | Optional grouping for displays or resources, such as a room. |
 | Display | A registered device or browser runtime with its own configuration and pages. |
+| Display request | A browser at `/display` asking to be added, shown by its six-character code until the Owner adds it or turns it away. |
+| Kiosk address | `/display`, the one address every kiosk opens; its pairing says which display it is. |
 | Display profile | A display's calibrated viewport, orientation, grid, and interaction characteristics. |
 | Page | A navigable screen belonging to or assigned to a display. Home is the designated page for that display. |
 | Layout family | A general placement model, such as Grid, Composed, Full Page, or Split. The four families are the preferred direction. |

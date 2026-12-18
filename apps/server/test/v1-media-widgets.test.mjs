@@ -16,6 +16,7 @@ import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
+import { pairDisplay } from '../test-support/pairing.mjs'
 
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
@@ -134,10 +135,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   await owner('PUT', displayPath + '/draft', { expectedVersion: 0, configuration })
   const revisionId = (await owner('POST', displayPath + '/publications', { expectedVersion: 1, expectedRevisionId: null }, 201)).id
 
-  const link = await owner('POST', displayPath + '/pairing-links', undefined, 201)
-  const pairCode = new URLSearchParams(new URL(link.pairingUrl).hash.slice(1)).get('pair')
-  const paired = await inject('POST', '/pairings/redeem', { displayId: display.id, code: pairCode })
-  assert.equal(paired.statusCode, 201, paired.body)
+  const paired = await pairDisplay(app, { origin, ownerCookie, displayId: display.id })
   const device = paired.headers['set-cookie'].split(';')[0]
   const snapshot = v1RuntimeSnapshotSchema.parse((await inject('GET', '/runtime/snapshot?revisionId=' + revisionId, undefined, device)).json())
   const byInstance = id => snapshot.widgets.find(widget => widget.instanceId === id)

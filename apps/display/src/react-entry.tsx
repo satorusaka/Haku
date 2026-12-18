@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DisplayBackground, DisplayGrid, DisplaySurface, displayFirstWeekday, HakuIcon, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
+import { DisplayBackground, DisplayGrid, DisplaySurface, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, renditionWidth } from '@haku/renderer-react'
 import { complicationPackagesOf, packagesOf, registryOf, widgetResources } from '@haku/browser/v3-runtime'
 import { displayV1 } from '@haku/browser/v1'
 import { generateGrid, pageProfile, type GridProfile, type V1AppearanceSchedule, type V1Calibration, type V1DisplaySettings } from '@haku/contracts'
@@ -9,20 +9,64 @@ import '@haku/renderer-react/v3.css'
 import { displayStyle, isNight, nextChange, pageBackground, screenBrightness } from './appearance.ts'
 import { createV1DisplayController } from './v1-controller.ts'
 import { createV1SettingsStore } from './v1-settings.ts'
+import { resolveIdentity, type Identity } from './identity.ts'
+import { PairingScreen } from './pairing-screen.tsx'
 import { clearV1Display } from './v1Cache.ts'
 import { V3Tile, type TileHost } from './v3-tile.tsx'
 import { useInUse, useResting } from './resting.ts'
 import { CoverLayer, CoverPill } from './cover-layer.tsx'
 import { EventCover, useEventCovers } from './event-covers.tsx'
 import { Pager, usePaging } from './pager.tsx'
+import { DisplayToolbar } from './toolbar.tsx'
+import { useToolbar } from './toolbar-state.ts'
 import { blends } from './background-fade.ts'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
 const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: module.SettingsPage })))
 import './react-runtime.css'
 
-const displayId = location.pathname.split('/').filter(Boolean).at(-1) ?? ''
+declare const __HAKU_BUILD_VERSION__: string
+const appVersion = typeof __HAKU_BUILD_VERSION__ === 'string' ? __HAKU_BUILD_VERSION__ : 'dev'
 
-function ReactDisplay() {
+/**
+ * Every kiosk opens /display (HAK-406). The pairing cookie, or offline the display last shown, says which display this
+ * browser is; a browser with neither shows the pairing screen, and a new display calibrates right after it's added.
+ */
+function DisplayApp() {
+  const [phase, setPhase] = useState<Identity | { kind: 'resolving'; reason?: 'ended' | 'retired' }>({ kind: 'resolving' })
+  const [calibrate, setCalibrate] = useState(false)
+  useEffect(() => {
+    if (phase.kind !== 'resolving' && phase.kind !== 'unreachable') return
+    const stop = new AbortController()
+    const reason = phase.kind === 'resolving' ? phase.reason : undefined
+    const timer = window.setTimeout(() => void resolveIdentity(stop.signal).then(identity => {
+      if (stop.signal.aborted) return
+      setPhase(identity.kind === 'unpaired' ? { ...identity, reason: identity.reason ?? reason } : identity)
+    }), phase.kind === 'unreachable' ? 5000 : 0)
+    return () => { stop.abort(); window.clearTimeout(timer) }
+  }, [phase])
+  if (phase.kind === 'paired') {
+    return <ReactDisplay key={phase.displayId} displayId={phase.displayId} calibrate={calibrate}
+      onUnpaired={reason => { setCalibrate(false); setPhase({ kind: 'resolving', reason }) }} />
+  }
+  if (phase.kind === 'unpaired') {
+    return <PairingScreen reason={phase.reason} onPaired={session => {
+      setCalibrate(true)
+      setPhase({ kind: 'paired', displayId: session.displayId })
+    }} />
+  }
+  return <DisplaySurface style={{ ...defaultDisplayStyle, appearance: 'dark' }}>
+    <main className="react-display"><section className="react-display-message" data-mode="starting">
+      <p className="react-display-eyebrow">Haku display</p>
+      <h1>{phase.kind === 'unreachable' ? 'Can’t reach Haku' : 'Connecting to Haku'}</h1>
+      <p>{phase.kind === 'unreachable' ? 'This browser has no saved pages yet. It keeps trying.' : 'Checking this browser’s pairing.'}</p>
+      <p className="react-display-note">{location.host}</p>
+    </section></main>
+  </DisplaySurface>
+}
+
+function ReactDisplay({ displayId, calibrate, onUnpaired }: {
+  displayId: string; calibrate: boolean; onUnpaired: (reason?: 'ended' | 'retired') => void
+}) {
   const [store] = useState(() => createV1SettingsStore(displayId))
   const [controller] = useState(() => createV1DisplayController(displayId, { onSettings: versions => void store.changed(versions) }))
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
@@ -35,13 +79,11 @@ function ReactDisplay() {
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [bounds, setBounds] = useState({ width: window.innerWidth, height: window.innerHeight })
   const [banners, setBanners] = useState(false)
-  const [controls, setControls] = useState(false)
   // Settings is the last page (ADR-029), shown by the display itself rather than navigated on the server.
   const [onSettings, setOnSettings] = useState(false)
-  const controlTimer = useRef<number | undefined>(undefined)
   const preference = settings.orientation
   const idleSeconds = settings.idleReturnSeconds
-  const [calibrating, setCalibrating] = useState(false)
+  const [calibrating, setCalibrating] = useState(calibrate)
   useEffect(() => {
     function resize() { setBounds({ width: window.innerWidth, height: window.innerHeight }) }
     window.addEventListener('resize', resize)
@@ -54,7 +96,6 @@ function ReactDisplay() {
       store.stop()
       window.clearInterval(schedule)
       window.removeEventListener('resize', resize)
-      window.clearTimeout(controlTimer.current)
     }
   }, [controller])
 
@@ -88,16 +129,12 @@ function ReactDisplay() {
     preloaded.current = wanted
   }, [config, longSide, settings.lowPower, settings.background])
 
-  /** Edge controls show for 3 seconds after a tap at an edge, or while they have focus (ADR-029). */
-  function showControls() {
-    setControls(true)
-    window.clearTimeout(controlTimer.current)
-    controlTimer.current = window.setTimeout(() => setControls(false), 3000)
-  }
+  // The toolbar (HAK-414) opens on a swipe up from the bottom edge and shows the page dots on a page change. It stays
+  // open on Settings and before any page is published, as the way out.
+  const toolbar = useToolbar({ pinned: !live || onSettings, swipeEnabled: !calibrating })
   // Swipes, mouse drags, edge buttons and keys page through the published pages, then Settings (ADR-029). A drag may
   // start on a widget button; it then pages instead of pressing it. Sliders, fields and the toolbar keep their own
   // pointer events, so dragging a slider never pages.
-  const edge = 32
   const views = [...order, settingsView]
   const paging = usePaging({
     order: views, position, home: config?.homePageId ?? undefined, live, reducedMotion,
@@ -108,12 +145,15 @@ function ReactDisplay() {
       setOnSettings(false)
       if (next !== page?.id) controller.navigate(next)
     },
-    onTap(event) {
-      const atEdge = event.clientX < edge || event.clientX > bounds.width - edge || event.clientY > bounds.height - edge
-      if (atEdge) showControls()
-    },
-    onIdleMove(event) { if (event.pointerType === 'mouse' && event.clientY > bounds.height - 72) showControls() },
   })
+  // Every page change, however it came (a swipe, a key, Smart rotate, idle return), shows the dots, as does a drag.
+  const shownPosition = useRef(position)
+  useEffect(() => {
+    if (shownPosition.current === position) return
+    shownPosition.current = position
+    toolbar.dots()
+  }, [position])
+  useEffect(() => { if (paging.dragging) toolbar.dots() }, [paging.dragging])
   function move(step: number) {
     return paging.goTo(position + step)
   }
@@ -131,7 +171,7 @@ function ReactDisplay() {
       else if (event.key === 'Home') goHome()
       else if (event.key.toLowerCase() === 's') setOnSettings(true)
       else return
-      showControls()
+      toolbar.open()
       event.preventDefault()
     }
     window.addEventListener('keydown', keyboard)
@@ -139,11 +179,29 @@ function ReactDisplay() {
   })
 
   useEffect(() => {
-    if (state.mode !== 'retired') return
-    store.clear()
-    // Retiring clears the background images saved for offline use, with the pages.
-    if ('caches' in window) void caches.delete('haku-display-images').catch(() => undefined)
+    if (state.mode !== 'retired' && state.mode !== 'pairing') return
+    if (state.mode === 'retired') {
+      store.clear()
+      // Retiring clears the background images saved for offline use, with the pages.
+      if ('caches' in window) void caches.delete('haku-display-images').catch(() => undefined)
+    }
+    // Unpaired or retired, the browser goes back to the pairing screen to be added again.
+    onUnpaired(state.unpaired)
   }, [state.mode, store])
+  // What's on screen, for Studio's display overview (HAK-412): sent when the page changes and on each reconnect.
+  const shownPage = state.mode === 'live' && !onSettings ? state.pageId ?? null : null
+  const shownRevision = state.snapshot?.revisionId ?? null
+  useEffect(() => {
+    if (!state.ready) return
+    const timer = window.setTimeout(() => void displayV1.reportPresence({
+      revisionId: shownRevision, pageId: shownPage, appVersion,
+      screen: {
+        widthCssPx: Math.min(10000, Math.max(160, Math.round(bounds.width))), heightCssPx: Math.min(10000, Math.max(160, Math.round(bounds.height))),
+        devicePixelRatio: Math.min(8, Math.max(0.5, window.devicePixelRatio || 1)),
+      },
+    }).catch(() => undefined), 1000)
+    return () => window.clearTimeout(timer)
+  }, [state.ready, shownRevision, shownPage, bounds.width, bounds.height])
   // Studio offers this screen's size as a preset when it lays out pages (ADR-028).
   useEffect(() => {
     if (state.mode === 'live' || state.mode === 'waiting') store.reportViewport(bounds.width, bounds.height)
@@ -158,19 +216,19 @@ function ReactDisplay() {
   }
 
   // Full-screen states (Haku Flows R6, R7, R16, R17, R19, F8–F10): eyebrow, title, one sentence, and a quiet footnote.
-  const address = `${location.host}${location.pathname}`
+  const address = location.host
   const message = state.firstLoad ? {
     title: state.displayName ?? 'Haku display', body: 'Getting pages ready for the first time.', note: 'Saving pages for offline use', progress: true,
   } : {
     starting: { title: 'Connecting to Haku', body: 'Checking this browser’s pairing.', note: address },
-    pairing: { title: 'Pair this display', body: 'Open a pairing link from Studio on this browser.', note: address },
+    pairing: { title: 'Pair this display', body: 'Showing the pairing screen.', note: address },
     waiting: { title: 'Waiting for a publication', body: 'Publish a Grid page in Studio to show it here.', note: state.displayName ?? address },
     live: { title: 'Haku display', body: '', note: address },
     offline: { title: 'Haku is offline', body: 'This browser has no saved pages yet. Connect to Haku to load this display.', note: address },
     update: { title: 'Update this display', body: 'Haku was updated and needs a newer display version. Reload to update. Your pages stay as they are.', note: state.status },
     retired: { title: 'This display was retired',
       body: `The Owner retired ${state.displayName ?? 'this display'} in Studio, and its saved pages were cleared from this browser.`,
-      note: 'Ask the Owner for a new pairing link' },
+      note: 'Showing the pairing screen' },
   }[state.mode]
   // Idle return and Smart rotate never land on Settings; idle return leaves it for Home.
   const idle = useIdleReturn({
@@ -180,12 +238,12 @@ function ReactDisplay() {
     onReturn: goHome,
   })
   // A Full Page Home is the screen saver (doc 35): after the idle time on Home the display rests, drawing the widget's
-  // ambient variant, and the first touch only wakes it and shows the controls.
+  // ambient variant, and the first touch only wakes it and shows the page dots.
   // Events this display shows as covers (HAK-326).
   const { showing: coverEvent, dismiss: dismissCover } = useEventCovers(state.snapshot?.events ?? [], config)
   const homeIsFullPage = Boolean(page?.fullPage && page.id === config?.homePageId && !onSettings)
   // A cover above Home takes touches itself, so the display doesn't rest under it.
-  const resting = useResting(homeIsFullPage && live && !calibrating && !coverEvent, idleSeconds, showControls)
+  const resting = useResting(homeIsFullPage && live && !calibrating && !coverEvent, idleSeconds, toolbar.dots)
   const coverMotion = settings.lowPower ? 'off' as const : reducedMotion ? 'reduced' as const : 'full' as const
   // Doc 35 (HAK-383): while someone uses the display, a normal event shows as a pill at the top. Tapping it, or the
   // display going idle, opens the full cover, which then stays until closed. Critical events always take over.
@@ -310,9 +368,6 @@ function ReactDisplay() {
         <p className="react-display-eyebrow">Haku display</p>
         <h1>{message.title}</h1>
         {message.body && <p>{message.body}</p>}
-        {state.pairError && <p role="alert">{state.pairError}</p>}
-        {state.mode === 'pairing' && state.token && <button type="button" disabled={state.pairing}
-          onClick={() => void controller.redeem().then(paired => { if (paired) setCalibrating(true) })}>{state.pairing ? 'Pairing…' : 'Confirm pairing'}</button>}
         {state.mode === 'offline' && <button type="button" onClick={() => void controller.connect()}>Retry connection</button>}
         {state.mode === 'update' && <button type="button" onClick={() => location.reload()}>Reload</button>}
         {'progress' in message && <div className="react-display-progress" role="progressbar" aria-label="Saving pages for offline use" />}
@@ -320,22 +375,8 @@ function ReactDisplay() {
       </section>}
       {notice && <div className="react-display-status" role="status" key={state.ruleActive && rotationShown ? `rotation-${state.pageId}` : 'status'} data-kind={idle !== undefined ? 'idle'
         : state.ruleActive && rotationShown && !onSettings ? 'rotation' : mismatch && !(page && !state.ready) && !banners ? 'mismatch' : 'connection'}>{notice}</div>}
-      <nav className="react-display-toolbar" data-visible={controls || paging.dragging || !live || undefined} aria-label="Display controls"
-        onFocus={showControls}>
-        {live && <button type="button" disabled={position <= 0} aria-label="Previous page" onClick={() => { move(-1); showControls() }}>
-          <HakuIcon name="chevron_left" /></button>}
-        {order.length > 1 && <button type="button" aria-label="Home"
-          onClick={() => { goHome(); showControls() }}>
-          {/* Fill marks where you are: Home on the first page, Settings on its page. */}
-          <HakuIcon name="home" weight={position === 0 && !onSettings ? 'fill' : 'regular'} /></button>}
-        {live && order.length > 0 && <span className="react-display-dots" aria-hidden>
-          {order.map((id, at) => <span key={id} data-current={at === position || undefined} />)}
-        </span>}
-        <button type="button" aria-label="Settings" aria-pressed={onSettings} onClick={() => { setOnSettings(true); showControls() }}>
-          <HakuIcon name="settings" weight={onSettings ? 'fill' : 'regular'} /></button>
-        {live && <button type="button" disabled={position >= order.length} aria-label={position === order.length - 1 ? 'Next: Settings' : 'Next page'}
-          onClick={() => { move(1); showControls() }}><HakuIcon name="chevron_right" /></button>}
-      </nav>
+      <DisplayToolbar toolbar={toolbar} live={live} position={position} pages={order} onSettings={onSettings}
+        onMove={step => move(step)} onHome={goHome} onOpenSettings={() => setOnSettings(true)} />
       {calibrating && <Calibration profile={profile} bounds={bounds}
         onClose={() => setCalibrating(false)} />}
       {config && profile && <CoverLayer id={pill ? undefined : coverEvent?.id} motion={coverMotion}
@@ -552,5 +593,6 @@ function useMismatch(profile: GridProfile | undefined, bounds: { width: number; 
 
 const root = document.getElementById('app')
 if (!root) throw new Error('Display needs an app root.')
-if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/display/sw.js').catch(() => undefined)
-createRoot(root).render(<ReactDisplay />)
+// Scoped to /display, the one kiosk address (HAK-406); the server allows it with Service-Worker-Allowed.
+if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/display/sw.js', { scope: '/display' }).catch(() => undefined)
+createRoot(root).render(<DisplayApp />)

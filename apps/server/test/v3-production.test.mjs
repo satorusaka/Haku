@@ -19,6 +19,7 @@ import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { githubExtensions } from '../test-support/fake-github-extensions.mjs'
+import { pairDisplay } from '../test-support/pairing.mjs'
 
 // Widget format 3 in the production server (HAK-295): handshake, import, seeds and grants. Publishing never measures
 // fit; built-ins are checked when they are built (v3-builtins.test.mjs). Needs PostgreSQL (HAKU_V1_TEST_DATABASE_URL).
@@ -91,11 +92,7 @@ async function server(t, widgets, extra = {}) {
   const resources = Object.fromEntries(identities.map(item => [item.key, item.id]))
   /** Pairs the display and returns a call that acts as it. */
   async function pair() {
-    const link = await call('POST', '/displays/' + display.id + '/pairing-links', undefined, 201)
-    const code = new URLSearchParams(new URL(link.pairingUrl).hash.slice(1)).get('pair')
-    const paired = await app.inject({ method: 'POST', url: '/api/v1/pairings/redeem', headers: { origin, 'content-type': 'application/json' },
-      payload: JSON.stringify({ displayId: display.id, code }) })
-    assert.equal(paired.statusCode, 201, paired.body)
+    const paired = await pairDisplay(app, { origin, ownerCookie, displayId: display.id })
     const device = paired.headers['set-cookie'].split(';')[0]
     return async (path, status = 200) => {
       const response = await app.inject({ method: 'GET', url: '/api/v1' + path, headers: { origin, cookie: device, 'x-haku-widget-format': String(widgets.format) } })

@@ -191,6 +191,8 @@ Errors use `{error: {code, message, issues?, activeRevisionId?}}`. Validation is
 
 ### Launch URL and re-pairing
 
+> Superseded on 18 December 2026 by device-first pairing ([ADR-009](../decisions/ADR-009-mvp-display-lifecycle.md) amendment, [display system](../architecture/display-system.md#mvp-setup-and-publication)): every kiosk opens `/display`, and pairing links are gone. Kept for history.
+
 Use `https://haku.example/display/kitchen-display` as the example permanent address and `https://haku.example/display/kitchen-display#pair=EXAMPLE_TOKEN` as its pairing link. The path uses the stable display ID. The server serves the display app shell at that route. The fragment is read by the browser and stays out of the initial HTTP request. See [RFC 3986, section 3.5](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.5).
 
 | Arrival | Display app behavior |

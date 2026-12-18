@@ -42,7 +42,7 @@ export {
 } from './v1-http.ts'
 export {
   v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,
-  v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationSettingOptionsSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationRuntimeOAuthSchema, v1IntegrationRuntimeOAuthStartSchema, v1IntegrationAddressTestSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1PairLinkSchema, v1ResourcePageSchema,
+  v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationSettingOptionsSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationRuntimeOAuthSchema, v1IntegrationRuntimeOAuthStartSchema, v1IntegrationAddressTestSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1ResourcePageSchema,
   v1BackgroundImagePageSchema, v1BackgroundImageSchema, v1BackgroundImageUsageSchema,
   v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1ResourceColorSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema,
 } from './v1-studio.ts'
@@ -91,3 +91,17 @@ export { v1CombineInputs, v1MergeCalendars } from './v1-combine.ts'
 export type { V1CombineSource } from './v1-combine.ts'
 export { homeAssistantKindOf, homeAssistantKinds, homeAssistantSettings, readHomeAssistantSettings } from './v1-home-assistant-settings.ts'
 export type { HomeAssistantSettingValues } from './v1-home-assistant-settings.ts'
+export {
+  displayRequestCodeAlphabet, displayRequestCodeLength, displayRequestCodeSchema, displayRequestSecretHeader,
+  formatDisplayRequestCode, normalizeDisplayRequestCode, parseNotificationFeed,
+  v1DisplayPresenceReportSchema, v1DisplayRequestApproveSchema, v1DisplayRequestApprovedSchema, v1DisplayRequestCheckInSchema,
+  v1DisplayRequestCreateSchema, v1DisplayRequestCreatedSchema, v1DisplayRequestListSchema, v1DisplayRequestSchema,
+  v1DisplayScreenSchema, v1NotificationFeedSchema, v1NotificationKinds, v1NotificationReadSchema, v1NotificationSchema,
+  v1ScreenClientSchema, v1ScreenReportSchema,
+  v1DisplayActivityPageSchema, v1DisplayActivitySchema, v1DisplayReloadSchema, v1DisplayUpdateSchema,
+} from './v1-display-requests.ts'
+export type {
+  V1DisplayPresenceReport, V1DisplayRequest, V1DisplayRequestApprove, V1DisplayRequestCheckIn, V1DisplayRequestCreated,
+  V1DisplayScreen, V1Notification, V1ScreenClient, V1ScreenReport,
+  V1DisplayActivity, V1DisplayReload, V1DisplayUpdate,
+} from './v1-display-requests.ts'
