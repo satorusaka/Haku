@@ -1,12 +1,9 @@
 import { useId, useRef, type ReactNode } from "react"
-import { Radio } from "@base-ui/react/radio"
-import { RadioGroup } from "@base-ui/react/radio-group"
-import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { ArrowRight01Icon, UnfoldMoreIcon } from "@hugeicons/core-free-icons"
 import { HakuIcon } from "@haku/renderer-react"
 import { StudioIcon, type StudioGlyph } from "@/components/haku/icon"
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
-import { Select, SelectItem, SelectPopup } from "@/components/ui/select"
+import { Select, SelectItem, SelectPopup, SelectPrimitive } from "@/components/ui/select"
+import { ChoiceSegments } from "./choice-segments"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { cn } from "@/lib/utils"
 
@@ -134,10 +131,7 @@ export function SettingsChoiceRow<T extends string>({ icon, label, note, value, 
   if (phone) return <SettingsSelectRow icon={icon} label={label} note={note} value={value}
     items={entries.map(([key, text]) => ({ value: key, label: text }))} onChange={onChange} />
   return <SettingsRow icon={icon} label={label} note={note}>
-    <RadioGroup aria-label={label} value={value} onValueChange={next => { if (next !== value) onChange(next as T) }}
-      render={<SegmentedControl />}>
-      {entries.map(([key, text]) => <Radio.Root key={key} value={key} nativeButton render={<SegmentedControlItem />}>{text}</Radio.Root>)}
-    </RadioGroup>
+    <ChoiceSegments aria-label={label} value={value} onChange={onChange} options={entries.map(([key, text]) => ({ value: key, label: text }))} />
   </SettingsRow>
 }
 

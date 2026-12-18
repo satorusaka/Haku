@@ -1,4 +1,5 @@
 import type { DisplayStyle } from "@haku/renderer-react"
+import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { Fragment, useCallback, useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
 import { pageProfile, type Orientation, type V1Configuration } from "@haku/contracts"
@@ -14,7 +15,6 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { MenuItem, MenuSeparator, MenuShortcut } from "@/components/ui/menu"
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ToastProvider, toastManager } from "@/components/ui/toast"
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "@/components/ui/toolbar"
@@ -622,10 +622,8 @@ function OrientationSwitch({ value, available, onChange }: {
   value: Orientation; available: Orientation[]; onChange: (orientation: Orientation) => void
 }) {
   if (available.length < 2) return <span className="px-2 py-1 text-sm text-haku-secondary">{orientationLabel[value]}</span>
-  return <SegmentedControl role="group" aria-label="Orientation" className="editor-orientation">
-    {available.map(item => <SegmentedControlItem key={item} className="text-haku-secondary" aria-pressed={value === item}
-      data-pressed={value === item || undefined} onClick={() => onChange(item)}>{orientationLabel[item]}</SegmentedControlItem>)}
-  </SegmentedControl>
+  return <ChoiceSegments aria-label="Orientation" className="editor-orientation" itemClassName="text-haku-secondary data-checked:text-foreground"
+    value={value} onChange={onChange} options={available.map(item => ({ value: item, label: orientationLabel[item] }))} />
 }
 
 /** Tracks an element's rendered height, so the canvas can keep pages clear of the controls floating over it. */

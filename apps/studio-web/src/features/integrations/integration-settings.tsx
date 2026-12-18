@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/combobox"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Radio, RadioGroup } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { StatusBadge } from "@/shell/status-badge"
 import { parseCoordinates } from "@/features/displays/display-settings"
@@ -254,11 +255,11 @@ function LocationDialog({ setting, place, household, phone, open, onOpenChange, 
       <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
       <Button disabled={!valid} onClick={() => onSave(mode === "custom" ? { mode, ...parsed! } : { mode } as V1LocationSettingValue)}>Done</Button>
     </>}>
-    <div role="radiogroup" aria-label={setting.label} className="divide-y divide-haku-divider-subtle overflow-hidden rounded-xl border border-haku-divider-subtle">
+    <RadioGroup aria-label={setting.label} value={mode} onValueChange={next => setMode(next as V1LocationSettingValue["mode"])}
+      className="gap-0 divide-y divide-haku-divider-subtle overflow-hidden rounded-xl border border-haku-divider-subtle">
       {options.map(option => <div key={option.mode} className="px-3.5 py-3">
         <label className={cn("flex items-start gap-3", option.disabled ? "opacity-64" : "cursor-pointer")}>
-          <input type="radio" name="location-mode" className="mt-1 size-4 accent-foreground" checked={mode === option.mode}
-            disabled={option.disabled} onChange={() => setMode(option.mode)} />
+          <Radio value={option.mode} disabled={option.disabled} className="mt-0.5" />
           <span><span className="block">{option.label}</span>
             {option.note && <span className="block text-xs text-haku-secondary">{option.note}</span>}</span>
         </label>
@@ -271,7 +272,7 @@ function LocationDialog({ setting, place, household, phone, open, onOpenChange, 
           {locating && <p role="status" className="text-sm text-haku-secondary">{locating}</p>}
         </div>}
       </div>)}
-    </div>
+    </RadioGroup>
   </ResponsiveOverlay>
 }
 

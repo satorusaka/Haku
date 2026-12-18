@@ -15,8 +15,7 @@ import { Button } from './ui/button.tsx'
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from './ui/select.tsx'
 import { Slider } from './ui/slider.tsx'
 import { Switch } from './ui/switch.tsx'
-import { Radio } from '@base-ui/react/radio'
-import { RadioGroup } from '@base-ui/react/radio-group'
+import { RadioGroup, RadioPrimitive } from './ui/radio-group.tsx'
 import { SegmentedControl, SegmentedControlItem } from './ui/segmented-control.tsx'
 import { ShellIcon, type ShellGlyph } from './ui/icons.tsx'
 import { cn } from './ui/utils.ts'
@@ -317,15 +316,15 @@ function ShaderRows({ value, keyColor, appearance, onChange }: {
   const ramp = keyRamp(keyColor, appearance)
   const colors = value.colors ?? ramp
   return <>
-    <div role="radiogroup" aria-label="Shader" className="grid grid-cols-4 gap-2.5 px-4.5 py-4">
-      {v1ShaderPresets.map(preset => <button key={preset} type="button" role="radio" aria-checked={value.preset === preset} data-slot="shader-option"
-        className={cn('relative aspect-video overflow-hidden rounded-[calc(10px*var(--hd2-corner-boost,1))] bg-cover bg-center text-start', value.preset === preset && 'ring-[3px] ring-foreground ring-offset-2 ring-offset-background')}
-        style={{ backgroundImage: `url(${shaderPictures[`${preset}-${appearance}`]})` }}
-        onClick={() => { if (value.preset !== preset) onChange({ ...value, preset }) }}>
+    <RadioGroup aria-label="Shader" value={value.preset} className="grid grid-cols-4 gap-2.5 px-4.5 py-4"
+      onValueChange={preset => { if (preset !== value.preset) onChange({ ...value, preset: preset as typeof value.preset }) }}>
+      {v1ShaderPresets.map(preset => <RadioPrimitive.Root key={preset} value={preset} nativeButton render={<button type="button" />} data-slot="shader-option"
+        className="relative aspect-video overflow-hidden rounded-[calc(10px*var(--hd2-corner-boost,1))] bg-cover bg-center text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-checked:ring-[3px] data-checked:ring-foreground data-checked:ring-offset-2 data-checked:ring-offset-background"
+        style={{ backgroundImage: `url(${shaderPictures[`${preset}-${appearance}`]})` }}>
         <span aria-hidden className="absolute inset-0 mix-blend-color" style={{ backgroundImage: shaderFallback(colors) }} />
         <span className="absolute start-2 bottom-1.5 text-[13px] text-white [text-shadow:0_1px_2px_#000]">{shaderLabels[preset]}</span>
-      </button>)}
-    </div>
+      </RadioPrimitive.Root>)}
+    </RadioGroup>
     <SubRow label="Colours">
       <Choice label="Shader colours" value={value.colors ? 'custom' : 'key'} onChange={picked => {
         if (picked === 'key' && value.colors) onChange({ ...value, colors: null })
@@ -345,9 +344,9 @@ function ShaderRows({ value, keyColor, appearance, onChange }: {
 
 function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
   return <RadioGroup aria-label={label} value={value} onValueChange={next => { if (next !== value) onChange(next as T) }}
-    render={<SegmentedControl size="lg" />}>
-    {options.map(([key, text]) => <Radio.Root key={key} value={key} nativeButton
-      render={<SegmentedControlItem className="h-10 px-3.5 max-[479px]:flex-1" />}>{text}</Radio.Root>)}
+    className="flex-row gap-0" render={<SegmentedControl size="lg" />}>
+    {options.map(([key, text]) => <RadioPrimitive.Root key={key} value={key} nativeButton
+      render={<SegmentedControlItem className="h-10 px-3.5 max-[479px]:flex-1" />}>{text}</RadioPrimitive.Root>)}
   </RadioGroup>
 }
 
@@ -365,10 +364,14 @@ function Pick<T extends string | number>({ label, value, options, onChange }: {
 function Swatches({ label, value, options, onChange }: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (value: string) => void }) {
   const preset = options.some(([hex]) => hex === value.toLowerCase())
   const ring = 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
-  return <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center justify-end gap-3 max-[479px]:gap-2">
-    {options.map(([hex, name]) => <button key={hex} type="button" role="radio" aria-checked={value.toLowerCase() === hex} aria-label={name} data-slot="swatch"
-      className={cn('size-8 rounded-full border border-black/10 max-[479px]:size-7', value.toLowerCase() === hex && ring)} style={{ backgroundColor: hex }}
-      onClick={() => { if (value.toLowerCase() !== hex) onChange(hex) }} />)}
+  const current = value.toLowerCase()
+  return <div className="flex flex-wrap items-center justify-end gap-3 max-[479px]:gap-2">
+    <RadioGroup aria-label={label} value={preset ? current : ''} className="flex-row flex-wrap items-center gap-3 max-[479px]:gap-2"
+      onValueChange={hex => { if (typeof hex === 'string' && hex !== current) onChange(hex) }}>
+      {options.map(([hex, name]) => <RadioPrimitive.Root key={hex} value={hex} aria-label={name} data-slot="swatch"
+        className="size-8 cursor-pointer rounded-full border border-black/10 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-checked:ring-2 data-checked:ring-foreground data-checked:ring-offset-2 data-checked:ring-offset-background max-[479px]:size-7"
+        style={{ backgroundColor: hex }} />)}
+    </RadioGroup>
     <ColorWell label={`Custom ${label.toLowerCase()}`} value={value} empty={preset} className={cn(!preset && ring)} onChange={onChange} />
   </div>
 }

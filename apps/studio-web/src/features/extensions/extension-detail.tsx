@@ -9,7 +9,7 @@ import {
   CheckmarkCircle02Icon as CircleCheckIcon,
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
-import { useEffect, useId, useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useParams, useSearchParams } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
@@ -17,6 +17,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { ResponsiveOverlay } from "@/components/haku/responsive-overlay"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -331,7 +332,6 @@ function Releases({ repository, releases, detail, inspected, onInspect }: {
   onInspect: (version: string | null) => void
 }) {
   const [version, setVersion] = useState("")
-  const inputId = useId()
   const status = (item: ReleaseSummary) => item.version === detail?.release.version ? <StatusBadge tone="positive">Active</StatusBadge>
     : item.version === detail?.rollback?.version ? <StatusBadge>Rollback</StatusBadge>
     : item.version === inspected ? <StatusBadge tone="info">Checked</StatusBadge>
@@ -371,12 +371,14 @@ function Releases({ repository, releases, detail, inspected, onInspect }: {
         </TableRow>)}
       </TableBody>
     </Table> : <p className="text-sm text-haku-secondary">{repository} has no tagged releases on GitHub.</p>)}
-    <form onSubmit={inspect} className="grid gap-1.5" aria-label="Check another release">
-      <label htmlFor={inputId} className="text-sm text-haku-secondary">Check an older tagged release of {repository}</label>
-      <div className="flex flex-wrap items-center gap-2">
-        <Input id={inputId} value={version} onChange={event => setVersion(event.target.value)} placeholder="1.0.0" className="w-40" spellCheck={false} />
-        <Button variant="outline" type="submit">Check release</Button>
-      </div>
+    <form onSubmit={inspect} aria-label="Check another release">
+      <Field className="gap-1.5">
+        <FieldLabel className="font-normal text-haku-secondary">Check an older tagged release of {repository}</FieldLabel>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input value={version} onChange={event => setVersion(event.target.value)} placeholder="1.0.0" className="w-40" spellCheck={false} />
+          <Button variant="outline" type="submit">Check release</Button>
+        </div>
+      </Field>
     </form>
   </div>
 }
