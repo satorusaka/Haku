@@ -207,8 +207,9 @@ export const paint = (node: V3Node, name: 'accent' | 'accentSecondary' | (string
 export const caption = (expr: V3Expr) => text(expr, 'caption')
 export const value = (value: V3Expr, options: Omit<NodeOf<'value'>, 'type' | 'value'> = {}): V3Node =>
   record({ type: 'value', value, ...options })
-/** A categorical bar: a slot 0–7, or a calendar's colour, `strip(item.color)` (HAK-371). */
-export const strip = (index: V3Expr): V3Node => record({ type: 'strip', index })
+/** A categorical bar: a slot 0–7, or a calendar's colour, `strip(item.color)` (HAK-371). `{tinted: 'keep'}` as `tone`'s (HAK-439). */
+export const strip = (index: V3Expr, options: { tinted?: 'keep' } = {}): V3Node =>
+  record({ type: 'strip', index, ...(options.tinted === 'keep' ? { tinted: 'keep' as const } : {}) })
 /**
  * Make a value, icon or text change instantly instead of using the host's motion. Use it for content that changes every
  * second, such as a running timer, where a roll or crossfade would never settle.
@@ -314,6 +315,8 @@ export function fitList(source: V3Ref, options: {
   groupBy?: Select
   sortBy?: Select
   remainderBy?: Select
+  /** `keep`: the "N more" marks keep their `remainderBy` paints in tinted appearance, as `tone(…, {tinted: 'keep'})` (HAK-439). */
+  remainderTinted?: 'keep'
   remainderNoun?: NodeOf<'fitList'>['remainderNoun']
   /** `false` leaves out the "N more" line, for a face too small to spare it. */
   remainder?: false
@@ -342,6 +345,7 @@ export function fitList(source: V3Ref, options: {
     ...(options.overflow === 'scroll' ? { overflow:'scroll' as const } : {}),
     ...(options.days !== undefined ? { days:options.days } : {}),
     ...(options.remainderBy ? { remainderBy: options.remainderBy(item) } : {}),
+    ...(options.remainderTinted === 'keep' ? { remainderTinted: 'keep' as const } : {}),
     ...(options.leading ? { leading: options.leading(reference('$list.today')) } : {}),
     ...(options.emptyDay ? { emptyDay:options.emptyDay } : {}),
     ...(options.groupBy ? { groupBy: options.groupBy(item) } : {}),

@@ -49,7 +49,7 @@ const modifiers = z.array(z.discriminatedUnion('op',[
   z.strictObject({op:z.literal('frame'),width:length.optional(),height:length.optional()}).refine(x => x.width !== undefined || x.height !== undefined),
   z.strictObject({op:z.literal('clip'),radius:z.union([length,z.literal('concentric')])}),
   z.strictObject({op:z.literal('background'),paint:z.enum(['primary','surface','accent','accentWash'])}),
-  z.strictObject({op:z.literal('tone'),index:expr}),
+  z.strictObject({op:z.literal('tone'),index:expr,tinted:z.literal('keep').optional()}),
   z.strictObject({op:z.literal('overlay'),content:z.lazy((): z.ZodType<V3Node> => node),
     anchor:z.enum(['topStart','topEnd','bottomStart','bottomEnd','trailingTop','trailingBottom']),inset:length}),
   z.strictObject({op:z.literal('bleed'),sides:z.enum(['all','horizontal','vertical','top','bottom','leading','trailing'])}),
@@ -104,7 +104,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     cells:z.array(z.strictObject({row:coordinate,column:coordinate,rowSpan:coordinate,columnSpan:coordinate,child:node})).min(1) }),
   z.strictObject({ ...common, type: z.literal('icon'), name: z.union([iconNameSchema, ref, z.strictObject({ ref: z.literal('$complication.icon') }), z.strictObject({ ref: ref.shape.ref, map: z.literal('weather') })]), label: title.optional(), size:z.number().min(8).max(96).optional(), filled:expr.optional(), spin:expr.optional(), transition, level: z.enum(['primary','secondary','tertiary']).optional(), paint: name.optional() }),
   z.strictObject({ ...common, typography: typography.extend({lines:z.number().int().min(1).max(8).optional()}).optional(), type: z.literal('text'), text: z.union([expr, z.strictObject({ join:z.string().max(8), parts:z.array(expr).min(2).max(4) })]), overflow:z.literal('marquee').optional(), role: z.enum(['body','title','label','caption','name']).optional(), level: z.enum(['primary','secondary','tertiary']).optional(), transition, paint: name.optional() }),
-  z.strictObject({ ...common, type: z.literal('strip'), index: expr }),
+  z.strictObject({ ...common, type: z.literal('strip'), index: expr, tinted: z.literal('keep').optional() }),
   z.strictObject({
     ...common, transition, paint: name.optional(), typography:typography.optional(), type: z.literal('value'), level: z.enum(['primary','secondary','tertiary']).optional(), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
     unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(),
@@ -153,7 +153,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({
     ...common, type: z.literal('fitList'), source: ref, limit: z.int().min(1).max(developmentEnvelope.items),
     row: node, groupBy: ref.optional(), where: ref.optional(), end: ref.optional(), heading: node.optional(), empty: node.optional(),
-    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainder:z.literal(false).optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.literal('scroll').optional(),
+    sortBy:ref.optional(), leading:node.optional(), emptyDay:node.optional(), remainderBy:ref.optional(), remainderTinted:z.literal('keep').optional(), remainderNoun:z.strictObject({one:title,other:title}).optional(), remainder:z.literal(false).optional(), pin:conditions.optional(), filter:conditions.optional(), overflow:z.literal('scroll').optional(),
     days:z.union([z.int().min(1).max(31),ref]).optional(),
   }),
 ]))

@@ -84,7 +84,8 @@ try {
   await shot('up-next-month-4x2')
   tile = await mount(threeDays,'4x2','round3')
   assert.match(await tile.locator('.hv3-cal-day-head').first().innerText(),/SAT 12/i)
-  assert.match(await tile.innerText(),/No more events/)
+  // A day with nothing left stays empty, without a "No more events" note (three-days.ts).
+  assert.doesNotMatch(await tile.innerText(),/No more events/)
   await shot('three-days-4x2')
   for (const footprint of ['4x2','6x2']) {
     tile = await mount(week,footprint,'round3')
