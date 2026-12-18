@@ -126,6 +126,7 @@ export function Modified({node,path,render,tone,opener}:{node:V3Node;path:string
         style={{...appearance(m,tone), ...(aspect ? {'--hv3-aspect':aspect} : {})} as CSSProperties}
         data-concentric={(m.op==='clip' && m.radius==='concentric') || undefined}
         data-stretch={(fillFrom >= 0 && i <= fillFrom) || undefined}
+        data-frame-width={(m.op==='frame' && typeof m.width==='number') || undefined} data-frame-height={(m.op==='frame' && typeof m.height==='number') || undefined}
         data-fill-width={(fillWidth >= 0 && i >= fillWidth) || undefined} data-fill-height={(fillHeight >= 0 && i >= fillHeight) || undefined}
         data-priority={i===modifiers.length-1 ? priority : undefined}>
       {output}

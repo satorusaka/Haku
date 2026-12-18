@@ -122,6 +122,10 @@ It is a soft guideline: nothing here blocks validation or publishing.
   that axis, like SwiftUI's `.frame(maxWidth: .infinity)`: a grid cell, or a share of a stack beside other filling
   children. The modifiers before it and the node stretch to the filled box, so a tile built from `padding`, `background`
   and `clip` fills its cell: `modify(content, padding(20), background('surface'), clip(24), frame('fill'))` (HAK-455).
+- Bars and rules have no size options of their own: they take their size from a `frame`, as a SwiftUI shape fills what
+  it is offered (HAK-456). `frame({ height: 10 })` makes a `span` or `progress` bar 10 thick; on a `rule` it sets a
+  horizontal rule's weight, or a vertical rule's length. Across the axis the frame leaves alone, the bar still spans its
+  row or column. Text and icon sizes stay type sizes.
 - `overlay(content, anchor, inset)` draws content over a node without taking layout space: at a corner (`topStart`,
   `topEnd`, `bottomStart`, `bottomEnd`, `inset` in from it) as decoration, or beside the node (`trailingTop`,
   `trailingBottom`, `inset` past its trailing edge, aligned to its top or bottom) as readable content, such as AM/PM next

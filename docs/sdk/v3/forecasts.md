@@ -45,7 +45,8 @@ can't nest inside another list, a control style or a decoration (`NESTED_LIST`).
   `repeatList(daily, { limit: 10, ahead: true, fill: true, fit: true, separator: rule(), item })`.
 
 `span(from, to, min, max)` draws v2's forecast bar: a pill from `from` to `to` on a faint track from `min` to `max`,
-in the key colour (white on a painted tile). It draws an empty track while any of the four is unknown.
+in the key colour (white on a painted tile). It draws an empty track while any of the four is unknown. It is 6 units thick; give it
+a frame for another thickness, `modify(span(…), frame({ height: 10 }))`, as any bar or rule (HAK-456).
 
 ## Forecast formats
 
