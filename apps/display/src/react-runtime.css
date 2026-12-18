@@ -95,19 +95,25 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-saver { position: fixed; inset: 0; z-index: 10; display: grid; background: var(--hd-canvas); outline: none; }
 /* The toolbar (ADR-029, HAK-414): previous, Home, page dots, Settings, next. Hidden at rest. A swipe up from the bottom
    edge opens it (data-mode="open"); a page change shows the dots alone (data-mode="dots"), which never take a tap.
-   Keyboard focus keeps it open; a tapped button's focus doesn't. */
-.react-display-toolbar { position: fixed; left: 50%; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 4px;
+   Keyboard focus keeps it open; a tapped button's focus doesn't. data-shape is the last shown mode, so the toolbar
+   fades out in the shape it had. Between the dots pill and the whole bar it morphs: the buttons grow out of the pill on
+   either side of the dots, and fold back into it (HAK-428). */
+.react-display-toolbar { --toolbar-ease: cubic-bezier(.23, 1, .32, 1); --toolbar-morph: 300ms;
+  position: fixed; left: 50%; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 4px;
   border: 1px solid color-mix(in srgb, var(--hd-edge) 70%, transparent); border-radius: 100px;
   background: color-mix(in srgb, var(--hd-chassis) 72%, transparent); backdrop-filter: blur(16px) saturate(1.4);
   box-shadow: 0 8px 24px #0005; transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
-  transition: opacity 160ms ease-out, transform 160ms ease-out; }
+  transition: opacity 160ms ease-out, transform 160ms ease-out, padding var(--toolbar-morph) var(--toolbar-ease), gap var(--toolbar-morph) var(--toolbar-ease); }
 .react-display-toolbar[data-mode="open"], .react-display-toolbar:has(:focus-visible) { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-.react-display-toolbar[data-mode="dots"]:not(:has(:focus-visible)) { opacity: 1; transform: translate(-50%, 0); padding-block: 10px; }
-.react-display-toolbar[data-mode="dots"]:not(:has(:focus-visible)) button { display: none; }
+.react-display-toolbar[data-mode="dots"] { opacity: 1; transform: translate(-50%, 0); }
+.react-display-toolbar[data-shape="dots"]:not(:has(:focus-visible)) { padding: 10px 4px; gap: 0; }
+.react-display-toolbar button { display: grid; place-items: center; flex: none; overflow: hidden; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 100px;
+  background: transparent; color: var(--hd-text); cursor: pointer;
+  transition: background-color 120ms, width var(--toolbar-morph) var(--toolbar-ease), height var(--toolbar-morph) var(--toolbar-ease), opacity 180ms ease-out 60ms, scale var(--toolbar-morph) var(--toolbar-ease); }
+.react-display-toolbar[data-shape="dots"]:not(:has(:focus-visible)) button { width: 0; height: 0; opacity: 0; scale: 0.6; transition-delay: 0ms; }
+.react-display-toolbar[data-appearing], .react-display-toolbar[data-appearing] button { transition-property: opacity, transform, background-color; }
 @supports not (backdrop-filter: blur(1px)) { .react-display-toolbar { background: var(--hd-chassis); } }
-@media (prefers-reduced-motion: reduce) { .react-display-toolbar { transition: none; } }
-.react-display-toolbar button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 100px;
-  background: transparent; color: var(--hd-text); cursor: pointer; transition: background-color 120ms; }
+@media (prefers-reduced-motion: reduce) { .react-display-toolbar, .react-display-toolbar button { transition: none; } }
 .react-display-toolbar button svg { width: 20px; height: 20px; }
 .react-display-toolbar button:hover:not(:disabled), .react-display-toolbar button:active:not(:disabled) { background: color-mix(in srgb, var(--hd-text) 10%, transparent); }
 .react-display-toolbar button[aria-pressed="true"] { background: color-mix(in srgb, var(--hd-led) 18%, transparent); color: var(--hd-led); }

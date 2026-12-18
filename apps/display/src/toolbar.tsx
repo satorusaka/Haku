@@ -1,4 +1,5 @@
 import { HakuIcon } from '@haku/renderer-react'
+import { useEffect, useRef } from 'react'
 import type { useToolbar } from './toolbar-state.ts'
 
 // The display toolbar (ADR-029, HAK-414): previous, Home, page dots, Settings, next, floating at the bottom centre.
@@ -21,7 +22,19 @@ export function DisplayToolbar({ toolbar, live, position, pages, onSettings, onM
   onOpenSettings: () => void
 }) {
   const used = (action: () => void) => () => { action(); toolbar.open() }
-  return <nav ref={toolbar.nav} className="react-display-toolbar" data-mode={toolbar.mode} aria-label="Display controls"
+  // The last shape shown, kept while the toolbar fades out so it doesn't change shape as it goes.
+  const shape = useRef<'dots' | 'open'>('open')
+  if (toolbar.mode !== 'hidden') shape.current = toolbar.mode
+  // Appearing from hidden, it takes its shape at once and only fades in; the morph is for dots and the open bar.
+  const previous = useRef(toolbar.mode)
+  const appearing = previous.current === 'hidden' && toolbar.mode !== 'hidden'
+  useEffect(() => {
+    previous.current = toolbar.mode
+    if (!appearing) return
+    const frame = requestAnimationFrame(() => toolbar.nav.current?.removeAttribute('data-appearing'))
+    return () => cancelAnimationFrame(frame)
+  })
+  return <nav ref={toolbar.nav} className="react-display-toolbar" data-mode={toolbar.mode} data-shape={shape.current} data-appearing={appearing || undefined} aria-label="Display controls"
     onFocus={event => { if (event.target.matches(':focus-visible')) toolbar.open() }}>
     {live && <button type="button" disabled={position <= 0} aria-label="Previous page" onClick={used(() => onMove(-1))}>
       <HakuIcon name="chevron_left" /></button>}
