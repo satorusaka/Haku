@@ -1,5 +1,7 @@
 # HAK-142 · Segmented Control Implementation Plan
 
+**Status:** Implemented. Kept as a record; don't execute it again.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a `segmented` widget node that sends one option from a list as an action's string argument, checked against an enum when the action has one. Then rebuild the Mode built-in on it.

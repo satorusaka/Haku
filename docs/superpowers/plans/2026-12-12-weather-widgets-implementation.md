@@ -1,5 +1,7 @@
 # Weather widgets (Now, Hourly, Daily, Forecast) Implementation Plan
 
+**Status:** Implemented. Kept as a record; don't execute it again.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace today's Weather (2×2, 4×2 with a rain-dot well) and Forecast (4×2 well, 4×4) with the four widget groups Jimmy approved in mock rounds 1–16: Now, Hourly, Daily and Forecast.

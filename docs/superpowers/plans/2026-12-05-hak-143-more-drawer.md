@@ -1,5 +1,7 @@
 # More drawer (HAK-143) Implementation Plan
 
+**Status:** Implemented. Kept as a record; don't execute it again.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Widgets declare drawer rows as data. The Display Runtime draws one system-designed More drawer: centred, on a Base UI Dialog, with a list page for long choices. Climate is the first widget to use it.

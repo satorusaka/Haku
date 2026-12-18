@@ -1,6 +1,6 @@
 # Plan: Auto arrange unplaced widgets
 
-Status: approved by Jimmy, 11 Dec 2026, with the recommended answers (own page, other pages, new pages; current orientation; menu only).
+Status: implemented. Approved by Jimmy, 11 Dec 2026, with the recommended answers (own page, other pages, new pages; current orientation; menu only).
 
 Jimmy's ask: right-click the editor canvas, pick **Auto arrange**, and every unplaced widget moves onto a page. If the pages don't have room, Studio adds pages and puts the rest there.
 

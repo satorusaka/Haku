@@ -1,5 +1,7 @@
 # Declared Settings, Display Additions and Climate 1.2.0 Implementation Plan
 
+**Status:** Implemented. Kept as a record; don't execute it again.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Widgets declare typed settings (including ordered lists), the display gains the pieces Climate's new design needs, and Climate 1.2.0 and Mode 1.1.0 ship on them.

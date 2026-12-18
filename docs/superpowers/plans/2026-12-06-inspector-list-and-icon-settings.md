@@ -1,5 +1,7 @@
 # Studio inspector: list and icon settings refinement — plan
 
+**Status:** Implemented. Kept as a record; don't execute it again.
+
 > **For agentic workers:** use superpowers:executing-plans (or subagent-driven-development). Steps use `- [ ]` checkboxes.
 
 **Goal:** Make the widget inspector's list settings (e.g. Climate *Modes*) and option-icon settings (*Fan icons*, *Mode icons*, *Swing … icons*) easier to scan and edit. This plan covers the three designs agreed in the thread on 6 Dec 2026:

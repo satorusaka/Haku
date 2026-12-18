@@ -1,5 +1,7 @@
 # Display Paging Fix and Background Parallax Implementation Plan
 
+**Status:** Implemented. Kept as a record; don't execute it again.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Swiping between Display pages keeps every visible and adjacent widget mounted, so Media covers and widget state never flash. A second, separate change adds a quarter-speed, 24 px-capped parallax to page-specific image and shader backgrounds.
