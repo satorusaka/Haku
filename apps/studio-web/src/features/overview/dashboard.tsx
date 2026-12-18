@@ -289,7 +289,7 @@ function NeedsAttention({ displays, integrations }: { displays: Display[]; integ
 }
 
 function RecentActivity() {
-  const activity = useQuery({ queryKey: ["overview", "activity"], refetchInterval: 10_000, queryFn: ({ signal }) => studioApi.ownerActivity(null, signal) })
+  const activity = useQuery({ queryKey: ["overview", "activity"], refetchInterval: 60_000, queryFn: ({ signal }) => studioApi.ownerActivity(null, signal) })
   const events = activity.data?.items.slice(0, 6) ?? []
   const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" })
   return <Panel title="Recent activity" action={<Button variant="ghost" size="sm" render={<Link to="/activity" />}>All</Button>}>

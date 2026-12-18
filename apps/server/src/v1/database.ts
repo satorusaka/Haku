@@ -5,14 +5,32 @@ const serverLock = 68426711
 
 export class V1StartupError extends Error {}
 
+// Work queued with afterCommit runs once its transaction commits, and is dropped if it rolls back, so listeners
+// (the Studio live connection) never hear about a change that didn't happen.
+const commitQueues = new WeakMap<object, (() => void)[]>()
+
+/** Runs `then` after `db`'s transaction commits; straight away when `db` isn't in one that inV1Transaction started. */
+export function afterCommit(db: object, then: () => void) {
+  const queue = commitQueues.get(db)
+  if (queue) queue.push(then)
+  else then()
+}
+
 export async function inV1Transaction<T>(pool: Pool, work: (connection: PoolClient) => Promise<T>) {
   const connection = await pool.connect()
+  const queue: (() => void)[] = []
   try {
     await connection.query('BEGIN')
+    commitQueues.set(connection, queue)
     const result = await work(connection)
     await connection.query('COMMIT')
+    commitQueues.delete(connection)
+    for (const then of queue) {
+      try { then() } catch { /* a listener's failure isn't the request's */ }
+    }
     return result
   } catch (error) {
+    commitQueues.delete(connection)
     await connection.query('ROLLBACK').catch(() => undefined)
     throw error
   } finally {

@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import cookie from '@fastify/cookie'
 import websocket from '@fastify/websocket'
-import { v1DisplayFrameMaxBytes, v1DisplaySettingsSubprotocol, v1DisplaySubprotocol } from '@haku/contracts'
+import { v1DisplayFrameMaxBytes, v1DisplaySettingsSubprotocol, v1DisplaySubprotocol, v1StudioSubprotocol } from '@haku/contracts'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -24,6 +24,8 @@ import { registerOwnerOverview, startOverviewSampler } from '../operations/overv
 import { registerRuntimeRoutes } from '../runtime/routes.ts'
 import type { createRuntimeCommands } from '../runtime/commands.ts'
 import { createRuntimeChanges } from '../runtime/changes.ts'
+import { registerStudioStream } from '../studio/stream.ts'
+import { recheckStudioAccess } from '../studio/changes.ts'
 import { archiveSpace, assignMember, createSpace, listMemberships, removeMember, renameSpace } from '../spaces/admin.ts'
 import { registerResourceRoutes } from '../spaces/resource-routes.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
@@ -109,7 +111,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
       maxPayload: v1DisplayFrameMaxBytes,
       perMessageDeflate: false,
       handleProtocols: protocols => protocols.has(v1DisplaySettingsSubprotocol) ? v1DisplaySettingsSubprotocol
-        : protocols.has(v1DisplaySubprotocol) ? v1DisplaySubprotocol : false,
+        : protocols.has(v1DisplaySubprotocol) ? v1DisplaySubprotocol
+        : protocols.has(v1StudioSubprotocol) ? v1StudioSubprotocol : false,
     },
     preClose(done) {
       const server = this.websocketServer
@@ -189,6 +192,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   app.delete('/api/v1/auth/session', async (request, reply) => {
     const actor = await requireSession(pool, request)
     await revokeSession(pool, actor, actor.sessionId)
+    recheckStudioAccess(null)
     return reply.clearCookie(sessionCookie, cookieOptions).code(204).send()
   })
 
@@ -261,6 +265,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     const actor = await requireSession(pool, request)
     const { sessionId } = validate(sessionParams, request.params)
     if (!await revokeSession(pool, actor, sessionId)) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    recheckStudioAccess(null)
     if (actor.sessionId === sessionId) reply.clearCookie(sessionCookie, cookieOptions)
     return reply.code(204).send()
   })
@@ -355,6 +360,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerWidgetRoutes(app, pool, cursorKey, changes)
   registerExtensionRoutes(app, pool, changes, cursorKey, options.extensions, options.integrations)
   registerOwnerAudit(app, pool, cursorKey)
+  registerStudioStream(app, pool, origin, changes)
   const integrations = options.integrations
   const socketCount = registerRuntimeRoutes(app, pool, origin, changes, integrations?.observations, options.commands,
     integrations ? (...args) => integrations.artwork(...args) : undefined, options.displayEvents,

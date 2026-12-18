@@ -185,6 +185,13 @@ test("local sign-in, then a new screen is added from its code and the QR opens S
     await expect(card.getByRole("textbox", { name: "Kiosk address" })).toHaveValue(`${origin}/display`)
     await expect(screen.locator(".pairing-code")).toHaveCount(0, { timeout: 15_000 })
     await capture(page, info, "F4-display-overview-dark-desktop")
+
+    // Studio is live (HAK-425): a change made elsewhere shows on the open page without reloading or polling.
+    const displayId = new URL(page.url()).pathname.split("/").at(-1)!
+    const renamed = await page.request.patch(`${origin}/api/v1/displays/${displayId}`, { data: { name: "Desk clock II" }, headers: { origin } })
+    expect(renamed.ok()).toBe(true)
+    await expect(page.getByRole("heading", { name: "Desk clock II", level: 1 })).toBeVisible({ timeout: 3_000 })
+    await expect(page.getByRole("list", { name: "Activity" }).getByText("Display renamed")).toBeVisible({ timeout: 3_000 })
   } finally {
     await kiosk.close()
   }

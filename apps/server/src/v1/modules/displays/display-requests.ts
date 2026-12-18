@@ -4,6 +4,7 @@ import {
   displayRequestCodeAlphabet, displayRequestCodeLength,
   type V1DisplayRequest, type V1DisplayRequestApprove, type V1DisplayRequestCheckIn, type V1ScreenClient, type V1ScreenReport, type V1Configuration,
 } from '@haku/contracts'
+import { noticeStudio } from '../studio/changes.ts'
 import { V1Problem } from '../../problem.ts'
 import { digestToken, isOpaqueToken, opaqueToken } from '../identity/sessions.ts'
 import { lockSpace } from '../spaces/store.ts'
@@ -148,6 +149,8 @@ export async function checkInDisplayRequest(db: PoolClient, secret: string | und
     UPDATE haku_v1.display_requests SET last_seen_at = statement_timestamp() WHERE id = $1
     RETURNING code, code_expires_at AS "codeExpiresAt"
   `, [row.id])).rows[0]!
+  // The tray and the add dialog show the code, so they hear when it turns over.
+  if (rotate) noticeStudio(db, { topic: 'displayRequests', ids: [row.id], audience: 'owner' })
   return { state: 'waiting', code: next.code, codeExpiresAt: next.codeExpiresAt.toISOString() }
 }
 

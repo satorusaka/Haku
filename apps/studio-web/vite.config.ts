@@ -23,7 +23,7 @@ export default defineConfig(({ mode }) => ({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     proxy: mode === 'v3' ? { '/api/v3/': 'http://127.0.0.1:46330' } : Object.fromEntries(['/api', '/health'].map(path => [path, {
-      target: devServer, changeOrigin: true, secure: false,
+      target: devServer, changeOrigin: true, secure: false, ws: true,
       headers: { origin: devServer },
     }])),
   },
