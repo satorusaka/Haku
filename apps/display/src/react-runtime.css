@@ -139,3 +139,12 @@ body { margin: 0; background: #0b0c0e; }
 .pairing-qr-code { display: block; width: 100%; height: auto; background: #fff; border-radius: 12px; }
 .pairing[data-portrait] .pairing-qr { grid-template-columns: 150px 1fr; align-items: center; width: auto; max-width: 460px; }
 .pairing-button { min-height: 44px; padding: 0 20px; border: 1px solid var(--hd-edge); border-radius: 999px; background: color-mix(in srgb, var(--hd-chassis) 70%, transparent); color: var(--hd-text); font: inherit; font-size: 16px; }
+.react-display-calibration button[data-primary] { border-color: var(--hd-led); background: color-mix(in srgb, var(--hd-led) 18%, var(--hd-chassis)); font-weight: 500; }
+.react-display-calibration .react-display-settings-actions[data-stack] { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.react-display-calibration .react-display-settings-actions[data-stack] button[data-primary] { grid-column: 1 / -1; }
+.react-display-shape-change { display: flex; align-items: end; justify-content: center; gap: 18px; padding: 14px 0 6px; }
+.react-display-shape-change figure { display: grid; justify-items: center; gap: 10px; margin: 0; }
+.react-display-shape-change figure > span { box-sizing: border-box; border: 2px dashed var(--hd-label); border-radius: 6px; opacity: 0.8; }
+.react-display-shape-change figure[data-new] > span { border: 2px solid var(--hd-led); opacity: 1; background: color-mix(in srgb, var(--hd-led) 12%, transparent); }
+.react-display-shape-change figcaption { color: var(--hd-label); font: 400 11px/1.4 "Geist Mono Variable", ui-monospace, monospace; text-align: center; }
+.react-display-shape-arrow { align-self: start; margin-top: 30px; color: var(--hd-label); font-size: 20px; }

@@ -6,11 +6,13 @@ import { ShaderThumbs } from './shader-thumbs.tsx'
 import { SettingsFixture } from './settings-fixture.tsx'
 import { CoversFixture } from './covers-fixture.tsx'
 import { ToolbarFixture } from './toolbar-fixture.tsx'
+import { CalibrationFixture } from './calibration-fixture.tsx'
 import { PairingLayout, type PairingView } from './pairing-screen.tsx'
 
 // Widgets are reviewed in the widget lab (`npm run dev -- --mode v3`); this page keeps the display's own pieces.
 // /display/fixture?pairing draws the pairing screen (HAK-406); add &light, or &approved, &denied, &busy, &unreachable,
 // &ended or &retired.
+// /display/fixture?calibration draws the calibrate dialog for a new screen shape (calibration-fixture.tsx).
 // /display/fixture?toolbar draws the toolbar over a page of tiles (toolbar-fixture.tsx).
 // /display/fixture?covers draws the cover gestures (covers-fixture.tsx).
 // /display/fixture?settings draws the Settings page at the window's size; add &light, or &dialog for Unpair.
@@ -21,7 +23,9 @@ const fixedNow = Date.parse('2026-12-18T10:00:00Z')
 const pairingView: PairingView = params.has('approved') ? { kind: 'approved', displayName: 'Living room' }
   : params.has('denied') ? { kind: 'denied' } : params.has('busy') ? { kind: 'busy' } : params.has('unreachable') ? { kind: 'unreachable' }
     : { kind: 'waiting', code: 'K7Q4MX', codeExpiresAt: fixedNow + 521_000 }
-createRoot(document.getElementById('app')!).render(params.has('toolbar') ? <ToolbarFixture light={params.has('light')} />
+createRoot(document.getElementById('app')!).render(params.has('calibration')
+  ? <CalibrationFixture light={params.has('light')} view={params.has('switched') ? 'switched' : params.has('added') ? 'added' : params.has('same') ? 'same' : 'switch'} />
+  : params.has('toolbar') ? <ToolbarFixture light={params.has('light')} />
   : params.has('pairing')
   ? <PairingLayout view={pairingView} appearance={params.has('light') ? 'light' : 'dark'} host="haku.home" now={fixedNow}
     reason={params.has('ended') ? 'ended' : params.has('retired') ? 'retired' : undefined} />
