@@ -1,6 +1,7 @@
 import { isoWeek } from '@haku/contracts/v3'
 function wallClock(now:number,timeZone:string) {
-  const parts=new Intl.DateTimeFormat('en-GB',{timeZone,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now)
+  // Formatters are cached (formatter() below): building one costs far more than using it, and a tile asks per render.
+  const parts=formatter('en-GB',{timeZone,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now)
   const get=(name:string)=>Number(parts.find(part=>part.type===name)?.value)
   const hour=get('hour'),minute=get('minute'),second=get('second')
   return [hour,minute,second].every(Number.isFinite) ? {hour,minute,second} : undefined
@@ -114,11 +115,16 @@ function localHour(at:number,timeZone:string) {
   const wall=wallClock(at,timeZone)
   return wall ? Math.round((wall.hour+wall.minute/60+wall.second/3600)*1000)/1000 : undefined
 }
+const durations = new Map<string, {format:(duration:object)=>string}>()
 /** A wait as hours and minutes in the display's language ("8 h 16 m", "45 m"), with Intl.DurationFormat where the engine has it. */
 export function shortDuration(minutes:number,locale:string) {
   const hours=Math.floor(minutes/60), rest=minutes%60
   const Duration=(Intl as unknown as {DurationFormat?:new (locale:string,options:object)=>{format:(duration:object)=>string}}).DurationFormat
-  if (Duration) try { return new Duration(locale,{style:'narrow'}).format(hours ? {hours,minutes:rest} : {minutes:rest}) } catch { /* fall through */ }
+  if (Duration) try {
+    let format=durations.get(locale)
+    if (!format) durations.set(locale,format=new Duration(locale,{style:'narrow'}))
+    return format.format(hours ? {hours,minutes:rest} : {minutes:rest})
+  } catch { /* fall through */ }
   return hours ? `${hours} h ${rest} m` : `${rest} m`
 }
 
