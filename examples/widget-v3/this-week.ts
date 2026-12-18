@@ -34,7 +34,7 @@ function strip(big: boolean | number): V3Node {
 const name = (field: typeof clock.weekday, size: number) => text(field, 'body', { size, weight: 550 })
 const fill = { axis: 'vertical', align: 'stretch', justify: 'between', fill: true } as const
 
-const weekLine = (k: number) => stack({ axis: 'horizontal', gap: Math.round(8 * k) },
+const weekLine = (k: number) => stack({ axis: 'horizontal', justify: 'start', gap: Math.round(8 * k) },
   level(pageCaption('Week', 20 * k), 'tertiary'), level(pageCaption(clock.weekNumber, 20 * k), 'tertiary'))
 /** The day as scene text in a box its cap height tall, left-aligned, so it isn't held to the 200 text cap. */
 const pageNumeral = (size: number) => {
@@ -66,8 +66,9 @@ export default widget('haku.this-week', '1.0.0', 'This week', [], {
       weekLine(k)),
     strip(2.8 * k)) }),
   k => ({ padding: pageInset(k, 56, 36), root: stack(fill,
-    stack({ axis: 'vertical', gap: Math.round(12 * k) }, weekLine(k),
+    stack({ axis: 'vertical', align: 'stretch', gap: Math.round(12 * k) }, weekLine(k),
       stack({ axis: 'vertical', gap: Math.round(2 * k) }, name(clock.weekdayLong, Math.round(64 * k)), paint(name(clock.monthLong, Math.round(64 * k)), 'accentSecondary')),
-      pageNumeral(200 * k)),
+      // In a row of its own: a framed scene in a column centres across it.
+      stack({ axis: 'horizontal', justify: 'start' }, pageNumeral(200 * k))),
     strip(1.9 * k)) })),
 }, { label: textSetting('Name', 'This week'), background: backgroundSetting() }, palette)
