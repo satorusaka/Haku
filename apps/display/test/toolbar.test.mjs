@@ -66,14 +66,16 @@ test('the toolbar opens on a swipe up from the edge, never on a tap, and the nex
   assert.equal(toolbar.mode, 'open')
   assert.equal(clicks, 1)
 
-  // The next press elsewhere closes it and still reaches the widget.
+  // The next press elsewhere closes it, folding back into the dots, which then fade; the press still reaches the widget.
   await act(async () => {
     widget.dispatchEvent(pointer(dom, 'pointerdown', 200, 300, 2))
     widget.dispatchEvent(pointer(dom, 'pointerup', 200, 300, 2))
     widget.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }))
   })
-  assert.equal(toolbar.mode, 'hidden')
+  assert.equal(toolbar.mode, 'dots')
   assert.equal(clicks, 2)
+  await act(async () => t.mock.timers.tick(700))
+  assert.equal(toolbar.mode, 'hidden')
 
   // A swipe up from the middle of the screen does nothing.
   await act(async () => {
@@ -82,11 +84,13 @@ test('the toolbar opens on a swipe up from the edge, never on a tap, and the nex
   })
   assert.equal(toolbar.mode, 'hidden')
 
-  // Left alone, the open toolbar closes after 4 s.
+  // Left alone, the open toolbar folds back into the dots after 4 s, and they fade.
   await act(async () => toolbar.open())
   await act(async () => t.mock.timers.tick(3_900))
   assert.equal(toolbar.mode, 'open')
   await act(async () => t.mock.timers.tick(100))
+  assert.equal(toolbar.mode, 'dots')
+  await act(async () => t.mock.timers.tick(700))
   assert.equal(toolbar.mode, 'hidden')
 
   // A page change shows the dots for 1.5 s; an open toolbar stays open.

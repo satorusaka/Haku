@@ -8,6 +8,8 @@ export type ToolbarMode = 'hidden' | 'dots' | 'open'
 /** How long the dots show after a page change, and the open toolbar after its last use. */
 export const dotsMs = 1500
 export const openMs = 4000
+/** Closing, the open toolbar folds back into the dots, which then linger this long before fading (HAK-428). */
+export const foldMs = 700
 
 export function useToolbar({ pinned, swipeEnabled }: { pinned: boolean; swipeEnabled: boolean }) {
   const [mode, setMode] = useState<ToolbarMode>('hidden')
@@ -18,14 +20,17 @@ export function useToolbar({ pinned, swipeEnabled }: { pinned: boolean; swipeEna
   function show(next: 'dots' | 'open', ms: number) {
     setMode(next)
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setMode('hidden'), ms)
+    timer.current = window.setTimeout(next === 'open' ? fold : () => setMode('hidden'), ms)
   }
+  /** The open toolbar folds back into the dots, which take no taps, then fade. */
+  function fold() { show('dots', foldMs) }
   const toolbar = {
     /** Opens the whole toolbar, or keeps it open a while longer. */
     open() { show('open', openMs) },
     /** Shows the page dots after a page change; an open toolbar stays open. */
     dots() { if (current.current !== 'open') show('dots', dotsMs) },
-    close() { window.clearTimeout(timer.current); setMode('hidden') },
+    /** Folds the open toolbar back into the dots; the dots fade. */
+    close() { if (current.current === 'open') fold(); else { window.clearTimeout(timer.current); setMode('hidden') } },
   }
   useEffect(() => () => window.clearTimeout(timer.current), [])
   useEdgeSwipe(swipeEnabled && !pinned, toolbar.open)
