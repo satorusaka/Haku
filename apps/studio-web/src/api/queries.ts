@@ -84,20 +84,25 @@ export const usePairings = (displayId: string, enabled: boolean) =>
 
   })
 
-/** Owner only. Screens waiting to be added; polled every 3 s while the Add display dialog is open. */
+// The live connection (api/studio-stream.ts) refetches these the moment they change. The slow polls below cover what
+// changes with time alone (a waiting screen's request lapsing, a screen going quiet) and the time the stream is down.
+const slowPollMs = 60_000
+
+/** Owner only. Screens waiting to be added, for the tray and the Add display dialog. */
 export const useDisplayRequests = (enabled: boolean) =>
-  useQuery({ enabled, queryKey: keys.displayRequests, queryFn: ({ signal }) => studioApi.displayRequests(signal), refetchInterval: 3_000 })
+  useQuery({ enabled, queryKey: keys.displayRequests, queryFn: ({ signal }) => studioApi.displayRequests(signal), refetchInterval: slowPollMs })
 
-/** The tray's feed, every 20 s while the tab is visible. */
+/** The tray's feed. */
 export const useNotifications = () =>
-  useQuery({ queryKey: keys.notifications, queryFn: ({ signal }) => studioApi.notifications(signal), refetchInterval: 20_000, staleTime: 10_000 })
+  useQuery({ queryKey: keys.notifications, queryFn: ({ signal }) => studioApi.notifications(signal), refetchInterval: slowPollMs, staleTime: 10_000 })
 
-/** Owner only. The screen paired with a display, refreshed every 15 s. */
+/** Owner only. The screen paired with a display. */
 export const useDisplayScreen = (displayId: string, enabled: boolean) =>
-  useQuery({ enabled, queryKey: keys.screen(displayId), queryFn: ({ signal }) => studioApi.displayScreen(displayId, signal), refetchInterval: 15_000 })
+  useQuery({ enabled, queryKey: keys.screen(displayId), queryFn: ({ signal }) => studioApi.displayScreen(displayId, signal), refetchInterval: slowPollMs })
 
-export const useServerReady = () =>
-  useQuery({ queryKey: keys.health, queryFn: ({ signal }) => serverReady(signal), refetchInterval: 30_000, staleTime: 25_000, retry: false })
+/** Asked only while the live connection is down, to tell a server that is offline from a connection that dropped. */
+export const useServerReady = (enabled: boolean) =>
+  useQuery({ enabled, queryKey: keys.health, queryFn: ({ signal }) => serverReady(signal), refetchInterval: 30_000, staleTime: 0, retry: false })
 
 export const useDisplaySettings = (displayId: string, enabled = true) =>
   useQuery({ enabled, queryKey: keys.settings(displayId), queryFn: ({ signal }) => studioApi.displaySettings(displayId, signal) })

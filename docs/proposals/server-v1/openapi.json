@@ -4038,6 +4038,36 @@
         }
       }
     },
+    "/api/v1/studio/stream": {
+      "get": {
+        "operationId": "openStudioStream",
+        "summary": "Upgrade to haku.studio.v1",
+        "tags": [
+          "notifications"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "description": "Studio's live connection (HAK-423). Exact Origin and the haku.studio.v1 subprotocol required. Frames say what changed and Studio reads the REST routes again; Editors hear only their Spaces. Frame protocol is in realtime.md.",
+        "responses": {
+          "101": {
+            "description": "Switching Protocols"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "426": {
+            "$ref": "#/components/responses/Problem426"
+          }
+        }
+      }
+    },
     "/api/v1/runtime/stream": {
       "get": {
         "operationId": "openRuntimeStream",

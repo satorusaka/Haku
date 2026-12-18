@@ -10,6 +10,7 @@ import type { IconSvgElement } from "@hugeicons/react"
 import { formatDisplayRequestCode, type V1Notification } from "@haku/contracts"
 import { studioApi, type NotificationFeed } from "@/api/client"
 import { keys, useNotifications, useServerReady } from "@/api/queries"
+import { useStudioStreamState } from "@/api/studio-stream"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { screenShort } from "@/features/displays/screen-labels"
@@ -151,7 +152,8 @@ export function LiveNotificationTray() {
   const client = useQueryClient()
   const [open, setOpen] = useState(false)
   const feed = useNotifications()
-  const ready = useServerReady()
+  const stream = useStudioStreamState()
+  const ready = useServerReady(stream === "offline")
   const markRead = useMutation({
     mutationFn: (readThrough: string) => studioApi.markNotificationsRead(readThrough),
     onMutate: () => client.setQueryData<NotificationFeed>(keys.notifications, data => data && {
@@ -163,7 +165,8 @@ export function LiveNotificationTray() {
     setOpen(false)
     navigate(`/displays/add?code=${encodeURIComponent(code)}`)
   }
-  const offline = ready.data === false
+  // Server offline once the live connection dropped and the server doesn't answer its health check either.
+  const offline = stream === "offline" && ready.data === false
   const items: TrayItem[] = [
     ...(offline ? [{ id: "server-offline", icon: ServerStack01Icon, tone: "danger" as const, pinned: true, title: "Server offline",
       detail: "Studio can’t reach Haku. Changes wait until it’s back. Retrying…", time: "Now" }] : []),

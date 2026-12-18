@@ -6,6 +6,7 @@ import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { useAuthState } from "@/api/queries"
 import { onSessionEnded } from "@/api/query-client"
+import { useStudioStream } from "@/api/studio-stream"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -55,7 +56,14 @@ export function AuthGate() {
       signOut: () => { if (!signOut.isPending) signOut.mutate() },
       signOutError: signOut.isError ? problemMessage(signOut.error) : undefined,
     }}>
+      <LiveConnection />
       <Outlet />
     </SessionProvider>
   )
+}
+
+/** The tab's live connection to the server, while it is signed in (HAK-425). */
+function LiveConnection() {
+  useStudioStream(useQueryClient())
+  return null
 }

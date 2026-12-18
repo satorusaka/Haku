@@ -1,0 +1,222 @@
+import { v1StudioFrameMaxBytes, v1StudioOwnerTopics, v1StudioSubprotocol } from '@haku/contracts'
+import type { V1StudioChange, V1StudioStreamFrame, V1StudioTopic } from '@haku/contracts'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { Pool } from 'pg'
+import { WebSocket } from 'ws'
+import { V1Problem } from '../../problem.ts'
+import { sessionCookie } from '../identity/http.ts'
+import { currentSession } from '../identity/sessions.ts'
+import type { RuntimeChanges } from '../runtime/changes.ts'
+import { subscribeStudio, subscribeStudioRechecks, type StudioNotice } from './changes.ts'
+
+// The Studio live connection (HAK-423, doc 00 in P-HAK-16): GET /api/v1/studio/stream. Frames say what changed and
+// Studio reads the REST routes again, so access checks stay in the routes. The stream only decides who hears a topic.
+
+const heartbeatMs = 15000
+const coalesceMs = 250
+const closeWaitMs = 250
+/** Open Studio tabs per session; the oldest closes when another opens. */
+export const studioTabsPerSession = 8
+const socketLimit = 256
+const idsPerTopic = 64
+const topicsPerFrame = 32
+/** Close codes Studio reads: the session ended (sign in again), or a newer tab took this connection's place. */
+export const studioClose = { sessionEnded: 4401, replaced: 4409 } as const
+
+type Outgoing<T = V1StudioStreamFrame> = T extends V1StudioStreamFrame ? Omit<T, 'v' | 'seq'> : never
+type Viewer = { accountId: string; sessionId: string; role: 'owner' | 'editor'; spaceIds: Set<string>; displayIds: Set<string> }
+
+/** The session as the stream sees it: read only, so an open tab doesn't keep a session alive by itself. */
+async function readViewer(pool: Pool, sessionId: string): Promise<Viewer | null> {
+  const { rows: [row] } = await pool.query<{ accountId: string; role: 'owner' | 'editor'; spaceIds: string[]; displayIds: string[] }>(`
+    SELECT account.id AS "accountId",
+      CASE WHEN account.id = installation.owner_user_id THEN 'owner' ELSE 'editor' END AS role,
+      ARRAY(SELECT membership.space_id::text FROM haku_v1.space_memberships AS membership
+        JOIN haku_v1.spaces AS space ON space.id = membership.space_id AND NOT space.archived
+        WHERE membership.account_id = account.id ORDER BY 1) AS "spaceIds",
+      ARRAY(SELECT display.id::text FROM haku_v1.displays AS display JOIN haku_v1.space_memberships AS membership
+        ON membership.space_id = display.space_id AND membership.account_id = account.id
+        WHERE NOT display.archived ORDER BY 1) AS "displayIds"
+    FROM haku_v1.human_sessions AS session
+    JOIN haku_v1.accounts AS account ON account.id = session.account_id AND account.enabled
+    JOIN haku_v1.installation AS installation ON installation.singleton
+    WHERE session.id = $1 AND session.expires_at > statement_timestamp()
+      AND session.last_seen_at > statement_timestamp() - interval '12 hours'
+  `, [sessionId])
+  if (!row) return null
+  return { accountId: row.accountId, sessionId, role: row.role, spaceIds: new Set(row.spaceIds), displayIds: new Set(row.displayIds) }
+}
+
+const ownerTopics = new Set<V1StudioTopic>(v1StudioOwnerTopics)
+/** Topics whose ids are display ids, and those whose ids are Space ids, for an Editor's filter. */
+const displayTopics = new Set<V1StudioTopic>(['display', 'screen', 'notifications'])
+const spaceTopics = new Set<V1StudioTopic>(['displays', 'space', 'resources'])
+
+/** What of a notice this viewer may hear, or null. Editors hear only their Spaces and never Owner-only topics. */
+export function visibleTo(viewer: Viewer, notice: StudioNotice): V1StudioChange | null {
+  const { topic, ids, audience } = notice
+  if (audience && audience !== 'owner' && audience.accountId !== viewer.accountId) return null
+  if (viewer.role === 'owner') return { topic, ids }
+  if (audience === 'owner' || ownerTopics.has(topic) || topic === 'integration') return null
+  const allowed = displayTopics.has(topic) ? viewer.displayIds : spaceTopics.has(topic) ? viewer.spaceIds : null
+  if (!allowed || !ids.length) return { topic, ids }
+  const kept = ids.filter(id => allowed.has(id))
+  return kept.length ? { topic, ids: kept } : null
+}
+
+function sameAccess(a: Viewer, b: Viewer) {
+  if (a.role !== b.role || a.spaceIds.size !== b.spaceIds.size) return false
+  for (const id of a.spaceIds) if (!b.spaceIds.has(id)) return false
+  return true
+}
+
+export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: string, changes: RuntimeChanges) {
+  const sockets = new Set<WebSocket>()
+  /** Open connections per session, oldest first. */
+  const bySession = new Map<string, { close: (code: number) => void }[]>()
+  const authenticated = new WeakMap<FastifyRequest, Viewer>()
+
+  app.get('/api/v1/studio/stream', {
+    websocket: true,
+    preValidation: async (request, reply) => {
+      if (request.headers.origin !== origin) throw new V1Problem(403, 'ORIGIN_DENIED', 'Forbidden')
+      const protocols = request.headers['sec-websocket-protocol']
+      const offered = typeof protocols === 'string' ? protocols.split(',').map(value => value.trim()) : []
+      if (!offered.includes(v1StudioSubprotocol)) {
+        reply.header('Upgrade', 'websocket')
+        reply.header('Sec-WebSocket-Protocol', v1StudioSubprotocol)
+        throw new V1Problem(426, 'UNSUPPORTED_PROTOCOL', 'Upgrade Required')
+      }
+      const session = await currentSession(pool, request.cookies[sessionCookie])
+      if (!session) throw new V1Problem(401, 'SESSION_REQUIRED', 'Unauthorized')
+      const viewer = await readViewer(pool, session.sessionId)
+      if (!viewer) throw new V1Problem(401, 'SESSION_REQUIRED', 'Unauthorized')
+      authenticated.set(request, viewer)
+    },
+  }, (socket, request) => {
+    let viewer = authenticated.get(request)
+    if (!viewer || sockets.size >= socketLimit) {
+      socket.close(1013)
+      return
+    }
+    sockets.add(socket)
+    let seq = 0
+    let stopped = false
+    let flushTimer: NodeJS.Timeout | undefined
+    let checking = false
+    let checkAgain = false
+    const pending = new Map<V1StudioTopic, Set<string> | 'all'>()
+
+    const entry = { close }
+    const siblings = bySession.get(viewer.sessionId) ?? []
+    siblings.push(entry)
+    bySession.set(viewer.sessionId, siblings)
+    while (siblings.length > studioTabsPerSession) siblings[0]!.close(studioClose.replaced)
+
+    function release() {
+      if (stopped) return
+      stopped = true
+      unsubscribeStudio()
+      unsubscribeRuntime()
+      unsubscribeRechecks()
+      clearTimeout(flushTimer)
+      clearInterval(pulse)
+      const list = bySession.get(viewer!.sessionId)
+      if (list) {
+        const at = list.indexOf(entry)
+        if (at >= 0) list.splice(at, 1)
+        if (!list.length) bySession.delete(viewer!.sessionId)
+      }
+    }
+
+    function close(code: number) {
+      if (stopped) return
+      release()
+      socket.close(code)
+      const deadline = setTimeout(() => socket.terminate(), closeWaitMs)
+      deadline.unref()
+      socket.once('close', () => clearTimeout(deadline))
+    }
+
+    function send(message: Outgoing) {
+      if (stopped || socket.readyState !== WebSocket.OPEN) return
+      if (seq === Number.MAX_SAFE_INTEGER) { close(1013); return }
+      const payload = JSON.stringify({ v: 1, seq: seq + 1, ...message })
+      if (socket.bufferedAmount + Buffer.byteLength(payload) > v1StudioFrameMaxBytes) { close(1013); return }
+      seq++
+      socket.send(payload, error => { if (error) close(1011) })
+    }
+
+    function flush() {
+      flushTimer = undefined
+      if (stopped || !pending.size) return
+      const topics: V1StudioChange[] = [...pending].slice(0, topicsPerFrame)
+        .map(([topic, ids]) => ({ topic, ids: ids === 'all' ? [] : [...ids] }))
+      pending.clear()
+      send({ type: 'changed', topics })
+    }
+
+    function queue(change: V1StudioChange) {
+      const known = pending.get(change.topic)
+      if (known === 'all') { /* already everything */ } else if (!change.ids.length) pending.set(change.topic, 'all')
+      else {
+        const ids = known ?? new Set<string>()
+        for (const id of change.ids) ids.add(id)
+        pending.set(change.topic, ids.size > idsPerTopic ? 'all' : ids)
+      }
+      flushTimer ??= setTimeout(flush, coalesceMs)
+    }
+
+    function hear(notice: StudioNotice) {
+      if (stopped) return
+      const change = visibleTo(viewer!, notice)
+      if (change) queue(change)
+    }
+
+    // Changes the display stream already hears (runtime/changes.ts) reach Studio too.
+    const unsubscribeRuntime = changes.subscribe(change => {
+      if (change.type === 'display') hear({ topic: 'display', ids: [change.id] })
+      else if (change.type === 'space') hear({ topic: 'displays', ids: [change.id] })
+      else if (change.type === 'household') hear({ topic: 'household', ids: [] })
+      else if (change.type === 'integration') hear({ topic: 'integration', ids: [change.id] })
+    })
+    const unsubscribeStudio = subscribeStudio(notices => { for (const notice of notices) hear(notice) })
+
+    // Each heartbeat also checks the session and the account's access, so a sign-out or a Space change reaches the tab.
+    async function beat(heartbeat = true) {
+      if (stopped) return
+      if (checking) { checkAgain = true; return }
+      checking = true
+      try {
+        const next = await readViewer(pool, viewer!.sessionId)
+        if (stopped) return
+        if (!next) {
+          send({ type: 'session.ended' })
+          close(studioClose.sessionEnded)
+          return
+        }
+        const changed = !sameAccess(viewer!, next)
+        viewer = next
+        if (changed) send({ type: 'access' })
+        else if (heartbeat) send({ type: 'heartbeat' })
+      } catch {
+        close(1011)
+      } finally {
+        checking = false
+        if (checkAgain) { checkAgain = false; void beat(false) }
+      }
+    }
+
+    const unsubscribeRechecks = subscribeStudioRechecks(() => void beat(false))
+    const pulse = setInterval(() => void beat(), heartbeatMs)
+    socket.on('message', () => close(1008))
+    socket.on('error', () => close(1011))
+    socket.once('close', () => {
+      release()
+      sockets.delete(socket)
+    })
+    send({ type: 'sync' })
+  })
+  return () => sockets.size
+}
+

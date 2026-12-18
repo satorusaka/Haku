@@ -14,8 +14,13 @@ export function onSessionEnded(listener: Listener) {
   }
 }
 
+/** The session is over: AuthGate clears Studio and goes to sign-in. */
+export function endSession() {
+  sessionEndedListeners.forEach(listener => listener())
+}
+
 const handle = (error: unknown) => {
-  if (isUnauthorized(error)) sessionEndedListeners.forEach(listener => listener())
+  if (isUnauthorized(error)) endSession()
 }
 
 export function createQueryClient() {

@@ -4,6 +4,7 @@ import { V1Problem } from '../../problem.ts'
 import { digestToken, isOpaqueToken } from '../identity/sessions.ts'
 import { lockSpace } from '../spaces/store.ts'
 import { readDisplay } from './store.ts'
+import { noticeStudio } from '../studio/changes.ts'
 
 type Pairing = { id: string; displayId: string; createdAt: Date; lastSeenAt: Date; revokedAt: Date | null }
 type DisplaySession = { pairingId: string; displayId: string; displayName: string; activeRevisionId: string | null }
@@ -11,15 +12,23 @@ export const displayCookie = 'haku_display'
 
 const onlineWindow = "interval '2 minutes'"
 
-/** What a paired screen reports when its page changes and on each reconnect (HAK-412). */
+/** What a paired screen reports when its page changes and on each reconnect (HAK-412). Studio hears when it shows something new. */
 export async function reportPresence(db: Pick<PoolClient, 'query'>, pairingId: string, report: V1DisplayPresenceReport) {
-  await db.query(`
-    UPDATE haku_v1.display_pairings SET screen = $2, app_version = $3,
-      showing_since = CASE WHEN showing_since IS NOT NULL AND showing_revision_id IS NOT DISTINCT FROM $4::uuid
-        AND showing_page_id IS NOT DISTINCT FROM $5 THEN showing_since ELSE statement_timestamp() END,
+  const { rows: [row] } = await db.query<{ displayId: string; changed: boolean }>(`
+    WITH before AS (
+      SELECT id, showing_revision_id, showing_page_id, showing_since, screen, app_version
+      FROM haku_v1.display_pairings WHERE id = $1 AND revoked_at IS NULL
+    )
+    UPDATE haku_v1.display_pairings AS pairing SET screen = $2, app_version = $3,
+      showing_since = CASE WHEN pairing.showing_since IS NOT NULL AND pairing.showing_revision_id IS NOT DISTINCT FROM $4::uuid
+        AND pairing.showing_page_id IS NOT DISTINCT FROM $5 THEN pairing.showing_since ELSE statement_timestamp() END,
       showing_revision_id = $4, showing_page_id = $5
-    WHERE id = $1 AND revoked_at IS NULL
+    FROM before WHERE pairing.id = before.id
+    RETURNING pairing.display_id AS "displayId",
+      (before.showing_since IS NULL OR before.showing_revision_id IS DISTINCT FROM $4::uuid OR before.showing_page_id IS DISTINCT FROM $5
+        OR before.screen IS DISTINCT FROM $2::jsonb OR before.app_version IS DISTINCT FROM $3) AS changed
   `, [pairingId, report.screen, report.appVersion, report.revisionId, report.pageId])
+  if (row?.changed) noticeStudio(db, { topic: 'screen', ids: [row.displayId], audience: 'owner' })
 }
 
 /** The browser paired with a display, for Studio's overview; null when none is. */
@@ -77,16 +86,21 @@ function ended(retired: boolean) {
 export async function readDisplaySession(pool: Pool | PoolClient, token: string | undefined) {
   if (!isOpaqueToken(token)) throw new V1Problem(401, 'PAIRING_REQUIRED', 'Unauthorized')
   const digest = digestToken(token)
-  const { rows: [session] } = await pool.query<DisplaySession>(`
+  const { rows: [session] } = await pool.query<DisplaySession & { cameOnline: boolean }>(`
+    WITH before AS (SELECT id, last_seen_at FROM haku_v1.display_pairings WHERE token_digest = $1 AND revoked_at IS NULL)
     UPDATE haku_v1.display_pairings AS pairing
     SET last_seen_at = GREATEST(pairing.last_seen_at, statement_timestamp())
-    FROM haku_v1.displays AS display
-    WHERE pairing.token_digest = $1 AND pairing.revoked_at IS NULL
-      AND pairing.display_id = display.id AND NOT display.archived
+    FROM haku_v1.displays AS display, before
+    WHERE pairing.id = before.id AND pairing.display_id = display.id AND NOT display.archived
     RETURNING pairing.id AS "pairingId", pairing.display_id AS "displayId", display.name AS "displayName",
-      display.active_revision_id AS "activeRevisionId"
+      display.active_revision_id AS "activeRevisionId", before.last_seen_at <= statement_timestamp() - ${onlineWindow} AS "cameOnline"
   `, [digest])
-  if (session) return session
+  if (session) {
+    const { cameOnline, ...rest } = session
+    // A screen that was offline is back: its overview and the tray's offline row change (HAK-424).
+    if (cameOnline) noticeStudio(pool, { topic: 'screen', ids: [rest.displayId], audience: 'owner' }, { topic: 'notifications', ids: [rest.displayId] })
+    return rest
+  }
   const { rows: [known] } = await pool.query<{ retired: boolean }>(`
     SELECT display.archived AS retired
     FROM haku_v1.display_pairings AS pairing JOIN haku_v1.displays AS display ON display.id = pairing.display_id

@@ -104,7 +104,7 @@ export default function OwnerActivity() {
     queryFn: ({ pageParam, signal }): Promise<{ items: Event[]; nextCursor: string | null }> => target ? studioApi.displayActivity(target, pageParam, signal) : studioApi.ownerActivity(pageParam, signal),
     getNextPageParam: last => last.nextCursor ?? undefined,
     // New entries arrive while the page is open; only the newest page is likely to change.
-    refetchInterval: query => (query.state.data?.pages.length ?? 0) <= 1 ? 5_000 : false,
+    refetchInterval: query => (query.state.data?.pages.length ?? 0) <= 1 ? 60_000 : false,
   })
   const events = query.data?.pages.flatMap(page => page.items) ?? []
   const error = query.isError && !query.isFetchNextPageError

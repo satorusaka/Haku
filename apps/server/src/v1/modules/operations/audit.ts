@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { createPaging } from '../../http.ts'
 import { requireOwner } from '../identity/http.ts'
+import { auditNotices, changesAccess, noticeStudio, recheckStudioAccess } from '../studio/changes.ts'
 
 type ActorType = 'owner' | 'editor' | 'pairing' | 'rule' | 'integration' | 'system'
 type Action =
@@ -36,6 +37,9 @@ export async function recordAudit(
     VALUES ($1, $2, $3, $4, 'success', $5) RETURNING sequence
   `, [actor.actorType, actor.actorId, action, targetIds, actor.requestId])
   await db.query('DELETE FROM haku_v1.audit_history WHERE sequence <= $1::bigint - 50000', [sequence])
+  // Activity and the pages that show this change update live once it commits (HAK-424).
+  noticeStudio(db, ...auditNotices(action, targetIds))
+  if (changesAccess(action)) recheckStudioAccess(db)
 }
 
 export async function pruneExpiredAudit(pool: Pool) {

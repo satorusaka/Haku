@@ -105,3 +105,8 @@ export type {
   V1DisplayScreen, V1Notification, V1ScreenClient, V1ScreenReport,
   V1DisplayActivity, V1DisplayReload, V1DisplayUpdate,
 } from './v1-display-requests.ts'
+export {
+  v1StudioChangeSchema, v1StudioFrameMaxBytes, v1StudioOwnerTopics, v1StudioSilenceMs, v1StudioStreamSchema, v1StudioSubprotocol,
+  v1StudioTopics, v1StudioTopicSchema,
+} from './v1-studio-stream.ts'
+export type { V1StudioChange, V1StudioStreamFrame, V1StudioTopic } from './v1-studio-stream.ts'
