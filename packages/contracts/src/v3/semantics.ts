@@ -3,6 +3,7 @@ import { isIconName } from '../icons.ts'
 import type { V3Action, V3ChoiceOptions, V3FieldPredicate, V3Diagnostic, V3Expr, V3Manifest, V3Node, V3Predicate, V3Ref, V3Registry, V3Setting } from './types.ts'
 import { checkScene, sceneCost } from './scene-semantics.ts'
 import { checkFont } from './fonts.ts'
+import { v3FootprintSpan, v3FootprintsOverlap } from './footprints.ts'
 import { clockField } from './clock.ts'
 import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
@@ -219,8 +220,31 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     const keys = orientations.map(orientation => [footprint, layout.size, orientation].filter(Boolean).join(':'))
     if (keys.some(key => seen.has(key))) fail('DUPLICATE_FOOTPRINT',base+'/footprint','unique layout',[footprint,layout.size,layout.orientation].filter(Boolean).join(' '),'Remove the duplicate layout.')
     keys.forEach(key => seen.add(key))
-    if (layout.shape === 'capsule' && !footprint.split('x').includes('1'))
-      fail('CAPSULE_FOOTPRINT',base+'/shape','a one-row or one-column footprint',footprint,'Use a standard shape at this size, or declare the capsule only on 1-row or 1-column layouts.')
+    // Doc 36: no two tile layouts cover the same size, so the layout a size shows never depends on their order. An
+    // author who wants another design at some size makes another widget.
+    const span = v3FootprintSpan(footprint)
+    if (span) {
+      const other = manifest.layouts.findIndex((item, at) => at < index && item.footprint !== footprint && v3FootprintsOverlap(item.footprint, footprint))
+      if (other >= 0) fail('FOOTPRINT_OVERLAP',base+'/footprint','sizes no other layout covers',`${footprint} overlaps ${manifest.layouts[other]!.footprint}`,
+        'Give each size one layout: shrink the range so it stops before the other layout, or make a separate widget for the other design.')
+    }
+    if (layout.shape === 'capsule' && !(span && (span.rows[1] === 1 || span.cols[1] === 1)))
+      fail('CAPSULE_FOOTPRINT',base+'/shape','a one-row or one-column footprint',footprint,'Use a standard shape at this size, or declare the capsule only on 1-row or 1-column layouts (a range stays one row or one column).')
+    // Doc 36: a scaleToFill node grows into its stack and scales its content, so it is the node's outermost modifier
+    // (an outer one would keep its authored size) and never sits inside another (both would scale the same type).
+    function scaled(value: unknown, path: string, inside: boolean): void {
+      if (!value || typeof value !== 'object') return
+      if (Array.isArray(value)) return value.forEach((item,i) => scaled(item,path+'/'+i,inside))
+      const modifiers = (value as V3Node).modifiers
+      const at = Array.isArray(modifiers) ? modifiers.findIndex(m => m?.op === 'scaleToFill') : -1
+      if (at >= 0) {
+        if (inside) fail('SCALE_TO_FILL',path+'/modifiers/'+at,'one scaleToFill on a branch','scaleToFill inside scaleToFill','Scale the outer node only; everything inside it scales with it.')
+        else if (at !== modifiers!.length - 1) fail('SCALE_TO_FILL',path+'/modifiers/'+at,'the last modifier','modifier '+(at+1)+' of '+modifiers!.length,'Put scaleToFill last, so the whole modified node grows into its stack.')
+      }
+      for (const [key,child] of Object.entries(value)) scaled(child,path+'/'+key,inside || at >= 0)
+    }
+    scaled(layout.root,base+'/root',false)
+    scaled(layout.backdrop,base+'/backdrop',false)
     // Every declared slot is placed exactly once in each page layout, and only there.
     const placed = new Map<string, number>()
 

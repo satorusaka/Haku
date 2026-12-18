@@ -1,4 +1,4 @@
-import { scene, sceneText, type V3Node, backgroundSetting, hourCycleSetting, textSetting, clock, modify, paint, stack, text, value, when, widget } from '@haku/sdk/v3'
+import { scene, sceneText, type V3Node, backgroundSetting, hourCycleSetting, textSetting, clock, modify, paint, scaleToFill, stack, text, value, when, widget } from '@haku/sdk/v3'
 import { dayPeriod, pageInset, pageLayouts, palette, weekColumn } from './clock-date.ts'
 
 // Stacked (HAK-273): tall StandBy-style numerals in Google Sans Flex at roundness 40, minutes in the key colour, no
@@ -19,8 +19,11 @@ const line = (size: number, gap: number, cut: Cut): V3Node => modify(
   stack({ axis: 'horizontal', align: 'center', gap }, hours(size, cut), minutes(size, cut)),
   dayPeriod(size > 100 ? 14 : 10, size * 0.05))
 
+// Doc 36: the digits grow into all the room beside the week, so they fill the tile whatever its real size on the display
+// (cells aren't square, and zoom changes them): the sizes below are the authored size, scaled from half to three times.
 const face = (digits: V3Node, week: V3Node) =>
-  stack({ axis: 'horizontal', align: 'center', justify: 'between', fill: true }, digits, week)
+  stack({ axis: 'horizontal', align: 'center', justify: 'between', gap: 4, fill: true },
+    modify(digits, scaleToFill({ min: 0.5, max: 3, align: 'start' })), week)
 
 // Full Page: the 4x2's light cut drawn as scene text, so the numerals scale to fill the page past the text cap; the week
 // down the right. Landscape keeps the 4x2's one line; portrait stacks hours over minutes.

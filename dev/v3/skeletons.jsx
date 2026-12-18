@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { WidgetV3, previewResources } from '@haku/renderer-react/v3'
-import { previewData, standardRegistry } from '@haku/contracts/v3'
+import { previewData, standardRegistry, v3FootprintCorners } from '@haku/contracts/v3'
 import '@haku/renderer-react/v3.css'
 const root = createRoot(document.getElementById('root'))
 let deliver = () => {}
@@ -30,7 +30,7 @@ function Board({manifests,theme,motion}) {
     <div style={{fontSize:24,letterSpacing:'-.5px'}}>Haku  /  v3 loading skeletons · {theme}</div>
     <p style={{opacity:.7,margin:'6px 0 20px'}}>Every built-in with inputs, bound and waiting for its first report (doc 30).</p>
     <div style={{display:'flex',flexWrap:'wrap',gap:'22px 22px',alignItems:'flex-start'}}>
-    {manifests.flatMap(manifest=>manifest.layouts.map(({footprint,orientation,size})=>
+    {manifests.flatMap(manifest=>manifest.layouts.flatMap(layout=>v3FootprintCorners(layout.footprint).map(footprint=>({...layout,footprint}))).map(({footprint,orientation,size})=>
       <Tile key={manifest.key+footprint+(size??'')+(orientation??'')} {...{manifest,footprint,orientation,size,theme,arrived,motion}}/>))}
     </div>
   </main>

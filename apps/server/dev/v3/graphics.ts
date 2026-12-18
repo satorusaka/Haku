@@ -1,11 +1,11 @@
 // Declared graphics cost for the development lab's measurement evidence (HAK-225). The production server doesn't
 // measure; built-ins and extension widgets are checked for fit when they are built (packages/sdk/src/v3/fit).
-import { chartsIn, historyCapabilityKind, measureChartCost, measureSceneCost, scenesIn } from '@haku/contracts/v3'
+import { v3FootprintCovers, chartsIn, historyCapabilityKind, measureChartCost, measureSceneCost, scenesIn } from '@haku/contracts/v3'
 import type { V3Manifest, V3Registry } from '@haku/contracts/v3'
 
 /** Declared cost of every scene and chart a footprint can show, per scene and summed (HAK-225). */
 export function declaredGraphics(manifest: V3Manifest | undefined, footprint: string, registry: V3Registry) {
-  const index = manifest?.layouts?.findIndex(layout => layout.footprint === footprint) ?? -1
+  const index = manifest?.layouts?.findIndex(layout => v3FootprintCovers(layout.footprint, footprint)) ?? -1
   const layout = manifest?.layouts?.[index]
   if (!manifest || !layout) return { scenes: [], total: null }
   const branches = (['root', 'ambient', 'interactive'] as const).filter(key => layout[key])

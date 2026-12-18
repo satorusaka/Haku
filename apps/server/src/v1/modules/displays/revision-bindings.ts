@@ -1,6 +1,6 @@
 import { v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, Orientation, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
-import { isWidget, placedGrants, v3EventKinds, standardRegistry, validateSettings, type V3ComplicationManifest, type V3Manifest } from '@haku/contracts/v3'
+import { isWidget, placedGrants, v3EventKinds, v3FootprintCovers, standardRegistry, validateSettings, type V3ComplicationManifest, type V3Manifest } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { WidgetPackage, WidgetVersion } from '../widgets/catalog.ts'
@@ -112,7 +112,7 @@ export async function prepareRevisionBindings(
       const placed = positions.get(widget.id) ?? []
       const footprintOf = (placement: { cols: number; rows: number }) => placement.cols ? `${placement.cols}x${placement.rows}` : 'page'
       for (const placement of placed) {
-        if (!manifest.layouts.some(layout => layout.footprint === footprintOf(placement))) {
+        if (!manifest.layouts.some(layout => v3FootprintCovers(layout.footprint, footprintOf(placement)))) {
           issue(placement.path, 'UNSUPPORTED_FOOTPRINT', placement.cols ? 'Choose a footprint supported by this widget.' : 'Choose a Full Page widget for this page.')
         }
       }

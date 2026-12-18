@@ -32,6 +32,13 @@ export const clip = (radius:number | 'concentric'):V3Modifier => ({op:'clip',rad
  * swiped it away, while the event's resource is the one bound to `input`. Otherwise the node is not a button.
  */
 export const opensCover = (event:string, input:{alias:string}):V3Modifier => ({op:'opensCover',event,input:input.alias})
+/**
+ * Grow the node into all the room its stack gives it and scale everything inside by one factor until it fills that
+ * room: a clock's digits, a big temperature (doc 36). Author it at its smallest size; `max` caps the growth (default 4),
+ * `min` lets it shrink below the authored size (default 1, never). `align` places it across the room. Put it last.
+ */
+export const scaleToFill = (options:{min?:number; max?:number; align?:'start'|'center'|'end'} = {}):V3Modifier =>
+  ({op:'scaleToFill',...options})
 export const frame = (size:{width?:number;height?:number}):V3Modifier => ({op:'frame',...size})
 export const background = (paint:'primary'|'accent'|'surface'|'accentWash'):V3Modifier => ({op:'background',paint})
 /**
