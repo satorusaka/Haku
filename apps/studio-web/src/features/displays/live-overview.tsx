@@ -118,7 +118,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
           <div className="flex shrink-0 flex-wrap gap-2">
             <Button variant="outline" onClick={() => setSettingsOpen(true)}><StudioIcon icon={Settings02Icon} />Settings</Button>
             <Button variant="jade" render={<Link to={`/displays/${current.id}/editor`} />}><StudioIcon icon={Edit02Icon} />Open editor</Button>
-            {isOwner && <DisplayActions display={current} />}
+            {isOwner && <DisplayActions display={current} spaces={fleet.spaces} />}
           </div>
           <DisplaySettingsSheet displayId={current.id} displayName={current.name} open={settingsOpen} onOpenChange={setSettingsOpen} />
         </header>
@@ -274,6 +274,7 @@ function ScreenCard({ display, screen, onPair }: { display: Display; screen: Ret
       setUnpairOpen(false)
     },
   })
+  const reload = useMutation({ mutationFn: () => studioApi.reloadScreen(display.id) })
   const address = kioskUrl()
   const kiosk = <div className="grid gap-2 border-t border-haku-divider-subtle px-4 py-3">
     <span className="text-xs text-haku-secondary">Kiosk address, the same for every screen</span>
@@ -344,7 +345,13 @@ function ScreenCard({ display, screen, onPair }: { display: Display; screen: Ret
       <div className="flex flex-wrap gap-2 border-t border-haku-divider-subtle px-4 py-3">
         <Button variant="outline" size="sm" onClick={() => onPair()}><StudioIcon icon={DisplayIcon} />Replace screen</Button>
         <AlertDialogTrigger render={<Button variant="destructive-outline" size="sm" />}><StudioIcon icon={LinkOffIcon} />Unpair</AlertDialogTrigger>
+        {online && <Button variant="outline" size="sm" className="ms-auto" loading={reload.isPending} onClick={() => reload.mutate()}>
+          <StudioIcon icon={ReloadIcon} />Reload
+        </Button>}
       </div>
+      {(reload.isSuccess || reload.isError) && <p role="status" className={cn("m-0 px-4 pb-3 text-xs", reload.isError ? "text-destructive-foreground" : "text-haku-secondary")}>
+        {reload.isError ? problemMessage(reload.error) : "The screen is reloading."}
+      </p>}
     </Section>
     <AlertDialogPopup>
       <AlertDialogHeader>
@@ -371,10 +378,10 @@ function Activity({ displayId }: { displayId: string }) {
   const { day } = useClock()
   const activity = useQuery({
     queryKey: ["owner", "activity", "display", displayId], refetchInterval: 60_000,
-    queryFn: ({ signal }) => studioApi.ownerActivity(null, signal, 100),
+    queryFn: ({ signal }) => studioApi.ownerActivity(null, signal, { limit: 6, target: displayId }),
   })
-  const events = (activity.data?.items ?? []).filter(event => event.targetIds.includes(displayId)).slice(0, 6)
-  return <Section title="Activity" aside={<Button variant="ghost" size="xs" className="text-haku-secondary" render={<Link to="/activity" />}>See all<StudioIcon icon={ArrowRight02Icon} /></Button>}>
+  const events = activity.data?.items ?? []
+  return <Section title="Activity" aside={<Button variant="ghost" size="xs" className="text-haku-secondary" render={<Link to={`/activity?target=${displayId}`} />}>See all<StudioIcon icon={ArrowRight02Icon} /></Button>}>
     {activity.isError ? <p className="m-0 p-4 text-xs text-haku-secondary">{problemMessage(activity.error)}</p>
       : activity.isPending ? <p role="status" className="m-0 p-4 text-xs text-haku-secondary">Loading activity…</p>
         : events.length ? <ul aria-label="Activity" className="m-0 grid list-none gap-3 p-4 text-xs">

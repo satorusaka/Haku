@@ -5,7 +5,9 @@ import {
   ReloadIcon as RefreshIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
+import { Link, useSearchParams } from "react-router"
 import { studioApi } from "@/api/client"
+import { useFleet } from "@/api/queries"
 import { problemMessage } from "@/api/errors"
 import { EmptyState } from "@/components/haku/empty-state"
 import { PageHeader } from "@/components/haku/page-header"
@@ -90,19 +92,24 @@ export const actionLabels: Record<string, string> = {
 
 export default function OwnerActivity() {
   const client = useQueryClient()
+  // ?target=<display id> shows only that display's events (See all from a display's Activity card).
+  const target = useSearchParams()[0].get("target") ?? undefined
+  const targetName = useFleet().displays.find(display => display.id === target)?.name
   const query = useInfiniteQuery({
-    queryKey: key,
+    queryKey: [...key, target ?? null],
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam, signal }) => studioApi.ownerActivity(pageParam, signal),
+    queryFn: ({ pageParam, signal }) => studioApi.ownerActivity(pageParam, signal, { target }),
     getNextPageParam: last => last.nextCursor ?? undefined,
   })
   const events = query.data?.pages.flatMap(page => page.items) ?? []
   const error = query.isError && !query.isFetchNextPageError
   return <LiveShell title="Activity" section="activity">
-    <PageHeader title="Activity" description="Recorded changes from the last 30 days.">
+    <PageHeader title="Activity" description={target
+      ? <p>Recorded changes to {targetName ?? "this display"} from the last 30 days. <Link to="/activity" className="text-haku-primary underline underline-offset-2">Show all activity</Link></p>
+      : "Recorded changes from the last 30 days."}>
       <div className="mt-4">
         <Button variant="outline" loading={query.isFetching && !query.isFetchingNextPage}
-          disabled={query.isFetchingNextPage} onClick={() => void client.resetQueries({ queryKey: key, exact: true })}>
+          disabled={query.isFetchingNextPage} onClick={() => void client.resetQueries({ queryKey: [...key, target ?? null], exact: true })}>
           <StudioIcon icon={RefreshIcon} aria-hidden />Refresh activity
         </Button>
       </div>

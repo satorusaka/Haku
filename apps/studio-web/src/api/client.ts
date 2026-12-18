@@ -149,6 +149,10 @@ export const studioApi = {
   createDisplay: (spaceId: string, name: string) =>
     apiV1(`/spaces/${path(spaceId)}/displays`, v1DisplaySummarySchema, { method: "POST", body: { name } }),
   display: (displayId: string, signal?: AbortSignal) => apiV1(`/displays/${path(displayId)}`, v1DisplaySummarySchema, { signal }),
+  /** Owner only. Moves a display, its pages and its screen to another Space. */
+  moveDisplay: (id: string, spaceId: string) => apiV1(`/displays/${path(id)}`, v1DisplaySummarySchema, { method: "PATCH", body: { spaceId } }),
+  /** Owner only. Asks the paired screen to reload Haku over its stream. */
+  reloadScreen: (id: string) => apiNoContent(`/displays/${path(id)}/screen/reload`, { method: "POST" }),
   renameDisplay: (id: string, name: string) => apiV1(`/displays/${path(id)}`, v1DisplaySummarySchema, { method: "PATCH", body: { name } }),
   retireDisplay: (id: string) => apiNoContent(`/displays/${path(id)}`, { method: "DELETE" }),
   draft: (displayId: string, signal?: AbortSignal) => apiV1(`/displays/${path(displayId)}/draft`, v1DisplayDraftSchema, { signal }),
@@ -269,9 +273,11 @@ export const studioApi = {
   ownerDiagnostics: (signal?: AbortSignal) => apiV1("/owner/diagnostics", v1OwnerDiagnosticsSchema, { signal }),
   ownerOverview: (range: "24h" | "7d" | "30d", signal?: AbortSignal) => apiV1(`/owner/overview?range=${range}`, v1OwnerOverviewSchema, { signal }),
   ownerDisplayLive: (displayId: string, signal?: AbortSignal) => apiV1(`/owner/displays/${path(displayId)}/live`, v1OwnerDisplayLiveSchema, { signal }),
-  ownerActivity: (cursor: string | null, signal?: AbortSignal, limit = 20) => {
+  /** The audit log, newest first; with target, only events that name that display, Space or other record. */
+  ownerActivity: (cursor: string | null, signal?: AbortSignal, { limit = 20, target }: { limit?: number; target?: string } = {}) => {
     const params = new URLSearchParams({ limit: String(limit) })
     if (cursor) params.set("cursor", cursor)
+    if (target) params.set("target", target)
     return apiV1(`/owner/audit?${params}`, v1OwnerAuditPageSchema, { signal })
   },
   integrationWriteImpact: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/write-impact`, v1IntegrationWriteImpactPageSchema, signal),
