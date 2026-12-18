@@ -1,7 +1,7 @@
 // `cli.ts preview`: every layout of a v3 widget, drawn from its own preview (doc 30), in dark, light and tinted at 100%
 // and 75%. A missing preview is listed with the sample the host generates instead. Edits reload as you save.
 import { createRoot } from 'react-dom/client'
-import { guidelineHints, isWidget, previewData, previewHints, standardRegistry, type V3Package, type V3Registry } from '@haku/contracts/v3'
+import { guidelineHints, isWidget, v3FootprintCorners, previewData, previewHints, standardRegistry, type V3Package, type V3Registry } from '@haku/contracts/v3'
 import { WidgetPreview } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
 // @ts-expect-error: provided by the preview server, the author's widget (source or built JSON).
@@ -29,7 +29,7 @@ function Preview() {
     {looks.map(look => <section key={look.name} style={{ background: look.page, color: look.ink, padding: '16px 24px 24px' }}>
       <h2 style={{ font: '600 13px system-ui', margin: '0 0 12px' }}>{look.name}</h2>
       {[100, 75].map(zoom => <div key={zoom} style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-end', marginBottom: 16 }}>
-        {manifest.layouts.map(({ footprint }) => {
+        {manifest.layouts.flatMap(({ footprint }) => v3FootprintCorners(footprint)).map(footprint => {
           const [columns = 1, rows = 1] = footprint.split('x').map(Number)
           const pitch = 80 * zoom / 100
           const width = columns * pitch - 8, height = rows * pitch - 8

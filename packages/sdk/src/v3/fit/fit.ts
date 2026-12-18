@@ -7,6 +7,7 @@
 // builds a widget. Nothing here runs when a household publishes: a display never refuses a widget for its fit.
 import { fileURLToPath } from 'node:url'
 import {
+  v3FootprintCorners, v3IsFootprintRange,
   v3LayoutFor, v3PageShapes, v3PageSizes, v3PagePresets, v3TileGeometry, standardRegistry,
   type V3Manifest, type V3PageSize, type V3Registry,
 } from '@haku/contracts/v3'
@@ -70,6 +71,8 @@ export function fitTargets(manifest: Pick<V3Manifest, 'layouts'>, footprint: str
     }
     return targets
   }
+  // Doc 36: a range is checked at its corners, each as the placed size it is.
+  if (v3IsFootprintRange(footprint)) return v3FootprintCorners(footprint).flatMap(corner => fitTargets(manifest, corner))
   const [cols, rows] = footprint.split('x').map(Number) as [number, number]
   for (const preset of v3PagePresets) {
     for (const orientation of ['landscape', 'portrait'] as const) {
@@ -132,10 +135,11 @@ export async function startFitChecker(options: { executablePath?: string } = {})
       async check(manifest, registry = standardRegistry) {
         const findings: FitFinding[] = []
         for (const footprint of [...new Set(manifest.layouts.map(layout => layout.footprint))]) {
-          const targets = fitTargets(manifest, footprint)
-          for (const data of fitData) for (const variant of fitVariants) {
-            const reports = await draw({ manifest, registry, footprint, data, targets: targets.map(({ env }) => ({ variant, env })) })
-            if (reports.length !== targets.length) throw Error('The fit check lost a tile: ' + manifest.key + ' ' + footprint)
+          const groups = new Map<string, FitTarget[]>()
+          for (const target of fitTargets(manifest, footprint)) groups.set(target.footprint, [...groups.get(target.footprint) ?? [], target])
+          for (const [placed, targets] of groups) for (const data of fitData) for (const variant of fitVariants) {
+            const reports = await draw({ manifest, registry, footprint: placed, data, targets: targets.map(({ env }) => ({ variant, env })) })
+            if (reports.length !== targets.length) throw Error('The fit check lost a tile: ' + manifest.key + ' ' + placed)
             for (const [index, report] of reports.entries()) {
               if (report.status === 'ok') continue
               const { env, ...target } = targets[index]!

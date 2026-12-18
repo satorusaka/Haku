@@ -1,3 +1,4 @@
+import { v3FootprintCovers } from './footprints.ts'
 import { displayZooms, type DisplayZoom, type GridProfile } from '../display.ts'
 import type { V3Layout } from './types.ts'
 import { generateGrid, gridGapCssPx, gridPaddingCssPx, gridPitch, gridRect } from '../grid-geometry.ts'
@@ -95,13 +96,13 @@ export const v3PagePresets = [
 export const v3DefaultPage = { width: 1180, height: 820 } as const
 
 /**
- * The layout a footprint shows (doc 32). A tile takes its footprint's layout. A page takes, in order: the layout for its
+ * The layout a footprint shows (doc 32). A tile takes the layout covering its placed size, one size or a range (doc 36). A page takes, in order: the layout for its
  * size class, one without a size, then the next smaller declared class; at each step one for its orientation before
  * one without.
  */
 export function v3LayoutFor<L extends Pick<V3Layout, 'footprint' | 'orientation' | 'size'>>(layouts: readonly L[], footprint: string,
   orientation: 'landscape' | 'portrait' = 'landscape', size: V3PageSize = 'regular'): L | undefined {
-  if (footprint !== 'page') return layouts.find(layout => layout.footprint === footprint)
+  if (footprint !== 'page') return layouts.find(layout => v3FootprintCovers(layout.footprint, footprint))
   const pages = layouts.filter(layout => layout.footprint === 'page')
   const at = (wanted: V3PageSize | undefined) => pages.find(layout => layout.size === wanted && layout.orientation === orientation)
     ?? pages.find(layout => layout.size === wanted && !layout.orientation)
