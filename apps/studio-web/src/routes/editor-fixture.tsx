@@ -70,6 +70,21 @@ export default function EditorFixture() {
       </StudioSpaceContext.Provider>
     </SessionProvider>
   }
+  if (params.has("ranges")) {
+    // Range layouts (doc 36): widgets at sizes only a range offers, such as Up Next 3×6, Forecast 5×4 and Slider 1×3.
+    const id = (n: number) => `00000000-0000-4000-8000-0000000005${String(n).padStart(2, "0")}`
+    const byKey = (key: string) => [...sampleCatalog.values()].find(entry => entry.key === key)!
+    const widgets = ([
+      ["haku.up-next", { col: 0, row: 0, cols: 3, rows: 6 }], ["haku.forecast", { col: 3, row: 0, cols: 5, rows: 4 }],
+      ["haku.readout", { col: 3, row: 4, cols: 3, rows: 2 }], ["haku.weather", { col: 6, row: 4, cols: 2, rows: 2 }],
+      ["haku.slider", { col: 8, row: 0, cols: 1, rows: 3 }], ["haku.stacked", { col: 8, row: 3, cols: 2, rows: 3 }],
+    ] as const).map(([key, at], index) => ({ id: id(index), definitionId: byKey(key).id, bindings: {}, settings: {}, at }))
+    const home = initial.configuration.pages[0]!
+    home.widgets = widgets.map(({ at: _at, ...widget }) => widget)
+    home.layouts.landscape!.placements = widgets.map(({ id, at }) => ({ instanceId: id, ...at }))
+    home.layouts.portrait!.placements = []
+    return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={sampleResources} />
+  }
   if (params.has("cover")) {
     // A cover page (HAK-326): Now playing shows over the pages while media plays, its player filled by the event.
     const nowPlaying = [...sampleCatalog.values()].find(entry => entry.key === "haku.now-playing")!
