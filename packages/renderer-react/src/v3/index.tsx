@@ -1,8 +1,8 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { v3AspectRatio, calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
-import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { Component, Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { blockedReason } from './blocked.ts'
 import { useContinuousCapsule } from '../capsule.ts'
 import { useConcentric } from './concentric.ts'
@@ -19,7 +19,7 @@ import { DisplayBackground } from '../display/background.tsx'
 import { keyRamp } from '../display/background.ts'
 import { tuneForWhite, useImagePalette } from '../display/image-color.ts'
 import { themedKey } from '../oklch.ts'
-import { FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon } from './motion.tsx'
+import { AppearContext, FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon, useMotionHost } from './motion.tsx'
 import { warmthColor } from './warmth.ts'
 import { commandFailure, type V3CommandFailure } from './failure.ts'
 import { MoreButton, MoreDrawer, useLongPress } from './drawer.tsx'
@@ -54,7 +54,35 @@ type Context = V3WidgetProps & { env: V3Environment; hasClockCaption:boolean; sc
   /** The More drawer, when the widget has one with rows to show now. */
   drawer?: { title:string; open?:()=>void }
   /** While a loading skeleton shows (doc 30): what to draw as bars and blocks. */
-  redaction?: Redaction }
+  redaction?: Redaction
+  /** The tile's prefix for view transition names: its pictures morph between variants. */
+  morph?: string }
+
+/**
+ * The view transition name a picture or a text from a report takes in this tile, the same in every variant that shows
+ * it, so the artwork and the song's title move into place when the cover wakes. Names are made unique per transition
+ * (uniqueMorphs) in case a layout shows the same source twice.
+ */
+function morphName(context: Context, node: V3Node) {
+  if (!context.morph) return undefined
+  const source = node.type === 'image' ? node.source : node.type === 'text' ? node.text : undefined
+  const refs = !source || typeof source !== 'object' ? [] : 'ref' in source ? [source.ref] : 'join' in source
+    ? source.parts.flatMap(part => typeof part === 'object' && part && 'ref' in part ? [part.ref] : []) : []
+  if (!refs.length) return undefined
+  return context.morph + '-' + node.type[0] + '-' + refs.join('_').replace(/[^A-Za-z0-9_-]/g, '-')
+}
+
+/** Leaves one element per view transition name in this tile: a second one would abort the whole transition. */
+function uniqueMorphs(prefix: string) {
+  const seen = new Set<string>()
+  for (const element of Array.from(document.querySelectorAll<HTMLElement>('.hv3 [style*="view-transition-name"]'))) {
+    const name = element.style.viewTransitionName
+    if (!name.startsWith(prefix)) continue
+    const box = element.getBoundingClientRect()
+    if (seen.has(name) || !box.width) element.style.viewTransitionName = 'none'
+    else seen.add(name)
+  }
+}
 
 class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
   state = { failed:false }
@@ -65,28 +93,70 @@ class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
 /** An image's picture, or its fallback while there is no source or the source fails to load (a broken artwork URL). */
 /**
  * Doc 35 (HAK-382): a page's own shader background. Colours come from the node, the artwork's palette, or the key
- * colour's ramp, all tuned for white text. A new palette fades in over the old one.
+ * colour's ramp, all tuned for white text. A new palette (the next song) blends from the old one on the same canvas, so
+ * there is one WebGL context and nothing flashes while a second one starts.
  */
 function ShaderBackdrop({ node, src, keyColor }: { node: Extract<V3Node,{type:'shader'}>; src: string | undefined; keyColor: string }) {
-  const palette = useImagePalette(src)
+  const sampled = useImagePalette(src)
+  // While the next artwork's palette is read (a song change), the previous one stays rather than flashing the key ramp.
+  const kept = useRef<string[] | undefined>(undefined)
+  if (sampled || !src) kept.current = sampled
+  const palette = sampled ?? (src ? kept.current : undefined)
   const colors = Array.isArray(node.colors) ? node.colors : palette ?? tuneForWhite(keyRamp(keyColor, 'dark'))
-  const id = colors.join(',')
-  const [layers, setLayers] = useState([{ id, colors }])
-  useEffect(() => {
-    setLayers(current => current[current.length - 1]?.id === id ? current : [...current.slice(-1), { id, colors }])
-    const timer = setTimeout(() => setLayers(current => current.length > 1 ? current.slice(-1) : current), 900)
-    return () => clearTimeout(timer)
-  }, [id])
-  return <div className="hv3-shader" data-colors={id}>
-    {layers.map(layer => <div key={layer.id} className="hv3-shader-layer">
-      <DisplayBackground background={{ type: 'shader', preset: node.preset, colors: layer.colors, speed: node.speed ?? 1 }} sizeCssPx={0} />
-    </div>)}
+  const { level } = useMotionHost()
+  const shown = useColorBlend(colors, level === 'off' ? 0 : 900)
+  return <div className="hv3-shader" data-colors={colors.join(',')}>
+    <div className="hv3-shader-layer">
+      <DisplayBackground background={{ type: 'shader', preset: node.preset, colors: shown, speed: node.speed ?? 1 }} sizeCssPx={0} />
+    </div>
   </div>
+}
+
+const hexChannels = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+const mixHex = (a: string, b: string, t: number) => /^#[0-9a-f]{6}$/i.test(a) && /^#[0-9a-f]{6}$/i.test(b)
+  ? '#' + hexChannels(a).map((v, i) => Math.round(v + (hexChannels(b)[i]! - v) * t).toString(16).padStart(2, '0')).join('') : t < .5 ? a : b
+
+/** Colours that ease from the ones shown to `target` over `ms` (none at 0), about 30 times a second. */
+function useColorBlend(target: string[], ms: number) {
+  const [shown, setShown] = useState(target)
+  const current = useRef(target)
+  current.current = shown
+  const id = target.join(',')
+  useEffect(() => {
+    const from = current.current
+    if (!ms || from.join(',') === id) { setShown(target); return }
+    const start = performance.now()
+    let frame = 0, last = 0
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / ms)
+      if (k === 1 || now - last >= 33) {
+        last = now
+        const eased = 1 - Math.pow(1 - k, 3)
+        setShown(target.map((color, i) => mixHex(from[i % from.length]!, color, eased)))
+      }
+      if (k < 1) frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  }, [id, ms])
+  return shown
 }
 
 function ImageOrFallback({ src, alt, fallback }: { src: string | undefined; alt: string; fallback: ReactNode }) {
   const [failed, setFailed] = useState<string>()
-  return src && failed !== src ? <img src={src} alt={alt} onError={() => setFailed(src)}/> : <>{fallback}</>
+  // A new picture, such as the next song's artwork, fades in over the old one as it settles from a slight zoom.
+  const { level } = useMotionHost()
+  const [leaving, setLeaving] = useState<string>()
+  const last = useRef(src)
+  if (last.current !== src) {
+    if (level !== 'off' && last.current && src && failed !== last.current) setLeaving(last.current)
+    last.current = src
+  }
+  if (!src || failed === src) return <>{fallback}</>
+  return <>
+    {leaving && leaving !== src && <img key={'out:' + leaving} className="hv3-image-out" src={leaving} alt="" aria-hidden onAnimationEnd={() => setLeaving(undefined)}/>}
+    <img key={src} className={leaving && leaving !== src ? 'hv3-image-in' : undefined} src={src} alt={alt} onError={() => setFailed(src)}/>
+  </>
 }
 
 function render(node: V3Node, scope: Scope, context: Context, key: number|string = 0, path = ''): ReactNode {
@@ -94,8 +164,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
   const chosen = chosenBy(context.redaction,node.when)
   if (chosen !== context.redaction) context = {...context, redaction:chosen}
   const child = (n:V3Node,i:number,p:string) => render(n,scope,context,i,p)
-  if (node.modifiers?.length) return <Modified key={key} node={node} render={child} path={path} tone={index => itemTone(read(index,scope),context.env)}
-    opener={context.env.active && context.variant !== 'ambient' && !context.cover ? context.openCover : undefined}/>
+  // A modified picture morphs on its outermost wrapper (Modified), so the picture itself doesn't take the name too.
+  if (node.modifiers?.length) return <Modified key={key} node={node} path={path}
+    render={node.type === 'image' && context.morph ? (n,i,p) => render(n,scope,p === path ? {...context,morph:undefined} : context,i,p) : child} tone={index => itemTone(read(index,scope),context.env)}
+    opener={context.env.active && context.variant !== 'ambient' && !context.cover ? context.openCover : undefined} morph={morphName(context,node)}/>
   const font = node.type === 'text' || node.type === 'value' || node.type === 'countdown' ? node.typography : undefined
   const common = {
     'data-path':path, 'data-priority':node.priority, 'data-accent':node.accent,
@@ -185,8 +257,12 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
     case 'image': {
       const src = context.resolveAsset?.(read(node.source,scope))
       const ratio = v3AspectRatio(node.aspect)
+      // A picture without modifiers morphs itself; with them, its outermost wrapper does (Modified), so a clip morphs too.
+      const morph = morphName(context,node)
+      const own = (common as {style?:CSSProperties}).style
+      const style = {...own, ...(ratio ? {'--hv3-aspect':ratio} : {}), ...(morph ? {viewTransitionName:morph, viewTransitionClass:'hv3-morph'} : {})} as CSSProperties
       return <div key={key} className={redacts(context.redaction,node,node.source) ? 'hv3-image hv3-redact-block' : 'hv3-image'} {...common}
-        {...(ratio ? {'data-aspect':true, style:{...(common as {style?:CSSProperties}).style, '--hv3-aspect':ratio} as CSSProperties} : {})}>
+        {...(ratio ? {'data-aspect':true} : {})} style={style}>
         <ImageOrFallback src={src} alt={node.label ?? ''} fallback={child(node.fallback,0,path+'/fallback')}/>
       </div>
     }
@@ -224,8 +300,10 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const bar = redacts(context.redaction,node,node.text)
       // A failed command's words lead with a dot in their tone, as v2's state line, so they never rest on colour alone.
       const tone = typeof node.text === 'object' && 'ref' in node.text && node.text.ref === '$status.message' ? read({ref:'$status.tone'},scope) : undefined
+      const morph = morphName(context,node)
       const span = (fade:{className?:string;onAnimationEnd?:()=>void}) => <span className={fade.className ? 'hv3-text '+fade.className : 'hv3-text'}
-        onAnimationEnd={fade.onAnimationEnd} data-role={node.role} data-level={node.level} data-status-tone={typeof tone === 'string' ? tone : undefined} data-lines={node.typography?.lines} data-marquee={(!bar && node.overflow === 'marquee') || undefined} {...common} title={bar ? undefined : text}>
+        onAnimationEnd={fade.onAnimationEnd} data-role={node.role} data-level={node.level} data-status-tone={typeof tone === 'string' ? tone : undefined} data-lines={node.typography?.lines} data-marquee={(!bar && node.overflow === 'marquee') || undefined} {...common} title={bar ? undefined : text}
+        {...(morph ? {style:{...(common as {style?:CSSProperties}).style, viewTransitionName:morph, viewTransitionClass:'hv3-morph'} as CSSProperties} : {})}>
         {bar ? <span className="hv3-bar">{text}</span> : node.overflow === 'marquee' ? <Marquee text={text}/> : text}</span>
       return node.transition==='none' ? <Fragment key={key}>{span({})}</Fragment> : <FadingText key={key} text={text}>{span}</FadingText>
     }
@@ -458,7 +536,26 @@ function FailureMark({ message, tone }: V3CommandFailure) {
 }
 
 /** The host has verified package digest, registry and validation before admission. */
+/**
+ * A tile. When its variant changes on an active display, such as a cover going from ambient to interactive, the two
+ * layouts cross-fade and pictures shared between them (the same source) morph into place, with the View Transitions
+ * API where the browser has it. Reduced motion and low power swap at once.
+ */
 export function WidgetV3(props: V3WidgetProps) {
+  const [shown, setShown] = useState(props.variant)
+  const id = 'hv3' + useId().replace(/[^A-Za-z0-9_-]/g, '')
+  const quiet = !props.env?.active || props.env.reducedMotion || props.env.lowPower
+  useEffect(() => {
+    if (props.variant === shown) return
+    const start = (document as Document & { startViewTransition?: (update: () => void) => unknown }).startViewTransition
+    if (quiet || !start) { setShown(props.variant); return }
+    uniqueMorphs(id)
+    start.call(document, () => { flushSync(() => setShown(props.variant)); uniqueMorphs(id) })
+  }, [props.variant])
+  return <WidgetBody {...props} variant={props.variant === shown || quiet ? props.variant : shown} morph={quiet ? undefined : id}/>
+}
+
+function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   const article = useRef<HTMLElement>(null)
   // Elements animating in this tile right now, shared by its motion components for the budget.
   const animating = useRef({count:0})
@@ -470,6 +567,13 @@ export function WidgetV3(props: V3WidgetProps) {
   const canOpen = useRef(false)
   const longPress = useLongPress(() => canOpen.current, () => setDrawerOpen(true), setPressing)
   useFitting(article)
+  // Settled a frame after the tile draws a layout, so glyphs drawn with it don't spring in (AppearContext).
+  const settled = useRef(false)
+  useEffect(() => {
+    settled.current = false
+    const frame = requestAnimationFrame(() => { settled.current = true })
+    return () => cancelAnimationFrame(frame)
+  }, [props.manifest, props.footprint, props.variant])
   const [notice, explain] = useBlockedNotice()
   const onIntent = useFailureFeedback(props.onIntent)
   // HAK-376: values controls hold under optimistic feedback, laid over the reports the tile reads.
@@ -629,11 +733,11 @@ export function WidgetV3(props: V3WidgetProps) {
       if (text) explain(text, article.current)
     }}
     data-skeleton={skeleton ? loading.phase : undefined} data-reveal={loading.phase === 'ready' && loading.reveal && !own ? true : undefined} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='object' ? 'split' : layout.padding!==undefined ? undefined : 'regular'}>
-    <MotionProvider value={{level,active:animating.current,clock:frames.current}}><MarqueeProvider value={marquees}>
+    <MotionProvider value={{level,active:animating.current,clock:frames.current}}><AppearContext.Provider value={settled}><MarqueeProvider value={marquees}>
     {art?.image && !bare && <div className="hv3-artwork" aria-hidden="true"><img src={art.image} alt=""/></div>}
     {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
-        <Tree root={layout.backdrop} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction,reports}} />
+        <Tree root={layout.backdrop} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction,reports,morph:undefined}} />
       </Boundary>
     </div>}
     <Boundary key={[manifest.key,manifest.release,footprint,variant].join(':')}>
@@ -641,7 +745,7 @@ export function WidgetV3(props: V3WidgetProps) {
     </Boundary>
     {/* A layout with no state line for it marks the failure in the corner instead, as v2's status mark. */}
     {onIntent.failure && !showsFailure(root) && <FailureMark {...onIntent.failure} />}
-    </MarqueeProvider></MotionProvider>
+    </MarqueeProvider></AppearContext.Provider></MotionProvider>
     {spoken && <span className="hv3-tile-status" role="status">{spoken}</span>}
   </article>
     {notice && <BlockedNotice {...notice} theme={env.theme} />}

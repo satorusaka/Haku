@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { conditionMatches, rangeLimits, stepDomain, type V3Node } from '@haku/contracts/v3'
 import { read, type Scope, type V3Intent, type V3Resource } from './model.ts'
 import { IntentStream, confirms, resolvePolicy, settleMs } from './stream.ts'
@@ -6,7 +6,7 @@ import { useThumbDrag } from './thumb-drag.ts'
 import { warmthGradient } from './warmth.ts'
 import { useNumberGlide } from './control-glide.ts'
 import { readout } from './glide-math.ts'
-import { CountingContext } from './motion.tsx'
+import { AppearContext, CountingContext } from './motion.tsx'
 import { useHold } from './held.ts'
 import { moveDuration, travelDuration } from './motion-tokens.ts'
 
@@ -44,6 +44,9 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
   actual:unknown; ready:boolean; range:boolean
 }) {
   const policy = resolvePolicy(node.policy,resource?.policies?.[node.action.name])
+  // Drawn after the tile settled, such as pause taking play's place: its glyph springs in (style.css).
+  const tileSettled = useContext(AppearContext)
+  const [appeared] = useState(() => tileSettled.current)
   const [target,setTarget] = useState<number|boolean|string>()
   const [commandPending,setCommandPending] = useState(false)
   const sending = useRef(false)
@@ -126,7 +129,7 @@ function Surface({node, resource, onIntent, scope, children, actual, ready, rang
     return <Stepper node={node} domain={stepDomain(node,resource?.report ?? null)}
       state={state} send={send} delivery={policy?.send} visuals={children}>{content}</Stepper>
   }
-  if (node.type==='button') return <button type="button" className="hv3-control" aria-label={node.label}
+  if (node.type==='button') return <button type="button" className="hv3-control" aria-label={node.label} data-appear={appeared || undefined}
     data-input={node.action.input} data-action={node.action.name} data-blocked={!ready || undefined}
     data-plain={node.plain} data-emphasis={node.emphasis} data-shape={node.shape} data-outset={node.outset} aria-disabled={!ready || undefined} aria-busy={commandPending} data-pending={commandPending}
     onClick={() => {

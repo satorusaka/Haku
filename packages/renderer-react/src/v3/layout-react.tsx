@@ -99,8 +99,10 @@ const bleedSides: Record<Extract<V3Modifier,{op:'bleed'}>['sides'], ('top'|'bott
  * `opener` says what tapping an `opensCover` node does now: bring the display's cover back, or nothing (undefined), in
  * which case the node is not a button. The wrapper is the same either way, so the layout never moves.
  */
-export function Modified({node,path,render,tone,opener}:{node:V3Node;path:string;render:Render;tone:(index:V3Expr)=>string
-  opener?:(event:string,input:string)=>(()=>void)|undefined}) {
+export function Modified({node,path,render,tone,opener,morph}:{node:V3Node;path:string;render:Render;tone:(index:V3Expr)=>string
+  opener?:(event:string,input:string)=>(()=>void)|undefined
+  /** The view transition name of a picture, on its outermost wrapper so the morph keeps its clip. */
+  morph?:string}) {
   const {modifiers,priority,...base} = node
   let output = render(base,0,path)
   // An image kept at a ratio (HAK-356): its wrappers keep it too, so the outermost one sizes it in its stack.
@@ -111,7 +113,8 @@ export function Modified({node,path,render,tone,opener}:{node:V3Node;path:string
     const button = open ? {role:'button',tabIndex:0,'aria-label':'Open cover',onClick:(event:MouseEvent)=>{event.stopPropagation();open()},
       onKeyDown:(event:KeyboardEvent)=>{if (event.key==='Enter'||event.key===' ') {event.preventDefault();open()}}} : {}
     output = <div {...button} className="hv3-modifier" data-image={node.type === 'image' || undefined} data-aspect={aspect ? true : undefined} data-flex-content={['fitList','dateGrid','dayColumns'].includes(node.type) || undefined}
-        data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer} style={aspect ? {...appearance(m,tone), '--hv3-aspect':aspect} as CSSProperties : appearance(m,tone)}
+        data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer}
+        style={{...appearance(m,tone), ...(aspect ? {'--hv3-aspect':aspect} : {}), ...(morph && i===modifiers.length-1 ? {viewTransitionName:morph, viewTransitionClass:'hv3-morph'} : {})} as CSSProperties}
         data-concentric={(m.op==='clip' && m.radius==='concentric') || undefined}
         data-priority={i===modifiers.length-1 ? priority : undefined}>
       {output}
