@@ -170,6 +170,8 @@
 /* The coss Sidebar sits on the Haku shell, so its surface and edge use the shell colour and divider. */
 [data-haku-studio][data-theme] {
   --sidebar: var(--haku-studio-shell-background);
+  /* Sidebar collapse and expand: quick start, soft landing, shared by the rail and the top bar brand cell. */
+  --haku-sidebar-ease: cubic-bezier(0.2, 0, 0, 1);
   --sidebar-border: var(--haku-studio-divider);
 }
 
