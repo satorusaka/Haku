@@ -171,7 +171,8 @@ function Installed({ query }: { query: ReturnType<typeof useInstalledExtensions>
   async function checkForUpdates() {
     setChecking(true)
     try {
-      await Promise.all(query.data!.map(item => client.refetchQueries({ queryKey: extensionKeys.latest(item.id) })))
+      // The checks queue behind each other (useAvailableUpdate), so asking for all at once is safe.
+      await Promise.all(query.data!.map(item => client.refetchQueries({ queryKey: extensionKeys.update(item.id) })))
     } finally { setChecking(false) }
   }
   return <div className="grid gap-4 pt-6">
