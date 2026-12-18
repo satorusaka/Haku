@@ -1,3 +1,4 @@
+import { v3FootprintCovers } from "@haku/contracts/v3"
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
 import { defaultDisplayStyle, DisplayGrid, DisplaySurface, referenceCellPitch, useBackdropTone, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
 import { gridPitch, gridRect, gridMetrics, pageProfile, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
@@ -273,7 +274,7 @@ const defaultCorner = rectCorner(widgetRadius)
 function widgetCorner(data: WidgetNode["data"], width: number, height: number, footprint = { cols: data.cols, rows: data.rows }): Corner {
   const manifest = data.entry?.manifest
   // The widget declares its tile shape per layout (doc 31); a capsule's corner is half its short side.
-  if (manifest?.layouts.find(layout => layout.footprint === `${footprint.cols}x${footprint.rows}`)?.shape === "capsule") return { radius: Math.min(width, height) / 2, shape: "round" }
+  if (manifest?.layouts.find(layout => v3FootprintCovers(layout.footprint, `${footprint.cols}x${footprint.rows}`))?.shape === "capsule") return { radius: Math.min(width, height) / 2, shape: "round" }
   const style = data.style
   return rectCorner(style ? widgetRadius * (style.cellPitch / referenceCellPitch) * style.cornerScale : widgetRadius)
 }

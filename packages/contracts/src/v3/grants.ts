@@ -1,3 +1,4 @@
+import { v3FootprintCovers } from './footprints.ts'
 import type { V3Action, V3Layout, V3Manifest, V3Registry } from './types.ts'
 
 const isAction = (value: unknown): value is V3Action => !!value && typeof value === 'object'
@@ -21,8 +22,9 @@ export function layoutActions(node: unknown, found: V3Action[] = []): V3Action[]
  * declares, in name order: the grants a publication records (ADR-042, V5). A footprint that is not placed grants nothing.
  */
 export function placedGrants(manifest: V3Manifest, footprints: Iterable<string>, registry: V3Registry): Record<string, string[]> {
-  const placed = new Set(footprints)
-  const layouts: V3Layout[] = manifest.layouts.filter(layout => placed.has(layout.footprint))
+  // A range layout grants when any placed size falls inside it (doc 36).
+  const placed = [...footprints]
+  const layouts: V3Layout[] = manifest.layouts.filter(layout => placed.some(size => v3FootprintCovers(layout.footprint, size)))
   const grants: Record<string, Set<string>> = {}
   // A host-drawn More drawer (HAK-290) sends commands too, from any footprint that is placed.
   const drawer = layouts.length ? (manifest as { drawer?: unknown }).drawer : undefined
