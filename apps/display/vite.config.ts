@@ -7,6 +7,8 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig(({ command, mode }) => ({
   server: mode === 'v3' ? { proxy: { '/api/v3/': 'http://127.0.0.1:46330' } } : {},
   base: command === 'build' ? '/display/' : '/',
+  // What a paired screen reports as its app version on the display overview (HAK-412).
+  define: { __HAKU_BUILD_VERSION__: JSON.stringify(process.env.HAKU_BUILD_VERSION ?? 'dev') },
   plugins: [react(), tailwindcss(), {
     name: 'haku-offline-display', apply: 'build', enforce: 'post',
     generateBundle(_options, bundle) {

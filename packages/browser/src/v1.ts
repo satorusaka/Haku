@@ -2,8 +2,10 @@ import {
   v1AccountSchema, v1AuthStateSchema, v1CommandRequestSchema, v1CommandSchema, v1ManualNavigationSchema,
   v1DisplaySettingsWriteSchema, v1LocalSettingsImportSchema, v1OidcRedirectSchema, v1PairingSessionSchema, v1RuntimeSettingsSchema,
   v1RuntimeSnapshotSchema, v1SpacePageSchema, v1CalibrationSchema, v1ViewportSchema,
+  displayRequestSecretHeader, v1DisplayPresenceReportSchema, v1DisplayRequestCheckInSchema, v1DisplayRequestCreateSchema,
+  v1DisplayRequestCreatedSchema,
 } from '@haku/contracts'
-import type { V1CommandRequest, V1DisplaySettings, V1ManualNavigation } from '@haku/contracts'
+import type { V1CommandRequest, V1DisplayPresenceReport, V1DisplaySettings, V1ManualNavigation, V1ScreenReport } from '@haku/contracts'
 import { api, apiV1 } from './index.ts'
 
 export const studioV1 = {
@@ -21,7 +23,18 @@ export const studioV1 = {
 }
 
 export const displayV1 = {
-  pair: (displayId: string, code: string) => apiV1('/pairings/redeem', v1PairingSessionSchema, { method: 'POST', body: { displayId, code } }),
+  /** Device-first pairing (HAK-405): ask to be added, check in with the secret, then claim once approved. */
+  requestPairing: (screen: V1ScreenReport, signal?: AbortSignal) => apiV1('/display-requests', v1DisplayRequestCreatedSchema, {
+    method: 'POST', body: v1DisplayRequestCreateSchema.parse({ screen }), signal,
+  }),
+  checkIn: (secret: string, signal?: AbortSignal) =>
+    apiV1('/display-requests/current', v1DisplayRequestCheckInSchema, { headers: { [displayRequestSecretHeader]: secret }, signal }),
+  claim: (secret: string, signal?: AbortSignal) => apiV1('/display-requests/current/claim', v1PairingSessionSchema, {
+    method: 'POST', headers: { [displayRequestSecretHeader]: secret }, signal,
+  }),
+  /** What this screen shows and is, for Studio's display overview (HAK-412). */
+  reportPresence: (report: V1DisplayPresenceReport, signal?: AbortSignal) =>
+    api<void>('/runtime/presence', { method: 'POST', body: v1DisplayPresenceReportSchema.parse(report), signal }),
   session: (signal?: AbortSignal) => apiV1('/runtime/session', v1PairingSessionSchema, { signal }),
   snapshot: (revisionId: string, signal?: AbortSignal) =>
     apiV1('/runtime/snapshot?revisionId=' + encodeURIComponent(revisionId), v1RuntimeSnapshotSchema, { signal }),

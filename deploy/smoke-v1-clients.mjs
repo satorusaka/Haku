@@ -96,6 +96,14 @@ try {
     assert.equal(response.status, status, await response.clone().text())
     return response
   }
+  /** Device-first pairing (HAK-405) without a browser: ask, approve the code onto the display, claim. */
+  async function pairThroughApi(displayId) {
+    const asked = await (await api('/display-requests', 'POST', { screen: { widthCssPx: 800, heightCssPx: 480, devicePixelRatio: 1 } }, 201)).json()
+    await api('/display-requests/approve', 'POST', { code: asked.code, target: { kind: 'existing', displayId } })
+    const claimed = await fetch(origin + '/api/v1/display-requests/current/claim', { method: 'POST', headers: { origin, 'x-haku-display-request': asked.secret } })
+    assert.equal(claimed.status, 201, await claimed.clone().text())
+    return claimed
+  }
   const owner = await api('/auth/bootstrap', 'POST', { username: 'Fixture Owner', password: 'ephemeral-browser-fixture-password', code }, 201)
   ownerCookie = owner.headers.get('set-cookie').split(';')[0]
   const { items: [{ id: spaceId }] } = await (await api('/spaces')).json()
@@ -230,25 +238,12 @@ try {
   await cdp('Page.navigate', { url: origin + '/studio/' })
   await signIn('Fixture Owner', 'ephemeral-browser-fixture-password')
   await until('the fixture display in the list', () => bodyContains('Browser fixture'))
-  await click('New display')
-  await until('the new display dialog', () => evaluate('Boolean(document.querySelector("[role=dialog] input"))'))
-  await setField('[role=dialog] input', 'Studio copy target')
-  await click('Create display')
-  await until('the new display’s pairing link', () => evaluate(
-    'Array.from(document.querySelectorAll("[role=dialog] input")).some(input => input.value.includes("/display/"))'))
-  const { items: available } = await (await api('/spaces/' + spaceId + '/displays')).json()
-  const copy = available.find(item => item.name === 'Studio copy target')
-  assert.ok(copy)
+  // A display made without a screen yet, to be paired later (doc 01, "Create without a screen").
+  const copy = await (await api('/spaces/' + spaceId + '/displays', 'POST', { name: 'Studio copy target' }, 201)).json()
 
   // A deep link reloads the single-page Studio from the server, not just through client navigation.
   await cdp('Page.navigate', { url: origin + '/studio/displays/' + display.id })
   await until('the primary display’s overview', async () => await heading() === 'Browser fixture')
-  await click('Pair display')
-  await until('a Studio-generated pairing link', () => evaluate(
-    'Array.from(document.querySelectorAll("[role=dialog] input")).some(input => input.value.includes("/display/"))'))
-  const pairingUrl = await evaluate(
-    'Array.from(document.querySelectorAll("[role=dialog] input")).find(input => input.value.includes("/display/")).value')
-  assert.equal(new URL(pairingUrl).pathname, '/display/' + display.id)
 
   const privateSpace = await (await api('/spaces', 'POST', { name: 'Fixture private Space' }, 201)).json()
   await api('/spaces/' + privateSpace.id + '/displays', 'POST', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Owner-only display' }, 201)
@@ -308,9 +303,7 @@ try {
   assert.equal((await (await api('/integrations/' + adapter.id)).json()).allowDeviceControl, false)
   console.log('React Studio served deep links, created and paired displays, kept the Editor in their Space, and previewed both affected displays.')
 
-  const copyLink = await (await api('/displays/' + copy.id + '/pairing-links', 'POST', undefined, 201)).json()
-  const copyCode = new URLSearchParams(new URL(copyLink.pairingUrl).hash.slice(1)).get('pair')
-  const copyPair = await api('/pairings/redeem', 'POST', { displayId: copy.id, code: copyCode }, 201)
+  const copyPair = await pairThroughApi(copy.id)
   const copyCookie = copyPair.headers.get('set-cookie').split(';')[0]
   async function copyWidget() {
     const response = await fetch(origin + '/api/v1/runtime/snapshot?revisionId=' + editorRevision.id, { headers: { cookie: copyCookie, 'x-haku-widget-format': '3' } })
@@ -320,14 +313,17 @@ try {
   assert.deepEqual((await copyWidget()).availableActions, [])
   assert.deepEqual((await copyWidget()).inputs.device.value, { isOn: false })
 
-  await cdp('Page.navigate', { url: pairingUrl })
-  await until('the pairing confirmation', () => bodyContains('Confirm pairing'))
-  await click('Confirm pairing')
+  // Every kiosk opens /display (HAK-406): a new browser shows a code, and the Owner adds it onto the display by that code.
+  await cdp('Page.navigate', { url: origin + '/display' })
+  const shownCode = await until('the pairing screen’s code', () => evaluate(
+    '(document.querySelector(".pairing-code")?.getAttribute("aria-label") ?? "").replace(/^Code /, "").replaceAll(" ", "")'))
+  await api('/display-requests/approve', 'POST', { code: shownCode, target: { kind: 'existing', displayId: display.id } })
   // A new pairing opens screen calibration; this display already has its 800×480 profile.
   await until('the calibration prompt', () => bodyContains('Keep current size'))
   await click('Keep current size')
   await until('the Home page through the v1 stream', async () => await pageTitle() === 'Home')
-  assert.equal(await evaluate('location.hash'), '')
+  // The overview reads what the screen shows (HAK-412).
+  await until('the screen’s presence report', async () => (await (await api(path + '/screen')).json())?.showing?.pageId === home.id)
   // A v3 control that can't act is aria-disabled, not disabled, so a tap can still explain why (HAK-320).
   const power = selector => evaluate('document.querySelector("article.hv3 [role=switch]")?.' + selector)
   const blocked = () => evaluate('document.querySelector("article.hv3 [role=switch]")?.getAttribute("aria-disabled") === "true"')
@@ -344,7 +340,7 @@ try {
   await click('Allow device control')
   await until('device control enabled in Studio', () => evaluate('document.querySelector("[role=switch][aria-label=\\"Device control\\"]")?.getAttribute("aria-checked") === "true"'))
   assert.deepEqual((await copyWidget()).availableActions, [{ inputKey: 'device', action: 'setLevel' }, { inputKey: 'device', action: 'setPower' }])
-  await cdp('Page.navigate', { url: origin + '/display/' + display.id })
+  await cdp('Page.navigate', { url: origin + '/display' })
   await until('power control on the existing publication', usable)
   assert.equal((await (await api(path)).json()).activeRevisionId, revision.id)
   await power('click()')
@@ -381,7 +377,7 @@ try {
 
   const { items: [live] } = await (await api(path + '/pairings')).json()
   await api(path + '/pairings/' + live.id, 'DELETE', undefined, 204)
-  await until('live revocation', () => bodyContains('This pairing has ended'))
+  await until('live revocation back to the pairing screen', () => bodyContains('This screen was unpaired in Studio.'))
   assert.equal(await pageTitle(), undefined)
   await until('removal of the revoked display cache', () => evaluate(`
     new Promise(resolve => {

@@ -72,6 +72,10 @@ A containerized proxy on the same Docker host can join the Compose project's `<p
 
 With NGINX or Nginx Proxy Manager, enable WebSocket forwarding and allow at least 75 seconds of upstream idle time. The [NGINX example](../../deploy/nginx.conf) shows the headers and timeout. Use HTTPS trusted by the kiosk browser for secure sessions and offline service-worker support.
 
+### Kiosk auto-start address
+
+Set every kiosk's auto-start (or home page) address to `https://<your Haku address>/display`. The same address works for every display. A new browser shows a code; add it in Studio by that code (Displays › Add display, or the bell). Kiosks set up before 18 December 2026 opened `/display/<display id>`; change their address to `/display` once. Their pairing carries over.
+
 ## Optional OpenID Connect
 
 Put the OIDC client secret into a single-line file at `deploy/secrets/oidc-client-secret` and give the Haku container read access using the same host file permissions described above. Put the issuer and client ID in `.env`. Save the settings below as `oidc.override.yaml` and start the stack with `docker compose -f compose.yaml -f oidc.override.yaml up -d --wait`.

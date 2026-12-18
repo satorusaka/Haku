@@ -65,9 +65,8 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   const status = cell('Connecting to Haku…')
   const ready = cell(false)
   const cacheAvailable = cell(true)
-  const pairError = cell('')
-  const pairing = cell(false)
-  const token = cell(new URLSearchParams(location.hash.slice(1)).get('pair'))
+  // Why this browser needs pairing again: its pairing ended, or the Owner retired its display.
+  const unpaired = cell<'ended' | 'retired' | undefined>(undefined)
   const snapshot = cell<V1RuntimeSnapshot | undefined>(undefined)
   const displayName = cell<string | undefined>(undefined)
   // True while the first snapshot of a paired display loads with nothing cached yet (R19).
@@ -241,6 +240,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     snapshot.value = undefined
     pageId.value = undefined
     firstLoad.value = false
+    unpaired.value = 'retired'
     mode.value = 'retired'
     if (pairingId) await clearV1Display(pairingId).catch(cacheError)
   }
@@ -272,14 +272,9 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     snapshot.value = undefined
     suppressed = undefined
     pageId.value = undefined
+    if (revoked) unpaired.value = 'ended'
     mode.value = 'pairing'
-    if (revoked) pairError.value = 'This pairing has ended. Ask the owner for a fresh link.'
     if (pairingId) await clearV1Display(pairingId).catch(cacheError)
-  }
-
-  function dropFragment() {
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search)
-    token.value = null
   }
 
   async function connect() {
@@ -303,7 +298,6 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       session = current
       if (current.displayName) displayName.value = current.displayName
       void identifyV1Display(current).catch(cacheError)
-      dropFragment()
       mode.value = view.value ? 'offline' : 'starting'
       status.value = wasLive ? 'Reconnecting' : 'Connecting to Haku…'
       const url = new URL('/api/v1/runtime/stream', location.href)
@@ -350,24 +344,6 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
         incompatible(error)
       } else reconnect()
     }
-  }
-
-  /** Pairs this browser; true once paired, so the display can go on to calibrate its screen (ADR-028). */
-  async function redeem() {
-    if (!token.value || pairing.value) return false
-    pairing.value = true
-    pairError.value = ''
-    try {
-      await displayV1.pair(displayId, token.value)
-      dropFragment()
-      await clearV1Display().catch(cacheError)
-      saved = undefined
-      view.value = undefined
-      snapshot.value = undefined
-      await connect()
-      return true
-    } catch (error) { pairError.value = errorMessage(error); return false }
-    finally { pairing.value = false }
   }
 
   /**
@@ -445,7 +421,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
     return {
       mode: mode.value, view: view.value, snapshot: snapshot.value, pageId: pageId.value,
       status: status.value, ready: ready.value, cacheAvailable: cacheAvailable.value,
-      pairError: pairError.value, pairing: pairing.value, token: token.value,
+      unpaired: unpaired.value,
       displayName: displayName.value, firstLoad: firstLoad.value, ruleActive: ruleActive.value,
       rotationSignal: rotationSignal.value,
     }
@@ -461,6 +437,6 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    start, stop, redeem, command, connect, navigate,
+    start, stop, command, connect, navigate,
   }
 }
