@@ -13395,15 +13395,6 @@
             ],
             "description": "The display-wide background, behind pages without their own. Changes live, without publishing."
           },
-          "orientation": {
-            "default": "auto",
-            "type": "string",
-            "enum": [
-              "auto",
-              "landscape",
-              "portrait"
-            ]
-          },
           "idleReturnSeconds": {
             "default": 60,
             "anyOf": [
@@ -13464,7 +13455,6 @@
           "brightness",
           "nightDimming",
           "background",
-          "orientation",
           "idleReturnSeconds",
           "lowPower",
           "reactions"
@@ -13578,15 +13568,6 @@
                   }
                 ],
                 "description": "The display-wide background, behind pages without their own. Changes live, without publishing."
-              },
-              "orientation": {
-                "default": "auto",
-                "type": "string",
-                "enum": [
-                  "auto",
-                  "landscape",
-                  "portrait"
-                ]
               },
               "idleReturnSeconds": {
                 "default": 60,
@@ -13732,15 +13713,6 @@
                 ],
                 "description": "The display-wide background, behind pages without their own. Changes live, without publishing."
               },
-              "orientation": {
-                "default": "auto",
-                "type": "string",
-                "enum": [
-                  "auto",
-                  "landscape",
-                  "portrait"
-                ]
-              },
               "idleReturnSeconds": {
                 "default": 60,
                 "anyOf": [
@@ -13769,7 +13741,6 @@
               "brightness",
               "nightDimming",
               "background",
-              "orientation",
               "idleReturnSeconds",
               "lowPower"
             ],
@@ -14037,15 +14008,6 @@
                 ],
                 "description": "The display-wide background, behind pages without their own. Changes live, without publishing."
               },
-              "orientation": {
-                "default": "auto",
-                "type": "string",
-                "enum": [
-                  "auto",
-                  "landscape",
-                  "portrait"
-                ]
-              },
               "idleReturnSeconds": {
                 "default": 60,
                 "anyOf": [
@@ -14074,7 +14036,6 @@
               "brightness",
               "nightDimming",
               "background",
-              "orientation",
               "idleReturnSeconds",
               "lowPower"
             ],
@@ -14295,7 +14256,8 @@
               "auto",
               "landscape",
               "portrait"
-            ]
+            ],
+            "description": "Retired: the display always shows the layout matching its screen. Accepted and ignored."
           },
           "idleReturnSeconds": {
             "anyOf": [

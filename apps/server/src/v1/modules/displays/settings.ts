@@ -166,7 +166,7 @@ export async function saveRuntimeSettings(db: PoolClient, displayId: string, exp
  * Settings a display kept in browser storage before ADR-030. They're taken only while the display has never had
  * settings saved, so a newer choice made in Studio is never overwritten by an old browser.
  */
-export async function importLocalSettings(db: PoolClient, displayId: string, local: Partial<Pick<V1DisplaySettings, 'brightness' | 'orientation' | 'idleReturnSeconds'>> & { fill?: unknown }) {
+export async function importLocalSettings(db: PoolClient, displayId: string, local: Partial<Pick<V1DisplaySettings, 'brightness' | 'idleReturnSeconds'>> & { fill?: unknown; orientation?: unknown }) {
   const current = await readSettingsRow(db, displayId, true)
   const imported = current.version === 0 && Object.keys(local).length > 0
   if (imported) {

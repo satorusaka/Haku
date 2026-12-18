@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { RequestError } from "@haku/browser"
 import {
   Alert02Icon, ColorPickerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Layers01Icon, Leaf01Icon, LockPasswordIcon, Moon02Icon, Notification01Icon,
-  PaintBoardIcon, ScreenRotationIcon, SquareRoundCornerIcon, Sun03Icon,
+  PaintBoardIcon, SquareRoundCornerIcon, Sun03Icon,
 } from "@hugeicons/core-free-icons"
 import { suggestedReaction, type V1DisplaySettings } from "@haku/contracts"
 import { v3EventKindNames as eventKindNames, v3EventKinds } from "@haku/contracts/v3"
@@ -177,8 +177,6 @@ function SettingsForm({ displayId, document, onDialog }: {
         <Level label="Night level" min={10} value={settings.nightDimming.level}
           onCommit={level => change({ nightDimming: { ...settings.nightDimming, level } })} />
       </SettingsSubRow>}
-      <SettingsChoiceRow icon={ScreenRotationIcon} label="Orientation" value={settings.orientation}
-        options={{ auto: "Auto", landscape: "Landscape", portrait: "Portrait" }} onChange={orientation => change({ orientation })} />
       <SettingsRow icon={FullScreenIcon} label="Calibrated size">
         <Tooltip>
           <TooltipTrigger render={<span tabIndex={0} className="font-mono text-xs text-haku-secondary" />}>

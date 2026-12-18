@@ -45,6 +45,6 @@ export function SettingsFixture({ light, dialog, paged, backdrop, zoom }: { ligh
     <div style={{ position: 'relative' }} {...(paged ? swipe : {})}><SettingsPage settings={settings} runtime={runtime} save={change => setSettings(current => ({ ...current, ...change }))} saving={false} error=""
       displayName="Hallway clock" revision="c63ba2e" live server="haku.local:8443" appearance={appearance} bounds={bounds}
       profile={{ cols: 14, rows: 6, widthCssPx: bounds.width, heightCssPx: bounds.height, paddingCssPx: 12, gapCssPx: 8, ...(zoom ? { zoom } : {}) }}
-      orientations banners={banners} onBanners={setBanners} onCalibrate={() => undefined} onUnpair={() => new Promise(() => undefined)} /></div>
+      banners={banners} onBanners={setBanners} onCalibrate={() => undefined} onUnpair={() => new Promise(() => undefined)} /></div>
   </DisplaySurface>
 }
