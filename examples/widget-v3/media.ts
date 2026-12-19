@@ -32,12 +32,8 @@ const line = (expr: Parameters<typeof text>[0], size: 13 | 14 | 16, when?: V3Pre
   const node = marquee(text(expr, size === 13 ? 'label' : 'title', { size, weight: size === 13 ? 'regular' : 'medium', leading: 'normal', lines: 1 }))
   return { ...(size === 13 ? { ...node, level: 'secondary' as const } : node), ...(when ? { when } : {}) }
 }
-/** Under "Nothing playing": where the player plays from (its source, else its app), else the widget's name. */
-const idleSubtitle = (): V3Node[] => [
-  line(field('source'), 13, [{ field: title, present: false }, { field: field('source'), present: true }]),
-  line(field('app'), 13, [{ field: title, present: false }, { field: field('source'), present: false }, { field: field('app'), present: true }]),
-  line(name, 13, [{ field: title, present: false }, { field: field('source'), present: false }, { field: field('app'), present: false }]),
-]
+/** Under "Nothing playing": the player's name (the widget's Name, which follows the bound player, e.g. "HomePod mini"). */
+const idleSubtitle = (): V3Node[] => [line(name, 13, [{ field: title, present: false }])]
 
 /** The title, else "Nothing playing", over the artist while something is loaded. */
 const details = (size: 14 | 16): V3Node => stack({ axis: 'vertical', align: 'stretch', justify: 'center', gap: 0, fill: true },
