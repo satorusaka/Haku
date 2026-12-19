@@ -199,7 +199,10 @@ test('several calendars combine into one input (HAK-353)', () => {
     layouts: [{ footprint: '4x4', root: { type: 'dateGrid', source: { ref: 'cal.events' } } }], ...extra })
   const errors = raw => validateManifest(raw).filter(d => d.severity === 'error').map(d => d.code)
   assert.deepEqual(errors(manifest({ optional: true, multiple: { max: 8 } })), [])
-  assert.ok(errors(manifest({ multiple: { max: 9 } })).length > 0)
+  // Without max there is no limit (P-HAK-17).
+  assert.deepEqual(errors(manifest({ optional: true, multiple: {} })), [])
+  assert.deepEqual(errors(manifest({ optional: true, multiple: { max: 20 } })), [])
+  assert.ok(errors(manifest({ multiple: { max: 1 } })).length > 0)
   assert.ok(errors(manifest({ multiple: { max: 1 } })).length > 0)
   assert.ok(errors(manifest({ multiple: { max: 2, mode: 'combine' } })).length > 0)
   // Only calendar ranges combine, and a combined input has no controls.
@@ -238,6 +241,14 @@ test('combined calendars keep each calendar\'s place, share coverage and cap eve
   const capped = mergeCalendarRanges([{ name: 'Family', report: family }, { name: 'Work', report: work }], { ...query, maxItems: 2 })
   assert.deepEqual(capped.events.map(event => event.id), ['standup', 'shared'])
   assert.equal(capped.truncated, true)
+  // The household's holidays calendar (P-HAK-17) is a holiday calendar whatever its provider says, alone or merged.
+  assert.deepEqual(mergeCalendarRanges([{ name: 'Family', report: family }, { name: 'Public', report: work, holiday: true }], query).calendars
+    .map(calendar => Boolean(calendar.holiday)), [false, true])
+  assert.equal(mergeCalendarRanges([{ name: 'Public', report: work, holiday: true }], query).calendars.every(calendar => calendar.holiday), true)
+  // No limit on calendars: a tenth calendar keeps its place.
+  const ten = mergeCalendarRanges(Array.from({ length: 10 }, (_, i) => ({ name: 'C' + i, report: i === 9 ? holidays : family })), query)
+  assert.equal(ten.calendars.length, 10)
+  assert.ok(ten.events.some(event => event.id === 'xmas' && event.calendarIndex === 9))
   // Partial coverage intersects.
   const early = report([], { coverage: [{ start: '2026-11-29', end: '2026-12-20' }] })
   assert.deepEqual(mergeCalendarRanges([{ name: 'A', report: family }, { name: 'B', report: early }], query).coverage, [{ start: '2026-11-29', end: '2026-12-20' }])

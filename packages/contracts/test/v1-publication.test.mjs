@@ -65,7 +65,7 @@ test('a publication carries icons picked per option (HAK-151)', () => {
   assert.equal(parse({ Quiet: 3 }).success, false)
 })
 
-test('a binding is one resource, or an ordered list of up to 8 resources, each once', () => {
+test('a binding is one resource, an ordered list of resources (no limit), each once, or the household', () => {
   const parse = binding => v1ConfigurationSchema.safeParse({
     formatVersion: 1, defaultOrientation: 'landscape', profiles: {}, homePageId: null, pageOrder: [],
     pages: [{ id: 'home', name: 'Home', background: null, widgets: [{ id: randomUUID(), definitionId, bindings: { calendar: binding }, settings: {} }], layouts: {} }],
@@ -74,7 +74,11 @@ test('a binding is one resource, or an ordered list of up to 8 resources, each o
   assert.equal(parse(ids[0]), true)
   assert.equal(parse(null), true)
   assert.equal(parse(ids.slice(0, 8)), true)
-  assert.equal(parse(ids), false)
+  assert.equal(parse(ids), true)
+  // P-HAK-17: an input can follow the household's default; it names no resources itself.
+  assert.equal(parse('household'), true)
+  assert.equal(parse('somewhere'), false)
+  assert.deepEqual(v1BoundResourceIds('household'), [])
   assert.equal(parse([]), false)
   assert.equal(parse([ids[0], ids[0]]), false)
   assert.deepEqual(v1BoundResourceIds(ids[0]), [ids[0]])

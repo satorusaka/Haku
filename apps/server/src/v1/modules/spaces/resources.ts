@@ -1,3 +1,4 @@
+import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
@@ -161,6 +162,8 @@ export async function setResourceEnabled(db: PoolClient, integrationId: string, 
         disabled_at = CASE WHEN $2 THEN NULL ELSE statement_timestamp() END
       WHERE id = $1
     `, [resourceId, enabled])
+    // The household's defaults leave out a disabled resource (P-HAK-17).
+    refreshHouseholdFollowersLater(db)
   }
   return { changed: current.enabled !== enabled }
 }

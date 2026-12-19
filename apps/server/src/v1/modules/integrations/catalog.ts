@@ -1,3 +1,4 @@
+import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
 import { randomUUID } from 'node:crypto'
 import { adapterV1BatchSize, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterSettingsMax } from '@haku/contracts'
 import type { AdapterV1Resource } from '@haku/contracts'
@@ -147,6 +148,7 @@ export async function replaceResourceCatalog(db: PoolClient, integrationId: stri
   `, [integrationId, keys])
   await upsertResources(db, integrationId, resources)
   await recordSequence(db, integrationId, sequence)
+  refreshHouseholdFollowersLater(db)
   return true
 }
 
@@ -169,5 +171,7 @@ export async function applyResourceChanges(db: PoolClient, integrationId: string
   `, [integrationId, retiredKeys])
   await upsertResources(db, integrationId, upserts)
   await recordSequence(db, integrationId, sequence)
+  // New calendars may join the household's, and retired resources leave its defaults (P-HAK-17).
+  refreshHouseholdFollowersLater(db)
   return true
 }

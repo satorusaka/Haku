@@ -335,7 +335,7 @@ test("Installed shows the update rule and what each extension's updates are doin
   const skippedList = page.getByRole("region", { name: "Skipped" })
   await expect(recentList.getByRole("button", { name: "Recent · 1" })).toHaveAttribute("aria-expanded", "false")
   await expect(skippedList.getByRole("button", { name: "Skipped · 1" })).toHaveAttribute("aria-expanded", "false")
-  await expect(page.getByRole("region", { name: "Settings" })).toContainText("Automatically")
+  await expect(page.getByRole("region", { name: "Settings" })).toHaveCount(0)
   await capture(page, info, "K29b-updates")
   await recentList.getByRole("button", { name: "Recent · 1" }).click()
   await skippedList.getByRole("button", { name: "Skipped · 1" }).click()

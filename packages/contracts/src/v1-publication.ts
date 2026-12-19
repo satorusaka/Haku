@@ -69,16 +69,27 @@ const pageAppearance = z.strictObject({
   surface: z.enum(['solid', 'glass']).optional(),
   rendering: z.enum(['fullColor', 'tinted']).optional(),
 })
-const v1BindingListSchema = z.array(id).min(1).max(8).refine(ids => new Set(ids).size === ids.length, 'Bind each resource once.')
+const v1BindingListSchema = z.array(id).min(1).refine(ids => new Set(ids).size === ids.length, 'Bind each resource once.')
+/**
+ * An input that follows the household's default for its capability (P-HAK-17): the calendars (with the holidays
+ * calendar), the weather source or the media player. Publish binds what the default is then, and the server publishes
+ * again when the default changes.
+ */
+export const v1HouseholdBinding = 'household'
 export type V1Binding = string | string[] | null
 
-/** The resources bound to one input, in order: none, one, or a multi-resource input's list. */
+/** Whether an input follows the household's default rather than naming resources. */
+export function v1FollowsHousehold(binding: V1Binding | undefined): binding is typeof v1HouseholdBinding {
+  return binding === v1HouseholdBinding
+}
+
+/** The resources bound to one input, in order: none, one, or a multi-resource input's list. Household is none here. */
 export function v1BoundResourceIds(binding: V1Binding | undefined): string[] {
-  if (!binding) return []
+  if (!binding || v1FollowsHousehold(binding)) return []
   return typeof binding === 'string' ? [binding] : binding
 }
 
-const bindings = z.record(mapKey, z.union([id, v1BindingListSchema]).nullable()).refine(value => Object.keys(value).length <= 32)
+const bindings = z.record(mapKey, z.union([id, v1BindingListSchema, z.literal(v1HouseholdBinding)]).nullable()).refine(value => Object.keys(value).length <= 32)
 const settings = z.record(mapKey, setting).refine(value => Object.keys(value).length <= 32)
 /** The complication chosen for one slot of a Full Page widget (doc 29), with its own settings and bindings. */
 const complication = z.strictObject({ id, definitionId: id, settings, bindings })
@@ -88,7 +99,7 @@ const widget = z.strictObject({
   definitionId: id,
   /**
    * The resource each input shows. An input that takes several resources (a package input with `multiple`) holds them as
-   * an ordered list, at most 8 and each once; the order picks each one's place in the combined report.
+   * an ordered list, each once (no limit unless the input sets `max`); the order picks each one's place in the combined report.
    */
   bindings,
   settings,

@@ -15,7 +15,7 @@ type Action =
   | 'resource.share' | 'resource.unshare' | 'resource.enable' | 'resource.disable' | 'resource.color'
   | 'display.create' | 'display.rename' | 'display.move' | 'display.reload' | 'display.archive' | 'display.publish'
   | 'display.settings' | 'display.settings.import' | 'display.calibrate' | 'display.pin.set' | 'display.pin.clear'
-  | 'household.location.set' | 'household.location.clear' | 'household.timezone.set' | 'household.formats.set' | 'background.upload' | 'background.delete'
+  | 'household.location.set' | 'household.location.clear' | 'household.timezone.set' | 'household.formats.set' | 'household.defaults.set' | 'background.upload' | 'background.delete'
   | 'display.request' | 'display.request.approve' | 'display.request.deny'
   | 'pairing.claim' | 'pairing.revoke' | 'pairing.unpair' | 'control.grant' | 'control.revoke'
   | 'integration.create' | 'integration.update' | 'integration.credential' | 'integration.enable'

@@ -82,11 +82,11 @@ test('several calendars merge into one report, each in its own colour', async ()
   assert.deepEqual(recoloured.events.map(event => event.color), ['green'])
 })
 
-test('the path names 1 to 8 calendars, each once', () => {
+test('the path names any number of calendars, each once', () => {
   const id = n => `00000000-0000-4000-8000-00000000000${n}`
   assert.deepEqual(calendarIds.parse(id(1)), [id(1)])
   assert.deepEqual(calendarIds.parse([1, 2, 3].map(id).join(',')), [1, 2, 3].map(id))
   assert.ok(!calendarIds.safeParse([1, 1].map(id).join(',')).success)
-  assert.ok(!calendarIds.safeParse([1, 2, 3, 4, 5, 6, 7, 8, 9].map(id).join(',')).success)
+  assert.equal(calendarIds.parse([1, 2, 3, 4, 5, 6, 7, 8, 9].map(id).join(',')).length, 9)
   assert.ok(!calendarIds.safeParse(id(1) + ',nope').success)
 })

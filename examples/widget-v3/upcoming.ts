@@ -66,7 +66,7 @@ export function agenda(events:V3Ref,noun:{one:string; other:string},limit:number
 export function upcoming(key:string,title:string,capability:'calendar.range.v1'|'demo.tasks.v1',noun:{one:string; other:string}) {
   // Calendars ask for the month ahead as a range, so remainders are exact only when the provider covers it (doc 25).
   const source = capability === 'calendar.range.v1'
-    ? calendarInput('schedule',{span:'upcoming',maxItems:80},{multiple:{max:8}})
+    ? calendarInput('schedule',{span:'upcoming',maxItems:80},{multiple:{}})
     : input('schedule',capability)
   const events = source.field('events')
   // Deadlines' calendar.events.v1 items have no colour of their own: they keep their place in the list.

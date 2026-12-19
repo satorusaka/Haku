@@ -6,6 +6,7 @@ import { V1Problem } from '../../problem.ts'
 import type { WidgetPackage, WidgetVersion } from '../widgets/catalog.ts'
 import { readV3Registry } from '../widgets/format.ts'
 import { presentingInput } from '../runtime/covers.ts'
+import { expandHouseholdBindings } from './household-defaults.ts'
 
 type WidgetReference = { instance_id: string; definition_id: string; version_id: string }
 type ResourceBinding = { instance_id: string; input_key: string; position: number; resource_id: string; capability: string; actions: string[] }
@@ -14,8 +15,11 @@ const sampleId = '00000000-0000-4000-8000-000000000000'
 const sampleTime = '2026-01-01T00:00:00.000Z'
 
 export async function prepareRevisionBindings(
-  db: PoolClient, displayId: string, configuration: V1Configuration, versions: WidgetVersion<WidgetPackage>[],
+  db: PoolClient, displayId: string, published: V1Configuration, versions: WidgetVersion<WidgetPackage>[],
 ): Promise<RevisionBindings> {
+  // Inputs that follow the household (P-HAK-17) bind its defaults as they are now.
+  const packages = new Map(versions.map(version => [version.definitionId, version.package as { inputs?: Record<string, { capability: string; multiple?: unknown }> }]))
+  const configuration = await expandHouseholdBindings(db, published, id => packages.get(id)?.inputs)
   const resourceIds = new Set<string>()
   for (const page of configuration.pages) {
     for (const widget of page.widgets) {
@@ -153,7 +157,7 @@ export async function prepareRevisionBindings(
           issue(bindingPath, 'TOO_MANY_RESOURCES', 'This input takes one resource.')
           continue
         }
-        if (multiple && ids.length > multiple.max) {
+        if (multiple?.max !== undefined && ids.length > multiple.max) {
           issue(bindingPath, 'TOO_MANY_RESOURCES', `This input takes up to ${multiple.max} resources.`)
           continue
         }

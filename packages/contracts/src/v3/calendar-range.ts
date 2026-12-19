@@ -8,7 +8,11 @@ import type { V3Manifest } from './types.ts'
 
 export const calendarSpans = ['upcoming', 'days3', 'week', 'month', 'twoMonths'] as const satisfies readonly CalendarSpan[]
 /** Events and calendars a report may carry, within the 64 KiB worst-case report limit. */
-export const calendarCaps = { events: 80, calendars: 8, coverage: 8, days: 160 } as const
+/**
+ * Report bounds. There is no product limit on calendars (P-HAK-17): `calendars` only bounds a report's size, as the
+ * calendar path's length does (about 400 IDs).
+ */
+export const calendarCaps = { events: 80, calendars: 400, coverage: 8, days: 160 } as const
 export const calendarRangeCapability = 'calendar.range.v1'
 /** Capabilities whose reports combine, so an input of one may bind several resources (`multiple`, HAK-353). */
 export const v3CombinableCapabilities: ReadonlySet<string> = new Set([calendarRangeCapability])
@@ -92,7 +96,7 @@ export const calendarRangeContract: V2CapabilityContract = {
         end: { type: 'string', maxLength: 32 },
         allDay: { type: 'boolean' },
         location: { type: 'string', maxLength: 48, nullable: true },
-        calendarIndex: { type: 'integer', minimum: 0, maximum: calendarCaps.calendars - 1 },
+        calendarIndex: { type: 'integer', minimum: 0 },
         color,
       }, required: ['id', 'title', 'start', 'end', 'allDay', 'calendarIndex'] } },
     },
@@ -275,6 +279,11 @@ export function emptyCalendarRange(range: CivilRange, zone: string, maxItems: nu
   return { zone, range, coverage: [{ ...range }], truncated: false, maxItems, asOf, calendars: [], events: [] }
 }
 
+/** A report whose every calendar is a holidays calendar: the household's (P-HAK-17). Its days show as holidays. */
+export function asHolidays(report: CalendarRangeReport): CalendarRangeReport {
+  return { ...report, calendars: report.calendars.map(calendar => ({ ...calendar, holiday: true })) }
+}
+
 function intersect(left: readonly CivilRange[], right: readonly CivilRange[]): CivilRange[] {
   const out: CivilRange[] = []
   for (const a of left) for (const b of right) {
@@ -289,13 +298,13 @@ function intersect(left: readonly CivilRange[], right: readonly CivilRange[]): C
  * One calendar of a combined input, in binding order: its name (the resource's label), its colour (the resource's,
  * HAK-371) and its checked report, if it answered.
  */
-export type CalendarMergeSource = { name: string; color?: CalendarColor; report?: CalendarRangeReport }
+export type CalendarMergeSource = { name: string; color?: CalendarColor; report?: CalendarRangeReport; holiday?: boolean }
 
 /**
  * Several calendars' checked reports for the same dates as one report (HAK-353, v2's combine for calendar ranges).
  * Each source is one calendar, in binding order, so `calendarIndex` is its place in the list; it keeps its own colour
  * (the palette's next when it has none), which every one of its events carries, and it is a holiday calendar when
- * everything it reported is. Events keep their own IDs, an event two calendars share
+ * `holiday` says so (the household's holidays calendar) or everything it reported is. Events keep their own IDs, an event two calendars share
  * shows once (the first calendar's), and a clash of IDs between different events is renamed. A day is covered only when
  * every calendar covers it, so a calendar that didn't answer leaves its days unknown rather than empty. Past `maxItems`
  * the earliest events stay and the report is truncated, as it is when any calendar was. Undefined when none answered.
@@ -303,17 +312,20 @@ export type CalendarMergeSource = { name: string; color?: CalendarColor; report?
 export function mergeCalendarRanges(sources: readonly CalendarMergeSource[], query: { range: CivilRange; maxItems: number; zone: string }): CalendarRangeReport | undefined {
   const answered = sources.filter(source => source.report)
   if (!answered.length) return
-  if (sources.length === 1) return paintCalendarRange(answered[0]!.report!, [sources[0]!.color])
-  const calendars = sources.slice(0, calendarCaps.calendars).map(({ name, color, report }, i): CalendarRangeCalendar => ({
+  if (sources.length === 1) {
+    const painted = paintCalendarRange(answered[0]!.report!, [sources[0]!.color])
+    return sources[0]!.holiday ? asHolidays(painted) : painted
+  }
+  const calendars = sources.map(({ name, color, report, holiday }, i): CalendarRangeCalendar => ({
     name: name.slice(0, 64) || 'Calendar',
-    ...(report?.calendars.length && report.calendars.every(calendar => calendar.holiday) ? { holiday: true } : {}),
+    ...(holiday || (report?.calendars.length && report.calendars.every(calendar => calendar.holiday)) ? { holiday: true } : {}),
     color: color ?? calendarColors[i % calendarColors.length]!,
   }))
   const byId = new Map<string, { event: CalendarRangeEvent; key: string; days: CivilRange; at: number }>()
   let coverage: CivilRange[] = [{ ...query.range }]
   let truncated = false
   let asOf: string | undefined
-  sources.slice(0, calendarCaps.calendars).forEach(({ report }, calendarIndex) => {
+  sources.forEach(({ report }, calendarIndex) => {
     coverage = intersect(coverage, report?.coverage ?? [])
     if (!report) return
     truncated ||= report.truncated

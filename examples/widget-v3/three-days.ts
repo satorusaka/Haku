@@ -11,7 +11,7 @@ function card(item:Fields) {
     { ...text(item.title, 'title', { weight: 'medium', size: 11, numerals: 'proportional' }), accent: true }),
   padding(4), background('accentWash'), clip(4), tone(item.color, keep))
 }
-const calendar = calendarInput('calendar', { span: 'days3', maxItems: 40 }, { multiple: { max: 8 } })
+const calendar = calendarInput('calendar', { span: 'days3', maxItems: 40 }, { multiple: {} })
 const base = widget('demo.three-days', '1.0.0', '3 Days', [calendar], {
   // A day with nothing left stays empty, without a "No more events" note.
   '3x2..8x4': dayColumns(calendar.events, 3, { item: card, chip: eventChip, slots: 1 }),

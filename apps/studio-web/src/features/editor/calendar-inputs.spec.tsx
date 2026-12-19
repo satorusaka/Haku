@@ -1,5 +1,6 @@
-// HAK-353: calendars are optional, and a calendar input takes up to 8 calendars in order.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+// HAK-353: calendars are optional, and a calendar input takes any number of calendars in order (P-HAK-17).
+import { cleanup, fireEvent, render as renderBase, screen, waitFor } from "@testing-library/react"
+import type { ReactElement, ReactNode } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { studioApi } from "@/api/client"
@@ -10,6 +11,10 @@ import type { DraftWidget } from "./model"
 import { needsSetup, newWidget, studioResources, type CatalogEntry } from "./catalog"
 import { WidgetInspector, type BindableLight } from "./widget-inspector"
 import { builtin } from "./sample"
+
+const queries = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } })
+const withQueries = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queries}>{children}</QueryClientProvider>
+const render = (ui: ReactElement) => renderBase(ui, { wrapper: withQueries })
 
 // Base UI animates the popup; jsdom has no Web Animations.
 Element.prototype.getAnimations ??= () => []
@@ -26,7 +31,7 @@ afterAll(() => { vi.unstubAllGlobals() })
 
 it("doesn't ask for a calendar: an unbound calendar widget is ready, a required input still isn't", () => {
   for (const key of ["haku.up-next", "haku.up-next-month", "haku.month", "haku.two-months", "haku.week", "haku.three-days"]) {
-    expect(Object.values(builtin(key).inputs).map(input => [input.optional, input.multiple])).toEqual([[true, { max: 8 }]])
+    expect(Object.values(builtin(key).inputs).map(input => [input.optional, input.multiple])).toEqual([[true, {}]])
     expect(needsSetup(newWidget(entry(key)), entry(key), [])).toBe(false)
   }
   const readout = entry("haku.readout")

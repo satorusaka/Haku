@@ -1,3 +1,4 @@
+import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { registerIntegration } from './catalog.ts'
@@ -109,6 +110,8 @@ export async function setIntegrationEnabled(db: PoolClient, id: string, enabled:
       connection_generation = NULL, catalog_sequence = 0
     WHERE id = $1 RETURNING ${summary}
   `, [id, enabled])
+  // The household's defaults use only resources of enabled connections (P-HAK-17).
+  refreshHouseholdFollowersLater(db)
   return { integration: changed, changed: true }
 }
 
