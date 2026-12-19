@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom'
 import { previewData } from '@haku/contracts/v3'
 import { WidgetV3, inspectLayout, previewResources } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
-import { fitReports, fitSettings, longLabel } from './data.ts'
+import { fitNow, fitReports, fitSettings, longLabel } from './data.ts'
 
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
 
@@ -17,12 +17,13 @@ window.fitTargets = async ({ manifest, registry, footprint, data, targets }) => 
   const resources = Object.fromEntries(Object.entries(previewResources(manifest, drawn, registry))
     .map(([alias, resource]) => [alias, data === 'long' ? { ...resource, label: longLabel } : resource]))
   const settings = fitSettings(manifest, sample.settings, data)
+  const now = fitNow(manifest, sample.now, sample.timeZone, data)
   const main = document.body.appendChild(document.createElement('main'))
   const root = createRoot(main)
   flushSync(() => root.render(targets.map(({ variant, env }, index) =>
     <section key={index}>
       <WidgetV3 manifest={manifest} footprint={footprint} registry={registry} settings={settings} resources={resources}
-        variant={variant} env={{ ...env, now: sample.now, timeZone: sample.timeZone, active: false }}
+        variant={variant} env={{ ...env, now, timeZone: sample.timeZone, active: false }}
         resolveAsset={() => undefined} onIntent={async () => { throw Error('A fit check is read-only') }} />
     </section>)))
   await frame()

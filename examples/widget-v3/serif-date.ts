@@ -34,7 +34,7 @@ export default widget('haku.serif-date', '1.0.0', 'Serif date', [], {
   // Wider and taller (doc 36): the year stays at the top and the date grows into the rest, at the foot.
   '2x2..3x3': pin(year, stack({ axis: 'vertical', gap: 2 }, serif(clock.weekdayLong, 22, 400, 1), dayMonth(16, 300)), 3, 0.9),
   '4x2..8x4': { padding: shallow, root: pin(year, stack({ axis: 'vertical', gap: 2 },
-    serif(clock.dateWordsDay, 30, 380, 2), paint(serif(clock.dateWordsMonth, 30, 300, 1), 'accentSecondary')), 3, 0.9) },
+    serif(clock.dateWordsDay, 30, 380, 1), paint(serif(clock.dateWordsMonth, 30, 300, 1), 'accentSecondary')), 3, 0.6) },
   // Full Page: the 4x2's letterhead large, the year in quiet mono at the top.
   ...pageLayouts(k => letterhead(k, 48, 64, 84), k => letterhead(k, 56, 32, 56)),
 }, { label: textSetting('Name', 'Serif date'), background: backgroundSetting() }, palette)

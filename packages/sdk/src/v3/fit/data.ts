@@ -2,6 +2,7 @@
 // with every text field at its longest. Numbers, lists and enums keep their sample values: the longest text is what
 // pushes a layout past its tile (a long name in a text setting too), and a number at its schema bound is not a value a sensor reports.
 import type { V2ValueSchema } from '@haku/contracts'
+import { civilDateOf } from '@haku/contracts/v3'
 import type { V3Manifest, V3PreviewData, V3Registry } from '@haku/contracts/v3'
 
 export type FitData = 'sample' | 'long'
@@ -52,4 +53,18 @@ export function fitSettings(manifest: V3Manifest, settings: Record<string, unkno
   if (kind === 'sample') return settings
   const named = Object.entries(manifest.settings ?? {}).filter(([, declared]) => declared.kind === 'text').map(([key]) => [key, longName])
   return { ...settings, ...Object.fromEntries(named) }
+}
+
+/**
+ * The date whose words are longest in English: "Wednesday, the twenty-seventh of September". A widget with no inputs reads
+ * only the clock, so `long` moves it to this day (same time of day); a widget with inputs keeps the sample's day, which
+ * its reports were made for.
+ */
+const longestDate = Date.UTC(2028, 8, 27)
+
+/** The moment a fit check draws at. */
+export function fitNow(manifest: V3Manifest, now: number, zone: string, kind: FitData): number {
+  if (kind === 'sample' || Object.keys(manifest.inputs ?? {}).length) return now
+  const day = Date.parse(civilDateOf(now, zone) + 'T00:00:00Z')
+  return now + Math.round((longestDate - day) / 86_400_000) * 86_400_000
 }

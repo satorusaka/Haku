@@ -13,7 +13,7 @@ function page(k: number, portrait: boolean) {
   const r = scaler(k)
   const day = { size: r(16), weight: 'semibold' as const }
   const days = repeatList(daily, {
-    limit: 9, fit: true, ahead: true, axis: 'horizontal', gap: r(20),
+    limit: 9, fit: true, ahead: true, axis: 'horizontal', gap: r(20), justify: portrait ? 'start' : 'end',
     item: item => column({ gap: r(7), align: 'center' },
       value(item.time, { format: 'weekday', typography: day }),
       glyph(item.condition, r(30)),
