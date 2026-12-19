@@ -135,6 +135,21 @@ export function sceneText(mark: V3SceneText, resolve: SceneResolver): string | u
 
 type MarkProps = {mark:V3SceneMark;resolve:SceneResolver;paints:Record<string,string>;clipIds:Record<string,string>;path:string;sweep?:SweepMode;gliding?:boolean}
 
+/**
+ * A hand turning as a CSS rotation, phased by a negative delay to its angle at the render's host time. A running
+ * animation keeps the start time it was created with, so a later render that only moves the delay (each minute, after a
+ * wake or a time zone change) would add the time since the first render to the hand. Restarting the animation whenever
+ * the phase changes keeps the hand on the wall clock (HAK-256).
+ */
+function Sweep({unit,angle,cx,cy,children}:{unit:keyof SweepAngles;angle:number;cx:number;cy:number;children:ReactNode}) {
+  const group=useRef<SVGGElement>(null)
+  const period=sweepPeriods[unit]
+  const delay=(-angle/360*period).toFixed(3)
+  useLayoutEffect(()=>{ for (const animation of group.current?.getAnimations() ?? []) animation.currentTime=0 },[delay])
+  return <g ref={group} className="hv3-sweep" data-sweep={unit} style={{transformOrigin:`${cx}px ${cy}px`,animationDuration:`${period}s`,
+    animationDelay:`${delay}s`}}>{children}</g>
+}
+
 /** A `move` mark draws through a resolver whose numbers glide; everything inside it glides with it, once. */
 function GlidingMark(props:MarkProps) {
   const resolve=useGlide(props.resolve)
@@ -177,9 +192,7 @@ function SceneMarkView(props:MarkProps):ReactNode {
     if (!angles||!mark.sweep||!mark.rotate) return shadow(body)
     const cx=sceneNumber(mark.rotate[1],resolve),cy=sceneNumber(mark.rotate[2],resolve)
     if (cx===undefined||cy===undefined) return null
-    const period=sweepPeriods[mark.sweep]
-    return shadow(<g className="hv3-sweep" data-sweep={mark.sweep} style={{transformOrigin:`${cx}px ${cy}px`,animationDuration:`${period}s`,
-      animationDelay:`${(-angles[mark.sweep]/360*period).toFixed(3)}s`}}>{body}</g>)
+    return shadow(<Sweep unit={mark.sweep} angle={angles[mark.sweep]} cx={cx} cy={cy}>{body}</Sweep>)
   }
   if (mark.type==='text') return <SceneTextView mark={mark} resolve={resolve} fill={paint(mark.paint)}/>
   if (mark.type==='line') {

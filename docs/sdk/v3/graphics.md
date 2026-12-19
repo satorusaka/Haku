@@ -29,7 +29,7 @@ The equivalent and visible caption both use host-localized `$clock.shortTime`, w
 
 A group with `sweep: 'hour' | 'minute' | 'second'` turns continuously instead of stepping. Its `rotate` angle must be the matching clock angle directly (`$clock.hourAngle`, `$clock.minuteAngle` or `$clock.secondAngle`), and it can't use a `transforms` list. Pass `{sweep}` to `hand`, or set it on `group`.
 
-* On a live host clock, the host draws the group unrotated inside one linear CSS rotation per period (12 h, 60 min, 60 s), phased by a negative `animation-delay` from the exact host time. It runs on the compositor, with no re-render or timer per second. Each minute render re-phases it, so it can't drift.
+* On a live host clock, the host draws the group unrotated inside one linear CSS rotation per period (12 h, 60 min, 60 s), phased by a negative `animation-delay` from the exact host time. It runs on the compositor, with no re-render or timer per second. Every render that moves its phase (each minute, a wake, a time zone change) restarts the rotation from the new phase, because a running CSS animation keeps its first start time and a new delay alone would add the time since the first render to the hand (HAK-256).
 * Under low power or reduced motion, hands don't sweep: they step with the minute clock, and second hands aren't drawn.
 * Pinned previews, such as Studio fixtures and visual baselines, draw every hand statically at the pinned time, the second hand included.
 * `$clock.secondAngle` is valid only as the angle of a `sweep: 'second'` group, because anything else would need a render every second. The second hand is opt-in for each widget.

@@ -65,7 +65,7 @@ A scene mark with `transition: 'move'` (use `glide(mark)`) eases the **numbers i
 * `$index` and `$scene.*` never glide, so resizing a tile does not animate.
 * A live sweeping hand keeps its CSS sweep; `move` only matters when its time is pinned, such as in Studio.
 * Clips don't glide.
-* Only `full` motion glides. Reduced motion and low power draw the new value at once, because a glide is movement.
+* Only `full` motion glides. Reduced motion and low power draw the new value at once, because a glide is movement. Switching either on mid-glide lands the mark on its value at once; so do control glides.
 * A gliding mark holds one slot of the tile's 24-element budget until it lands. A hidden tile finishes on a timer.
 * A tile requests one animation frame at a time for all of its glides, so they render together in one pass per frame.
 
@@ -89,3 +89,18 @@ In the examples:
 * Updates inside the 1.5 s quiet gap snap, as with values.
 * A chart in motion holds one slot of the tile's 24-element budget.
 * Legend text is SVG, so it fades rather than rolling its digits.
+
+## Edge cases and recordings (HAK-256)
+
+`packages/renderer-react/visual/v3-motion-edges.mjs`, run by `dev/v3/verify.mjs`, mounts tiles through the display's shared document clocks on a faked page clock and checks doc 07's edge cases:
+
+* **Midnight:** the date turns over at the household's midnight, sweeping hands stay on the wall clock, and a second-hand face renders once a minute, not once a second.
+* **Time zone change:** hands and dates follow the new zone at once, and the next date change comes at the new zone's midnight.
+* **Sleep and wake:** a hidden display does no clock work; on waking, hands land on the wall clock without drift, the date moves on, and a playing track's position counts the time asleep but never passes the track's end.
+* **Stale playback:** while a player's input is stale or unavailable, its position counts only to the moment its report was last confirmed (the resource's `asOf`), then holds; a fresh report puts it back on the player's own position.
+* **Media artwork:** a 3×3 or larger Media tile's artwork surface fades the next song's artwork in over the last, as an image node does (fade only under reduced motion, instant under low power).
+* **Low power or reduced motion during a transition:** running rolls, swaps and fades end at once with nothing left half drawn, a gliding mark lands on its value, and the tile's budget is whole again when motion returns.
+
+`packages/renderer-react/visual/v3-motion-record.mjs [out-dir] [scene ...]` records each motion in this catalogue 4× slower, at full motion, reduced motion and low power side by side, for review against the rules above. It steps the page clock frame by frame and holds every CSS animation at the same time, so a recording doesn't depend on how fast the machine captures. It writes one MP4 per scene and `all.mp4`, and needs ffmpeg.
+
+Agenda rows don't animate yet: doc 28's list presence entry (rows fade and rise in, 40 ms stagger) isn't built.
