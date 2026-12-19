@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import type { CalendarColor } from "@haku/contracts/v3"
 import { studioApi, type IntegrationResource } from "@/api/client"
+import { fallbackPollMs } from "@/api/queries"
 
 export const integrationKeys = {
   list: ["integrations"] as const,
@@ -15,7 +16,7 @@ const integrationListQuery = {
   queryKey: integrationKeys.list, queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.integrations(signal),
 }
 
-export const useIntegrations = () => useQuery({ ...integrationListQuery, refetchInterval: 15_000 })
+export const useIntegrations = () => useQuery({ ...integrationListQuery, refetchInterval: fallbackPollMs })
 export const useIntegrationCount = (enabled: boolean) => useQuery({
   ...integrationListQuery, enabled, select: integrations => integrations.length,
 })
@@ -24,14 +25,14 @@ export const useIntegration = (id: string) =>
   useQuery({
     queryKey: integrationKeys.detail(id),
     queryFn: ({ signal }) => studioApi.integration(id, signal),
-    refetchInterval: query => query.state.data?.status === "connecting" ? 1_500 : 15_000,
+    refetchInterval: fallbackPollMs,
   })
 
 export function resourcesQuery(id: string) {
   return {
     queryKey: integrationKeys.resources(id),
     queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.integrationResources(id, signal),
-    refetchInterval: 15_000,
+    refetchInterval: fallbackPollMs,
   }
 }
 

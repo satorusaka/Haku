@@ -1,5 +1,6 @@
 import type { V1StudioTopic } from '@haku/contracts'
 import { afterCommit } from '../../database.ts'
+import type { IntegrationChange } from '../integrations/lifecycle.ts'
 
 // What the Studio live connection hears about (HAK-423, doc 00 in P-HAK-16). Writers call noticeStudio with the
 // database handle they wrote through: inside a transaction the notice waits for COMMIT and is dropped on ROLLBACK.
@@ -54,6 +55,15 @@ export const changesAccess = (action: string) => accessActions.has(action)
 type AuditAction = string
 const owner = 'owner' as const
 
+/**
+ * A connection's state changed: its status, settings, catalog or availability. Only the Owner sees connections, but
+ * every Space picks from their resources. Value reports alone don't come here: they are too frequent to refetch for.
+ */
+export function integrationNotices(integrationId: string, change: IntegrationChange = { kind: 'state' }): StudioNotice[] {
+  if (change.kind !== 'state') return []
+  return [{ topic: 'integration', ids: [integrationId], audience: owner }, { topic: 'resources', ids: [] }]
+}
+
 /** The topics an audited change touches, besides Activity itself. Target order follows each action's audit call. */
 export function auditNotices(action: AuditAction, targetIds: string[]): StudioNotice[] {
   const notices: StudioNotice[] = [{ topic: 'activity', ids: targetIds, audience: owner }]
@@ -70,5 +80,11 @@ export function auditNotices(action: AuditAction, targetIds: string[]): StudioNo
   if (action.startsWith('display.') && !action.startsWith('display.request') && first) {
     notices.push({ topic: 'display', ids: [first] })
   }
+  // Resource targets are [integration, resource]; integration targets are [integration].
+  if ((action.startsWith('integration.') || action.startsWith('resource.')) && first) notices.push(...integrationNotices(first))
+  if (['account.', 'invitation.', 'membership.', 'owner.'].some(prefix => action.startsWith(prefix))) {
+    notices.push({ topic: 'people', ids: [], audience: owner })
+  }
+  if (action.startsWith('space.') && first) notices.push({ topic: 'space', ids: [first] })
   return notices
 }

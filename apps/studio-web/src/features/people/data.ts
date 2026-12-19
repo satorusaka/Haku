@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { studioApi } from "@/api/client"
+import { fallbackPollMs } from "@/api/queries"
 
 export const peopleKeys = {
   accounts: ["accounts"] as const,
@@ -18,5 +19,5 @@ export const usePendingInvitations = (enabled = true) => useQuery({
   enabled,
   queryKey: peopleKeys.invitations,
   queryFn: ({ signal }) => studioApi.pendingInvitations(signal),
-  refetchInterval: 30_000,
+  refetchInterval: fallbackPollMs,
 })

@@ -18,11 +18,12 @@ test('v1 observations are bounded by catalog identity, generation and receipt fr
   const unavailable = { availability: 'unavailable', value: null, receivedAt: null }
   const read = (generation = 'a', id = resource) => observations.read(integration, generation, id, capability, true)
   observations.begin(integration, 'a')
-  observations.record(integration, 'a', [report({ value: 18 }, 1)])
+  // record answers the resources whose reports it kept, for Studio's live values (doc 01, P-HAK-16).
+  assert.deepEqual([...observations.record(integration, 'a', [report({ value: 18 }, 1)])], [])
   assert.deepEqual(read(), unavailable)
   observations.setCatalog(integration, 'a', catalog)
-  observations.record(integration, 'a', [report({ value: 20 }, 3)])
-  observations.record(integration, 'a', [report({ value: 19 }, 2)])
+  assert.deepEqual([...observations.record(integration, 'a', [report({ value: 20 }, 3)])], [resource])
+  assert.deepEqual([...observations.record(integration, 'a', [report({ value: 19 }, 2)])], [])
   assert.deepEqual(read(), { availability: 'stale', value: { value: 20 }, receivedAt })
   observations.setConnected(integration, 'a', true)
   assert.deepEqual(read(), { availability: 'ready', value: { value: 20 }, receivedAt })

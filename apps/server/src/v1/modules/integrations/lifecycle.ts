@@ -106,6 +106,13 @@ function connectExternal(
     : connectExternalAdapter(connection, onUpdate, options)
 }
 
+/**
+ * What changed about a connection: its state (status, settings, catalog, availability), or only the latest reports of
+ * some resources. Displays hear both; Studio refetches its Integrations pages only for the first (doc 01, P-HAK-16).
+ */
+export type IntegrationChange = { kind: 'state' } | { kind: 'values'; resourceIds: string[] }
+const stateChanged: IntegrationChange = { kind: 'state' }
+
 function adapterFor(kind: IntegrationConfiguration['kind']) {
   return kind === 'external' ? connectExternal : connectHomeAssistant
 }
@@ -116,7 +123,7 @@ export function createIntegrationLifecycle(
   const cipher = integrationCredentialCipher(key)
   const runtimeStore = createRuntimeStore(pool, key)
   const observations = createObservationCache()
-  const listeners = new Set<(integrationId: string) => void>()
+  const listeners = new Set<(integrationId: string, change: IntegrationChange) => void>()
   const workers = new Map<string, Worker>()
   const connected = new Map<string, Connected>()
   const probes = new Set<Promise<Probe>>()
@@ -169,8 +176,8 @@ export function createIntegrationLifecycle(
     void revokeHomeAssistantSignIn(endpoint, credential, socketOptions)
   }
 
-  function changed(id: string) {
-    for (const listener of listeners) listener(id)
+  function changed(id: string, change: IntegrationChange = stateChanged) {
+    for (const listener of listeners) listener(id, change)
   }
 
   async function attempt(id: string, signal: AbortSignal) {
@@ -209,7 +216,8 @@ export function createIntegrationLifecycle(
           identities = await inV1Transaction(pool, async db =>
             (await applyResourceChanges(db, id, generation, update.seq, { upserts, retiredKeys })) ? activeCatalogIdentities(db, id) : null)
         } else if (update.type === 'observations') {
-          if (observations.record(id, generation, update.observations)) changed(id)
+          const resourceIds = observations.record(id, generation, update.observations)
+          if (resourceIds.size) changed(id, { kind: 'values', resourceIds: [...resourceIds] })
         } else if (update.type === 'result') {
           pending.get(update.invocationId)?.(update.outcome)
         } else if (update.type === 'baseline.end') {
@@ -444,7 +452,7 @@ export function createIntegrationLifecycle(
   return {
     observations,
     markStale(id: string, generation: string, resourceId: string, capability: string) {
-      if (observations.markStale(id, generation, resourceId, capability)) changed(id)
+      if (observations.markStale(id, generation, resourceId, capability)) changed(id, { kind: 'values', resourceIds: [resourceId] })
     },
     /** A media resource's cover art from its connection, or undefined when the connection can't serve it. */
     async artwork(id: string, generation: string, key: string, reference: string, signal: AbortSignal) {
@@ -722,7 +730,7 @@ export function createIntegrationLifecycle(
         if (!connection.session.invoke(invocation)) finish('unavailable')
       })
     },
-    subscribe(listener: (integrationId: string) => void) {
+    subscribe(listener: (integrationId: string, change: IntegrationChange) => void) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
