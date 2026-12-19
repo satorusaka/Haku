@@ -62,6 +62,7 @@ const snap = (value: number) => Number(value.toPrecision(12))
 /**
  * A linear domain. fit: observed values and rules, with edges moved out to the next step multiple (a value already on
  * one moves a whole step), so no line touches the plot edge. A constant c spans c ± resolution (1 when undeclared).
+ * `minSpan` widens a narrower fit to that span around the data's middle (HAK-462).
  * includeZero: the same fit, stretched to reach zero. Temperature never gets an implicit zero.
  */
 export function linearDomain(scale: V3ChartLinear, values: number[], intervals = 4): { domain: [number, number]; step?: number } {
@@ -71,6 +72,11 @@ export function linearDomain(scale: V3ChartLinear, values: number[], intervals =
   if (zero) finite.push(0)
   if (!finite.length) return { domain: zero ? [0, 1] : [0, 1] }
   let min = Math.min(...finite), max = Math.max(...finite)
+  // HAK-462: a fitted scale spans at least minSpan, centred on the data, so a small wobble doesn't fill the plot.
+  if (scale.minSpan !== undefined && max - min < scale.minSpan) {
+    const middle = (min + max) / 2
+    min = middle - scale.minSpan / 2; max = middle + scale.minSpan / 2
+  }
   if (min === max) {
     const resolution = scale.resolution ?? 1
     return { domain: [snap(min - resolution), snap(max + resolution)], step: resolution }
