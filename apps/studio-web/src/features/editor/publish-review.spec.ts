@@ -1,7 +1,7 @@
 import { referenceProfile, type V1Configuration } from "@haku/contracts"
 import { expect, it } from "vitest"
 import { catalogOf, controlInputs } from "./catalog"
-import { measurementIssues, reviewIssues } from "./publish-review"
+import { measurementIssues, publicationChanges, reviewIssues } from "./publish-review"
 import { builtin } from "./sample"
 
 const light = builtin("haku.light")
@@ -46,4 +46,19 @@ it("folds the server's measurements into one line per orientation and size", () 
     "Something else.",
   ])
   expect(folded[0]!.target).toEqual({ pageId: "home", widgetId: "w1", orientation: "landscape" })
+})
+
+it("counts a page's appearance and zoom as changes to publish", () => {
+  const live = configuration({ device: "lamp" })
+  const page = live.pages[0]!
+  expect(publicationChanges({ ...live, pages: [{ ...page, appearance: { surface: "glass" } }] }, live)).toEqual(["Appearance changed on Home"])
+  expect(publicationChanges({ ...live, pages: [{ ...page, appearance: { rendering: "tinted" } }] }, live)).toEqual(["Appearance changed on Home"])
+  expect(publicationChanges({ ...live, pages: [{ ...page, zoom: 125 }] }, live)).toContain("Zoom changed on Home")
+  expect(publicationChanges(live, live)).toEqual([])
+})
+
+it("still counts a change it has no words for", () => {
+  const live = configuration({ device: "lamp" })
+  const page = live.pages[0]!
+  expect(publicationChanges({ ...live, pages: [{ ...page, cover: "media.playing" }] }, live)).toEqual(["Other changes"])
 })
