@@ -221,3 +221,36 @@ test('widgets that follow the household publish its defaults and publish again w
   assert.deepEqual(snapshot.configuration.pages[0].widgets.map(widget => widget.bindings), [{ calendar: [school, family] }, { weather: office }])
   void lounge
 })
+
+test('a household with more than eight calendars publishes them all', { skip: !database }, async t => {
+  const { body, call, pool, spaceId, source, connection } = await setup(t)
+  await inV1Transaction(pool, db => applyResourceChanges(db, source.id, connection.generation, 2, {
+    upserts: Array.from({ length: 10 }, (_, index) => ({ key: 'calendar.extra' + index, label: 'Extra ' + index, capabilities: ['calendar.range.v1'] })),
+    retiredKeys: [],
+  }))
+  const calendars = (await body('GET', '/household/defaults')).resolved.calendars
+  assert.equal(calendars.length, 12)
+  const display = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Desk' }, 201)
+  const definitions = (await body('GET', '/widgets?limit=100')).items
+  const definition = key => definitions.find(item => item.key === key).id
+  const path = '/displays/' + display.id
+  const month = randomUUID()
+  const upNext = randomUUID()
+  const draft = await body('GET', path + '/draft')
+  draft.configuration.pages[0].widgets = [
+    { id: month, definitionId: definition('haku.month'), bindings: { calendar: 'household' }, settings: {} },
+    { id: upNext, definitionId: definition('haku.up-next'), bindings: { schedule: 'household' }, settings: {} },
+  ]
+  draft.configuration.pages[0].layouts.landscape.placements = [
+    { instanceId: month, col: 0, row: 0, cols: 4, rows: 4 }, { instanceId: upNext, col: 4, row: 0, cols: 2, rows: 2 },
+  ]
+  await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: draft.configuration })
+  const current = await body('GET', path)
+  await call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, 201)
+  const { activeRevisionId } = await body('GET', path)
+  const { rows } = await pool.query(`
+    SELECT resource_id AS id FROM haku_v1.display_revision_bindings
+    WHERE display_id = $1 AND revision_id = $2 AND instance_id = $3 ORDER BY position
+  `, [display.id, activeRevisionId, month])
+  assert.deepEqual(rows.map(row => row.id), calendars)
+})
