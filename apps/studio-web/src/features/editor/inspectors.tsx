@@ -210,7 +210,7 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
     {appearanceSection()}
     {(page.widgets.length > 0 || onAddWidget) && <InspectorSection title="Widgets">
       <ul aria-label="Widgets" className={inspectorList}>{page.widgets.map(widget => <li key={widget.id}>
-        <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? LightbulbIcon : SquaresFourIcon} label={widgetName(widget, catalog.get(widget.definitionId)?.title)}
+        <InspectorCard icon={isLight(catalog.get(widget.definitionId)) ? LightbulbIcon : SquaresFourIcon} label={widgetName(widget, catalog)}
           trailing={findPlacement(page, orientation, widget.id) ? undefined : <span className="text-xs text-haku-secondary">Unplaced</span>}
           onClick={() => onSelectWidget(widget)} />
       </li>)}

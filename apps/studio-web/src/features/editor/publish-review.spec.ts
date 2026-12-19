@@ -62,3 +62,12 @@ it("still counts a change it has no words for", () => {
   const page = live.pages[0]!
   expect(publicationChanges({ ...live, pages: [{ ...page, cover: "media.playing" }] }, live)).toEqual(["Other changes"])
 })
+
+it("names a widget without a label by its catalog title", () => {
+  const bus = { ...readout, key: "satorusaka.sgbus.arrivals", title: "Bus arrivals" }
+  const catalog = catalogOf([{ id: "bus", key: bus.key, title: bus.title, manifest: bus }])
+  const config = configuration({ value: null })
+  config.pages[0]!.widgets[0] = { id: "w1", definitionId: "bus", settings: {}, bindings: { value: null } }
+  expect(reviewIssues(config, [], catalog).map(issue => issue.message)).toEqual(["Choose a resource for Bus arrivals on Home."])
+  expect(publicationChanges(config, { ...config, pages: [{ ...config.pages[0]!, widgets: [] }] }, catalog)).toEqual(["Bus arrivals added to Home"])
+})
