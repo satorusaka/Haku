@@ -121,6 +121,8 @@ export const v1ExtensionInstalledListSchema = z.object({
 export const v1ExtensionActivationSchema = z.object({
   extension: installation, release: storedRelease,
   affectedDisplayIds: z.array(z.uuid()), integrationIds: z.array(z.uuid()).max(16),
+  /** Displays that couldn't take a changed widget and kept the version they were published with (HAK-463). */
+  heldDisplayIds: z.array(z.uuid()).max(500),
 })
 
 export const v1ExtensionDetailSchema = z.object({

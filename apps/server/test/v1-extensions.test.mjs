@@ -371,8 +371,13 @@ test('extensions verify GitHub releases and retain published bindings through up
     const { repository: _, ...approved } = approval(staged)
     return body('PUT', path + '/release', { ...approved, expectedVersion: '1.0.0' }, expectStatus)
   }
-  assert.equal((await update('2.0.0', 422)).code, 'INCOMPATIBLE_WIDGET_VERSION')
+  // 2.0.0 drops the placed size. The update still applies; the display keeps its revision on 1.0.0 (HAK-463).
+  const partial = await update('2.0.0')
+  assert.deepEqual(partial.heldDisplayIds, [display.id])
+  assert.deepEqual(partial.affectedDisplayIds, [])
   assert.equal(await expectBinding('1.0.0', 2), published.id)
+  assert.equal((await body('POST', path + '/rollback', { expectedVersion: '2.0.0' })).extension.activeVersion, '1.0.0')
+  await expectBinding('1.0.0', 2)
   const staged = await body('GET', path + '/release?version=1.1.0')
   // 1.1.0 asks for nothing 1.0.0 didn't, so it applies without asking again (HAK-213).
   assert.deepEqual(staged.runtimeWidening, [])

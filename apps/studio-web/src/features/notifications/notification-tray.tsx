@@ -158,6 +158,10 @@ export function trayItem(notification: V1Notification, review: (code: string) =>
         title: notification.reason === "releaseRemoved" ? `${notification.extension.label} ${notification.version} was withdrawn`
           : `${notification.extension.label} ${notification.version} is available`,
         to: owner ? extensionsPage(notification.extension) : undefined, detail: updateReason(notification.reason) }
+    case "displayHeldBack":
+      return { ...base, icon: DisplayIcon, tone: "attention", title: `${notification.display.name} kept ${notification.widget.label} ${notification.kept}`,
+        to: `/displays/${notification.display.id}/editor`,
+        detail: notification.problem ? `${notification.latest} needs a change: ${notification.problem.message}` : `Open it and publish to use ${notification.latest}.` }
     case "integrationDisconnected":
       return { ...base, icon: PlugSocketIcon, title: `${notification.integration.name} disconnected`, to: owner ? `/integrations/${notification.integration.id}` : undefined,
         detail: "Widgets using it show as unavailable until it reconnects." }

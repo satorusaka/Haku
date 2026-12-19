@@ -76,6 +76,7 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
   const latest = useAvailableUpdate(extension.id)
   const impact = useExtensionImpact(extension.id)
   const displays = useDisplayNames(impact.data?.displayIds)
+  const fleet = useFleet()
   const current = useInstalledWidgets(extension.packageKey)
   const update = useUpdate(extension.id)
   const rollback = useRollback(extension.id)
@@ -87,11 +88,20 @@ function LifecycleDialog({ action, extension, open, onOpenChange, finalFocus, on
   const changes = action === "update" && latest.data && current ? releaseChanges(current, releaseWidgets(latest.data.widgets.map(widget => widget.package)).widgets) : []
   const affects = displays.length ? displays.join(", ") : impact.isPending ? "Checking…" : "No published displays"
 
+  /** Displays that couldn't take the new version keep the old one until they're fixed and published (HAK-463). */
+  function keptBy(ids: string[], version: string) {
+    if (!ids.length) return ""
+    const names = ids.map(id => fleet.displays.find(display => display.id === id)?.name ?? "A display")
+    return ` ${names.join(", ")} ${names.length === 1 ? "keeps" : "keep"} ${version} until fixed.`
+  }
+
   function confirm() {
     if (action === "update" && latest.data) {
-      update.mutate({ preview: latest.data, expectedVersion: active }, { onSuccess: () => onDone(`${title} ${latest.data!.version} is active. ${active} is kept for rollback.`) })
+      update.mutate({ preview: latest.data, expectedVersion: active }, {
+        onSuccess: result => onDone(`${title} ${latest.data!.version} is active. ${active} is kept for rollback.${keptBy(result.heldDisplayIds, active)}`),
+      })
     } else if (action === "rollback") {
-      rollback.mutate(active, { onSuccess: () => onDone(`${title} ${extension.previousVersion} is active again.`) })
+      rollback.mutate(active, { onSuccess: result => onDone(`${title} ${extension.previousVersion} is active again.${keptBy(result.heldDisplayIds, active)}`) })
     } else if (action === "remove") {
       remove.mutate(undefined, { onSuccess: () => onDone(`${title} was removed.`) })
     }
