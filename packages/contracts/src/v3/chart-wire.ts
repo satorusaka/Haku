@@ -13,6 +13,7 @@ const linear = z.strictObject({
   kind: z.literal('linear'),
   domain: z.union([z.enum(['fit', 'includeZero']), z.tuple([finite, finite]).refine(([a, b]) => a < b, 'Use an increasing domain.')]),
   unit: z.string().min(1).max(16).optional(), padding: z.enum(['auto', 'none']).optional(), resolution: z.number().positive().refine(Number.isFinite).optional(),
+  minSpan: z.number().positive().refine(Number.isFinite).optional(),
 })
 const steps = z.strictObject({
   kind: z.literal('steps'), field, paints: z.array(name).min(2).max(chartDevelopmentEnvelope.thresholds + 1),

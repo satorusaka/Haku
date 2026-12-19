@@ -12,6 +12,8 @@ export type V3ChartLinear = {
   padding?: 'auto' | 'none'
   /** The smallest step worth showing; a constant series spans ± this. */
   resolution?: number
+  /** fit and includeZero: the domain spans at least this much, centred on the data, so small changes look small (HAK-462). */
+  minSpan?: number
 }
 export type V3ChartScales = {
   /** window: a history report's requested window. items: the first to the last instant drawn, for forecasts (HAK-296). */

@@ -248,3 +248,10 @@ test('half-step padding puts each forecast item in the middle of its column (HAK
   // Four columns of 100: centres at 50, 150, 250, 350.
   assert.deepEqual(xs(chart('halfStep')), [50, 150, 250, 350])
 })
+
+test('minSpan widens a narrow fit around the data, so a small wobble stays small (HAK-462)', () => {
+  // 27.2–28.4 alone fills the plot; with minSpan 10 it covers 22.8–32.8, then steps out to 5s.
+  assert.deepEqual(linearDomain({ kind: 'linear', domain: 'fit', minSpan: 10 }, [27.2, 28.4]), { domain: [20, 35], step: 5 })
+  assert.deepEqual(linearDomain({ kind: 'linear', domain: 'fit', minSpan: 10 }, [20, 40]).domain, linearDomain({ kind: 'linear', domain: 'fit' }, [20, 40]).domain, 'a wide fit is unchanged')
+  assert.deepEqual(linearDomain({ kind: 'linear', domain: 'fit', minSpan: 4 }, [25, 25]), { domain: [22, 28], step: 1 }, 'a constant series spans minSpan too')
+})

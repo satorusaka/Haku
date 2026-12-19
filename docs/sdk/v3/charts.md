@@ -74,6 +74,9 @@ The chart fills its box and draws once the box is measured (`packages/renderer-r
   1, 2 or 5 × 10^k step of at least span / 4 (never finer than `resolution`) and moves each edge out to the next step
   multiple; an edge already on a step moves out a whole step. A constant `c` spans `c ± resolution` (1 when undeclared).
   An all-null series keeps a finite empty domain.
+- `fit(unit, { minSpan })` (HAK-462): a fit narrower than `minSpan` widens to it, centred on the data's middle, before
+  the step and edges. Use it where the values sit close together, such as a day's temperatures: `minSpan: 10` keeps a
+  1° wobble small instead of filling the plot.
 - Lines and areas break at nulls and at any gap span between neighbours. A lone sample is a dot; a single-point area
   draws nothing. `stepAfter` holds each value until the next instant. Each area run closes to its own baseline.
 - Bars use their real bucket edges clipped to the window; an unknown delta leaves a gap. Only the last bucket, when it

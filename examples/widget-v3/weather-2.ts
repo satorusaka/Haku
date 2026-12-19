@@ -5,7 +5,8 @@ import { column, conditionText, degrees, field, glyph, hourly, pageLayouts, row,
 
 // Weather 2 (HAK-460): the weather said in large serif words, over a faded curve of the next twelve hours that runs from
 // edge to edge, the hours in equal columns under it. The chart pads half a step at each end, so each point sits over its
-// hour's column. The words float over the chart's top; the curve starts lower down, so its peak clears them.
+// hour's column. The words float over the chart's top; the curve starts lower down, so its peak clears them. The scale
+// spans at least 10°, so a near-flat night reads flat rather than filling the plot (HAK-462).
 function page(k: number, portrait: boolean) {
   const r = scaler(k)
   const serif = (size: number) => ({ family: 'serif' as const, size: r(size), weight: 'regular' as const, leading: 'normal' as const })
@@ -26,7 +27,7 @@ function page(k: number, portrait: boolean) {
       level(text('high', 'title', serif(rest)), 'tertiary'), degrees(field('high'), serif(rest), 'secondary'),
       level(text('low', 'title', serif(rest)), 'tertiary'), degrees(field('low'), serif(rest), 'secondary')))
   const curve = chart({
-    sources: { hours: hourly }, scales: { x: itemsTime({ padding: 'halfStep' }), y: fit(undefined, { padding: 'auto' }) }, summary: 'extrema',
+    sources: { hours: hourly }, scales: { x: itemsTime({ padding: 'halfStep' }), y: fit(undefined, { padding: 'auto', minSpan: 10 }) }, summary: 'extrema',
     paints: { wash: verticalFade('accent', 0.1, 0), faded: verticalFade('accent', 0.5, 0.5) },
   }, plot.area('hours', 'time', 'temperature', { paint: 'wash', gaps: 'break', curve: 'monotone' }),
      plot.line('hours', 'time', 'temperature', { paint: 'faded', gaps: 'break', curve: 'monotone', stroke: 3 }))
