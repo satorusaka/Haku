@@ -1,6 +1,6 @@
 import {
   type V3Node, type V3SceneMark, backgroundSetting, textSetting, caption, clock, compare, div, group, level, mul, paint, rect, scene, sceneText,
-  select, stack, text, widget,
+  modify, scaleToFill, select, stack, text, widget,
 } from '@haku/sdk/v3'
 import { frameScene, pageCaption, pageInset, pageLayouts, palette, pin } from './clock-date.ts'
 
@@ -64,13 +64,15 @@ function percent(size: number): V3Node {
 const name = (field: typeof clock.weekday, size: number) => text(field, 'body', { size, weight: 550 })
 const heading = (weekday: typeof clock.weekday, month: typeof clock.month, size: number) => stack({ axis: 'vertical', gap: 1 },
   stack({ axis: 'horizontal', gap: size * 0.28 }, name(weekday, size), name(clock.day, size)), paint(name(month, size), 'accentSecondary'))
+/** A heading that shrinks (to 70%) rather than spill when the date's words are long: "Wednesday 27". */
+const shrinks = (node: V3Node) => modify(node, scaleToFill({ min: 0.7, max: 1, align: 'start', vertical: 'start' }))
 const quiet = (...children: V3Node[]) => stack({ axis: 'horizontal', gap: 4 }, ...children.map(child => level(child, 'tertiary')))
 const page = (head: V3Node, aside: V3Node, body: V3Node) => stack({ axis: 'vertical', justify: 'between', fill: true },
-  stack({ axis: 'horizontal', justify: 'between', align: 'start' }, head, aside), body)
+  stack({ axis: 'horizontal', justify: 'between', align: 'start', gap: 16 }, shrinks(head), aside), body)
 
-const smallHead = () => stack({ axis: 'horizontal', justify: 'between', align: 'start' }, heading(clock.weekday, clock.monthShort, 18),
+const smallHead = () => stack({ axis: 'horizontal', justify: 'between', align: 'start', gap: 4 }, shrinks(heading(clock.weekday, clock.monthShort, 18)),
   stack({ axis: 'vertical', align: 'end' }, quiet(caption('Week'), caption(clock.weekNumber)), quiet(caption('of'), caption(clock.weeksInYear))))
-const wideHead = () => stack({ axis: 'horizontal', justify: 'between', align: 'start' }, heading(clock.weekdayLong, clock.monthLong, 24),
+const wideHead = () => stack({ axis: 'horizontal', justify: 'between', align: 'start', gap: 8 }, shrinks(heading(clock.weekdayLong, clock.monthLong, 24)),
   stack({ axis: 'vertical', align: 'end', gap: 2 }, percent(24), quiet(caption('of'), caption(clock.year))))
 
 export default widget('haku.year', '1.0.0', 'Year', [], {
@@ -87,5 +89,5 @@ export default widget('haku.year', '1.0.0', 'Year', [], {
       stack({ axis: 'horizontal', gap: Math.round(8 * k) }, level(pageCaption('of', 20 * k), 'tertiary'), level(pageCaption(clock.year, 20 * k), 'tertiary'))),
     bars(280, 68, true)) }),
   k => ({ padding: pageInset(k, 48, 40), root: stack({ axis: 'vertical', align: 'stretch', gap: Math.round(48 * k), fill: true },
-    heading(clock.weekdayLong, clock.monthLong, Math.round(52 * k)), portraitYear()) })),
+    stack({ axis: 'horizontal' }, shrinks(heading(clock.weekdayLong, clock.monthLong, Math.round(52 * k)))), portraitYear()) })),
 }, { label: textSetting('Name', 'Year'), background: backgroundSetting() }, palette)
