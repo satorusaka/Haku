@@ -373,11 +373,15 @@ test("the tray says what Haku did with updates, and why one waits (HAK-400)", as
     { id: "extension-event:2", at: ago(90), unread: true, kind: "extensionUpdated", extension: extension("Sample temperature readout", repository), from: "1.0.0", to: "1.1.0" },
     { id: "extension-update:3", at: ago(300), unread: true, kind: "extensionUpdateAvailable", extension: extension("School calendar", "example-public/haku-calendar"), version: "3.0.0", reason: "major" },
     { id: "extension-update:4", at: ago(600), unread: true, kind: "extensionUpdateAvailable", extension: extension("Bus arrivals", busRepository), version: "1.1.0", reason: null },
+    { id: "held:5", at: ago(10), unread: true, kind: "displayHeldBack", display: { id: uuid("71"), name: "Kitchen" }, widget: { label: "Bus arrivals" },
+      kept: "2.3.0", latest: "2.4.0", problem: { code: "RESOURCE_UNAVAILABLE", message: "Choose an active, enabled resource." } },
   ]
   await mockExtensions(page, { installed: true, notifications })
   await page.goto("extensions/installed")
-  await page.getByRole("button", { name: "Notifications, 4 unread" }).click()
+  await page.getByRole("button", { name: "Notifications, 5 unread" }).click()
   const tray = page.getByRole("list", { name: "Notifications" })
+  await expect(tray).toContainText("Kitchen kept Bus arrivals 2.3.0")
+  await expect(tray).toContainText("2.4.0 needs a change: Choose an active, enabled resource.")
   await expect(tray).toContainText("Solar and battery rolled back to 1.3.0")
   await expect(tray).toContainText("Sample temperature readout updated to 1.1.0")
   await expect(tray).toContainText("A new major version can change how it works")

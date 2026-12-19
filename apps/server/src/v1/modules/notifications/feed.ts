@@ -55,6 +55,24 @@ export async function readNotificationFeed(pool: Pool, account: { id: string; ro
     ORDER BY pairing.last_seen_at DESC LIMIT ${feedLimit}
   `, [account.id])
 
+  // Displays that kept an older widget version (HAK-463), while their active revision still pins it.
+  const { rows: held } = await pool.query<{ id: string; name: string; at: Date; definitionId: string; heldVersionId: string; label: string; kept: string; latest: string; problem: { code: string; message: string } | null }>(`
+    WITH visible AS (${visibleDisplays})
+    SELECT visible.id, visible.name, hold.held_at AS at, hold.definition_id AS "definitionId", hold.held_version_id AS "heldVersionId",
+      COALESCE(target.artifact ->> 'title', 'A widget') AS label, COALESCE(kept.artifact ->> 'release', '') AS kept,
+      COALESCE(target.artifact ->> 'release', '') AS latest,
+      CASE WHEN jsonb_array_length(hold.issues) > 0 THEN jsonb_build_object('code', hold.issues -> 0 ->> 'code', 'message', hold.issues -> 0 ->> 'message') END AS problem
+    FROM haku_v1.display_widget_holds AS hold
+    JOIN visible ON visible.id = hold.display_id
+    JOIN haku_v1.displays AS display ON display.id = hold.display_id
+    JOIN haku_v1.widget_definitions AS definition ON definition.id = hold.definition_id AND definition.active_version_id = hold.target_version_id
+    JOIN haku_v1.widget_versions AS target ON target.definition_id = hold.definition_id AND target.id = hold.target_version_id
+    JOIN haku_v1.widget_versions AS kept ON kept.definition_id = hold.definition_id AND kept.id = hold.held_version_id
+    WHERE EXISTS (SELECT FROM haku_v1.display_revision_widgets AS widget WHERE widget.display_id = hold.display_id
+      AND widget.revision_id = display.active_revision_id AND widget.definition_id = hold.definition_id AND widget.version_id = hold.held_version_id)
+    ORDER BY hold.held_at DESC LIMIT ${feedLimit}
+  `, [account.id])
+
   const owner = account.role === 'owner'
   const { rows: updateEvents } = owner ? await pool.query<{ id: string; at: Date; kind: 'updated' | 'rolledBack'; from: string; to: string; extensionId: string; title: string; repository: string }>(`
     SELECT event.id, event.at, event.kind, event.from_version AS from, event.to_version AS to, extension.id AS "extensionId", extension.repository,
@@ -87,6 +105,11 @@ export async function readNotificationFeed(pool: Pool, account: { id: string; ro
       // A new id when the reason changes, so a release that moved under Haku is news even if the version was known.
       id: `extension-update:${row.extensionId}:${row.version}:${row.reason ?? 'notify'}`, at: row.seenAt.toISOString(), unread: unread(row.seenAt),
       kind: 'extensionUpdateAvailable' as const, extension: { id: row.extensionId, label: row.title, repository: row.repository }, version: row.version, reason: row.reason,
+    })),
+    ...held.map(row => ({
+      id: `held:${row.id}:${row.definitionId}:${row.heldVersionId}`, at: row.at.toISOString(), unread: unread(row.at), kind: 'displayHeldBack' as const,
+      display: { id: row.id, name: row.name }, widget: { label: row.label.slice(0, 80) }, kept: row.kept.slice(0, 64), latest: row.latest.slice(0, 64),
+      problem: row.problem ? { code: row.problem.code.slice(0, 64), message: row.problem.message.slice(0, 512) } : null,
     })),
     ...paired.map(row => ({
       id: `paired:${row.sequence}`, at: row.at.toISOString(), unread: unread(row.at), kind: 'displayPaired' as const,

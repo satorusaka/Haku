@@ -131,7 +131,7 @@ async function activateRelease(
   `, [id, next, previous])
   const registry = await readCapabilityRegistry(db)
   checkWidgetCapabilities(await widgetPackages(db, id, next), registry)
-  const affectedDisplayIds = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback))
+  const { affectedDisplayIds, heldDisplayIds } = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback))
   await requireCapabilitiesUnused(db, installed.filter(name => !Object.hasOwn(registry, name)))
 
   if (attached.length) {
@@ -144,7 +144,7 @@ async function activateRelease(
   }
   return {
     extension: { ...extension, activeVersion: next, previousVersion: previous },
-    release, affectedDisplayIds, integrationIds: attached.map(connection => connection.id),
+    release, affectedDisplayIds, heldDisplayIds, integrationIds: attached.map(connection => connection.id),
   }
 }
 
@@ -209,7 +209,7 @@ export async function updateExtension(
   await knownOrStageRelease(db, extension, staged)
   const next = staged.manifest.version
   if (next === expectedVersion) return {
-    extension, release: await getExtensionRelease(db, id, next), affectedDisplayIds: [], integrationIds: [],
+    extension, release: await getExtensionRelease(db, id, next), affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [],
   }
   return activateRelease(db, extension, next, expectedVersion)
 }
