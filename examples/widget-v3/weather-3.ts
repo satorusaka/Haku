@@ -41,7 +41,7 @@ function page(k: number, portrait: boolean) {
           level(text('H', 'body', small(12)), 'secondary'), degrees(field('high'), small(12, 'medium'), 'secondary'),
           level(text('L', 'body', small(12)), 'secondary'), degrees(field('low'), small(12, 'medium'), 'secondary'))),
       glyph(field('condition'), r(58))),
-    column({ fill: true, justify: 'end', align: 'stretch' }, row({ gap: r(16), align: 'end', justify: 'between' }, column({ fill: true, align: 'stretch' }, place), nextHours)))
+    column({ fill: true, justify: 'end', align: 'stretch' }, row({ gap: r(16), align: 'end', justify: 'between' }, column({ fill: true, justify: 'end', align: 'stretch' }, place), nextHours)))
 
   const feels = tile('surface', r(14), label('Feels like', 'device_thermostat'), foot(degrees(field('feelsLike'), small(31)),
     row({ gap: r(4), align: 'center', justify: 'start' }, level(text('Humidity', 'body', small(11)), 'secondary'),
