@@ -13,7 +13,7 @@ import tasks from '../../../examples/widget-v3/tasks.ts'
 import sunset from '../../../examples/widget-v3/sunset.ts'
 import date from '../../../examples/widget-v3/date.ts'
 import watchFace from '../../../examples/widget-v3/watch-face.ts'
-import weatherWeekBoard from '../../../examples/widget-v3/weather-week-board.ts'
+import weather3 from '../../../examples/widget-v3/weather-3.ts'
 import nowPlaying from '../../../examples/widget-v3/now-playing.ts'
 
 const headers = { 'x-haku-format': '3', 'content-type': 'application/json' }
@@ -93,9 +93,9 @@ test('isolated package import, development publication, grants and recovery', { 
   // An empty optional slot is fine.
   await placeFace({ top: pick(date) })
   // A weather page binds a forecast (HAK-296, HAK-460).
-  await send('packages', weatherWeekBoard)
-  const station = (await send('packages')).find(item => item.manifest.key === weatherWeekBoard.key)
-  const stationPage = await send('revisions', { key: weatherWeekBoard.key, release: weatherWeekBoard.release, digest: station.digest,
+  await send('packages', weather3)
+  const station = (await send('packages')).find(item => item.manifest.key === weather3.key)
+  const stationPage = await send('revisions', { key: weather3.key, release: weather3.release, digest: station.digest,
     registryDigest, footprint: 'page', bindings: { weather: 'weather' }, settings: {} })
   assert.equal(stationPage.resources.weather.report.hourly.length, 12)
   // HAK-263: Now playing published as the media.playing cover; events fill its player from their resource.
@@ -104,7 +104,7 @@ test('isolated package import, development publication, grants and recovery', { 
   const coverBody = { key: nowPlaying.key, release: nowPlaying.release, digest: playingPackage.digest, registryDigest,
     footprint: 'page', bindings: { player: 'media' }, settings: {}, target: 'cover', event: 'media.playing' }
   assert.equal((await send('revisions', { ...coverBody, event: 'doorbell.rang' }, 422)).code, 'EVENT_UNKNOWN')
-  assert.equal((await send('revisions', { ...coverBody, key: weatherWeekBoard.key, release: weatherWeekBoard.release, digest: station.digest,
+  assert.equal((await send('revisions', { ...coverBody, key: weather3.key, release: weather3.release, digest: station.digest,
     bindings: { weather: 'weather' } }, 422)).code, 'NOT_A_COVER')
   const coverRevision = await send('revisions', coverBody)
   const [published] = await send('revisions/covers')

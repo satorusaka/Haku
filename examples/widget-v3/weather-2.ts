@@ -3,7 +3,7 @@ import type { V3Node } from '@haku/sdk/v3'
 import { forecast, moment } from './samples.ts'
 import { column, conditionText, degrees, field, glyph, hourly, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
 
-// Weather words (HAK-460): the weather said in large serif words, over a faded curve of the next twelve hours that runs from
+// Weather 2 (HAK-460): the weather said in large serif words, over a faded curve of the next twelve hours that runs from
 // edge to edge, the hours in equal columns under it. The chart pads half a step at each end, so each point sits over its
 // hour's column. The words float over the chart's top; the curve starts lower down, so its peak clears them.
 function page(k: number, portrait: boolean) {
@@ -47,6 +47,6 @@ function page(k: number, portrait: boolean) {
   }
 }
 
-const base = widget('haku.weather-words', '1.0.0', 'Weather words', [weather], pageLayouts(k => page(k, false), k => page(k, true)), settings('Weather words'))
+const base = widget('haku.weather-2', '1.0.0', 'Weather 2', [weather], pageLayouts(k => page(k, false), k => page(k, true)), settings('Weather 2'))
 
 export default preview(base, { ...moment, reports: { weather: forecast() } })

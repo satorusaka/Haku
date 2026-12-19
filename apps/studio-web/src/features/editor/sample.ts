@@ -30,10 +30,10 @@ const temperaturePackage: V3Manifest = {
 export const sampleTemperatureId = "00000000-0000-4000-8000-000000000014"
 /**
  * A Full Page widget that takes complications, standing in for any extension page in the fixture and visual tests: no
- * built-in page takes them since the Weather station split into Big temp, Weather words and Week board (HAK-460).
+ * built-in page takes them since the Weather station split into Weather 1, Weather 2 and Weather 3 (HAK-460).
  */
 const stationPackage: V3Manifest = {
-  ...builtin("haku.weather-week-board"), key: "fixture.weather-station", release: "1", title: "Weather station",
+  ...builtin("haku.weather-3"), key: "fixture.weather-station", release: "1", title: "Weather station",
   slots: { top: { accepts: ["text"], lines: 1 }, bottom: { accepts: ["inline", "text"], lines: 1 } },
 } as V3Manifest
 const entries: CatalogEntry[] = [

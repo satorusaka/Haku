@@ -4,7 +4,7 @@ import { forecast, moment } from './samples.ts'
 import { column, conditionText, daily, degrees, field, glyph, hourly, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
 import type { Typography } from './weather-pages.ts'
 
-// Week board (HAK-460): a bold now tile on the condition wash, with the next few hours beside the place; feels-like and today's
+// Weather 3 (HAK-460): a bold now tile on the condition wash, with the next few hours beside the place; feels-like and today's
 // rain chance as tiles under it, their values at the bottom left; and the days ahead as a list of equal rows with rules
 // between them and range bars on a shared scale, as many as fit. Landscape puts the list beside (3 : 2), portrait under.
 function page(k: number, portrait: boolean) {
@@ -71,6 +71,6 @@ function page(k: number, portrait: boolean) {
   return { padding: r(12), background: 'theme' as const, root }
 }
 
-const base = widget('haku.weather-week-board', '1.0.0', 'Week board', [weather], pageLayouts(k => page(k, false), k => page(k, true)), settings('Week board'))
+const base = widget('haku.weather-3', '1.0.0', 'Weather 3', [weather], pageLayouts(k => page(k, false), k => page(k, true)), settings('Weather 3'))
 
 export default preview(base, { ...moment, reports: { weather: forecast() } })
