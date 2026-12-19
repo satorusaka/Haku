@@ -11,22 +11,24 @@ export const fitData: readonly FitData[] = ['sample', 'long']
 /** Text this long fills any line a tile has; longer only costs render time. */
 const longest = 120
 
-/** A wide character, so a field at its limit is as wide as text of that length gets. */
-const wide = (length: number) => 'W'.repeat(Math.min(length, longest))
+/** Wide words, so a field at its limit is as wide as text of that length gets, and breaks between words as a name does. */
+const wide = (length: number) => 'WWWWWWW '.repeat(Math.ceil(longest / 8)).slice(0, Math.min(length, longest)).trimEnd()
 
 /** Text a person reads: not a time, an id, an icon name, a colour or a link, which the widget parses rather than shows. */
 const prose = (value: string) => !/^\d{4}-\d\d-\d\d|^#[0-9a-f]{3,8}$|^[a-z][a-z0-9+.-]*:\/\/|^[a-z0-9_.:-]*$/i.test(value) || /^[A-Z][a-z]+$/.test(value)
 
 /** The sample value with each free-text string at its schema's longest. */
-export function lengthen(value: unknown, schema: V2ValueSchema | undefined): unknown {
+export function lengthen(value: unknown, schema: V2ValueSchema | undefined, key?: string): unknown {
   if (!schema || value === null || value === undefined) return value
+  // A unit is a symbol ("°C", "µg/m³"), not text a person reads at length: it keeps its sample.
+  if (key === 'unit' || key === 'units') return value
   switch (schema.type) {
     case 'string': return typeof value === 'string' && !schema.enum && prose(value) ? wide(schema.maxLength) : value
     case 'array': return Array.isArray(value) ? value.map(item => lengthen(item, schema.items)) : value
     case 'map': return value && typeof value === 'object'
       ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, lengthen(item, schema.values)])) : value
     case 'object': return value && typeof value === 'object'
-      ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, lengthen(item, schema.properties[key])])) : value
+      ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, lengthen(item, schema.properties[key], key)])) : value
     default: return value
   }
 }
@@ -45,8 +47,8 @@ export function fitReports(manifest: V3Manifest, data: V3PreviewData, registry: 
 /** The resource label a long check uses: the longest a connection may name a resource. */
 export const longLabel = wide(longest)
 
-/** A name an Owner types into a text setting: long enough that any one-line name truncates. */
-const longName = 'W'.repeat(40)
+/** A name an Owner types into a text setting: long enough that any one-line name truncates, in words as names are. */
+const longName = wide(40)
 
 /** The preview's settings, with every text setting at a long name for `long`. */
 export function fitSettings(manifest: V3Manifest, settings: Record<string, unknown>, kind: FitData): Record<string, unknown> {

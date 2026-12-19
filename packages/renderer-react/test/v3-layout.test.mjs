@@ -12,6 +12,8 @@ test('v3 tracks assign fixed, intrinsic and spanning flexible content in documen
   assert.equal(result.sizes[1]+result.sizes[2]+6,254)
   assert.deepEqual(allocateTracks([flex(),flex(2)],[need(0,2,90)],120,0).sizes,[40,80])
   assert.equal(allocateTracks([fixed(10)],[need(0,1,11)],200,0).feasible,false)
+  // A shortfall under a pixel is the zoom's rounding: a 1 px hairline in a 1.34 track at 74% (Climate).
+  assert.equal(allocateTracks([fixed(0.99)],[need(0,1,1)],200,0).feasible,true)
   assert.equal(allocateTracks([fixed(40),intrinsic()],[need(0,2,301)],300,6).feasible,false)
   // Flex tracks share by weight (HAK-455): content that fits its share doesn't move them…
   assert.deepEqual(allocateTracks([flex(3),flex(2)],[need(1,1,150,400)],500,0).sizes,[300,200])

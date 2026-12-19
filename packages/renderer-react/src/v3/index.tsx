@@ -346,6 +346,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       </>
       const span = (fade:{className?:string;onAnimationEnd?:()=>void}) => <span className={fade.className ? 'hv3-value '+fade.className : 'hv3-value'}
         onAnimationEnd={fade.onAnimationEnd} data-unit-style={node.unitStyle} data-scale={node.scale} data-level={node.level}
+        data-words={node.format === 'day' || node.format === 'relativeDay' || node.format === 'relativeTime' || undefined}
         data-value-length={compact ? contentLength>=8 ? 'longer' : contentLength>=6 ? 'long' : undefined : undefined}
         {...common}>
         {bar ? <span className="hv3-bar">{content}</span> : content}

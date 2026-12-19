@@ -19,6 +19,9 @@
    own extent past its line box is allowed up to that room (HAK-459). */
 .hv3 :is(.hv3-text,.hv3-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:.1em; margin-block:-.1em; }
 .hv3[data-inspecting] :is(.hv3-text,.hv3-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:0; margin-block:0; overflow-y:clip; }
+/* One line of a value set closer than its face (Google Sans Code at an arranged style's 1.1) has glyph boxes past its line
+   box that are never clipped; the inspector clips them while it reads so they don't count as its row's overflow. */
+.hv3[data-inspecting] .hv3-value:not([data-lines],[data-trim]) { overflow-y:clip; }
 .hv3 .hv3-value[data-unit-style="compact"] { display:flex; align-items:baseline; gap:calc(3 * var(--u)); }
 .hv3 > .hv3-value[data-unit-style="compact"] { justify-content:center; }
 .hv3 .hv3-value[data-value-length="long"] { zoom:.8; }

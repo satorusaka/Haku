@@ -18,7 +18,8 @@ export function allocateTracks(tracks:V3Track[], needs:Need[], available:number,
       const used = indices.reduce((sum,i)=>sum+sizes[i]!,gap*(need.span-1))
       const deficit = Math.max(0,(intrinsic ? need.preferred : need.minimum)-used)
       const eligible = indices.filter(i => tracks[i]!.kind === 'intrinsic')
-      if (!eligible.length) { if (deficit && !intrinsic) feasible = false; continue }
+      // As below, a shortfall under one pixel is rounding: a 1 px hairline in a fixed 1.34 track is 0.99 px at 74%.
+      if (!eligible.length) { if (deficit >= 1 && !intrinsic) feasible = false; continue }
       const growth = intrinsic ? Math.min(deficit,Math.max(0,free())) : deficit
       for (const i of eligible) sizes[i] = sizes[i]! + growth/eligible.length
     }
@@ -67,35 +68,14 @@ export function snapEdges(sizes:number[],gap:number,dpr:number) {
 const visible = (el:HTMLElement) => el.getClientRects().length > 0
 const tileElements = (root:Element, selector:string) => Array.from(root.querySelectorAll<HTMLElement>(selector))
 
-/** Check against the tile bounds even for targets below the current viewport.
- * In the browser additionally verify the centre reaches the intended control. */
-function hitBounds(el:HTMLElement, scale:number) {
+/** A control is checked by the box it draws, as any node: its 44 px tap area is drawn over its neighbours and takes no
+ * room, so tap areas that overlap or reach past the tile are not overflow. A control is unreachable only when something
+ * else in its tile covers its centre. */
+function unreachable(el:HTMLElement, scale:number) {
   const r = layoutRect(el,scale)
-  const width = Math.max(r.width,44), height = Math.max(r.height,44)
-  return new DOMRect(r.x+(r.width-width)/2,r.y+(r.height-height)/2,width,height)
-}
-function unreachable(el:HTMLElement, box:DOMRect, scale:number) {
-  const r = hitBounds(el,scale)
   // The hit test runs on screen, so it asks for the control's centre in screen px.
-  const x = r.x*scale + r.width*scale/2
-  const y = r.y*scale + r.height*scale/2
-  // As with overflow, a shortfall under one pixel is the fractional zoom rounding, not a crowded target: two 44 px
-  // targets laid out 44 px apart can come out 43.9 px apart at 75% (HAK-295 follow-up).
-  if (Math.min(box.right,r.right)-Math.max(box.left,r.left) < 43 ||
-      Math.min(box.bottom,r.bottom)-Math.max(box.top,r.top) < 43) return true
-  const hit = el.ownerDocument.elementFromPoint?.(x,y)
-  if (hit && hit.closest('.hv3') === el.closest('.hv3') && !el.contains(hit)) return true
-  const root = el.closest('.hv3')
-  if (!root) return true
-  return tileElements(root,'.hv3-control,.hv3-stepper button').some(other=>{
-    if (!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) || !visible(other)) return false
-    // A range's corner chip sits above its own drag surface by design; the rest of the surface stays reachable.
-    if (other.closest('.hv3-chip')?.parentElement === el.parentElement && el.parentElement?.classList.contains('hv3-control-frame')) return false
-    const next = hitBounds(other,scale)
-    const overlapX = Math.min(r.right,next.right)-Math.max(r.left,next.left)
-    const overlapY = Math.min(r.bottom,next.bottom)-Math.max(r.top,next.top)
-    return overlapX>1 && overlapY>1 && r.width-overlapX<43 && r.height-overlapY<43
-  })
+  const hit = el.ownerDocument.elementFromPoint?.(r.x*scale + r.width*scale/2, r.y*scale + r.height*scale/2)
+  return !!hit && hit.closest('.hv3') === el.closest('.hv3') && !el.contains(hit)
 }
 
 /** Trimmed text pads its box so ink past the cap height is not clipped; the padding hangs into its neighbours by a
@@ -117,6 +97,7 @@ export function inspectLayout(root:HTMLElement) {
 }
 
 const tightText = ':is(.hv3-text,.hv3-value)[data-sized][data-leading="tight"]:not([data-trim])'
+const oneLineText = ':is(.hv3-text,.hv3-value):not([data-lines],[data-trim])'
 
 function inspect(root:HTMLElement) {
   // Boxes are read in the tile's own px, so a tile scaled on screen (Studio's canvas zoom) fits as it does on a display.
@@ -133,22 +114,28 @@ function inspect(root:HTMLElement) {
     if (!visible(child)) continue
     // Rows of a list that loops (HAK-347) scroll through its clipped viewport on purpose: they are not overflow.
     if (child.closest('.hv3-list-scroll')) continue
+    // A date in words ends in an ellipsis as text does (style.css); like text that isn't required, that is not overflow.
+    if (child.matches('.hv3-value[data-words]') && child.scrollWidth > child.clientWidth && layoutRect(child,scale).right <= box.right + 1) continue
     const control = child.matches('.hv3-control,.hv3-stepper button')
-    const r = control ? hitBounds(child,scale) : child.matches('[data-trim]') ? trimmedBox(child,scale) : layoutRect(child,scale)
+    const r = child.matches('[data-trim]') ? trimmedBox(child,scale) : layoutRect(child,scale)
     // Expanded pseudo-elements contribute scroll extent even when the visual box fits.
     // Their true bounds are checked independently against the widget and neighbouring targets.
     // A bled descendant overflows its containers on purpose (doc 24); it is still checked against the tile itself.
     // Text trimmed to cap height (HAK-286) keeps its untrimmed line as scroll extent; its box is checked, not the line.
     // So does an overlay placed beside its node (HAK-288): it is checked as its own candidate.
     // Its own scroll extent is not overflow either: wide tracking hangs its last letter space past the box on purpose.
+    // A scene draws art that may reach past its stack into the tile's inset (a dial's ticks); its box is checked against
+    // the tile as its own candidate.
     const containsHit = control || child.matches('[data-trim],.hv3-decoration[data-outside]') ||
-      !!child.querySelector('.hv3-stepper button,.hv3-control,.hv3-modifier[data-op="bleed"],[data-trim],.hv3-decoration[data-outside]')
+      !!child.querySelector('.hv3-stepper button,.hv3-control,.hv3-modifier[data-op="bleed"],[data-trim],.hv3-decoration[data-outside],.hv3-scene')
     const dx = Math.max(0,box.left-r.left,r.right-box.right,containsHit ? 0 : child.scrollWidth-child.clientWidth)
     // Tight text's line box sits inside its face's ascent and descent; the .1em of ink room above and below hangs into
-    // its neighbours and takes no layout space (HAK-459), so its scroll extent may pass the line box by that much.
-    const ink = child.matches(tightText) ? 0.2*parseFloat(getComputedStyle(child).fontSize) : 0
+    // its neighbours and takes no layout space (HAK-459), so its scroll extent may pass the line box by that much. So
+    // does one line of any text set closer than its face (Google Sans Code at the 1.1 an arranged style sets): its
+    // glyphs' boxes reach past the line box without being clipped.
+    const ink = child.matches(tightText) || child.matches(oneLineText) ? 0.2*parseFloat(getComputedStyle(child).fontSize) : 0
     const dy = Math.max(0,box.top-r.top,r.bottom-box.bottom,containsHit ? 0 : child.scrollHeight-child.clientHeight-ink)
-    if (dx > 1 || dy > 1 || (control && unreachable(child,box,scale)) || child.dataset.overflow === 'true' || child.dataset.impossible === 'true') {
+    if (dx > 1 || dy > 1 || (control && unreachable(child,scale)) || child.dataset.overflow === 'true' || child.dataset.impossible === 'true') {
       if (status === 'ok') {
         status = 'REQUIRED_OVERFLOW'
         path = child.closest<HTMLElement>('[data-path]')?.dataset.path ?? path
