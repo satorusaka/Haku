@@ -330,7 +330,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
     if (commit) start.current = null
   }
 
-  return <NodeMenu label={`Actions for ${widgetName(data.widget)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
+  return <NodeMenu label={`Actions for ${widgetName(data.widget, data.entry)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
     trigger={<div className="editor-widget" data-full-page={data.fullPage || undefined} data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
     <DisplaySurface style={style}><WidgetPreview widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols}
