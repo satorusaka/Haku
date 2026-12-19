@@ -1,7 +1,7 @@
 import { referenceProfile, type V1Configuration } from "@haku/contracts"
 import { expect, it } from "vitest"
 import { catalogOf, controlInputs } from "./catalog"
-import { measurementIssues, reviewIssues } from "./publish-review"
+import { measurementIssues, publicationChanges, reviewIssues } from "./publish-review"
 import { builtin } from "./sample"
 
 const light = builtin("haku.light")
@@ -46,4 +46,13 @@ it("folds the server's measurements into one line per orientation and size", () 
     "Something else.",
   ])
   expect(folded[0]!.target).toEqual({ pageId: "home", widgetId: "w1", orientation: "landscape" })
+})
+
+it("names a widget without a label by its catalog title", () => {
+  const bus = { ...readout, key: "satorusaka.sgbus.arrivals", title: "Bus arrivals" }
+  const catalog = catalogOf([{ id: "bus", key: bus.key, title: bus.title, manifest: bus }])
+  const config = configuration({ value: null })
+  config.pages[0]!.widgets[0] = { id: "w1", definitionId: "bus", settings: {}, bindings: { value: null } }
+  expect(reviewIssues(config, [], catalog).map(issue => issue.message)).toEqual(["Choose a resource for Bus arrivals on Home."])
+  expect(publicationChanges(config, { ...config, pages: [{ ...config.pages[0]!, widgets: [] }] }, catalog)).toEqual(["Bus arrivals added to Home"])
 })
