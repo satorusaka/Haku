@@ -9,7 +9,7 @@ import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { studioClose, studioTabsPerSession, visibleTo } from '../src/v1/modules/studio/stream.ts'
-import { auditNotices } from '../src/v1/modules/studio/changes.ts'
+import { auditNotices, integrationNotices } from '../src/v1/modules/studio/changes.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { displayCookieOf, pairDisplay, testScreen } from '../test-support/pairing.mjs'
@@ -36,6 +36,19 @@ test('Editors hear only their Spaces and never Owner-only topics', () => {
   assert.deepEqual(topics(auditNotices('pairing.claim', ['d', 'p', 'r'])), ['activity', 'notifications', 'screen'])
   assert.deepEqual(topics(auditNotices('display.rename', ['d'])), ['activity', 'display'])
   assert.deepEqual(topics(auditNotices('display.request', ['r'])), ['activity', 'displayRequests', 'notifications'])
+  assert.deepEqual(topics(auditNotices('resource.color', ['i', 'r'])), ['activity', 'integration', 'resources'])
+  assert.deepEqual(topics(auditNotices('integration.write.enable', ['i'])), ['activity', 'integration', 'resources'])
+  assert.deepEqual(topics(auditNotices('invitation.issue', ['v'])), ['activity', 'people'])
+  assert.deepEqual(topics(auditNotices('membership.assign', ['s', 'a'])), ['activity', 'people'])
+  assert.deepEqual(topics(auditNotices('space.rename', ['s'])), ['activity', 'space'])
+  // A connection's state refreshes its pages and the pickers; a value report alone refreshes nothing.
+  assert.deepEqual(topics(integrationNotices('i', { kind: 'state' })), ['integration', 'resources'])
+  assert.deepEqual(integrationNotices('i', { kind: 'values', resourceIds: ['r'] }), [])
+  // Connections are the Owner's; what Spaces pick from is everyone's.
+  assert.equal(visibleTo(editor, { topic: 'integration', ids: ['i'] }), null)
+  assert.deepEqual(visibleTo(editor, { topic: 'resources', ids: [] }), { topic: 'resources', ids: [] })
+  assert.deepEqual(visibleTo(editor, { topic: 'space', ids: ['space-a', 'space-b'] }), { topic: 'space', ids: ['space-a'] })
+  assert.equal(visibleTo(editor, { topic: 'people', ids: [] }), null)
 })
 
 test('the Studio stream tells each signed-in tab what changed, as it commits', { skip: !database }, async t => {
@@ -174,6 +187,18 @@ test('the Studio stream tells each signed-in tab what changed, as it commits', {
   await call('POST', '/display-requests/approve', { code: 'ZZZZZZ', target: { kind: 'existing', displayId: kitchen.id } }, 404)
   await settle()
   assert.equal(owner.frames.length, quiet)
+
+  // An invitation reaches the Owner's People page; renaming the Editor's Space reaches both, another Space only the Owner.
+  const peopleMark = owner.frames.length
+  const editorPeople = editor.frames.length
+  await body('POST', '/invitations', { spaceIds: [spaceId] }, 201)
+  await call('PATCH', '/spaces/' + spaceId, { name: 'Home' })
+  await call('PATCH', '/spaces/' + otherSpace, { name: 'Den' })
+  await until(() => heard(owner.frames.slice(peopleMark), 'people') && heard(owner.frames.slice(peopleMark), 'space', otherSpace)
+    && heard(editor.frames.slice(editorPeople), 'space', spaceId), 'people and Spaces')
+  await settle()
+  assert.ok(!heard(editor.frames.slice(editorPeople), 'people'))
+  assert.ok(!changed(editor.frames.slice(editorPeople)).some(change => change.topic === 'space' && change.ids.includes(otherSpace)))
 
   // A ninth tab closes the session's oldest.
   const extra = []

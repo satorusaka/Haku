@@ -45,7 +45,7 @@ export function queriesFor(change: V1StudioChange): ((key: QueryKey) => boolean)
     case "notifications":
       return [key => startsWith(key, keys.notifications)]
     case "screen":
-      return each(keys.screen) ?? [key => key[0] === "displays" && key[2] === "screen"]
+      return [...each(keys.screen) ?? [(key: QueryKey) => key[0] === "displays" && key[2] === "screen"], overviewSummary]
     case "display":
       // The display itself, its settings and pairings, and the lists that show its name. Not the draft: the editor
       // owns its unsaved changes.
@@ -60,7 +60,26 @@ export function queriesFor(change: V1StudioChange): ((key: QueryKey) => boolean)
         key => key[0] === "spaces" && key[2] === "displays",
       ]
     case "displays":
-      return [key => key[0] === "spaces" && key[2] === "displays", key => startsWith(key, keys.spaces)]
+      return [key => key[0] === "spaces" && key[2] === "displays", spacesList]
+    case "space":
+      // The Spaces list and the pages named after a Space. Its members are people's, its displays have their own topic.
+      return [spacesList]
+    case "integration":
+      // Connections, their resources, settings and write impact. Not a setting's search results: those ask the
+      // provider, and come back when the Owner types again.
+      return [
+        ...(ids.length
+          ? ids.map(id => (key: QueryKey) => startsWith(key, ["integrations", id]) && key[2] !== "setting-options")
+          : [(key: QueryKey) => key[0] === "integrations" && key[2] !== "setting-options"]),
+        key => key.length === 1 && key[0] === "integrations",
+        // The Overview's connection counts.
+        overviewSummary,
+      ]
+    case "resources":
+      // What a Space's pickers and the editor's preview can show.
+      return [key => key[0] === "spaces" && key[2] === "resources"]
+    case "people":
+      return [key => startsWith(key, ["accounts"]), key => startsWith(key, ["invitations"]), key => startsWith(key, ["space-members"])]
     case "household":
       return [key => startsWith(key, keys.household)]
     case "extensions":
@@ -72,11 +91,12 @@ export function queriesFor(change: V1StudioChange): ((key: QueryKey) => boolean)
         key => startsWith(key, ["extensions", "update-policy"]),
         key => startsWith(key, ["editor", "widgets"]),
       ]
-    default:
-      // Topics later issues wire up (integrations, resources, people) keep their polls until then.
-      return []
   }
 }
+
+const spacesList = (key: QueryKey) => key.length === 1 && key[0] === "spaces"
+/** The Overview's summary for a time range: ["overview", range]. Not its activity or its Now showing. */
+const overviewSummary = (key: QueryKey) => key[0] === "overview" && key.length === 2 && key[1] !== "activity"
 
 function invalidate(client: QueryClient, changes: V1StudioChange[]) {
   const matchers = changes.flatMap(queriesFor)

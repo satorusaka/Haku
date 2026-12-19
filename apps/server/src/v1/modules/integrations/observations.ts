@@ -60,12 +60,13 @@ export function createObservationCache(monotonic = () => performance.now(), wall
         else for (const capability of reports.keys()) if (!entry.capabilities.includes(capability)) reports.delete(capability)
       }
     },
+    /** Keeps the newer reports and answers the resources whose reports it kept. */
     record(integrationId: string, generation: string, observations: ProviderObservation[]) {
       const source = sources.get(integrationId)
-      if (!source || source.generation !== generation || !observations.length) return false
+      const recorded = new Set<string>()
+      if (!source || source.generation !== generation || !observations.length) return recorded
       const acceptedAt = monotonic()
       const receivedAt = wallClock().toISOString()
-      let recorded = false
       for (const observation of observations) {
         const identity = source.byKey.get(observation.key)
         if (!identity || !identity.capabilities.includes(observation.capability)) continue
@@ -76,7 +77,7 @@ export function createObservationCache(monotonic = () => performance.now(), wall
         const observationVersion = previous?.generation === generation && sourceTime === previous.sourceTime ? previous.version : ++version
         reports.set(observation.capability, { value: observation.value, generation, sourceTime, receivedAt, acceptedAt, version: observationVersion })
         source.reports.set(identity.id, reports)
-        recorded = true
+        recorded.add(identity.id)
       }
       return recorded
     },

@@ -57,7 +57,7 @@ export function visibleTo(viewer: Viewer, notice: StudioNotice): V1StudioChange 
   const { topic, ids, audience } = notice
   if (audience && audience !== 'owner' && audience.accountId !== viewer.accountId) return null
   if (viewer.role === 'owner') return { topic, ids }
-  if (audience === 'owner' || ownerTopics.has(topic) || topic === 'integration') return null
+  if (audience === 'owner' || ownerTopics.has(topic)) return null
   const allowed = displayTopics.has(topic) ? viewer.displayIds : spaceTopics.has(topic) ? viewer.spaceIds : null
   if (!allowed || !ids.length) return { topic, ids }
   const kept = ids.filter(id => allowed.has(id))
@@ -178,7 +178,8 @@ export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: s
       if (change.type === 'display') hear({ topic: 'display', ids: [change.id] })
       else if (change.type === 'space') hear({ topic: 'displays', ids: [change.id] })
       else if (change.type === 'household') hear({ topic: 'household', ids: [] })
-      else if (change.type === 'integration') hear({ topic: 'integration', ids: [change.id] })
+      // Integrations reach Studio from the integration runtime and the audit log instead (studio/changes.ts), which
+      // can tell a connection's state from a value report.
     })
     const unsubscribeStudio = subscribeStudio(notices => { for (const notice of notices) hear(notice) })
 

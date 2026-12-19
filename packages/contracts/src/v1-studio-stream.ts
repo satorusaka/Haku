@@ -19,7 +19,13 @@ export const v1StudioSilenceMs = 45_000
  * - `notifications`: the account's notification feed.
  * - `display`: a display's draft, publication, settings or name. Ids are display ids.
  * - `displays`: the list of displays in a Space. Ids are Space ids.
- * - `integration`, `resources`, `extensions`, `people`, `household`, `space`: later issues (HAK-424).
+ * - `integration`: a connection's status, settings or catalog; not its value reports. Ids are integration ids (Owner only).
+ * - `resources`: what Spaces can pick from changed (a resource enabled, renamed, gone, or its connection's state).
+ *   Resources are shared by every Space, so ids are empty.
+ * - `extensions`: installed extensions and their updates (Owner only).
+ * - `people`: accounts, invitations and Space members (Owner only).
+ * - `household`: the household's location, time zone and formats.
+ * - `space`: a Space was created, renamed or archived. Ids are Space ids.
  */
 export const v1StudioTopics = [
   'activity', 'displayRequests', 'screen', 'notifications', 'display', 'displays',
@@ -28,7 +34,7 @@ export const v1StudioTopics = [
 export const v1StudioTopicSchema = z.enum(v1StudioTopics)
 export type V1StudioTopic = z.infer<typeof v1StudioTopicSchema>
 /** Topics an Editor never receives, whatever its Spaces. */
-export const v1StudioOwnerTopics: readonly V1StudioTopic[] = ['activity', 'displayRequests', 'screen', 'people', 'extensions']
+export const v1StudioOwnerTopics: readonly V1StudioTopic[] = ['activity', 'displayRequests', 'screen', 'people', 'extensions', 'integration']
 
 const counter = z.int().min(1).max(Number.MAX_SAFE_INTEGER)
 const frame = z.strictObject({ v: z.literal(1), seq: counter })
