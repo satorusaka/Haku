@@ -225,7 +225,8 @@
   --hv3-glow: 0 0 0 transparent;
   --hv3-shadow: 0 2px 4px #00000029;
 }
-.hv3[data-quiet="true"][data-surface="glass"] { --hv3-satin-top: var(--hv3-scrim); --hv3-satin-bottom: var(--hv3-scrim); }
+/* Low power trades glass blur for the dense scrim. Kept at the plain glass weight so a lit tile (below) keeps its fill. */
+.hv3[data-quiet="true"]:where([data-surface="glass"]) { --hv3-satin-top: var(--hv3-scrim); --hv3-satin-bottom: var(--hv3-scrim); }
 @media (prefers-reduced-motion: reduce) {
   :is(.hv3, .hv3-capsule-shadow) {
     --hv3-blur: none;

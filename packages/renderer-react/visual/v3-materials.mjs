@@ -59,7 +59,20 @@ try {
   assert.equal(reduced.blur,'none')
   assert.equal(reduced.radius,dark.radius)
   assert.deepEqual([reduced.width,reduced.height],[152,152])
-  await set({quiet:false})
+  // A lit tile keeps its lit fill in Low power: the quiet glass scrim must not win over it, in either theme.
+  for (const theme of ['dark','light']) {
+    await set({theme,lit:'on',quiet:false})
+    const lit = (await inspect()).background
+    await set({quiet:true})
+    assert.equal((await inspect()).background,lit,`${theme} glass lit tile keeps its fill in Low power`)
+    await set({lit:'off'})
+    const scrim = (await inspect()).background
+    assert.notEqual(scrim,lit)
+    await set({quiet:false})
+    assert.notEqual((await inspect()).background,scrim,`${theme} glass tile takes the dense scrim in Low power`)
+  }
+  await tile.evaluate(el=>{ delete el.dataset.lit })
+  await set({theme:'light',quiet:false})
   await page.emulateMedia({reducedMotion:'reduce'})
   assert.equal((await inspect()).blur,'none')
   await tile.evaluate(el=>el.style.setProperty('--hv3-unit','0.75px'))
