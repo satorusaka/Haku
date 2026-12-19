@@ -7,7 +7,8 @@ import { ArrowLeft02Icon as ArrowLeftIcon, ReloadIcon as ArrowsClockwiseIcon, Up
 import { RequestError } from "@haku/browser"
 import { studioApi, type Draft, type Revision } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import { keys, useDisplay, useDisplayConfiguration, useDisplaySettings } from "@/api/queries"
+import { fallbackPollMs, keys, useDisplay, useDisplayConfiguration, useDisplaySettings } from "@/api/queries"
+import { spaceValuesKey, useStudioStreamEvents, useWatchSpaceValues } from "@/api/studio-stream"
 import { ActionMenu } from "@/components/haku/action-menu"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
@@ -47,13 +48,14 @@ function EditorLoader({ displayId }: { displayId: string }) {
   })
   const { catalog, complications, error: catalogError, retry: retryCatalog } = useWidgetCatalog(display.isSuccess)
   const spaceId = display.data?.spaceId
-  // The preview follows the devices' current state, so it refreshes while the editor is open.
+  // The preview follows the devices' current state: the server pushes new values for this Space while it's open.
   const resources = useQuery({
-    queryKey: ["spaces", spaceId, "resources", "values"],
+    queryKey: spaceValuesKey(spaceId ?? ""),
     queryFn: ({ signal }) => studioApi.spaceResourceValues(spaceId!, signal),
     enabled: Boolean(spaceId),
-    refetchInterval: 5000,
+    refetchInterval: fallbackPollMs,
   })
+  useWatchSpaceValues([spaceId])
   const siblings = useQuery({
     queryKey: ["spaces", spaceId, "displays"],
     queryFn: ({ signal }) => studioApi.displays(spaceId!, signal),
@@ -111,6 +113,8 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
   const [status, setStatus] = useState("")
   const [error, setError] = useState<unknown>(null)
   const [conflict, setConflict] = useState(false)
+  // Someone published this display from another tab or another account while these edits were open.
+  const [publishedElsewhere, setPublishedElsewhere] = useState<"kept" | "stale" | null>(null)
   const [saving, setSaving] = useState(false)
   const [reloadOpen, setReloadOpen] = useState(false)
   const [review, setReview] = useState<ReviewSnapshot | null>(null)
@@ -130,32 +134,53 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
   // The display can recalibrate at any time (ADR-028): on first pairing, or later from its settings page. The server
   // then moves the draft onto the new grid. An open editor picks that up: a clean draft reloads, and unsaved edits are
   // moved onto the new grid the same way, so nothing is lost. Other changes to the draft still meet the conflict check.
+  // The same check notices a publication from another tab. The live connection says when the display changed; the
+  // slow poll covers a dropped connection.
   const latest = useRef({ saved, dirty: false, conflict })
   latest.current = { saved, dirty: draft !== saved.document, conflict }
+  function checkDraft() {
+    if (unsupported) return
+    const { saved: base, conflict: stuck } = latest.current
+    if (stuck || saveLock.current || publishLock.current) return
+    void studioApi.draft(displayId).then(next => {
+      const current = latest.current
+      if (current.saved !== base || saveLock.current || publishLock.current) return
+      const elsewhere = next.activeRevisionId !== base.revision
+      if (next.version === base.version && !elsewhere) return
+      const recalibrated = next.version === base.version ? null : recalibration(base.document.configuration, next.configuration, sameConfiguration)
+      if (!current.dirty) {
+        void reload().then(() => {
+          if (recalibrated) announce(recalibrated)
+          if (elsewhere) toastManager.add({ type: "info", title: "Published elsewhere", description: "Draft reloaded." })
+        })
+        return
+      }
+      if (elsewhere) {
+        setPublishedElsewhere(next.version === base.version || recalibrated ? "kept" : "stale")
+        // Only the publication moved: these edits still save over the same draft, and publish over the new revision.
+        if (next.version === base.version) setSaved({ ...base, revision: next.activeRevisionId })
+      }
+      if (!recalibrated) return
+      // Unsaved edits move onto the new grid; the server's draft becomes the base they'll be saved over.
+      const local = store.getState().draft
+      const rebased = withProfile(local.configuration, recalibrated.orientation, recalibrated.profile)
+      const serverDocument = fromServer(next)
+      store.getState().reset({ ...local, configuration: rebased.configuration })
+      setSaved({ document: serverDocument, version: next.version, revision: next.activeRevisionId })
+      queryClient.setQueryData(keys.draft(displayId), next)
+      announce({ ...recalibrated, unplaced: rebased.unplaced }, true)
+    }, () => undefined)
+  }
+  const checkLatest = useRef(checkDraft)
+  checkLatest.current = checkDraft
+  useStudioStreamEvents(event => {
+    if (event.type === "sync" || event.changes.some(change => change.topic === "display" && (!change.ids.length || change.ids.includes(displayId)))) {
+      checkLatest.current()
+    }
+  })
   useEffect(() => {
     if (unsupported) return
-    const timer = window.setInterval(() => {
-      const { saved: base, conflict: stuck } = latest.current
-      if (stuck || saveLock.current || publishLock.current) return
-      void studioApi.draft(displayId).then(next => {
-        const current = latest.current
-        if (next.version === current.saved.version || current.saved !== base || saveLock.current) return
-        const recalibrated = recalibration(base.document.configuration, next.configuration, sameConfiguration)
-        if (!current.dirty) {
-          void reload().then(() => { if (recalibrated) announce(recalibrated) })
-          return
-        }
-        if (!recalibrated) return
-        // Unsaved edits move onto the new grid; the server's draft becomes the base they'll be saved over.
-        const local = store.getState().draft
-        const rebased = withProfile(local.configuration, recalibrated.orientation, recalibrated.profile)
-        const serverDocument = fromServer(next)
-        store.getState().reset({ ...local, configuration: rebased.configuration })
-        setSaved({ document: serverDocument, version: next.version, revision: next.activeRevisionId })
-        queryClient.setQueryData(keys.draft(displayId), next)
-        announce({ ...recalibrated, unplaced: rebased.unplaced }, true)
-      }, () => undefined)
-    }, waitingForScreen ? 3000 : 5000)
+    const timer = window.setInterval(() => checkLatest.current(), waitingForScreen ? 3000 : fallbackPollMs)
     return () => window.clearInterval(timer)
   }, [displayId, unsupported, waitingForScreen])
   function announce(change: { orientation: "landscape" | "portrait"; profile: { cols: number; rows: number }; unplaced: number }, kept = false) {
@@ -186,6 +211,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
       const next = await studioApi.saveDraft(displayId, saved.version, document.configuration, document.parking)
       const snapshot = { document, version: next.version, revision: next.activeRevisionId }
       setSaved(snapshot)
+      setPublishedElsewhere(null)
       setStatus("Draft saved.")
       queryClient.setQueryData(keys.draft(displayId), next)
       void queryClient.invalidateQueries({ queryKey: keys.configuration(displayId, null), exact: true })
@@ -212,6 +238,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
       queryClient.setQueryData(keys.draft(displayId), next)
       void queryClient.invalidateQueries({ queryKey: keys.display(displayId), exact: true })
       setConflict(false)
+      setPublishedElsewhere(null)
       setError(null)
       setReloadOpen(false)
       setStatus("Draft reloaded.")
@@ -233,6 +260,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
     void queryClient.invalidateQueries({ queryKey: keys.display(displayId) })
     void queryClient.invalidateQueries({ queryKey: ["spaces"] })
     setSaved(current => ({ ...current, revision: revision.id }))
+    setPublishedElsewhere(null)
     setUnchecked(null)
     setReview(null)
     setStatus("")
@@ -371,6 +399,10 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
           <Button variant="outline" className="justify-self-start" onClick={() => void checkPublication(unchecked)}>Check publication</Button>
         </Alert>}
         {unsupported && <Alert>This display has widgets that aren’t installed in Haku, so the editor is read-only.</Alert>}
+        {publishedElsewhere && !conflict && <Alert variant={publishedElsewhere === "stale" ? "warning" : "info"}>
+          Published elsewhere. Your changes are still here.
+          {publishedElsewhere === "stale" && <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setReloadOpen(true)}>Reload draft</Button>}
+        </Alert>}
         {conflict ? <Alert variant="warning">
           A newer draft is available. Your changes are still here.
           <Button variant="outline" size="sm" onClick={() => setReloadOpen(true)}>Reload draft</Button>

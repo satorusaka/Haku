@@ -1,5 +1,6 @@
+import { QueryClient } from "@tanstack/react-query"
 import { describe, expect, it } from "vitest"
-import { queriesFor } from "./studio-stream"
+import { applyValues, queriesFor, spaceValuesKey } from "./studio-stream"
 
 const touched = (change: Parameters<typeof queriesFor>[0], key: readonly unknown[]) => queriesFor(change).some(matches => matches(key))
 
@@ -68,5 +69,44 @@ describe("Studio stream topics", () => {
     const space = { topic: "space" as const, ids: ["s"] }
     expect(touched(space, ["spaces"])).toBe(true)
     expect(touched(space, ["spaces", "s", "resources", "values"])).toBe(false)
+  })
+})
+
+describe("pushed values", () => {
+  const lamp = { id: "l", availability: "stale", values: { "light.power.v1": { isOn: false } }, label: "Lamp" }
+  const fan = { id: "f", availability: "ready", values: {}, label: "Fan" }
+
+  it("patches the Space's preview values and keeps everything else", () => {
+    const client = new QueryClient()
+    client.setQueryData(spaceValuesKey("s"), [lamp, fan])
+    applyValues(client, "s", [{ id: "l", availability: "ready", values: { "light.power.v1": { isOn: true } } }])
+    expect(client.getQueryData(spaceValuesKey("s"))).toEqual([
+      { ...lamp, availability: "ready", values: { "light.power.v1": { isOn: true } } }, fan,
+    ])
+    expect(client.getQueryState(spaceValuesKey("s"))?.isInvalidated).toBe(false)
+  })
+
+  it("reads the list again for a resource it doesn't have", () => {
+    const client = new QueryClient()
+    client.setQueryData(spaceValuesKey("s"), [fan])
+    applyValues(client, "s", [{ id: "new", availability: "ready", values: {} }])
+    expect(client.getQueryState(spaceValuesKey("s"))?.isInvalidated).toBe(true)
+  })
+
+  it("refreshes Now showing for that Space only", () => {
+    const client = new QueryClient()
+    const cache = client.getQueryCache()
+    client.setQueryData(["overview", "live", "d1", "r"], {})
+    client.setQueryData(["overview", "live", "d2", "r"], {})
+    cache.find({ queryKey: ["overview", "live", "d1", "r"] })!.options.meta = { spaceId: "s" }
+    cache.find({ queryKey: ["overview", "live", "d2", "r"] })!.options.meta = { spaceId: "t" }
+    applyValues(client, "s", [{ id: "l", availability: "ready", values: {} }])
+    expect(client.getQueryState(["overview", "live", "d1", "r"])?.isInvalidated).toBe(true)
+    expect(client.getQueryState(["overview", "live", "d2", "r"])?.isInvalidated).toBe(false)
+  })
+
+  it("refreshes Now showing when the screen changes", () => {
+    expect(touched({ topic: "screen", ids: ["d1"] }, ["overview", "live", "d1", "r"])).toBe(true)
+    expect(touched({ topic: "screen", ids: ["d1"] }, ["overview", "live", "d2", "r"])).toBe(false)
   })
 })

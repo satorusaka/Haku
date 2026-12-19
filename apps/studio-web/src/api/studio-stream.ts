@@ -1,6 +1,6 @@
-import { useEffect, useSyncExternalStore } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 import type { QueryClient, QueryKey } from "@tanstack/react-query"
-import { v1StudioSilenceMs, v1StudioStreamSchema, v1StudioSubprotocol, type V1StudioChange } from "@haku/contracts"
+import { v1StudioSilenceMs, v1StudioStreamSchema, v1StudioSubprotocol, v1StudioWatchMax, type V1StudioChange, type V1StudioResourceValues } from "@haku/contracts"
 import { keys } from "@/api/queries"
 import { endSession } from "@/api/query-client"
 
@@ -29,6 +29,69 @@ export function useStudioStreamState() {
   }, () => state)
 }
 
+/** What a Space's editor preview shows: GET /spaces/:id/resources?values=true. Pushed values patch it. */
+export const spaceValuesKey = (spaceId: string) => ["spaces", spaceId, "resources", "values"] as const
+
+// The Spaces whose values this tab shows now, from every mounted useWatchSpaceValues (HAK-426). The server sends
+// values only for these, so idle tabs get none.
+const watchers = new Map<symbol, readonly string[]>()
+const watchListeners = new Set<() => void>()
+function watchedSpaces() {
+  return [...new Set([...watchers.values()].flat())].sort().slice(0, v1StudioWatchMax)
+}
+
+/** Ask for live values of these Spaces while the calling component is mounted. */
+export function useWatchSpaceValues(spaceIds: readonly (string | undefined)[]) {
+  const list = spaceIds.filter((id): id is string => Boolean(id)).sort().join(",")
+  useEffect(() => {
+    if (!list) return
+    const token = Symbol("watch")
+    watchers.set(token, list.split(","))
+    watchListeners.forEach(listener => listener())
+    return () => {
+      watchers.delete(token)
+      watchListeners.forEach(listener => listener())
+    }
+  }, [list])
+}
+
+/** A change this tab heard, or a fresh connection after which anything may have changed. */
+export type StudioStreamEvent = { type: "changed"; changes: V1StudioChange[] } | { type: "sync" }
+const eventListeners = new Set<(event: StudioStreamEvent) => void>()
+
+/** Hear the stream's changes directly, for state Studio keeps outside the query cache (the editor's draft). */
+export function useStudioStreamEvents(listener: (event: StudioStreamEvent) => void) {
+  const latest = useRef(listener)
+  latest.current = listener
+  useEffect(() => {
+    const forward = (event: StudioStreamEvent) => latest.current(event)
+    eventListeners.add(forward)
+    return () => { eventListeners.delete(forward) }
+  }, [])
+}
+
+type SpaceResource = { id: string; availability: string; values?: Record<string, unknown> }
+
+/** Patches a Space's cached values with pushed ones. A resource Studio doesn't have yet means reading the list again. */
+export function applyValues(client: QueryClient, spaceId: string, resources: V1StudioResourceValues[]) {
+  let missing = false
+  client.setQueryData<SpaceResource[]>(spaceValuesKey(spaceId), list => {
+    if (!list) return list
+    const byId = new Map(resources.map(item => [item.id, item]))
+    const known = new Set(list.map(item => item.id))
+    missing = resources.some(item => !known.has(item.id))
+    return list.map(item => {
+      const next = byId.get(item.id)
+      return next ? { ...item, availability: next.availability, values: next.values } : item
+    })
+  })
+  if (missing) void client.invalidateQueries({ queryKey: spaceValuesKey(spaceId), exact: true })
+  // Now showing on the display card and the Overview's wall: their snapshots carry the same values.
+  void client.invalidateQueries({
+    predicate: query => query.queryKey[0] === "overview" && query.queryKey[1] === "live" && query.meta?.spaceId === spaceId,
+  })
+}
+
 const startsWith = (key: QueryKey, prefix: readonly unknown[]) => prefix.every((part, index) => key[index] === part)
 
 /** The queries a change touches. Keys follow api/queries.ts and the feature files that own them. */
@@ -45,7 +108,12 @@ export function queriesFor(change: V1StudioChange): ((key: QueryKey) => boolean)
     case "notifications":
       return [key => startsWith(key, keys.notifications)]
     case "screen":
-      return [...each(keys.screen) ?? [(key: QueryKey) => key[0] === "displays" && key[2] === "screen"], overviewSummary]
+      // The screen card, Now showing (what the screen shows) and the Overview's counts.
+      return [
+        ...each(keys.screen) ?? [(key: QueryKey) => key[0] === "displays" && key[2] === "screen"],
+        ...ids.length ? ids.map(id => (key: QueryKey) => startsWith(key, ["overview", "live", id])) : [(key: QueryKey) => startsWith(key, ["overview", "live"])],
+        overviewSummary,
+      ]
     case "display":
       // The display itself, its settings and pairings, and the lists that show its name. Not the draft: the editor
       // owns its unsaved changes.
@@ -99,6 +167,7 @@ const spacesList = (key: QueryKey) => key.length === 1 && key[0] === "spaces"
 const overviewSummary = (key: QueryKey) => key[0] === "overview" && key.length === 2 && key[1] !== "activity"
 
 function invalidate(client: QueryClient, changes: V1StudioChange[]) {
+  eventListeners.forEach(listener => listener({ type: "changed", changes }))
   const matchers = changes.flatMap(queriesFor)
   if (!matchers.length) return
   void client.invalidateQueries({ predicate: query => matchers.some(matches => matches(query.queryKey)) })
@@ -113,6 +182,18 @@ export function connectStudioStream(client: QueryClient) {
   let lastSeq = 0
   let retry: ReturnType<typeof setTimeout> | undefined
   let silence: ReturnType<typeof setTimeout> | undefined
+
+  // A new connection watches nothing until Studio says otherwise.
+  const watchingNothing = JSON.stringify({ type: "watch", spaceIds: [] })
+  let sentWatch = watchingNothing
+  function sendWatch() {
+    const spaceIds = watchedSpaces()
+    const text = JSON.stringify({ type: "watch", spaceIds })
+    if (!socket || socket.readyState !== WebSocket.OPEN || state !== "live" || text === sentWatch) return
+    sentWatch = text
+    socket.send(text)
+  }
+  watchListeners.add(sendWatch)
 
   function watch() {
     clearTimeout(silence)
@@ -133,6 +214,7 @@ export function connectStudioStream(client: QueryClient) {
     const current = new WebSocket(url, v1StudioSubprotocol)
     socket = current
     lastSeq = 0
+    sentWatch = watchingNothing
     watch()
     current.onmessage = event => {
       if (socket !== current) return
@@ -147,7 +229,14 @@ export function connectStudioStream(client: QueryClient) {
           attempt = 0
           setState("live")
           // The server doesn't replay what a closed connection missed, so refetch what's on screen.
-          if (connections++ > 0) void client.invalidateQueries()
+          if (connections++ > 0) {
+            void client.invalidateQueries()
+            eventListeners.forEach(listener => listener({ type: "sync" }))
+          }
+          sendWatch()
+          break
+        case "values":
+          applyValues(client, frame.spaceId, frame.resources)
           break
         case "changed":
           invalidate(client, frame.topics)
@@ -178,6 +267,7 @@ export function connectStudioStream(client: QueryClient) {
   open()
   return () => {
     stopped = true
+    watchListeners.delete(sendWatch)
     clearTimeout(retry)
     clearTimeout(silence)
     const current = socket

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { v1StudioStreamSchema, v1StudioSubprotocol } from '@haku/contracts'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { test } from 'node:test'
 import pg from 'pg'
@@ -9,7 +9,8 @@ import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { studioClose, studioTabsPerSession, visibleTo } from '../src/v1/modules/studio/stream.ts'
-import { auditNotices, integrationNotices } from '../src/v1/modules/studio/changes.ts'
+import { auditNotices, integrationNotices, noticeStudioValues } from '../src/v1/modules/studio/changes.ts'
+import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { displayCookieOf, pairDisplay, testScreen } from '../test-support/pairing.mjs'
@@ -60,11 +61,13 @@ test('the Studio stream tells each signed-in tab what changed, as it commits', {
   await admin.connect()
   let pool
   let app
+  let lifecycle
   const sockets = []
   t.after(async () => {
     try {
       for (const socket of sockets) socket.terminate()
       await app?.close()
+      await lifecycle?.close()
       await pool?.end()
       await dropTestDatabase(admin, name, role)
     } finally { await admin.end() }
@@ -81,7 +84,9 @@ test('the Studio stream tells each signed-in tab what changed, as it commits', {
   pool = new pg.Pool({ connectionString: url.href })
   pool.on('error', () => undefined)
   const code = opaqueToken()
-  app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 } })
+  // The integration runtime isn't started: the test writes its reports by hand.
+  lifecycle = createIntegrationLifecycle(pool, randomBytes(32), {})
+  app = createV1App(() => true, false, { pool, origin, cursorKey: randomBytes(32), integrations: lifecycle, setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 } })
 
   let ownerCookie
   async function call(method, path, payload, status = 200, cookie = ownerCookie, headers = {}) {
@@ -199,6 +204,65 @@ test('the Studio stream tells each signed-in tab what changed, as it commits', {
   await settle()
   assert.ok(!heard(editor.frames.slice(editorPeople), 'people'))
   assert.ok(!changed(editor.frames.slice(editorPeople)).some(change => change.topic === 'space' && change.ids.includes(otherSpace)))
+
+  // Values: a tab gets the reports of the Spaces it watches, at most once a second per Space.
+  const integration = randomUUID()
+  const generation = randomUUID()
+  // The serving role can't write connections directly; the database's owner can.
+  const seedUrl = new URL(database)
+  seedUrl.pathname = '/' + name
+  const seed = new pg.Client({ connectionString: seedUrl.href })
+  await seed.connect()
+  await seed.query(`INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id, status, connection_generation, last_good_at)
+    VALUES ($1, 'Fixture', 'external', 'wss://example.test', 'v1.fixture', $2, 'ready', $3, now())`, [integration, randomUUID(), generation])
+  const { rows: [{ id: lamp }] } = await seed.query(`INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities)
+    VALUES ($1, 'lamp', 'Lamp', ARRAY['light.power.v1']) RETURNING id`, [integration])
+  await seed.end()
+  const { observations } = lifecycle
+  observations.begin(integration, generation)
+  observations.setCatalog(integration, generation, [{ id: lamp, key: 'lamp', capabilities: ['light.power.v1'] }])
+  observations.setConnected(integration, generation, true)
+  let tick = 0
+  const reportLamp = isOn => {
+    tick++
+    const ids = observations.record(integration, generation, [{ key: 'lamp', capability: 'light.power.v1', availability: 'ready',
+      value: { isOn }, reportedAt: new Date(Date.now() + tick).toISOString() }])
+    noticeStudioValues([...ids])
+  }
+  const valuesOf = frames => frames.filter(frame => frame.type === 'values')
+  const watcher = open(ownerCookie)
+  await until(() => watcher.frames.length, 'watcher sync')
+  // Not watching yet: nothing.
+  reportLamp(true)
+  await settle()
+  assert.equal(valuesOf(watcher.frames).length, 0)
+  watcher.socket.send(JSON.stringify({ type: 'watch', spaceIds: [spaceId, randomUUID()] }))
+  await settle()
+  reportLamp(true)
+  await until(() => valuesOf(watcher.frames).length === 1, 'first values frame')
+  assert.deepEqual(valuesOf(watcher.frames)[0].resources, [{ id: lamp, availability: 'ready', values: { 'light.power.v1': { isOn: true } } }])
+  assert.equal(valuesOf(watcher.frames)[0].spaceId, spaceId)
+  // Three reports within a second come as one more frame, with the latest.
+  const sentAt = Date.now()
+  reportLamp(false); reportLamp(true); reportLamp(false)
+  await until(() => valuesOf(watcher.frames).length === 2, 'coalesced values frame')
+  assert.ok(Date.now() - sentAt >= 500, 'waited for the second to pass')
+  assert.deepEqual(valuesOf(watcher.frames)[1].resources[0].values, { 'light.power.v1': { isOn: false } })
+  // An Editor can't watch a Space they aren't in.
+  const editorWatch = open(editorCookie)
+  await until(() => editorWatch.frames.length, 'editor watcher sync')
+  editorWatch.socket.send(JSON.stringify({ type: 'watch', spaceIds: [otherSpace] }))
+  await settle()
+  reportLamp(true)
+  await settle()
+  await new Promise(resolve => setTimeout(resolve, 1000))
+  assert.equal(valuesOf(editorWatch.frames).length, 0)
+  // Anything but a watch list ends the connection.
+  editorWatch.socket.send('hello')
+  const [refusedCode] = await once(editorWatch.socket, 'close')
+  assert.equal(refusedCode, 1008)
+  watcher.socket.close()
+  await once(watcher.socket, 'close')
 
   // A ninth tab closes the session's oldest.
   const extra = []

@@ -1,4 +1,4 @@
-import { v1StudioFrameMaxBytes, v1StudioOwnerTopics, v1StudioSubprotocol } from '@haku/contracts'
+import { v1StudioClientSchema, v1StudioFrameMaxBytes, v1StudioOwnerTopics, v1StudioSubprotocol } from '@haku/contracts'
 import type { V1StudioChange, V1StudioStreamFrame, V1StudioTopic } from '@haku/contracts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Pool } from 'pg'
@@ -6,8 +6,10 @@ import { WebSocket } from 'ws'
 import { V1Problem } from '../../problem.ts'
 import { sessionCookie } from '../identity/http.ts'
 import { currentSession } from '../identity/sessions.ts'
+import type { ObservationCache } from '../integrations/observations.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
-import { subscribeStudio, subscribeStudioRechecks, type StudioNotice } from './changes.ts'
+import { readSpaceResourceValues } from '../spaces/resources.ts'
+import { subscribeStudio, subscribeStudioRechecks, subscribeStudioValues, type StudioNotice } from './changes.ts'
 
 // The Studio live connection (HAK-423, doc 00 in P-HAK-16): GET /api/v1/studio/stream. Frames say what changed and
 // Studio reads the REST routes again, so access checks stay in the routes. The stream only decides who hears a topic.
@@ -20,6 +22,11 @@ export const studioTabsPerSession = 8
 const socketLimit = 256
 const idsPerTopic = 64
 const topicsPerFrame = 32
+/** Values frames per watched Space: at most one a second (doc 01, HAK-426). */
+export const studioValuesMs = 1000
+const valuesPerFrame = 256
+/** Studio's only frame is a watch list; anything bigger is not Studio. */
+const clientFrameMaxBytes = 4096
 /** Close codes Studio reads: the session ended (sign in again), or a newer tab took this connection's place. */
 export const studioClose = { sessionEnded: 4401, replaced: 4409 } as const
 
@@ -70,7 +77,7 @@ function sameAccess(a: Viewer, b: Viewer) {
   return true
 }
 
-export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: string, changes: RuntimeChanges) {
+export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: string, changes: RuntimeChanges, observations?: ObservationCache) {
   const sockets = new Set<WebSocket>()
   /** Open connections per session, oldest first. */
   const bySession = new Map<string, { close: (code: number) => void }[]>()
@@ -106,6 +113,11 @@ export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: s
     let checking = false
     let checkAgain = false
     const pending = new Map<V1StudioTopic, Set<string> | 'all'>()
+    /** Spaces whose values this tab shows, the resources with new reports for each, and when each last got a frame. */
+    let watched = new Set<string>()
+    const pendingValues = new Map<string, Set<string>>()
+    const valuesSentAt = new Map<string, number>()
+    const valuesTimers = new Map<string, NodeJS.Timeout>()
 
     const entry = { close }
     const siblings = bySession.get(viewer.sessionId) ?? []
@@ -119,7 +131,9 @@ export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: s
       unsubscribeStudio()
       unsubscribeRuntime()
       unsubscribeRechecks()
+      unsubscribeValues()
       clearTimeout(flushTimer)
+      for (const timer of valuesTimers.values()) clearTimeout(timer)
       clearInterval(pulse)
       const list = bySession.get(viewer!.sessionId)
       if (list) {
@@ -167,6 +181,41 @@ export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: s
       flushTimer ??= setTimeout(flush, coalesceMs)
     }
 
+    function scheduleValues(spaceId: string) {
+      if (stopped || valuesTimers.has(spaceId)) return
+      const wait = Math.max(0, (valuesSentAt.get(spaceId) ?? -Infinity) + studioValuesMs - Date.now())
+      valuesTimers.set(spaceId, setTimeout(() => void flushValues(spaceId), wait))
+    }
+
+    async function flushValues(spaceId: string) {
+      valuesTimers.delete(spaceId)
+      const ids = pendingValues.get(spaceId)
+      pendingValues.delete(spaceId)
+      if (stopped || !ids?.size || !observations || !watched.has(spaceId)) return
+      valuesSentAt.set(spaceId, Date.now())
+      // Too many at once, or reports too big for a frame: Studio reads the list again instead.
+      const reread = () => queue({ topic: 'resources', ids: [] })
+      if (ids.size > valuesPerFrame) { reread(); return }
+      let resources
+      try { resources = await readSpaceResourceValues(pool, spaceId, [...ids], observations) } catch { close(1011); return }
+      if (stopped || !watched.has(spaceId) || !resources.length) return
+      if (Buffer.byteLength(JSON.stringify(resources)) > v1StudioFrameMaxBytes / 2) { reread(); return }
+      send({ type: 'values', spaceId, resources })
+    }
+
+    async function watch(spaceIds: string[]) {
+      const asked = [...new Set(spaceIds)]
+      let allowed: string[]
+      if (viewer!.role === 'owner') {
+        const { rows } = await pool.query<{ id: string }>(
+          'SELECT id::text FROM haku_v1.spaces WHERE id = ANY($1::uuid[]) AND NOT archived', [asked])
+        allowed = rows.map(row => row.id)
+      } else allowed = asked.filter(id => viewer!.spaceIds.has(id))
+      if (stopped) return
+      watched = new Set(allowed)
+      for (const spaceId of pendingValues.keys()) if (!watched.has(spaceId)) pendingValues.delete(spaceId)
+    }
+
     function hear(notice: StudioNotice) {
       if (stopped) return
       const change = visibleTo(viewer!, notice)
@@ -182,6 +231,15 @@ export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: s
       // can tell a connection's state from a value report.
     })
     const unsubscribeStudio = subscribeStudio(notices => { for (const notice of notices) hear(notice) })
+    const unsubscribeValues = subscribeStudioValues(resourceIds => {
+      if (stopped) return
+      for (const spaceId of watched) {
+        const ids = pendingValues.get(spaceId) ?? new Set<string>()
+        for (const id of resourceIds) ids.add(id)
+        pendingValues.set(spaceId, ids)
+        scheduleValues(spaceId)
+      }
+    })
 
     // Each heartbeat also checks the session and the account's access, so a sign-out or a Space change reaches the tab.
     async function beat(heartbeat = true) {
@@ -198,6 +256,7 @@ export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: s
         }
         const changed = !sameAccess(viewer!, next)
         viewer = next
+        if (changed && next.role === 'editor') watched = new Set([...watched].filter(id => next.spaceIds.has(id)))
         if (changed) send({ type: 'access' })
         else if (heartbeat) send({ type: 'heartbeat' })
       } catch {
@@ -210,7 +269,17 @@ export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: s
 
     const unsubscribeRechecks = subscribeStudioRechecks(() => void beat(false))
     const pulse = setInterval(() => void beat(), heartbeatMs)
-    socket.on('message', () => close(1008))
+    // Studio's only frame is its watch list. Anything else ends the connection.
+    let watching = Promise.resolve()
+    socket.on('message', (data, binary) => {
+      const text = binary ? null : String(data)
+      if (text === null || Buffer.byteLength(text) > clientFrameMaxBytes) { close(1008); return }
+      let frame
+      try { frame = v1StudioClientSchema.safeParse(JSON.parse(text)) } catch { close(1008); return }
+      if (!frame.success) { close(1008); return }
+      const { spaceIds } = frame.data
+      watching = watching.then(() => watch(spaceIds)).catch(() => close(1011))
+    })
     socket.on('error', () => close(1011))
     socket.once('close', () => {
       release()
