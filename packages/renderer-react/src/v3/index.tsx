@@ -758,7 +758,8 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
     }}
     data-skeleton={skeleton ? loading.phase : undefined} data-reveal={loading.phase === 'ready' && loading.reveal && !own ? true : undefined} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='object' ? 'split' : layout.padding!==undefined ? undefined : 'regular'}>
     <MotionProvider value={{level,active:animating.current,clock:frames.current}}><AppearContext.Provider value={settled}><MarqueeProvider value={marquees}>
-    {art?.image && !bare && <div className="hv3-artwork" aria-hidden="true"><img src={art.image} alt=""/></div>}
+    {/* The next song's artwork fades in over the last, as an image node's picture does (HAK-256). */}
+    {art?.image && !bare && <div className="hv3-artwork" aria-hidden="true"><ImageOrFallback src={art.image} alt="" fallback={null}/></div>}
     {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
         <Tree root={layout.backdrop} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction,reports,morph:undefined}} />

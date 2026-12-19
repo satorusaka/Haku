@@ -229,7 +229,26 @@ try {
     assert.deepEqual(errors, [])
     await page.close()
   }
-  console.log('Motion edges: midnight, time zone change, sleep and wake, stale playback and low power mid-transition hold')
+  // Media artwork: the next song's artwork fades in over the last, which goes once the new one is in; low power swaps.
+  {
+    const { page, errors } = await open('2026-12-19T02:09:30Z')
+    const art = colour => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${colour}"/></svg>`)
+    const tile = (id, motion) => ({ id, manifest: media, footprint: '3x3', width: 240, height: 240, settings: { label: 'Kitchen speaker' }, ...motion,
+      resources: player({ position: 100, positionAt: '2026-12-19T02:09:30Z', artwork: art('#3c4f8c') }) })
+    await mount(page, [tile('full', {}), tile('off', { lowPower: true })])
+    await page.waitForFunction(() => [...document.querySelectorAll('.hv3-artwork img')].every(img => img.complete && img.naturalWidth > 0))
+    const pictures = id => page.evaluate(i => [...document.querySelectorAll(`[data-tile="${i}"] .hv3-artwork img`)].map(img => img.className || 'plain'), id)
+    const hold = await page.addStyleTag({ content: '.hv3-artwork img { animation-play-state: paused !important; }' })
+    for (const id of ['full', 'off']) await update(page, id, { resources: player({ position: 0, positionAt: '2026-12-19T02:09:31Z', artwork: art('#2f7d5b'), title: 'Low Tide' }) })
+    await page.waitForFunction(() => document.querySelector('[data-tile="full"] .hv3-artwork img.hv3-image-in'))
+    assert.deepEqual(await pictures('full'), ['hv3-image-out', 'hv3-image-in'], 'full motion fades the new artwork in over the old')
+    assert.deepEqual(await pictures('off'), ['plain'], 'low power swaps the artwork at once')
+    await hold.evaluate(x => x.remove())
+    await page.waitForFunction(() => document.querySelectorAll('[data-tile="full"] .hv3-artwork img').length === 1)
+    assert.deepEqual(errors, [])
+    await page.close()
+  }
+  console.log('Motion edges: midnight, time zone change, sleep and wake, stale playback, low power mid-transition and artwork crossfades hold')
 } finally {
   await browser.close()
 }
