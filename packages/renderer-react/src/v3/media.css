@@ -95,10 +95,10 @@
 
 /* A glyph button that lays out at its glyph (v2's): its 44-unit target is the centred hit surface every control has. */
 .hv3 :is(.hv3-column,.hv3-row,.hv3-grid) .hv3-control[data-outset="true"] { min-width: 0; min-height: 0; border-radius: 0; }
-/* Side by side, glyph buttons and More keep their targets apart: each box is at least 44 px less the row's gap, which
-   only bites at small zooms, where the glyphs shrink but a finger doesn't. A widened box keeps its glyph on the row's
-   outer edge, so a corner More stays on the tile's edge as v2's while its target stays on the tile. */
-.hv3 .hv3-row > :is(.hv3-control[data-outset="true"], .hv3-more):not(:only-child) { min-width: calc(44px - var(--hv3-gap, 0px)); }
+/* Side by side, glyph buttons and More keep their targets apart: each box is at least 44 units less the row's gap, so
+   the spacing scales with the display zoom as everything else does. A widened box keeps its glyph on the row's outer
+   edge, so a corner More stays on the tile's edge as v2's while its target stays on the tile. */
+.hv3 .hv3-row > :is(.hv3-control[data-outset="true"], .hv3-more):not(:only-child) { min-width: calc(44 * var(--u) - var(--hv3-gap, 0px)); }
 .hv3 .hv3-row > :is(.hv3-control[data-outset="true"], .hv3-more):first-child:not(:only-child) { align-items: flex-start; }
 .hv3 .hv3-row > :is(.hv3-control[data-outset="true"], .hv3-more):last-child:not(:only-child) { align-items: flex-end; }
 /* Plain glyphs: muted in the secondary ink, subdued quieter still (shuffle off), accent in the key colour (shuffle on),

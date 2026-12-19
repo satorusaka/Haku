@@ -121,7 +121,7 @@
   background:var(--hv3-color);
 }
 .hv3 .hv3-control[data-track="bar"] .hv3-fill::after { display:none }
-.hv3 .hv3-control[data-track="none"] { flex:1; align-self:stretch; min-height:44px; border-radius:0; background:transparent; }
+.hv3 .hv3-control[data-track="none"] { flex:1; align-self:stretch; min-height:calc(44 * var(--u)); border-radius:0; background:transparent; }
 .hv3 .hv3-control[data-track="none"] > .hv3-fill { display:none; }
 .hv3 .hv3-control[data-track="none"] > .hv3-scene { flex:1; align-self:stretch; min-height:0; }
 /* A drawn control: the scene and the modifiers around it (overlaid content) fill the whole control. */

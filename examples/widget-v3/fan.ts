@@ -3,7 +3,7 @@
 // while the fan is on, and holds still in Low power and under reduced motion. The state line reads "50% · Sleep" (the
 // speed and the preset). The More drawer holds power and speed, the preset, oscillation and direction (and a fan
 // group's fans); a long press opens it.
-import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget, preview } from '@haku/sdk/v3'
+import { capsule, choiceRow, drawer, frame, icon, iconSetting, input, levelRow, lit, modify, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget, preview } from '@haku/sdk/v3'
 import { moment } from './samples.ts'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 import { groupState, membersSection, secondary, withFailure } from './switches.ts'
@@ -26,20 +26,23 @@ const on: V3Predicate = { field: isOn, equals: true }
 const speeds: V3Predicate = { field: field('supports.speed'), equals: true }
 const noSpeeds: V3Predicate = { field: field('supports.speed'), equals: false }
 
+/** Takes the width its stack offers, so text inside ends in an ellipsis instead of running off the tile. */
+const offered = (node: V3Node): V3Node => modify(node, frame({ width: 'fill' }))
 /** "50% · Sleep" (or "75%" with no preset), the preset or "On" for a fan without speeds, a group's count, or "Off". */
-const stateLine = (shown: V3Ref): V3Node => stack({ axis: 'vertical', align: 'start', gap: 0 }, ...withFailure(
+const stateLine = (shown: V3Ref): V3Node => offered(stack({ axis: 'vertical', align: 'start', gap: 0 }, ...withFailure(
   { ...group.count, when: [on, ...group.mixed] },
-  { ...stack({ axis: 'horizontal', align: 'baseline', gap: 0 },
+  { ...offered(stack({ axis: 'horizontal', align: 'baseline', gap: 0 },
     value(shown, { unit: '%', typography: { size: 13, weight: 'regular' } }),
     { ...secondary(' · '), when: [{ field: preset, present: true }] },
-    { ...secondary(preset), when: [{ field: preset, present: true }] },
-  ), when: [on, speeds, ...group.whole] },
+    // The preset takes what the speed and dot leave, and alone ends in an ellipsis.
+    { ...offered(secondary(preset)), when: [{ field: preset, present: true }] },
+  )), when: [on, speeds, ...group.whole] },
   { ...secondary(preset), when: [on, noSpeeds, { field: preset, present: true }, ...group.whole] },
   { ...secondary('On'), when: [on, noSpeeds, { field: preset, present: false }, ...group.whole] },
   { ...secondary('Off'), when: [{ field: isOn, equals: false }] },
-))
+)))
 const nameBlock = (shown: V3Ref, size: number, lines: 1 | 2 = 2) =>
-  stack({ axis: 'vertical', align: 'start', gap: 2 }, text(name, 'title', { size, weight: 'medium', lines }), stateLine(shown))
+  offered(stack({ axis: 'vertical', align: 'start', gap: 2 }, text(name, 'title', { size, weight: 'medium', lines }), stateLine(shown)))
 
 const power = (content: V3Node) => toggle(isOn, fields.action('setPower'), { label: 'Fan', arg: 'isOn', plain: true, style: () => content })
 /** The whole tile sets the speed: drag from where the finger is, a tap switches power. */

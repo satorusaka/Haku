@@ -72,6 +72,8 @@
 .hv3 .hv3-value[data-scale="m"]:not([data-sized]) { font-size: calc(32 * var(--u)); }
 .hv3 .hv3-value[data-scale="l"]:not([data-sized]) { font-size: calc(40 * var(--u)); }
 .hv3-value { flex: none; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+/* A date in words ("Fri 25 Dec All day") reads as text: too long for its column, it ends in an ellipsis as a name does. */
+.hv3-value[data-words] { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .hv3 > .hv3-value:not([data-sized]), .hv3 > .hv3-row > .hv3-value:not([data-sized]), .hv3-control .hv3-value:not([data-sized]) { font-size: var(--hv3-digits); }
 .hv3 > .hv3-value, .hv3 > .hv3-row > .hv3-value, .hv3-control .hv3-value { text-align: center; }
 .hv3-list { flex: 1; min-height: 0; }
@@ -150,7 +152,7 @@
   .hv3 [data-trim="cap"][data-family="serif"] { --hv3-cap-over: .158; --hv3-cap-under: .139; }
 }
 
-.hv3 .hv3-stepper { display:grid; grid-template-columns: minmax(44px,1fr) auto minmax(44px,1fr); align-items:center; gap:4px; width:100%; }
+.hv3 .hv3-stepper { display:grid; grid-template-columns: minmax(calc(44 * var(--u)),1fr) auto minmax(calc(44 * var(--u)),1fr); align-items:center; gap:4px; width:100%; }
 .hv3-stepper button, .hv3 :where(.hv3-column,.hv3-row,.hv3-grid,.hv3-chip) .hv3-control {
   position:relative; inset:auto; min-width:calc(44 * var(--u)); min-height:calc(44 * var(--u)); border:none; color:inherit; font:inherit;
   background:color-mix(in srgb,var(--hv3-color) 14%,transparent); border-radius:14px; touch-action:none; user-select:none;
@@ -213,8 +215,8 @@
   background:color-mix(in srgb,currentColor 9%,transparent);
 }
 .hv3 .hv3-control:is([data-emphasis="muted"],[data-emphasis="subdued"]):not([data-plain="true"],[data-shape]) {
-  min-width:calc(44px - 4 * var(--u));
-  min-height:44px;
+  min-width:calc(40 * var(--u));
+  min-height:calc(44 * var(--u));
   color:color-mix(in srgb,var(--hv3-primary) 48%,transparent);
   background:transparent;
 }
@@ -350,14 +352,14 @@
     --hv3-segments-lit-bottom: oklch(from var(--hv3-color) .811 min(c, .086) h);
   }
 }
-.hv3-segments-row { position: relative; display: flex; flex: 1 1 0; min-height: 44px; }
+.hv3-segments-row { position: relative; display: flex; flex: 1 1 0; min-height: calc(44 * var(--u)); }
 .hv3-segments-row + .hv3-segments-row::before {
   content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: var(--hv3-segments-hairline); pointer-events: none;
 }
 .hv3 .hv3-segment {
   display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: calc(4 * var(--u));
-  min-width: 44px; min-height: 44px; padding: 0 calc(4 * var(--u)); border: 0; border-radius: 0; background: none;
-  color: var(--hv3-secondary); font: 400 max(12px, calc(14 * var(--u)))/1.15 var(--hv3-font);
+  min-width: calc(44 * var(--u)); min-height: calc(44 * var(--u)); padding: 0 calc(4 * var(--u)); border: 0; border-radius: 0; background: none;
+  color: var(--hv3-secondary); font: 400 calc(14 * var(--u))/1.15 var(--hv3-font);
   cursor: pointer; touch-action: manipulation; user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .hv3-segment + .hv3-segment:not([data-lit]) { box-shadow: inset 1px 0 var(--hv3-segments-hairline); }

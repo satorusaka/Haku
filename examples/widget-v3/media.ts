@@ -174,7 +174,9 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
     modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 1), clip('concentric'), opensCover('media.playing', player)),
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
       stack({ axis: 'vertical', align: 'stretch', gap: 18 }, titleRow(), position(true)),
-      wideTransport(),
+      // As 4×6: the transport keeps at least 72 units of height, so the cover gives way before it crowds the volume
+      // (HAK-469: at 75% on a Pi the volume's tap area covered prev, pause and next).
+      modify(stack({ axis: 'vertical', align: 'stretch', justify: 'center', gap: 0 }, wideTransport()), frame({ height: 72 })),
       volume,
     ),
   ), { padding: 16 }),
