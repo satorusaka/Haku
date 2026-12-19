@@ -193,8 +193,16 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
       controls(),
       volume,
     )), { padding: 20 }),
-  // 4 rows tall: a fixed cover, centred, so the controls keep their width (a full-height cover left them cramped at 6×4).
-  '6x4..8x4': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 20, fill: true },
+  // 7×4 and 8×4 have the width for a full-height cover, as 6×3.
+  '7x4..8x4': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 16, fill: true }, tallCover(42),
+    // The transport sits centred in the height between the bar and the volume, at any size in the range.
+    stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },
+      stack({ axis: 'vertical', align: 'stretch', gap: 24 }, stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner), position(true)),
+      controls(),
+      volume,
+    )), { padding: 20 }),
+  // 6×4: a full-height cover would leave the controls too narrow, so the cover takes what they leave, centred.
+  '6x4': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 20, fill: true },
     modify(stack({ axis: 'vertical', align: 'stretch', justify: 'center', gap: 0, fill: true }, tallCover(42)), frame({ width: 184 })),
     // The transport sits centred in the height between the bar and the volume, at any size in the range.
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },
