@@ -32,6 +32,13 @@ const line = (expr: Parameters<typeof text>[0], size: 13 | 14 | 16, when?: V3Pre
   const node = marquee(text(expr, size === 13 ? 'label' : 'title', { size, weight: size === 13 ? 'regular' : 'medium', leading: 'normal', lines: 1 }))
   return { ...(size === 13 ? { ...node, level: 'secondary' as const } : node), ...(when ? { when } : {}) }
 }
+/** Under "Nothing playing": where the player plays from (its source, else its app), else the widget's name. */
+const idleSubtitle = (): V3Node[] => [
+  line(field('source'), 13, [{ field: title, present: false }, { field: field('source'), present: true }]),
+  line(field('app'), 13, [{ field: title, present: false }, { field: field('source'), present: false }, { field: field('app'), present: true }]),
+  line(name, 13, [{ field: title, present: false }, { field: field('source'), present: false }, { field: field('app'), present: false }]),
+]
+
 /** The title, else "Nothing playing", over the artist while something is loaded. */
 const details = (size: 14 | 16): V3Node => stack({ axis: 'vertical', align: 'stretch', justify: 'center', gap: 0, fill: true },
   line(title, size, [{ field: title, present: true }]),
@@ -39,6 +46,7 @@ const details = (size: 14 | 16): V3Node => stack({ axis: 'vertical', align: 'str
   // A failed command takes the artist's line while there is one, as v2's.
   line(failed, 13, [{ field: failed, present: true }]),
   line(field('artist'), 13, [noFailure, isnt('state', 'idle'), { field: field('artist'), present: true }]),
+  ...idleSubtitle().map(item => ({ ...item, when: [noFailure, ...((item as { when?: V3Predicate[] }).when ?? [])] })),
 )
 const fromOn: Field = { field: setting(settings, 'sourceLabel'), equals: true }
 const powerOn: Field = { field: setting(settings, 'powerButton'), equals: true }
@@ -49,7 +57,8 @@ const heading = (): V3Node => stack({ axis: 'vertical', align: 'stretch', justif
   line(failed, 13, [{ field: failed, present: true }]),
   line(joined(' · ', name, field('app')), 13, [noFailure, fromOn, { field: field('app'), present: true }]),
   line(joined(' · ', name, field('source')), 13, [noFailure, fromOn, { field: field('app'), present: false }]),
-  line(name, 13, [noFailure, { ...fromOn, not: true }]),
+  line(name, 13, [noFailure, { ...fromOn, not: true }, { field: title, present: true }]),
+  ...idleSubtitle().map(item => ({ ...item, when: [noFailure, { ...fromOn, not: true }, ...((item as { when?: V3Predicate[] }).when ?? [])] })),
 )
 
 /** 4×6's heading, as a music app's Now Playing: the title over the artist, start-aligned; the name while nothing is loaded. */
@@ -57,7 +66,8 @@ const songHeading: V3Node = stack({ axis: 'vertical', align: 'stretch', justify:
   line(title, 16, [{ field: title, present: true }]),
   line('Nothing playing', 16, [{ field: title, present: false }]),
   line(field('artist'), 13, [isnt('state', 'idle'), { field: field('artist'), present: true }]),
-  line(name, 13, [{ any: [idle, { field: field('artist'), present: false }] }]),
+  line(name, 13, [{ field: title, present: true }, { any: [idle, { field: field('artist'), present: false }] }]),
+  ...idleSubtitle(),
 )
 
 /** 3×3 and 3×6's heading: the title bold over the artist, start-aligned; "Nothing playing" while there is no title. */
@@ -66,7 +76,10 @@ const titleBlock: V3Node[] = [
     marquee(text(title, 'title', { size: 16, weight: 'semibold', leading: 'normal', lines: 1 })),
     line(field('artist'), 13, [isnt('state', 'idle'), { field: field('artist'), present: true }]),
   ), when: [{ field: title, present: true }] },
-  { ...marquee(text('Nothing playing', 'title', { size: 16, weight: 'semibold', leading: 'normal', lines: 1 })), when: [{ field: title, present: false }] },
+  { ...stack({ axis: 'vertical', align: 'stretch', justify: 'start', gap: 2, fill: true },
+    marquee(text('Nothing playing', 'title', { size: 16, weight: 'semibold', leading: 'normal', lines: 1 })),
+    ...idleSubtitle(),
+  ), when: [{ field: title, present: false }] },
 ]
 const titleRow = () => stack({ axis: 'horizontal', align: 'start', gap: 8 }, ...titleBlock, more({ outset: true }))
 // The narrow sizes keep only the transport, spread wide; shuffle, repeat and power wait in the drawer.
@@ -173,7 +186,16 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
     stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner),
     stack({ axis: 'vertical', align: 'stretch', gap: 30 }, controls(), position(true)),
   ) }, { image: field('artwork'), when: [isnt('state', 'idle')], fill: 'image' }),
-  '6x3..8x4': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 16, fill: true }, tallCover(42),
+  '6x3..8x3': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 16, fill: true }, tallCover(42),
+    // The transport sits centred in the height between the bar and the volume, at any size in the range.
+    stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },
+      stack({ axis: 'vertical', align: 'stretch', gap: 24 }, stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner), position(true)),
+      controls(),
+      volume,
+    )), { padding: 20 }),
+  // 4 rows tall: a fixed cover, centred, so the controls keep their width (a full-height cover left them cramped at 6×4).
+  '6x4..8x4': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 20, fill: true },
+    modify(stack({ axis: 'vertical', align: 'stretch', justify: 'center', gap: 0, fill: true }, tallCover(42)), frame({ width: 184 })),
     // The transport sits centred in the height between the bar and the volume, at any size in the range.
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },
       stack({ axis: 'vertical', align: 'stretch', gap: 24 }, stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner), position(true)),
@@ -187,8 +209,9 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
       modify(stack({ axis: 'vertical', align: 'stretch', gap: 20 },
         stack({ axis: 'horizontal', align: 'start', gap: 8 }, songHeading, corner),
         position(true)), padding({ horizontal: 4, vertical: 0 })),
-      modify(controls(), padding({ horizontal: 4, vertical: 0 })),
-      modify(volume, padding({ horizontal: 4, vertical: 0 })),
+      // Each wrapped in a stretching stack: padding alone would shrink the volume slider to its handle.
+      modify(stack({ axis: 'vertical', align: 'stretch', gap: 0 }, controls()), padding({ horizontal: 4, vertical: 0 })),
+      modify(stack({ axis: 'vertical', align: 'stretch', gap: 0 }, volume), padding({ horizontal: 4, vertical: 0 })),
     ),
   ), { padding: 20 }),
 }, settings, undefined, settingsDrawer)

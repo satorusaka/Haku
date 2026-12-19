@@ -68,14 +68,18 @@ const quiet = (...children: V3Node[]) => stack({ axis: 'horizontal', gap: 4 }, .
 const page = (head: V3Node, aside: V3Node, body: V3Node) => stack({ axis: 'vertical', justify: 'between', fill: true },
   stack({ axis: 'horizontal', justify: 'between', align: 'start' }, head, aside), body)
 
+const smallHead = () => stack({ axis: 'horizontal', justify: 'between', align: 'start' }, heading(clock.weekday, clock.monthShort, 18),
+  stack({ axis: 'vertical', align: 'end' }, quiet(caption('Week'), caption(clock.weekNumber)), quiet(caption('of'), caption(clock.weeksInYear))))
+const wideHead = () => stack({ axis: 'horizontal', justify: 'between', align: 'start' }, heading(clock.weekdayLong, clock.monthLong, 24),
+  stack({ axis: 'vertical', align: 'end', gap: 2 }, percent(24), quiet(caption('of'), caption(clock.year))))
+
 export default widget('haku.year', '1.0.0', 'Year', [], {
-  // Wider and taller (doc 36): the date stays at the top; the weeks grow into the rest, at the foot.
-  '2x2..3x3': pin(stack({ axis: 'horizontal', justify: 'between', align: 'start' }, heading(clock.weekday, clock.monthShort, 18),
-    stack({ axis: 'vertical', align: 'end' }, quiet(caption('Week'), caption(clock.weekNumber)), quiet(caption('of'), caption(clock.weeksInYear)))),
-    cells(9, 6, 120, 74, 2), 3, 0.9),
-  '4x2..8x4': pin(stack({ axis: 'horizontal', justify: 'between', align: 'start' }, heading(clock.weekdayLong, clock.monthLong, 24),
-    stack({ axis: 'vertical', align: 'end', gap: 2 }, percent(24), quiet(caption('of'), caption(clock.year)))),
-    bars(280, 56), 3, 0.9),
+  // Ranges by shape (doc 36): wide tiles take the bars; 2×2 and tall tiles the grid, 7 weeks across on tall ones so it
+  // runs down the tile. The date stays at the top and the weeks grow into the rest, at the foot. (A fourth
+  // layout, 3×2 bars, goes past the package size limit: each draws all 53 weeks.)
+  '2x2': pin(smallHead(), cells(9, 6, 120, 74, 2), 3, 0.9),
+  '2x3..3x6': pin(smallHead(), cells(7, 8, 120, 140, 2), 3, 0.9),
+  '4x2..8x4': pin(wideHead(), bars(280, 56), 3, 0.9),
   // Full Page: the 4x2's bars across the page, as wide as the words over them and kept at its foot; portrait sets the
   // percentage right-aligned over a grid of square weeks, drawn together so they scale as one.
   ...pageLayouts(k => ({ padding: pageInset(k, 40, 48), root: page(heading(clock.weekdayLong, clock.monthLong, Math.round(52 * k)),

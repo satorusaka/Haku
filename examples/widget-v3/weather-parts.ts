@@ -158,7 +158,7 @@ export function parts(name: V3Ref) {
     ...[12, 11, 10, 9, 8, 7, 6, 5, 4].filter(limit => limit <= most && limit >= least).map(limit => hourList(limit, gap))))
   /** A rule above a row list, clear of the first row's glyph (the list gap alone left it touching). */
   const ruled = (leading: V3Node | undefined, list: V3Node) =>
-    leading ? stack({ axis: 'vertical', gap: 10, align: 'stretch', fill: true }, leading, list) : list
+    leading ? stack({ axis: 'vertical', gap: 10, align: 'stretch', justify: 'end', fill: true }, leading, list) : list
 
   return { nowTallFit, headerFit, hourColumns, dayColumnsFit, dayRowsFit, dayListFit, hourListFit, place, placeColumn, glyphNow, condition, conditionLine, big, title, small, highLow, rainElse, nowTall, header, header42, titleRow,
     nowLine, hourList, hours, dayList, dayRows, dayColumns, rule: () => rule() }
