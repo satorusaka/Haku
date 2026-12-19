@@ -217,8 +217,9 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
       modify(stack({ axis: 'vertical', align: 'stretch', gap: 20 },
         stack({ axis: 'horizontal', align: 'start', gap: 8 }, songHeading, corner),
         position(true)), padding({ horizontal: 4, vertical: 0 })),
-      // Each wrapped in a stretching stack: padding alone would shrink the volume slider to its handle.
-      modify(stack({ axis: 'vertical', align: 'stretch', gap: 0 }, controls()), padding({ horizontal: 4, vertical: 0 })),
+      // Each wrapped in a stretching stack: padding alone would shrink the volume slider to its handle. The transport keeps
+      // at least 72 units of height (Jimmy's pick), so the cover gives way before it crowds the volume.
+      modify(stack({ axis: 'vertical', align: 'stretch', gap: 0 }, modify(stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 0 }, controls()), frame({ height: 72 }))), padding({ horizontal: 4, vertical: 0 })),
       modify(stack({ axis: 'vertical', align: 'stretch', gap: 0 }, volume), padding({ horizontal: 4, vertical: 0 })),
     ),
   ), { padding: 20 }),
