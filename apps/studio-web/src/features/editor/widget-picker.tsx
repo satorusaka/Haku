@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
-import { defaultFootprint, footprintKey, footprintsFor, isFullPageWidget, isTimeWidget, lightKey, placementSizes, tileEnvironment, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { defaultFootprint, footprintKey, footprintsFor, isFullPageWidget, isTimeWidget, lightKey, placementSizes, sizeChoicesFor, tileEnvironment, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import type { Footprint } from "./placement"
 import { useWidgetRegistry } from "./registry"
 
@@ -129,8 +129,17 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
     ...extensionCategories.map(item => ({ id: item.id, label: item.section, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
     ...categories.map(item => ({ ...item, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
   ].filter(section => section.entries.length)
-  const choices = (entry: CatalogEntry): (WidgetChoice & { id: string })[] =>
-    placementSizes(entry).filter(size => size.cols > 0).map(size => ({ entry, size, id: choiceId(entry, size) }))
+  // One card per declared layout, the default size's first: a range (doc 36) shows once, at the size it is added at
+  // (the default when the range holds it, else its smallest), and resizes freely on the canvas.
+  const choices = (entry: CatalogEntry): (WidgetChoice & { id: string; label: string })[] => {
+    const first = placementSizes(entry)[0]!
+    return sizeChoicesFor(entry).map(({ cols, rows }) => {
+      const holdsFirst = first.cols >= cols[0] && first.cols <= cols[1] && first.rows >= rows[0] && first.rows <= rows[1]
+      const size = holdsFirst ? first : { cols: cols[0], rows: rows[0] }
+      const label = cols[0] === cols[1] && rows[0] === rows[1] ? `${size.cols}×${size.rows}` : `${cols[0]}×${rows[0]}–${cols[1]}×${rows[1]}`
+      return { entry, size, id: choiceId(entry, size), label, holdsFirst }
+    }).sort((a, b) => Number(b.holdsFirst) - Number(a.holdsFirst)).map(({ holdsFirst: _, ...choice }) => choice)
+  }
   const selection = entries.flatMap(choices).filter(choice => chosen.includes(choice.id))
 
   function close(next: boolean) {
@@ -172,7 +181,7 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
                 {section.entries.map(entry => <div key={entry.id} role="group" aria-label={entry.title} className="grid gap-2">
                   <h4 className="text-sm">{entry.title}</h4>
                   <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
-                    {choices(entry).map(({ size, id }) => {
+                    {choices(entry).map(({ size, id, label }) => {
                       const picked = chosen.includes(id)
                       return <div key={id} className="grid justify-items-start gap-2">
                         {/* The checkbox is the control; the drawing is a pointer target only, and holds the widget's own buttons. */}
@@ -182,8 +191,8 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
                           <WidgetThumbnail entry={entry} footprint={size} />
                         </div>
                         <label className="flex items-center gap-2 font-mono text-xs text-haku-secondary">
-                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${size.cols}×${size.rows}`} />
-                          {size.cols}×{size.rows}
+                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${label}`} />
+                          {label}
                         </label>
                       </div>
                     })}
