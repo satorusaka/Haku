@@ -48,6 +48,21 @@ it("folds the server's measurements into one line per orientation and size", () 
   expect(folded[0]!.target).toEqual({ pageId: "home", widgetId: "w1", orientation: "landscape" })
 })
 
+it("counts a page's appearance and zoom as changes to publish", () => {
+  const live = configuration({ device: "lamp" })
+  const page = live.pages[0]!
+  expect(publicationChanges({ ...live, pages: [{ ...page, appearance: { surface: "glass" } }] }, live)).toEqual(["Appearance changed on Home"])
+  expect(publicationChanges({ ...live, pages: [{ ...page, appearance: { rendering: "tinted" } }] }, live)).toEqual(["Appearance changed on Home"])
+  expect(publicationChanges({ ...live, pages: [{ ...page, zoom: 125 }] }, live)).toContain("Zoom changed on Home")
+  expect(publicationChanges(live, live)).toEqual([])
+})
+
+it("still counts a change it has no words for", () => {
+  const live = configuration({ device: "lamp" })
+  const page = live.pages[0]!
+  expect(publicationChanges({ ...live, pages: [{ ...page, cover: "media.playing" }] }, live)).toEqual(["Other changes"])
+})
+
 it("names a widget without a label by its catalog title", () => {
   const bus = { ...readout, key: "satorusaka.sgbus.arrivals", title: "Bus arrivals" }
   const catalog = catalogOf([{ id: "bus", key: bus.key, title: bus.title, manifest: bus }])

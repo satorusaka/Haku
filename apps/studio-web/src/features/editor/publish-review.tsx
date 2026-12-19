@@ -42,6 +42,8 @@ export function publicationChanges(next: V1Configuration, live?: V1Configuration
     else {
       if (previous.name !== page.name) result.push(`Renamed ${previous.name} to ${page.name}`)
       if (canonical(previous.background) !== canonical(page.background)) result.push(`Background changed on ${page.name}`)
+      if (canonical(previous.appearance) !== canonical(page.appearance)) result.push(`Appearance changed on ${page.name}`)
+      if (previous.zoom !== page.zoom) result.push(`Zoom changed on ${page.name}`)
       for (const orientation of orientations) {
         if (Boolean(previous.layouts[orientation]) !== Boolean(page.layouts[orientation])) {
           result.push(`${orientationLabel[orientation]} layout ${page.layouts[orientation] ? "added to" : "removed from"} ${page.name}`)
@@ -74,6 +76,7 @@ export function publicationChanges(next: V1Configuration, live?: V1Configuration
         result.push(`Settings changed for ${name}`)
       }
       if (canonical(widget.bindings) !== canonical(prior.widget.bindings)) result.push(`Binding changed for ${name}`)
+      if (canonical(widget.complications) !== canonical(prior.widget.complications)) result.push(`Complications changed for ${name}`)
     }
   }
   for (const [id, { page, widget }] of previousWidgets) {
@@ -87,6 +90,8 @@ export function publicationChanges(next: V1Configuration, live?: V1Configuration
     result.push(home ? `Home changed to ${home.name}` : "Home cleared")
   }
   if (canonical(next.profiles) !== canonical(live.profiles) || next.defaultOrientation !== live.defaultOrientation) result.push("Display profile changed")
+  // Anything published that the list above doesn't name still counts, so Publish never hides a real change.
+  if (!result.length && !sameConfiguration(next, live)) result.push("Other changes")
   return result
 }
 
