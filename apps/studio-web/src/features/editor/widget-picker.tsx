@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { SearchField } from "@/components/haku/search-field"
 import { referenceProfile } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
@@ -60,11 +60,37 @@ export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: Cat
   // A Full Page widget is drawn as the whole reference screen, smaller.
   const drawn = size.cols ? scale : scale * 0.4
   // Not clipped: the scaled widget overflows its layout box only by its drop shadow, which must keep its rounded shape.
-  return <div style={{ width: env.width * drawn, height: env.height * drawn, textAlign: "start" }}>
-    <div inert className="[&>[data-haku-display-theme]]:size-full" style={{ width: env.width, height: env.height, transform: `scale(${drawn})`, transformOrigin: "top left" }}>
+  const box = useRef<HTMLDivElement>(null)
+  const near = useNearView(box)
+  return <div ref={box} style={{ width: env.width * drawn, height: env.height * drawn, textAlign: "start" }}>
+    {!near ? <div className="size-full rounded-[18px] bg-haku-divider-subtle" /> : <div inert className="[&>[data-haku-display-theme]]:size-full" style={{ width: env.width, height: env.height, transform: `scale(${drawn})`, transformOrigin: "top left" }}>
       <DisplaySurface><PackagePreview manifest={entry.manifest} footprint={footprintKey(size.cols, size.rows)} registry={registry} env={{ ...env, theme: "dark" }} /></DisplaySurface>
-    </div>
+    </div>}
   </div>
+}
+
+/** The element that scrolls `element`, so a thumbnail can load a screen ahead of it; none: the page. */
+function scrollerOf(element: HTMLElement) {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement)
+    if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent
+  return null
+}
+
+/**
+ * Whether an element has come within a screen of what its scroller shows; true from then on. Lets a long list mount its
+ * widget drawings as they near view rather than all at once. Without IntersectionObserver (tests) everything draws.
+ */
+function useNearView(ref: RefObject<HTMLElement | null>) {
+  const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined")
+  useEffect(() => {
+    const element = ref.current
+    if (!element || near) return
+    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) setNear(true) },
+      { root: scrollerOf(element), rootMargin: "100% 0px" })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [ref, near])
+  return near
 }
 
 /**
