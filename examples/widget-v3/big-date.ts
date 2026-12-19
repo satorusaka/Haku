@@ -28,7 +28,7 @@ export default widget('haku.big-date', '1.0.0', 'Big date', [], {
   '2x1': beside(10, numeral(54), pair(clock.weekday, clock.monthShort, 21)),
   // The header is trimmed to its capitals like the numeral, so the pair's ink is centred in the tile (the gap is the
   // mock's, cap to cap).
-  '2x2..3x3': grow(stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 26, fill: true }, header(24), numeral(104))),
+  '2x2': stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 26, fill: true }, header(24), numeral(104)),
   '4x2..8x4': grow(beside(18, numeral(120), pair(clock.weekdayLong, clock.monthLong, 24,
     stack({ axis: 'horizontal', gap: 4 }, level(caption('Week'), 'tertiary'), level(caption(clock.weekNumber), 'tertiary'),
       level(caption('·'), 'tertiary'), level(caption(clock.year), 'tertiary'))))),

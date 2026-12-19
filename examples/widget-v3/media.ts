@@ -174,20 +174,21 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
     stack({ axis: 'vertical', align: 'stretch', gap: 30 }, controls(), position(true)),
   ) }, { image: field('artwork'), when: [isnt('state', 'idle')], fill: 'image' }),
   '6x3..8x4': tinted(stack({ axis: 'horizontal', align: 'stretch', gap: 16, fill: true }, tallCover(42),
-    stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 0, fill: true },
-      stack({ axis: 'vertical', align: 'stretch', gap: 20 },
-        stack({ axis: 'vertical', align: 'stretch', gap: 24 }, stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner), position(true)),
-        controls()),
+    // The transport sits centred in the height between the bar and the volume, at any size in the range.
+    stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },
+      stack({ axis: 'vertical', align: 'stretch', gap: 24 }, stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner), position(true)),
+      controls(),
       volume,
     )), { padding: 20 }),
   '4x6..5x8': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 14, fill: true },
     modify(image(field('artwork'), icon('music_note', undefined, 42, true), 'Cover artwork', 1), clip('concentric'), opensCover('media.playing', player)),
-    // v2 sets the controls 4 in from the artwork's edges. Height the cover leaves goes between the bar and the controls.
-    stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 14, fill: true },
+    // v2 sets the controls 4 in from the artwork's edges. The transport sits centred between the bar and the volume.
+    stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },
       modify(stack({ axis: 'vertical', align: 'stretch', gap: 20 },
         stack({ axis: 'horizontal', align: 'start', gap: 8 }, songHeading, corner),
         position(true)), padding({ horizontal: 4, vertical: 0 })),
-      modify(stack({ axis: 'vertical', align: 'stretch', gap: 24 }, controls(), volume), padding({ horizontal: 4, vertical: 0 })),
+      modify(controls(), padding({ horizontal: 4, vertical: 0 })),
+      modify(volume, padding({ horizontal: 4, vertical: 0 })),
     ),
   ), { padding: 20 }),
 }, settings, undefined, settingsDrawer)

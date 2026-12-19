@@ -1,5 +1,5 @@
 import { type V3Node, backgroundSetting, textSetting, caption, clock, level, modify, padding, paint, stack, text, widget } from '@haku/sdk/v3'
-import { pageCaption, pageInset, pageLayouts, palette, grow } from './clock-date.ts'
+import { pageCaption, pageInset, pageLayouts, palette, pin } from './clock-date.ts'
 
 // Serif date (HAK-273): the date in Fraunces, set like a letterhead, the month in the key's secondary tone. Words only, so the serif's
 // proportional figures never shift; it crossfades at midnight.
@@ -31,8 +31,10 @@ const letterhead = (k: number, vertical: number, side: number, size: number) => 
 export default widget('haku.serif-date', '1.0.0', 'Serif date', [], {
   '2x1': { padding: shallow, root: stack({ axis: 'vertical', justify: 'center', gap: 0, fill: true }, serif(clock.weekdayLong, 22, 420, 1), dayMonth(14, 320)) },
   // 22 keeps "Wednesday" whole on one line in the 121–127 units inside a 2-wide tile.
-  '2x2..3x3': grow(page(serif(clock.weekdayLong, 22, 400, 1), dayMonth(16, 300))),
-  '4x2..8x4': { padding: shallow, root: grow(page(serif(clock.dateWordsDay, 30, 380, 2), paint(serif(clock.dateWordsMonth, 30, 300, 1), 'accentSecondary')) )},
+  // Wider and taller (doc 36): the year stays at the top and the date grows into the rest, at the foot.
+  '2x2..3x3': pin(year, stack({ axis: 'vertical', gap: 2 }, serif(clock.weekdayLong, 22, 400, 1), dayMonth(16, 300)), 3, 0.9),
+  '4x2..8x4': { padding: shallow, root: pin(year, stack({ axis: 'vertical', gap: 2 },
+    serif(clock.dateWordsDay, 30, 380, 2), paint(serif(clock.dateWordsMonth, 30, 300, 1), 'accentSecondary')), 3, 0.9) },
   // Full Page: the 4x2's letterhead large, the year in quiet mono at the top.
   ...pageLayouts(k => letterhead(k, 48, 64, 84), k => letterhead(k, 56, 32, 56)),
 }, { label: textSetting('Name', 'Serif date'), background: backgroundSetting() }, palette)

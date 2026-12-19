@@ -19,7 +19,6 @@ const base = widget('demo.weather', '1.0.0', 'Weather', [weather], {
   // Wider tiles: place and temperature left, glyph, condition and high and low right, and the hours ahead underneath as
   // many as fit from three rows up.
   '4x2..6x2': tinted(stack({ axis: 'vertical', gap: 0, align: 'stretch', justify: 'start', fill: true }, p.headerFit)),
-  '4x3..6x4': tinted(stack({ axis: 'vertical', gap: 12, align: 'stretch', justify: 'between', fill: true }, p.headerFit, p.hourColumns(false, p.rule()))),
 }, settings)
 
 export default preview(base, { ...moment, reports: { weather: forecast() } })

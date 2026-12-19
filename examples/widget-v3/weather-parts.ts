@@ -3,7 +3,7 @@
 // bars, the condition glyphs filled: 24 in headers, 18 in lists. Day lists show the days ahead, never today; numbers are
 // tabular and one-digit ones padded, so columns line up on the last digit. Horizontal lists run flush with the content
 // edges. v2's spacing unit was 4 px, so its gap 1.5 is 6 here.
-import { alternatives, columns, icon, input, paint, repeatList, rule, setting, span, stack, text, textSetting, value, weatherCondition, weatherTint } from '@haku/sdk/v3'
+import { alternatives, columns, frame, icon, input, modify, paint, repeatList, rule, setting, span, stack, text, textSetting, value, weatherCondition, weatherTint } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 
 export const weather = input('weather', 'weather.forecast.v1')
@@ -126,9 +126,13 @@ export function parts(name: V3Ref) {
   const dayRows = (limit: number, spread: boolean, leading?: V3Node) => repeatList(daily, {
     limit, gap: 6, ahead: true, scale: { low: 'low', high: 'high' }, empty: noDays, ...(leading ? { leading } : {}),
     ...(spread ? { fill: true, justify: 'between' as const } : {}),
-    item: (item, list) => stack({ axis: 'horizontal', gap: 12, align: 'center' }, dayLeft(item, true),
-      stack({ axis: 'horizontal', gap: 8, align: 'center', fill: true },
-        degrees(item.low!, 2), span(item.low!, item.high!, list.low, list.high), degrees(item.high!, 2))),
+    // Fixed day and glyph columns, so glyphs line up and the bar takes the rest at any width.
+    item: (item, list) => stack({ axis: 'horizontal', gap: 8, align: 'center' },
+      modify(stack({ axis: 'horizontal', gap: 0, align: 'center' }, number(item.time!, { format: 'weekday' })), frame({ width: 40 })),
+      modify(line(4, glyph(item.condition!, 18), ...chance(item, true)), frame({ width: 56 })),
+      degrees(item.low!, 2),
+      stack({ axis: 'horizontal', gap: 0, align: 'center', fill: true }, span(item.low!, item.high!, list.low, list.high)),
+      degrees(item.high!, 2)),
   })
   /** A day column (Daily 4×2, 6×3): day, glyph, the chance of rain (6×3), high, low. */
   const dayColumns = (limit: number, withChance: boolean, leading?: V3Node) => repeatList(daily, {
@@ -144,14 +148,17 @@ export function parts(name: V3Ref) {
     return leading ? stack({ axis: 'vertical', gap: 6, align: 'stretch' }, leading, strip) : strip
   }
   /** Day rows, as many as fit from `most` down to `least`; `spread` spaces the rows down the tile. */
-  const dayRowsFit = (spread: boolean, leading?: V3Node, most = 10, least = 4) => alternatives(
-    ...[10, 9, 8, 7, 6, 5, 4, 3].filter(limit => limit <= most && limit >= least).map(limit => dayRows(limit, spread, leading)))
+  const dayRowsFit = (spread: boolean, leading?: V3Node, most = 10, least = 4) => ruled(leading, alternatives(
+    ...[10, 9, 8, 7, 6, 5, 4, 3].filter(limit => limit <= most && limit >= least).map(limit => dayRows(limit, spread))))
   /** Day list rows (Daily tall tiles), as many as fit. */
-  const dayListFit = (gap: number, leading?: V3Node, most = 10, least = 4) => alternatives(
-    ...[10, 9, 8, 7, 6, 5, 4].filter(limit => limit <= most && limit >= least).map(limit => dayList(limit, gap, leading)))
+  const dayListFit = (gap: number, leading?: V3Node, most = 10, least = 4) => ruled(leading, alternatives(
+    ...[10, 9, 8, 7, 6, 5, 4].filter(limit => limit <= most && limit >= least).map(limit => dayList(limit, gap))))
   /** Hour list rows (Hourly tall tiles), as many as fit. */
-  const hourListFit = (gap: number, leading?: V3Node, most = 12, least = 4) => alternatives(
-    ...[12, 11, 10, 9, 8, 7, 6, 5, 4].filter(limit => limit <= most && limit >= least).map(limit => hourList(limit, gap, leading)))
+  const hourListFit = (gap: number, leading?: V3Node, most = 12, least = 4) => ruled(leading, alternatives(
+    ...[12, 11, 10, 9, 8, 7, 6, 5, 4].filter(limit => limit <= most && limit >= least).map(limit => hourList(limit, gap))))
+  /** A rule above a row list, clear of the first row's glyph (the list gap alone left it touching). */
+  const ruled = (leading: V3Node | undefined, list: V3Node) =>
+    leading ? stack({ axis: 'vertical', gap: 10, align: 'stretch', fill: true }, leading, list) : list
 
   return { nowTallFit, headerFit, hourColumns, dayColumnsFit, dayRowsFit, dayListFit, hourListFit, place, placeColumn, glyphNow, condition, conditionLine, big, title, small, highLow, rainElse, nowTall, header, header42, titleRow,
     nowLine, hourList, hours, dayList, dayRows, dayColumns, rule: () => rule() }

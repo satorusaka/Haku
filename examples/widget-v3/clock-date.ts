@@ -105,3 +105,10 @@ export function pageNumeral(field: Parameters<typeof sceneText>[1], size: number
  */
 export const grow = (node: V3Node, max = 2, min = 0.9): V3Node =>
   stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, modify(node, scaleToFill({ min, max })))
+/**
+ * Range faces (doc 36) that fill the tile: `top` stays at its size at the top, and `bottom` grows into the rest of the
+ * tile, sitting at its foot and start.
+ */
+export const pin = (top: V3Node, bottom: V3Node, max = 3, min = 0.9): V3Node =>
+  stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true }, top,
+    modify(bottom, scaleToFill({ min, max, align: 'start', vertical: 'end' })))
