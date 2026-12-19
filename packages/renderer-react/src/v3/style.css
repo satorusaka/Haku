@@ -436,9 +436,9 @@
 .hv3[data-motion="reduced"] .hv3-control[data-plain="true"][data-appear] > * { animation: hv3-fade-in var(--hv3-dur-quick) ease-out both; }
 .hv3[data-motion="off"] .hv3-control[data-plain="true"] > * { transition: none; animation: none; }
 /* The next picture (a new song's artwork) fades in over the old one, settling from a slight zoom. */
-.hv3 .hv3-image img.hv3-image-in { animation: hv3-image-in 520ms var(--hv3-ease-out) both; }
-.hv3 .hv3-image img.hv3-image-out { animation: hv3-image-out 520ms linear both; }
+.hv3 :is(.hv3-image, .hv3-artwork) img.hv3-image-in { animation: hv3-image-in 520ms var(--hv3-ease-out) both; }
+.hv3 :is(.hv3-image, .hv3-artwork) img.hv3-image-out { animation: hv3-image-out 520ms linear both; }
 @keyframes hv3-image-in { from { opacity: 0; transform: scale(1.06); } }
 @keyframes hv3-image-out { to { opacity: 0; } }
-.hv3 .hv3-image img.hv3-image-wait { opacity: 0; }
-.hv3[data-motion="reduced"] .hv3-image img.hv3-image-in { animation-name: hv3-fade-in; }
+.hv3 :is(.hv3-image, .hv3-artwork) img.hv3-image-wait { opacity: 0; }
+.hv3[data-motion="reduced"] :is(.hv3-image, .hv3-artwork) img.hv3-image-in { animation-name: hv3-fade-in; }

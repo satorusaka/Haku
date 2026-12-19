@@ -33,6 +33,8 @@ export function useGlide(resolve: SceneResolver): SceneResolver {
     const value = resolve(ref)
     if (typeof value !== 'number' || !Number.isFinite(value) || fixed(ref)) return value
     next.current.set(ref, value)
+    // Low power or reduced motion switched on mid-glide lands the mark at once (HAK-256).
+    if (level !== 'full') { glides.current.delete(ref); return value }
     const running = glides.current.get(ref)
     const current = running ? glideValue(running, now) : last.current.get(ref)
     if (running && running.reported === value) return now >= glideEnd(running) ? value : current

@@ -164,6 +164,17 @@ type ProgressContext = { now: number; quiet: boolean; resources: Record<string, 
  * with `seek` a 44-unit band over the bar scrubs it and sends the position on release, which holds until the player
  * reports it. Nothing loaded draws an empty bar and --:--.
  */
+/** When the input behind a position was last known to be right, while it is stale or unavailable; otherwise undefined. */
+function lastConfirmed(node: Extract<V3Node, { type: 'progress' }>, resources: ProgressContext['resources']) {
+  const expr = node.at ?? node.value
+  const alias = typeof expr === 'object' && expr && 'ref' in expr ? expr.ref.split('.')[0] : undefined
+  const resource = alias && Object.hasOwn(resources, alias) ? resources[alias] : undefined
+  if (!resource || resource.availability === 'ready' || resource.availability === 'loading') return undefined
+  const asOf = Date.parse(resource.asOf ?? String(resource.report?.asOf ?? ''))
+  // With no time of its own, a stale position holds where it was reported.
+  return Number.isFinite(asOf) ? asOf : -Infinity
+}
+
 export function Progress({ node, scope, context, common, redacted }: { node: Extract<V3Node, { type: 'progress' }>; scope: Scope; context: ProgressContext; common: Record<string, unknown>; redacted?: boolean }) {
   const value = read(node.value, scope), total = read(node.total, scope)
   const timing = typeof value === 'number' && typeof total === 'number' && total > 0 && value >= 0 ? { value, total } : undefined
@@ -178,7 +189,11 @@ export function Progress({ node, scope, context, common, redacted }: { node: Ext
   const now = node.times && Math.abs(tick - context.now) < 120_000 ? tick : context.now
   const at = read(node.at, scope)
   const measured = typeof at === 'string' ? Date.parse(at) : NaN
-  const elapsed = running && Number.isFinite(measured) ? Math.max(0, (now - measured) / 1000) : 0
+  // A stale or unavailable player may have stopped long ago: the position counts only to when its report was last
+  // confirmed, and a fresh report puts it back on the player's own position (doc 07, HAK-256).
+  const confirmed = lastConfirmed(node, context.resources)
+  const until = confirmed === undefined ? now : Math.min(now, confirmed)
+  const elapsed = running && Number.isFinite(measured) ? Math.max(0, (until - measured) / 1000) : 0
   const reported = timing && Math.min(timing.total, timing.value + elapsed)
 
   const seek = node.seek

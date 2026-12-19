@@ -29,7 +29,8 @@ export function useNumberGlide(value: unknown, duration: number, allowed: boolea
         : retarget(running, from, value, value, now, duration)
   }
   const current = glide.current
-  const moving = !!current && now < glideEnd(current)
+  // Low power or reduced motion switched on mid-glide lands the value at once (HAK-256).
+  const moving = !!current && level === 'full' && now < glideEnd(current)
   useEffect(() => moving ? clock.next(frame) : undefined)
   if (!moving) {
     glide.current = undefined

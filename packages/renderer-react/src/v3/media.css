@@ -91,7 +91,7 @@
 }
 .hv3 > .hv3-artwork::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0008, #0000 30%, #0000 62%, #0008); }
 .hv3 > .hv3-artwork { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; corner-shape: inherit; pointer-events: none; }
-.hv3 > .hv3-artwork > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hv3 > .hv3-artwork > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* A glyph button that lays out at its glyph (v2's): its 44-unit target is the centred hit surface every control has. */
 .hv3 :is(.hv3-column,.hv3-row,.hv3-grid) .hv3-control[data-outset="true"] { min-width: 0; min-height: 0; border-radius: 0; }
