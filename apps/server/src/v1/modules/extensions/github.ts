@@ -238,10 +238,11 @@ export function createGitHubExtensions({ curatedRepository, read = readGitHub, r
         return items
       })
     },
-    async browse() {
+    /** The curated catalog, cached for five minutes; `fresh` (Check now) reads it again so a moved pin shows at once. */
+    async browse(fresh = false) {
       if (!curatedRepository) return { curatedStatus: 'unconfigured', items: [] } as const
-      if (cache && Date.now() < cache.time + refreshAfter) return { curatedStatus: 'ready', items: cache.value } as const
-      if (!refresh && Date.now() >= nextRefresh) {
+      if (!fresh && cache && Date.now() < cache.time + refreshAfter) return { curatedStatus: 'ready', items: cache.value } as const
+      if (!refresh && (fresh || Date.now() >= nextRefresh)) {
         const repository = curatedRepository
         nextRefresh = Date.now() + 30000
         refresh = bounded(signal => curated(repository, signal)).then(value => {

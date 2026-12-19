@@ -706,6 +706,9 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   // The drawer reads the same scope as the tile. It opens only on an active, interactive display (never in Studio's canvas).
   const sections = manifest.drawer ? visibleDrawer(manifest.drawer, scope, resources) : []
   const titles = drawerTitle(manifest, scope, resources)
+  // The tile is named as the household named it (its label setting), else by its device, else by the widget, as in v2.
+  const label = (scope.$settings as Record<string, unknown> | undefined)?.label
+  const name = typeof label === 'string' && label.trim() ? label.trim() : drawerTitle({...manifest, drawer:undefined}, scope, resources).title
   canOpen.current = sections.length > 0 && !!env.active && variant !== 'ambient'
   const drawer = sections.length ? { title:titles.title, ...(canOpen.current ? { open:() => setDrawerOpen(true) } : {}) } : undefined
   const accent = manifest.palette?.accent
@@ -742,7 +745,7 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   {/* The clip would cut the tile's shadow and focus ring, so this pill under the tile draws them (ADR-032). */}
   {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}
     data-quiet={env.lowPower || env.reducedMotion} style={{'--hv3-color':style['--hv3-color' as never]} as CSSProperties} />}
-  <article ref={attach} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={manifest.title}
+  <article ref={attach} className="hv3" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/'+(layout[variant ?? 'interactive'] ? variant ?? 'interactive' : 'root')} dir={env.direction} lang={env.locale} aria-label={name}
     data-paint={bare ? layout.surface : paint} data-page-background={pageBackground} data-lit={lit} data-tone={attention ? 'attention' : undefined} data-surface={env.surface ?? 'solid'} data-shape={layout.shape ?? 'standard'} data-bare={bare || undefined}
     style={style} data-theme={env.theme} data-font={env.font} data-tinted={env.tinted} data-footprint={footprint}
     {...longPress}

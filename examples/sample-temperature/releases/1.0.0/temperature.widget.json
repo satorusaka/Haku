@@ -1,5 +1,6 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
+  "kind": "widget",
   "key": "example.temperature.readout",
   "release": "1.0.0",
   "title": "Temperature",
@@ -19,28 +20,40 @@
     {
       "footprint": "2x2",
       "root": {
-        "type": "stack",
+        "type": "column",
+        "arrange": {
+          "align": "stretch",
+          "justify": "between",
+          "fill": true
+        },
         "children": [
           {
             "type": "text",
             "text": {
-              "bind": "setting.label"
+              "ref": "$settings.label"
             },
-            "role": "label"
+            "role": "caption",
+            "typography": {
+              "lines": 2
+            }
           },
           {
             "type": "value",
             "value": {
-              "op": "format",
-              "value": {
-                "bind": "reading.value"
-              },
-              "style": "number"
+              "ref": "reading.value"
             },
             "unit": {
-              "bind": "reading.unit"
+              "ref": "reading.unit"
             },
-            "transition": "numberRoll"
+            "unitStyle": "compact",
+            "fallbackDigits": {
+              "ref": "reading.digits"
+            },
+            "fallback": "—",
+            "typography": {
+              "size": 40,
+              "weight": "thin"
+            }
           }
         ]
       }
@@ -48,31 +61,54 @@
     {
       "footprint": "2x1",
       "root": {
-        "type": "stack",
+        "type": "column",
+        "arrange": {
+          "align": "stretch",
+          "justify": "between",
+          "fill": true
+        },
         "children": [
           {
             "type": "text",
             "text": {
-              "bind": "setting.label"
+              "ref": "$settings.label"
             },
-            "role": "label"
+            "role": "caption",
+            "typography": {
+              "lines": 1
+            }
           },
           {
             "type": "value",
             "value": {
-              "op": "format",
-              "value": {
-                "bind": "reading.value"
-              },
-              "style": "number"
+              "ref": "reading.value"
             },
             "unit": {
-              "bind": "reading.unit"
+              "ref": "reading.unit"
             },
-            "transition": "numberRoll"
+            "unitStyle": "compact",
+            "fallbackDigits": {
+              "ref": "reading.digits"
+            },
+            "fallback": "—",
+            "typography": {
+              "size": 28,
+              "weight": "thin"
+            }
           }
         ]
       }
     }
-  ]
+  ],
+  "preview": {
+    "at": "2026-12-12T10:09:30",
+    "zone": "Asia/Singapore",
+    "reports": {
+      "reading": {
+        "value": 21.5,
+        "digits": 1,
+        "unit": "°C"
+      }
+    }
+  }
 }
