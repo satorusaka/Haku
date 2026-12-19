@@ -7,9 +7,9 @@ import { build } from 'vite'
 import watchFace from '../../../examples/widget-v3/watch-face.ts'
 import sunset from '../../../examples/widget-v3/sunset.ts'
 import date from '../../../examples/widget-v3/date.ts'
-import weatherStandby from '../../../examples/widget-v3/weather-standby.ts'
-import weatherSentence from '../../../examples/widget-v3/weather-sentence.ts'
-import weatherWeek from '../../../examples/widget-v3/weather-week.ts'
+import weatherBigTemp from '../../../examples/widget-v3/weather-big-temp.ts'
+import weatherWords from '../../../examples/widget-v3/weather-words.ts'
+import weatherWeekBoard from '../../../examples/widget-v3/weather-week-board.ts'
 import nowPlaying from '../../../examples/widget-v3/now-playing.ts'
 import { clock, fixtures, registry, sun, zone } from '../../../apps/server/dev/v3/fixtures.mjs'
 import { canonicalJson, parseManifest, resolveComplication, worstCaseComplication } from '@haku/contracts/v3'
@@ -65,8 +65,8 @@ try {
   }
   console.log('Full Page watch face rendered in', cases.length, 'cases.')
 
-  // The weather pages (HAK-296, HAK-460): StandBy, Sentence (the hourly curve over twelve columns) and Week.
-  const weatherPages = { standby: weatherStandby, sentence: weatherSentence, week: weatherWeek }
+  // The weather pages (HAK-296, HAK-460): Big temp, Weather words (the hourly curve over twelve columns) and Week board.
+  const weatherPages = { 'big-temp': weatherBigTemp, words: weatherWords, 'week-board': weatherWeekBoard }
   const resource = id => { const { report, availability, label } = fixtures.find(item => item.id === id); return { weather: { capability: 'weather.forecast.v1', report, availability, label, complete: true, actions: [] } } }
   const stations = [
     ['landscape-dark', {width:1180,height:820,theme:'dark'}, 'weather'],
@@ -88,7 +88,7 @@ try {
       },{manifest:station.manifest,registry,footprint:'page',resources:resource(id),complications:filled,env:{timeZone:zone,now:Date.parse(clock),...env}})
       assert.equal(report.status,'ok',key+' '+name+' '+JSON.stringify(report))
       await page.locator('.hv3').screenshot({path:`${out}/weather-${key}-${name}.png`})
-      if (key === 'sentence' && id === 'weather') {
+      if (key === 'words' && id === 'weather') {
         assert.equal(await page.locator('.hv3-columns').getAttribute('data-visible'),'12',name)
         assert.ok(await page.locator('.hv3-chart path').count() > 0, name)
       }

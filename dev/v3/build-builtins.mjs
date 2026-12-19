@@ -52,9 +52,9 @@ export const builtinSources = {
   'haku.year': 'examples/widget-v3/year.ts',
   // Milestone 6 Full Page references (doc 29). They seed now so the catalog is complete; placing a Full Page widget
   // in production comes with the Full Page part of the cutover.
-  'haku.weather-standby': 'examples/widget-v3/weather-standby.ts',
-  'haku.weather-sentence': 'examples/widget-v3/weather-sentence.ts',
-  'haku.weather-week': 'examples/widget-v3/weather-week.ts',
+  'haku.weather-big-temp': 'examples/widget-v3/weather-big-temp.ts',
+  'haku.weather-words': 'examples/widget-v3/weather-words.ts',
+  'haku.weather-week-board': 'examples/widget-v3/weather-week-board.ts',
   'haku.now-playing': 'examples/widget-v3/now-playing.ts',
 }
 

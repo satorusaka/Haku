@@ -369,7 +369,7 @@ export function columns(source: V3Ref, options: { limit: number; minWidth: numbe
  * each item an equal share of it; `separator` (such as `rule()`) sits between items only, never before the first or after
  * the last; `fit` shows as many whole items as fit the room, up to `limit`, like SwiftUI's ViewThatFits (HAK-454).
  */
-export function repeatList(source: V3Ref, options: { limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'between'
+export function repeatList(source: V3Ref, options: { limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'end' | 'between'
   fill?: boolean; fit?: boolean; separator?: V3Node; ahead?: boolean; scale?: { low: string; high: string }; leading?: V3Node; empty?: V3Node; item: (item: Fields, list: { low: V3Ref; high: V3Ref; today: V3Ref }) => V3Node }): V3Node {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
   const { item: draw, ...rest } = options

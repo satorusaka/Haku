@@ -4,7 +4,7 @@ import { forecast, moment } from './samples.ts'
 import { column, conditionText, daily, degrees, field, glyph, hourly, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
 import type { Typography } from './weather-pages.ts'
 
-// Week (HAK-460): a bold now tile on the condition wash, with the next few hours beside the place; feels-like and today's
+// Week board (HAK-460): a bold now tile on the condition wash, with the next few hours beside the place; feels-like and today's
 // rain chance as tiles under it, their values at the bottom left; and the days ahead as a list of equal rows with rules
 // between them and range bars on a shared scale, as many as fit. Landscape puts the list beside (3 : 2), portrait under.
 function page(k: number, portrait: boolean) {
@@ -26,7 +26,7 @@ function page(k: number, portrait: boolean) {
       value(clock.day, { level: 'secondary', typography: { ...small(11, 'medium'), numerals: 'proportional' } }),
       level(text(clock.monthLong, 'body', small(11, 'medium')), 'secondary')))
   const nextHours = repeatList(hourly, {
-    limit: 5, fit: true, axis: 'horizontal', gap: r(16),
+    limit: 5, fit: true, axis: 'horizontal', justify: 'end', gap: r(16),
     item: item => column({ align: 'center', gap: r(4) },
       value(item.time, { format: 'hour', typography: { size: r(10), family: 'mono' }, level: 'tertiary' }),
       glyph(item.condition, r(17)),
@@ -71,6 +71,6 @@ function page(k: number, portrait: boolean) {
   return { padding: r(12), background: 'theme' as const, root }
 }
 
-const base = widget('haku.weather-week', '1.0.0', 'Week', [weather], pageLayouts(k => page(k, false), k => page(k, true)), settings('Week'))
+const base = widget('haku.weather-week-board', '1.0.0', 'Week board', [weather], pageLayouts(k => page(k, false), k => page(k, true)), settings('Week board'))
 
 export default preview(base, { ...moment, reports: { weather: forecast() } })

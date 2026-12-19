@@ -253,7 +253,7 @@ export type V3Node = V3Common & (
    * their place while there are none. `fill` takes the parent's room and splits it into equal shares, one per item;
    * `separator` sits between items only; `fit` shows as many whole items as fit the room, up to `limit` (HAK-454).
    */
-  | { type: 'repeat'; source: V3Ref; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'between'; fill?: boolean
+  | { type: 'repeat'; source: V3Ref; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'end' | 'between'; fill?: boolean
       fit?: boolean; separator?: V3Node; ahead?: boolean; scale?: { low: string; high: string }; item: V3Node; leading?: V3Node; empty?: V3Node }
   /** A bar from `from` to `to` on a track running `min` to `max`, as v2's forecast bars (HAK-313). */
   | { type: 'span'; from: V3Ref; to: V3Ref; min: V3Ref; max: V3Ref }
