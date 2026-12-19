@@ -15,9 +15,10 @@
    the last line ("Thursday" in Fraunces) or a tall accent on the first was cut. Like trimmed text, tight text keeps .1em
    of padding above and below as room for that ink, and the matching negative margin keeps the layout on the line box.
    .1em stays above the ascenders of a line that line clamping hides. The fit inspector takes the room away while it
-   reads a tile (layout.ts), so scroll extents measure the line boxes. */
+   reads a tile (layout.ts), and clips the ink to the line box so it doesn't count as its containers' overflow; the text's
+   own extent past its line box is allowed up to that room (HAK-459). */
 .hv3 :is(.hv3-text,.hv3-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:.1em; margin-block:-.1em; }
-.hv3[data-inspecting] :is(.hv3-text,.hv3-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:0; margin-block:0; }
+.hv3[data-inspecting] :is(.hv3-text,.hv3-value)[data-sized][data-leading="tight"]:not([data-trim]) { padding-block:0; margin-block:0; overflow-y:clip; }
 .hv3 .hv3-value[data-unit-style="compact"] { display:flex; align-items:baseline; gap:calc(3 * var(--u)); }
 .hv3 > .hv3-value[data-unit-style="compact"] { justify-content:center; }
 .hv3 .hv3-value[data-value-length="long"] { zoom:.8; }
@@ -108,3 +109,5 @@
 }
 .hv3 > .hv3-column > .hv3-control[data-plain="true"]:only-child::before { content: none; }
 .hv3 > .hv3-column > .hv3-control[data-plain="true"]:only-child > [data-arranged] { margin: calc(14 * var(--u)); pointer-events: none; align-self: stretch; }
+/* HAK-460: while a grid measures its cells' smallest width, text capped at a number of lines counts as none: it truncates. */
+.hv3 .hv3-grid[data-measuring="minimum"] .hv3-text[data-lines] { contain:inline-size; }

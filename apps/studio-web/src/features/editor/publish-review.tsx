@@ -28,7 +28,7 @@ export function sameConfiguration(a: V1Configuration, b: V1Configuration) {
 
 const orientations = ["landscape", "portrait"] as const
 
-export function publicationChanges(next: V1Configuration, live?: V1Configuration) {
+export function publicationChanges(next: V1Configuration, live?: V1Configuration, catalog?: WidgetCatalog) {
   const result: string[] = []
   if (!live) return ["First publication"]
   const previousPages = new Map(live.pages.map(page => [page.id, page]))
@@ -42,6 +42,8 @@ export function publicationChanges(next: V1Configuration, live?: V1Configuration
     else {
       if (previous.name !== page.name) result.push(`Renamed ${previous.name} to ${page.name}`)
       if (canonical(previous.background) !== canonical(page.background)) result.push(`Background changed on ${page.name}`)
+      if (canonical(previous.appearance) !== canonical(page.appearance)) result.push(`Appearance changed on ${page.name}`)
+      if (previous.zoom !== page.zoom) result.push(`Zoom changed on ${page.name}`)
       for (const orientation of orientations) {
         if (Boolean(previous.layouts[orientation]) !== Boolean(page.layouts[orientation])) {
           result.push(`${orientationLabel[orientation]} layout ${page.layouts[orientation] ? "added to" : "removed from"} ${page.name}`)
@@ -49,7 +51,7 @@ export function publicationChanges(next: V1Configuration, live?: V1Configuration
       }
     }
     for (const widget of page.widgets) {
-      const name = widgetName(widget)
+      const name = widgetName(widget, catalog)
       const prior = previousWidgets.get(widget.id)
       if (!prior) {
         result.push(`${name} added to ${page.name}`)
@@ -66,7 +68,7 @@ export function publicationChanges(next: V1Configuration, live?: V1Configuration
           result.push(`${name} ${action} on ${page.name} in ${orientationLabel[orientation]}`)
         }
       }
-      const previousName = widgetName(prior.widget)
+      const previousName = widgetName(prior.widget, catalog)
       if (name !== previousName) result.push(`${previousName} renamed to ${name}`)
       const { label: _currentLabel, ...settings } = widget.settings
       const { label: _previousLabel, ...previousSettings } = prior.widget.settings
@@ -74,10 +76,11 @@ export function publicationChanges(next: V1Configuration, live?: V1Configuration
         result.push(`Settings changed for ${name}`)
       }
       if (canonical(widget.bindings) !== canonical(prior.widget.bindings)) result.push(`Binding changed for ${name}`)
+      if (canonical(widget.complications) !== canonical(prior.widget.complications)) result.push(`Complications changed for ${name}`)
     }
   }
   for (const [id, { page, widget }] of previousWidgets) {
-    if (!nextWidgetIds.has(id) && newPageIds.has(page.id)) result.push(`${widgetName(widget)} removed from ${page.name}`)
+    if (!nextWidgetIds.has(id) && newPageIds.has(page.id)) result.push(`${widgetName(widget, catalog)} removed from ${page.name}`)
   }
   if (canonical(next.pageOrder.filter(id => previousPages.has(id))) !== canonical(live.pageOrder.filter(id => newPageIds.has(id)))) {
     result.push("Page order changed")
@@ -87,6 +90,8 @@ export function publicationChanges(next: V1Configuration, live?: V1Configuration
     result.push(home ? `Home changed to ${home.name}` : "Home cleared")
   }
   if (canonical(next.profiles) !== canonical(live.profiles) || next.defaultOrientation !== live.defaultOrientation) result.push("Display profile changed")
+  // Anything published that the list above doesn't name still counts, so Publish never hides a real change.
+  if (!result.length && !sameConfiguration(next, live)) result.push("Other changes")
   return result
 }
 
@@ -96,7 +101,7 @@ const measured = /^(landscape|portrait) (\d+x\d+|page) at (\d+)% (\w+): needs (\
  * The server's measurement refusals (one per orientation, size, zoom and variant) folded into one line per widget,
  * orientation and size, naming the zooms that don't fit and the largest shortfall. Other issues pass through.
  */
-export function measurementIssues(config: V1Configuration, issues: readonly FieldIssue[]): ReviewIssue[] {
+export function measurementIssues(config: V1Configuration, issues: readonly FieldIssue[], catalog?: WidgetCatalog): ReviewIssue[] {
   const groups = new Map<string, { issue: FieldIssue; orientation: Orientation; footprint: string; zooms: Set<number>; needs: [number, number]; has: [number, number] }>()
   const result: ReviewIssue[] = []
   for (const issue of issues) {
@@ -132,7 +137,7 @@ export function measurementIssues(config: V1Configuration, issues: readonly Fiel
     const where = page ? ` on ${page.name}` : ""
     return {
       ...item, target: target && { ...target, orientation: group.orientation },
-      message: `${widget ? widgetName(widget) : "A widget"}${where} doesn’t fit ${group.footprint === "page" ? "as a" : "at"} ${size} in ${group.orientation} (${zooms.join(", ")} zoom): `
+      message: `${widget ? widgetName(widget, catalog) : "A widget"}${where} doesn’t fit ${group.footprint === "page" ? "as a" : "at"} ${size} in ${group.orientation} (${zooms.join(", ")} zoom): `
         + `it needs ${group.needs[0]}×${group.needs[1]} px and has ${group.has[0]}×${group.has[1]}. ${group.footprint === "page" ? "Show less in its page layout." : "Choose a larger size."}`,
     }
   })
@@ -161,7 +166,7 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
     const orientation = target.orientation
     const placed = new Set(page.layouts[orientation]?.placements.map(placement => placement.instanceId))
     return page.widgets.filter(widget => !placed.has(widget.id)).map(widget => ({
-      ...issue, message: `Place ${widgetName(widget)} on ${page.name} in ${orientation}.`, target: { ...target, widgetId: widget.id },
+      ...issue, message: `Place ${widgetName(widget, catalog)} on ${page.name} in ${orientation}.`, target: { ...target, widgetId: widget.id },
     }))
   })
   for (const [pageIndex, page] of config.pages.entries()) {
@@ -177,7 +182,7 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
         if (ids.length ? ids.every(usable) : optional) continue
         result.push({
           code: "RESOURCE_UNAVAILABLE", path: `/configuration/pages/${pageIndex}/widgets/${index}/bindings/${key}`,
-          message: `Choose ${capability.startsWith("light.") ? "a light" : "a resource"} for ${widgetName(widget)} on ${page.name}.`,
+          message: `Choose ${capability.startsWith("light.") ? "a light" : "a resource"} for ${widgetName(widget, catalog)} on ${page.name}.`,
           target: { pageId: page.id, widgetId: widget.id },
         })
       }
@@ -206,7 +211,7 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
   const rotating = pages.filter(page => !page.cover)
   const covers = pages.filter(page => page.cover && page.widgets[0])
   const home = pages.find(page => page.id === configuration.homePageId)
-  const changed = publicationChanges(configuration, live)
+  const changed = publicationChanges(configuration, live, catalog)
   const known = new Map(resources.filter(item => item.availability !== "retired").map(item => [item.id, item]))
   const controls = { allowed: 0, readOnly: 0, unbound: 0 }
   for (const page of pages) {
@@ -235,7 +240,7 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
   const fromExtensions = [...new Map(pages.flatMap(page => page.widgets)
     .filter(widget => !liveIds.has(widget.id))
     .flatMap(widget => { const entry = catalog?.get(widget.definitionId); return entry?.extension ? [[entry.id, entry] as const] : [] })).values()]
-  const allIssues = [...issues, ...measurementIssues(configuration, serverIssues)]
+  const allIssues = [...issues, ...measurementIssues(configuration, serverIssues, catalog)]
   const missingPlacement = allIssues.some(issue => issue.code === "MISSING_PLACEMENT")
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose() }}>
     <DialogPopup showCloseButton={!busy} className="max-w-[35rem]">
@@ -246,7 +251,7 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
       <DialogPanel className="px-0">
         <dl className="divide-y border-y border-haku-divider-subtle text-sm">
           <ReviewRow label="Pages">{rotating.length} · {rotating.map(page => page.name).join(", ")}</ReviewRow>
-          {covers.length > 0 && <ReviewRow label="Covers">{covers.map(page => `${v3EventKinds[page.cover!].title}: ${widgetName(page.widgets[0]!)}`).join(", ")}</ReviewRow>}
+          {covers.length > 0 && <ReviewRow label="Covers">{covers.map(page => `${v3EventKinds[page.cover!].title}: ${widgetName(page.widgets[0]!, catalog)}`).join(", ")}</ReviewRow>}
           <ReviewRow label="Home">{home?.name ?? "Choose a Home page"}
             {home && live?.homePageId === home.id && <span className="ms-2 text-haku-secondary">Unchanged</span>}
           </ReviewRow>

@@ -11,7 +11,7 @@ import { InspectorSections } from "./inspector-sections"
 import { builtInIcons, fieldDeclaration, fieldValue, settingDefaults, settingInput, settingValue } from "./settings/v3-setting"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
-import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, sizeChoicesFor, type CatalogEntry, type SizeChoice } from "./catalog"
+import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, sizeChoicesFor, type CatalogEntry, type SizeChoice, type WidgetCatalog } from "./catalog"
 import { NumberField, NumberFieldDecrement, NumberFieldGroup, NumberFieldIncrement, NumberFieldInput } from "@/components/ui/number-field"
 import { useContext } from "react"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -45,8 +45,11 @@ export type BindableLight = {
 }
 
 /** The widget's label setting, else `fallback` (pass the catalog title where the widget may not be a light). */
-export function widgetName(widget: DraftWidget, fallback = "Light") {
-  return typeof widget.settings.label === "string" && widget.settings.label.trim() ? widget.settings.label : fallback
+/** A widget's own label, else its catalog title: widgets without a `label` setting (most extension widgets) go by their title. */
+export function widgetName(widget: DraftWidget, from?: WidgetCatalog | CatalogEntry) {
+  if (typeof widget.settings.label === "string" && widget.settings.label.trim()) return widget.settings.label
+  const entry = from && "manifest" in from ? from : from?.get(widget.definitionId)
+  return entry?.title ?? "Widget"
 }
 
 

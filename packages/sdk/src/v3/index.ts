@@ -1,10 +1,10 @@
 // The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
 import type {
   V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3MultipleInput, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
-  V3SettingOption,
+  V3SettingOption, V3ShaderColors,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-export type { V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Setting, V3SettingOption }
+export type { V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Setting, V3SettingOption, V3ShaderColors }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
@@ -245,13 +245,19 @@ export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3No
   record({...node,when:[...(node.when ?? []),...conditions]})
 /**
  * Doc 35 (HAK-382): a page's own shader background, as the whole `backdrop` of a page layout with `background: 'own'`.
- * `colors` are up to four hex colours or `artworkColors(ref)`; without them the key colour's ramp. The page's content
+ * `colors` are up to four hex colours, `imageColors(ref)` or `colorFrom(ref, { map })`; without them the key colour's ramp. The page's content
  * draws in the dark theme on it.
  */
-export const shader = (preset: 'meshGradient' | 'grainGradient' | 'warp' | 'dotOrbit', options: { colors?: string[] | { artwork: V3Ref }; speed?: number } = {}): V3Node =>
+export const shader = (preset: 'meshGradient' | 'grainGradient' | 'warp' | 'dotOrbit', options: { colors?: string[] | V3ShaderColors; speed?: number } = {}): V3Node =>
   record({ type: 'shader', preset, ...(options.colors ? { colors: options.colors } : {}), ...(options.speed !== undefined ? { speed: options.speed } : {}) })
 /** A shader's colours sampled from an image, tuned for white text, cross-fading when it changes (HAK-382). */
-export const artworkColors = (image: V3Ref) => ({ artwork: image })
+/** A shader's colours sampled from an image, such as a song's cover art (HAK-461). */
+export const imageColors = (image: V3Ref): V3ShaderColors => ({ image })
+/**
+ * A shader's colours from one value (HAK-461): the colour it holds, or with `map` the host's colour for it, such as a
+ * weather condition's. The host ramps it into shades, tuned so white text reads.
+ */
+export const colorFrom = (value: V3Ref, options: { map?: 'weather' } = {}): V3ShaderColors => ({ color: value, ...(options.map ? { map: options.map } : {}) })
 /** An image; `aspect` (a number such as `1` or `16 / 9`, or `"16:9"`) keeps it at that ratio, as large as its box allows. */
 export const image = (source:V3Ref,fallback:V3Node,label?:string,aspect?:V3Aspect):V3Node =>
   record({type:'image',source,fallback,...(label ? {label} : {}),...(aspect ? {aspect} : {})})
@@ -364,8 +370,13 @@ export function columns(source: V3Ref, options: { limit: number; minWidth: numbe
  * spreading them edge to edge. `ahead` keeps only the days after today; `scale` names the items' low and high fields, and
  * `list.low` and `list.high` are the lowest low and highest high of the items shown, for a `span` bar.
  */
-export function repeatList(source: V3Ref, options: { limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'between'
-  fill?: boolean; ahead?: boolean; scale?: { low: string; high: string }; leading?: V3Node; empty?: V3Node; item: (item: Fields, list: { low: V3Ref; high: V3Ref; today: V3Ref }) => V3Node }): V3Node {
+/**
+ * The first `limit` items of a list down a column, or across a row (HAK-313). `fill` takes the parent's room and gives
+ * each item an equal share of it; `separator` (such as `rule()`) sits between items only, never before the first or after
+ * the last; `fit` shows as many whole items as fit the room, up to `limit`, like SwiftUI's ViewThatFits (HAK-454).
+ */
+export function repeatList(source: V3Ref, options: { limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'end' | 'between'
+  fill?: boolean; fit?: boolean; separator?: V3Node; ahead?: boolean; scale?: { low: string; high: string }; leading?: V3Node; empty?: V3Node; item: (item: Fields, list: { low: V3Ref; high: V3Ref; today: V3Ref }) => V3Node }): V3Node {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
   const { item: draw, ...rest } = options
   return record({ type: 'repeat', source, ...rest, item: draw(item, { low: reference('$list.low'), high: reference('$list.high'), today: reference('$list.today') }) })

@@ -660,6 +660,13 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
         high: { type: 'number', minimum: -100, maximum: 200, nullable: true },
         low: { type: 'number', minimum: -100, maximum: 200, nullable: true },
         humidity: { type: 'number', minimum: 0, maximum: 100, nullable: true },
+        // HAK-457: what the temperature feels like (in unit), wind now and the UV index.
+        feelsLike: { type: 'number', minimum: -100, maximum: 200, nullable: true },
+        windSpeed: { type: 'number', minimum: 0, maximum: 500, nullable: true },
+        windUnit: { type: 'string', maxLength: 8, enum: ['km/h', 'm/s', 'mph', 'kn'], nullable: true },
+        windBearing: { type: 'number', minimum: 0, maximum: 360, nullable: true },
+        windDirection: { type: 'string', maxLength: 2, enum: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], nullable: true },
+        uvIndex: { type: 'number', minimum: 0, maximum: 30, nullable: true },
         rainAt: { type: 'string', maxLength: 40, nullable: true },
         hourly: {
           type: 'array', maxItems: 12,

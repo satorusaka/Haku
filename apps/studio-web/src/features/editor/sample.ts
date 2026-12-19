@@ -28,11 +28,20 @@ const temperaturePackage: V3Manifest = {
   inputs: { sensor: { capability: "sensor.number.v1" } },
 }
 export const sampleTemperatureId = "00000000-0000-4000-8000-000000000014"
+/**
+ * A Full Page widget that takes complications, standing in for any extension page in the fixture and visual tests: no
+ * built-in page takes them since the Weather station split into Weather 1, Weather 2 and Weather 3 (HAK-460).
+ */
+const stationPackage: V3Manifest = {
+  ...builtin("haku.weather-3"), key: "fixture.weather-station", release: "1", title: "Weather station",
+  slots: { top: { accepts: ["text"], lines: 1 }, bottom: { accepts: ["inline", "text"], lines: 1 } },
+} as V3Manifest
 const entries: CatalogEntry[] = [
   { id: sampleLightId, key: "haku.light", title: "Light", manifest: builtin("haku.light") },
   ...[...builtins.values()].filter(item => item.key !== "haku.light").map((item, index) => ({
     id: `00000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`, key: item.key, title: item.title, manifest: item,
   })),
+  { id: "00000000-0000-4000-8000-000000000015", key: "fixture.weather-station", title: "Weather station", manifest: stationPackage, extension: { title: "Sample weather station", version: "1.0.0" } },
   { id: sampleTemperatureId, key: "fixture.temperature", title: "Temperature", manifest: temperaturePackage, extension: { title: "Sample temperature readout", version: "1.1.0" } },
 ]
 export const sampleCatalog = catalogOf(entries)

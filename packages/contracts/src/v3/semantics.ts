@@ -597,7 +597,10 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         case 'shader':
           if (!/^\/layouts\/\d+\/backdrop$/.test(path) || manifest.layouts[Number(path.split('/')[2])]?.footprint !== 'page')
             fail('SHADER_BACKDROP_ONLY',path,'a page layout\'s backdrop','nested or tile shader','Use a shader as the whole backdrop of a page layout with background: \'own\'.')
-          if (n.colors && !Array.isArray(n.colors)) read(n.colors.artwork,'colors/artwork',['string'])
+          if (n.colors && 'image' in n.colors) read(n.colors.image,'colors/image',['string'])
+          // HAK-461: a mapped value is checked as a mapped icon's name; a bare one must hold a colour string.
+          else if (n.colors && 'color' in n.colors && n.colors.map) visit({ type:'icon', name:{ ...n.colors.color, map:n.colors.map } },path+'/colors',{...scope,decoration:true},copies,depth+1)
+          else if (n.colors && 'color' in n.colors) read(n.colors.color,'colors/color',['string'])
           break
         case 'image':
           read(n.source,'source',['string'])
@@ -758,6 +761,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           visit(n.item,path+'/item',{...scope,list:true,item:source.items,scale},copies * Math.min(source.maxItems,n.limit),depth+1)
           if (n.leading) visit(n.leading,path+'/leading',scope,copies,depth+1)
           if (n.empty) visit(n.empty,path+'/empty',scope,copies,depth+1)
+          // A separator reads the scope outside the list, like leading, and is drawn once between each pair of items.
+          if (n.separator) visit(n.separator,path+'/separator',{...scope,decoration:true},copies * Math.max(1,Math.min(source.maxItems,n.limit) - 1),depth+1)
           break
         }
         case 'fitList': {

@@ -34,6 +34,24 @@
 .hv3 .hv3-row > .hv3-modifier[data-op="clip"]:has(> .hv3-modifier[data-op="frame"]) { height: max-content; }
 .hv3 .hv3-column > .hv3-modifier[data-op="clip"]:has(> .hv3-modifier[data-op="frame"]) { width: max-content; }
 
+/* HAK-455: frame('fill'). A filling wrapper takes its parent's room on that axis: the main axis of a row or column (a
+   grid cell and a repeated item lay out as rows), the cross axis by stretching. Wrappers inside the filling frame stretch
+   their content to it, so padding, background and clip fill the cell with the node inside. */
+.hv3 :is(.hv3-row,.hv3-cell,.hv3-repeat-item,.hv3-modifier[data-stretch]) > [data-fill-width] { flex:1 1 0; min-width:0; }
+.hv3 :is(.hv3-row,.hv3-cell,.hv3-repeat-item,.hv3-modifier[data-stretch]) > [data-fill-height] { align-self:stretch; min-height:0; }
+.hv3 :is(.hv3-column,.hv3) > [data-fill-height] { flex:1 1 0; min-height:0; }
+.hv3 :is(.hv3-column,.hv3) > [data-fill-width] { align-self:stretch; min-width:0; }
+.hv3 .hv3-modifier[data-stretch] { display:flex; }
+.hv3 .hv3-modifier[data-stretch] > :not(.hv3-decoration) { flex:1 1 auto; align-self:stretch; min-width:0; min-height:0; }
+
+/* HAK-456: a bar or rule takes its size from a frame, as a SwiftUI shape fills what it is offered: a span's or progress
+   bar's thickness, a rule's length or weight. Across the axis a frame doesn't size, the framed bar still spans its row or
+   column, as it does unframed. */
+.hv3 .hv3-modifier[data-op="frame"][data-frame-height] > :is(.hv3-span,.hv3-progress,.hv3-rule) { height:100%; }
+.hv3 .hv3-modifier[data-op="frame"][data-frame-width] > :is(.hv3-span,.hv3-progress,.hv3-rule) { width:100%; min-width:0; }
+.hv3 .hv3-modifier[data-op="frame"]:not([data-frame-width]) > :is(.hv3-span,.hv3-progress,.hv3-rule[data-axis="horizontal"]) { width:100%; }
+.hv3 :is(.hv3-row,.hv3-cell,.hv3-repeat-item) > .hv3-modifier[data-op="frame"]:not([data-frame-width]):has(> :is(.hv3-span,.hv3-progress,.hv3-rule[data-axis="horizontal"])) { flex:1 1 0; min-width:calc(24 * var(--u)); }
+.hv3 .hv3-column > .hv3-modifier[data-op="frame"]:not([data-frame-width]):has(> :is(.hv3-span,.hv3-progress,.hv3-rule[data-axis="horizontal"])) { align-self:stretch; }
 /* Doc 36: scaleToFill grows into all the room its stack gives it and scales everything inside by --hv3-fill-scale. The
    content is laid out at its own size (max-content); align places it across and vertical down. */
 .hv3 .hv3-modifier[data-op="scaleToFill"] { flex: 1 1 0; align-self: stretch; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }

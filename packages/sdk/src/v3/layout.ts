@@ -33,13 +33,19 @@ export const clip = (radius:number | 'concentric'):V3Modifier => ({op:'clip',rad
  */
 export const opensCover = (event:string, input:{alias:string}):V3Modifier => ({op:'opensCover',event,input:input.alias})
 /**
+ * A size in units, or `'fill'`: take all the room the parent offers on that axis (a grid cell, a stack's share), like
+ * SwiftUI's `.frame(maxWidth: .infinity)`. The modifiers before it and the node stretch to the filled box, so a tile made
+ * of padding, background and clip fills its cell (HAK-455). `frame('fill')` fills both axes.
+ */
+export const frame = (size:{width?:number | 'fill';height?:number | 'fill'} | 'fill'):V3Modifier =>
+  size === 'fill' ? {op:'frame',width:'fill',height:'fill'} : {op:'frame',...size}
+/**
  * Grow the node into all the room its stack gives it and scale everything inside by one factor until it fills that
  * room: a clock's digits, a big temperature (doc 36). Author it at its smallest size; `max` caps the growth (default 4),
  * `min` lets it shrink below the authored size (default 1, never). `align` places it across the room. Put it last.
  */
 export const scaleToFill = (options:{min?:number; max?:number; align?:'start'|'center'|'end'; vertical?:'start'|'center'|'end'} = {}):V3Modifier =>
   ({op:'scaleToFill',...options})
-export const frame = (size:{width?:number;height?:number}):V3Modifier => ({op:'frame',...size})
 export const background = (paint:'primary'|'accent'|'surface'|'accentWash'):V3Modifier => ({op:'background',paint})
 /**
  * A categorical paint: a slot 0–7, or a calendar's colour, `tone(item.color)` (HAK-371). Tinted appearance paints it in
