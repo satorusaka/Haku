@@ -1,5 +1,5 @@
 import {
-  imageColors, shader, button, clip, countdown, event, icon, image, input, joined, level, marquee, modify, more, presents, setting, stack, text,
+  alternatives, imageColors, shader, button, clip, countdown, event, icon, image, input, joined, level, marquee, modify, more, presents, setting, stack, text,
   textSetting, when, widget, preview,
 } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
@@ -60,14 +60,22 @@ const square = (radius: number) => stack({ axis: 'vertical', align: 'stretch', j
 /** Where it plays: the display's name for the player and the app, "Living room · Spotify". */
 const source = (title: number) => level(text(joined(' · ', setting(settings, 'label'), field('app')), 'caption',
   { size: Math.round(title * 0.34), weight: 'medium', lines: 1 }), 'secondary')
-/** The source line, the title large and bold on up to two lines, and the artist sliding on one. */
-const words = (title: number, top: V3Node = source(title), align: 'stretch' | 'center' = 'stretch') =>
-  stack({ axis: 'vertical', gap: 6, align, justify: 'center', fill: true },
+/**
+ * The source line, the title bold, and the artist sliding on one line. The title is 80% of the scale the source and
+ * artist take theirs from (19 Dec), so a long one shows more. Landscape lets it run to three lines where the column
+ * has the height, else two.
+ */
+const words = (title: number, top: V3Node = source(title), align: 'stretch' | 'center' = 'stretch', most: 2 | 3 = 2) => {
+  const heading = (value: Parameters<typeof text>[0], lines: number) =>
+    text(value, 'title', { size: Math.round(title * 0.8), weight: 'bold', lines, leading: 'tight' })
+  const name = most === 3 ? alternatives(heading(field('title'), 3), heading(field('title'), 2)) : heading(field('title'), 2)
+  return stack({ axis: 'vertical', gap: 6, align, justify: 'center', fill: true },
     top,
-    when(text(field('title'), 'title', { size: title, weight: 'bold', lines: 2, leading: 'tight' }), titled),
-    when(text('Nothing playing', 'title', { size: title, weight: 'bold', lines: 2, leading: 'tight' }), { ...titled, present: false }),
+    when(name, titled),
+    when(heading('Nothing playing', 2), { ...titled, present: false }),
     when(level(marquee(text(field('artist'), 'title', { size: Math.round(title * 0.5), weight: 'regular', lines: 1 })), 'secondary'),
       { field: field('artist'), present: true }))
+}
 
 const backdrop = shader('meshGradient', { colors: imageColors(field('artwork')), speed: 0.15 })
 
@@ -83,12 +91,12 @@ const landscape = (title: number, control: number, gap: number, inset: Inset) =>
   stack({ axis: 'vertical', gap: Math.round(gap * 0.75), align: 'stretch', fill: true },
     heading,
     stack({ axis: 'horizontal', gap, align: 'stretch', fill: true },
-      cover(Math.round(title / 5)), words(title), stack({ axis: 'vertical', justify: 'start' }, more({ outset: true }))),
+      cover(Math.round(title / 5)), words(title, undefined, undefined, 3), stack({ axis: 'vertical', justify: 'start' }, more({ outset: true }))),
     position(true),
     row(control)),
   // Resting: the artwork the largest square of its half beside larger words, with the bar kept under them.
   stack({ axis: 'vertical', gap: Math.round(gap * 0.75), align: 'stretch', fill: true },
-    stack({ axis: 'horizontal', gap, align: 'center', fill: true }, square(Math.round(title / 5)), words(Math.round(title * 1.15))),
+    stack({ axis: 'horizontal', gap, align: 'center', fill: true }, square(Math.round(title / 5)), words(Math.round(title * 1.15), undefined, undefined, 3)),
     position()))
 
 /** Portrait: the artwork across the top, the words centred in the height under it with More on the source line, the bar, the row. */
