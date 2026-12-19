@@ -24,7 +24,8 @@ export const v1StudioSilenceMs = 45_000
  *   Resources are shared by every Space, so ids are empty.
  * - `extensions`: installed extensions and their updates (Owner only).
  * - `people`: accounts, invitations and Space members (Owner only).
- * - `household`: the household's location, time zone and formats.
+ * - `household`: the household's location, time zone, formats and defaults. A connection adding or retiring a calendar,
+ *   weather source or media player can change the defaults too, under `resources`.
  * - `space`: a Space was created, renamed or archived. Ids are Space ids.
  */
 export const v1StudioTopics = [

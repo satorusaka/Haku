@@ -26,6 +26,10 @@ The `hourCycle` setting kind gains `auto`, and a `time` node with `auto` or no h
 
 Added 16 December 2026 (HAK-303). `formats.weekStart` (`auto`, `monday`, `sunday`, `saturday`; migration 0098) is the first day of the week for calendars, week lists and dates, shown as **Week starts on** in Settings › Formats. `firstWeekday(weekStart, locale)` in `@haku/contracts` turns it into 0 = Sunday … 6 = Saturday; Automatic follows the language's region from a fixed CLDR table, so displays in different browsers agree, and Monday when there is no region. v3 hosts pass the result as `env.firstWeekday` (`displayFirstWeekday` in the renderer resolves it for a display); the server measures v3 widgets with it. ISO week numbers stay ISO.
 
+### Defaults
+
+Added 20 December 2026 (HAK-472; plan: doc 00 in the Household Defaults Linear project). The household keeps the sources widgets follow: an ordered list of calendars with no limit, **Add new calendars** (on by default), a holidays calendar, a weather source and a media player (`GET`/`PUT /api/v1/household/defaults`, Owner only to change; migration 0110). A null weather source or media player is Automatic: the first usable one in picker order. The holidays calendar is never also in the list. While Add new calendars is on, a calendar a connection adds joins the end of the list; a retired resource leaves every default it was in. A disabled calendar stays in the list and is left out of `resolved` until it is enabled again. Widgets start following these defaults in HAK-473.
+
 ### Units
 
 With Metric or Imperial, the server converts temperatures between °C and °F when it projects reports for displays, the Overview and Studio's previews: `weather.forecast.v1`, `climate.control.v1`, and `sensor.number.v1` and `control.number.v1` reports whose unit is °C or °F. A settable range becomes whole °F or half °C inside the device's range. A command's target is converted back to the device's unit and step before dispatch, so confirmation compares like with like. Automatic converts nothing. Imperial is US customary, as in Home Assistant; wind, rain and distance follow when Haku first shows them.

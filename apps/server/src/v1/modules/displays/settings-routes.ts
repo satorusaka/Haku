@@ -1,5 +1,5 @@
 import {
-  v1DisplaySettingsWriteSchema, v1HouseholdFormatsSchema, v1HouseholdLocationSchema, v1HouseholdTimeZoneWriteSchema, v1LocalSettingsImportSchema, v1SettingsPinWriteSchema, v1ViewportSchema, v1CalibrationRequestSchema,
+  v1DisplaySettingsWriteSchema, v1HouseholdDefaultsSchema, v1HouseholdFormatsSchema, v1HouseholdLocationSchema, v1HouseholdTimeZoneWriteSchema, v1LocalSettingsImportSchema, v1SettingsPinWriteSchema, v1ViewportSchema, v1CalibrationRequestSchema,
 } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
@@ -8,6 +8,8 @@ import { inV1Transaction } from '../../database.ts'
 import { validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import { calibrateDraft } from './screen.ts'
+import { noticeStudio } from '../studio/changes.ts'
+import { readHouseholdDefaults, saveHouseholdDefaults } from './household-defaults.ts'
 import { auditedChange, humanAudit, recordAudit, type AuditActor } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { displayCookie, readDisplaySession } from './pairings.ts'
@@ -84,6 +86,21 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
     const saved = await auditedChange(pool, humanAudit(owner, request.id), 'household.formats.set', [],
       db => saveHouseholdFormats(db, formats))
     changes.emit('household', '')
+    return saved
+  })
+
+  app.get('/api/v1/household/defaults', async request => {
+    await requireSession(pool, request)
+    return readHouseholdDefaults(pool)
+  })
+
+  app.put('/api/v1/household/defaults', { bodyLimit: 65536 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const defaults = validate(v1HouseholdDefaultsSchema, request.body)
+    const saved = await auditedChange(pool, humanAudit(owner, request.id), 'household.defaults.set', [],
+      db => saveHouseholdDefaults(db, defaults))
+    // Displays don't read the defaults (publish does), so only Studio hears of them.
+    noticeStudio(null, { topic: 'household', ids: [] })
     return saved
   })
 
