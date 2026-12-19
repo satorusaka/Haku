@@ -12,6 +12,7 @@ import { Alert } from "@/components/ui/alert"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { ActionMenu } from "@/components/haku/action-menu"
 import { StudioIcon } from "@/components/haku/icon"
+import { Group, GroupSeparator } from "@/components/ui/group"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -540,17 +541,18 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
                 {catalog.size > 0 && <ToolbarButton disabled={full || !pages.length} onClick={() => setPicker(true)}
                   render={<Button variant="jade" size="sm" />}><StudioIcon icon={Add01Icon} />Add widget</ToolbarButton>}
                 {/* Doc 35: Add page opens the page picker; the icon button beside it adds an empty grid page at once. */}
-                <div role="group" aria-label="Add page" className="flex">
+                <Group aria-label="Add page">
                   <ToolbarButton disabled={configuration.pages.length >= 32 && !catalog.size} onClick={() => setPagePicker(true)}
-                    render={<Button variant="outline" size="sm" className="rounded-e-none" />}><StudioIcon icon={Layers01Icon} />Add page</ToolbarButton>
+                    render={<Button variant="outline" size="sm" />}><StudioIcon icon={Layers01Icon} />Add page</ToolbarButton>
+                  <GroupSeparator />
                   <Tooltip>
                     <TooltipTrigger render={<ToolbarButton disabled={configuration.pages.length >= 32} onClick={addPageNow} aria-label="Add grid page"
-                      render={<Button variant="outline" size="icon-sm" className="rounded-s-none border-s-0" />} />}>
+                      render={<Button variant="outline" size="icon-sm" />} />}>
                       <StudioIcon icon={DashboardSquareAddIcon} />
                     </TooltipTrigger>
                     <TooltipPopup>Add grid page</TooltipPopup>
                   </Tooltip>
-                </div>
+                </Group>
               </ToolbarGroup>}
               {!readOnly && <ToolbarSeparator orientation="vertical" />}
               <ToolbarGroup aria-label="History" className="gap-0 rounded-md bg-shell p-0.5">
