@@ -6,3 +6,4 @@ dist/
 !.env.example
 
 /deploy/secrets/
+motion-recordings/
