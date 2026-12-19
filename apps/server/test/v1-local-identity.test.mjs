@@ -1571,9 +1571,13 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       })), true)
       assert.deepEqual((await impact())[0].controls, [target])
       await assert.rejects(pool.query('DELETE FROM haku_v1.display_revision_bindings WHERE revision_id = $1', [revision]), { code: '42501' })
-      const inUse = await activate(updated.id, widget.id)
-      assert.equal(inUse.statusCode, 422)
-      assert.deepEqual(inUse.json().affectedDisplayIds, [displayId])
+      // A version the display can't take still activates; the display keeps its revision until fixed (HAK-463).
+      const held = await activate(updated.id, widget.id)
+      assert.equal(held.statusCode, 200, held.body)
+      assert.equal((await owner('GET', display)).json().activeRevisionId, currentRevision)
+      assert.equal((await setupDb.query('SELECT FROM haku_v1.display_widget_holds WHERE display_id = $1', [displayId])).rowCount, 1)
+      assert.equal((await activate(widget.id, updated.id)).statusCode, 200)
+      currentRevision = (await owner('GET', display)).json().activeRevisionId
       assert.equal((await owner('DELETE', definitionPath)).json().code, 'WIDGET_IN_USE')
 
       // A binding the active revision already holds may stay through a republish while its resource is disabled.
@@ -1692,21 +1696,34 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const count = async () => (await setupDb.query(
         'SELECT count(*)::int AS count FROM haku_v1.display_revisions WHERE display_id = ANY($1::uuid[])', [ids],
       )).rows[0].count
-      const incompatible = await activate(bad.id, v1.id)
-      assert.equal(incompatible.statusCode, 422, incompatible.body)
-      assert.deepEqual(incompatible.json().affectedDisplayIds, [ids[1]])
-      assert.equal(incompatible.json().issues[0].code, 'UNSUPPORTED_FOOTPRINT')
-      assert.ok(incompatible.json().issues[0].path.startsWith('/displays/' + ids[1] + '/configuration'))
-      assert.deepEqual((await state()).map(row => row.active_revision_id), initial.map(revision => revision.id))
-      assert.equal(await count(), 2)
+      // A version one display can't take still activates; that display keeps its revision and the old version (HAK-463).
+      const partial = await activate(bad.id, v1.id)
+      assert.equal(partial.statusCode, 200, partial.body)
+      const holding = await state()
+      assert.deepEqual(holding.map(row => row.version_id), [bad.id, v1.id])
+      assert.notEqual(holding[0].active_revision_id, initial[0].id)
+      assert.equal(holding[1].active_revision_id, initial[1].id)
+      const { rows: holds } = await setupDb.query(
+        'SELECT display_id, held_version_id, target_version_id, issues FROM haku_v1.display_widget_holds WHERE definition_id = $1', [v1.definitionId])
+      assert.deepEqual(holds.map(hold => [hold.display_id, hold.held_version_id, hold.target_version_id]), [[ids[1], v1.id, bad.id]])
+      assert.equal(holds[0].issues[0].code, 'UNSUPPORTED_FOOTPRINT')
+      const tray = (await owner('GET', '/notifications')).json().items.filter(item => item.kind === 'displayHeldBack' && ids.includes(item.display.id))
+      assert.deepEqual(tray.map(item => [item.display.id, item.kept, item.latest, item.problem.code]), [[ids[1], '1.0.0', '3.0.0', 'UNSUPPORTED_FOOTPRINT']])
+      // Going back to the held version republishes both and ends the hold.
+      assert.equal((await activate(v1.id, bad.id)).statusCode, 200)
+      assert.deepEqual((await state()).map(row => row.version_id), [v1.id, v1.id])
+      assert.equal((await setupDb.query('SELECT FROM haku_v1.display_widget_holds WHERE definition_id = $1', [v1.definitionId])).rowCount, 0)
+      assert.equal((await owner('GET', '/notifications')).json().items.filter(item => item.kind === 'displayHeldBack' && ids.includes(item.display.id)).length, 0)
+      assert.equal(await count(), 5)
 
       // Publish and global activation can serialize in either order, with v2 active on both displays.
-      const [publication, activated] = await Promise.all([publish(ids[0], 1, initial[0].id), activate(v2.id, v1.id)])
+      const current = (await state())[0].active_revision_id
+      const [publication, activated] = await Promise.all([publish(ids[0], 1, current), activate(v2.id, v1.id)])
       assert.ok([201, 409].includes(publication.statusCode), publication.body)
       assert.equal(activated.statusCode, 200, activated.body)
       const upgraded = await state()
       assert.deepEqual(upgraded.map(row => row.version_id), [v2.id, v2.id])
-      assert.equal(await count(), publication.statusCode === 201 ? 5 : 4)
+      assert.equal(await count(), publication.statusCode === 201 ? 8 : 7)
       assert.equal((await activate(v1.id, v2.id)).statusCode, 200)
       const reverted = await state()
       assert.deepEqual(reverted.map(row => row.version_id), [v1.id, v1.id])

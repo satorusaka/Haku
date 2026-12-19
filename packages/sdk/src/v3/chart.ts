@@ -35,7 +35,7 @@ export const windowTime = (): NonNullable<V3ChartScales['x']> => record({ kind: 
 export const itemsTime = (options: { padding?: 'halfStep' } = {}): NonNullable<V3ChartScales['x']> =>
   record({ kind: 'time', domain: 'items', ...options })
 /** Fit observed values and rules, padded outward to a 1, 2 or 5 step. No implicit zero. */
-export const fit = (unit?: string, options: Pick<V3ChartLinear, 'resolution' | 'padding'> = {}): V3ChartLinear =>
+export const fit = (unit?: string, options: Pick<V3ChartLinear, 'resolution' | 'padding' | 'minSpan'> = {}): V3ChartLinear =>
   record({ kind: 'linear', domain: 'fit', ...(unit ? { unit } : {}), padding: 'auto', ...options })
 /** Fit that always reaches zero, for bars and signed values. */
 export const zeroBased = (unit?: string): V3ChartLinear => record({ kind: 'linear', domain: 'includeZero', ...(unit ? { unit } : {}) })
