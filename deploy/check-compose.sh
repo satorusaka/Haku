@@ -184,6 +184,24 @@ NODE
 )
 unset setup_code
 
+echo 'Verify the Studio live connection opens through the HTTPS proxy.'
+HAKU_SMOKE_OWNER_COOKIE="$v1_cookie" node --input-type=module - <<'NODE'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { WebSocket } from 'ws'
+const origin = process.env.HAKU_ORIGIN
+const socket = new WebSocket(origin.replace(/^https:/, 'wss:') + '/api/v1/studio/stream', ['haku.studio.v1'], {
+  headers: { origin, cookie: process.env.HAKU_SMOKE_OWNER_COOKIE },
+})
+const timer = setTimeout(() => socket.terminate(), 10000)
+const [data] = await once(socket, 'message')
+clearTimeout(timer)
+const frame = JSON.parse(String(data))
+assert.equal(socket.protocol, 'haku.studio.v1')
+assert.deepEqual([frame.v, frame.seq, frame.type], [1, 1, 'sync'])
+socket.close()
+NODE
+
 echo 'Enroll the separate example sensor on an isolated Docker network and verify reconnect.'
 adapter_token=$(openssl rand -hex 32)
 adapter_provider_id=$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')

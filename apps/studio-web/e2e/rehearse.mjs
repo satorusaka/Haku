@@ -55,6 +55,10 @@ try {
   // Chrome's service workers need a trusted TLS origin even when a test context ignores certificate errors.
   const certificatePin = createHash('sha256').update(new X509Certificate(cert).publicKey.export({ type: 'spki', format: 'der' })).digest('base64')
   let appPort
+  // A server outage as browsers see it (HAK-427): open WebSockets drop and the server stops answering until it's over.
+  let outageUntil = 0
+  const tunnels = new Set()
+  const down = url => Date.now() < outageUntil && !url.pathname.startsWith('/studio') && !url.pathname.startsWith('/__rehearsal/')
   front = createServer({ cert, key }, async (req, res) => {
     const url = new URL(req.url, 'https://rehearsal')
     if (url.pathname === '/__rehearsal/github' && req.method === 'PUT' && github) {
@@ -73,6 +77,14 @@ try {
       res.writeHead(204)
       return res.end()
     }
+    if (url.pathname === '/__rehearsal/outage' && req.method === 'PUT') {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      outageUntil = Date.now() + Math.min(Number(JSON.parse(body).ms) || 0, 60_000)
+      for (const tunnel of tunnels) tunnel.destroy()
+      return res.writeHead(204).end()
+    }
+    if (down(url)) return req.socket.destroy()
     if (url.pathname === '/__rehearsal/sensors' && req.method === 'PUT' && sensorHomeAssistant) {
       let body = ''
       for await (const chunk of req) body += chunk
@@ -104,8 +116,11 @@ try {
     upstream.on('error', () => { res.writeHead(502); res.end() })
     req.pipe(upstream)
   })
-  // Display runtime WebSocket.
+  // Display runtime and Studio WebSockets.
   front.on('upgrade', (req, socket, head) => {
+    if (down(new URL(req.url, 'https://rehearsal'))) return socket.destroy()
+    tunnels.add(socket)
+    socket.once('close', () => tunnels.delete(socket))
     const backend = connect(appPort, '127.0.0.1', () => {
       backend.write(`${req.method} ${req.url} HTTP/1.1\r\n` + Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n') + '\r\n\r\n')
       if (head.length) backend.write(head)

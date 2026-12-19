@@ -12,6 +12,8 @@ Use `npm run serve:disposable --workspace @haku/studio-web` for an interactive p
 
 The test output is under `apps/studio-web/e2e/test-results/`. Run the regular Chrome suite separately to check the design baselines and Display Runtime theme isolation.
 
+The live connection scenario (`live-connection.e2e.ts`) uses two signed-in browsers. A rename, a waiting screen and its pairing must reach the other one within 5 seconds, which is well under the 60-second fallback poll. The editor preview must follow the Home Assistant sensor fixture, and the editor must say when another tab publishes its display. `PUT /__rehearsal/outage` with `{ "ms": 8000 }` then drops every WebSocket and stops the server answering. Studio has to show Server offline, then catch up on a change made during the outage.
+
 The rotate reactions scenario (`smart-rotate.e2e.ts`, formerly Smart rotate) runs the [media and calendar fixture](../../../examples/media-calendar/README.md) on the same private interface as an external adapter. It starts playback and an event through the fixture's HTTP controls, then checks that the paired display rotates to the Music and Agenda pages with the R11 label, that going Home by hand stops it, and that the Studio Reactions row turns media off. `serve:disposable` prints the fixture's endpoint, token and a play command.
 
 The rehearsal pairs and drives the React Display Runtime, including `react-display.e2e.ts`. To run only those display checks, use `npm run rehearse --workspace @haku/studio-web -- react-display.e2e.ts`. The rehearsal trusts its own disposable TLS certificate for Chrome service workers. The packaged build serves the same React Display Runtime.
