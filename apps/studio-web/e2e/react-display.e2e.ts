@@ -74,36 +74,35 @@ test("Home Assistant sensor tiles stay live on the paired display at every footp
   try {
     const screen = await kiosk.newPage()
     await addScreen(page, screen, id, origin)
-    const calibration = screen.getByRole("dialog", { name: "Check the edges" })
-    await calibration.getByRole("button", { name: "Keep current size" }).click()
-    await expect(calibration).toBeHidden()
     const temperature = screen.getByRole("article", { name: "Fixture temperature" })
     const doors = screen.getByRole("article", { name: "Fixture front door" })
     const compact = doors.and(screen.locator('[data-footprint="1x1"]'))
     const larger = doors.and(screen.locator('[data-footprint="2x1"], [data-footprint="2x2"]'))
-    await expect(temperature.locator(".hd2-value")).toHaveText(["22.8°C", "22.8°C", "22.8°C"])
-    await expect(compact.getByRole("img", { name: "Closed" })).toBeVisible()
-    await expect(larger.locator(".hd2-text[data-role=title]")).toHaveText(["Closed", "Closed"])
+    await expect(temperature.locator(".hv3-value")).toHaveText(["22.8°C", "22.8°C", "22.8°C"])
+    // 1×1 shows the door as its icon only, lit when open.
+    await expect(compact.locator("svg")).toBeVisible()
+    await expect(larger.locator(".hv3-text[data-role=title]")).toHaveText(["Closed", "Closed"])
+    await expect(doors.and(screen.locator("[data-lit]"))).toHaveCount(0)
     await expect(screen.getByRole("article", { name: "Fixture washer" }).first()).toContainText("Ready to start")
 
     await state("sensor.temperature", "23.92")
     await state("binary_sensor.front_door", "on")
-    await expect(temperature.locator(".hd2-value")).toHaveText(["23.9°C", "23.9°C", "23.9°C"])
-    await expect(larger.locator(".hd2-text[data-role=title]")).toHaveText(["Open", "Open"])
+    await expect(temperature.locator(".hv3-value")).toHaveText(["23.9°C", "23.9°C", "23.9°C"])
+    await expect(larger.locator(".hv3-text[data-role=title]")).toHaveText(["Open", "Open"])
     await expect(doors.and(screen.locator("[data-lit]"))).toHaveCount(3)
-    await expect(compact.getByRole("img", { name: "Open" })).toBeVisible()
     await capture(screen, info, "home-assistant-sensors-dark")
 
     const display = await request("GET", path + "/settings", 200)
     await request("PUT", path + "/settings", 200, {
       expectedVersion: display.version, settings: { ...display.settings, appearance: { ...display.settings.appearance, mode: "light" } },
     })
-    await expect(doors.first().locator('xpath=ancestor::*[@data-haku-display-theme][1]')).toHaveAttribute("data-theme", "light")
+    await expect(doors.and(screen.locator('[data-theme="light"]'))).toHaveCount(3)
     await capture(screen, info, "home-assistant-sensors-light")
     await state("binary_sensor.front_door", "unavailable")
-    await expect(doors.and(screen.locator('[data-state="unavailable"]'))).toHaveCount(3)
+    // Unavailable, the host fades the tile and says so (doc 27); it is never lit.
+    await expect(doors.and(screen.locator('[data-faded="true"]'))).toHaveCount(3)
     await expect(doors.and(screen.locator("[data-lit]"))).toHaveCount(0)
-    await expect(doors.locator(".hd-light-status")).toHaveText(["No data", "No data", "No data"])
+    await expect(doors.getByRole("status")).toHaveText([/^Unavailable/, /^Unavailable/, /^Unavailable/])
   } finally {
     await kiosk.close()
   }
@@ -111,12 +110,12 @@ test("Home Assistant sensor tiles stay live on the paired display at every footp
 
 async function expectNameLines(tile: Locator, label: string, lines: 1 | 2) {
   await expect(tile).toHaveAccessibleName(label)
-  await expect(tile.locator('.hd2-text[data-role="label"]')).toHaveText(/^(On|Off)$/)
+  await expect(tile.locator('.hv3-text[data-role="label"]')).toHaveText(/^(On|Off)$/)
   await tile.page().evaluate(() => document.fonts.ready.then(() => undefined))
-  const measured = await tile.locator('.hd2-surface').evaluate(element => {
+  const measured = await tile.locator(".hv3-control").evaluate(element => {
     const surface = element as HTMLElement
-    const name = surface.querySelector<HTMLElement>('.hd2-text[data-role="title"]')!
-    const state = surface.querySelector<HTMLElement>('.hd2-text[data-role="label"]')!
+    const name = surface.querySelector<HTMLElement>('.hv3-text[data-role="title"]')!
+    const state = surface.querySelector<HTMLElement>('.hv3-text[data-role="label"]')!
     const block = getComputedStyle(name)
     return {
       height: name.offsetHeight, lineHeight: parseFloat(block.lineHeight),
@@ -124,7 +123,7 @@ async function expectNameLines(tile: Locator, label: string, lines: 1 | 2) {
       target: [surface.offsetWidth, surface.offsetHeight],
     }
   })
-  expect(Math.abs(measured.height - lines * measured.lineHeight)).toBeLessThan(1)
+  expect(Math.abs(measured.height - lines * measured.lineHeight), `${label}: ${JSON.stringify(measured)}`).toBeLessThan(1)
   expect(measured.stateBelowName).toBe(true)
   expect(Math.min(...measured.target)).toBeGreaterThanOrEqual(44)
 }
@@ -152,13 +151,13 @@ test("Studio and the paired display fit two-line switch names at the calibrated 
   const { items: spaces } = await request("GET", "/spaces", 200)
   const home = spaces.find((item: { name: string }) => item.name === "Home")
 
-  const scenarios: { width: number; height: number; zooms: DisplayZoom[]; capsuleLines?: 1 }[] = [
+  const scenarios: { width: number; height: number; zooms: DisplayZoom[] }[] = [
     { width: 800, height: 480, zooms: [75, 100, 200] },
     { width: 240, height: 320, zooms: [75] },
-    { width: 320, height: 236, zooms: [75], capsuleLines: 1 },
+    { width: 320, height: 236, zooms: [75] },
   ]
   const labels = ["Kitchen ceiling lights", "Front entrance pendant lights"]
-  for (const { width, height, zooms, capsuleLines = 2 } of scenarios) {
+  for (const { width, height, zooms } of scenarios) {
     const { id } = await request("POST", `/spaces/${home.id}/displays`, 201,
       { name: `Widget names ${width}×${height}`, screen: { widthCssPx: width, heightCssPx: height } })
     const path = `/displays/${id}`
@@ -175,9 +174,9 @@ test("Studio and the paired display fit two-line switch names at the calibrated 
     const saved = await request("PUT", path + "/draft", 200, { expectedVersion: version,
       configuration: { ...configuration, pages, pageOrder: pages.map(item => item.id) } })
     await page.goto(`displays/${id}/editor`)
-    for (const item of pages) for (const [position, widget] of item.widgets.entries()) {
+    for (const item of pages) for (const widget of item.widgets) {
       const tile = page.locator(`.react-flow__node-widget[data-id="${widget.id}"]`).getByRole("article", { name: widget.settings.label })
-      await expectNameLines(tile, widget.settings.label, position === 0 ? capsuleLines : 2)
+      await expectNameLines(tile, widget.settings.label, 2)
     }
 
     await request("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
@@ -185,16 +184,13 @@ test("Studio and the paired display fit two-line switch names at the calibrated 
     try {
       const screen = await kiosk.newPage()
       await addScreen(page, screen, id, origin)
-      const calibration = screen.getByRole("dialog", { name: "Check the edges" })
-      await calibration.getByRole("button", { name: "Keep current size" }).click()
-      await expect(calibration).toBeHidden()
       for (const [index, item] of pages.entries()) {
         if (index > 0) await screen.keyboard.press("ArrowRight")
         const region = screen.getByRole("region", { name: item.name, exact: true })
-        for (const [position, label] of labels.entries()) {
+        for (const label of labels) {
           const tile = region.getByRole("article", { name: label })
-          await expect(tile.getByRole("switch", { name: label })).toBeVisible()
-          await expectNameLines(tile, label, position === 0 ? capsuleLines : 2)
+          await expect(tile.getByRole("switch")).toBeVisible()
+          await expectNameLines(tile, label, 2)
         }
       }
     } finally {
@@ -230,7 +226,6 @@ test("React display switches revisions, restores an offline page and clears it a
     expect(initial.status(), await initial.text()).toBe(201)
     const { id: previous } = await initial.json()
     await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible()
-    await display.getByRole("button", { name: "Keep current size" }).click()
     const draft = (await (await page.request.get(api + "/draft")).json()) as { version: number; configuration: V1Configuration }
     const home = draft.configuration.pages[0]!
     const nextPage = { ...structuredClone(home), id: crypto.randomUUID(), name: "Status" }
@@ -251,7 +246,8 @@ test("React display switches revisions, restores an offline page and clears it a
     await kiosk.setOffline(true)
     await display.reload()
     await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible()
-    await expect(display.getByRole("status")).toHaveText("Offline")
+    // Tiles can also say they are stale by now, so look for the connection status itself.
+    await expect(display.getByRole("status").filter({ hasText: /^Offline$/ })).toBeVisible()
     await expect(display.getByRole("button", { name: "Home" }).locator("svg")).toHaveAttribute("viewBox", "0 0 24 24")
     await capture(display, info, "react-display-offline")
     await display.keyboard.press("ArrowRight")
@@ -295,14 +291,14 @@ test("React Display renders a published Light and reports device state without r
   await expect.poll(async () => (await send("GET", provider, 200)).status).toBe("ready")
   const { items: resources } = await send("GET", provider + "/resources", 200)
   const resource = resources.find((item: { label: string }) => item.label === "Fixture front light")
-  const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "React Light" })
+  const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "React Light", screen: { widthCssPx: 800, heightCssPx: 480 } })
   const path = `/displays/${id}`
   const { items: catalog } = await send("GET", "/widgets", 200)
   const light = catalog.find((item: { key: string }) => item.key === "haku.light")
   const { version, configuration } = await send("GET", path + "/draft", 200) as { version: number; configuration: V1Configuration }
   const home = configuration.pages[0]!
   const instanceId = crypto.randomUUID()
-  home.widgets.push({ id: instanceId, definitionId: light.id, settings: { label: "Kitchen light" }, bindings: { light: resource.id } })
+  home.widgets.push({ id: instanceId, definitionId: light.id, settings: { label: "Kitchen light" }, bindings: { device: resource.id } })
   home.layouts.landscape!.placements.push({ instanceId, col: 0, row: 0, cols: 2, rows: 2 })
   const saved = await send("PUT", path + "/draft", 200, { expectedVersion: version, configuration })
   const revision = await send("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
@@ -311,26 +307,23 @@ test("React Display renders a published Light and reports device state without r
     const display = await kiosk.newPage()
     await addScreen(page, display, id, origin)
     const tile = display.getByRole("article", { name: "Kitchen light" })
-    const power = tile.getByRole("switch", { name: "Kitchen light power" })
-    await expect(tile.getByText("Read-only", { exact: true })).toBeVisible()
-    await expect(power).toHaveCount(0)
+    // Read-only, the control stays in place but blocked: tapping it says why rather than acting.
+    const control = tile.locator(".hv3-control")
+    await expect(control).toHaveAttribute("aria-disabled", "true")
+    await expect(control).toHaveAttribute("data-blocked", "true")
     await send("PUT", provider + "/write-policy", 200, { allowDeviceControl: true })
-    await expect(power).toBeEnabled()
-    const first = await power.getAttribute("aria-checked")
-    await power.click()
+    // Allowed, the Light takes its brightness slider; a tap turns it on even while it reports no level.
+    await expect(tile.getByRole("slider")).toHaveAttribute("aria-disabled", "false")
+    await tile.getByRole("slider").click()
     await expect.poll(async () => {
       const snapshot = await kiosk.request.get(`${origin}/api/v1/runtime/snapshot?revisionId=${revision.id}`)
-      return String((await snapshot.json()).widgets[0]?.inputs.light.value?.isOn)
-    }).toBe(first === "true" ? "false" : "true")
-    // Turned on, the dimmable light shows its brightness (ADR-024): 164 of 255 is 64%, with the level bar at 64%.
-    if (first !== "true") {
-      await expect(tile.locator(".hd2-value")).toHaveText("64%")
-      await expect(tile.locator(".hd2-bar > span")).toHaveAttribute("style", /width: 64%/)
-    } else await expect(power).toHaveText("Off")
+      return (await snapshot.json()).widgets[0]?.inputs.device.value?.isOn
+    }).toBe(true)
+    // Turned on, the dimmable light shows its brightness (ADR-024): 164 of 255 is 64%.
+    await expect(tile.locator(".hv3-value")).toHaveText("64%")
     await capture(display, info, "react-display-light")
     await send("PUT", provider + "/write-policy", 200, { allowDeviceControl: false })
-    await expect(power).toHaveCount(0)
-    await expect(tile.getByText("Read-only", { exact: true })).toBeVisible()
+    await expect(control).toHaveAttribute("aria-disabled", "true")
     expect((await send("GET", path, 200)).activeRevisionId).toBe(revision.id)
   } finally {
     await kiosk.close()
@@ -408,8 +401,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
     await expect(card).toBeVisible()
     await page.goto(detail + "?version=1.0.1")
     await expect(page.getByRole("alert").filter({ hasText: "Haku can’t reach GitHub right now." })).toBeVisible()
-    await page.goto(studio("extensions"))
-    await page.getByRole("tab", { name: /^Installed/ }).click()
+    await page.goto(studio("extensions/installed"))
     await expect(page.getByRole("table", { name: "Installed extensions" })).toContainText("Sample temperature readout")
     await rehearsal("github", { available: true })
 
@@ -440,7 +432,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
 
       // Add, bind and publish it in the editor.
       await page.goto(studio(`displays/${id}`))
-      await page.getByRole("link", { name: "Open editor" }).click()
+      await page.getByRole("link", { name: "Open editor" }).first().click()
       await page.getByRole("button", { name: "Add widget", exact: true }).first().click()
       const picker = page.getByRole("dialog", { name: "Add widgets" })
       await picker.getByRole("button", { name: /^Sample temperature readout/ }).click()
@@ -466,14 +458,16 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await expect(tile.getByRole("switch")).toHaveCount(0)
       await capture(display, info, "display-temperature-live")
       await rehearsal("temperature", { status: 503 })
-      await expect(tile.getByText("Stale", { exact: true })).toBeVisible({ timeout: 100_000 })
+      await expect(tile.getByRole("status")).toContainText("Stale", { timeout: 100_000 })
       await capture(display, info, "display-temperature-stale")
       await rehearsal("temperature", { status: 200, temperature: 23 })
       await expect(tile).toContainText("23°C", { timeout: 60_000 })
-      await expect(tile.getByText("Stale", { exact: true })).toHaveCount(0)
+      await expect(tile.getByRole("status")).toHaveCount(0)
 
       // Update to the latest release (K29, K30): Haku moves the published widget to the new release and keeps its binding.
-      // The daily check hasn't run yet in a fresh rehearsal, so look now (HAK-399). The household rule is Update automatically.
+      // The catalog moves its pin to 1.1.0 (a curated extension follows the pin, HAK-394). The daily check hasn't run
+      // yet in a fresh rehearsal, so look now (HAK-399). The household rule is Update automatically.
+      await rehearsal("github", { catalogVersions: { "example-public/haku-sample-temperature": "1.1.0" } })
       await page.goto(studio("extensions/updates"))
       await page.getByRole("button", { name: "Check now" }).click()
       await expect(page.getByText("Checked just now")).toBeVisible()
@@ -510,7 +504,7 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
       await kiosk.close()
     }
   } finally {
-    await rehearsal("github", { available: true })
+    await rehearsal("github", { available: true, catalogVersions: {} })
     await rehearsal("temperature", { status: 200, temperature: 21.5 })
   }
 })
@@ -552,10 +546,10 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
   }
   const { items: widgets } = await send("GET", "/widgets", 200)
   const builtIn = (key: string) => widgets.find((item: { key: string }) => item.key === key)
-  for (const key of ["haku.clock", "haku.date", "haku.text"]) expect(builtIn(key)?.extension).toBeNull()
+  for (const key of ["haku.words", "haku.serif-date", "haku.text"]) expect(builtIn(key)?.extension).toBeNull()
   const { items: spaces } = await send("GET", "/spaces", 200)
   const space = spaces.find((item: { name: string }) => item.name === "Home")
-  const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Hall clock" })
+  const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Hall clock", screen: { widthCssPx: 800, heightCssPx: 480 } })
   const path = `/displays/${id}`
   const { version, configuration } = await send("GET", path + "/draft", 200) as { version: number; configuration: V1Configuration }
   const home = configuration.pages[0]!
@@ -564,8 +558,8 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
     home.widgets.push({ id: instanceId, definitionId: builtIn(key).id, settings, bindings: {} })
     home.layouts.landscape!.placements.push({ instanceId, col, row: 0, cols, rows: 2 })
   }
-  add("haku.clock", { label: "Hall clock", hourCycle: "h12" }, 0, 4)
-  add("haku.date", { label: "Today" }, 4, 2)
+  add("haku.words", { label: "Hall clock", hourCycle: "h12" }, 0, 4)
+  add("haku.serif-date", { label: "Today" }, 4, 2)
   add("haku.text", { label: "Notice", title: "Bins tonight", body: "Green bin out by 8 pm." }, 6, 4)
   const saved = await send("PUT", path + "/draft", 200, { expectedVersion: version, configuration })
   await send("POST", path + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
@@ -575,9 +569,9 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
     const display = await kiosk.newPage()
     await addScreen(page, display, id, origin)
     const clock = display.getByRole("article", { name: "Hall clock" })
-    await expect(clock.locator("time.hd2-value")).toHaveText(/^9:41\s*pm$/i)
-    await expect(clock).toContainText("Saturday 21 Nov")
-    await expect(display.getByRole("article", { name: "Today" })).toContainText("Sat 21")
+    await expect(clock.locator(".hv3-text").first()).toHaveText(/^9:41\s*pm$/i)
+    await expect(clock).toContainText("It’s just after twenty to ten")
+    await expect(display.getByRole("article", { name: "Today" })).toContainText("Saturday21November")
     await expect(display.getByRole("article", { name: "Notice" })).toContainText("Green bin out by 8 pm.")
     await expect(display.getByRole("article", { name: "Hall clock" }).getByRole("status")).toHaveCount(0)
     await capture(display, info, "display-clock-date-text")
@@ -591,7 +585,8 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
     await page.goto(`${origin}/studio/overview`)
     await expect(page.getByRole("group", { name: "Summary" })).toContainText("Displays online")
     const tile = page.getByRole("list", { name: "Display wall" }).getByRole("listitem").filter({ hasText: "Hall clock" })
-    await expect(tile.locator("time.hd2-value")).toBeVisible()
+    // The wall's miniature is hidden from assistive tech, so this finds its tile by name directly.
+    await expect(tile.locator('article.hv3[aria-label="Hall clock"]')).toContainText(/\d:\d\d/)
     await expect(tile.getByText("Online", { exact: true })).toBeVisible()
     await capture(page, info, "overview-dashboard")
   } finally {
@@ -611,12 +606,12 @@ test("the display flags a different screen size, returns Home when idle, and say
   const builtIn = (key: string) => widgets.find((item: { key: string }) => item.key === key).id
   const { items: spaces } = await send("GET", "/spaces", 200)
   const space = spaces.find((item: { name: string }) => item.name === "Home")
-  const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Landing panel" })
+  const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "Landing panel", screen: { widthCssPx: 800, heightCssPx: 480 } })
   const path = `/displays/${id}`
   const { version, configuration } = await send("GET", path + "/draft", 200) as { version: number; configuration: V1Configuration }
   const home = configuration.pages[0]!
   const clockId = crypto.randomUUID()
-  home.widgets.push({ id: clockId, definitionId: builtIn("haku.clock"), settings: { label: "Clock", hourCycle: "h23" }, bindings: {} })
+  home.widgets.push({ id: clockId, definitionId: builtIn("haku.words"), settings: { label: "Clock", hourCycle: "h23" }, bindings: {} })
   home.layouts.landscape!.placements.push({ instanceId: clockId, col: 0, row: 0, cols: 4, rows: 2 })
   const noteId = crypto.randomUUID()
   const notes = { ...structuredClone(home), id: crypto.randomUUID(), name: "Notes",
@@ -641,7 +636,7 @@ test("the display flags a different screen size, returns Home when idle, and say
     await capture(display, info, "display-idle-return")
     await expect(display.getByRole("region", { name: "Home", exact: true })).toBeVisible({ timeout: 15_000 })
 
-    // The settings page (ADR-029) and calibration (R15): fill this 1024 × 600 screen instead of the 800 × 480 profile.
+    // The settings page (ADR-029) and calibration (R15): lay pages out for this 1024 × 600 screen instead of 800 × 480.
     await display.keyboard.press("s")
     const settings = display.getByRole("region", { name: "Display settings" })
     await expect(settings.getByRole("heading", { name: "Settings", exact: true })).toBeVisible()
@@ -661,13 +656,16 @@ test("the display flags a different screen size, returns Home when idle, and say
     await expect(settings).toBeVisible()
     await settings.getByRole("button", { name: "Calibrate…" }).click()
     const calibration = display.getByRole("dialog", { name: "Check the edges" })
-    await expect(calibration).toContainText("Profile 800 × 480 · 10 × 6 · measured 1024 × 600")
+    await expect(calibration).toContainText("Measured 1024 × 600 · grid 12 × 7 · current 800 × 480")
     await capture(display, info, "display-calibration")
-    await calibration.getByRole("button", { name: "Use this size" }).click()
-    await expect(calibration).toHaveCount(0)
-    const viewport = (await display.locator(".react-display-viewport").boundingBox())!
-    expect(Math.round(viewport.width)).toBe(1000)
-    expect(Math.round(viewport.height)).toBe(600)
+    // It saves the screen to the draft; the display shows it after the next publish.
+    await calibration.getByRole("button", { name: "Use this screen" }).click()
+    const screenSaved = display.getByRole("dialog", { name: "Screen saved" })
+    await expect(screenSaved).toContainText("1024 × 600")
+    await screenSaved.getByRole("button", { name: "Done" }).click()
+    await expect(screenSaved).toHaveCount(0)
+    const calibrated = await send("GET", path + "/draft", 200) as { configuration: V1Configuration }
+    expect(calibrated.configuration.profiles.landscape).toMatchObject({ widthCssPx: 1024, heightCssPx: 600 })
 
     await send("DELETE", path, 204)
     // Retired, the browser goes back to the pairing screen to be added again (HAK-406), its saved pages gone.

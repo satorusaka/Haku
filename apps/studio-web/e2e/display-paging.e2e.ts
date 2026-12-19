@@ -33,11 +33,11 @@ function traceMounts() {
   ;(window as unknown as { __trace: unknown[]; __phase: string }).__trace = log
   ;(window as unknown as { __phase: string }).__phase = "load"
   const describe = (node: Node) => node instanceof HTMLImageElement ? `img ${node.src.split("/").slice(-2).join("/")}`
-    : node instanceof HTMLElement && node.matches("article.hd2") ? `widget ${node.getAttribute("aria-label")}` : null
+    : node instanceof HTMLElement && node.matches("article.hv3") ? `widget ${node.getAttribute("aria-label")}` : null
   const walk = (node: Node, into: string[]) => {
     const name = describe(node)
     if (name) into.push(name)
-    if (node instanceof Element) for (const child of node.querySelectorAll("img, article.hd2")) into.push(describe(child)!)
+    if (node instanceof Element) for (const child of node.querySelectorAll("img, article.hv3")) into.push(describe(child)!)
   }
   new MutationObserver(records => {
     const added: string[] = [], removed: string[] = []
@@ -163,8 +163,8 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
     const orientation = configuration.defaultOrientation
     const base = configuration.pages[0]!
     const widget = (definitionId: string, bindings: Record<string, string> = {}) => ({ id: crypto.randomUUID(), definitionId, settings: {}, bindings })
-    const media = widget(definition("haku.media"), { media: speaker.id })
-    const clockA = widget(definition("haku.clock")), clockB = widget(definition("haku.clock"))
+    const media = widget(definition("haku.media"), { player: speaker.id })
+    const clockA = widget(definition("haku.stacked")), clockB = widget(definition("haku.stacked"))
     const pages = [
       { ...base, name: "Home", widgets: [media], layouts: { [orientation]: { type: "grid" as const, placements: [{ instanceId: media.id, col: 0, row: 0, cols: 4, rows: 4 }] } } },
       { ...base, id: crypto.randomUUID(), name: "Photo", background: { type: "image" as const, imageId, fit: "fill" as const, focus: { x: 0.3, y: 0.4 }, dim: 30 },
@@ -184,12 +184,9 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
     try {
       const screen = await kiosk.newPage()
       await addScreen(page, screen, id, origin)
-      const calibration = screen.getByRole("dialog", { name: "Check the edges" })
-      await calibration.getByRole("button", { name: "Keep current size" }).click()
-      await expect(calibration).toBeHidden()
       const homeRegion = screen.getByRole("region", { name: "Home", exact: true })
-      const cover = homeRegion.locator(".hd2-artwork-backdrop img, .hd2-image[data-artwork] img").first()
-      await expect(cover).toHaveAttribute("data-loaded", { timeout: 15_000 })
+      const cover = homeRegion.locator(".hv3-artwork img, .hv3-image img").first()
+      await expect.poll(() => cover.evaluate(img => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0), { timeout: 15_000 }).toBe(true)
       await screen.waitForTimeout(1000)
       const stop = await record(screen)
 
@@ -204,8 +201,8 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
       await screen.waitForTimeout(600)
 
       const after = await screen.evaluate(() => {
-        const img = document.querySelector<HTMLImageElement & { __probe?: number }>(".hd2-artwork-backdrop img, .hd2-image[data-artwork] img")
-        return { probe: img?.__probe, loaded: img?.hasAttribute("data-loaded") }
+        const img = document.querySelector<HTMLImageElement & { __probe?: number }>(".hv3-artwork img, .hv3-image img")
+        return { probe: img?.__probe, loaded: !!img?.complete && img.naturalWidth > 0 }
       })
       await runGestures(screen)
       await stop(recordings ? `${recordings}/${label}-${name}.webp` : info.outputPath(`${name}.webp`))

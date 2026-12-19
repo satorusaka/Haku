@@ -33,7 +33,7 @@ export function Control(props: Props) {
   const actual = read(action?.value, scope)
   const ready = !!(resource?.availability === 'ready' && onIntent && action &&
     (node.type==='stepper' ? policy && (stepDomain(node,resource.report)?.index(actual) ?? -1)>=0 :
-      node.type === 'button' ? true : range ? limits && policy && (typeof actual === 'number' || actual === null) : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
+      node.type === 'button' ? true : range ? limits && policy && (typeof actual === 'number' || actual == null) : typeof actual === 'boolean') && resource.actions.includes(action.action.name))
   // A new binding starts over with fresh local state. Anything a state frame can change (actions, readiness, limits, the
   // policy) is read on each render instead: remounting on it dropped a drag in progress.
   return <Surface {...props} key={JSON.stringify([resource?.id,node.action,node.type,range])}

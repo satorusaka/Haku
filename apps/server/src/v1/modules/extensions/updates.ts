@@ -114,7 +114,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
   async function target(extension: Extension, skipped: string[] = [], fresh = false) {
     const active = extension.activeVersion!
     if (!extension.curated) return github.newestRelease(extension.repository, active, skipped, fresh)
-    const catalog = await github.browse()
+    const catalog = await github.browse(fresh)
     if (catalog.curatedStatus === 'unavailable') throw new V1Problem(503, 'EXTENSION_CATALOG_UNAVAILABLE', 'Service Unavailable')
     const pinned = catalog.items.find(item => item.repository === extension.repository)?.version
     return pinned && isNewerVersion(pinned, active) && !skipped.includes(pinned) ? pinned : null
