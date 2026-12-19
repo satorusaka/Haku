@@ -22,6 +22,8 @@ test('a forecast converts every temperature', () => {
     hourly: [{ time: 't', temperature: 32, precipitation: 20 }], daily: [{ time: 't', high: 86, low: null }],
   })
   assert.equal(convertReport('weather.forecast.v1', { unit: '°F', temperature: 212, hourly: [] }, 'metric').temperature, 100)
+  // Feels-like is a temperature too (HAK-457).
+  assert.equal(convertReport('weather.forecast.v1', { unit: '°C', feelsLike: 30, hourly: [] }, 'imperial').feelsLike, 86)
 })
 
 test('a climate unit gets a whole-degree °F range inside the device one, and a °C one in halves', () => {

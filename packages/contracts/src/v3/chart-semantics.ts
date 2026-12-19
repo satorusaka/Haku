@@ -212,6 +212,9 @@ export function checkChart(
     if (scale.kind === 'linear' && Array.isArray(scale.domain) && !(scale.domain[0] < scale.domain[1]))
       fail('DOMAIN_MISMATCH', path + '/scales/' + axis + '/domain', 'increasing domain', scale.domain.join(', '), 'List the lower bound first.')
     if (scale.kind === 'steps') scale.paints.forEach((name, i) => paint(name, path + '/scales/color/paints/' + i))
+    // Half-step padding centres items in their columns; a history window is already the span the plot shows (HAK-458).
+    if (scale.kind === 'time' && scale.padding && scale.domain !== 'items')
+      fail('SCALE_PADDING', path + '/scales/' + axis + '/padding', 'items time scale', scale.domain, 'Pad an items time scale, or drop the padding.')
   }
   if (sources.size && !chart.marks.some(mark => 'source' in mark))
     fail('SOURCE_UNUSED', path + '/marks', 'a mark that draws a source', 'none', 'Draw at least one bound series.')

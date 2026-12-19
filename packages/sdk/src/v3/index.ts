@@ -364,8 +364,13 @@ export function columns(source: V3Ref, options: { limit: number; minWidth: numbe
  * spreading them edge to edge. `ahead` keeps only the days after today; `scale` names the items' low and high fields, and
  * `list.low` and `list.high` are the lowest low and highest high of the items shown, for a `span` bar.
  */
+/**
+ * The first `limit` items of a list down a column, or across a row (HAK-313). `fill` takes the parent's room and gives
+ * each item an equal share of it; `separator` (such as `rule()`) sits between items only, never before the first or after
+ * the last; `fit` shows as many whole items as fit the room, up to `limit`, like SwiftUI's ViewThatFits (HAK-454).
+ */
 export function repeatList(source: V3Ref, options: { limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'between'
-  fill?: boolean; ahead?: boolean; scale?: { low: string; high: string }; leading?: V3Node; empty?: V3Node; item: (item: Fields, list: { low: V3Ref; high: V3Ref; today: V3Ref }) => V3Node }): V3Node {
+  fill?: boolean; fit?: boolean; separator?: V3Node; ahead?: boolean; scale?: { low: string; high: string }; leading?: V3Node; empty?: V3Node; item: (item: Fields, list: { low: V3Ref; high: V3Ref; today: V3Ref }) => V3Node }): V3Node {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
   const { item: draw, ...rest } = options
   return record({ type: 'repeat', source, ...rest, item: draw(item, { low: reference('$list.low'), high: reference('$list.high'), today: reference('$list.today') }) })

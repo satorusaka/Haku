@@ -6,28 +6,48 @@ type Need = { start:number; span:number; minimum:number; preferred:number }
 /** One axis. Place shorter spans first, preserving source order at equal lengths. */
 export function allocateTracks(tracks:V3Track[], needs:Need[], available:number, gap:number) {
   const sizes = tracks.map(track => track.kind === 'fixed' ? track.size : 0)
-  const weights = tracks.map(track => track.kind === 'fixed' ? 0 : track.kind === 'flex' ? track.weight : 1)
   const free = () => available - gap*(tracks.length-1) - sizes.reduce((a,b) => a+b,0)
   let feasible = true
   const sorted = [...needs].sort((a,b) => a.span-b.span)
+  const isFlex = (i:number) => tracks[i]!.kind === 'flex'
+  // Content sizes intrinsic tracks: first to its minimum, then towards its preferred size while room is left.
   for (const intrinsic of [false,true]) {
     for (const need of sorted) {
       const indices = Array.from({length:need.span},(_,i)=>need.start+i)
+      if (indices.some(isFlex)) continue
       const used = indices.reduce((sum,i)=>sum+sizes[i]!,gap*(need.span-1))
       const deficit = Math.max(0,(intrinsic ? need.preferred : need.minimum)-used)
-      const eligible = indices.filter(i => !intrinsic || tracks[i]!.kind === 'intrinsic')
-      const weight = eligible.reduce((sum,i)=>sum+weights[i]!,0)
-      if (!weight && deficit && !intrinsic) feasible = false
-      if (!weight) continue
+      const eligible = indices.filter(i => tracks[i]!.kind === 'intrinsic')
+      if (!eligible.length) { if (deficit && !intrinsic) feasible = false; continue }
       const growth = intrinsic ? Math.min(deficit,Math.max(0,free())) : deficit
-      for (const i of eligible) sizes[i] = sizes[i]! + growth*weights[i]!/weight
+      for (const i of eligible) sizes[i] = sizes[i]! + growth/eligible.length
     }
   }
-  const weight = tracks.reduce((sum,t)=>sum+(t.kind === 'flex' ? t.weight : 0),0)
+  // Flex tracks share what is left by weight, like CSS 1fr (HAK-455): each takes its share, unless content in it can't
+  // get that small, when it keeps its content's minimum and the others share the rest. So weights hold whenever the
+  // content fits its share; lists that fit their room don't push.
+  const floors = tracks.map(() => 0)
+  for (const need of sorted) {
+    const indices = Array.from({length:need.span},(_,i)=>need.start+i)
+    if (!indices.every(isFlex)) continue
+    // A cell across several flex tracks spreads its minimum over them by weight.
+    const weight = indices.reduce((sum,i) => sum + (tracks[i] as {weight:number}).weight, 0)
+    const content = need.minimum - gap*(need.span-1)
+    for (const i of indices) floors[i] = Math.max(floors[i]!, content*(tracks[i] as {weight:number}).weight/weight)
+  }
+  const flexible = tracks.flatMap((t,i) => t.kind === 'flex' ? [i] : [])
+  const frozen = new Set<number>()
+  let room = Math.max(0, free())
+  for (;;) {
+    const open = flexible.filter(i => !frozen.has(i))
+    const weight = open.reduce((sum,i) => sum + (tracks[i] as {weight:number}).weight, 0)
+    const share = weight ? room/weight : 0
+    const pinned = open.filter(i => floors[i]! > (tracks[i] as {weight:number}).weight*share)
+    if (!pinned.length) { for (const i of open) sizes[i] = (tracks[i] as {weight:number}).weight*share; break }
+    for (const i of pinned) { frozen.add(i); sizes[i] = floors[i]!; room -= floors[i]! }
+    if (room < 0) { for (const i of flexible.filter(i => !frozen.has(i))) sizes[i] = 0; break }
+  }
   const remaining = free()
-  tracks.forEach((t,i) => {
-    if (t.kind === 'flex' && remaining > 0) sizes[i] = sizes[i]! + remaining*t.weight/weight
-  })
   // Hosts measure the box in whole CSS px (clientWidth), while fixed tracks scale by a fractional zoom: a shortfall
   // under one pixel is rounding, not overflow (a 120 px row at 87.8% is 105.36 px in a 105 px box).
   return { sizes, feasible: feasible && remaining > -1 }
@@ -96,6 +116,8 @@ export function inspectLayout(root:HTMLElement) {
   try { return inspect(root) } finally { if (!inspecting) root.removeAttribute('data-inspecting') }
 }
 
+const tightText = ':is(.hv3-text,.hv3-value)[data-sized][data-leading="tight"]:not([data-trim])'
+
 function inspect(root:HTMLElement) {
   // Boxes are read in the tile's own px, so a tile scaled on screen (Studio's canvas zoom) fits as it does on a display.
   const scale = screenScale(root)
@@ -122,7 +144,10 @@ function inspect(root:HTMLElement) {
     const containsHit = control || child.matches('[data-trim],.hv3-decoration[data-outside]') ||
       !!child.querySelector('.hv3-stepper button,.hv3-control,.hv3-modifier[data-op="bleed"],[data-trim],.hv3-decoration[data-outside]')
     const dx = Math.max(0,box.left-r.left,r.right-box.right,containsHit ? 0 : child.scrollWidth-child.clientWidth)
-    const dy = Math.max(0,box.top-r.top,r.bottom-box.bottom,containsHit ? 0 : child.scrollHeight-child.clientHeight)
+    // Tight text's line box sits inside its face's ascent and descent; the .1em of ink room above and below hangs into
+    // its neighbours and takes no layout space (HAK-459), so its scroll extent may pass the line box by that much.
+    const ink = child.matches(tightText) ? 0.2*parseFloat(getComputedStyle(child).fontSize) : 0
+    const dy = Math.max(0,box.top-r.top,r.bottom-box.bottom,containsHit ? 0 : child.scrollHeight-child.clientHeight-ink)
     if (dx > 1 || dy > 1 || (control && unreachable(child,box,scale)) || child.dataset.overflow === 'true' || child.dataset.impossible === 'true') {
       if (status === 'ok') {
         status = 'REQUIRED_OVERFLOW'

@@ -222,3 +222,29 @@ test('columns fit by width, at least one and at most the limit', async () => {
   assert.equal(columnCount(20, 44, 4, 12), 1)
   assert.equal(columnCount(2000, 44, 4, 12), 12)
 })
+
+test('a monotone curve passes through every point and never overshoots a segment (HAK-458)', async () => {
+  const { monotonePath } = await import('../src/v3/chart-geometry.ts')
+  const points = [[0, 50], [10, 10], [20, 10], [30, 60], [40, 55]]
+  const d = monotonePath(points)
+  assert.ok(d.startsWith('M0 50'))
+  for (const [x, y] of points.slice(1)) assert.ok(d.includes(` ${x} ${y}`), `ends a segment at ${x},${y}`)
+  // Each segment's control points stay between its two values, so the curve can't rise above or dip below them.
+  const segments = d.split(' C').slice(1).map(part => part.split(' ').map(Number))
+  segments.forEach(([, c1, , c2, , y1], i) => {
+    const y0 = points[i][1], lo = Math.min(y0, y1), hi = Math.max(y0, y1)
+    assert.ok(c1 >= lo && c1 <= hi && c2 >= lo && c2 <= hi, `segment ${i} stays within ${lo}–${hi}`)
+  })
+  assert.equal(monotonePath([[0, 0], [10, 10]]), 'M0 0 L10 10')
+})
+
+test('half-step padding puts each forecast item in the middle of its column (HAK-458)', () => {
+  const items = [0, 60, 120, 180].map(m => ({ time: iso(m), t: m }))
+  const chart = padding => ({ type: 'chart', sources: { a: { ref: 'w.hourly' } }, summary: 'latest',
+    scales: { x: { kind: 'time', domain: 'items', ...(padding ? { padding } : {}) }, y: { kind: 'linear', domain: [0, 200] } },
+    marks: [{ type: 'point', source: 'a', x: 'time', y: 't', paint: 'accent' }] })
+  const xs = c => chartGeometry(c, { a: { items } }, { width: 400, height: 100 }, now).shapes.map(s => Math.round(s.at[0] * 100) / 100)
+  assert.deepEqual(xs(chart()), [0, 133.33, 266.67, 400])
+  // Four columns of 100: centres at 50, 150, 250, 350.
+  assert.deepEqual(xs(chart('halfStep')), [50, 150, 250, 350])
+})

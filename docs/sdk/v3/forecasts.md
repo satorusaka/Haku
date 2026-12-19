@@ -36,15 +36,31 @@ can't nest inside another list, a control style or a decoration (`NESTED_LIST`).
   lowest low and highest high of the items shown, for a `span` bar (`SCALE_FIELD` otherwise).
 - `leading` (such as a rule) sits before the items in the parent stack, and only while there are items. `empty` takes
   their place while there are none, such as "No daily forecast". Both read the scope outside the list.
+- `fill: true` takes the parent's room and splits it into equal shares, one per item, with each item's content centred
+  in its share, so the first and last rows are as tall as the middle ones (HAK-454).
+- `separator` (such as `rule()`) sits between items only: never before the first or after the last. It reads the scope
+  outside the list and is decoration.
+- `fit: true` shows as many whole items as the room holds, up to `limit`, like SwiftUI's `ViewThatFits`; `list.low` and
+  `list.high` then cover the items shown. Use it with `fill` for a day list that grows with its tile:
+  `repeatList(daily, { limit: 10, ahead: true, fill: true, fit: true, separator: rule(), item })`.
 
 `span(from, to, min, max)` draws v2's forecast bar: a pill from `from` to `to` on a faint track from `min` to `max`,
-in the key colour (white on a painted tile). It draws an empty track while any of the four is unknown.
+in the key colour (white on a painted tile). It draws an empty track while any of the four is unknown. It is 6 units thick; give it
+a frame for another thickness, `modify(span(…), frame({ height: 10 }))`, as any bar or rule (HAK-456).
 
 ## Forecast formats
 
 A value's `format` takes `hour` (the bare hour on the household's clock: 08, or 08 at 8 PM on a 12-hour clock),
 `hourOfDay` (08:00, or 8 AM) and `weekday` (the short day name). `pad: 2` puts a figure space before a one-digit
 number, so a column lines up on its last digit, as v2's pad.
+
+## Weather now
+
+Besides the condition, temperature, high, low and humidity, a report carries what the temperature feels like
+(`feelsLike`, in `unit`), the wind (`windSpeed` in `windUnit`, which is `km/h`, `m/s`, `mph` or `kn`; `windBearing` in
+degrees and `windDirection`, one of the eight compass points) and the UV index (`uvIndex`), each null where the source
+has none (HAK-457). Home Assistant sends its weather entity's `apparent_temperature`, `wind_speed`, `wind_bearing` and
+`uv_index`. Today's chance of rain is the first daily item's, `daily.0.precipitation`.
 
 ## Condition tint
 
@@ -56,10 +72,10 @@ every size.
 ## Charts over forecast times
 
 `itemsTime()` is a time scale from the first to the last instant any mark draws, so a forecast fills the plot. See
-[Charts](charts.md). To sit a curve over twelve columns, place it in the middle track of a `[flex(1), flex(22), flex(1)]`
-grid so its first and last points land on the first and last column centres.
+[Charts](charts.md). To sit a curve over hour columns, pad the scale by half a step, `itemsTime({ padding: 'halfStep' })`:
+each point then lands on its column's centre, as Swift Charts' plot-dimension padding. `curve: 'monotone'` smooths the
+line without inventing a peak between two hours (HAK-458).
 
 ## Gaps
 
-- Refs can't index a list, so "tomorrow" (`daily[1]`) or "rain in the next hour" (`hourly[0]`) can't be shown on their own.
 - The curve lines up with the columns only when the forecast has as many hours as columns are shown.

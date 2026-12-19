@@ -5,6 +5,20 @@
 .hv3 .hv3-repeat[data-fill] { flex:1 1 auto; }
 .hv3 .hv3-repeat-item { display:flex; min-width:0; }
 .hv3 .hv3-repeat[data-axis="vertical"] > .hv3-repeat-item > * { flex:1 1 auto; min-width:0; }
+.hv3 .hv3-repeat > [hidden] { display:none; }
+/* HAK-454: a filling list splits its room into equal shares, one per item, each item's content centred in its share, so
+   the first and last items are as tall (or wide) as the middle ones. A separator sits between items at its own size. */
+.hv3 .hv3-repeat[data-equal] > .hv3-repeat-item { flex:1 1 0; min-height:0; align-items:center; justify-content:center; }
+.hv3 .hv3-repeat[data-equal][data-axis="vertical"] > .hv3-repeat-item > * { align-self:center; }
+.hv3 .hv3-repeat-separator { display:flex; flex:none; align-items:center; justify-content:center; }
+.hv3 .hv3-repeat[data-axis="vertical"] > .hv3-repeat-separator { align-self:stretch; }
+.hv3 .hv3-repeat[data-axis="horizontal"] > .hv3-repeat-separator { align-self:stretch; }
+/* A fitting list adds no size of its own to its parent: it takes the room it is given and shows what fits, so a grid's
+   flex track keeps its share around it (HAK-455). */
+.hv3 .hv3-repeat[data-fit][data-axis="vertical"] { flex:1 1 0; height:0; min-height:0; }
+.hv3 .hv3-repeat[data-fit][data-axis="horizontal"] { flex:1 1 0; width:0; min-width:0; }
+/* While fitting, every item keeps its own size. */
+.hv3 .hv3-repeat[data-measuring] > .hv3-repeat-item { flex:none; }
 /* v2's span bar: a full pill on a faint track, the key colour (white on a painted tile). */
 .hv3 .hv3-span { position:relative; display:block; overflow:hidden; flex:1 1 0; min-width:calc(24 * var(--u)); height:calc(6 * var(--u));
   border-radius:9999px; background:color-mix(in srgb,currentColor 16%,transparent); }

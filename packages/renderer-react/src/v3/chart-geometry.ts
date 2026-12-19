@@ -117,7 +117,14 @@ export function timeDomain(chart: V3Chart, sources: Record<string, ChartSourceDa
     }
   }
   if (!Number.isFinite(start)) return undefined
-  return start === end ? [start - 1_800_000, end + 1_800_000] : [start, end]
+  if (start === end) return [start - 1_800_000, end + 1_800_000]
+  if (chart.scales.x.padding === 'halfStep') {
+    // Half an item step past each end (HAK-458), the step of the longest source, so points sit mid-column.
+    const count = Math.max(2, ...chart.marks.map(mark => 'source' in mark ? sources[mark.source]?.items.length ?? 0 : 0))
+    const half = (end - start) / (count - 1) / 2
+    return [start - half, end + half]
+  }
+  return [start, end]
 }
 
 /** Runs of plottable points, broken at nulls and at any gap span between two neighbours. A run of one is a point. */
@@ -144,6 +151,29 @@ function runs(source: ChartSourceData, x: (item: Record<string, unknown>) => num
 }
 
 const fixed = (value: number) => Math.round(value * 100) / 100
+/**
+ * A monotone cubic through the points (Fritsch–Carlson, HAK-458): smooth, and never above or below the values on either
+ * side of a segment, so a curve doesn't invent a peak the data doesn't have.
+ */
+export function monotonePath(p: Point[]): string {
+  if (p.length < 3) return pathOf(p)
+  const n = p.length, d: number[] = [], m: number[] = []
+  for (let i = 0; i < n - 1; i++) d.push((p[i + 1]![1] - p[i]![1]) / ((p[i + 1]![0] - p[i]![0]) || 1))
+  m.push(d[0]!)
+  for (let i = 1; i < n - 1; i++) m.push(d[i - 1]! * d[i]! <= 0 ? 0 : (d[i - 1]! + d[i]!) / 2)
+  m.push(d[n - 2]!)
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue }
+    const a = m[i]! / d[i]!, b = m[i + 1]! / d[i]!, h = a * a + b * b
+    if (h > 9) { const t = 3 / Math.sqrt(h); m[i] = t * a * d[i]!; m[i + 1] = t * b * d[i]! }
+  }
+  let out = 'M' + fixed(p[0]![0]) + ' ' + fixed(p[0]![1])
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = p[i]!, [x1, y1] = p[i + 1]!, h = (x1 - x0) / 3
+    out += ' C' + fixed(x0 + h) + ' ' + fixed(y0 + m[i]! * h) + ' ' + fixed(x1 - h) + ' ' + fixed(y1 - m[i + 1]! * h) + ' ' + fixed(x1) + ' ' + fixed(y1)
+  }
+  return out
+}
 const pathOf = (points: Point[]) => points.map(([x, y], i) => (i ? 'L' : 'M') + fixed(x) + ' ' + fixed(y)).join(' ')
 function stepped(points: Point[]): Point[] {
   const out: Point[] = []
@@ -223,11 +253,12 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
             continue
           }
           const drawn = mark.curve === 'stepAfter' ? stepped(points) : points
-          if (mark.type === 'line') shapes.push({ kind: 'path', mark: index, d: pathOf(drawn), paint: mark.paint, fill: false, stroke: mark.stroke ?? 2, pattern: mark.pattern ?? 'solid' })
+          const trace = mark.curve === 'monotone' ? monotonePath(drawn) : pathOf(drawn)
+          if (mark.type === 'line') shapes.push({ kind: 'path', mark: index, d: trace, paint: mark.paint, fill: false, stroke: mark.stroke ?? 2, pattern: mark.pattern ?? 'solid' })
           else {
             const base = mark.baseline === undefined || mark.baseline === 'plotMin' ? H : y(mark.baseline)
-            const closed: Point[] = [...drawn, [drawn.at(-1)![0], base], [drawn[0]![0], base]]
-            shapes.push({ kind: 'path', mark: index, d: pathOf(closed) + ' Z', paint: mark.paint, fill: true })
+            const close = ' L' + fixed(drawn.at(-1)![0]) + ' ' + fixed(base) + ' L' + fixed(drawn[0]![0]) + ' ' + fixed(base) + ' Z'
+            shapes.push({ kind: 'path', mark: index, d: trace + close, paint: mark.paint, fill: true })
           }
         }
         return

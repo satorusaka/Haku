@@ -73,8 +73,8 @@ function appearance(m:V3Modifier,tone:(index:V3Expr,keep:boolean)=>string):CSSPr
       'var(--hv3-'+m.paint+')'}
     case 'tone': return {'--hv3-tone':tone(m.index,m.tinted === 'keep')} as CSSProperties
     case 'frame': return {
-      width:m.width === undefined ? 'auto' : units(m.width),
-      height:m.height === undefined ? 'auto' : units(m.height),
+      width:m.width === undefined || m.width === 'fill' ? 'auto' : units(m.width),
+      height:m.height === undefined || m.height === 'fill' ? 'auto' : units(m.height),
     }
     case 'overlay': case 'opensCover': case 'scaleToFill': return {}
     case 'bleed': {
@@ -107,6 +107,15 @@ export function Modified({node,path,render,tone,opener}:{node:V3Node;path:string
   let output = render(base,0,path)
   // An image kept at a ratio (HAK-356): its wrappers keep it too, so the outermost one sizes it in its stack.
   const aspect = node.type === 'image' ? v3AspectRatio(node.aspect) : undefined
+  // HAK-455: a filling frame grows into its parent's room, and so does every wrapper outside it; the wrappers inside it
+  // stretch the node to the filled box. A later frame with a size ends the fill on that axis.
+  const fills = (axis:'width'|'height') => {
+    let at = -1
+    modifiers?.forEach((m,i)=>{ if (m.op === 'frame' && m[axis] !== undefined) at = m[axis] === 'fill' ? i : -1 })
+    return at
+  }
+  const fillWidth = fills('width'), fillHeight = fills('height')
+  const fillFrom = Math.max(fillWidth,fillHeight)
   modifiers?.forEach((m,i)=>{
     const pointer = path+'/modifiers/'+i
     const open = m.op === 'opensCover' ? opener?.(m.event,m.input) : undefined
@@ -120,6 +129,9 @@ export function Modified({node,path,render,tone,opener}:{node:V3Node;path:string
         data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer}
         style={{...appearance(m,tone), ...(aspect ? {'--hv3-aspect':aspect} : {})} as CSSProperties}
         data-concentric={(m.op==='clip' && m.radius==='concentric') || undefined}
+        data-stretch={(fillFrom >= 0 && i <= fillFrom) || undefined}
+        data-frame-width={(m.op==='frame' && typeof m.width==='number') || undefined} data-frame-height={(m.op==='frame' && typeof m.height==='number') || undefined}
+        data-fill-width={(fillWidth >= 0 && i >= fillWidth) || undefined} data-fill-height={(fillHeight >= 0 && i >= fillHeight) || undefined}
         data-priority={i===modifiers.length-1 ? priority : undefined}>
       {output}
       {m.op==='overlay' && (m.anchor==='trailingTop' || m.anchor==='trailingBottom'

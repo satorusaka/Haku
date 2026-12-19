@@ -43,6 +43,7 @@ export function convertReport(capability: string, value: unknown, units: Units):
     case 'weather.forecast.v1': return {
       ...value, unit: to,
       temperature: reading(value.temperature, from, to), high: reading(value.high, from, to), low: reading(value.low, from, to),
+      ...('feelsLike' in value ? { feelsLike: reading(value.feelsLike, from, to) } : {}),
       ...(Array.isArray(value.hourly) ? { hourly: value.hourly.map(hour => isRecord(hour) ? { ...hour, temperature: reading(hour.temperature, from, to) } : hour) } : {}),
       ...(Array.isArray(value.daily) ? { daily: value.daily.map(day => isRecord(day) ? { ...day, high: reading(day.high, from, to), low: reading(day.low, from, to) } : day) } : {}),
     }
