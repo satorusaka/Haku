@@ -4,7 +4,7 @@ import { record } from './sources.ts'
 
 /**
  * A calendar range input (doc 25). It is optional unless `required` (HAK-353): unbound, the widget draws its dates with
- * no events. `multiple` lets the Owner bind up to `max` calendars, read as one report with each event's `calendarIndex`
+ * no events. `multiple` lets the Owner bind several calendars (up to `max`, if given), read as one report with each event's `calendarIndex`
  * naming its calendar in binding order. Every event carries its calendar's colour (`color`, HAK-371), set once per
  * calendar in Studio, so paint chips with `tone(item.color)` and `strip(item.color)`.
  */

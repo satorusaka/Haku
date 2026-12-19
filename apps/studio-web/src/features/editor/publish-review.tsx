@@ -1,4 +1,4 @@
-import { v1BoundResourceIds, v1PublicationIssues, type FieldIssue, type Orientation, type V1Configuration } from "@haku/contracts"
+import { v1BoundResourceIds, v1FollowsHousehold, v1PublicationIssues, type FieldIssue, type Orientation, type V1Configuration } from "@haku/contracts"
 import { Upload04Icon } from "@hugeicons/core-free-icons"
 import { v3EventKinds } from "@haku/contracts/v3"
 import { orderedPages } from "@/features/displays/page-order"
@@ -176,6 +176,8 @@ export function reviewIssues(config: V1Configuration, resources: readonly Bindab
       const presented = presentedInput(page, widget, entry)
       for (const [key, { capability, optional }] of Object.entries(inputs)) {
         if (key === presented) continue
+        // The server binds the household's defaults at publish and says if it has none (P-HAK-17).
+        if (v1FollowsHousehold(widget.bindings[key])) continue
         // Every resource of the input must be usable; a multi-resource input needs at least one. An optional input may stay empty.
         const ids = v1BoundResourceIds(widget.bindings[key])
         const usable = (id: string) => available.get(id)?.capabilities.includes(capability) || (!available.has(id) && kept.has(id))
@@ -220,7 +222,7 @@ export function PublishReview({ name, configuration, live, resources, catalog, i
       const manifest = catalog?.get(widget.definitionId)?.manifest
       const presented = presentedInput(page, widget, catalog?.get(widget.definitionId))
       for (const input of manifest ? controlInputs(manifest) : []) {
-        if (input === presented) continue
+        if (input === presented || v1FollowsHousehold(widget.bindings[input])) continue
         const ids = v1BoundResourceIds(widget.bindings[input])
         if (!ids.length) {
           if (!manifest!.inputs[input]!.optional) controls.unbound++

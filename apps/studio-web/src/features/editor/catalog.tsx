@@ -1,11 +1,11 @@
 import "@haku/renderer-react/v3.css"
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
-import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
+import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
 import { calendarRangeCapability, civilDateOf, v3FootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
 import { displayFirstWeekday, useDisplayStyle } from "@haku/renderer-react"
 import { WidgetV3, type V3Environment } from "@haku/renderer-react/v3"
-import { useHousehold, useHouseholdFormats } from "@/api/queries"
+import { useHousehold, useHouseholdDefaults, useHouseholdFormats } from "@/api/queries"
 import type { DraftWidget, EditorPage, ParkedPosition, Point } from "./model"
 import { lightFootprint, parkedFootprint, parkingSpots, unplacedWidgets, type Footprint } from "./placement"
 import { useWidgetRegistry } from "./registry"
@@ -105,6 +105,8 @@ export function needsSetup(widget: DraftWidget, entry: CatalogEntry | undefined,
   return Object.entries(entry?.manifest.inputs ?? {}).some(([key, { capability, optional }]) => {
     // A cover's presenting input is filled by its event on the display (HAK-326).
     if (key === presented) return false
+    // Following the household is a finished setup; publish says if the household has nothing for it (P-HAK-17).
+    if (v1FollowsHousehold(widget.bindings[key])) return false
     const bound = v1BoundResourceIds(widget.bindings[key])
     if (!bound.length) return !optional
     return bound.some(id => {
@@ -151,14 +153,40 @@ export function placementSizes(entry?: CatalogEntry): Footprint[] {
   return [first, ...all.filter(size => size !== first)]
 }
 
-/** A fresh, unbound instance of a catalog widget with its declared setting defaults. */
+/**
+ * A fresh instance of a catalog widget with its declared setting defaults. Calendars, weather and media inputs follow
+ * the household's defaults (P-HAK-17); every other input starts unbound.
+ */
 export function newWidget(entry: CatalogEntry, id: string = crypto.randomUUID()): DraftWidget {
   const settings: DraftWidget["settings"] = Object.fromEntries(Object.entries(entry.manifest.settings).map(([name, setting]) => [name, setting.default]))
   if ("label" in settings) settings.label = typeof settings.label === "string" && settings.label ? settings.label : entry.title
   return {
     id, definitionId: entry.id, settings,
-    bindings: Object.fromEntries(Object.keys(entry.manifest.inputs).map(key => [key, null])),
+    bindings: Object.fromEntries(Object.entries(entry.manifest.inputs).map(([key, input]) =>
+      [key, v1HouseholdFollows(input.capability) ? v1HouseholdBinding : null])),
   }
+}
+
+/**
+ * The widget as it draws now: inputs that follow the household bound to what its defaults stand for (P-HAK-17), as
+ * publish will bind them. Without the defaults yet, they draw unbound.
+ */
+export function withHouseholdBindings<W extends Pick<DraftWidget, "bindings" | "complications">>(widget: W,
+  inputsOf: (definitionId: string | undefined) => Record<string, { capability: string; multiple?: unknown }> | undefined,
+  definitionId: string | undefined, household: V1ResolvedHouseholdDefaults | undefined): W {
+  const expand = (bindings: DraftWidget["bindings"], id: string | undefined) => {
+    if (!Object.values(bindings).some(binding => v1FollowsHousehold(binding))) return bindings
+    const inputs = inputsOf(id)
+    return Object.fromEntries(Object.entries(bindings).map(([key, binding]) => {
+      if (!v1FollowsHousehold(binding)) return [key, binding]
+      const input = inputs && Object.hasOwn(inputs, key) ? inputs[key] : undefined
+      return [key, input && household ? v1HouseholdBindingFor(input.capability, Boolean(input.multiple), household) : null]
+    }))
+  }
+  const bindings = expand(widget.bindings, definitionId)
+  const complications = widget.complications && Object.fromEntries(Object.entries(widget.complications).map(([slot, item]) =>
+    [slot, { ...item, bindings: expand(item.bindings, item.definitionId) }]))
+  return bindings === widget.bindings && !complications ? widget : { ...widget, bindings, ...(complications ? { complications } : {}) }
 }
 
 /**
@@ -256,9 +284,14 @@ export const footprintKey = (cols: number, rows: number) => cols ? `${cols}x${ro
  * Draws a widget instance the way the display will (doc 33 §C), with the household's formats and the surrounding
  * display style, or a labelled placeholder for an unknown definition. Studio previews are inert: nothing is sent.
  */
-export function WidgetPreview({ widget, entry, rows, cols = 2, resources = [], profile = referenceProfile }: {
+export function WidgetPreview({ widget: placed, entry, rows, cols = 2, resources = [], profile = referenceProfile }: {
   widget: DraftWidget; entry?: CatalogEntry; rows: number; cols?: number; resources?: readonly BindableLight[]; profile?: GridProfile
 }) {
+  const household = useHouseholdDefaults().data?.resolved
+  const complicationCatalog = useContext(ComplicationCatalogContext)
+  // Inputs that follow the household draw its defaults (P-HAK-17).
+  const widget = useMemo(() => withHouseholdBindings(placed, id => id === placed.definitionId ? entry?.manifest.inputs
+    : complicationCatalog.get(id ?? "")?.manifest.inputs, placed.definitionId, household), [placed, entry, complicationCatalog, household])
   const formats = useHouseholdFormats()
   const timeZone = useHousehold().data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const firstWeekday = displayFirstWeekday(formats)

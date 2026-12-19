@@ -11,7 +11,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@/components/
 import { Spinner } from "@/components/ui/spinner"
 import { StatusBadge } from "@/shell/status-badge"
 import {
-  extensionPath, useCheckForUpdates, useGitHubAccount, useInstalledExtensions, useSetExtensionUpdatePolicy, useSetUpdatePolicy,
+  extensionPath, useCheckForUpdates, useGitHubAccount, useInstalledExtensions, useSetExtensionUpdatePolicy,
   useSkipVersion, useUpdatePolicy, type InstalledExtension, type UpdatePolicy, type UpdateState,
 } from "./data"
 import { UpdateNowButton } from "./lifecycle"
@@ -110,10 +110,8 @@ function CollapsedList({ label, count, children }: { label: string; count: numbe
   </Collapsible>
 }
 
-/** Extensions › Updates (HAK-399): what's available, what changed lately, what's skipped, and the household rule. */
+/** Extensions › Updates (HAK-399): what's available, what changed lately, and what's skipped. The household rule is in Settings. */
 export function UpdatesPage({ query }: { query: ReturnType<typeof useInstalledExtensions> }) {
-  const policy = useUpdatePolicy()
-  const setPolicy = useSetUpdatePolicy()
   const check = useCheckForUpdates()
   const github = useGitHubAccount()
   if (query.isPending) return <p role="status" className="flex items-center gap-2 py-6"><Spinner />Loading updates…</p>
@@ -156,14 +154,6 @@ export function UpdatesPage({ query }: { query: ReturnType<typeof useInstalledEx
     </CollapsedList>}
     </div>}
 
-    <SettingsSection title="Settings">
-      <SettingsSelectRow icon={Rocket01Icon} label="Install updates" disabled={!policy.data || setPolicy.isPending}
-        note="Between 3 and 5 AM. Major versions and new access always wait."
-        value={policy.data ?? null} placeholder="Loading…"
-        items={(["automatic", "notify"] as const).map(value => ({ value, label: policyLabels[value] }))}
-        onChange={next => setPolicy.mutate(next)} />
-    </SettingsSection>
-    {setPolicy.isError && <Alert variant="error" role="alert">{problemMessage(setPolicy.error)}</Alert>}
   </div>
 }
 

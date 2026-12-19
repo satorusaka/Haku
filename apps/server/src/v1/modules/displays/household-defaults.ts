@@ -1,15 +1,38 @@
 import {
-  householdDefaultCapabilities, type V1HouseholdDefaults, type V1HouseholdDefaultsDocument, type V1ResolvedHouseholdDefaults,
+  householdDefaultCapabilities, v1FollowsHousehold, v1HouseholdBindingFor, type V1Binding, type V1Configuration, type V1HouseholdDefaults, type V1HouseholdDefaultsDocument, type V1HouseholdSource, type V1ResolvedHouseholdDefaults,
 } from '@haku/contracts'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
+import { calendarColor } from '../spaces/resources.ts'
 
 // Household defaults (HAK-472, doc 00 in P-HAK-17). Migration 0110 keeps them current as connections add and retire
 // resources: a new calendar joins the list while Add new calendars is on, and a retired resource leaves every default.
 
 type Queryable = Pick<PoolClient, 'query'>
 
-export async function readHouseholdDefaults(db: Queryable): Promise<V1HouseholdDefaultsDocument> {
+type ChosenAndResolved = Omit<V1HouseholdDefaultsDocument, 'sources'>
+
+/** The defaults with what each default can pick from, for Settings. */
+export async function readHouseholdDefaultsDocument(db: Queryable): Promise<V1HouseholdDefaultsDocument> {
+  const sources = async (capability: string) => (await db.query<V1HouseholdSource & { color: V1HouseholdSource['color'] | null }>(`
+    SELECT resource.id, resource.label, integration.name AS "integrationName",
+      integration.enabled AND resource.enablement_id IS NOT NULL AS enabled, ${calendarColor} AS color
+    FROM haku_v1.resources AS resource
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
+    WHERE resource.retired_at IS NULL AND $1 = ANY(resource.capabilities)
+    ORDER BY resource.catalog_order NULLS LAST, lower(resource.label), resource.id
+  `, [capability])).rows.map(({ color, ...source }) => color ? { ...source, color } : source)
+  return {
+    ...await readHouseholdDefaults(db),
+    sources: {
+      calendars: await sources(householdDefaultCapabilities.calendars),
+      weather: await sources(householdDefaultCapabilities.weather),
+      mediaPlayer: await sources(householdDefaultCapabilities.mediaPlayer),
+    },
+  }
+}
+
+export async function readHouseholdDefaults(db: Queryable): Promise<ChosenAndResolved> {
   const { rows: [row] } = await db.query<{
     addNewCalendars: boolean; holidayCalendar: string | null; weather: string | null; mediaPlayer: string | null
   }>(`
@@ -94,5 +117,39 @@ export async function saveHouseholdDefaults(db: PoolClient, defaults: V1Househol
       media_player_resource_id = $4
     WHERE singleton
   `, [defaults.addNewCalendars, defaults.holidayCalendar, defaults.weather, defaults.mediaPlayer])
-  return readHouseholdDefaults(db)
+  return readHouseholdDefaultsDocument(db)
+}
+
+type Inputs = Record<string, { capability: string; multiple?: unknown }>
+
+/**
+ * The configuration with every input that follows the household (P-HAK-17) bound to what the household's default is
+ * now. Publish checks and binds this; the revision keeps the marker, so the next publish follows the default again.
+ */
+export async function expandHouseholdBindings(db: Queryable, configuration: V1Configuration,
+  inputsOf: (definitionId: string) => Inputs | undefined): Promise<V1Configuration> {
+  const follows = (bindings: Record<string, V1Binding>) => Object.values(bindings).some(binding => v1FollowsHousehold(binding))
+  if (!configuration.pages.some(page => page.widgets.some(widget =>
+    follows(widget.bindings) || Object.values(widget.complications ?? {}).some(item => follows(item.bindings))))) return configuration
+  const resolved = (await readHouseholdDefaults(db)).resolved
+  const expand = (bindings: Record<string, V1Binding>, definitionId: string) => {
+    const inputs = inputsOf(definitionId)
+    return Object.fromEntries(Object.entries(bindings).map(([key, binding]) => {
+      if (!v1FollowsHousehold(binding)) return [key, binding]
+      const input = inputs && Object.hasOwn(inputs, key) ? inputs[key] : undefined
+      return [key, input ? v1HouseholdBindingFor(input.capability, Boolean(input.multiple), resolved) : null]
+    }))
+  }
+  return {
+    ...configuration,
+    pages: configuration.pages.map(page => ({
+      ...page,
+      widgets: page.widgets.map(widget => ({
+        ...widget,
+        bindings: expand(widget.bindings, widget.definitionId),
+        ...(widget.complications ? { complications: Object.fromEntries(Object.entries(widget.complications).map(([slot, item]) =>
+          [slot, { ...item, bindings: expand(item.bindings, item.definitionId) }])) } : {}),
+      })),
+    })),
+  }
 }

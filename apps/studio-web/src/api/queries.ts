@@ -1,4 +1,5 @@
-import { useQueries, useQuery } from "@tanstack/react-query"
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import type { V1HouseholdDefaults, V1HouseholdDefaultsDocument } from "@haku/contracts"
 import { useMemo } from "react"
 import { householdFormats, type DisplayFormats } from "@haku/renderer-react"
 
@@ -14,6 +15,7 @@ export const keys = {
   pairings: (displayId: string) => ["displays", displayId, "pairings"] as const,
   settings: (displayId: string) => ["displays", displayId, "settings"] as const,
   household: ["household"] as const,
+  householdDefaults: ["household", "defaults"] as const,
   backgroundImages: ["background-images"] as const,
   health: ["health"] as const,
   displayRequests: ["display-requests"] as const,
@@ -108,6 +110,26 @@ export const useDisplaySettings = (displayId: string, enabled = true) =>
   useQuery({ enabled, queryKey: keys.settings(displayId), queryFn: ({ signal }) => studioApi.displaySettings(displayId, signal) })
 
 export const useHousehold = () => useQuery({ queryKey: keys.household, queryFn: ({ signal }) => studioApi.household(signal), staleTime: 60_000 })
+
+/** The household's calendars, holidays calendar, weather source and media player (P-HAK-17), with what they stand for now. */
+export const useHouseholdDefaults = () =>
+  useQuery({ queryKey: keys.householdDefaults, queryFn: ({ signal }) => studioApi.householdDefaults(signal), staleTime: 60_000 })
+
+/** Saves the household defaults. The change shows at once (a reordered list doesn't jump back) and is undone if refused. */
+export function useSetHouseholdDefaults() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (defaults: V1HouseholdDefaults) => studioApi.setHouseholdDefaults(defaults),
+    onMutate: async defaults => {
+      await client.cancelQueries({ queryKey: keys.householdDefaults })
+      const before = client.getQueryData<V1HouseholdDefaultsDocument>(keys.householdDefaults)
+      if (before) client.setQueryData<V1HouseholdDefaultsDocument>(keys.householdDefaults, { ...before, ...defaults })
+      return { before }
+    },
+    onError: (_error, _defaults, context) => { if (context?.before) client.setQueryData(keys.householdDefaults, context.before) },
+    onSuccess: saved => client.setQueryData(keys.householdDefaults, saved),
+  })
+}
 
 /** The clock Studio writes its own times on: the household's Time format, else its Region's, else 24-hour. */
 export function studioHourCycle(formats: DisplayFormats): "h23" | "h12" {

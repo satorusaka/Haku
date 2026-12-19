@@ -9,6 +9,10 @@ import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, 
 import { integrationCredentialCipher } from '../src/v1/modules/integrations/credentials.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { setResourceEnabled } from '../src/v1/modules/spaces/resources.ts'
+import { createObservationCache } from '../src/v1/modules/integrations/observations.ts'
+import { createRuntimeProjection } from '../src/v1/modules/runtime/snapshot.ts'
+import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
+import { pairDisplay } from '../test-support/pairing.mjs'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 
@@ -17,7 +21,7 @@ const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const origin = 'https://haku.test'
 const password = 'test-household-defaults-password'
 
-test('household defaults start from connected calendars, follow new ones and drop retired ones', { skip: !database }, async t => {
+async function setup(t) {
   const suffix = randomBytes(8).toString('hex')
   const name = `haku_defaults_${suffix}`
   const role = `haku_defaults_serve_${suffix}`
@@ -63,15 +67,16 @@ test('household defaults start from connected calendars, follow new ones and dro
     { key: 'light.hall', label: 'Hall', capabilities: ['light.power.v1'] },
   ]))
   await migrate(migrations)
+  await seedV3Builtins(pool)
   const ids = async () => new Map((await inV1Transaction(pool, db => activeCatalogIdentities(db, source.id))).map(item => [item.key, item.id]))
-  let byKey = await ids()
+  const byKey = await ids()
   const [family, work, home, office, lounge, hall] = ['calendar.family', 'calendar.work', 'weather.home', 'weather.office', 'media.lounge', 'light.hall'].map(key => byKey.get(key))
 
   const code = opaqueToken()
   const app = state.app = createV1App(() => true, process.env.HAKU_TEST_LOG === '1', { pool, origin, cursorKey: randomBytes(32), setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 } })
   let ownerCookie
   async function call(method, path, payload, status = 200, cookie = ownerCookie) {
-    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
+    const response = await app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, 'x-haku-widget-format': '3', ...(cookie ? { cookie } : {}) } })
     assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
     return response
   }
@@ -82,12 +87,22 @@ test('household defaults start from connected calendars, follow new ones and dro
   const invite = await body('POST', '/invitations', { spaceIds: [spaceId] }, 201)
   const editor = cookie(await call('POST', '/auth/invitations/redeem', { code: invite.code, username: 'Editor', password }, 201, ''))
 
+  return { app, pool, call, body, cookie, editor, ownerCookie: () => ownerCookie, source, connection, ids, family, work, home, office, lounge, hall, spaceId }
+}
+
+test('household defaults start from connected calendars, follow new ones and drop retired ones', { skip: !database }, async t => {
+  const { pool, body, call, editor, source, connection, ids, family, work, home, office, lounge, hall } = await setup(t)
+  let byKey
   // Calendars already connected start the list in picker order; Automatic picks the first weather source and player.
   const initial = v1HouseholdDefaultsDocumentSchema.parse(await body('GET', '/household/defaults', undefined, 200, editor))
-  assert.deepEqual(initial, {
+  const { sources, ...chosen } = initial
+  assert.deepEqual(chosen, {
     calendars: [family, work], addNewCalendars: true, holidayCalendar: null, weather: null, mediaPlayer: null,
     resolved: { calendars: [family, work], holidayCalendar: null, weather: home, mediaPlayer: lounge },
   })
+  // Settings picks from every current resource of each kind, with a calendar's colour.
+  assert.deepEqual(sources.calendars.map(item => [item.id, item.label, item.enabled, typeof item.color]), [[family, 'Family', true, 'string'], [work, 'Work', true, 'string']])
+  assert.deepEqual([sources.weather.map(item => item.id), sources.mediaPlayer.map(item => item.id)], [[home, office], [lounge]])
 
   // Only the Owner changes them, and only to current resources of the right kind.
   const choice = { calendars: [work, family], addNewCalendars: true, holidayCalendar: null, weather: office, mediaPlayer: null }
@@ -119,11 +134,14 @@ test('household defaults start from connected calendars, follow new ones and dro
   await inV1Transaction(pool, db => setResourceEnabled(db, source.id, family, false))
   let current = await body('GET', '/household/defaults')
   assert.deepEqual([current.calendars, current.resolved.calendars], [[work, family], [work]])
+  assert.equal(current.sources.calendars.find(item => item.id === family).enabled, false)
   await inV1Transaction(pool, db => setResourceEnabled(db, source.id, family, true))
 
   // A retired resource leaves every default it was in; a chosen source going away falls back to Automatic.
   await change([], ['calendar.work', 'calendar.school', 'weather.office'])
-  current = await body('GET', '/household/defaults')
+  const { sources: after, ...rest } = await body('GET', '/household/defaults')
+  current = rest
+  assert.deepEqual(after.calendars.map(item => item.id), [family, (await ids()).get('calendar.gym')])
   assert.deepEqual(current, {
     calendars: [family], addNewCalendars: false, holidayCalendar: null, weather: null, mediaPlayer: null,
     resolved: { calendars: [family], holidayCalendar: null, weather: home, mediaPlayer: lounge },
@@ -131,4 +149,75 @@ test('household defaults start from connected calendars, follow new ones and dro
 
   const activity = await body('GET', '/owner/audit?limit=20')
   assert.ok(activity.items.some(item => item.action === 'household.defaults.set'))
+})
+
+const until = async (check, what) => {
+  for (let tries = 0; tries < 100; tries++) {
+    if (await check()) return
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  assert.fail('Timed out waiting for ' + what)
+}
+
+test('widgets that follow the household publish its defaults and publish again when they change', { skip: !database }, async t => {
+  const { app, pool, body, call, cookie, ownerCookie, spaceId, source, connection, ids, family, work, home, office, lounge } = await setup(t)
+  const display = await body('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Kitchen' }, 201)
+  const definitions = (await body('GET', '/widgets?limit=100')).items
+  const definition = key => definitions.find(item => item.key === key).id
+  const path = '/displays/' + display.id
+  const month = randomUUID()
+  const weather = randomUUID()
+
+  // Month and Weather follow the household; the draft keeps the marker.
+  const draft = await body('GET', path + '/draft')
+  draft.configuration.pages[0].widgets = [
+    { id: month, definitionId: definition('haku.month'), bindings: { calendar: 'household' }, settings: {} },
+    { id: weather, definitionId: definition('haku.weather'), bindings: { weather: 'household' }, settings: {} },
+  ]
+  draft.configuration.pages[0].layouts.landscape.placements = [
+    { instanceId: month, col: 0, row: 0, cols: 4, rows: 4 }, { instanceId: weather, col: 4, row: 0, cols: 2, rows: 2 },
+  ]
+  await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: draft.configuration })
+  assert.deepEqual((await body('GET', path + '/draft')).configuration.pages[0].widgets[0].bindings, { calendar: 'household' })
+  const current = await body('GET', path)
+  await call('POST', path + '/publications', { expectedVersion: draft.version + 1, expectedRevisionId: current.activeRevisionId }, 201)
+  const bound = async () => {
+    const { activeRevisionId } = await body('GET', path)
+    const { rows } = await pool.query(`
+      SELECT instance_id AS "instanceId", input_key AS "inputKey", position, resource_id AS "resourceId"
+      FROM haku_v1.display_revision_bindings WHERE display_id = $1 AND revision_id = $2 ORDER BY instance_id = $3 DESC, position
+    `, [display.id, activeRevisionId, month])
+    return { activeRevisionId, rows: rows.map(row => [row.instanceId === month ? 'month' : 'weather', row.resourceId]) }
+  }
+  const first = await bound()
+  assert.deepEqual(first.rows, [['month', family], ['month', work], ['weather', home]])
+  const { rows: [revision] } = await pool.query('SELECT document FROM haku_v1.display_revisions WHERE id = $1', [first.activeRevisionId])
+  assert.equal(revision.document.pages[0].widgets[0].bindings.calendar, 'household')
+
+  // Changing the defaults publishes again: calendars in the new order, the holidays calendar last, the chosen weather.
+  await body('PUT', '/household/defaults', { calendars: [work], addNewCalendars: true, holidayCalendar: family, weather: office, mediaPlayer: null })
+  const second = await bound()
+  assert.notEqual(second.activeRevisionId, first.activeRevisionId)
+  assert.deepEqual(second.rows, [['month', work], ['month', family], ['weather', office]])
+
+  // Saving the same defaults publishes nothing.
+  await body('PUT', '/household/defaults', { calendars: [work], addNewCalendars: true, holidayCalendar: family, weather: office, mediaPlayer: null })
+  assert.equal((await bound()).activeRevisionId, second.activeRevisionId)
+
+  // A calendar a connection adds joins, and the display publishes again on its own.
+  await inV1Transaction(pool, db => applyResourceChanges(db, source.id, connection.generation, 2,
+    { upserts: [{ key: 'calendar.school', label: 'School', capabilities: ['calendar.range.v1'] }], retiredKeys: [] }))
+  const school = (await ids()).get('calendar.school')
+  await until(async () => (await bound()).rows.some(([, id]) => id === school), 'the new calendar')
+  assert.deepEqual((await bound()).rows, [['month', work], ['month', school], ['month', family], ['weather', office]])
+
+  // A disabled calendar is left out until it is enabled again.
+  await inV1Transaction(pool, db => setResourceEnabled(db, source.id, work, false))
+  await until(async () => !(await bound()).rows.some(([, id]) => id === work), 'the disabled calendar to leave')
+
+  // The display reads the household's resources, never the marker.
+  const pairing = cookie(await pairDisplay(app, { origin, ownerCookie: ownerCookie(), displayId: display.id }))
+  const { snapshot } = await createRuntimeProjection(pool, createObservationCache()).read(pairing.split('=')[1])
+  assert.deepEqual(snapshot.configuration.pages[0].widgets.map(widget => widget.bindings), [{ calendar: [school, family] }, { weather: office }])
+  void lounge
 })

@@ -1,17 +1,19 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Calendar03Icon, Clock01Icon, Globe02Icon, Location01Icon, RulerIcon, TranslateIcon } from "@hugeicons/core-free-icons"
-import type { V1Household, V1HouseholdFormats } from "@haku/contracts"
+import { Calendar01Icon, Calendar03Icon, Clock01Icon, Globe02Icon, Location01Icon, MusicNote01Icon, PartyIcon, Rocket01Icon, RulerIcon, SunCloud01Icon, TranslateIcon } from "@hugeicons/core-free-icons"
+import { useNavigate } from "react-router"
+import type { V1Household, V1HouseholdDefaultsDocument, V1HouseholdFormats, V1HouseholdSource } from "@haku/contracts"
 import { householdFormats } from "@haku/renderer-react"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import { keys, studioHourCycle, useHousehold } from "@/api/queries"
+import { keys, studioHourCycle, useHousehold, useHouseholdDefaults, useSetHouseholdDefaults } from "@/api/queries"
 import { PageHeader } from "@/components/haku/page-header"
 import { SettingsChoiceRow, SettingsLinkRow, SettingsSelectRow, SettingsSection } from "@/components/haku/settings-card"
 import { Alert } from "@/components/ui/alert"
 import { Spinner } from "@/components/ui/spinner"
 import { HouseholdDialog } from "@/features/displays/household-dialog"
 import { LiveShell } from "@/features/live-shell"
+import { useSetUpdatePolicy, useUpdatePolicy } from "@/features/extensions/data"
 
 // Settings (ADR-040): the Owner's household-wide settings, which every display and Studio preview follows. Each change saves
 // as it's made and reaches displays over their settings stream, without publishing.
@@ -45,7 +47,11 @@ export default function HouseholdSettings() {
     <div className="grid max-w-2xl gap-6 px-4 pb-8 text-sm sm:px-6 lg:px-10">
       {household.isPending ? <p role="status" className="flex items-center gap-2 text-haku-secondary"><Spinner />Loading settings…</p>
         : household.isError ? <Alert variant="error">{problemMessage(household.error)}</Alert>
-        : <SettingsForm household={household.data} onLocation={() => setLocationOpen(true)} />}
+        : <>
+          <SettingsForm household={household.data} onLocation={() => setLocationOpen(true)} />
+          <DefaultsSection />
+          <ExtensionsSection />
+        </>}
     </div>
     <HouseholdDialog household={household.data} open={locationOpen} onOpenChange={setLocationOpen} />
   </LiveShell>
@@ -97,6 +103,63 @@ function SettingsForm({ household, onLocation }: { household: V1Household; onLoc
       <SettingsChoiceRow icon={RulerIcon} label="Units" value={current.units} options={unitChoices} onChange={units => change({ units })} />
     </SettingsSection>
   </div>
+}
+
+const none = "none"
+
+/** A source's name in a picker, marked when it's switched off. */
+const sourceLabel = (source: V1HouseholdSource) => source.enabled ? source.label : `${source.label} (off)`
+
+/** Defaults (P-HAK-17): what widgets that follow the household show. */
+function DefaultsSection() {
+  const navigate = useNavigate()
+  const defaults = useHouseholdDefaults()
+  const save = useSetHouseholdDefaults()
+  if (defaults.isPending) return null
+  if (defaults.isError) return <Alert variant="error">{problemMessage(defaults.error)}</Alert>
+  const current = defaults.data
+  const { sources, resolved } = current
+  const change = (next: Partial<V1HouseholdDefaultsDocument>) => {
+    const { resolved: _resolved, sources: _sources, ...chosen } = { ...current, ...next }
+    save.mutate(chosen)
+  }
+  const nameOf = (list: readonly V1HouseholdSource[], id: string | null) => list.find(item => item.id === id)?.label
+  const automaticItem = (list: readonly V1HouseholdSource[], id: string | null) => {
+    const name = nameOf(list, id)
+    return { value: automatic, label: name ? `Automatic (${name})` : "Automatic" }
+  }
+  const count = current.calendars.length
+  return <>
+    {save.isError && <Alert variant="error">{problemMessage(save.error)}</Alert>}
+    <SettingsSection title="Defaults">
+      <SettingsLinkRow icon={Calendar01Icon} label="Calendars" value={count ? `${count} ${count === 1 ? "calendar" : "calendars"}` : "None"}
+        onClick={() => navigate("/settings/calendars")} />
+      <SettingsSelectRow icon={PartyIcon} label="Holidays" value={current.holidayCalendar ?? none}
+        items={[{ value: none, label: "None" }, ...sources.calendars.map(item => ({ value: item.id, label: sourceLabel(item) }))]}
+        onChange={value => change({ holidayCalendar: value === none ? null : value, calendars: current.calendars.filter(id => id !== value) })} />
+      <SettingsSelectRow icon={SunCloud01Icon} label="Weather" value={current.weather ?? automatic}
+        items={[automaticItem(sources.weather, current.weather ? null : resolved.weather), ...sources.weather.map(item => ({ value: item.id, label: sourceLabel(item) }))]}
+        onChange={value => change({ weather: value === automatic ? null : value })} />
+      <SettingsSelectRow icon={MusicNote01Icon} label="Media player" value={current.mediaPlayer ?? automatic}
+        items={[automaticItem(sources.mediaPlayer, current.mediaPlayer ? null : resolved.mediaPlayer), ...sources.mediaPlayer.map(item => ({ value: item.id, label: sourceLabel(item) }))]}
+        onChange={value => change({ mediaPlayer: value === automatic ? null : value })} />
+    </SettingsSection>
+  </>
+}
+
+const updatePolicies = [{ value: "automatic", label: "Automatically" }, { value: "notify", label: "Notify me" }] as const
+
+/** The household's extension update rule (HAK-399), which each extension follows unless it has its own. */
+function ExtensionsSection() {
+  const policy = useUpdatePolicy()
+  const setPolicy = useSetUpdatePolicy()
+  return <>
+    <SettingsSection title="Extensions">
+      <SettingsSelectRow icon={Rocket01Icon} label="Install updates" note="3–5 AM. Major versions and new access wait." disabled={!policy.data || setPolicy.isPending}
+        value={policy.data ?? null} placeholder="Loading…" items={updatePolicies} onChange={next => setPolicy.mutate(next)} />
+    </SettingsSection>
+    {setPolicy.isError && <Alert variant="error" role="alert">{problemMessage(setPolicy.error)}</Alert>}
+  </>
 }
 
 /** "Sat 12 Dec · 16:31 · 24°C", as a display would write it now. */

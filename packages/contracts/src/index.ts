@@ -5,7 +5,7 @@ export { targetFits, targetFloor, targetRowsFit } from './target-fit.ts'
 export { fieldIssues } from './messages.ts'
 export type { FieldIssue } from './messages.ts'
 
-export { builtInCoverId, isBuiltInCover, withBuiltInCovers, withoutBuiltInCovers, withoutRemovedWidgets, v1BackgroundSchema, v1BoundResourceIds, v1ImageBlurSigma, v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
+export { builtInCoverId, isBuiltInCover, withBuiltInCovers, withoutBuiltInCovers, withoutRemovedWidgets, v1BackgroundSchema, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1ImageBlurSigma, v1ConfigurationSchema, v1DraftParkingSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
 export type { V1Background, V1Binding, V1Configuration, V1DraftParking } from './v1-publication.ts'
 export {
   adapterV1ArgumentsSchema, adapterV1BatchSize, adapterV1CapabilityNameSchema, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
@@ -88,9 +88,10 @@ export type {
   V1AppearanceSchedule, V1Calibration, V1CalibrationRequest, V1DisplaySettings, V1DisplaySettingsDocument, V1Household, V1HouseholdFormats, V1HouseholdLocation, V1RuntimeHousehold, V1RuntimeSettings,
 } from './v1-display-settings.ts'
 export {
-  householdDefaultCapabilities, v1HouseholdDefaultsDocumentSchema, v1HouseholdDefaultsSchema, v1ResolvedHouseholdDefaultsSchema,
+  householdDefaultCapabilities, v1HouseholdBindingFor, v1HouseholdDefaultsDocumentSchema, v1HouseholdDefaultsSchema, v1HouseholdFollows,
+  v1HouseholdSourceSchema, v1ResolvedHouseholdDefaultsSchema,
 } from './v1-household-defaults.ts'
-export type { V1HouseholdDefaults, V1HouseholdDefaultsDocument, V1ResolvedHouseholdDefaults } from './v1-household-defaults.ts'
+export type { V1HouseholdDefaults, V1HouseholdDefaultsDocument, V1HouseholdSource, V1ResolvedHouseholdDefaults } from './v1-household-defaults.ts'
 export { v1CombineInputs, v1MergeCalendars } from './v1-combine.ts'
 export type { V1CombineSource } from './v1-combine.ts'
 export { homeAssistantKindOf, homeAssistantKinds, homeAssistantSettings, readHomeAssistantSettings } from './v1-home-assistant-settings.ts'

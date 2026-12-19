@@ -331,7 +331,8 @@ export type V3InputDeclaration = {
   capability: string; optional?: boolean; multiple?: V3MultipleInput; history?: V3HistoryRequest; range?: V3CalendarRangeRequest
 }
 /** Up to `max` resources (2–8) bound to one input, combined into one report in the order they are bound. */
-export type V3MultipleInput = { max: number }
+/** Several resources in order. `max` limits how many the Owner may pick; without it there is no limit (P-HAK-17). */
+export type V3MultipleInput = { max?: number }
 export type V3Manifest = {
   formatVersion: 3
   kind: 'widget'

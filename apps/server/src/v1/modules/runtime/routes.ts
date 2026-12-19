@@ -178,11 +178,13 @@ export function registerRuntimeRoutes(
     return sendHistory(resourceId, request.query, source)
   })
 
-  type CalendarResource = { id: string; label: string; color: CalendarColor | null; key: string; integrationId: string; generation: string | null }
+  type CalendarResource = { id: string; label: string; color: CalendarColor | null; key: string; integrationId: string; generation: string | null; holiday: boolean }
   /** Enabled resources of enabled connections that offer calendar ranges (HAK-322). */
   const calendarResources = `
     SELECT resource.id, resource.label, ${calendarColor} AS color, resource.external_key AS key, integration.id AS "integrationId",
-      integration.connection_generation AS generation
+      integration.connection_generation AS generation,
+      -- The household's holidays calendar (P-HAK-17) shows its days as holidays.
+      resource.id IS NOT DISTINCT FROM (SELECT holiday_calendar_id FROM haku_v1.household_settings WHERE singleton) AS holiday
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
       AND integration.retired_at IS NULL AND integration.enabled
@@ -200,8 +202,8 @@ export function registerRuntimeRoutes(
     if (!calendarRange || sources.some(source => !source) || (sources.length === 1 && !sources[0]!.generation)) throw notFound()
     const { timeZone } = await readHousehold(pool)
     return readCalendarRanges(sources.map(source => {
-      const { id, label, color, generation, integrationId, key } = source!
-      return { name: label, color: color ?? undefined, read: () => generation
+      const { id, label, color, generation, integrationId, key, holiday } = source!
+      return { name: label, color: color ?? undefined, holiday, read: () => generation
         ? calendarCache.get(id, request, () => calendarRange(integrationId, generation, key, { start: request.start, end: request.end }, request.maxItems, timeZone))
         : Promise.reject(new V1Problem(503, 'CALENDAR_UNAVAILABLE', 'The calendar is not connected.')) }
     }), request, timeZone)

@@ -4,7 +4,9 @@ import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { LockIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
-import { targetFloor, v1BoundResourceIds, type GridProfile, type V1Binding } from "@haku/contracts"
+import { targetFloor, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type V1Binding } from "@haku/contracts"
+import { ChoiceSegments } from "@/components/haku/choice-segments"
+import { useHouseholdDefaults } from "@/api/queries"
 import { v3EventKinds } from "@haku/contracts/v3"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
@@ -88,6 +90,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
   onMove: (target: Target) => void
 }) {
   const owner = useSignedInOwner()
+  const household = useHouseholdDefaults().data?.resolved
   const footprints = footprintsFor(entry)
   // A cover widget bound to a cover another one suits better (a Blind on a garage door) says which.
   // A Switch or Slider bound to a light that the Light widget suits better says so too.
@@ -201,14 +204,37 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
         <p className="text-xs text-haku-secondary" role="note">Shows the {capabilityLabel[capability] ?? "resource"} that {v3EventKinds[page.cover].title.toLowerCase()} came from.</p>
       </Field>
       const multiple = declaredInputs[key]?.multiple
+      // Calendars, weather and media can follow the household's defaults (P-HAK-17): Household, or resources chosen here.
+      const followable = v1HouseholdFollows(capability)
+      const follows = followable && v1FollowsHousehold(widget.bindings[key])
+      const source = followable && <ChoiceSegments aria-labelledby={labelId} size="sm" className="w-full *:flex-1"
+        value={follows ? "household" : "choose"}
+        options={[{ value: "household", label: "Household" }, { value: "choose", label: "Choose" }]}
+        onChange={next => {
+          // Choosing starts from what the household shows now, so the list is there to edit.
+          const chosen = household ? v1HouseholdBindingFor(capability, Boolean(multiple), household) : null
+          onEdit(bindResource(widget, entry, resources, key, next === "household" ? v1HouseholdBinding : chosen, iconSettings))
+        }} />
+      if (follows) {
+        const ids = household ? v1BoundResourceIds(v1HouseholdBindingFor(capability, Boolean(multiple), household)) : []
+        const names = ids.map(id => resources.find(item => item.id === id)?.label).filter(Boolean).join(", ")
+        return <Field key={key} className="items-stretch gap-1.5 wrap-anywhere">
+          <FieldLabel id={labelId} className={fieldLabel}>{multiple
+            ? (inputs.length > 1 ? `${resourcesLabel(capability)} · ${key}` : resourcesLabel(capability))
+            : (inputs.length > 1 ? `Resource · ${key}` : "Resource")}</FieldLabel>
+          {source}
+          <p className="text-sm" role="status">{names || "None yet"}</p>
+        </Field>
+      }
       if (multiple) return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
         <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `${resourcesLabel(capability)} · ${key}` : resourcesLabel(capability)}
           {optional && <span className="ms-1 font-normal text-haku-secondary">Optional</span>}</FieldLabel>
+        {source}
         <ResourceListPicker labelId={labelId} items={items} bound={v1BoundResourceIds(widget.bindings[key])} max={multiple.max}
           placeholder={`Add a ${capabilityLabel[capability] ?? "resource"}`}
           onChange={ids => onEdit(bindResource(widget, entry, resources, key, ids.length ? ids : null, iconSettings))} />
         <p className="text-xs text-haku-secondary" role="note">
-          {optional ? "None shows the dates without events. " : ""}Up to {multiple.max}.
+          {optional ? "None shows the dates without events." : ""}{multiple.max ? ` Up to ${multiple.max}.` : ""}
           {items.some(item => item.color) ? " Each calendar keeps its own colour in every widget" + (owner ? "; its swatch changes it everywhere." : ". The Owner sets it.") : ""}
         </p>
         {!items.length && <p className="text-xs text-haku-secondary" role="note">
@@ -218,6 +244,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
       return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
         <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}
           {optional && <span className="ms-1 font-normal text-haku-secondary">Optional</span>}</FieldLabel>
+        {source}
         <ResourcePicker labelId={labelId} items={items} bound={typeof widget.bindings[key] === "string" ? widget.bindings[key] : null}
           placeholder={optional ? "None" : `Choose a ${capabilityLabel[capability] ?? "resource"}`}
           onChange={id => onEdit(bindResource(widget, entry, resources, key, id, iconSettings))} />
@@ -386,7 +413,8 @@ function ResourceListPicker({ labelId, items, bound, max, placeholder, onChange 
   labelId: string
   items: readonly BindableLight[]
   bound: readonly string[]
-  max: number
+  /** How many the input takes; no limit when unset (P-HAK-17). */
+  max?: number
   placeholder: string
   onChange: (ids: string[]) => void
 }) {
@@ -394,13 +422,13 @@ function ResourceListPicker({ labelId, items, bound, max, placeholder, onChange 
   // A binding the list no longer offers (disabled, retired or incompatible) stays as a chip until it is removed.
   const selected = bound.map(id => items.find(item => item.id === id)
     ?? { id, label: "Unavailable resource", availability: "unavailable", allowDeviceControl: false, capabilities: [] })
-  const full = selected.length >= max
+  const full = max !== undefined && selected.length >= max
   // Names repeat across integrations (two "Family" calendars), so a chip says where it is from when there are several.
   const several = new Set(items.map(item => item.integrationName)).size > 1
   const chipLabel = (item: BindableLight) => several && item.integrationName ? `${item.label} · ${item.integrationName}` : item.label
   return <Combobox<BindableLight, true> multiple items={groups} value={selected} limit={pickerLimit}
     itemToStringLabel={item => item.label} isItemEqualToValue={(item, value) => item.id === value.id}
-    onValueChange={next => onChange(next.slice(0, max).map(item => item.id))}>
+    onValueChange={next => onChange((max === undefined ? next : next.slice(0, max)).map(item => item.id))}>
     <ComboboxChips>
       <ComboboxValue>
         {(value: BindableLight[]) => <>

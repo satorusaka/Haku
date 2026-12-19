@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { hoistGroupMembers, v1ConfigurationSchema, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
+import { hoistGroupMembers, v1ConfigurationSchema, v1FollowsHousehold, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
 import type { V1DisplayEvent, V1IconDrawings, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
@@ -160,6 +160,18 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
       }
       widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), availableActions,
         ...(Object.keys(commandIntervals).length ? { commandIntervals } : {}) })
+    }
+  }
+  // A complication's bindings reach the display as the resources its revision bound: an input that follows the
+  // household (P-HAK-17) names the household's resource there, never the marker.
+  for (const page of configuration.pages) {
+    for (const instance of page.widgets) {
+      for (const item of Object.values(instance.complications ?? {})) {
+        for (const key of Object.keys(item.bindings)) {
+          if (!v1FollowsHousehold(item.bindings[key])) continue
+          item.bindings[key] = bindings.get(item.id + ':' + key)?.[0]?.resourceId ?? null
+        }
+      }
     }
   }
   const used = new Set(packageVersions.flatMap(version => Object.values(version.package.inputs).map(input => input.capability)))

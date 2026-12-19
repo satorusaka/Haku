@@ -9,7 +9,8 @@ import { validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import { calibrateDraft } from './screen.ts'
 import { noticeStudio } from '../studio/changes.ts'
-import { readHouseholdDefaults, saveHouseholdDefaults } from './household-defaults.ts'
+import { refreshHouseholdFollowers, serveHouseholdFollowers } from './household-followers.ts'
+import { readHouseholdDefaultsDocument, saveHouseholdDefaults } from './household-defaults.ts'
 import { auditedChange, humanAudit, recordAudit, type AuditActor } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { displayCookie, readDisplaySession } from './pairings.ts'
@@ -22,6 +23,10 @@ const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
 
 /** Display settings (ADR-030), the settings PIN (ADR-029) and the household location for sunrise and sunset (ADR-027). */
 export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, changes: RuntimeChanges) {
+  // Connections adding, enabling or retiring resources can change the household's defaults (HAK-473).
+  const followers = serveHouseholdFollowers(pool, ids => { for (const id of ids) changes.emit('display', id) })
+  app.addHook('onClose', async () => { followers.stop(); await followers.idle() })
+
   app.get('/api/v1/displays/:displayId/settings', async request => {
     const actor = await requireSession(pool, request)
     const { displayId } = validate(displayParams, request.params)
@@ -91,7 +96,7 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
 
   app.get('/api/v1/household/defaults', async request => {
     await requireSession(pool, request)
-    return readHouseholdDefaults(pool)
+    return readHouseholdDefaultsDocument(pool)
   })
 
   app.put('/api/v1/household/defaults', { bodyLimit: 65536 }, async request => {
@@ -99,8 +104,11 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
     const defaults = validate(v1HouseholdDefaultsSchema, request.body)
     const saved = await auditedChange(pool, humanAudit(owner, request.id), 'household.defaults.set', [],
       db => saveHouseholdDefaults(db, defaults))
-    // Displays don't read the defaults (publish does), so only Studio hears of them.
     noticeStudio(null, { topic: 'household', ids: [] })
+    // Displays whose widgets follow the household publish again with the new defaults (HAK-473). A transaction of its
+    // own, so the household row is never held while Spaces and connections are locked.
+    const republished = await inV1Transaction(pool, refreshHouseholdFollowers)
+    for (const id of republished) changes.emit('display', id)
     return saved
   })
 

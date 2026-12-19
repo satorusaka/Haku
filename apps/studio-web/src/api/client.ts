@@ -12,6 +12,8 @@ import {
   v1DisplayDraftSchema,
   v1DisplaySettingsDocumentSchema,
   v1HouseholdSchema,
+  v1HouseholdDefaultsDocumentSchema,
+  type V1HouseholdDefaults,
   type V1DisplaySettings,
   type V1HouseholdFormats,
   type V1HouseholdLocation,
@@ -198,6 +200,9 @@ export const studioApi = {
   clearHouseholdLocation: () => apiV1("/household/location", v1HouseholdSchema, { method: "DELETE" }),
   setHouseholdTimeZone: (timeZone: string | null) => apiV1("/household/time-zone", v1HouseholdSchema, { method: "PUT", body: { timeZone } }),
   setHouseholdFormats: (formats: V1HouseholdFormats) => apiV1("/household/formats", v1HouseholdSchema, { method: "PUT", body: formats }),
+  /** The sources widgets that follow the household use (P-HAK-17). */
+  householdDefaults: (signal?: AbortSignal) => apiV1("/household/defaults", v1HouseholdDefaultsDocumentSchema, { signal }),
+  setHouseholdDefaults: (defaults: V1HouseholdDefaults) => apiV1("/household/defaults", v1HouseholdDefaultsDocumentSchema, { method: "PUT", body: defaults }),
 
   /** Uploaded background images, newest first (HAK-126). */
   backgroundImages: (signal?: AbortSignal) => all("/background-images", v1BackgroundImagePageSchema, signal),

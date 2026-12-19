@@ -8,9 +8,27 @@ const household = {
   timeZone: "Asia/Singapore", timeZoneSet: true, formats: { locale: "en-SG", hourCycle: "h23", units: "metric", weekStart: "monday" },
 }
 
-async function mockStudio(page: Page, saved: unknown[]) {
+const ids = {
+  family: "00000000-0000-4000-8000-0000000000c1", work: "00000000-0000-4000-8000-0000000000c2", school: "00000000-0000-4000-8000-0000000000c3",
+  holidays: "00000000-0000-4000-8000-0000000000c4", home: "00000000-0000-4000-8000-0000000000d1", office: "00000000-0000-4000-8000-0000000000d2",
+  lounge: "00000000-0000-4000-8000-0000000000e1",
+}
+const source = (id: string, label: string, integrationName: string, color?: string, enabled = true) => ({ id, label, integrationName, enabled, ...color ? { color } : {} })
+const initialDefaults = {
+  calendars: [ids.family, ids.work], addNewCalendars: true, holidayCalendar: ids.holidays, weather: null, mediaPlayer: null,
+  resolved: { calendars: [ids.family, ids.work], holidayCalendar: ids.holidays, weather: ids.home, mediaPlayer: ids.lounge },
+  sources: {
+    calendars: [source(ids.family, "Family", "Google", "blue"), source(ids.work, "Work", "Google", "red"),
+      source(ids.school, "School", "Home Assistant", "green"), source(ids.holidays, "Public holidays", "Google", "purple")],
+    weather: [source(ids.home, "Home", "Home Assistant"), source(ids.office, "Office", "Home Assistant")],
+    mediaPlayer: [source(ids.lounge, "Lounge", "Home Assistant")],
+  },
+}
+
+async function mockStudio(page: Page, saved: unknown[], savedDefaults: unknown[] = []) {
   const list = (items: unknown[]) => ({ items, nextCursor: null })
   let current = household
+  let defaults = initialDefaults
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
@@ -19,6 +37,14 @@ async function mockStudio(page: Page, saved: unknown[]) {
     if (path === "/spaces" || path === "/integrations" || path === "/widgets") return ok(list([]))
     if (path === "/accounts") return ok(list([owner]))
     if (path === "/household") return ok(current)
+    if (path === "/extensions/update-policy") return ok({ policy: "automatic" })
+    if (path === "/household/defaults" && route.request().method() === "PUT") {
+      const chosen = route.request().postDataJSON()
+      savedDefaults.push(chosen)
+      defaults = { ...defaults, ...chosen, resolved: { ...defaults.resolved, calendars: chosen.calendars } }
+      return ok(defaults)
+    }
+    if (path === "/household/defaults") return ok(defaults)
     if (path === "/household/formats" && route.request().method() === "PUT") {
       const formats = route.request().postDataJSON()
       saved.push(formats)
@@ -42,7 +68,7 @@ for (const theme of ["dark", "light"] as const) {
     await mockStudio(page, saved)
     await page.goto("settings")
     await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible()
-    for (const name of ["Location & time", "Formats"]) await expect(page.getByRole("region", { name })).toBeVisible()
+    for (const name of ["Location & time", "Formats", "Defaults", "Extensions"]) await expect(page.getByRole("region", { name })).toBeVisible()
     const phone = test.info().project.name.startsWith("phone")
     if (phone) await expect(page.getByRole("combobox", { name: "Time format" })).toHaveText(/24-hour/)
     else await expect(page.getByRole("radiogroup", { name: "Time format" }).getByRole("radio", { name: "24-hour" })).toBeChecked()
@@ -61,5 +87,52 @@ for (const theme of ["dark", "light"] as const) {
     await page.getByRole("combobox", { name: "Week starts on" }).click()
     await page.getByRole("option", { name: "Sunday" }).click()
     await expect.poll(() => saved.at(-1)).toEqual({ locale: "en-SG", hourCycle: "h23", units: "imperial", weekStart: "sunday" })
+  })
+}
+
+/** Review screenshots for the owner, outside the baselines, when HAKU_REVIEW_SHOTS names a folder. */
+async function capture(page: Page, name: string) {
+  const folder = process.env.HAKU_REVIEW_SHOTS
+  if (!folder) return
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `${folder}/${name}-${test.info().project.name}.png` })
+}
+
+for (const theme of ["dark", "light"] as const) {
+  test(`household defaults and calendars in ${theme}`, async ({ page }) => {
+    const savedDefaults: unknown[] = []
+    await page.clock.setFixedTime(new Date("2026-12-12T08:31:00Z"))
+    await page.addInitScript(value => localStorage.setItem("haku.studio.theme", value), theme)
+    await mockStudio(page, [], savedDefaults)
+    await page.goto("settings")
+    const defaults = page.getByRole("region", { name: "Defaults" })
+    await expect(defaults.getByRole("combobox", { name: "Weather" })).toHaveText(/Automatic \(Home\)/)
+    await expect(defaults.getByRole("combobox", { name: "Holidays" })).toHaveText(/Public holidays/)
+    await expect(page.getByRole("region", { name: "Extensions" })).toContainText("Automatically")
+    await capture(page, `settings-defaults-${theme}`)
+    await defaults.getByRole("combobox", { name: "Weather" }).click()
+    await capture(page, `settings-weather-menu-${theme}`)
+    await page.getByRole("option", { name: "Office" }).click()
+    await expect.poll(() => savedDefaults.at(-1)).toMatchObject({ weather: ids.office })
+
+    await defaults.getByRole("button", { name: /Calendars/ }).click()
+    await expect(page).toHaveURL(/settings\/calendars$/)
+    const list = page.getByRole("list", { name: "Household calendars" })
+    await expect(list.getByRole("listitem")).toHaveCount(2)
+    await capture(page, `settings-calendars-${theme}`)
+    await page.getByRole("button", { name: "Add" }).click()
+    // The holidays calendar isn't offered: it's never also in the list.
+    await expect(page.getByRole("menuitem")).toHaveCount(1)
+    await capture(page, `settings-calendars-add-${theme}`)
+    await page.getByRole("menuitem", { name: /School/ }).click()
+    await expect.poll(() => savedDefaults.at(-1)).toMatchObject({ calendars: [ids.family, ids.work, ids.school] })
+    await list.getByRole("button", { name: "Reorder School" }).focus()
+    await page.keyboard.press("ArrowUp")
+    await expect.poll(() => savedDefaults.at(-1)).toMatchObject({ calendars: [ids.family, ids.school, ids.work] })
+    await list.getByRole("button", { name: "Remove Family" }).click()
+    await expect.poll(() => savedDefaults.at(-1)).toMatchObject({ calendars: [ids.school, ids.work] })
+    await page.getByRole("switch", { name: "Add new calendars" }).click()
+    await expect.poll(() => savedDefaults.at(-1)).toMatchObject({ addNewCalendars: false })
+    await capture(page, `settings-calendars-after-${theme}`)
   })
 }
