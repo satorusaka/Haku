@@ -1,4 +1,4 @@
-import { scene, sceneText, type V3Node, backgroundSetting, hourCycleSetting, textSetting, clock, modify, paint, stack, text, value, when, widget } from '@haku/sdk/v3'
+import { scene, sceneText, type V3Node, backgroundSetting, hourCycleSetting, textSetting, clock, modify, paint, scaleToFill, stack, text, value, when, widget } from '@haku/sdk/v3'
 import { dayPeriod, pageInset, pageLayouts, palette, weekColumn } from './clock-date.ts'
 
 // Stacked (HAK-273): tall StandBy-style numerals in Google Sans Flex at roundness 40, minutes in the key colour, no
@@ -19,8 +19,11 @@ const line = (size: number, gap: number, cut: Cut): V3Node => modify(
   stack({ axis: 'horizontal', align: 'center', gap }, hours(size, cut), minutes(size, cut)),
   dayPeriod(size > 100 ? 14 : 10, size * 0.05))
 
-const face = (digits: V3Node, week: V3Node) =>
-  stack({ axis: 'horizontal', align: 'center', justify: 'between', fill: true }, digits, week)
+// Doc 36: the digits grow into all the room beside the week, so they fill the tile whatever its real size on the display
+// (cells aren't square, and zoom changes them): the sizes below are the authored size, scaled from half to three times.
+const face = (digits: V3Node, week: V3Node, gap = 4) =>
+  stack({ axis: 'horizontal', align: 'center', justify: 'between', gap, fill: true },
+    modify(digits, scaleToFill({ min: 0.5, max: 3, align: 'start' })), week)
 
 // Full Page: the 4x2's light cut drawn as scene text, so the numerals scale to fill the page past the text cap; the week
 // down the right. Landscape keeps the 4x2's one line; portrait stacks hours over minutes.
@@ -44,6 +47,9 @@ export default widget('haku.stacked', '1.0.0', 'Stacked clock', [], {
   '2x1': { padding: { vertical: 8, start: 14, end: 14 }, root: face(line(60, 5, light), weekColumn(46, 6.5, 3, 2)) },
   '2x2': face(stack({ axis: 'vertical', justify: 'center', gap: 8 },
     hours(78), modify(minutes(78), dayPeriod(13, 3.9))), weekColumn(124, 9, 3, 3)),
+  // The 2x2 drawn at the 4x4's inside (256 units against 124) with a 28-unit inset: hours over minutes, the week down the right.
+  '4x4': { padding: 28, root: face(stack({ axis: 'vertical', justify: 'center', gap: 17 },
+    hours(161), modify(minutes(161), dayPeriod(27, 8.1))), weekColumn(256, 19, 3, 6), 12) },
   '4x2': face(line(168, 8, light), weekColumn(126, 11, 3, 5)),
   ...pageLayouts(k => ({ padding: pageInset(k, 32, 48), root: stack({ axis: 'horizontal', align: 'stretch', gap: Math.round(48 * k), fill: true },
     numerals(time([W, H], [W / 2 - G, H / 2, 'end'], [W / 2 + G, H / 2, 'start'])), pageWeek(k, 22, 10)) }),

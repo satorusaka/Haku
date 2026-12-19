@@ -132,3 +132,11 @@ test('list and optionIcons settings declare the Owner\'s options and icons, and 
     owner: { order: setting(settings, 'options'), icons: setting(settings, 'icons') } })
   assert.deepEqual(validateManifest(widget('demo.owner-options', '1.0.0', 'Modes', [control], { '4x1': segments }, settings)), [])
 })
+
+test('the fit check draws a range layout at its corners, each as its placed size (doc 36)', async () => {
+  const { fitTargets } = await import('../src/v3/fit/fit.ts')
+  const { widget: build, text: words } = await import('@haku/sdk/v3')
+  const manifest = build('demo.range', '1.0.0', 'Range', [], { '3x2..8x3': words('list', 'body') })
+  const placed = new Set(fitTargets(manifest, '3x2..8x3').map(target => target.footprint))
+  assert.deepEqual([...placed], ['3x2', '8x2', '3x3', '8x3'])
+})
