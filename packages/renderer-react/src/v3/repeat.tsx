@@ -42,7 +42,7 @@ function Items({node,shown,scope,path,render,count,setCount}:{node:RepeatNode; s
       const gap = parseFloat(getComputedStyle(element)[horizontal ? 'columnGap' : 'rowGap']) / scale || 0
       delete element.dataset.measuring
       const room = along(element)
-      const fits = repeatFitCount(items, room, gap, separator ? along(separator) : undefined)
+      const fits = repeatFitCount(items, room, gap, separator ? along(separator) : undefined, Boolean(node.fill))
       children.forEach(child => { child.hidden = Number(child.dataset.index) >= fits })
       setCount(fits)
     }

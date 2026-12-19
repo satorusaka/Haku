@@ -1,5 +1,5 @@
 import {
-  artworkColors, shader, button, clip, countdown, event, icon, image, input, joined, level, marquee, modify, more, presents, setting, stack, text,
+  imageColors, shader, button, clip, countdown, event, icon, image, input, joined, level, marquee, modify, more, presents, setting, stack, text,
   textSetting, when, widget, preview,
 } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
@@ -69,7 +69,7 @@ const words = (title: number, top: V3Node = source(title), align: 'stretch' | 'c
     when(level(marquee(text(field('artist'), 'title', { size: Math.round(title * 0.5), weight: 'regular', lines: 1 })), 'secondary'),
       { field: field('artist'), present: true }))
 
-const backdrop = shader('meshGradient', { colors: artworkColors(field('artwork')), speed: 0.15 })
+const backdrop = shader('meshGradient', { colors: imageColors(field('artwork')), speed: 0.15 })
 
 const coverLine = level(text(event.source, 'caption', { family: 'mono', size: 13, transform: 'uppercase', tracking: 'wide' }), 'tertiary')
 // Only on a cover: a page has no event, so the line takes no room.

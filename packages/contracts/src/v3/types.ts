@@ -199,11 +199,12 @@ export type V3Node = V3Common & (
   | { type:'image'; source:V3Ref; fallback:V3Node; label?:string; aspect?:V3Aspect }
   /**
    * Doc 35 (HAK-382): one of the page background's Paper shaders, only as a page layout's whole `backdrop`. `colors`
-   * are up to four hex colours, or `{ artwork }`: the host samples the image's colours, tuned so white text reads on
-   * them, and cross-fades when it changes. Without colours, or until the image loads, the key-colour ramp. The content
+   * are up to four hex colours; `{ image }`, the image's sampled colours; or `{ color }` (HAK-461), one colour the value
+   * holds, or with `map` the host's colour for it (a weather condition's), ramped into shades. The host tunes them so
+   * white text reads, and cross-fades when they change. Without colours, or until an image loads, the key-colour ramp. The content
    * on it draws in the dark theme. Still under reduced motion and Low power.
    */
-  | { type:'shader'; preset:V3ShaderPreset; colors?:string[] | { artwork:V3Ref }; speed?:number }
+  | { type:'shader'; preset:V3ShaderPreset; colors?:string[] | V3ShaderColors; speed?:number }
   | ({ type: 'stepper'; /** v2's surface stepper: the tile's halves are the targets, plain glyphs, a hairline between. */ plain?: boolean; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref } | { choices: V3Ref }; decrement?: V3Node; increment?: V3Node } & Control)
   | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued'; /** As a button's. */ outset?: boolean } & Control)
   /**
@@ -261,7 +262,7 @@ export type V3Node = V3Common & (
    * their place while there are none. `fill` takes the parent's room and splits it into equal shares, one per item;
    * `separator` sits between items only; `fit` shows as many whole items as fit the room, up to `limit` (HAK-454).
    */
-  | { type: 'repeat'; source: V3Ref; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'between'; fill?: boolean
+  | { type: 'repeat'; source: V3Ref; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'end' | 'between'; fill?: boolean
       fit?: boolean; separator?: V3Node; ahead?: boolean; scale?: { low: string; high: string }; item: V3Node; leading?: V3Node; empty?: V3Node }
   /** A bar from `from` to `to` on a track running `min` to `max`, as v2's forecast bars (HAK-313). */
   | { type: 'span'; from: V3Ref; to: V3Ref; min: V3Ref; max: V3Ref }
@@ -293,6 +294,9 @@ export type V3Aspect = number | `${number}:${number}`
 /** Where a Full Page layout's background comes from (doc 35). */
 export type V3PageBackground = 'page' | 'theme' | 'own'
 export type V3ShaderPreset = 'meshGradient' | 'grainGradient' | 'warp' | 'dotOrbit'
+/** A shader's colours from one value (HAK-461): an image's sampled colours, or one colour (`map`: the host's for the value). */
+export type V3ShaderColors = { image:V3Ref } | { color:V3Ref; map?:'weather' }
+
 export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; size?: 'compact' | 'regular' | 'expanded'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; /** An inset in units, a named one, or v2's compact named control's: shallow block insets and a shorter end (HAK-274). */ padding?:number | V3Inset | { vertical:number; start:number; end:number }; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; /** Page layouts only (doc 35): the page's wallpaper (default), the plain theme canvas, or the layout's own backdrop. Pages never draw the tile surface. */ background?: V3PageBackground;
   /**
    * v2's lit tile (HAK-291): while `when` holds the host lights the surface in the key colour, or in the warmth of `tint`

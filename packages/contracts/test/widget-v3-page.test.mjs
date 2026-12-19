@@ -140,3 +140,15 @@ test('a shader is only a page layout\'s whole backdrop (HAK-382)', () => {
     ['SHADER_BACKDROP_ONLY /layouts/0/backdrop/children/0'])
   assert.deepEqual(codes({ ...bare, layouts: [{ footprint: 'page', root: { type: 'column', children: [shader, text] } }] }), ['SHADER_BACKDROP_ONLY /layouts/0/root/children/0'])
 })
+
+test('a shader takes its colours from an image or one value, mapped or not (HAK-461)', () => {
+  const { slots: _unused, ...bare } = face(placed)
+  const weather = { ...bare, inputs: { weather: { capability: 'weather.forecast.v1' } } }
+  const page = (colors, manifest = weather) => codes({ ...manifest, layouts: [{ footprint: 'page', background: 'own', root: text,
+    backdrop: { type: 'shader', preset: 'meshGradient', colors } }] })
+  assert.deepEqual(page({ color: { ref: 'weather.condition' }, map: 'weather' }), [])
+  assert.deepEqual(page({ image: { ref: 'weather.location' } }), [])
+  assert.deepEqual(page({ color: { ref: 'weather.location' } }), [])
+  assert.ok(page({ color: { ref: 'weather.temperature' } }).length > 0, 'a number is no colour')
+  assert.ok(page({ color: { ref: 'weather.missing' }, map: 'weather' }).length > 0, 'an unknown field is reported')
+})

@@ -66,17 +66,23 @@ Validation measures each text form with the widest value every part can take: a 
 
 The host resolves a complication with its own grants and hands the face only the result, from `resolveComplication()`: `shape`, `icon`, `text`, `label`, `spoken`, `short` and `unavailable`. A face never sees a complication's inputs.
 
-Two reference faces take complications in a `top` slot (text, one line) and a `bottom` slot (inline or text, one line): the [watch face](../../../examples/widget-v3/watch-face.ts) and the [Weather station](../../../examples/widget-v3/weather-station.ts). The Typography clock that was the third is gone: the eight Clock and Date designs now fill a page themselves (doc 35), and they take no complications.
+The reference face that takes complications is the [watch face](../../../examples/widget-v3/watch-face.ts), with a `top` slot (text, one line) and a `bottom` slot (inline or text, one line). No built-in Full Page takes slots: the Clock and Date designs and the weather pages fill the page themselves.
 
 ## Page backgrounds
 
 A page never draws a tile surface. Each page layout says what fills the screen behind its content with `background` (doc 35):
 
-- `page` (the default): the page's wallpaper, or the display's when the page has none. The content draws bare on it and reads `$background.tone` (`light` or `dark`, from the wallpaper) to pick ink, like a bare tile. Clocks and the Weather station use this.
+- `page` (the default): the page's wallpaper, or the display's when the page has none. The content draws bare on it and reads `$background.tone` (`light` or `dark`, from the wallpaper) to pick ink, like a bare tile. Clocks and the weather pages use this.
 - `theme`: the plain theme canvas, near-black in dark and near-white in light. For alarms, the doorbell and other covers that must read at a glance.
 - `own`: the layout's `backdrop` node fills the screen. Now playing draws its artwork shader this way.
 
-`shader(preset, { colors, speed })` draws one of the wallpaper's Paper shaders (`meshGradient`, `grainGradient`, `warp`, `dotOrbit`), and is allowed only as a page layout's whole backdrop (`SHADER_BACKDROP_ONLY`). `colors` are two to four hex colours, or `artworkColors(ref)`: the host samples the image's four most prominent hues and tunes them to 22–42% lightness and at most 75% saturation, so white text always reads, and fades over 0.8 s when the artwork changes. Without colours, or until the image loads, it uses the key colour's ramp tuned the same way. Content on a shader draws in the dark theme. The shader holds still under reduced motion and Low power.
+`shader(preset, { colors, speed })` draws one of the wallpaper's Paper shaders (`meshGradient`, `grainGradient`, `warp`, `dotOrbit`), and is allowed only as a page layout's whole backdrop (`SHADER_BACKDROP_ONLY`). `colors` are two to four hex colours, or come from one value, so any Full Page or cover can follow its data (HAK-461):
+
+- `imageColors(ref)`: the host samples the image's four most prominent hues, as Now playing does with the cover art.
+- `colorFrom(ref)`: the hex colour the value holds, ramped into shades like the key colour.
+- `colorFrom(ref, { map: 'weather' })`: the host's colour for the value first, the same as the weather tint, so a weather page's sky follows the condition.
+
+The host tunes them all to 22–42% lightness and at most 75% saturation, so white text always reads, and fades over 0.8 s when they change. Without colours, or until an image loads, it uses the key colour's ramp tuned the same way. Content on a shader draws in the dark theme. The shader holds still under reduced motion and Low power.
 
 Studio shows the page's wallpaper picker only for `page`. For `theme` and `own` it shows who sets the background instead.
 

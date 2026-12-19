@@ -1,8 +1,8 @@
 # Forecasts
 
 Status: development (HAK-296, HAK-313). These pieces let a v3 widget draw `weather.forecast.v1`: condition icons, equal columns
-over a list, and charts over forecast times. The [Weather station](../../../examples/widget-v3/weather-station.ts)
-page widget uses all three.
+over a list, and charts over forecast times. The Full Page weather widgets ([Weather 1](../../../examples/widget-v3/weather-1.ts), [Weather 2](../../../examples/widget-v3/weather-2.ts), [Weather 3](../../../examples/widget-v3/weather-3.ts))
+use all three.
 
 ## Condition icons
 
