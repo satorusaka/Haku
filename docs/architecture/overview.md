@@ -16,7 +16,7 @@ The studio configures displays through the server. The server supplies page conf
 
 ## MVP platform
 
-[ADR-010](../decisions/ADR-010-mvp-platform.md) selects one Haku application service using Node.js, TypeScript, and Fastify, with PostgreSQL running separately. An owner's reverse proxy serves Studio and the display runtime at a stable HTTPS address. Displays receive live state and publication notices over WebSockets and submit commands over HTTP. The MVP should include a reference proxy setup that exercises both paths.
+[ADR-010](../decisions/ADR-010-mvp-platform.md) selects one Haku application service using Node.js, TypeScript, and Fastify, with PostgreSQL running separately. An owner's reverse proxy serves Studio and the display runtime at a stable HTTPS address. Displays receive live state and publication notices over WebSockets and submit commands over HTTP. Studio keeps one WebSocket per tab too ([Studio channel](../proposals/server-v1/realtime.md#studio-channel)): the server says what changed and Studio reads the REST routes again, and it pushes resource values only for the Spaces a tab shows. One in-process change bus feeds both streams; Studio falls back to a 60-second poll while its connection is down. The MVP should include a reference proxy setup that exercises both paths.
 
 The [reference Compose deployment](../deployment/README.md) packages the MVP workspaces and clients into one application image, uses a separate PostgreSQL service, and runs migrations before application startup.
 

@@ -118,6 +118,29 @@ export async function listSpaceResources(
   }))
 }
 
+/**
+ * The latest reports of some resources as a Space's editor preview shows them, for Studio's live values (HAK-426).
+ * The caller has checked the Space. Resources a Space can't pick from (disabled, retired) are left out.
+ */
+export async function readSpaceResourceValues(
+  db: Pick<PoolClient, 'query'>, spaceId: string, resourceIds: string[], observations: ObservationCache,
+) {
+  if (!resourceIds.length) return []
+  const { rows } = await db.query<ResourceRow>(`
+    SELECT ${resourceSummary}
+    FROM haku_v1.resources AS resource
+    JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
+      AND integration.enabled AND integration.retired_at IS NULL
+    WHERE resource.id = ANY($1::uuid[]) AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL
+    ORDER BY resource.id
+  `, [resourceIds])
+  const units = await readHouseholdUnits(db)
+  return rows.map(row => {
+    const { id, availability, values } = presentResource(row, observations, true, units, spaceArtworkRoute(spaceId))
+    return { id, availability, values: values ?? {} }
+  })
+}
+
 /** Enables or disables a resource for the whole server. Re-enabling issues a new enablement ID. */
 export async function setResourceEnabled(db: PoolClient, integrationId: string, resourceId: string, enabled: boolean) {
   // Command intake and publication hold the integration row, so this waits for them and they see the result.

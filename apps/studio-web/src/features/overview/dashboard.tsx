@@ -15,6 +15,8 @@ import { Link } from "react-router"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { studioApi, type Display, type Integration } from "@/api/client"
 import { problemMessage } from "@/api/errors"
+import { fallbackPollMs } from "@/api/queries"
+import { useWatchSpaceValues } from "@/api/studio-stream"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -304,8 +306,9 @@ function RecentActivity() {
   </Panel>
 }
 
-/** Every display's current Home page in miniature, with live values, refreshed every 15 seconds. */
+/** Every display's current Home page in miniature, with live values pushed for their Spaces. */
 function DisplayWall({ displays, spaceNames }: { displays: Display[]; spaceNames: Map<string, string> }) {
+  useWatchSpaceValues(displays.filter(display => display.activeRevisionId).map(display => display.spaceId))
   return <Panel title="Display wall" action={<Button variant="ghost" size="sm" render={<Link to="/displays" />}>All displays</Button>}>
     {displays.length ? <ul aria-label="Display wall" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {displays.map(display => <li key={display.id}><WallTile display={display} space={spaceNames.get(display.spaceId)} /></li>)}
@@ -318,7 +321,8 @@ function DisplayWall({ displays, spaceNames }: { displays: Display[]; spaceNames
 
 function WallTile({ display, space }: { display: Display; space?: string }) {
   const live = useQuery({
-    queryKey: ["overview", "live", display.id, display.activeRevisionId], enabled: Boolean(display.activeRevisionId), refetchInterval: 15_000,
+    queryKey: ["overview", "live", display.id, display.activeRevisionId], enabled: Boolean(display.activeRevisionId),
+    meta: { spaceId: display.spaceId }, refetchInterval: fallbackPollMs,
     queryFn: ({ signal }) => studioApi.ownerDisplayLive(display.id, signal),
   })
   const online = isOnline(display)

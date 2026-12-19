@@ -11,7 +11,8 @@ import {
 } from "@haku/contracts"
 import { kioskUrl, studioApi, type Configuration, type Display, type DisplayScreen } from "@/api/client"
 import { isNotFound, problemMessage } from "@/api/errors"
-import { keys, useDisplay, useDisplayConfiguration, useDisplayScreen, useDisplaySettings, useFleet, useHouseholdFormats, studioHourCycle } from "@/api/queries"
+import { fallbackPollMs, keys, useDisplay, useDisplayConfiguration, useDisplayScreen, useDisplaySettings, useFleet, useHouseholdFormats, studioHourCycle } from "@/api/queries"
+import { useWatchSpaceValues } from "@/api/studio-stream"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
 import { EmptyState } from "@/components/haku/empty-state"
 import { StudioIcon } from "@/components/haku/icon"
@@ -71,8 +72,11 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   const screen = useDisplayScreen(displayId, isOwner && display.isSuccess)
   const live = useQuery({
     queryKey: ["overview", "live", displayId, display.data?.activeRevisionId], enabled: isOwner && Boolean(display.data?.activeRevisionId),
-    refetchInterval: 15_000, queryFn: ({ signal }) => studioApi.ownerDisplayLive(displayId, signal),
+    // Pushed values for its Space refresh it (api/studio-stream.ts); the slow poll covers a dropped connection.
+    meta: { spaceId: display.data?.spaceId }, refetchInterval: fallbackPollMs,
+    queryFn: ({ signal }) => studioApi.ownerDisplayLive(displayId, signal),
   })
+  useWatchSpaceValues([isOwner && display.data?.activeRevisionId ? display.data.spaceId : undefined])
   const [pairing, setPairing] = useState<{ code: string } | null>(null)
   const [pairingOpen, setPairingOpen] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)

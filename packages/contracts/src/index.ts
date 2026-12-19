@@ -107,6 +107,6 @@ export type {
 } from './v1-display-requests.ts'
 export {
   v1StudioChangeSchema, v1StudioFrameMaxBytes, v1StudioOwnerTopics, v1StudioSilenceMs, v1StudioStreamSchema, v1StudioSubprotocol,
-  v1StudioTopics, v1StudioTopicSchema,
+  v1StudioTopics, v1StudioTopicSchema, v1StudioClientSchema, v1StudioResourceValuesSchema, v1StudioWatchMax,
 } from './v1-studio-stream.ts'
-export type { V1StudioChange, V1StudioStreamFrame, V1StudioTopic } from './v1-studio-stream.ts'
+export type { V1StudioChange, V1StudioClientFrame, V1StudioResourceValues, V1StudioStreamFrame, V1StudioTopic } from './v1-studio-stream.ts'

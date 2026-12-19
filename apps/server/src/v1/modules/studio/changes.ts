@@ -88,3 +88,19 @@ export function auditNotices(action: AuditAction, targetIds: string[]): StudioNo
   if (action.startsWith('space.') && first) notices.push({ topic: 'space', ids: [first] })
   return notices
 }
+
+const valueListeners = new Set<(resourceIds: string[]) => void>()
+
+/**
+ * New reports arrived for some resources (HAK-426). Studio tabs watching a Space send their values, at most once a
+ * second per Space. Resources are shared by every Space, so the notice names no Space.
+ */
+export function noticeStudioValues(resourceIds: string[]) {
+  if (!resourceIds.length) return
+  for (const listen of valueListeners) listen(resourceIds)
+}
+
+export function subscribeStudioValues(listen: (resourceIds: string[]) => void) {
+  valueListeners.add(listen)
+  return () => { valueListeners.delete(listen) }
+}

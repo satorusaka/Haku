@@ -5,7 +5,7 @@ import { z } from 'zod'
 // shows. A missed frame costs at most one refetch, because Studio refetches everything on every (re)connect.
 
 export const v1StudioSubprotocol = 'haku.studio.v1'
-/** Studio frames are small invalidations; anything bigger is a server bug. */
+/** Studio frames are small: invalidations, and the reports of the resources that just changed. */
 export const v1StudioFrameMaxBytes = 64 * 1024
 /** Heartbeats come every 15 seconds; after this much silence Studio treats the connection as lost and reconnects. */
 export const v1StudioSilenceMs = 45_000
@@ -46,6 +46,13 @@ export const v1StudioChangeSchema = z.strictObject({
 })
 export type V1StudioChange = z.infer<typeof v1StudioChangeSchema>
 
+export const v1StudioResourceValuesSchema = z.strictObject({
+  id: z.uuid(),
+  availability: z.enum(['ready', 'stale', 'unavailable', 'retired']),
+  values: z.record(z.string().max(128), z.unknown()),
+})
+export type V1StudioResourceValues = z.infer<typeof v1StudioResourceValuesSchema>
+
 export const v1StudioStreamSchema = z.discriminatedUnion('type', [
   /** First frame on every connection: Studio refetches what it shows, because the server doesn't replay. */
   frame.extend({ type: z.literal('sync') }),
@@ -55,5 +62,22 @@ export const v1StudioStreamSchema = z.discriminatedUnion('type', [
   frame.extend({ type: z.literal('access') }),
   /** The session was signed out, revoked or expired. The server closes the connection right after. */
   frame.extend({ type: z.literal('session.ended') }),
+  /**
+   * The latest reports of resources that changed, for a Space this tab watches: at most one frame a second per Space.
+   * Each entry replaces that resource's `availability` and `values` in GET /spaces/:id/resources?values=true. A
+   * resource Studio doesn't have yet, or one whose reports are too big for a frame, comes as `changed` `resources`.
+   */
+  frame.extend({ type: z.literal('values'), spaceId: z.uuid(), resources: z.array(v1StudioResourceValuesSchema).min(1).max(256) }),
 ])
 export type V1StudioStreamFrame = z.infer<typeof v1StudioStreamSchema>
+
+/** Most Spaces one tab watches at once. */
+export const v1StudioWatchMax = 16
+/**
+ * The only frame Studio sends: the Spaces whose resource values it shows now (the editor's, the Overview's). Each
+ * replaces the last; an empty list stops values. Spaces the account can't see are ignored.
+ */
+export const v1StudioClientSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('watch'), spaceIds: z.array(z.uuid()).max(v1StudioWatchMax) }),
+])
+export type V1StudioClientFrame = z.infer<typeof v1StudioClientSchema>
