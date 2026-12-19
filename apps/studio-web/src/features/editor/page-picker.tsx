@@ -5,11 +5,11 @@ import { isEventKind, v3EventKinds, type V3EventKind } from "@haku/contracts/v3"
 import { GridViewIcon, Layers01Icon, Notification01Icon, SquareIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog"
 import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
 import { cn } from "@/lib/utils"
 import { fullPageFootprint, type CatalogEntry, type WidgetCatalog } from "./catalog"
-import { categories, categoryOf, WidgetThumbnail } from "./widget-picker"
+import { categories, categoryOf, PickerHeader, WidgetThumbnail } from "./widget-picker"
 
 /** What the page picker adds (doc 35): an empty grid page, a Full Page page for a widget, or the cover for an event. */
 export type PageChoice = { type: "grid" } | { type: "full"; entry: CatalogEntry } | { type: "cover"; entry: CatalogEntry; kind: V3EventKind }
@@ -66,8 +66,8 @@ export function PagePicker({ open, onOpenChange, catalog, covers, onAdd }: {
   }
 
   return <Dialog open={open} onOpenChange={close}>
-    <DialogPopup className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
-      <div className="grid h-[min(640px,calc(100dvh-2rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+    <DialogPopup showCloseButton={false} className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
+      <div className="grid h-[min(1100px,calc(100dvh-4rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
         <nav aria-label="Page kinds" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
           <SearchField label="Search pages" value={query} onSearch={setQuery} className="mb-2" />
           {[{ id: "all", label: "All pages", icon: Layers01Icon, choices: all.flatMap(section => section.choices) }, ...all].map(item =>
@@ -79,10 +79,7 @@ export function PagePicker({ open, onOpenChange, catalog, covers, onAdd }: {
             </Button>)}
         </nav>
         <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
-          <div className="px-7 pt-6">
-            <DialogTitle className="text-xl font-normal">Add page</DialogTitle>
-            <DialogDescription className="sr-only">Choose a grid page, a Full Page widget, or a cover.</DialogDescription>
-          </div>
+          <PickerHeader title="Add page" description="Choose a grid page, a Full Page widget, or a cover." />
           <RadioGroup aria-label="Pages" value={chosen ?? ""} onValueChange={id => setChosen(id as string)} className="block min-h-0 overflow-y-auto px-7 py-4">
             {sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
               <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>

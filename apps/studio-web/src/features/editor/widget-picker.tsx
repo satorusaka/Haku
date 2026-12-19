@@ -3,7 +3,7 @@ import { SearchField } from "@/components/haku/search-field"
 import { referenceProfile } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
 import { WidgetPreview as PackagePreview } from "@haku/renderer-react/v3"
-import { BulbIcon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, PuzzleIcon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
+import { BulbIcon, Cancel01Icon, Clock01Icon, SlidersHorizontalIcon, DashboardSquare01Icon, GridViewIcon, MusicNote01Icon, PuzzleIcon, SnowflakeIcon, SunCloud01Icon, ThermometerIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -52,6 +52,15 @@ export function categoryOf(entry: CatalogEntry) {
  * A catalog widget at a footprint (its default unless given), drawn from its own preview data (doc 30) on the
  * reference grid and scaled into a card. Never a Setup or empty tile (HAK-248).
  */
+/** Header shared by the Add widgets and Add page pickers: title and close button on one row, ruled off from the list that scrolls under it. */
+export function PickerHeader({ title, description }: { title: string; description: string }) {
+  return <div className="flex items-center justify-between gap-4 border-b border-haku-divider-subtle py-3 ps-7 pe-4">
+    <DialogTitle className="text-xl leading-8 font-normal">{title}</DialogTitle>
+    <DialogDescription className="sr-only">{description}</DialogDescription>
+    <DialogClose aria-label="Close" render={<Button size="icon" variant="ghost" />}><StudioIcon icon={Cancel01Icon} /></DialogClose>
+  </div>
+}
+
 export function WidgetThumbnail({ entry, scale = 0.75, footprint }: { entry: CatalogEntry; scale?: number; footprint?: Footprint }) {
   // With the extension capabilities displays have, so an extension's widget draws, not "Incompatible binding" (HAK-362).
   const registry = useWidgetRegistry()
@@ -151,9 +160,9 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   }
 
   return <Dialog open={open} onOpenChange={close}>
-    <DialogPopup className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
+    <DialogPopup showCloseButton={false} className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
       {/* A fixed height keeps the footer in view; the nav and the widget list scroll on their own. */}
-      <div className="grid h-[min(640px,calc(100dvh-2rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+      <div className="grid h-[min(1100px,calc(100dvh-4rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
         <nav aria-label="Widget categories" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
           <SearchField label="Search widgets" value={query} onSearch={setQuery} className="mb-2" />
           {[{ id: "all", label: "All widgets", icon: GridViewIcon }, ...allCategories].map(item => {
@@ -167,12 +176,7 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
           })}
         </nav>
         <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
-          <div className="flex items-start justify-between gap-4 px-7 pt-6">
-            <div>
-              <DialogTitle className="text-xl font-normal">Add widgets</DialogTitle>
-              <DialogDescription className="sr-only">Choose widgets for {pageName ?? "this display"}.</DialogDescription>
-            </div>
-          </div>
+          <PickerHeader title="Add widgets" description={`Choose widgets for ${pageName ?? "this display"}.`} />
           <div className="min-h-0 overflow-y-auto px-7 py-4">
             {sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
               <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
