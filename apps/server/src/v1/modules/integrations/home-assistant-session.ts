@@ -12,7 +12,7 @@ import { AdapterProtocolError } from './adapter-ingress.ts'
 import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts'
 import { readHttpImage } from './bounded-http.ts'
 import { HomeAssistantSignInRejected, homeAssistantAccessTokens, keepAliveMs } from './home-assistant-oauth.ts'
-import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from './home-assistant-controls.ts'
+import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, lightDims, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from './home-assistant-controls.ts'
 import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
 import { coverActs, coverPosition as cover, coverReport, coverService } from './home-assistant-covers.ts'
 import { fanControl, fanControlReport, fanControlService } from './home-assistant-fans.ts'
@@ -180,8 +180,11 @@ function reportedTime(value: string) {
 function lightReport(value: HomeAssistantState): { isOn: boolean; level?: number } {
   const isOn = value.state === 'on'
   const brightness = value.attributes.brightness
-  return isOn && typeof brightness === 'number' && Number.isFinite(brightness) && brightness >= 0 && brightness <= 255
-    ? { isOn, level: Math.round(brightness / 255 * 100) } : { isOn }
+  if (isOn && typeof brightness === 'number' && Number.isFinite(brightness) && brightness >= 0 && brightness <= 255) {
+    return { isOn, level: Math.round(brightness / 255 * 100) }
+  }
+  // Off, a light that dims reads level 0, as light.control.v1 does, so its brightness slider can turn it on (HAK-276).
+  return !isOn && lightDims(value) ? { isOn, level: 0 } : { isOn }
 }
 
 /** Provider text as a report allows it: control characters become spaces, and it is cut to whole characters. */

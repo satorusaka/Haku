@@ -25,7 +25,7 @@ import { registerRuntimeRoutes } from '../runtime/routes.ts'
 import type { createRuntimeCommands } from '../runtime/commands.ts'
 import { createRuntimeChanges } from '../runtime/changes.ts'
 import { registerStudioStream } from '../studio/stream.ts'
-import { recheckStudioAccess } from '../studio/changes.ts'
+import { integrationNotices, noticeStudio, recheckStudioAccess } from '../studio/changes.ts'
 import { archiveSpace, assignMember, createSpace, listMemberships, removeMember, renameSpace } from '../spaces/admin.ts'
 import { registerResourceRoutes } from '../spaces/resource-routes.ts'
 import { listAccessibleSpaces } from '../spaces/store.ts'
@@ -90,7 +90,10 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   let setup = options.setup
   const limits = createAuthLimits()
   const changes = createRuntimeChanges()
-  const unsubscribe = options.integrations?.subscribe(id => changes.emit('integration', id))
+  const unsubscribe = options.integrations?.subscribe((id, change) => {
+    changes.emit('integration', id)
+    noticeStudio(null, ...integrationNotices(id, change))
+  })
   const unsubscribeCommands = options.commands?.subscribe(changes.commandResult)
   // Smart rotate (ADR-026) reads published pages and settings again when they change, and moves displays through the stream.
   const unsubscribeRotations = options.displayEvents?.subscribe(id => changes.emit('display', id))
