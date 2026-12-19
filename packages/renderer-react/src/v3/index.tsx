@@ -96,13 +96,14 @@ class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
  * colour's ramp, all tuned for white text. A new palette (the next song) blends from the old one on the same canvas, so
  * there is one WebGL context and nothing flashes while a second one starts.
  */
-function ShaderBackdrop({ node, src, keyColor }: { node: Extract<V3Node,{type:'shader'}>; src: string | undefined; keyColor: string }) {
+function ShaderBackdrop({ node, src, seed, keyColor }: { node: Extract<V3Node,{type:'shader'}>; src: string | undefined; seed: string | undefined; keyColor: string }) {
   const sampled = useImagePalette(src)
   // While the next artwork's palette is read (a song change), the previous one stays rather than flashing the key ramp.
   const kept = useRef<string[] | undefined>(undefined)
   if (sampled || !src) kept.current = sampled
   const palette = sampled ?? (src ? kept.current : undefined)
-  const colors = Array.isArray(node.colors) ? node.colors : palette ?? tuneForWhite(keyRamp(keyColor, 'dark'))
+  // HAK-461: one colour (a value's, or the host's for it) ramps into shades the same way the key colour does.
+  const colors = Array.isArray(node.colors) ? node.colors : palette ?? tuneForWhite(keyRamp(seed ?? keyColor, 'dark'))
   const { level } = useMotionHost()
   const shown = useColorBlend(colors, level === 'off' ? 0 : 900)
   return <div className="hv3-shader" data-colors={colors.join(',')}>
@@ -265,9 +266,14 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       </div>
     }
     case 'shader': {
-      const source = node.colors && !Array.isArray(node.colors) ? read(node.colors.artwork,scope) : undefined
+      const colors = node.colors && !Array.isArray(node.colors) ? node.colors : undefined
+      const source = colors && 'image' in colors ? read(colors.image,scope) : undefined
       const src = typeof source === 'string' && source ? context.resolveAsset?.(source) : undefined
-      return <ShaderBackdrop key={key} node={node} src={src} keyColor={context.env.keyColor} />
+      const value = colors && 'color' in colors ? read(colors.color,scope) : undefined
+      const seed = colors && 'color' in colors
+        ? colors.map ? mappedTint(colors.map, value) : typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined
+        : undefined
+      return <ShaderBackdrop key={key} node={node} src={src} seed={seed} keyColor={context.env.keyColor} />
     }
     case 'image': {
       const src = context.resolveAsset?.(read(node.source,scope))

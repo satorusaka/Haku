@@ -1,13 +1,13 @@
-import { clock, level, preview, repeatList, shader, text, value, widget } from '@haku/sdk/v3'
+import { clock, colorFrom, level, preview, repeatList, shader, text, value, widget } from '@haku/sdk/v3'
 import type { V3Node } from '@haku/sdk/v3'
 import { forecast, moment } from './samples.ts'
 import { column, conditionText, daily, degrees, field, glyph, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
 
 // Big temp (HAK-460): the weather as iOS StandBy shows it, on a slow sky. The condition and today's high and low sit top
 // left, the clock top right, a huge temperature bottom left and as many days ahead as fit bottom right. The temperature's
-// digits stand as tall as the day columns beside it. A shader can't take its colours from the condition yet, so the sky
-// is a fixed partly-cloudy blue.
-const sky = shader('meshGradient', { colors: ['#4b718b', '#2c4a60', '#6f8fa6', '#1f3344'], speed: 0.1 })
+// digits stand as tall as the day columns beside it. The sky's colours follow the condition, from the host's colour for
+// it (HAK-461), and cross-fade when the weather changes.
+const sky = shader('meshGradient', { colors: colorFrom(field('condition'), { map: 'weather' }), speed: 0.1 })
 
 function page(k: number, portrait: boolean) {
   const r = scaler(k)

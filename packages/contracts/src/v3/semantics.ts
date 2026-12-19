@@ -573,7 +573,10 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         case 'shader':
           if (!/^\/layouts\/\d+\/backdrop$/.test(path) || manifest.layouts[Number(path.split('/')[2])]?.footprint !== 'page')
             fail('SHADER_BACKDROP_ONLY',path,'a page layout\'s backdrop','nested or tile shader','Use a shader as the whole backdrop of a page layout with background: \'own\'.')
-          if (n.colors && !Array.isArray(n.colors)) read(n.colors.artwork,'colors/artwork',['string'])
+          if (n.colors && 'image' in n.colors) read(n.colors.image,'colors/image',['string'])
+          // HAK-461: a mapped value is checked as a mapped icon's name; a bare one must hold a colour string.
+          else if (n.colors && 'color' in n.colors && n.colors.map) visit({ type:'icon', name:{ ...n.colors.color, map:n.colors.map } },path+'/colors',{...scope,decoration:true},copies,depth+1)
+          else if (n.colors && 'color' in n.colors) read(n.colors.color,'colors/color',['string'])
           break
         case 'image':
           read(n.source,'source',['string'])

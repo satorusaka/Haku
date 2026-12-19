@@ -76,7 +76,13 @@ A page never draws a tile surface. Each page layout says what fills the screen b
 - `theme`: the plain theme canvas, near-black in dark and near-white in light. For alarms, the doorbell and other covers that must read at a glance.
 - `own`: the layout's `backdrop` node fills the screen. Now playing draws its artwork shader this way.
 
-`shader(preset, { colors, speed })` draws one of the wallpaper's Paper shaders (`meshGradient`, `grainGradient`, `warp`, `dotOrbit`), and is allowed only as a page layout's whole backdrop (`SHADER_BACKDROP_ONLY`). `colors` are two to four hex colours, or `artworkColors(ref)`: the host samples the image's four most prominent hues and tunes them to 22–42% lightness and at most 75% saturation, so white text always reads, and fades over 0.8 s when the artwork changes. Without colours, or until the image loads, it uses the key colour's ramp tuned the same way. Content on a shader draws in the dark theme. The shader holds still under reduced motion and Low power.
+`shader(preset, { colors, speed })` draws one of the wallpaper's Paper shaders (`meshGradient`, `grainGradient`, `warp`, `dotOrbit`), and is allowed only as a page layout's whole backdrop (`SHADER_BACKDROP_ONLY`). `colors` are two to four hex colours, or come from one value, so any Full Page or cover can follow its data (HAK-461):
+
+- `imageColors(ref)`: the host samples the image's four most prominent hues, as Now playing does with the cover art.
+- `colorFrom(ref)`: the hex colour the value holds, ramped into shades like the key colour.
+- `colorFrom(ref, { map: 'weather' })`: the host's colour for the value first, the same as the weather tint, so a weather page's sky follows the condition.
+
+The host tunes them all to 22–42% lightness and at most 75% saturation, so white text always reads, and fades over 0.8 s when they change. Without colours, or until an image loads, it uses the key colour's ramp tuned the same way. Content on a shader draws in the dark theme. The shader holds still under reduced motion and Low power.
 
 Studio shows the page's wallpaper picker only for `page`. For `theme` and `own` it shows who sets the background instead.
 

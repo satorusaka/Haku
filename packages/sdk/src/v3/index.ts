@@ -1,10 +1,10 @@
 // The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
 import type {
   V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3MultipleInput, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
-  V3SettingOption,
+  V3SettingOption, V3ShaderColors,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-export type { V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Setting, V3SettingOption }
+export type { V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Setting, V3SettingOption, V3ShaderColors }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
@@ -245,13 +245,19 @@ export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3No
   record({...node,when:[...(node.when ?? []),...conditions]})
 /**
  * Doc 35 (HAK-382): a page's own shader background, as the whole `backdrop` of a page layout with `background: 'own'`.
- * `colors` are up to four hex colours or `artworkColors(ref)`; without them the key colour's ramp. The page's content
+ * `colors` are up to four hex colours, `imageColors(ref)` or `colorFrom(ref, { map })`; without them the key colour's ramp. The page's content
  * draws in the dark theme on it.
  */
-export const shader = (preset: 'meshGradient' | 'grainGradient' | 'warp' | 'dotOrbit', options: { colors?: string[] | { artwork: V3Ref }; speed?: number } = {}): V3Node =>
+export const shader = (preset: 'meshGradient' | 'grainGradient' | 'warp' | 'dotOrbit', options: { colors?: string[] | V3ShaderColors; speed?: number } = {}): V3Node =>
   record({ type: 'shader', preset, ...(options.colors ? { colors: options.colors } : {}), ...(options.speed !== undefined ? { speed: options.speed } : {}) })
 /** A shader's colours sampled from an image, tuned for white text, cross-fading when it changes (HAK-382). */
-export const artworkColors = (image: V3Ref) => ({ artwork: image })
+/** A shader's colours sampled from an image, such as a song's cover art (HAK-461). */
+export const imageColors = (image: V3Ref): V3ShaderColors => ({ image })
+/**
+ * A shader's colours from one value (HAK-461): the colour it holds, or with `map` the host's colour for it, such as a
+ * weather condition's. The host ramps it into shades, tuned so white text reads.
+ */
+export const colorFrom = (value: V3Ref, options: { map?: 'weather' } = {}): V3ShaderColors => ({ color: value, ...(options.map ? { map: options.map } : {}) })
 /** An image; `aspect` (a number such as `1` or `16 / 9`, or `"16:9"`) keeps it at that ratio, as large as its box allows. */
 export const image = (source:V3Ref,fallback:V3Node,label?:string,aspect?:V3Aspect):V3Node =>
   record({type:'image',source,fallback,...(label ? {label} : {}),...(aspect ? {aspect} : {})})
