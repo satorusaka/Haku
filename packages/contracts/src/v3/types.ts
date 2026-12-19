@@ -95,10 +95,10 @@ export type V3Modifier =
    * Take all the room the node's stack gives it, on both axes, and scale everything inside (type, gaps, frames, scenes)
    * by one factor so the node fills that room without spilling: as large as fits, from `min` (default 1, the authored
    * size) up to `max` (default 4) times the authored size. Author the node at its smallest size; it grows with the
-   * tile, so a clock's digits fill a 2×2 and a 6×3 alike (doc 36). `align` places it across the room (default
-   * `center`); it is always centred down. Outermost modifier only, and never inside another `scaleToFill`.
+   * tile, so a clock's digits fill a 2×2 and a 6×3 alike (doc 36). `align` places it across the room and
+   * `vertical` down it (both default `center`), so a reading can sit on the foot of its tile. Outermost modifier only, and never inside another `scaleToFill`.
    */
-  | { op:'scaleToFill'; min?:number; max?:number; align?:'start'|'center'|'end' }
+  | { op:'scaleToFill'; min?:number; max?:number; align?:'start'|'center'|'end'; vertical?:'start'|'center'|'end' }
 export type V3OverlayAnchor = 'topStart'|'topEnd'|'bottomStart'|'bottomEnd'|'trailingTop'|'trailingBottom'
 export type V3BleedSides = 'all'|'horizontal'|'vertical'|'top'|'bottom'|'leading'|'trailing'
 /** Named tile insets in reference px: tight 8, regular 14 (the default), loose 20; capsules add 2. */
@@ -252,8 +252,9 @@ export type V3Node = V3Common & (
   /**
    * Items side by side in equal columns, as many as fit at `minWidth` up to `limit`, earliest first (HAK-296). For
    * sequences where later items matter less, such as hourly forecasts: columns that don't fit are left off, not summarised.
+   * `ahead` keeps only items whose day is after today, as `repeat`'s (a daily forecast's days ahead, doc 36).
    */
-  | { type: 'columns'; source: V3Ref; limit: number; minWidth: number; gap?: number; item: V3Node }
+  | { type: 'columns'; source: V3Ref; limit: number; minWidth: number; gap?: number; ahead?: boolean; item: V3Node }
   /**
    * The first `limit` items of a list, as v2's Repeat (HAK-313): a column, or a row spread edge to edge with `justify:
    * 'between'`. `ahead` keeps only items whose day is after today (a daily forecast's days ahead). `scale` names an item's

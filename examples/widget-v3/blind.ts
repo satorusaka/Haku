@@ -84,12 +84,11 @@ const blindTrack = (() => {
   })
 })()
 
-// One declaration for both footprints: the control is the whole tile and the fill scene draws in every pixel of it.
+// One declaration for every size from 2×2 to 3×6 (doc 36): the control is the whole tile and the fill scene draws in every pixel of it.
 const layout = modify(blindTrack, bleed('all'))
 
 const base = widget('demo.blind', '1.5.0', 'Blind', [cover], {
-  '2x2': layout,
-  '2x4': layout,
+  '2x2..3x6': layout,
 }, settings)
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).

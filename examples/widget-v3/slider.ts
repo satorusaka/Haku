@@ -40,12 +40,13 @@ const slider = (face: Face) => range(fields.field('level'), fields.action('setLe
   style: s => faces[face](s.value), tapStyle: s => faces[face](s.value),
 })
 
+// Ranges (doc 36): vertical capsules 1×2 to 1×4, vertical tiles 2×2 to 2×4, capsules 3×1 to 6×1 and tiles 3×2 to 6×3.
 const base = widget('demo.slider', '1.0.0', 'Slider', [control], {
-  '1x2': capsule(slider('1x2')),
+  '1x2..1x4': capsule(slider('1x2')),
   '2x1': capsule(slider('2x1'), named),
-  '2x2': slider('2x2'),
-  '4x1': capsule(slider('4x1')),
-  '4x2': slider('4x2'),
+  '2x2..2x4': slider('2x2'),
+  '3x1..6x1': capsule(slider('4x1')),
+  '3x2..6x3': slider('4x2'),
 }, settings, undefined, drawer([membersSection(fields)], name))
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).

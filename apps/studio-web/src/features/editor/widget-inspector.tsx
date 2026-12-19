@@ -11,7 +11,8 @@ import { InspectorSections } from "./inspector-sections"
 import { builtInIcons, fieldDeclaration, fieldValue, settingDefaults, settingInput, settingValue } from "./settings/v3-setting"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
-import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, sizeChoicesFor, type CatalogEntry, type SizeChoice, type WidgetCatalog } from "./catalog"
+import { NumberField, NumberFieldDecrement, NumberFieldGroup, NumberFieldIncrement, NumberFieldInput } from "@/components/ui/number-field"
 import { useContext } from "react"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { CalendarColor } from "@haku/contracts/v3"
@@ -121,6 +122,13 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
     .map(([key]) => resources.find(item => item.id === widget.bindings[key])).some(item => item !== undefined && !item.allowDeviceControl)
   const width = placement?.cols ?? preferred.cols
   const height = placement?.rows ?? preferred.rows
+  const choices = sizeChoicesFor(entry)
+  const current = choices.find(choice => covers(choice, width, height))
+  const resizeTo = (size: Footprint) => {
+    if (size.cols === width && size.rows === height) return
+    if (placement) onMove({ pageId: page.id, placement: { ...placement, ...size } })
+    else if (parkedAt) onMove({ parking: parkedAt, size })
+  }
   const kind = entry?.manifest.title ?? "Widget"
   // A Full Page widget fills its page (doc 29): no size or position, and its slots take complications.
   const fullPage = page.fullPage?.instanceId === widget.id
@@ -137,23 +145,44 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
         <span id="editor-footprint-label" className={fieldLabel}>Size</span>
         <span aria-hidden className="font-mono text-xs text-haku-secondary">{width}×{height}</span>
       </div>
-      {/* Each size drawn to scale in cells, so wide and tall read at a glance; six fit on one row. */}
+      {/* Each size drawn to scale in cells, so wide and tall read at a glance; six fit on one row. A range (doc 36) is one
+          segment, drawn at the size the tile has in it, with Columns and Rows steppers under it. */}
       {/* A Radio Group drawn as segments, like every single choice in Studio (ChoiceSegments), laid out as a grid. */}
-      <RadioGroup aria-labelledby="editor-footprint-label" value={`${width}x${height}`} disabled={footprints.length < 2}
+      <RadioGroup aria-labelledby="editor-footprint-label" value={current?.key ?? ""} disabled={footprints.length < 2}
         render={<SegmentedControl />} className="grid w-full gap-0"
-        style={{ gridTemplateColumns: `repeat(${Math.min(footprints.length, 6)}, minmax(0, 1fr))` }}
+        style={{ gridTemplateColumns: `repeat(${Math.min(choices.length, choices.some(isRange) ? 4 : 6)}, minmax(0, 1fr))` }}
         onValueChange={key => {
-          const size = footprints.find(item => `${item.cols}x${item.rows}` === key)
-          if (!size || (size.cols === width && size.rows === height)) return
-          if (placement) onMove({ pageId: page.id, placement: { ...placement, ...size } })
-          else if (parkedAt) onMove({ parking: parkedAt, size })
+          const choice = choices.find(item => item.key === key)
+          if (!choice || choice === current) return
+          resizeTo(clampTo(choice, width, height))
         }}>
-        {footprints.map(size => <RadioPrimitive.Root key={`${size.cols}x${size.rows}`} value={`${size.cols}x${size.rows}`} nativeButton
-          render={<SegmentedControlItem className="h-auto flex-col justify-end gap-1.5 px-0 pt-2 pb-1.5 font-mono text-xs font-normal sm:h-auto" />}>
-          <FootprintShape cols={size.cols} rows={size.rows} active={size.cols === width && size.rows === height} />
-          {size.cols}×{size.rows}
-        </RadioPrimitive.Root>)}
+        {choices.map(choice => {
+          const active = choice === current
+          const shown = active ? { cols: width, rows: height } : { cols: choice.cols[0], rows: choice.rows[0] }
+          return <RadioPrimitive.Root key={choice.key} value={choice.key} nativeButton
+            render={<SegmentedControlItem className="h-auto flex-col justify-end gap-1.5 px-0 pt-2 pb-1.5 font-mono text-xs font-normal sm:h-auto" />}>
+            <FootprintShape cols={shown.cols} rows={shown.rows} active={active} />
+            {sizeChoiceLabel(choice)}
+          </RadioPrimitive.Root>
+        })}
       </RadioGroup>
+      {current && isRange(current) && <div className="grid grid-cols-2 gap-2">
+        {(["cols", "rows"] as const).map(axis => <Field key={axis} className="items-stretch gap-1">
+          <FieldLabel id={`editor-footprint-${axis}`} className="text-xs text-haku-secondary">{axis === "cols" ? "Columns" : "Rows"}</FieldLabel>
+          <NumberField key={`${axis}-${width}x${height}`} size="sm" min={current[axis][0]} max={current[axis][1]} step={1}
+            disabled={current[axis][0] === current[axis][1]} defaultValue={axis === "cols" ? width : height}
+            onValueCommitted={typed => {
+              if (typed === null) return
+              resizeTo(clampTo(current, axis === "cols" ? typed : width, axis === "rows" ? typed : height))
+            }}>
+            <NumberFieldGroup>
+              <NumberFieldDecrement />
+              <NumberFieldInput aria-labelledby={`editor-footprint-${axis}`} />
+              <NumberFieldIncrement />
+            </NumberFieldGroup>
+          </NumberField>
+        </Field>)}
+      </div>}
       {entry && <ChoiceSizeNote note={choiceSizeNote({ manifest: entry.manifest, cols: width, rows: height, settings: widget.settings,
         reports: context.boundValues, profile })} />}
     </div>}
@@ -287,11 +316,25 @@ function ChoiceSizeNote({ note }: { note: ReturnType<typeof choiceSizeNote> }) {
   </>
 }
 
-/** A footprint drawn as its cells, up to 4 × 4. */
+const isRange = (choice: SizeChoice) => choice.cols[0] !== choice.cols[1] || choice.rows[0] !== choice.rows[1]
+const covers = (choice: SizeChoice, cols: number, rows: number) =>
+  cols >= choice.cols[0] && cols <= choice.cols[1] && rows >= choice.rows[0] && rows <= choice.rows[1]
+/** The size in a choice nearest to cols × rows: the same size when it's inside. */
+const clampTo = (choice: SizeChoice, cols: number, rows: number): Footprint => ({
+  cols: Math.min(Math.max(cols, choice.cols[0]), choice.cols[1]), rows: Math.min(Math.max(rows, choice.rows[0]), choice.rows[1]),
+})
+/** "4×2", or a range as "4–6×4–8" (a side that doesn't change shows once: "2×3–4"). */
+function sizeChoiceLabel({ cols, rows }: SizeChoice) {
+  const side = ([low, high]: [number, number]) => low === high ? `${low}` : `${low}–${high}`
+  return `${side(cols)}×${side(rows)}`
+}
+
+/** A footprint drawn as its cells: 6 px cells up to 4 × 4, smaller past that so a range's big sizes stay one row tall. */
 function FootprintShape({ cols, rows, active }: { cols: number; rows: number; active: boolean }) {
-  return <span aria-hidden className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${cols}, 6px)` }}>
-    {Array.from({ length: cols * rows }, (_, index) => <span key={index}
-      className={active ? "size-1.5 rounded-[1.5px] bg-haku-primary" : "size-1.5 rounded-[1.5px] bg-haku-secondary/50"} />)}
+  const cell = Math.max(cols, rows) > 4 ? Math.max(2, Math.floor(34 / Math.max(cols, rows)) - 1) : 6
+  return <span aria-hidden className="grid gap-px" style={{ gridTemplateColumns: `repeat(${cols}, ${cell}px)`, gap: cell < 6 ? 1 : 2 }}>
+    {Array.from({ length: cols * rows }, (_, index) => <span key={index} style={{ width: cell, height: cell }}
+      className={active ? "rounded-[1.5px] bg-haku-primary" : "rounded-[1.5px] bg-haku-secondary/50"} />)}
   </span>
 }
 

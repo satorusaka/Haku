@@ -53,8 +53,10 @@
 .hv3 :is(.hv3-row,.hv3-cell,.hv3-repeat-item) > .hv3-modifier[data-op="frame"]:not([data-frame-width]):has(> :is(.hv3-span,.hv3-progress,.hv3-rule[data-axis="horizontal"])) { flex:1 1 0; min-width:calc(24 * var(--u)); }
 .hv3 .hv3-column > .hv3-modifier[data-op="frame"]:not([data-frame-width]):has(> :is(.hv3-span,.hv3-progress,.hv3-rule[data-axis="horizontal"])) { align-self:stretch; }
 /* Doc 36: scaleToFill grows into all the room its stack gives it and scales everything inside by --hv3-fill-scale. The
-   content is laid out at its own size (max-content) and centred down; align places it across. */
+   content is laid out at its own size (max-content); align places it across and vertical down. */
 .hv3 .hv3-modifier[data-op="scaleToFill"] { flex: 1 1 0; align-self: stretch; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .hv3 .hv3-modifier[data-op="scaleToFill"][data-align="start"] { justify-content: flex-start; }
 .hv3 .hv3-modifier[data-op="scaleToFill"][data-align="end"] { justify-content: flex-end; }
+.hv3 .hv3-modifier[data-op="scaleToFill"][data-vertical="start"] { align-items: flex-start; }
+.hv3 .hv3-modifier[data-op="scaleToFill"][data-vertical="end"] { align-items: flex-end; }
 .hv3 .hv3-fill-content { --u: calc(var(--hv3-unit) * var(--hv3-fill-scale, 1)); flex: none; display: flex; width: max-content; height: max-content; position: relative; }

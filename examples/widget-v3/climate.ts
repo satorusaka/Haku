@@ -173,10 +173,10 @@ const upper = stack({axis:'vertical',fill:true,align:'stretch',justify:'between'
 
 const base = widget('demo.climate','1.0.0','Climate',[zone],{
   // The control regions bleed to the tile edges they touch (doc 24); everything else sits at the regular inset.
-  '4x2':grid([fixed(125),fixed(14),flex()],[flex()],[
+  '4x2..6x3':grid([fixed(125),fixed(14),flex()],[flex()],[
     cell(1,1,left),cell(1,3,modify(target,bleed('vertical'),bleed('trailing'))),
   ]),
-  '4x4':grid([flex(),flex()],[fixed(132),fixed(10),fixed(1.34),flex()],[
+  '4x4..6x6':grid([flex(),flex()],[fixed(132),fixed(10),fixed(1.34),flex()],[
     cell(1,1,upper,1,2),cell(3,1,modify(rule('horizontal'),bleed('horizontal')),1,2),
     cell(4,1,modify(fan,bleed('leading'),bleed('bottom'))),cell(4,2,modify(target,bleed('trailing'),bleed('bottom'))),
   ]),

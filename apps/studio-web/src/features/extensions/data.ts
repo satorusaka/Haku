@@ -3,7 +3,7 @@ import type {
   V1ExtensionPreview, V1ExtensionReleaseList, v1ExtensionBrowseSchema, v1ExtensionDetailSchema, v1ExtensionInstalledListSchema, v1ExtensionSourceSchema,
 } from "@haku/contracts"
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import type { V3Manifest } from "@haku/contracts/v3"
+import { v3FootprintLabel, type V3Manifest } from "@haku/contracts/v3"
 import { studioApi } from "@/api/client"
 
 export type ExtensionPreview = V1ExtensionPreview
@@ -230,9 +230,9 @@ export function releaseChanges(current: { key: string; title: string; layouts: {
   return changes
 }
 
-/** A footprint as people read it: 2×2, or Full Page for a v3 `page` layout. */
+/** A footprint as people read it: 2×2, 2×1 to 4×1, or Full Page for a v3 `page` layout. */
 export function sizeLabel(footprint: string) {
-  return footprint === "page" || footprint === "full" ? "Full Page" : footprint.replace("x", "×")
+  return footprint === "full" ? "Full Page" : v3FootprintLabel(footprint)
 }
 
 /** A release's widgets that Studio draws (format 3), and the titles of any older format 2 ones it only lists. */

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { V3Node } from '@haku/contracts/v3'
-import { columnCount, read, type Scope, type V3Environment } from './model.ts'
+import { columnCount, localDay, read, type Scope, type V3Environment } from './model.ts'
 import { layoutRect } from './measure.ts'
 
 type ColumnsNode = Extract<V3Node,{type:'columns'}>
@@ -13,7 +13,12 @@ type Props = { node:ColumnsNode; scope:Scope; env:V3Environment; path:string; re
 export function Columns({node,scope,env,path,render}:Props) {
   const root = useRef<HTMLDivElement>(null)
   const values = read(node.source,scope)
-  const items = Array.isArray(values) ? values.slice(0,node.limit) : undefined
+  const today = localDay(env.now, env)
+  const items = Array.isArray(values) ? (node.ahead ? values.filter(item => {
+    const time = (item as {time?:unknown} | null)?.time
+    const day = typeof time === 'string' ? localDay(time, env) : undefined
+    return !!day && !!today && day > today
+  }) : values).slice(0,node.limit) : undefined
   const scale = env.zoom / 100
   const minimum = node.minWidth * scale, gap = (node.gap ?? 0) * scale
   const [width,setWidth] = useState<number>()

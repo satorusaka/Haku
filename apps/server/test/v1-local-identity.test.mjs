@@ -988,7 +988,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           const widget = served.json()
           assert.equal(widget.package.key, 'haku.light')
           assert.equal(widget.digest, widgetPackageDigest(widget.package))
-          assert.deepEqual(widget.package.layouts.map(layout => layout.footprint), ['1x1', '2x2', '2x1', '1x2', '4x1', '4x2'])
+          assert.deepEqual(widget.package.layouts.map(layout => layout.footprint), ['1x1', '2x2', '2x1', '1x2..1x4', '3x1..6x1', '3x2..6x3'])
           assert.equal((await request('GET', '/widgets', { server, session: editorCookie })).json().items.find(widget => widget.key === 'haku.light').id,
             builtin.id)
           assert.equal((await owner('DELETE', '/widgets/' + builtin.id)).json().code, 'BUILTIN_WIDGET')

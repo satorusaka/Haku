@@ -58,9 +58,9 @@ const litTile = (layout: Parameters<typeof lit>[0]) => lit(layout, { when: [on],
 const base = widget('demo.lamp', '1.0.0', 'Light', [light], {
   '1x1': litTile(capsule(power(glyph))),
   '2x1': litTile(capsule(power(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, nameBlock(level, 14))), named)),
-  '2x2': litTile(dimmer('vertical', shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, glyph, nameBlock(shown, 16)))),
-  '4x1': litTile(capsule(dimmer('horizontal', shown => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, nameBlock(shown, 14, 1))))),
-  '4x2': litTile(dimmer('horizontal', shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, glyph, nameBlock(shown, 16)))),
+  '2x2..2x4': litTile(dimmer('vertical', shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, glyph, nameBlock(shown, 16)))),
+  '3x1..6x1': litTile(capsule(dimmer('horizontal', shown => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, nameBlock(shown, 14, 1))))),
+  '3x2..6x3': litTile(dimmer('horizontal', shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, glyph, nameBlock(shown, 16)))),
 }, settings, undefined, drawer([
   section(undefined,
     toggleRow('Power', isOn, fields.action('setPower'), { arg: 'isOn', icon: 'lightbulb' }),

@@ -79,9 +79,9 @@ export function upcoming(key:string,title:string,capability:'calendar.range.v1'|
   }
   const days = setting(settings,'days')
   return widget(key,'1.0.0',title,[source],{
-    '2x2':agenda(events,noun,2,true,3,undefined,paintBy),
-    '4x2':agenda(events,noun,6,false,2,undefined,paintBy),
-    '4x4':agenda(events,noun,12,false,4,days,paintBy),
-    '4x6':agenda(events,noun,16,false,4,days,paintBy),
+    // Ranges (doc 36): each list shows as many rows as the tile holds.
+    '2x2..2x8':agenda(events,noun,12,true,3,undefined,paintBy),
+    '3x2..8x3':agenda(events,noun,8,false,2,undefined,paintBy),
+    '3x4..8x10':agenda(events,noun,30,false,4,days,paintBy),
   },settings)
 }

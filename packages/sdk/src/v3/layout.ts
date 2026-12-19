@@ -44,7 +44,7 @@ export const frame = (size:{width?:number | 'fill';height?:number | 'fill'} | 'f
  * room: a clock's digits, a big temperature (doc 36). Author it at its smallest size; `max` caps the growth (default 4),
  * `min` lets it shrink below the authored size (default 1, never). `align` places it across the room. Put it last.
  */
-export const scaleToFill = (options:{min?:number; max?:number; align?:'start'|'center'|'end'} = {}):V3Modifier =>
+export const scaleToFill = (options:{min?:number; max?:number; align?:'start'|'center'|'end'; vertical?:'start'|'center'|'end'} = {}):V3Modifier =>
   ({op:'scaleToFill',...options})
 export const background = (paint:'primary'|'accent'|'surface'|'accentWash'):V3Modifier => ({op:'background',paint})
 /**

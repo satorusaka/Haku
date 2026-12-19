@@ -34,6 +34,10 @@ test('grants cover only the actions the placed footprints send, within the capab
   assert.deepEqual(placedGrants(manifest, ['1x1'], standardRegistry), { device: ['setPower'] })
   assert.deepEqual(placedGrants(manifest, ['1x1', '2x2'], standardRegistry), { device: ['setLevel', 'setPower'] })
   assert.deepEqual(placedGrants(manifest, [], standardRegistry), {})
+  // A size inside a range layout gets that layout's actions (doc 36).
+  const ranged = { ...manifest, layouts: [manifest.layouts[0], { ...manifest.layouts[1], footprint: '2x2..4x4' }] }
+  assert.deepEqual(placedGrants(ranged, ['3x2'], standardRegistry), { device: ['setLevel', 'setPower'] })
+  assert.deepEqual(placedGrants(ranged, ['5x5'], standardRegistry), {})
   // An action the capability doesn't declare is never granted.
   const forged = { ...manifest, layouts: [{ footprint: '1x1', root: { ...toggle, action: { input: 'device', name: 'unlock' } } }] }
   assert.deepEqual(placedGrants(forged, ['1x1'], standardRegistry), {})

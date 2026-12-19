@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { validateManifest } from '../src/v3/index.ts'
+import { validateManifest, v3FootprintCovers } from '../src/v3/index.ts'
 import media from '../../../examples/widget-v3/media.ts'
 
 const find = (node, test, out = []) => {
   if (node && typeof node === 'object') { if (test(node)) out.push(node); for (const value of Object.values(node)) find(value, test, out) }
   return out
 }
-const layout = footprint => media.layouts.find(item => item.footprint === footprint)
+const layout = footprint => media.layouts.find(item=>v3FootprintCovers(item.footprint,footprint))
 
-test('Media keeps every v2 footprint, adds 3x3 and 3x6, and validates as a v3 package (HAK-312)', () => {
+test('Media keeps every v2 footprint, adds 3x3 and 3x6, covers ranges around them (doc 36), and validates as a v3 package (HAK-312)', () => {
   assert.deepEqual(validateManifest(media), [])
-  assert.deepEqual(media.layouts.map(item => item.footprint).sort(), ['2x2', '3x3', '3x6', '4x1', '4x2', '4x4', '4x6', '6x3'])
+  assert.deepEqual(media.layouts.map(item => item.footprint).sort(), ['2x2', '3x3', '3x5..3x8', '4x1..8x1', '4x2..8x2', '4x4..5x5', '4x6..5x8', '6x3..8x3', '6x4', '7x4..8x4'])
   // Titles slide when they overflow; the heading joins title and artist on one line.
   assert.ok(find(media.layouts, node => node.type === 'text' && node.overflow === 'marquee').length > 0)
   assert.ok(find(media.layouts, node => node.type === 'text' && Array.isArray(node.text?.parts)).length > 0)

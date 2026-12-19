@@ -57,13 +57,13 @@ test('built-ins keep what their v2 versions offered: Name, Days, Clock, level me
   for (const key of ['haku.stacked', 'haku.words', 'haku.day-dial'])
     assert.deepEqual(builtin(key).settings.hourCycle, { kind: 'hourCycle', label: 'Clock', default: 'auto' }, key)
   assert.deepEqual(builtin('haku.light').settings.showLevelMeter, { kind: 'toggle', label: 'Show level meter', default: true })
-  for (const layout of builtin('haku.light').layouts.filter(layout => ['1x2', '2x2', '4x1', '4x2'].includes(layout.footprint)))
+  for (const layout of builtin('haku.light').layouts.filter(layout => ['1x2..1x4', '2x2', '3x1..6x1', '3x2..6x3'].includes(layout.footprint)))
     assert.deepEqual(layout.root.meter, { ref: '$settings.showLevelMeter' }, layout.footprint)
   assert.equal(builtin('haku.text').settings.body.maxLength, 512)
   const days = builtin('haku.up-next').settings.days
   assert.equal(days.default, 0)
   assert.deepEqual(days.options.map(option => option.value), [1, 3, 7, 0])
-  assert.deepEqual(builtin('haku.up-next').layouts.filter(layout => layout.root.days).map(layout => layout.footprint), ['4x4', '4x6'])
+  assert.deepEqual(builtin('haku.up-next').layouts.filter(layout => layout.root.days).map(layout => layout.footprint), ['3x4..8x10'])
   const player = builtin('haku.media').preview.reports.player
   assert.equal(player.volume, 35)
   assert.equal(player.supports.setVolume && player.supports.setPower && player.supports.source, true)

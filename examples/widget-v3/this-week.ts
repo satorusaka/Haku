@@ -39,12 +39,13 @@ const weekLine = (k: number) => stack({ axis: 'horizontal', justify: 'start', ga
 
 export default widget('haku.this-week', '1.0.0', 'This week', [], {
   '2x1': stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, strip(false)),
-  '2x2': stack(fill,
+  // Wider and taller (doc 36): the date stays at the top; the week strip spans the foot.
+  '2x2..3x3': stack(fill,
     stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12 },
       value(clock.dayPadded, { typography: { size: 50, weight: 430, numerals: 'proportional', trim: 'cap' } }),
       stack({ axis: 'vertical', gap: 1 }, name(clock.weekday, 18), paint(name(clock.monthShort, 18), 'accentSecondary'))),
     strip(false)),
-  '4x2': stack(fill,
+  '4x2..8x4': stack(fill,
     stack({ axis: 'horizontal', justify: 'between', align: 'start' },
       stack({ axis: 'vertical', gap: 1 },
         stack({ axis: 'horizontal', gap: 6 }, name(clock.weekdayLong, 24), name(clock.day, 24)),

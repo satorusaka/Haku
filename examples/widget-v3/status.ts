@@ -22,7 +22,7 @@ const base = widget('demo.status', '1.0.0', 'Status', [sensor], {
     { ...icon(glyph, undefined, 24, true), when: [useIcon] },
     { ...word(13, 3), when: useWords },
   ) }, { when: isActive }),
-  ...Object.fromEntries(Object.entries(readoutLayouts(setting(settings, 'label'), glyph, size => size === 'large' ? word(16, 2) : word(14, 1), active))
+  ...Object.fromEntries(Object.entries(readoutLayouts(setting(settings, 'label'), glyph, size => size === 'fill' ? word(24, 2) : size === 'large' ? word(16, 2) : word(14, 1), active))
     .map(([footprint, root]) => [footprint, lit(root, { when: isActive })])),
 }, settings)
 

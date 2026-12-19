@@ -1,5 +1,5 @@
 import { type V3Node, backgroundSetting, textSetting, caption, clock, level, paint, stack, text, value, widget } from '@haku/sdk/v3'
-import { pageNumeral, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
+import { pageNumeral, pageCaption, pageInset, pageLayouts, palette, grow } from './clock-date.ts'
 
 // Big date (HAK-273): the day of the month large and zero-padded at regular weight, with the weekday and the month
 // (in the key's secondary tone) beside or above it. Proportional figures keep the number centred; it rolls at midnight.
@@ -29,9 +29,9 @@ export default widget('haku.big-date', '1.0.0', 'Big date', [], {
   // The header is trimmed to its capitals like the numeral, so the pair's ink is centred in the tile (the gap is the
   // mock's, cap to cap).
   '2x2': stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 26, fill: true }, header(24), numeral(104)),
-  '4x2': beside(18, numeral(120), pair(clock.weekdayLong, clock.monthLong, 24,
+  '4x2..8x4': grow(beside(18, numeral(120), pair(clock.weekdayLong, clock.monthLong, 24,
     stack({ axis: 'horizontal', gap: 4 }, level(caption('Week'), 'tertiary'), level(caption(clock.weekNumber), 'tertiary'),
-      level(caption('·'), 'tertiary'), level(caption(clock.year), 'tertiary')))),
+      level(caption('·'), 'tertiary'), level(caption(clock.year), 'tertiary'))))),
   // Full Page: the 4x2 and 2x2 faces large. The numeral is scene text there, past the 200 text cap.
   ...pageLayouts(k => ({ padding: pageInset(k, 40, 56), root: beside(Math.round(44 * k), pageNumeral(clock.dayPadded, 200 * k, { weight: 430 }),
     pair(clock.weekdayLong, clock.monthLong, Math.round(52 * k), weekLine(k))) }),

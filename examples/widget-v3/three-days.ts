@@ -14,7 +14,7 @@ function card(item:Fields) {
 const calendar = calendarInput('calendar', { span: 'days3', maxItems: 40 }, { multiple: { max: 8 } })
 const base = widget('demo.three-days', '1.0.0', '3 Days', [calendar], {
   // A day with nothing left stays empty, without a "No more events" note.
-  '4x2': dayColumns(calendar.events, 3, { item: card, chip: eventChip, slots: 1 }),
+  '3x2..8x4': dayColumns(calendar.events, 3, { item: card, chip: eventChip, slots: 1 }),
 }, { label: textSetting('Name', '3 Days') })
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).

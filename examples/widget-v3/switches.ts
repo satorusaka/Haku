@@ -75,7 +75,7 @@ export function switchWidget(key: string, title: string, glyph: IconName, chip: 
   }
   return widget(key, '1.0.0', title, [control], {
     '1x1': tile(face(glyph24()), true),
-    '2x1': tile(face(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true },
+    '2x1..4x1': tile(face(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true },
       glyph24(), nameBlock(name, isOn, group, 14))), true, true),
     '2x2': tile(face(stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true },
       glyph24(), nameBlock(name, isOn, group, 16))), false),

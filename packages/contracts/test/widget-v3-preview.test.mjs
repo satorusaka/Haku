@@ -42,7 +42,7 @@ test('samples are checked like real reports, and only name what the widget decla
   assert.deepEqual(codes({ ...bare, preview: { reports: { other: { value: 1 } } } }), ['PREVIEW_UNKNOWN_INPUT /preview/reports/other'])
   assert.deepEqual(codes({ ...bare, preview: { settings: { digits: 7, colour: 'red' } } }),
     ['PREVIEW_SETTING /preview/settings/colour', 'PREVIEW_SETTING /preview/settings/digits'])
-  assert.deepEqual(codes({ ...bare, preview: { footprints: { '4x4': {} } } }), ['PREVIEW_FOOTPRINT /preview/footprints/4x4'])
+  assert.deepEqual(codes({ ...bare, preview: { footprints: { '8x8': {} } } }), ['PREVIEW_FOOTPRINT /preview/footprints/8x8'])
   assert.deepEqual(codes({ ...bare, preview: { at: '10:09', zone: 'Mars/Olympus' } }), ['PREVIEW_CLOCK /preview/at', 'PREVIEW_CLOCK /preview/zone'])
   assert.deepEqual(codes({ ...bare, preview: { extra: true } }), ['UNKNOWN_FIELD /preview/extra'])
   // History and calendar samples get their own contract checks, with the same codes as a provider's report.
@@ -60,7 +60,7 @@ test('a missing preview only warns, and the host generates a valid sample from t
   assert.equal(rest.length, 0)
   assert.equal(hint.code, 'PREVIEW_MISSING')
   assert.equal(hint.severity, 'warning')
-  assert.equal(hint.actual, 'missing at 1x1, 2x1, 2x2')
+  assert.equal(hint.actual, 'missing at 1x1, 2x1..4x1, 2x2, 3x2..6x4')
   for (const widget of [bare, { ...glance, preview: undefined }, { ...calendar, preview: undefined }]) {
     const { preview: __, ...plain } = widget
     const data = previewData(plain, plain.layouts[0].footprint, standardRegistry)

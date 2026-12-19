@@ -27,8 +27,8 @@ const segments = (limit: number, arrangement?: 'stack' | 'balanced') => modify(c
 }), bleed('all'))
 
 const base = widget('demo.segmented-control', '1.0.0', 'Segmented Control', [control], {
-  '4x1': segments(5),
-  '4x2': segments(10, 'balanced'),
+  '4x1..8x1': segments(5),
+  '3x2..8x3': segments(10, 'balanced'),
   '2x2': segments(2, 'stack'),
   '2x1': segments(2),
   '1x1': segments(1),

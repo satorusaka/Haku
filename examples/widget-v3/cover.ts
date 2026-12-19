@@ -24,7 +24,7 @@ const base = widget('demo.cover', '1.0.0', 'Cover', [cover], {
     stack({ axis: 'vertical', align: 'stretch', gap: 4 }, nameBlock(name, lines, 16),
       stack({ axis: 'horizontal', align: 'center', gap: 8 }, ...buttons('wide'))),
   ),
-  '4x1': stack({ axis: 'horizontal', align: 'center', gap: 12, fill: true },
+  '4x1..6x1': stack({ axis: 'horizontal', align: 'center', gap: 12, fill: true },
     chip(glyph),
     // Stretched, so a long name truncates instead of pushing the buttons off the tile (HAK-295 follow-up).
     stack({ axis: 'vertical', align: 'stretch', justify: 'center', fill: true }, nameBlock(name, lines, 14)),

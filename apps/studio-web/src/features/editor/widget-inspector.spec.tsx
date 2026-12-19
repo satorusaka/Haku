@@ -178,3 +178,22 @@ it("draws v2's Options and Icons sections from the bound resource's modes (HAK-3
   expect(onEdit.mock.lastCall?.[0].settings.options).toEqual(Array.from({ length: 10 }, (_, index) => `Mode ${index + 2}`))
   expect(screen.getByRole("group", { name: "Icons" })).toBeInTheDocument()
 })
+
+it("shows a range as one size choice with Columns and Rows inside it (doc 36)", () => {
+  const ranged = { ...manifest, layouts: [manifest.layouts.find(layout => layout.footprint === "2x2")!,
+    { ...manifest.layouts.find(layout => layout.footprint === "4x2")!, footprint: "3x2..6x3" }] }
+  const onMove = vi.fn()
+  const draw = (cols: number, rows: number) => <WidgetInspector widget={widget} page={page}
+    placement={{ ...placement, cols, rows }} profile={referenceProfile} resources={resources}
+    entry={{ id: widget.definitionId, key: manifest.key, title: manifest.title, manifest: ranged }}
+    selectedCount={1} onEdit={() => {}} onMove={onMove} />
+  const { rerender } = render(draw(2, 2))
+  expect(within(screen.getByRole("radiogroup", { name: "Size" })).getAllByRole("radio").map(item => item.textContent)).toEqual(["2×2", "3–6×2–3"])
+  expect(screen.queryByText("Columns")).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole("radio", { name: "3–6×2–3" }))
+  expect(onMove).toHaveBeenLastCalledWith({ pageId: page.id, placement: { ...placement, cols: 3, rows: 2 } })
+  rerender(draw(5, 2))
+  expect(screen.getByRole("radio", { name: "3–6×2–3" })).toBeChecked()
+  fireEvent.click(within(screen.getByText("Rows").closest("[data-slot=field]")!).getByRole("button", { name: /increase/i }))
+  expect(onMove).toHaveBeenLastCalledWith({ pageId: page.id, placement: { ...placement, cols: 5, rows: 3 } })
+})

@@ -12,7 +12,7 @@ const domain = { min: fields.field('min'), max: fields.field('max'), step: field
 const glyphs = { decrement: icon('remove', undefined, 24), increment: icon('add', undefined, 24) }
 
 const base = widget('demo.stepper', '1.0.0', 'Stepper', [control], {
-  '2x1': capsule(modify(stepper(fields.field('value'), fields.action('setValue'), {
+  '2x1..4x1': capsule(modify(stepper(fields.field('value'), fields.action('setValue'), {
     label: 'Stepper', arg: 'value', domain, plain: true, ...glyphs,
     style: s => value(s.value, { typography: { size: 24, weight: 'thin' } }),
   }), bleed('all'))),

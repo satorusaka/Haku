@@ -126,11 +126,11 @@ It is a soft guideline: nothing here blocks validation or publishing.
   it is offered (HAK-456). `frame({ height: 10 })` makes a `span` or `progress` bar 10 thick; on a `rule` it sets a
   horizontal rule's weight, or a vertical rule's length. Across the axis the frame leaves alone, the bar still spans its
   row or column. Text and icon sizes stay type sizes.
-- `modify(node, scaleToFill({min, max, align}))` grows the node into all the room its stack gives it, on both axes, and
+- `modify(node, scaleToFill({min, max, align, vertical}))` grows the node into all the room its stack gives it, on both axes, and
   scales everything inside it (type, gaps, frames, scenes) by one factor, the largest from `min` (default 1) to `max`
   (default 4) at which it fits. Author the node at its smallest size: a clock's digits then fill a 2×2 and a 6×3 alike,
   and follow the real tile on every display (doc 36). AM/PM beside a time counts toward the fit. `align` (`start`,
-  `center`, `end`) places it across the room; it is always centred down. It must be the node's last modifier and can't
+  `center`, `end`) places it across the room and `vertical` down it (both default `center`). It must be the node's last modifier and can't
   sit inside another (`SCALE_TO_FILL`). Grid fixed tracks inside it don't scale.
 - `overlay(content, anchor, inset)` draws content over a node without taking layout space: at a corner (`topStart`,
   `topEnd`, `bottomStart`, `bottomEnd`, `inset` in from it) as decoration, or beside the node (`trailingTop`,

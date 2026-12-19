@@ -34,7 +34,7 @@ const warmth = (lines: 1 | 2) => capsule(range(kelvin, fields.action('setWarmth'
   style: s => face(lines, s.value),
 }))
 
-const base = widget('demo.warmth', '1.0.0', 'Warmth', [light], { '4x1': warmth(1), '2x1': { ...warmth(2), ...named } }, settings)
+const base = widget('demo.warmth', '1.0.0', 'Warmth', [light], { '3x1..8x1': warmth(1), '2x1': { ...warmth(2), ...named } }, settings)
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
 export default preview(base, { ...moment, settings: { label: 'Living room' }, reports: { light: { isOn: true, kelvin: 3000, min: 2202, max: 6535 } } })
