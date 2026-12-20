@@ -394,6 +394,7 @@ export const weatherTint = (layout: V3Node | Variant, condition: V3Ref): Variant
 export * from './layout.ts'
 export * from './scene.ts'
 export * from './chart.ts'
+export * from './gauge.ts'
 export * from './calendar.ts'
 export * from './complication.ts'
 
