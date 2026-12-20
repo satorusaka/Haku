@@ -7,7 +7,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { targetFloor, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type V1Binding } from "@haku/contracts"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { useHouseholdDefaults } from "@/api/queries"
-import { v3EventKinds } from "@haku/contracts/v3"
+import { alignListUnits, isListInput, listInputLimit, listReport, v3EventKinds } from "@haku/contracts/v3"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
 import { builtInIcons, fieldDeclaration, fieldValue, settingDefaults, settingInput, settingValue } from "./settings/v3-setting"
@@ -18,16 +18,13 @@ import { NumberField, NumberFieldDecrement, NumberFieldGroup, NumberFieldIncreme
 import { useContext } from "react"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { CalendarColor } from "@haku/contracts/v3"
-import { useSignedInOwner } from "@/session/session"
-import { useSetResourceColor } from "@/features/integrations/data"
-import { CalendarColorMenu, CalendarSwatch, calendarColorNames } from "@/features/integrations/calendar-color"
 import { choiceSizeNote } from "./choice-size-note"
 import { coverSuggestion } from "./cover-suggestion"
 import { fanSuggestion, lightSuggestion } from "./light-suggestion"
 import {
-  Combobox, ComboboxChip, ComboboxChips, ComboboxChipsInput, ComboboxCollection, ComboboxEmpty, ComboboxGroup, ComboboxGroupLabel, ComboboxInput,
-  ComboboxItem, ComboboxList, ComboboxPopup, ComboboxStatus, ComboboxValue,
+  Combobox, ComboboxCollection, ComboboxEmpty, ComboboxGroup, ComboboxGroupLabel, ComboboxInput, ComboboxItem, ComboboxList, ComboboxPopup, ComboboxStatus,
 } from "@/components/ui/combobox"
+import { pickerLimit, prunedEntries, resourceGroups, ResourceList, type EntryOverrides, type ResourceGroup } from "./resource-list"
 
 export type BindableLight = {
   id: string; label: string; availability: string; allowDeviceControl: boolean; capabilities: readonly string[]; integrationName?: string
@@ -89,7 +86,6 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
   onEdit: (widget: DraftWidget) => void
   onMove: (target: Target) => void
 }) {
-  const owner = useSignedInOwner()
   const household = useHouseholdDefaults().data?.resolved
   const footprints = footprintsFor(entry)
   // A cover widget bound to a cover another one suits better (a Blind on a garage door) says which.
@@ -213,7 +209,8 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
         onChange={next => {
           // Choosing starts from what the household shows now, so the list is there to edit.
           const chosen = household ? v1HouseholdBindingFor(capability, Boolean(multiple), household) : null
-          onEdit(bindResource(widget, entry, resources, key, next === "household" ? v1HouseholdBinding : chosen, iconSettings))
+          onEdit(withEntries(bindResource(widget, entry, resources, key, next === "household" ? v1HouseholdBinding : chosen, iconSettings), key,
+            next === "household" ? {} : prunedEntries(widget.inputEntries?.[key] ?? {}, v1BoundResourceIds(chosen))))
         }} />
       if (follows) {
         const ids = household ? v1BoundResourceIds(v1HouseholdBindingFor(capability, Boolean(multiple), household)) : []
@@ -226,21 +223,26 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
           <p className="text-sm" role="status">{names || "None yet"}</p>
         </Field>
       }
-      if (multiple) return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
-        <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `${resourcesLabel(capability)} · ${key}` : resourcesLabel(capability)}
-          {optional && <span className="ms-1 font-normal text-haku-secondary">Optional</span>}</FieldLabel>
-        {source}
-        <ResourceListPicker labelId={labelId} items={items} bound={v1BoundResourceIds(widget.bindings[key])} max={multiple.max}
-          placeholder={`Add a ${capabilityLabel[capability] ?? "resource"}`}
-          onChange={ids => onEdit(bindResource(widget, entry, resources, key, ids.length ? ids : null, iconSettings))} />
-        <p className="text-xs text-haku-secondary" role="note">
-          {optional ? "None shows the dates without events." : ""}{multiple.max ? ` Up to ${multiple.max}.` : ""}
-          {items.some(item => item.color) ? " Each calendar keeps its own colour in every widget" + (owner ? "; its swatch changes it everywhere." : ". The Owner sets it.") : ""}
-        </p>
-        {!items.length && <p className="text-xs text-haku-secondary" role="note">
-          No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
-        </p>}
-      </Field>
+      if (multiple) {
+        const list = isListInput(declaredInputs[key])
+        const bound = v1BoundResourceIds(widget.bindings[key])
+        const max = list ? listInputLimit(declaredInputs[key]!) : multiple.max
+        return <Field key={key} className="items-stretch gap-1.5 wrap-anywhere">
+          <div className="flex items-baseline justify-between gap-2">
+            <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `${resourcesLabel(capability)} · ${key}` : resourcesLabel(capability)}
+              {optional && <span className="ms-1 font-normal text-haku-secondary">Optional</span>}</FieldLabel>
+            <span aria-hidden className="font-mono text-xs text-haku-secondary">{max === undefined ? bound.length : `${bound.length} of ${max}`}</span>
+          </div>
+          {source}
+          <ResourceList labelId={labelId} items={items} bound={bound} list={list} max={max} entries={widget.inputEntries?.[key] ?? {}}
+            mixedUnits={list && mixedUnitsOf(capability, bound, resources)}
+            placeholder={`Add a ${capabilityLabel[capability] ?? "resource"}`}
+            onChange={({ ids, entries }) => onEdit(withEntries(bindResource(widget, entry, resources, key, ids.length ? ids : null, iconSettings), key, entries))} />
+          {!items.length && <p className="text-xs text-haku-secondary" role="note">
+            No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
+          </p>}
+        </Field>
+      }
       return <Field key={key} className="items-stretch gap-1 wrap-anywhere">
         <FieldLabel id={labelId} className={fieldLabel}>{inputs.length > 1 ? `Resource · ${key}` : "Resource"}
           {optional && <span className="ms-1 font-normal text-haku-secondary">Optional</span>}</FieldLabel>
@@ -404,96 +406,23 @@ export function bindResource(widget: DraftWidget, entry: CatalogEntry | undefine
 /** The label over an input that takes several resources: "Calendars" for calendars. */
 const resourcesLabel = (capability: string) => capability.startsWith("calendar.") ? "Calendars" : "Resources"
 
-/**
- * The resources of an input with `multiple` (HAK-353): chips in binding order, each with Remove, and the same grouped,
- * searchable list as one resource to add more, up to `max`. A calendar chip shows the calendar's own colour (HAK-371),
- * which its swatch changes for every widget; order is only the list's. Emptied, the input is unbound.
- */
-function ResourceListPicker({ labelId, items, bound, max, placeholder, onChange }: {
-  labelId: string
-  items: readonly BindableLight[]
-  bound: readonly string[]
-  /** How many the input takes; no limit when unset (P-HAK-17). */
-  max?: number
-  placeholder: string
-  onChange: (ids: string[]) => void
-}) {
-  const groups = resourceGroups(items)
-  // A binding the list no longer offers (disabled, retired or incompatible) stays as a chip until it is removed.
-  const selected = bound.map(id => items.find(item => item.id === id)
-    ?? { id, label: "Unavailable resource", availability: "unavailable", allowDeviceControl: false, capabilities: [] })
-  const full = max !== undefined && selected.length >= max
-  // Names repeat across integrations (two "Family" calendars), so a chip says where it is from when there are several.
-  const several = new Set(items.map(item => item.integrationName)).size > 1
-  const chipLabel = (item: BindableLight) => several && item.integrationName ? `${item.label} · ${item.integrationName}` : item.label
-  return <Combobox<BindableLight, true> multiple items={groups} value={selected} limit={pickerLimit}
-    itemToStringLabel={item => item.label} isItemEqualToValue={(item, value) => item.id === value.id}
-    onValueChange={next => onChange((max === undefined ? next : next.slice(0, max)).map(item => item.id))}>
-    <ComboboxChips>
-      <ComboboxValue>
-        {(value: BindableLight[]) => <>
-          {value.map(item => <ComboboxChip key={item.id} aria-label={chipLabel(item)} removeProps={{ "aria-label": `Remove ${chipLabel(item)}` }}>
-            {item.color && <ChipColor item={item} label={chipLabel(item)} />}
-            <span className="max-w-48 truncate" title={chipLabel(item)}>{chipLabel(item)}</span>
-          </ComboboxChip>)}
-          <ComboboxChipsInput aria-labelledby={labelId} placeholder={value.length ? (full ? "" : "Add") : placeholder}
-            />
-        </>}
-      </ComboboxValue>
-    </ComboboxChips>
-    <ComboboxPopup>
-      <ComboboxEmpty>No resources match.</ComboboxEmpty>
-      <ComboboxList>
-        {(group: ResourceGroup) => <ComboboxGroup key={group.value} items={group.items}>
-          <ComboboxGroupLabel className="truncate" title={group.value}>{group.value}</ComboboxGroupLabel>
-          <ComboboxCollection>
-            {(item: BindableLight) => <ComboboxItem key={item.id} value={item} disabled={full && !bound.includes(item.id)}>
-              <span className="flex min-w-0 items-center gap-2">{item.color && <CalendarSwatch color={item.color} className="size-2.5" />}
-                <span className="block truncate" title={item.label}>{item.label}</span></span>
-            </ComboboxItem>}
-          </ComboboxCollection>
-        </ComboboxGroup>}
-      </ComboboxList>
-      {full && <ComboboxStatus>Up to {max}. Remove one to add another.</ComboboxStatus>}
-      {!full && items.length > pickerLimit && <ComboboxStatus>Showing up to {pickerLimit} of {items.length}. Type to narrow the list.</ComboboxStatus>}
-    </ComboboxPopup>
-  </Combobox>
+/** The widget with `entries` as one input's names and colours, dropping empty records. */
+function withEntries(widget: DraftWidget, key: string, entries: EntryOverrides): DraftWidget {
+  const { [key]: _previous, ...rest } = widget.inputEntries ?? {}
+  const next = Object.keys(entries).length ? { ...rest, [key]: entries } : rest
+  const { inputEntries: _all, ...base } = widget
+  return Object.keys(next).length ? { ...base, inputEntries: next } : base
 }
 
-/**
- * A calendar chip's colour (HAK-371): the Owner changes the calendar's colour here for every widget, the same colour
- * the integration's Resources set; an Editor sees it.
- */
-function ChipColor({ item, label }: { item: BindableLight; label: string }) {
-  const owner = useSignedInOwner()
-  const recolor = useSetResourceColor()
-  const state = { color: item.color!, automaticColor: item.automaticColor, colorChosen: item.colorChosen }
-  // The chip starts with its own inset; the swatch sits in it.
-  if (!owner || !item.integrationId) return <span className="-ms-1.5 flex size-6 items-center justify-center sm:size-5"
-    title={calendarColorNames[item.color!]}><CalendarSwatch color={item.color!} className="size-2.5" /></span>
-  return <CalendarColorMenu label={label} state={state} size="icon-xs" className="-ms-1.5 size-6 sm:size-5"
-    disabled={recolor.isPending}
-    onChange={color => recolor.mutate({ integrationId: item.integrationId!, resourceId: item.id, color })} />
+/** Whether the bound resources' current reports carry units that can't share a scale, as the display will flag (`mixedUnits`). */
+function mixedUnitsOf(capability: string, ids: readonly string[], resources: readonly BindableLight[]) {
+  const sources = ids.map(id => {
+    const values = resources.find(item => item.id === id)?.values
+    const report = values && Object.hasOwn(values, capability) ? values[capability] : null
+    return { key: id, name: id, report: report && typeof report === "object" ? report as Record<string, unknown> : null, availability: "ready" as const }
+  })
+  return alignListUnits(listReport(sources)).mixedUnits === true
 }
-
-/** Resources grouped by integration, groups by name and members in catalog order. */
-function resourceGroups(items: readonly BindableLight[]): ResourceGroup[] {
-  const byIntegration = new Map<string, BindableLight[]>()
-  for (const item of items) {
-    const name = item.integrationName ?? "Resources"
-    byIntegration.set(name, [...(byIntegration.get(name) ?? []), item])
-  }
-  return [...byIntegration].sort(([first], [second]) => first.localeCompare(second))
-    .map(([value, members]): ResourceGroup => ({ value, items: [...members].sort(byCatalogOrder) }))
-}
-
-type ResourceGroup = { value: string; items: BindableLight[] }
-/** The adapter's order first, when it gives one, then by label. */
-function byCatalogOrder(a: BindableLight, b: BindableLight) {
-  return (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || a.label.localeCompare(b.label)
-}
-/** Rendering stays quick for large Home Assistant catalogs; typing narrows the rest. */
-const pickerLimit = 100
 
 /** Every enabled resource with the input's capability, searchable and grouped by integration (ADR-025). */
 function ResourcePicker({ labelId, items, bound, placeholder, onChange }: {

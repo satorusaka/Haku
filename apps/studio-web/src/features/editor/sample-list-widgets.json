@@ -1,0 +1,404 @@
+[
+ {
+  "formatVersion": 3,
+  "kind": "widget",
+  "key": "examples.switch-grid",
+  "release": "1.0.0",
+  "title": "Switches",
+  "inputs": {
+   "lights": {
+    "capability": "light.power.v1",
+    "multiple": {
+     "max": 8
+    }
+   }
+  },
+  "settings": {},
+  "layouts": [
+   {
+    "footprint": "4x2",
+    "root": {
+     "type": "repeat",
+     "source": {
+      "ref": "lights.entries"
+     },
+     "limit": 4,
+     "axis": "horizontal",
+     "fill": true,
+     "gap": 8,
+     "item": {
+      "type": "column",
+      "arrange": {
+       "align": "start",
+       "justify": "between",
+       "gap": 6,
+       "fill": true
+      },
+      "children": [
+       {
+        "type": "rule",
+        "axis": "horizontal",
+        "modifiers": [
+         {
+          "op": "tone",
+          "index": {
+           "ref": "$item.entry.color"
+          }
+         },
+         {
+          "op": "frame",
+          "height": 3
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": {
+         "ref": "$item.entry.name"
+        },
+        "role": "name",
+        "typography": {
+         "lines": 1
+        }
+       },
+       {
+        "type": "toggle",
+        "value": {
+         "ref": "$item.isOn"
+        },
+        "action": {
+         "input": "lights",
+         "name": "setPower"
+        },
+        "arg": "isOn",
+        "label": "Power"
+       }
+      ],
+      "modifiers": [
+       {
+        "op": "padding",
+        "all": 4
+       }
+      ]
+     }
+    }
+   },
+   {
+    "footprint": "4x4",
+    "root": {
+     "type": "repeat",
+     "source": {
+      "ref": "lights.entries"
+     },
+     "limit": 8,
+     "axis": "vertical",
+     "fill": true,
+     "gap": 8,
+     "item": {
+      "type": "column",
+      "arrange": {
+       "align": "start",
+       "justify": "between",
+       "gap": 6,
+       "fill": true
+      },
+      "children": [
+       {
+        "type": "rule",
+        "axis": "horizontal",
+        "modifiers": [
+         {
+          "op": "tone",
+          "index": {
+           "ref": "$item.entry.color"
+          }
+         },
+         {
+          "op": "frame",
+          "height": 3
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": {
+         "ref": "$item.entry.name"
+        },
+        "role": "name",
+        "typography": {
+         "lines": 1
+        }
+       },
+       {
+        "type": "toggle",
+        "value": {
+         "ref": "$item.isOn"
+        },
+        "action": {
+         "input": "lights",
+         "name": "setPower"
+        },
+        "arg": "isOn",
+        "label": "Power"
+       }
+      ],
+      "modifiers": [
+       {
+        "op": "padding",
+        "all": 4
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "preview": {
+   "at": "2026-12-12T10:09:30",
+   "zone": "Asia/Singapore",
+   "reports": {
+    "lights": {
+     "entries": [
+      {
+       "isOn": true,
+       "level": 80,
+       "entry": {
+        "key": "preview-light-0",
+        "name": "Kitchen",
+        "color": "amber",
+        "index": 0,
+        "availability": "ready"
+       }
+      },
+      {
+       "isOn": false,
+       "level": 0,
+       "entry": {
+        "key": "preview-light-1",
+        "name": "Hall",
+        "color": "blue",
+        "index": 1,
+        "availability": "ready"
+       }
+      },
+      {
+       "entry": {
+        "key": "preview-light-2",
+        "name": "Porch",
+        "color": "red",
+        "index": 2,
+        "availability": "unavailable"
+       }
+      },
+      {
+       "isOn": true,
+       "level": 80,
+       "entry": {
+        "key": "preview-light-3",
+        "name": "Study",
+        "color": "green",
+        "index": 3,
+        "availability": "ready"
+       }
+      }
+     ]
+    }
+   }
+  }
+ },
+ {
+  "formatVersion": 3,
+  "kind": "widget",
+  "key": "fixture.batteries",
+  "release": "1.0.0",
+  "title": "Batteries",
+  "inputs": {
+   "readings": {
+    "capability": "sensor.number.v1",
+    "multiple": {
+     "max": 8
+    }
+   }
+  },
+  "settings": {},
+  "layouts": [
+   {
+    "footprint": "4x2",
+    "root": {
+     "type": "repeat",
+     "source": {
+      "ref": "readings.entries"
+     },
+     "limit": 4,
+     "axis": "horizontal",
+     "fill": true,
+     "gap": 8,
+     "item": {
+      "type": "column",
+      "arrange": {
+       "align": "start",
+       "justify": "between",
+       "gap": 6,
+       "fill": true
+      },
+      "children": [
+       {
+        "type": "rule",
+        "axis": "horizontal",
+        "modifiers": [
+         {
+          "op": "tone",
+          "index": {
+           "ref": "$item.entry.color"
+          }
+         },
+         {
+          "op": "frame",
+          "height": 3
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": {
+         "ref": "$item.entry.name"
+        },
+        "role": "name",
+        "typography": {
+         "lines": 1
+        }
+       },
+       {
+        "type": "value",
+        "value": {
+         "ref": "$item.value"
+        },
+        "unit": {
+         "ref": "$item.unit"
+        },
+        "unitStyle": "compact",
+        "fallback": "—",
+        "typography": {
+         "size": 24,
+         "weight": "thin"
+        }
+       }
+      ],
+      "modifiers": [
+       {
+        "op": "padding",
+        "all": 4
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "preview": {
+   "at": "2026-12-12T10:09:30",
+   "zone": "Asia/Singapore",
+   "reports": {
+    "readings": {
+     "entries": []
+    }
+   }
+  }
+ },
+ {
+  "formatVersion": 3,
+  "kind": "widget",
+  "key": "fixture.power",
+  "release": "1.0.0",
+  "title": "Power",
+  "inputs": {
+   "readings": {
+    "capability": "sensor.number.v1",
+    "multiple": {
+     "max": 8
+    }
+   }
+  },
+  "settings": {},
+  "layouts": [
+   {
+    "footprint": "4x2",
+    "root": {
+     "type": "repeat",
+     "source": {
+      "ref": "readings.entries"
+     },
+     "limit": 4,
+     "axis": "horizontal",
+     "fill": true,
+     "gap": 8,
+     "item": {
+      "type": "column",
+      "arrange": {
+       "align": "start",
+       "justify": "between",
+       "gap": 6,
+       "fill": true
+      },
+      "children": [
+       {
+        "type": "rule",
+        "axis": "horizontal",
+        "modifiers": [
+         {
+          "op": "tone",
+          "index": {
+           "ref": "$item.entry.color"
+          }
+         },
+         {
+          "op": "frame",
+          "height": 3
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": {
+         "ref": "$item.entry.name"
+        },
+        "role": "name",
+        "typography": {
+         "lines": 1
+        }
+       },
+       {
+        "type": "value",
+        "value": {
+         "ref": "$item.value"
+        },
+        "unit": {
+         "ref": "$item.unit"
+        },
+        "unitStyle": "compact",
+        "fallback": "—",
+        "typography": {
+         "size": 24,
+         "weight": "thin"
+        }
+       }
+      ],
+      "modifiers": [
+       {
+        "op": "padding",
+        "all": 4
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "preview": {
+   "at": "2026-12-12T10:09:30",
+   "zone": "Asia/Singapore",
+   "reports": {
+    "readings": {
+     "entries": []
+    }
+   }
+  }
+ }
+]

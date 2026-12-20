@@ -27,8 +27,10 @@ export function CalendarSwatch({ color, className }: { color: CalendarColor; cla
  * The colour picker for one calendar: a swatch button that opens the palette, with Automatic first (the provider's
  * colour, or the one Haku gave the calendar). `onChange(null)` leaves it automatic.
  */
-export function CalendarColorMenu({ label, state, disabled, size = "icon-sm", className, onChange }: {
+export function CalendarColorMenu({ label, heading, state, disabled, size = "icon-sm", className, onChange }: {
   label: string
+  /** The palette's heading: "Family in every widget" unless given, such as "In this widget" for one widget's entry. */
+  heading?: string
   state: CalendarColorState
   disabled?: boolean
   size?: "icon-sm" | "icon-xs"
@@ -47,7 +49,7 @@ export function CalendarColorMenu({ label, state, disabled, size = "icon-sm", cl
     </MenuTrigger>
     <MenuPopup align="start" {...keep}>
       <MenuGroup>
-        <MenuGroupLabel>{label} in every widget</MenuGroupLabel>
+        <MenuGroupLabel>{heading ?? `${label} in every widget`}</MenuGroupLabel>
         <MenuRadioGroup value={value} onValueChange={next => onChange(next === "automatic" ? null : next as CalendarColor)}>
           <MenuRadioItem value="automatic" closeOnClick>
             <span className="flex items-center gap-2"><CalendarSwatch color={automatic} />Automatic
