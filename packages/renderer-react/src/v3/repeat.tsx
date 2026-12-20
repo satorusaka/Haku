@@ -18,14 +18,15 @@ export function Repeat({node,scope,env,path,render}:{node:RepeatNode; scope:Scop
   const shown = repeatedItems(node, scope, env, node.fit ? count : node.limit)
   if (!shown?.items.length) return node.empty ? render(node.empty, scope, path + '/empty') : null
   const items = <Items node={node} shown={shown} scope={scope} path={path} render={render} count={node.fit ? count : shown.items.length} setCount={setCount}/>
-  return node.leading ? <>{render(node.leading, scope, path + '/leading')}{items}</> : items
+  // Leading reads `$list.count` when the repeat counts (HAK-490).
+  return node.leading ? <>{render(node.leading, node.count || node.sum ? {...scope, $list: shown.list} : scope, path + '/leading')}{items}</> : items
 }
 
 function Items({node,shown,scope,path,render,count,setCount}:{node:RepeatNode; shown:NonNullable<ReturnType<typeof repeatedItems>>; scope:Scope; path:string
   render:(node:V3Node, scope:Scope, path:string)=>ReactNode; count:number; setCount:(count:number)=>void}) {
   const box = useRef<HTMLDivElement>(null)
   const horizontal = node.axis === 'horizontal'
-  const style = { gap: 'calc(' + (node.gap ?? 0) + ' * var(--u))' } as CSSProperties
+  const style = { gap: 'calc(' + (node.gap ?? 0) + ' * var(--u))', ...(node.columns ? { gridTemplateColumns: `repeat(${node.columns}, minmax(0, 1fr))`, columnGap: 'calc(14 * var(--u))' } : {}) } as CSSProperties
   const total = shown.items.length
   useLayoutEffect(() => {
     const element = box.current
@@ -52,7 +53,7 @@ function Items({node,shown,scope,path,render,count,setCount}:{node:RepeatNode; s
     return () => { disconnect(); document.fonts?.removeEventListener('loadingdone', measure) }
   }, [node, total, horizontal, setCount])
   return <div className="hv3-repeat" ref={box} data-path={path} data-axis={horizontal ? 'horizontal' : 'vertical'} data-justify={node.justify}
-    data-fill={node.fill || node.fit || undefined} data-fit={node.fit || undefined} data-equal={node.fill || undefined} data-visible={Math.min(count, total)} style={style}>
+    data-columns={node.columns} data-fill={node.fill || node.fit || undefined} data-fit={node.fit || undefined} data-equal={node.fill || undefined} data-visible={Math.min(count, total)} style={style}>
     {shown.items.map(($item,$index) => <Fragment key={$index}>
       {$index > 0 && node.separator && <div className="hv3-repeat-separator" data-index={$index} hidden={node.fit && $index >= count} aria-hidden>
         {render(node.separator, scope, path + '/separator')}

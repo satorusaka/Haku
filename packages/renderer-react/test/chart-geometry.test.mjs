@@ -360,3 +360,9 @@ test('a donut: round-capped parts with even gaps, a lone part the whole ring, th
   const one = chartGeometry(partsChart({ shape: 'ring' }), { m: { items: meters.slice(0, 1) } }, { width: 100, height: 100 }, now).shapes
   assert.deepEqual([one[0].start, one[0].end], [0, 360])
 })
+
+test('a donut\'s total takes the parts\' shared unit when it names none (HAK-490)', () => {
+  const total = items => chartGeometry(partsChart({ shape: 'ring', center: { total: true } }), { m: { items } }, { width: 100, height: 100 }, now).shapes.find(s => s.kind === 'total')
+  assert.equal(total(meters.map(item => ({ ...item, unit: 'kW' }))).unit, 'kW')
+  assert.equal(total(meters.map((item, i) => ({ ...item, unit: i ? 'kW' : 'W' }))).unit, undefined)
+})

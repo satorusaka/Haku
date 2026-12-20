@@ -7,10 +7,17 @@
 .hv3 .hv3-repeat-item { display:flex; min-width:0; }
 .hv3 .hv3-repeat[data-axis="vertical"] > .hv3-repeat-item > * { flex:1 1 auto; min-width:0; }
 .hv3 .hv3-repeat > [hidden] { display:none; }
+/* HAK-490: a vertical list in equal columns, row by row, such as a two-column legend. */
+.hv3 .hv3-repeat[data-columns] { display:grid; align-content:start; }
 /* HAK-454: a filling list splits its room into equal shares, one per item, each item's content centred in its share, so
    the first and last items are as tall (or wide) as the middle ones. A separator sits between items at its own size. */
 .hv3 .hv3-repeat[data-equal] > .hv3-repeat-item { flex:1 1 0; min-height:0; align-items:center; justify-content:center; }
 .hv3 .hv3-repeat[data-equal][data-axis="vertical"] > .hv3-repeat-item > * { align-self:center; }
+/* HAK-490: across a filling row, a filling stack takes its share's whole height, such as a column with its bar over its
+   name; a drawn separator (a dashed divider) runs the row's height. */
+.hv3 .hv3-repeat[data-equal][data-axis="horizontal"] { align-items:stretch; }
+.hv3 .hv3-repeat[data-equal][data-axis="horizontal"] > .hv3-repeat-item > :is(.hv3-column,.hv3-row)[data-fill="true"] { align-self:stretch; }
+.hv3 .hv3-repeat[data-axis="horizontal"] > .hv3-repeat-separator > .hv3-modifier[data-graphic] { align-self:stretch; min-height:0; }
 .hv3 .hv3-repeat-separator { display:flex; flex:none; align-items:center; justify-content:center; }
 .hv3 .hv3-repeat[data-axis="vertical"] > .hv3-repeat-separator { align-self:stretch; }
 .hv3 .hv3-repeat[data-axis="horizontal"] > .hv3-repeat-separator { align-self:stretch; }

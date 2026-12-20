@@ -47,7 +47,10 @@ type Animated = { transition?: V3SceneTransition }
  */
 export type V3SceneText = V3Font & {
   type: 'text'; at: V3ScenePoint; text: string | V3SceneNumber; size: V3SceneNumber; paint: string
-  anchor?: 'start' | 'middle' | 'end'; digits?: number
+  /** Decimals of a number: fixed, or a bound integer such as a reading's own `digits` (0 while it is unknown). */
+  anchor?: 'start' | 'middle' | 'end'; digits?: number | V3Ref
+  /** Drawn after a number, such as a degree sign (HAK-490). */
+  suffix?: string
   /** `false` drops thousands separators from a number, for a year: 2026, not 2,026. */
   grouping?: false
   /** Upper-case the drawn text in the display's locale, for labels such as a weekday. */

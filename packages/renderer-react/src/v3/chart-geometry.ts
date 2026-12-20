@@ -487,7 +487,11 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
             angle += sweep
           }
         }
-        if (mark.center) shapes.push({ kind: 'total', mark: index, at: center, radius, value: total, ...(mark.center.unit ? { unit: mark.center.unit } : {}) })
+        // Without a unit of its own the total takes the parts' unit when they share one, such as a list's kW (HAK-490).
+        const units = new Set(parts.map(part => part.item.unit))
+        const shared = units.size === 1 && typeof [...units][0] === 'string' ? [...units][0] as string : undefined
+        const unit = mark.center?.unit ?? shared
+        if (mark.center) shapes.push({ kind: 'total', mark: index, at: center, radius, value: total, ...(unit ? { unit } : {}) })
         return
       }
       case 'label': {

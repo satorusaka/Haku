@@ -1,4 +1,4 @@
-import type { V3Node } from '@haku/contracts/v3'
+import { conditionMatches, type V3Node } from '@haku/contracts/v3'
 import { localDay, read, type Scope, type V3Environment } from './model.ts'
 
 type RepeatNode = Extract<V3Node,{type:'repeat'}>
@@ -11,15 +11,39 @@ export function repeatedItems(node: RepeatNode, scope: Scope, env: V3Environment
   const values = read(node.source, scope)
   if (!Array.isArray(values)) return undefined
   const today = localDay(env.now, env)
-  const items = (node.ahead ? values.filter(item => {
+  const ahead = node.ahead ? values.filter(item => {
     const time = (item as {time?:unknown} | null)?.time
     const day = typeof time === 'string' ? localDay(time, env) : undefined
     return !!day && !!today && day > today
-  }) : values).slice(0, node.limit)
+  }) : values
+  const ordered = sorted(node, ahead, scope)
+  const items = ordered.slice(0, node.limit)
   const numbers = (key: string | undefined) => key === undefined ? [] : items.slice(0, Math.max(1, shown)).map(item => (item as Record<string,unknown> | null)?.[key])
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
   const lows = numbers(node.scale?.low), highs = numbers(node.scale?.high)
-  return { items, list: { today, low: lows.length ? Math.min(...lows) : undefined, high: highs.length ? Math.max(...highs) : undefined } }
+  // Counts and sums read the whole list, not only the items shown (HAK-490).
+  const summary = node.count || node.sum ? listSummary(node, ordered, scope) : {}
+  return { items, list: { today, low: lows.length ? Math.min(...lows) : undefined, high: highs.length ? Math.max(...highs) : undefined, ...summary } }
+}
+
+function listSummary(node: RepeatNode, items: unknown[], scope: Scope) {
+  const count = node.count ? items.filter(($item, $index) => conditionMatches(node.count, { ...scope, $item, $index })).length : items.length
+  if (!node.sum) return { count }
+  const values = items.map(item => (item as Record<string, unknown> | null)?.[node.sum!]).filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
+  const total = values.length ? Number(values.reduce((a, b) => a + b, 0).toPrecision(12)) : undefined
+  return { count, total, mean: total === undefined ? undefined : Number((total / values.length).toPrecision(12)) }
+}
+
+/** The items in the repeat's `sort` order (HAK-490): by a numeric field, items without a number after the rest. */
+function sorted(node: RepeatNode, values: unknown[], scope: Scope): unknown[] {
+  if (!node.sort) return values
+  const order = typeof node.sort.order === 'string' ? node.sort.order : read(node.sort.order, scope)
+  if (order !== 'ascending' && order !== 'descending') return values
+  const key = node.sort.by, sign = order === 'ascending' ? 1 : -1
+  const number = (item: unknown) => { const value = (item as Record<string, unknown> | null)?.[key]; return typeof value === 'number' && Number.isFinite(value) ? value : undefined }
+  return values.map((item, index) => ({ item, index, value: number(item) })).sort((a, b) =>
+    a.value === undefined || b.value === undefined ? (a.value === undefined ? 1 : 0) - (b.value === undefined ? 1 : 0) || a.index - b.index
+      : sign * (a.value - b.value) || a.index - b.index).map(entry => entry.item)
 }
 
 /**

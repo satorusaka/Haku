@@ -147,8 +147,9 @@ export function checkScene(
           read(shape.text,at+'/text',['string',...numbers],indexed)
         } else if (typeof shape.text !== 'string') number(shape.text,at+'/text',times,indexed)
         checkFont(shape,at,fail)
-        if (shape.digits !== undefined && typeof shape.text === 'string')
-          fail('INVALID_SHAPE',at+'/digits','numeric text','literal text','Use digits only with a number.')
+        if ((shape.digits !== undefined || shape.suffix !== undefined) && typeof shape.text === 'string')
+          fail('INVALID_SHAPE',at+(shape.suffix !== undefined ? '/suffix' : '/digits'),'numeric text','literal text','Use digits and a suffix only with a number.')
+        if (typeof shape.digits === 'object') read(shape.digits,at+'/digits',['integer'],indexed)
         break
       case 'line':
         if (!charge('expandedSegments',1,times,at)) return

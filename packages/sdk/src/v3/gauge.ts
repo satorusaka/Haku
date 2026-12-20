@@ -10,8 +10,8 @@ import { add, arc, compare, div, glide, group, index, mapClamp, mul, rect, repea
  */
 export type GaugeStyle = 'ring' | 'arc' | 'half' | 'ticks'
 export type GaugeOptions = {
-  /** The range the value is read against; values outside it clamp to the ends. */
-  in: [number, number]
+  /** The range the value is read against; values outside it clamp to the ends. Either end may be a setting (HAK-490). */
+  in: [V3SceneNumber, V3SceneNumber]
   style?: GaugeStyle
   /** The value's paint (default accent) and the track's (default track). */
   paint?: string
@@ -22,8 +22,8 @@ export type GaugeOptions = {
   count?: number
   /** The value as a number in the middle of a ring or ¾ arc (or above a half gauge's centre), with this many decimals. */
   center?: { digits?: number }
-  /** Words under the two ends of an arc or half gauge, such as `['0', '100']`. */
-  labels?: [string, string]
+  /** Words under the two ends of an arc or half gauge, such as `['0', '100']`, or numbers such as the range's settings. */
+  labels?: [string | V3SceneNumber, string | V3SceneNumber]
   /** What the gauge says in words; the value by default. */
   equivalent?: SceneEquivalent
   unit?: string
@@ -36,7 +36,7 @@ const arcs = { ring: [-90, 360], arc: [135, 270], half: [180, 180] } as const
 /** A gauge as a scene: the value against `options.in`, in one of four styles. */
 export function gauge(value: V3SceneNumber, options: GaugeOptions): Scene {
   const { in: [low, high], style = 'ring', paint = 'accent', track = 'track', unit, fallback } = options
-  if (!(low < high)) throw new RangeError('gauge needs an increasing range.')
+  if (typeof low === 'number' && typeof high === 'number' && !(low < high)) throw new RangeError('gauge needs an increasing range.')
   const equivalent = options.equivalent ?? value as SceneEquivalent
   const sceneOptions = { equivalent, ...(unit ? { unit } : {}), ...(fallback ? { fallback } : {}) }
   if (style === 'ticks') {
@@ -64,8 +64,10 @@ export function gauge(value: V3SceneNumber, options: GaugeOptions): Scene {
   if (labelled) {
     const dx = style === 'arc' ? radius * Math.SQRT1_2 : radius, y = Math.min(height - 4, lowest + 6)
     // Each label starts or ends with the stroke's outer edge, so it stays inside the box.
-    ends.push(sceneText([50 - dx - stroke / 2, y], options.labels![0], 8, 'secondary', { anchor: 'start' }),
-      sceneText([50 + dx + stroke / 2, y], options.labels![1], 8, 'secondary', { anchor: 'end' }))
+    const [first, last] = options.labels!
+    const digits = (label: string | V3SceneNumber) => ({ family: 'mono' as const, ...(typeof label === 'string' ? {} : { digits: 0 }) })
+    ends.push(sceneText([50 - dx - stroke / 2, y], first, 8, 'secondary', { anchor: 'start', ...digits(first) }),
+      sceneText([50 + dx + stroke / 2, y], last, 8, 'secondary', { anchor: 'end', ...digits(last) }))
   }
   if (options.center) ends.push(sceneText([50, style === 'half' ? 34 : 50], value, style === 'half' ? 22 : 26, 'primary',
     { anchor: 'middle', digits: options.center.digits ?? 0, weight: 'light' }))

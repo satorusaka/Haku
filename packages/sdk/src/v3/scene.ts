@@ -87,7 +87,7 @@ export const circle = (center:Point,radius:V3SceneNumber,fill:string):V3SceneMar
  * curated `family`, a `weight` and `width` by name or number, and `numerals` when the default is wrong.
  */
 export const sceneText = (at:Point,text:string|V3SceneNumber,size:V3SceneNumber,paint='primary',
-  options:V3Font&{anchor?:'start'|'middle'|'end';digits?:number;grouping?:false;case?:'upper'}={}):V3SceneMark =>
+  options:V3Font&{anchor?:'start'|'middle'|'end';digits?:number|V3Ref;suffix?:string;grouping?:false;case?:'upper'}={}):V3SceneMark =>
   record({type:'text',at:[...at],text,size,paint,...options}) as V3SceneMark
 export const path = (commands:Extract<V3SceneMark,{type:'path'}>['commands'], options:Partial<Omit<Extract<V3SceneMark,{type:'path'}>,'type'|'commands'>>={}):V3SceneMark =>
   record({type:'path',commands:[...commands],...options}) as V3SceneMark

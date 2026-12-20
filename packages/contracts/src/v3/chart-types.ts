@@ -76,7 +76,7 @@ export type V3ChartMark =
       gap?: number
       /** Bar height or ring stroke in pixels (default 12 for a bar, 11 for a ring). */
       thickness?: number
-      /** A ring's middle: the parts' total, with this unit. */
+      /** A ring's middle: the parts' total, with this unit, else the parts' own `unit` when they all share one. */
       center?: { total: true; unit?: string } })
 export type V3Chart = {
   type: 'chart'

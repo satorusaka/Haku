@@ -375,16 +375,28 @@ export function columns(source: V3Ref, options: { limit: number; minWidth: numbe
  * spreading them edge to edge. `ahead` keeps only the days after today; `scale` names the items' low and high fields, and
  * `list.low` and `list.high` are the lowest low and highest high of the items shown, for a `span` bar.
  */
+type ListSummary = { count: V3Ref; total: V3Ref; mean: V3Ref }
 /**
  * The first `limit` items of a list down a column, or across a row (HAK-313). `fill` takes the parent's room and gives
  * each item an equal share of it; `separator` (such as `rule()`) sits between items only, never before the first or after
  * the last; `fit` shows as many whole items as fit the room, up to `limit`, like SwiftUI's ViewThatFits (HAK-454).
+ * `sort` orders the items by a numeric field before the limit, in a fixed order or the order a choice setting names
+ * (`'ascending'`, `'descending'`, any other value keeps the list's order); `count` makes `$list.count` (the `count` the
+ * item and `leading` callbacks get) the number of items that match its conditions, such as "1 low"; `sum` names a
+ * numeric field whose `total` and `mean` over the list they read, such as "avg 24.4°" (HAK-490). Counts and sums cover the
+ * whole list, not only the first `limit`. `columns` lays a vertical list out in equal columns, row by row.
  */
 export function repeatList(source: V3Ref, options: { limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'end' | 'between'
-  fill?: boolean; fit?: boolean; separator?: V3Node; ahead?: boolean; scale?: { low: string; high: string }; leading?: V3Node; empty?: V3Node; item: (item: Fields, list: { low: V3Ref; high: V3Ref; today: V3Ref }) => V3Node }): V3Node {
+  fill?: boolean; fit?: boolean; separator?: V3Node; ahead?: boolean; scale?: { low: string; high: string }; empty?: V3Node
+  sort?: { by: string; order: 'ascending' | 'descending' | V3Ref }; count?: (item: Fields) => V3Predicate[]; sum?: string; columns?: number
+  leading?: V3Node | ((list: ListSummary) => V3Node)
+  item: (item: Fields, list: { low: V3Ref; high: V3Ref; today: V3Ref } & ListSummary) => V3Node }): V3Node {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
-  const { item: draw, ...rest } = options
-  return record({ type: 'repeat', source, ...rest, item: draw(item, { low: reference('$list.low'), high: reference('$list.high'), today: reference('$list.today') }) })
+  const { item: draw, count, leading, ...rest } = options
+  const list = { low: reference('$list.low'), high: reference('$list.high'), today: reference('$list.today'),
+    count: reference('$list.count'), total: reference('$list.total'), mean: reference('$list.mean') }
+  return record({ type: 'repeat', source, ...rest, ...(count ? { count: count(item) } : {}),
+    ...(leading ? { leading: typeof leading === 'function' ? leading(list) : leading } : {}), item: draw(item, list) })
 }
 /** A bar from `from` to `to` on a track from `min` to `max`, as v2's forecast bars (HAK-313). */
 export const span = (from: V3Ref, to: V3Ref, min: V3Ref, max: V3Ref): V3Node => record({ type: 'span', from, to, min, max })

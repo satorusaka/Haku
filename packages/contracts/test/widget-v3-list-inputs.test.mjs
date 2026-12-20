@@ -103,3 +103,19 @@ test('a list input\'s preview is { entries } in the same shape, checked per entr
   assert.equal(generated.entries.length, 2)
   assert.deepEqual(previewData(widget(temps, repeat('temps.entries', row)), '4x2', standardRegistry).generated, ['temps'])
 })
+
+test('a repeat sorts, counts and sums its items, and its leading reads the summary (HAK-490)', () => {
+  const temps = { temps: { capability: 'sensor.number.v1', multiple: {} } }
+  const settings = { order: { kind: 'choice', label: 'Sort', default: 'ascending', options: [{ value: 'ascending', label: 'Lowest first' }, { value: 'none', label: 'As ordered' }] } }
+  const heading = { type: 'row', children: [{ type: 'value', value: { ref: '$list.count' } }, { type: 'value', value: { ref: '$list.mean' } }] }
+  const summarised = { ...repeat('temps.entries', { type: 'value', value: { ref: '$list.total' } }), sort: { by: 'value', order: { ref: '$settings.order' } },
+    count: [{ field: { ref: '$item.value' }, below: 20 }], sum: 'value', leading: heading }
+  assert.deepEqual(errors(widget(temps, summarised, { settings })), [])
+  assert.deepEqual(errors(widget(temps, { ...summarised, sort: { by: 'unit', order: 'descending' }, sum: 'entry' }, { settings })),
+    ['SORT_FIELD /layouts/0/root/sort/by', 'SUM_FIELD /layouts/0/root/sum'])
+  // Without count or sum there is no summary to read, in the leading or the items.
+  assert.deepEqual(errors(widget(temps, { ...repeat('temps.entries', { type: 'rule', axis: 'horizontal' }), leading: heading })),
+    ['SCOPE_INVALID /layouts/0/root/leading/children/0/value', 'SCOPE_INVALID /layouts/0/root/leading/children/1/value'])
+  assert.deepEqual(errors(widget(temps, { ...repeat('temps.entries', { type: 'rule', axis: 'horizontal' }), axis: 'horizontal', columns: 2 })),
+    ['REPEAT_COLUMNS /layouts/0/root/columns'])
+})

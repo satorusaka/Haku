@@ -56,7 +56,7 @@ repeat({ count: add(div(sceneSize.height, pitch), 1), max: 120 },
 
 Lines, arcs and stroked paths accept `dash`: up to eight alternating drawn and gap lengths, each a scene number, so `[mul(4, sceneSize.unit), mul(4, sceneSize.unit)]` stays true at every zoom. A missing or negative length draws the stroke solid.
 
-System paints include `level`, `levelStrong` and `levelFaint`: the lit edge and the strong and faint tints of a filled amount, matching v2 level controls in dark, light and tinted modes. Use them for drawn controls instead of `accent` with opacity.
+Inside a `tone(…)` modifier the `accent` paint of scenes and charts is the tone's colour, so a widget can paint a gauge in the colour an Owner picks from the calendar colours (`tone(setting(settings, 'colour'))`, HAK-490). System paints include `level`, `levelStrong` and `levelFaint`: the lit edge and the strong and faint tints of a filled amount, matching v2 level controls in dark, light and tinted modes. Use them for drawn controls instead of `accent` with opacity.
 
 ## Serialized shape
 
@@ -102,7 +102,7 @@ const at = i => [add(50, mul(36, sinDeg(mul(add(i, 1), 30)))), sub(50, mul(36, c
 repeat(12, i => sceneText(at(i), add(i, 1), 9, 'primary', { weight: 'medium' }))
 ```
 
-* The `text` argument can be a literal of up to 32 characters, a bound string or number field such as `clock.shortTime`, or a number expression. Numbers are formatted in the display's locale with `digits` decimals (default 0). `digits` is rejected on literal text. `grouping: false` drops the thousands separator, for a year (2026, not 2,026).
+* The `text` argument can be a literal of up to 32 characters, a bound string or number field such as `clock.shortTime`, or a number expression. Numbers are formatted in the display's locale with `digits` decimals (default 0). `digits` may also be a bound integer, such as a list entry's own `digits` (0 while it is unknown), and `suffix` (up to 8 characters) follows the number, such as a degree sign (HAK-490); both are rejected on literal text. `grouping: false` drops the thousands separator, for a year (2026, not 2,026).
 * `size` is in scene units, so text scales with the scene. The host sets optical size from the drawn pixel size, so a numeral drawn large gets the display cut.
 * `family`, `weight`, `width` and `numerals` work as they do on text nodes (see [Type](README.md#type)). The default family is the tile's.
 * Bound and computed text uses tabular figures, so a changing number does not shift; literal text uses proportional ones. Text is centred vertically on `at`, and `anchor` (start, middle or end) sets the horizontal edge.
