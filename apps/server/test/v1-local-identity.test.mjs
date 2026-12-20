@@ -871,7 +871,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       try {
         await waitFor(() => updates.some(update => update.type === 'baseline.end'))
         assert.deepEqual(updates[1].resources, [{
-          key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.control.v1', 'light.power.v1', 'control.power.v1'], icon: 'lightbulb',
+          key: fixture.registryId, label: 'Fixture front light', capabilities: ['light.control.v1', 'light.power.v1', 'control.power.v1', 'history.state.v1'], icon: 'lightbulb',
         }])
         assert.equal(updates[2].baseline, true)
         const power = update => update.observations.find(observation => observation.capability === 'light.power.v1')

@@ -98,7 +98,7 @@ test('Home Assistant lights report light.control.v1 first, keep light.power.v1 a
   await waitFor(() => updates.some(update => update.type === 'baseline.end'))
   const lounge = updates.find(update => update.type === 'catalog.complete').resources.find(resource => resource.key === id)
   // light.warmth.v1 is listed because the lounge has a colour temperature; the Warmth widget binds it.
-  assert.deepEqual(lounge.capabilities, ['light.control.v1', 'light.power.v1', 'light.warmth.v1', 'control.power.v1', 'control.level.v1'])
+  assert.deepEqual(lounge.capabilities, ['light.control.v1', 'light.power.v1', 'light.warmth.v1', 'control.power.v1', 'control.level.v1', 'history.state.v1'])
   const baseline = updates.filter(update => update.type === 'observations' && update.baseline).flatMap(update => update.observations)
   assert.deepEqual(baseline.find(item => item.key === id && item.capability === 'light.control.v1').value.warmth, { kelvin: 3000, min: 2202, max: 6535 })
   assert.deepEqual(baseline.find(item => item.key === id && item.capability === 'light.power.v1').value, { isOn: true, level: 64 })

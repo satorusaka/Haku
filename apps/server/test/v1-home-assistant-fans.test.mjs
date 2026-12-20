@@ -114,7 +114,7 @@ test('Home Assistant fans report fan.control.v1 first, keep the controls, and se
   t.after(() => session.close())
   await waitFor(() => updates.some(update => update.type === 'baseline.end'))
   const bedroom = updates.find(update => update.type === 'catalog.complete').resources.find(resource => resource.key === id)
-  assert.deepEqual(bedroom.capabilities, ['fan.control.v1', 'control.power.v1', 'control.level.v1'])
+  assert.deepEqual(bedroom.capabilities, ['fan.control.v1', 'control.power.v1', 'control.level.v1', 'history.state.v1'])
   const baseline = updates.filter(update => update.type === 'observations' && update.baseline).flatMap(update => update.observations)
   assert.equal(baseline.find(item => item.key === id && item.capability === 'fan.control.v1').value.preset, 'sleep')
   const invoke = (capability, action, args) => {
