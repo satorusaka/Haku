@@ -15,6 +15,13 @@ export type ExpandedChart = {
   labels: Record<string, string>
 }
 
+/** An entry's colour as a paint: its categorical colour, else the palette by its place in the list. */
+export function entryTone(color: unknown, index: number, theme: 'light' | 'dark' = 'dark') {
+  const palette = theme === 'light' ? toneLight : toneDark
+  const slot = calendarColors.indexOf(color as typeof calendarColors[number])
+  return palette[slot >= 0 ? slot : index % palette.length]!
+}
+
 /** The chart as drawn: unchanged when no source has `each`. Entries without a report draw no series. */
 export function expandEntries(chart: V3Chart, resources: Record<string, V3Resource>, limits: Record<string, number> = {},
   theme: 'light' | 'dark' = 'dark'): ExpandedChart {
@@ -26,7 +33,6 @@ export function expandEntries(chart: V3Chart, resources: Record<string, V3Resour
   const nextLimits = { ...limits }
   const paints: Record<string, string> = {}
   const labels: Record<string, string> = {}
-  const palette = theme === 'light' ? toneLight : toneDark
   for (const [name, source] of Object.entries(chart.sources)) {
     if (source.each === undefined) { sources[name] = { ref: source.ref }; continue }
     const alias = source.ref.split('.')[0]!
@@ -42,8 +48,7 @@ export function expandEntries(chart: V3Chart, resources: Record<string, V3Resour
       nextResources[own] = { ...list, id: entry.key ?? own, label: entry.name ?? '', report, availability: entry.availability === 'stale' ? 'stale' : 'ready' }
       if (limits[alias] !== undefined) nextLimits[own] = limits[alias]!
       sources[key] = { ref: `${own}.${source.each}` }
-      const slot = calendarColors.indexOf(entry.color as typeof calendarColors[number])
-      paints[paint] = palette[slot >= 0 ? slot : index % palette.length]!
+      paints[paint] = entryTone(entry.color, index, theme)
       labels[key] = entry.name ?? ''
       drawn.push({ source: key, paint })
     })

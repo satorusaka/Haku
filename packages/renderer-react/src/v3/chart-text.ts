@@ -117,7 +117,8 @@ export function chooseValueTicks(domain: [number, number], step: number | undefi
 }
 
 // ---- Words ----
-export type DescribedSource = { label: string; report?: HistoryReport; unit?: string }
+/** `items`: a source that is not history, such as a list input's entries, described by what it lists (HAK-484, HAK-486). */
+export type DescribedSource = { label: string; report?: HistoryReport; unit?: string; items?: Record<string, unknown>[] }
 const plural = (count: number, one: string, other: string) => `${count === 1 ? 'one' : count} ${count === 1 ? one : other}`
 function duration(ms: number) {
   const minutes = Math.round(ms / minute)
@@ -133,6 +134,41 @@ export function windowPhrase(report: HistoryReport, env: TextEnv) {
   return 'last ' + duration(span)
 }
 export const clockText = (t: number, env: TextEnv) => timeText(t, 15, local(t, env.timeZone), env)
+/** A period's label for the current-label pill (HAK-485): the day for a bucket of a day or more, else the clock time. */
+export const periodText = (t: number, span: number, env: TextEnv) => timeText(t, span >= 86_400_000 ? 1440 : 15, local(t, env.timeZone), env)
+
+const dayFormats: Intl.DateTimeFormatOptions[] = [{ weekday: 'short', day: 'numeric' }, { weekday: 'short' }, { weekday: 'narrow' }]
+/**
+ * Day bars name each bar (HAK-484): the weekday and date under every bucket of a day or more, else the short or narrow
+ * weekday, whichever fits first. Undefined when the buckets are shorter than a day or even the narrowest collide; the
+ * time ladder labels the axis then. `text` formats the current-label pill the same way.
+ */
+export function chooseBucketLabels(buckets: { at: number; t: number; span: number }[], width: number, measure: Measure, env: TextEnv, gap: number) {
+  if (!buckets.length || buckets.length > maxTicks || buckets.some(bucket => bucket.span < 82_800_000)) return undefined
+  for (const options of dayFormats) {
+    const format = formatter('bucket|' + JSON.stringify(options) + env.locale + env.timeZone, () => new Intl.DateTimeFormat(env.locale, { timeZone: env.timeZone, ...options }))
+    // A bucket names the day it ends on, so a rolling day that reaches now is today and a midnight-aligned day is itself.
+    const text = (t: number, span = 86_400_000) => format.format(t + span - 1)
+    const labels = place(buckets.map(bucket => ({ x: bucket.at, text: text(bucket.t, bucket.span) })), width, measure, gap)
+    if (labels) return { labels, text }
+  }
+  return undefined
+}
+
+/**
+ * Category labels centred on their bands (HAK-484). When they collide, every second, third… label is shown, always
+ * keeping the last (usually the current item); if even two collide, none.
+ */
+export function chooseCategoryLabels(categories: { at: number; text: string }[], width: number, measure: Measure, gap: number): TickLabel[] {
+  const count = categories.length
+  for (let every = 1; every <= Math.max(1, count); every++) {
+    const shown = categories.filter((_, i) => (count - 1 - i) % every === 0).map(({ at, text }) => ({ x: at, text }))
+    if (shown.length > maxTicks) continue
+    const placed = place(shown, width, measure, gap)
+    if (placed) return placed
+  }
+  return []
+}
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /**
@@ -143,7 +179,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 export function describeChart(chart: V3Chart, sources: Record<string, DescribedSource>, now: number, env: TextEnv) {
   const entries = Object.entries(sources)
   const first = entries[0]?.[1]
-  if (!first?.report) return first ? `${first.label}, unavailable.` : 'Chart unavailable.'
+  if (!first?.report) return first?.items ? describeItems(chart, sources, env) : first ? `${first.label}, unavailable.` : 'Chart unavailable.'
   const unit = (source: DescribedSource) => source.unit ?? source.report?.unit ?? ''
   const value = (source: DescribedSource, v: number) => {
     const u = unit(source)
@@ -181,3 +217,37 @@ export function describeChart(chart: V3Chart, sources: Record<string, DescribedS
   if (!historyFresh(first.report, now)) parts.push('last updated ' + clockText(historyTime(first.report.asOf)!, env) + ', stale')
   return parts.join(', ') + '.'
 }
+
+/**
+ * A chart of a plain list in words: each category bar's name and value, or each part and the total, for example "Power
+ * now, Aircon 1.2 kW, Kitchen 0.62 kW, total 1.82 kW." At most eight items are named.
+ */
+function describeItems(chart: V3Chart, sources: Record<string, DescribedSource>, env: TextEnv) {
+  const mark = chart.marks.find(item => item.type === 'parts' || (item.type === 'bar' && chart.scales.x?.kind === 'category'))
+  const source = mark && 'source' in mark ? sources[mark.source] : Object.values(sources)[0]
+  const label = source?.label ?? Object.values(sources)[0]?.label ?? 'Chart'
+  if (!mark || !source?.items) return label + '.'
+  const read = (item: Record<string, unknown>, field: string) => field.split('.').reduce<unknown>((value, part) => value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined, item)
+  const linear = chart.scales.y?.kind === 'linear' ? chart.scales.y.unit : undefined
+  const words = (item: Record<string, unknown>, v: number) => {
+    const unit = mark.type === 'parts' ? (mark.center?.unit ?? (typeof item.unit === 'string' ? item.unit : '')) : linear ?? (typeof item.unit === 'string' ? item.unit : '')
+    return formatNumber(v, Math.min(2, (String(v).split('.')[1] ?? '').length), env) + (unit ? (unit === '°C' || unit === '°F' || unit === '%' ? '' : ' ') + unit : '')
+  }
+  const parts: string[] = [label]
+  let total = 0, last: Record<string, unknown> | undefined
+  source.items.forEach((item, i) => {
+    const v = read(item, mark.type === 'parts' ? mark.value : (mark as { y: string }).y)
+    if (typeof v !== 'number' || !Number.isFinite(v)) return
+    total += v; last = item
+    if (parts.length > 8) return
+    const name = mark.type === 'parts' ? read(item, 'entry.name') ?? String(i + 1) : read(item, (mark as { x: string }).x)
+    parts.push(`${String(name)} ${words(item, v)}`)
+  })
+  if (parts.length === 1) parts.push('no readings')
+  else if (mark.type === 'parts' && last) parts.push('total ' + words(last, Math.round(total * 100) / 100))
+  return parts.join(', ') + '.'
+}
+
+/** A rule label with its value in place of `{value}`: one decimal under 100, whole numbers above (HAK-485). */
+export const ruleText = (label: string, value: number, env: TextEnv) =>
+  label.replace('{value}', formatNumber(value, Math.abs(value) >= 100 ? 0 : 1, env))

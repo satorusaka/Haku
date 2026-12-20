@@ -252,6 +252,8 @@
 .hv3 .hv3-chart text { fill: var(--hv3-secondary, currentColor); font: inherit; }
 .hv3 .hv3-chart .hv3-chart-legend text, .hv3 .hv3-chart .hv3-chart-annotation { fill: var(--hv3-color, currentColor); }
 .hv3 .hv3-chart .hv3-chart-grid { opacity: 0.6; }
+.hv3 .hv3-chart .hv3-chart-total-value { fill: var(--hv3-primary, currentColor); font-weight: 300; letter-spacing: -0.01em; }
+.hv3 .hv3-chart .hv3-chart-pill text { font-weight: 500; }
 .hv3 .hv3-chart .hv3-chart-status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--hv3-secondary, currentColor); }
 
 .hv3[data-inset="tight"] { --hv3-inset-base: 8; }

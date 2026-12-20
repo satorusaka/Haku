@@ -26,8 +26,13 @@ export function historyInput<const Alias extends string, const C extends History
     series: options.multiple ? record({ ref: `${alias}.entries`, each: lists[capability] }) as V3Ref : ref(lists[capability]),
     /** Report fields such as `unit` or `metric`. */
     field: (name: 'unit' | 'metric' | 'asOf') => ref(name),
-    /** The host's summary of the checked report: latest reading, low, high and known total, each null where absent. */
-    summary: { latest: ref('summary.latest'), min: ref('summary.min'), max: ref('summary.max'), total: ref('summary.total') },
+    /**
+     * The host's summary of the checked report: latest reading, low, high and known total, each null where absent. With
+     * `compare: 'previous'` in the request (HAK-485), also the value against the previous period up to the same point:
+     * `previous` (its total for delta history, its latest reading otherwise), `change` and `changePercent`, for a delta chip.
+     */
+    summary: { latest: ref('summary.latest'), min: ref('summary.min'), max: ref('summary.max'), total: ref('summary.total'),
+      previous: ref('summary.previous'), change: ref('summary.change'), changePercent: ref('summary.changePercent') },
   }
 }
 
@@ -48,6 +53,11 @@ export const fit = (unit?: string, options: Pick<V3ChartLinear, 'resolution' | '
 export const zeroBased = (unit?: string): V3ChartLinear => record({ kind: 'linear', domain: 'includeZero', ...(unit ? { unit } : {}) })
 export const fixedDomain = (min: number, max: number, unit?: string): V3ChartLinear => record({ kind: 'linear', domain: [min, max], ...(unit ? { unit } : {}) })
 export const band = (field: string, count: number) => record({ kind: 'band' as const, field, count })
+/**
+ * One band per item, in list order, named by a field (HAK-484), like a string-valued x in Swift Charts: rooms by
+ * `entry.name`, days by a label. Bars fill 0.6 of their band unless they set a width.
+ */
+export const categories = (field: string): NonNullable<V3ChartScales['x']> => record({ kind: 'category', field })
 /** Color bins with inclusive lower edges: values below thresholds[0] take paints[0]. */
 export const steps = (field: string, thresholds: number[], paints: string[]): NonNullable<V3ChartScales['color']> =>
   record({ kind: 'steps', field, thresholds, paints })
@@ -66,11 +76,21 @@ export const plot = Object.freeze({
   bar: (source: string, options: Options<'bar', never>): V3ChartMark => record({ type: 'bar', source, ...options }),
   interval: (source: string, options: Options<'interval', never>): V3ChartMark => record({ type: 'interval', source, ...options }),
   rect: (source: string, options: Options<'rect', never>): V3ChartMark => record({ type: 'rect', source, ...options }),
-  rule: (value: number | V3ChartStat, paint: string, label?: string): V3ChartMark => record({ type: 'rule', axis: 'y', value, paint, ...(label ? { label } : {}) }),
+  /** A reference line. `{value}` in the label shows the rule's value: `plot.rule(plot.mean('e', 'kWh'), 'secondary', '{value} AVG', { align: 'start' })`. */
+  rule: (value: number | V3ChartStat, paint: string, label?: string, options: { align?: 'start' | 'end' } = {}): V3ChartMark =>
+    record({ type: 'rule', axis: 'y', value, paint, ...(label ? { label } : {}), ...(options.align ? { labelAlign: options.align } : {}) }),
   label: (source: string, stat: Of<'label'>['stat'], field: string, paint?: string): V3ChartMark =>
     record({ type: 'label', source, stat, field, ...(paint ? { paint } : {}) }),
   max: (source: string, field: string): V3ChartStat => record({ stat: 'max', source, field }),
   min: (source: string, field: string): V3ChartStat => record({ stat: 'min', source, field }),
+  /** The average of a field's known values, for a rule (HAK-485). */
+  mean: (source: string, field: string): V3ChartStat => record({ stat: 'mean', source, field }),
+  /**
+   * Parts of a whole from a list (HAK-486), each item's `value` one part with even gaps: `shape: 'bar'` is one split bar,
+   * `'ring'` a donut with round caps and, with `center: { total: true, unit }`, the total in the middle. `paint: 'entry'`
+   * paints each part in its list entry's colour. Like Swift Charts' SectorMark, or a stacked BarMark.
+   */
+  parts: (source: string, options: Options<'parts', never>): V3ChartMark => record({ type: 'parts', source, ...options }),
 })
 
 // ---- Charts ----

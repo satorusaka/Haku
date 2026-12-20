@@ -1,6 +1,8 @@
 # Charts
 
-Status: lab contract, SDK, drawing, axes and descriptions (HAK-228 to HAK-230). The design is Widget Framework doc 17.
+Status: lab contract, SDK, drawing, axes and descriptions (HAK-228 to HAK-230); category and range bars, tracks, corners,
+emphasis, end dots, means, pills, future dots, parts of a whole and gauges (HAK-484 to HAK-486, P-HAK-18 Chart Widgets).
+The design is Widget Framework doc 17; the approved look is the Chart Widgets round 3 board.
 
 A chart is one leaf. It binds bounded lists as `sources`, declares the `scales` every mark shares, and lists `marks` in
 paint order. There is no second grammar: `sparkline` and `lineChart` expand into the same JSON.
@@ -36,6 +38,7 @@ list. Every series on a shared time axis must request the same window. With a fo
 | `fit(unit?)` | linear, observed extrema and rules padded outward | No implicit zero. |
 | `zeroBased(unit?)` | linear that always includes zero | For bars and signed values. |
 | `fixedDomain(min, max, unit?)` | linear, fixed | Values outside are clipped and reported. |
+| `categories(field)` | one band per item, in list order, named by a text or number field | x only, bars only (HAK-484). Rooms by `entry.name`, days by a label. Like a string-valued x in Swift Charts. |
 | `band(field, count)` | zero-based integer cells | For grids such as a contribution heatmap. |
 | `steps(field, thresholds, paints)` | color bins with inclusive lower edges | One more paint than thresholds. |
 
@@ -46,11 +49,82 @@ list. Every series on a shared time axis must request the same window. With a fo
 | `plot.line` | a series, `curve` linear, stepAfter or monotone (a smooth curve that never overshoots a value, HAK-458), `pattern` solid, dash or dot | A nullable y needs `gaps: 'break'`. |
 | `plot.area` | a filled series to `baseline` (`plotMin` or a value) | As line. Each run closes separately. |
 | `plot.point` | one dot per item | |
-| `plot.bar` | a bucket from `x` to `x2` with height `y` from `baseline` | An unknown value leaves a gap. `currentPaint` marks the current bucket. `opacity` (0.1–1) dims the other bars, for example `'secondary'` at 0.4. A non-zero bucket is at least 1 px tall, the current one at least 2 px. |
+| `plot.bar` | a bucket from `x` to `x2` on time, or a band on `categories`, from `baseline` (0) to `y`, or from `y` to `y2` | See [Bars](#bars). An unknown value leaves a gap. A non-zero bucket is at least 1 px tall, the current one at least 2 px. |
 | `plot.interval` | spans of a state timeline, optionally `where` a field equals a value | State history only. An open last end needs `openEnd: 'asOf'`. |
 | `plot.rect` | band cells colored by the color scale | Needs band x and y and a steps color scale. |
-| `plot.rule` | a horizontal threshold at a value or at `plot.max`/`plot.min` of a field | |
+| `plot.rule` | a horizontal threshold at a value or at `plot.max`/`plot.min`/`plot.mean` of a field | `{value}` in the label is the rule's value: `'{value} AVG'` reads "10.8 AVG". `{ align: 'start' }` puts the label at the leading edge. Drawn as a fine dashed line. Keep to one per chart. |
 | `plot.label` | the min, max or latest value of a field | |
+| `plot.parts` | each item's `value` as a part of the whole, `shape: 'bar'` (a split bar) or `'ring'` (a donut) | See [Parts of a whole](#parts-of-a-whole). |
+
+`plot.line(…, { endDot: true })` (HAK-485) puts a dot with a soft halo on the line's latest point. The plot stops 8 px
+short of its right edge (and of a bled edge's inset) so the halo stays inside the tile; the dot is drawn above the clip.
+
+## Bars
+
+```ts
+plot.bar('e', { x: 'start', x2: 'end', y: 'delta', paint: 'accent', cornerRadius: 'capsule', width: { ratio: 0.62 }, emphasis: 'current', future: 'dots' })
+plot.bar('d', { x: 'start', x2: 'end', y: 'min.value', y2: 'max.value', paint: 'accent', width: 14, cornerRadius: 'capsule', track: true, emphasis: 'current' })
+plot.bar('r', { x: 'entry.name', y: 'value', baseline: 18, paint: 'accent', width: 30, cornerRadius: 4, emphasis: { atLeast: 25.5 }, dividers: true })
+```
+
+| Option | Does | Rules |
+| -- | -- | -- |
+| `x2` | the bucket's end on a time scale | Required on time (`BAR_EXTENT`), refused on categories: a category bar fills its band. |
+| `y2` | a range bar from `y` to `y2`, such as a day's low to high from envelope buckets (`min.value`, `max.value`) | Not with `baseline` (`BAR_EXTENT`). |
+| `baseline` | where a bar without `y2` starts | 0 when left out; it is always in the fitted domain. |
+| `width` | fixed pixels (`14`) or a ratio of the bucket or band (`{ ratio: 0.6 }`), centred | Time bars fill their bucket less a hairline; category bars take 0.6 of their band. |
+| `cornerRadius` | a radius in pixels, or `'capsule'` for fully round ends | A capsule is never shorter than it is wide, so a small value is still a round dot: it grows away from its base (a range grows around its middle). |
+| `squareBase` | keeps the corners at the baseline square | |
+| `track` | a full-height track behind each bar, in the `track` paint, with the bar's corners | |
+| `emphasis` | which bars carry the full paint; the rest take its muted mix | `'current'`: the bucket that is partial, holds now or reaches the end of a window that ends now, or on a category scale the last item. `{ atLeast: n }`: bars whose value (or high) reaches `n`. The paint must be solid (`INVALID_PAINT`). |
+| `future` | `'dots'`: a faint dot at the baseline for each bucket still to come in the window, such as the hours left today | Time window scales only (`SCALE_KIND`); at most the report's `maxItems`. |
+| `dividers` | dashed lines between neighbouring slots, as columns | |
+
+**One colour per metric.** Past periods are not a second colour or plain opacity (which turns orange brown on a dark
+tile): the host mixes the bar's own paint toward grey, `color-mix(in srgb, <paint> 24%, #55585f)` on dark and
+`color-mix(in srgb, <paint> 32%, #e9e9e6)` on light (`mutedPaint` in `chart-geometry.ts`). `currentPaint` and `opacity`
+are gone; use `paint` with `emphasis`.
+
+**Labels.** `axes: ['x']` on a category scale names each band under it, thinning to every second or third label,
+counted back from the last, if they collide. Bars of a day or longer on a time scale name each bar by the day it ends
+on (`Sat 12`, then `Sat`, then `S`, whichever fits); shorter buckets take the time ladder. `currentLabel: 'pill'` (HAK-485)
+puts the current period's or item's label in a filled pill in the first solid mark's paint: the current bucket (its day,
+or its clock time), now on a time chart without one, or the last category. Tick labels it would cover give way. It needs
+a time or category x axis (`AXIS_MISSING`).
+
+## Parts of a whole
+
+```ts
+const meters = input('meters', 'sensor.number.v1', { multiple: { max: 6 } })
+chart({ sources: { m: meters.entries }, scales: {}, summary: 'latest' },
+  plot.parts('m', { value: 'value', paint: 'entry', shape: 'ring', center: { total: true, unit: 'kW' } }))
+```
+
+`plot.parts` (HAK-486) draws each item with a known, positive `value` as one part, in list order, with even gaps
+(`gap`, 4 px). `shape: 'bar'` is one split bar across the plot (`thickness` 12 px, round ends); `'ring'` is a donut
+(`thickness` 11 px) whose round-capped parts are shortened by their caps and half a gap at each end, so every gap reads
+the same whatever the part sizes; a lone part is the whole ring. `center: { total: true, unit }` writes the total in the
+ring's middle. `paint: 'entry'` paints each part in its list entry's colour (`entry.color`), or the palette by position
+for a list without entries; any other paint paints them all. A legend is ordinary layout: repeat over the entries. Like
+Swift Charts' `SectorMark` with an inner radius and angular inset, or a stacked `BarMark`. Each part costs one mark, the
+total one more.
+
+## Gauges
+
+A gauge is one value against a range, so it is a scene, not a chart: `gauge(value, options)` (HAK-486, `@haku/sdk/v3`)
+builds it from ordinary arcs, rects and repeats, like SwiftUI's `Gauge` with its circular and linear capacity styles.
+
+```ts
+gauge(level.field('value'), { in: [0, 100], style: 'arc', center: { digits: 0 } })      // ¾ arc, the number inside
+gauge(level.field('value'), { in: [0, 100], style: 'half', labels: ['0', '100'] })      // half arc, ends labelled
+gauge(level.field('value'), { in: [0, 100], style: 'ticks', count: 48 })               // a tick meter across the width
+```
+
+`style` is `ring` (from twelve o'clock), `arc` (¾, open at the bottom), `half` or `ticks`. The track always runs the
+whole arc or row in the `track` paint and the value is drawn over it from the same start with round caps, gliding when
+it changes; it is never only the empty part. A tick meter fills the width it is given with `count` thin ticks (2–96,
+`thickness` px wide) and lights those below the value's share, rounded to the nearest tick. `paint`, `track`,
+`thickness`, `unit`, `fallback` and `equivalent` (the value by default) are as for any scene.
 
 Paints are system paints, palette colors or chart gradients. A chart gradient's coordinates are plot fractions: `[0,0]`
 is the plot's top-left and `[1,1]` its bottom-right.
@@ -61,7 +135,9 @@ Fields are checked against the bound list's item schema even when the list is em
 a plain string used as time, a nullable value without a gap policy, a `where` value outside the field's enum, a band
 mark placed by another field, an axis without a scale, or two series on one time axis asking for different windows.
 Chart work is charged to the same scene budget at the requested `maxItems`: a line costs one segment per item (two when
-stepped, plus one per item for an area's closing), while points, bars, intervals and cells cost one mark per item.
+stepped, plus one per item for an area's closing), while points, bars, intervals and cells cost one mark per item. A
+bar's track, divider and future dot each cost one more mark per item, an end dot two marks, a part one mark (the total
+one more), and a current-label pill two.
 
 `summary` names the generic formatter that will state the chart in words: `latest`, `extrema`, `compare`, `sum` or
 `transitions`.
@@ -80,8 +156,8 @@ The chart fills its box and draws once the box is measured (`packages/renderer-r
   1° wobble small instead of filling the plot.
 - Lines and areas break at nulls and at any gap span between neighbours. A lone sample is a dot; a single-point area
   draws nothing. `stepAfter` holds each value until the next instant. Each area run closes to its own baseline.
-- Bars use their real bucket edges clipped to the window; an unknown delta leaves a gap. Only the last bucket, when it
-  is partial or contains now, takes `currentPaint`.
+- Bars use their real bucket edges clipped to the window, or their band on a category scale; an unknown value leaves a
+  gap. Only the last bucket, when it is partial, contains now or reaches the end of a window that ends now, is current.
 - Intervals keep their true widths. An open last interval ends at `min(asOf, now, window end)`.
 - Band cells share snapped edges. Color bins use inclusive lower edges.
 - A fixed domain clips values and counts them (`data-clipped`). A rule outside it sits on the edge with an off-scale cue.
@@ -93,7 +169,10 @@ The chart fills its box and draws once the box is measured (`packages/renderer-r
 A chart is ordinary content: put it in a stack with text, and give it overlays for corner labels. Give it a `bleed` to run
 the plot to the tile edges while its text stays at the inset (see [Spacing and type](README.md#spacing-and-type)). A history input also offers the host's summary of the checked
 report to text: `room.summary.latest`, `room.summary.min`, `room.summary.max` (samples) and `room.summary.total` (the known
-delta subtotal), each null where the kind has none, plus report fields such as `room.field('unit')`. The numbers always
+delta subtotal), each null where the kind has none, plus report fields such as `room.field('unit')`. With `compare:
+'previous'` in the request (HAK-485), `room.summary.previous`, `room.summary.change` and `room.summary.changePercent` state
+the value against the previous period up to the same point, for a delta chip such as "−8 % vs yesterday" (see
+[history](history.md#the-previous-period) and [Energy today](../../../examples/widget-v3/energy.ts)). The numbers always
 agree with what the chart draws. See [Indoor glance](../../../examples/widget-v3/glance.ts).
 
 ## Axes, legend and words
@@ -112,6 +191,8 @@ measured in the chart's own font (the label size, tabular figures).
   their value.
 - Unknown time is hatched when one report owns the time axis. A state timeline draws a lane for known time, so closed
   time differs from unknown time, and an open span ends with a cutoff line.
+- A chart of a plain list (category bars, parts) is described by what it lists: "Power now, Aircon 1.2 kW, Kitchen 0.62
+  kW, total 1.82 kW." (at most eight items).
 - An unavailable source shows "Unavailable", an empty complete window shows "No readings", and a stale report keeps
   its marks under "Updated HH:MM". The chart does not dim its own plot: a stale or unavailable required input fades the
   whole tile once (see L8 in the [v3 README](README.md)). The healthy, partial, stale, empty and unavailable states each

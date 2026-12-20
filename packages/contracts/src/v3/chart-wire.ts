@@ -22,19 +22,28 @@ const steps = z.strictObject({
 }).refine(scale => scale.paints.length === scale.thresholds.length + 1, 'Give one more paint than thresholds.')
 const plotted = { source: name, x: field, y: field, paint: name }
 const label = z.string().max(chartDevelopmentEnvelope.labelLength).refine(value => value.trim().length > 0)
-const stat = z.strictObject({ stat: z.enum(['min', 'max']), source: name, field })
+const stat = z.strictObject({ stat: z.enum(['min', 'max', 'mean']), source: name, field })
+const pixels = (max: number) => z.number().positive().max(max).refine(Number.isFinite)
 const mark: z.ZodType<V3ChartMark> = z.discriminatedUnion('type', [
   z.strictObject({ ...plotted, type: z.literal('line'), gaps: z.literal('break').optional(), curve: z.enum(['linear', 'stepAfter', 'monotone']).optional(),
-    pattern: z.enum(['solid', 'dash', 'dot']).optional(), stroke: z.number().min(0.5).max(8).optional() }),
+    pattern: z.enum(['solid', 'dash', 'dot']).optional(), stroke: z.number().min(0.5).max(8).optional(), endDot: z.boolean().optional() }),
   z.strictObject({ ...plotted, type: z.literal('area'), gaps: z.literal('break').optional(), curve: z.enum(['linear', 'stepAfter', 'monotone']).optional(),
     baseline: z.union([z.literal('plotMin'), finite]).optional() }),
   z.strictObject({ ...plotted, type: z.literal('point'), radius: z.number().min(0.5).max(8).optional() }),
-  z.strictObject({ ...plotted, type: z.literal('bar'), x2: field, baseline: finite, currentPaint: name.optional(), opacity: z.number().min(0.1).max(1).optional() }),
+  z.strictObject({ ...plotted, type: z.literal('bar'), x2: field.optional(), y2: field.optional(), baseline: finite.optional(),
+    width: z.union([pixels(400), z.strictObject({ ratio: z.number().min(0.05).max(1) })]).optional(),
+    cornerRadius: z.union([z.number().min(0).max(64).refine(Number.isFinite), z.literal('capsule')]).optional(), squareBase: z.boolean().optional(),
+    track: z.boolean().optional(), emphasis: z.union([z.literal('current'), z.strictObject({ atLeast: finite })]).optional(),
+    future: z.literal('dots').optional(), dividers: z.boolean().optional() }),
   z.strictObject({ type: z.literal('interval'), source: name, x: field, x2: field, paint: name,
     where: z.strictObject({ field, equals: z.union([z.string().max(64), z.boolean(), finite]) }).optional(), openEnd: z.literal('asOf').optional() }),
   z.strictObject({ type: z.literal('rect'), source: name, x: field, y: field, color: field }),
-  z.strictObject({ type: z.literal('rule'), axis: z.literal('y'), value: z.union([finite, stat]), label: label.optional(), paint: name }),
+  z.strictObject({ type: z.literal('rule'), axis: z.literal('y'), value: z.union([finite, stat]), label: label.optional(), paint: name,
+    labelAlign: z.enum(['start', 'end']).optional() }),
   z.strictObject({ type: z.literal('label'), source: name, stat: z.enum(['min', 'max', 'latest']), field, paint: name.optional() }),
+  z.strictObject({ type: z.literal('parts'), source: name, value: field, paint: name, shape: z.enum(['bar', 'ring']),
+    gap: z.number().min(0).max(24).refine(Number.isFinite).optional(), thickness: pixels(48).optional(),
+    center: z.strictObject({ total: z.literal(true), unit: z.string().min(1).max(16).optional() }).optional() }),
 ])
 export const chartSchema = z.strictObject({
   type: z.literal('chart'),
@@ -43,7 +52,8 @@ export const chartSchema = z.strictObject({
     return count >= 1 && count <= chartDevelopmentEnvelope.sources
   }, `Bind 1 to ${chartDevelopmentEnvelope.sources} sources.`),
   scales: z.strictObject({
-    x: z.union([z.strictObject({ kind: z.literal('time'), domain: z.enum(['window', 'items']), padding: z.literal('halfStep').optional() }), band]).optional(),
+    x: z.union([z.strictObject({ kind: z.literal('time'), domain: z.enum(['window', 'items']), padding: z.literal('halfStep').optional() }), band,
+      z.strictObject({ kind: z.literal('category'), field })]).optional(),
     y: z.union([linear, band]).optional(),
     color: steps.optional(),
   }),
@@ -51,6 +61,7 @@ export const chartSchema = z.strictObject({
   axes: z.array(z.enum(['x', 'y'])).max(2).refine(list => new Set(list).size === list.length, 'List each axis once.').optional(),
   legend: z.literal('latest').optional(),
   reveal: z.boolean().optional(),
+  currentLabel: z.literal('pill').optional(),
   summary: z.enum(['latest', 'extrema', 'compare', 'sum', 'transitions']),
   paints: z.record(name, scenePaintSchema).optional(),
 })

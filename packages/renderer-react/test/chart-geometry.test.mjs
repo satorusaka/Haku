@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { checkHistory } from '@haku/contracts/v3'
-import { bandEdge, chartGeometry, linearDomain, linearScale, niceStep, rescale, timeScale } from '../src/v3/chart-geometry.ts'
+import { arcPath, bandEdge, chartGeometry, linearDomain, linearScale, mutedPaint, niceStep, rescale, roundedRect, timeScale } from '../src/v3/chart-geometry.ts'
 
 const iso = minutes => new Date(Date.parse('2026-12-13T00:00:00Z') + minutes * 60_000).toISOString().replace('.000Z', 'Z')
 const report = (kind, list, items, minutes, extra = {}) => checkHistory({
@@ -81,7 +81,7 @@ test('a fixed domain clips and counts; a threshold outside it stays visible with
   const { shapes, clipped } = chartGeometry(sampleChart([line, rule], { kind: 'linear', domain: [0, 100] }), { a: { items: data.samples, report: data } }, { width: 360, height: 100 }, now)
   assert.equal(clipped, 1)
   assert.equal(shapes[0].d, 'M0 50 L60 0')
-  assert.deepEqual(shapes[1], { kind: 'rule', mark: 1, y: 0, paint: 'secondary', label: '120', offScale: 'above' })
+  assert.deepEqual(shapes[1], { kind: 'rule', mark: 1, y: 0, value: 120, paint: 'secondary', label: '120', offScale: 'above' })
 })
 
 test('fit includes rules so a threshold is in view', () => {
@@ -97,13 +97,13 @@ test('bars use real bucket edges, leave unknown buckets empty and mark only the 
   const data = report('delta', 'buckets', [hour(0, 1), hour(1, 2), hour(2, null), { ...hour(3, 0.5, true), end: iso(210) }], 210,
     { resolution: 'hour', coverage: [{ start: iso(0), end: iso(120) }, { start: iso(180), end: iso(210) }], gaps: [{ start: iso(120), end: iso(180), reason: 'reset' }] })
   const chart = { type: 'chart', sources: { e: { ref: 'e.buckets' } }, scales: { x: { kind: 'time', domain: 'window' }, y: { kind: 'linear', domain: 'includeZero' } },
-    marks: [{ type: 'bar', source: 'e', x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'secondary', currentPaint: 'accent' }], summary: 'sum' }
+    marks: [{ type: 'bar', source: 'e', x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'accent', emphasis: 'current' }], summary: 'sum' }
   const drawn = chartGeometry(chart, { e: { items: data.buckets, report: data } }, { width: 210, height: 100 }, Date.parse(iso(205)))
   const y = drawn.y, shapes = drawn.shapes.filter(s => s.kind === 'rect')
   assert.deepEqual(drawn.shapes[0], { kind: 'unknown', mark: -1, x: 120, width: 60 })
   assert.deepEqual(y.domain, [0, 2.5], 'span 2 over 4 intervals steps by 0.5; the max sits on a step, so it moves out one')
-  assert.deepEqual(shapes.map(s => [s.x, s.width, Math.round(s.height * 100) / 100, s.paint]), [
-    [0, 60, 40, 'secondary'], [60, 60, 80, 'secondary'], [180, 30, 20, 'accent'],
+  assert.deepEqual(shapes.map(s => [s.x, s.width, Math.round(s.height * 100) / 100, s.paint, !!s.muted]), [
+    [0, 60, 40, 'accent', true], [60, 60, 80, 'accent', true], [180, 30, 20, 'accent', false],
   ])
   assert.equal(shapes[2].partial, true)
 })
@@ -175,13 +175,13 @@ test('band grids use square whole-pixel cells centred in the plot, with inclusiv
   assert.equal(clipped, 1)
 })
 
-test('bar opacity dims past buckets only, and tiny non-zero buckets keep a visible height', () => {
+test('emphasis mutes past buckets only, and tiny non-zero buckets keep a visible height', () => {
   const hour = (h, delta, partial = false) => ({ start: iso(h * 60), end: iso(h * 60 + 60), delta, partial, reset: false })
   const data = report('delta', 'buckets', [hour(0, 100), hour(1, 0), hour(2, 0.01), { ...hour(3, 0.01, true), end: iso(210) }], 210, { resolution: 'hour' })
   const chart = { type: 'chart', sources: { e: { ref: 'e.buckets' } }, scales: { x: { kind: 'time', domain: 'window' }, y: { kind: 'linear', domain: 'includeZero' } },
-    marks: [{ type: 'bar', source: 'e', x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'secondary', opacity: 0.4, currentPaint: 'accent' }], summary: 'sum' }
+    marks: [{ type: 'bar', source: 'e', x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'accent', emphasis: 'current' }], summary: 'sum' }
   const shapes = chartGeometry(chart, { e: { items: data.buckets, report: data } }, { width: 210, height: 100 }, Date.parse(iso(205))).shapes.filter(s => s.kind === 'rect')
-  assert.deepEqual(shapes.map(s => [Math.round(s.height * 100) / 100, s.opacity ?? null, !!s.current]), [[100 * 100 / 150, 0.4, false], [0, 0.4, false], [1, 0.4, false], [2, null, true]].map(([h, o, c]) => [Math.round(h * 100) / 100, o, c]))
+  assert.deepEqual(shapes.map(s => [Math.round(s.height * 100) / 100, !!s.muted, !!s.current]), [[100 * 100 / 150, true, false], [0, true, false], [1, true, false], [2, false, true]].map(([h, o, c]) => [Math.round(h * 100) / 100, o, c]))
 })
 
 test('a rescale carries old pixels onto new ones, and the new path starts on the old one', () => {
@@ -254,4 +254,109 @@ test('minSpan widens a narrow fit around the data, so a small wobble stays small
   assert.deepEqual(linearDomain({ kind: 'linear', domain: 'fit', minSpan: 10 }, [27.2, 28.4]), { domain: [20, 35], step: 5 })
   assert.deepEqual(linearDomain({ kind: 'linear', domain: 'fit', minSpan: 10 }, [20, 40]).domain, linearDomain({ kind: 'linear', domain: 'fit' }, [20, 40]).domain, 'a wide fit is unchanged')
   assert.deepEqual(linearDomain({ kind: 'linear', domain: 'fit', minSpan: 4 }, [25, 25]), { domain: [22, 28], step: 1 }, 'a constant series spans minSpan too')
+})
+
+// ---- HAK-484: bars on categories, ranges, tracks, corners, dividers and emphasis ----
+const rooms = [['Living', 22.8], ['Bed', 24.1], ['Study', 25.6], ['Kids', 23.4], ['Kitchen', 26.2]].map(([name, value], index) => ({ entry: { name, index }, value }))
+const roomChart = bar => ({ type: 'chart', sources: { r: { ref: 'rooms.entries' } }, scales: { x: { kind: 'category', field: 'entry.name' }, y: { kind: 'linear', domain: [18, 27] } },
+  marks: [{ type: 'bar', source: 'r', x: 'entry.name', y: 'value', baseline: 18, paint: 'accent', ...bar }], summary: 'latest' })
+
+test('category bars: one band per item in list order, 0.6 of the band by default, a fixed width centred, dividers between bands', () => {
+  const drawn = chartGeometry(roomChart({ dividers: true }), { r: { items: rooms } }, { width: 500, height: 90 }, now)
+  const bars = drawn.shapes.filter(s => s.kind === 'rect')
+  assert.deepEqual(bars.map(s => [s.x, s.width]), [[20, 60], [120, 60], [220, 60], [320, 60], [420, 60]])
+  assert.deepEqual(bars.map(s => Math.round(s.y * 10) / 10), [42, 29, 14, 36, 8])
+  assert.deepEqual(drawn.shapes.filter(s => s.kind === 'divider').map(s => s.x), [100, 200, 300, 400])
+  assert.deepEqual(drawn.categories.map(c => [c.at, c.text]), [[50, 'Living'], [150, 'Bed'], [250, 'Study'], [350, 'Kids'], [450, 'Kitchen']])
+  assert.deepEqual(drawn.current, { at: 450, text: 'Kitchen' }, 'the last item is current on a category scale')
+  const fixed = chartGeometry(roomChart({ width: 30 }), { r: { items: rooms } }, { width: 500, height: 90 }, now).shapes.filter(s => s.kind === 'rect')
+  assert.deepEqual(fixed.map(s => s.x), [35, 135, 235, 335, 435])
+})
+
+test('emphasis: atLeast mutes the bars below it; current mutes all but the current one; corners round all but a square base', () => {
+  const drawn = chartGeometry(roomChart({ emphasis: { atLeast: 25.5 }, cornerRadius: 4, squareBase: true }), { r: { items: rooms } }, { width: 500, height: 90 }, now)
+  const bars = drawn.shapes.filter(s => s.kind === 'rect')
+  assert.deepEqual(bars.map(s => !!s.muted), [true, true, false, true, false])
+  assert.deepEqual([bars[0].radius, bars[0].base], [4, 'bottom'])
+  const current = chartGeometry(roomChart({ emphasis: 'current' }), { r: { items: rooms } }, { width: 500, height: 90 }, now).shapes.filter(s => s.kind === 'rect')
+  assert.deepEqual(current.map(s => !!s.muted), [true, true, true, true, false])
+})
+
+test('range bars run from y to y2 in a full-height track; a capsule is never shorter than it is wide', () => {
+  const day = 86_400_000, start = Date.parse('2026-12-06T02:00:00Z')
+  const point = (t, value) => ({ at: new Date(t).toISOString().replace('.000Z', 'Z'), value })
+  const buckets = [[20, 26], [21, 27], [22.5, 23], [19.8, 24.1]].map(([low, high], i) => {
+    const from = start + i * day
+    return { start: point(from).at, end: point(from + day).at, first: point(from, low), last: point(from + day - 60_000, low), min: point(from + 1000, low), max: point(from + 2000, high), count: 4 }
+  })
+  const data = checkHistory({ kind: 'envelope', metric: 'm', unit: '°C', zone: 'UTC', resolution: 'day', maxItems: 4,
+    window: { start: buckets[0].start, end: buckets[3].end }, asOf: buckets[3].end, generatedAt: buckets[3].end, freshUntil: buckets[3].end, revision: 'r',
+    coverage: [{ start: buckets[0].start, end: buckets[3].end }], gaps: [], buckets }).report
+  const chart = { type: 'chart', sources: { d: { ref: 'd.buckets' } }, scales: { x: { kind: 'time', domain: 'window' }, y: { kind: 'linear', domain: [18, 28] } },
+    marks: [{ type: 'bar', source: 'd', x: 'start', x2: 'end', y: 'min.value', y2: 'max.value', paint: 'accent', width: 14, cornerRadius: 'capsule', track: true, emphasis: 'current' }], summary: 'extrema' }
+  const drawn = chartGeometry(chart, { d: { items: data.buckets, report: data } }, { width: 400, height: 100 }, Date.parse(buckets[3].end))
+  const bars = drawn.shapes.filter(s => s.kind === 'rect'), tracks = drawn.shapes.filter(s => s.kind === 'track')
+  assert.deepEqual(tracks.map(s => [s.x, s.y, s.width, s.height, s.radius]), [[43, 0, 14, 100, 7], [143, 0, 14, 100, 7], [243, 0, 14, 100, 7], [343, 0, 14, 100, 7]])
+  assert.deepEqual(bars.map(s => [Math.round(s.y * 10) / 10, Math.round(s.height * 10) / 10, s.radius]), [[20, 60, 7], [10, 60, 7], [45.5, 14, 7], [39, 43, 7]],
+    'the 0.5° day grows to a 14 px capsule around its middle')
+  assert.deepEqual(bars.map(s => !!s.muted), [true, true, true, false], 'the last bucket reaches the end of a window that ends now: it is current')
+  assert.deepEqual(drawn.current, { at: 350, t: Date.parse(buckets[3].start), span: day })
+  assert.deepEqual(drawn.buckets.map(b => b.at), [50, 150, 250, 350])
+})
+
+test('buckets still to come in the window get faint dots at the baseline, no more than the report may carry', () => {
+  const hour = (h, delta, partial = false) => ({ start: iso(h * 60), end: iso(h * 60 + 60), delta, partial, reset: false })
+  const data = report('delta', 'buckets', [hour(0, 1), hour(1, 2), { ...hour(2, 0.5, true) }], 150, { resolution: 'hour', maxItems: 6,
+    window: { start: iso(0), end: iso(600) }, coverage: [{ start: iso(0), end: iso(150) }] })
+  const chart = { type: 'chart', sources: { e: { ref: 'e.buckets' } }, scales: { x: { kind: 'time', domain: 'window' }, y: { kind: 'linear', domain: 'includeZero' } },
+    marks: [{ type: 'bar', source: 'e', x: 'start', x2: 'end', y: 'delta', paint: 'accent', future: 'dots', cornerRadius: 'capsule' }], summary: 'sum' }
+  const drawn = chartGeometry(chart, { e: { items: data.buckets, report: data } }, { width: 600, height: 100 }, Date.parse(iso(150)))
+  const dots = drawn.shapes.filter(s => s.kind === 'dot')
+  assert.deepEqual(dots.map(s => [s.at[0], s.faint, s.paint]), [210, 270, 330, 390, 450, 510].map(x => [x, true, 'secondary']), 'hours 3 to 8: six, the report\'s maxItems')
+  assert.ok(dots.every(s => s.at[1] < 100 && s.at[1] >= 98))
+  assert.deepEqual(drawn.current, { at: 150, t: Date.parse(iso(120)), span: 3_600_000 })
+})
+
+test('drawing helpers: a rounded rect keeps its base square, arcs run clockwise from twelve, the muted mix follows the theme', () => {
+  assert.equal(roundedRect(0, 0, 10, 20, 4, 'bottom'), 'M4 0H6A4 4 0 0 1 10 4V20H0V4A4 4 0 0 1 4 0Z')
+  assert.equal(roundedRect(0, 0, 10, 6, 'x' === 'x' ? 99 : 0), 'M3 0H7A3 3 0 0 1 10 3V3A3 3 0 0 1 7 6H3A3 3 0 0 1 0 3V3A3 3 0 0 1 3 0Z', 'the radius never passes half the shorter side')
+  assert.equal(arcPath([50, 50], 40, 0, 90), 'M50 10A40 40 0 0 1 90 50')
+  assert.match(arcPath([50, 50], 40, 0, 360), /^M50 10A40 40 0 1 1 50 90A40 40 0 1 1 50 10$/)
+  assert.equal(mutedPaint('#ff8a4c', 'dark'), 'color-mix(in srgb, #ff8a4c 24%, #55585f)')
+  assert.equal(mutedPaint('#ff8a4c', 'light'), 'color-mix(in srgb, #ff8a4c 32%, #e9e9e6)')
+})
+
+// ---- HAK-485: end dot, mean rule ----
+test('a line\'s end dot sits on its latest point; a mean rule carries its value for the label', () => {
+  const data = report('sample', 'samples', [{ at: iso(0), value: 10 }, { at: iso(60), value: 20 }, { at: iso(120), value: 30 }, { at: iso(180), value: null }], 360)
+  const chart = sampleChart([{ ...line, endDot: true }, { type: 'rule', axis: 'y', value: { stat: 'mean', source: 'a', field: 'value' }, paint: 'secondary', label: '{value} AVG', labelAlign: 'start' }],
+    { kind: 'linear', domain: [0, 40] })
+  const { shapes } = chartGeometry(chart, { a: { items: data.samples, report: data } }, { width: 360, height: 100 }, now)
+  assert.deepEqual(shapes.find(s => s.kind === 'endDot'), { kind: 'endDot', mark: 0, at: [120, 25], paint: 'accent' })
+  assert.deepEqual(shapes.find(s => s.kind === 'rule'), { kind: 'rule', mark: 1, y: 50, value: 20, paint: 'secondary', label: '{value} AVG', labelAlign: 'start' })
+})
+
+// ---- HAK-486: parts of a whole ----
+const meters = [['Aircon', 1.2, 'blue'], ['Kitchen', 0.6, 'teal'], ['Off', 0, 'red'], ['Other', 0.2, 'grey']].map(([name, value, color], index) => ({ value, entry: { name, color, index } }))
+const partsChart = mark => ({ type: 'chart', sources: { m: { ref: 'm.entries' } }, scales: {}, summary: 'latest', marks: [{ type: 'parts', source: 'm', value: 'value', paint: 'entry', ...mark }] })
+
+test('a split bar shares the width by value with even gaps, each part in its entry colour; empty parts drop out', () => {
+  const parts = chartGeometry(partsChart({ shape: 'bar', gap: 4 }), { m: { items: meters } }, { width: 208, height: 40 }, now).shapes
+  const r = n => Math.round(n * 1000) / 1000
+  assert.deepEqual(parts.map(s => [r(s.x), r(s.width), s.y, s.height, s.radius, s.tone, s.index]), [
+    [0, 120, 14, 12, 6, 'blue', 0], [124, 60, 14, 12, 6, 'teal', 1], [188, 20, 14, 12, 6, 'grey', 3]])
+})
+
+test('a donut: round-capped parts with even gaps, a lone part the whole ring, the total in the middle', () => {
+  const { shapes } = chartGeometry(partsChart({ shape: 'ring', thickness: 10, gap: 4, center: { total: true, unit: 'kW' } }), { m: { items: meters } }, { width: 100, height: 100 }, now)
+  const arcs = shapes.filter(s => s.kind === 'arc')
+  assert.equal(arcs.length, 3)
+  const degrees = px => px / 45 * 180 / Math.PI
+  // Every gap between parts is the same: two caps and the gap, whatever the parts' sizes.
+  const between = arcs.map((arc, i) => ((arcs[(i + 1) % arcs.length].start - arc.end) + 360) % 360)
+  for (const gap of between) assert.ok(Math.abs(gap - (degrees(10) + degrees(4))) < 1e-9, String(gap))
+  assert.deepEqual(arcs.map(s => [s.radius, s.stroke, s.center]), Array(3).fill([45, 10, [50, 50]]))
+  assert.deepEqual(shapes.find(s => s.kind === 'total'), { kind: 'total', mark: 0, at: [50, 50], radius: 45, value: 2, unit: 'kW' })
+  const one = chartGeometry(partsChart({ shape: 'ring' }), { m: { items: meters.slice(0, 1) } }, { width: 100, height: 100 }, now).shapes
+  assert.deepEqual([one[0].start, one[0].end], [0, 360])
 })

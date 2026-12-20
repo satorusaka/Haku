@@ -132,6 +132,9 @@ export function checkChart(
           return fail('FIELD_TYPE', at, 'instant', schema.type + ' ' + leaf, 'Plot time from an instant field: time, at, start or end.')
       } else if (!source.history || schema.type !== 'string' || !instantNames.has(leaf))
         return fail('FIELD_TYPE', at, 'history instant', schema.type, 'Plot time from a history list: at, start or end.')
+    } else if (scale.kind === 'category') {
+      if (!['string', ...numeric].includes(schema.type)) return fail('FIELD_TYPE', at, 'string or number', schema.type, 'Name each category by a text or number field.')
+      if (scale.field !== name) return fail('SCALE_FIELD', at, scale.field, name, 'Place marks by the category scale\'s own field.')
     } else if (scale.kind === 'band') {
       if (schema.type !== 'integer') return fail('FIELD_TYPE', at, 'integer', schema.type, 'Band positions are zero-based integers.')
       if (scale.field !== name) return fail('SCALE_FIELD', at, scale.field, name, 'Place marks by the band scale\'s own field.')
@@ -146,24 +149,59 @@ export function checkChart(
     const at = path + '/marks/' + i
     // A mark on a source with `each` is drawn once per entry: it costs that many times.
     const repeat = 'source' in mark ? sources.get(mark.source)?.repeat ?? 1 : 1
-    if ('paint' in mark && mark.paint) paint(mark.paint, at + '/paint', repeat > 1 || !!('source' in mark && chart.sources[mark.source]?.each))
+    // `entry` paints a copy per list entry, or each part of a whole in its entry's colour.
+    if ('paint' in mark && mark.paint) paint(mark.paint, at + '/paint', repeat > 1 || mark.type === 'parts' || !!('source' in mark && chart.sources[mark.source]?.each))
     const charge = (dimension: keyof typeof budget, units: number, where: string) => chargeAll(dimension, units * repeat, where)
     switch (mark.type) {
-      case 'line': case 'area': case 'point': case 'bar': {
+      case 'line': case 'area': case 'point': {
         const source = item(mark.source, at + '/source')
         linearY(at + '/y')
-        if (mark.type === 'bar' && mark.currentPaint) paint(mark.currentPaint, at + '/currentPaint')
         if (!source) return
         const items = chartSourceItems(source)
-        const breaks = mark.type === 'bar' || mark.type === 'point' || mark.gaps === 'break'
+        const breaks = mark.type === 'point' || mark.gaps === 'break'
+        if (chart.scales.x?.kind === 'category') fail('SCALE_KIND', at + '/x', 'time x scale', 'category', 'Draw lines, areas and points on time; use bars for categories.')
         axisField(source, mark.x, 'x', at + '/x', false)
-        if (mark.type === 'bar') axisField(source, mark.x2, 'x', at + '/x2', false)
         axisField(source, mark.y, 'y', at + '/y', breaks)
         if (mark.type === 'line' || mark.type === 'area') {
-          // A stepped curve draws two segments per item; an area closes each run back to its baseline.
-          charge('expandedMarks', 1, at)
+          // A stepped curve draws two segments per item; an area closes each run back to its baseline. An end dot is a dot and its halo.
+          charge('expandedMarks', 1 + (mark.type === 'line' && mark.endDot ? 2 : 0), at)
           charge('expandedSegments', items * (mark.curve === 'stepAfter' ? 2 : 1) + (mark.type === 'area' ? items : 0), at)
         } else charge('expandedMarks', items, at)
+        return
+      }
+      case 'bar': {
+        const source = item(mark.source, at + '/source')
+        linearY(at + '/y')
+        const scale = chart.scales.x
+        // A time bar spans its bucket from x to x2; a category bar fills its band, so it has no end (HAK-484).
+        if (scale?.kind === 'time' && mark.x2 === undefined)
+          fail('BAR_EXTENT', at + '/x2', 'bucket end on a time scale', 'none', 'Give a time bar its bucket end, such as end.')
+        else if (scale?.kind === 'category' && mark.x2 !== undefined)
+          fail('BAR_EXTENT', at + '/x2', 'no end on a category scale', mark.x2, 'Drop x2: a category bar fills its band.')
+        else if (scale && scale.kind !== 'time' && scale.kind !== 'category')
+          fail('SCALE_KIND', at + '/x', 'time or category x scale', scale.kind, 'Draw bars on a time or category scale.')
+        if (mark.y2 !== undefined && mark.baseline !== undefined)
+          fail('BAR_EXTENT', at + '/baseline', 'a range or a baseline', 'both', 'A range bar runs from y to y2: drop the baseline.')
+        // Emphasis mixes the paint toward grey, which a gradient can't take.
+        if (mark.emphasis !== undefined && Object.hasOwn(paints, mark.paint))
+          fail('INVALID_PAINT', at + '/paint', 'solid paint', mark.paint, 'Emphasis mutes a solid paint: use a system or palette paint.')
+        if (mark.future && !(scale?.kind === 'time' && scale.domain === 'window'))
+          fail('SCALE_KIND', at + '/future', 'window time scale', scale?.kind ?? 'none', 'Show buckets still to come on a history window.')
+        if (!source) return
+        axisField(source, mark.x, 'x', at + '/x', false)
+        if (mark.x2 !== undefined && scale?.kind === 'time') axisField(source, mark.x2, 'x', at + '/x2', false)
+        axisField(source, mark.y, 'y', at + '/y', true)
+        if (mark.y2 !== undefined) axisField(source, mark.y2, 'y', at + '/y2', true)
+        // Each bar may add its track, a divider and, for a bucket still to come, a placeholder dot.
+        charge('expandedMarks', chartSourceItems(source) * (1 + (mark.track ? 1 : 0) + (mark.dividers ? 1 : 0) + (mark.future ? 1 : 0)), at)
+        return
+      }
+      case 'parts': {
+        const source = item(mark.source, at + '/source')
+        if (!source) return
+        const value = field(source, mark.value, at + '/value')
+        if (value && !numeric.includes(value.type)) fail('FIELD_TYPE', at + '/value', 'number', value.type, 'Size each part by a numeric field.')
+        charge('expandedMarks', chartSourceItems(source) + (mark.center ? 1 : 0), at)
         return
       }
       case 'interval': {
@@ -224,6 +262,9 @@ export function checkChart(
     if (scale.kind === 'time' && scale.padding && scale.domain !== 'items')
       fail('SCALE_PADDING', path + '/scales/' + axis + '/padding', 'items time scale', scale.domain, 'Pad an items time scale, or drop the padding.')
   }
+  // The pill sits on an x label, so the chart draws that axis (HAK-485).
+  if (chart.currentLabel && !(chart.axes?.includes('x') && (x?.kind === 'time' || x?.kind === 'category')))
+    fail('AXIS_MISSING', path + '/currentLabel', 'a time or category x axis', chart.axes?.includes('x') ? x?.kind ?? 'none' : 'no x axis', 'Show the x axis, on a time or category scale.')
   if (sources.size && !chart.marks.some(mark => 'source' in mark))
     fail('SOURCE_UNUSED', path + '/marks', 'a mark that draws a source', 'none', 'Draw at least one bound series.')
 
@@ -234,7 +275,7 @@ export function checkChart(
     if (mark.type === 'interval') charge('expandedMarks', historyCaps.spans + 2, path + '/marks/' + index)
   })
   if (chart.axes?.includes('y')) charge('expandedMarks', chartChrome.ticks * 2, path + '/axes')
-  if (chart.axes?.includes('x')) charge('expandedMarks', chartChrome.ticks, path + '/axes')
+  if (chart.axes?.includes('x')) charge('expandedMarks', chartChrome.ticks + (chart.currentLabel ? 2 : 0), path + '/axes')
   if (chart.legend) charge('expandedMarks', 2 * chart.marks.reduce((sum, mark) => sum + (mark.type === 'line' ? sources.get(mark.source)?.repeat ?? 1 : 0), 0), path + '/legend')
 }
 

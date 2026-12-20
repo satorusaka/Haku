@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chooseTimeTicks, chooseValueTicks, describeChart, stepDecimals, timeTicks, windowPhrase } from '../src/v3/chart-text.ts'
+import { chooseBucketLabels, chooseCategoryLabels, chooseTimeTicks, chooseValueTicks, describeChart, periodText, ruleText, stepDecimals, timeTicks, windowPhrase } from '../src/v3/chart-text.ts'
 import { clock, fixtures } from '../../../apps/server/dev/v3/history-fixtures-bridge.mjs'
 
 const sg = { locale: 'en-GB', timeZone: 'Asia/Singapore', hourCycle: 'h23' }
@@ -62,4 +62,35 @@ test('descriptions state what the data proves', () => {
   assert.match(describeChart(chartOf('latest'), { a: source('stale-history') }, now, sg), /last updated 10:09, stale\.$/)
   assert.equal(describeChart(chartOf('latest'), { a: source('empty-history') }, now, sg), 'Living room (no readings), last 6 hours, no readings.')
   assert.equal(describeChart(chartOf('latest'), { a: { label: 'History unavailable' } }, now, sg), 'History unavailable, unavailable.')
+})
+
+test('category labels thin out from the last when they collide; day bars name each bar, shortest format that fits (HAK-484)', () => {
+  const bands = ['Living', 'Bed', 'Study', 'Kids', 'Kitchen'].map((text, i) => ({ at: 50 + i * 100, text }))
+  assert.deepEqual(chooseCategoryLabels(bands, 500, measure, 4).map(l => l.text), ['Living', 'Bed', 'Study', 'Kids', 'Kitchen'])
+  assert.deepEqual(chooseCategoryLabels(bands.map(b => ({ ...b, at: b.at / 5 })), 100, measure, 4).map(l => l.text), ['Bed', 'Kitchen'],
+    'every third fits at 100 px, counted back from the last')
+  const day = 86_400_000, start = at('2026-12-05T16:00:00Z') // Sunday 6 December, local midnight
+  const buckets = Array.from({ length: 7 }, (_, i) => ({ at: 40 + i * 80, t: start + i * day, span: day }))
+  assert.deepEqual(chooseBucketLabels(buckets, 560, measure, sg, 4).labels.map(l => l.text), ['Sun 6', 'Mon 7', 'Tue 8', 'Wed 9', 'Thu 10', 'Fri 11', 'Sat 12'])
+  const narrow = chooseBucketLabels(buckets.map(b => ({ ...b, at: b.at / 4 })), 140, measure, sg, 4)
+  assert.deepEqual(narrow.labels.map(l => l.text), ['S', 'M', 'T', 'W', 'T', 'F', 'S'])
+  assert.equal(narrow.text(start + 6 * day, day), 'S', 'the pill uses the same format')
+  assert.equal(chooseBucketLabels(buckets.map(b => ({ ...b, span: 3_600_000 })), 560, measure, sg, 4), undefined, 'hours take the time ladder')
+  // A rolling day that ends now names the day it ends on: today.
+  assert.equal(chooseBucketLabels([{ at: 40, t: at('2026-12-11T02:09:30Z'), span: day }], 80, measure, sg, 4).labels[0].text, 'Sat 12')
+})
+
+test('the current label, rule values and lists in words (HAK-485, HAK-486)', () => {
+  assert.equal(periodText(at('2026-12-12T02:00:00Z'), 3_600_000, sg), '10:00')
+  assert.equal(periodText(at('2026-12-11T16:00:00Z'), 86_400_000, sg), 'Sat 12')
+  assert.equal(ruleText('{value} AVG', 10.84, sg), '10.8 AVG')
+  assert.equal(ruleText('{value} ppm', 1000, sg), '1,000 ppm')
+  const parts = { type: 'chart', sources: { m: { ref: 'm.entries' } }, scales: {}, summary: 'latest',
+    marks: [{ type: 'parts', source: 'm', value: 'value', paint: 'entry', shape: 'ring', center: { total: true, unit: 'kW' } }] }
+  const items = [['Aircon', 1.2], ['Kitchen', 0.62], ['Idle', null]].map(([name, value]) => ({ value, entry: { name } }))
+  assert.equal(describeChart(parts, { m: { label: 'Power now', items } }, 0, sg), 'Power now, Aircon 1.2 kW, Kitchen 0.62 kW, total 1.82 kW.')
+  const rooms = { type: 'chart', sources: { r: { ref: 'r.entries' } }, scales: { x: { kind: 'category', field: 'entry.name' }, y: { kind: 'linear', domain: 'fit', unit: '°C' } }, summary: 'latest',
+    marks: [{ type: 'bar', source: 'r', x: 'entry.name', y: 'value', paint: 'accent' }] }
+  assert.equal(describeChart(rooms, { r: { label: 'Rooms', items: [{ value: 22.8, entry: { name: 'Living' } }] } }, 0, sg), 'Rooms, Living 22.8°C.')
+  assert.equal(describeChart(rooms, { r: { label: 'Rooms', items: [] } }, 0, sg), 'Rooms, no readings.')
 })

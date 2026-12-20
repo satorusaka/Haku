@@ -6,17 +6,41 @@ export type Plot = { width: number; height: number }
 /** `label`: the legend's name for a source drawn per list entry (HAK-481), its entry's name. */
 export type ChartSourceData = { items: Record<string, unknown>[]; report?: HistoryReport; label?: string }
 export type Point = [number, number]
+/** `tone` and `index`: a part painted `entry` takes its list entry's colour, else the palette by position (HAK-486). */
+type Toned = { tone?: string; index?: number }
 export type ChartShape =
   | { kind: 'path'; mark: number; d: string; paint: string; fill: boolean; stroke?: number; pattern?: 'solid' | 'dash' | 'dot' }
-  | { kind: 'dot'; mark: number; at: Point; radius: number; paint: string }
-  | { kind: 'rect'; mark: number; x: number; y: number; width: number; height: number; paint: string; current?: boolean; partial?: boolean; openEnd?: boolean; opacity?: number }
-  | { kind: 'rule'; mark: number; y: number; paint: string; label?: string; offScale?: 'above' | 'below' }
+  /** `faint`: a placeholder for a bucket still to come (HAK-485). */
+  | { kind: 'dot'; mark: number; at: Point; radius: number; paint: string; faint?: boolean }
+  /**
+   * A bar, interval span, cell or split-bar part. `radius` rounds its corners (a capsule is half its width), except the
+   * `base` side when that is square. `muted`: drawn in the host's muted mix of its paint, as a past period (HAK-484).
+   */
+  | ({ kind: 'rect'; mark: number; x: number; y: number; width: number; height: number; paint: string; current?: boolean; partial?: boolean; openEnd?: boolean
+      radius?: number; base?: 'top' | 'bottom'; muted?: boolean } & Toned)
+  /** A rule's `value` fills `{value}` in its label. */
+  | { kind: 'rule'; mark: number; y: number; value: number; paint: string; label?: string; labelAlign?: 'start' | 'end'; offScale?: 'above' | 'below' }
   | { kind: 'label'; mark: number; at: Point; text: number; paint: string }
   /** Time the report could not observe: drawn behind the marks so a blank never reads as a known value. */
   | { kind: 'unknown'; mark: -1; x: number; width: number }
-  /** The full lane under a state timeline, so known closed time differs from unknown time. */
-  | { kind: 'track'; mark: number; x: number; width: number; height: number }
-export type ChartGeometry = { shapes: ChartShape[]; y?: { domain: [number, number]; step?: number }; x?: { domain: [number, number] }; clipped: number; empty: boolean }
+  /** The full lane under a state timeline, or the full-height track behind a bar (HAK-484). */
+  | { kind: 'track'; mark: number; x: number; y?: number; width: number; height: number; radius?: number }
+  /** A dashed line between two neighbouring bars' slots. */
+  | { kind: 'divider'; mark: number; x: number }
+  /** The latest point of a line, with a soft halo (HAK-485). */
+  | { kind: 'endDot'; mark: number; at: Point; paint: string }
+  /** One round-capped part of a ring, angles in degrees clockwise from twelve o'clock (HAK-486). */
+  | ({ kind: 'arc'; mark: number; center: Point; radius: number; start: number; end: number; stroke: number; paint: string } & Toned)
+  /** A ring's total, drawn in its middle. */
+  | { kind: 'total'; mark: number; at: Point; radius: number; value: number; unit?: string }
+/**
+ * `current`: where the current period or item sits on x, for the label pill (HAK-485): its bucket's start and length (or
+ * now) on a time scale, its text on a category scale. `categories`: each band's centre and text, for the category axis.
+ */
+export type ChartGeometry = { shapes: ChartShape[]; y?: { domain: [number, number]; step?: number }; x?: { domain: [number, number] }; clipped: number; empty: boolean
+  current?: { at: number; t?: number; span?: number; text?: string }; categories?: { at: number; text: string }[]
+  /** The first time bar mark's buckets, centre and start, so day bars can label each bar. */
+  buckets?: { at: number; t: number; span: number }[] }
 
 // ---- Scales ----
 /** x = W × (t − start) / (end − start), on instants, never on item index. */
@@ -96,6 +120,10 @@ function read(item: Record<string, unknown>, field: string): unknown {
   for (const part of field.split('.')) value = value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined
   return value
 }
+/** A category's name: text, or a number written as text. */
+const categoryOf = (value: unknown) => typeof value === 'string' ? value : typeof value === 'number' && Number.isFinite(value) ? String(value) : undefined
+/** One bucket of each resolution, for the buckets still to come. */
+const stepOf: Record<string, number> = { minute: 60_000, hour: 3_600_000, day: 86_400_000 }
 const num = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined
 /** History instants are UTC; forecast times keep the provider's offset (HAK-296). Both are read as instants. */
 const offsetInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/
@@ -191,6 +219,11 @@ function stepped(points: Point[]): Point[] {
   return out
 }
 
+/** The mean of a field's known values (HAK-485). */
+function meanOf(items: Record<string, unknown>[], field: string) {
+  const values = items.map(item => num(read(item, field))).filter((v): v is number => v !== undefined)
+  return values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : undefined
+}
 function statOf(items: Record<string, unknown>[], field: string, stat: 'min' | 'max' | 'latest', xField?: string) {
   let best: { item: Record<string, unknown>; value: number } | undefined
   for (const item of items) {
@@ -226,7 +259,11 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
       if ('y' in mark && 'source' in mark && mark.type !== 'rect') for (const item of sources[mark.source]?.items ?? []) {
         const v = num(read(item, mark.y)); if (v !== undefined) values.push(v)
       }
-      if (mark.type === 'bar' || (mark.type === 'area' && typeof mark.baseline === 'number')) values.push(mark.type === 'bar' ? mark.baseline : mark.baseline as number)
+      if (mark.type === 'bar' && mark.y2 !== undefined) for (const item of sources[mark.source]?.items ?? []) {
+        const v = num(read(item, mark.y2)); if (v !== undefined) values.push(v)
+      }
+      if (mark.type === 'bar' && mark.y2 === undefined) values.push(mark.baseline ?? 0)
+      if (mark.type === 'area' && typeof mark.baseline === 'number') values.push(mark.baseline)
       if (mark.type === 'rule' && typeof mark.value === 'number' && !Array.isArray(chart.scales.y.domain)) values.push(mark.value)
     }
     yInfo = linearDomain(chart.scales.y, values)
@@ -238,6 +275,18 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
     return v
   }
   const y = (v: number) => yScale!(inDomain(v))
+
+  // A category scale (HAK-484): one band per distinct value, in the order the bars' items first name them.
+  const category = chart.scales.x?.kind === 'category' ? chart.scales.x : undefined
+  const names: string[] = []
+  if (category) for (const mark of chart.marks) if (mark.type === 'bar') for (const item of sources[mark.source]?.items ?? []) {
+    const name = categoryOf(read(item, mark.x))
+    if (name !== undefined && !names.includes(name)) names.push(name)
+  }
+  const band = (name: string) => { const i = names.indexOf(name); return i < 0 ? undefined : [W * i / names.length, W * (i + 1) / names.length] as const }
+  let currentAt: ChartGeometry['current']
+  let buckets: ChartGeometry['buckets']
+  if (category && names.length) currentAt = { at: W * (names.length - 0.5) / names.length, text: names.at(-1)! }
 
   // Unknown time is shaded only when one report owns the time axis: with several series, one series' outage is not the
   // others', so their own line breaks and the description carry it instead.
@@ -252,14 +301,17 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
         const source = sources[mark.source]
         if (!source || !yScale) return
         const value = (item: Record<string, unknown>) => num(read(item, mark.y))
+        let last: Point | undefined
         for (const run of runs(source, item => xAt(item, mark.x), value, mark.x)) {
           const points = run.map(({ t, v }) => [x(t), y(v)] as Point)
           if (mark.type === 'point' || points.length === 1) {
+            last = points.at(-1)
             // A lone sample has no extent: it is a dot, and an area of one point draws nothing.
             if (mark.type !== 'area') for (const at of points) shapes.push({ kind: 'dot', mark: index, at, radius: mark.type === 'point' ? mark.radius ?? 2 : (mark.stroke ?? 2) * 1.25, paint: mark.paint })
             continue
           }
           const drawn = mark.curve === 'stepAfter' ? stepped(points) : points
+          last = points.at(-1)
           const trace = mark.curve === 'monotone' ? monotonePath(drawn) : pathOf(drawn)
           if (mark.type === 'line') shapes.push({ kind: 'path', mark: index, d: trace, paint: mark.paint, fill: false, stroke: mark.stroke ?? 2, pattern: mark.pattern ?? 'solid' })
           else {
@@ -268,26 +320,81 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
             shapes.push({ kind: 'path', mark: index, d: trace + close, paint: mark.paint, fill: true })
           }
         }
+        if (mark.type === 'line' && mark.endDot && last) shapes.push({ kind: 'endDot', mark: index, at: last, paint: mark.paint })
         return
       }
       case 'bar': {
         const source = sources[mark.source]
         if (!source || !yScale) return
-        const base = y(mark.baseline)
+        const baseline = mark.baseline ?? 0
+        const base = y(baseline)
         const items = source.items
+        // Each item's slot: its bucket on a time scale, its band on a category scale.
+        const slots: { left: number; right: number; item: Record<string, unknown>; i: number; from?: number; to?: number }[] = []
         items.forEach((item, i) => {
-          const from = time(read(item, mark.x)), to = time(read(item, mark.x2)), v = num(read(item, mark.y))
-          if (from === undefined || to === undefined || v === undefined) return // Unknown leaves a gap.
-          const left = x(Math.max(from, start)), right = x(Math.min(to, end))
-          const partial = item.partial === true
-          const current = !!mark.currentPaint && (partial || (from <= now && now < to)) && i === items.length - 1
-          // A non-zero bucket never vanishes: at least 1 px, and the current bucket at least 2 px so "now" stays visible.
-          const least = v === mark.baseline ? 0 : current ? 2 : 1
-          const top = Math.abs(y(v) - base) >= least ? y(v) : base + (v > mark.baseline ? -least : least)
-          shapes.push({ kind: 'rect', mark: index, x: left, y: Math.min(top, base), width: Math.max(0, right - left), height: Math.abs(base - top),
-            paint: current ? mark.currentPaint! : mark.paint, ...(current ? { current } : {}), ...(partial ? { partial } : {}),
-            ...(!current && mark.opacity !== undefined ? { opacity: mark.opacity } : {}) })
+          if (category) {
+            const name = categoryOf(read(item, mark.x)), edges = name === undefined ? undefined : band(name)
+            if (edges) slots.push({ left: edges[0], right: edges[1], item, i })
+            return
+          }
+          const from = time(read(item, mark.x)), to = mark.x2 === undefined ? undefined : time(read(item, mark.x2))
+          if (from === undefined || to === undefined) return
+          slots.push({ left: x(Math.max(from, start)), right: x(Math.min(to, end)), item, i, from, to })
         })
+        const width = (slot: { left: number; right: number }) => {
+          const room = Math.max(0, slot.right - slot.left)
+          if (typeof mark.width === 'number') return Math.min(room, mark.width)
+          return room * (mark.width?.ratio ?? (category ? 0.6 : 1))
+        }
+        const radius = (w: number) => mark.cornerRadius === 'capsule' ? w / 2 : mark.cornerRadius
+        if (!category && !buckets) buckets = slots.map(slot => ({ at: (slot.left + slot.right) / 2, t: slot.from!, span: slot.to! - slot.from! }))
+        slots.forEach((slot, n) => {
+          const { item, i, from, to } = slot
+          if (mark.dividers && n) shapes.push({ kind: 'divider', mark: index, x: (slots[n - 1]!.right + slot.left) / 2 })
+          const w = width(slot), left = (slot.left + slot.right) / 2 - w / 2
+          if (mark.track) shapes.push({ kind: 'track', mark: index, x: left, y: 0, width: w, height: H, ...(radius(w) ? { radius: radius(w) } : {}) })
+          const v = num(read(item, mark.y)), v2 = mark.y2 === undefined ? undefined : num(read(item, mark.y2))
+          if (v === undefined || (mark.y2 !== undefined && v2 === undefined)) return // Unknown leaves a gap.
+          const partial = item.partial === true
+          const last = i === items.length - 1
+          // The last bucket is current when partial, when it holds now, or when it reaches the end of a window that ends now.
+          const current = category ? last : last && (partial || (from! <= now && (now < to! || to! >= end)))
+          if (current && !category) currentAt = { at: (slot.left + slot.right) / 2, t: from!, span: to! - from! }
+          let top: number, bottom: number
+          if (v2 !== undefined) {
+            top = y(Math.max(v, v2)); bottom = y(Math.min(v, v2))
+          } else {
+            // A non-zero bucket never vanishes: at least 1 px, and the current bucket at least 2 px so "now" stays visible.
+            const least = v === baseline ? 0 : current ? 2 : 1
+            const end = Math.abs(y(v) - base) >= least ? y(v) : base + (v > baseline ? -least : least)
+            top = Math.min(end, base); bottom = Math.max(end, base)
+          }
+          // A capsule is never shorter than it is wide, so a small value is still a round dot: it grows away from its base.
+          if (mark.cornerRadius === 'capsule' && bottom - top < w && (v !== baseline || v2 !== undefined)) {
+            if (v2 !== undefined) { const middle = (top + bottom) / 2; top = middle - w / 2; bottom = middle + w / 2 }
+            else if (v >= baseline) top = bottom - w
+            else bottom = top + w
+            if (top < 0) { bottom -= top; top = 0 }
+            if (bottom > H) { top -= bottom - H; bottom = H }
+          }
+          const emphasis = mark.emphasis
+          const muted = emphasis === undefined ? false : emphasis === 'current' ? !current : Math.max(v, v2 ?? -Infinity) < emphasis.atLeast
+          const r = radius(w)
+          shapes.push({ kind: 'rect', mark: index, x: left, y: top, width: w, height: bottom - top, paint: mark.paint,
+            ...(current ? { current } : {}), ...(partial ? { partial } : {}), ...(muted ? { muted } : {}), ...(r ? { radius: r } : {}),
+            ...(mark.squareBase && v2 === undefined ? { base: v >= baseline ? 'bottom' as const : 'top' as const } : {}) })
+        })
+        // Buckets still to come in the window (HAK-485): a faint dot at the baseline in each, as many as the report may carry.
+        const window = source.report
+        if (mark.future && window && !category) {
+          const lastEnd = Math.max(...slots.map(slot => slot.to ?? -Infinity))
+          const step = stepOf[window.resolution] ?? (slots.length ? (slots.at(-1)!.to! - slots.at(-1)!.from!) : 0)
+          let count = 0
+          for (let t = lastEnd; step > 0 && Number.isFinite(t) && t < end && count < window.maxItems; t += step, count++) {
+            const w = width({ left: x(t), right: x(Math.min(t + step, end)) })
+            shapes.push({ kind: 'dot', mark: index, at: [x(t) + (x(Math.min(t + step, end)) - x(t)) / 2, base - Math.min(2, w / 2)], radius: Math.min(1.6, Math.max(0.8, w / 4)), paint: 'secondary', faint: true })
+          }
+        }
         return
       }
       case 'interval': {
@@ -333,11 +440,54 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
       }
       case 'rule': {
         if (!yScale) return
-        const value = typeof mark.value === 'number' ? mark.value : statOf(sources[mark.value.source]?.items ?? [], mark.value.field, mark.value.stat)?.value
+        const stat = typeof mark.value === 'number' ? undefined : mark.value
+        const items = stat ? sources[stat.source]?.items ?? [] : []
+        const value = !stat ? mark.value as number : stat.stat === 'mean' ? meanOf(items, stat.field) : statOf(items, stat.field, stat.stat)?.value
         if (value === undefined) return
         // A threshold outside a fixed domain is never hidden: it sits on the edge with an off-scale cue.
         const offScale = value > high ? 'above' : value < low ? 'below' : undefined
-        shapes.push({ kind: 'rule', mark: index, y: yScale(Math.min(high, Math.max(low, value))), paint: mark.paint, ...(mark.label ? { label: mark.label } : {}), ...(offScale ? { offScale } : {}) })
+        shapes.push({ kind: 'rule', mark: index, y: yScale(Math.min(high, Math.max(low, value))), value, paint: mark.paint,
+          ...(mark.label ? { label: mark.label } : {}), ...(mark.labelAlign ? { labelAlign: mark.labelAlign } : {}), ...(offScale ? { offScale } : {}) })
+        return
+      }
+      case 'parts': {
+        const source = sources[mark.source]
+        if (!source) return
+        // Parts of a whole (HAK-486): known, positive values in list order. Each keeps its item's entry colour.
+        const parts = source.items.map((item, i) => ({ item, i, v: num(read(item, mark.value)) }))
+          .filter((part): part is { item: Record<string, unknown>; i: number; v: number } => part.v !== undefined && part.v > 0)
+        const total = Number(parts.reduce((sum, part) => sum + part.v, 0).toPrecision(12))
+        const toned = (part: typeof parts[number]) => mark.paint !== 'entry' ? {} : {
+          index: part.i, ...(typeof (part.item.entry as { color?: unknown } | undefined)?.color === 'string' ? { tone: (part.item.entry as { color: string }).color } : {}) }
+        const gap = mark.gap ?? 4
+        if (mark.shape === 'bar') {
+          const thickness = Math.min(H, mark.thickness ?? 12), top = (H - thickness) / 2
+          const room = Math.max(0, W - gap * (parts.length - 1))
+          let left = 0
+          for (const part of parts) {
+            const width = room * part.v / total
+            shapes.push({ kind: 'rect', mark: index, x: left, y: top, width, height: thickness, radius: thickness / 2, paint: mark.paint, ...toned(part) })
+            left += width + gap
+          }
+          return
+        }
+        const stroke = Math.min(mark.thickness ?? 11, Math.min(W, H) / 4)
+        const radius = Math.max(0, (Math.min(W, H) - stroke) / 2), center: Point = [W / 2, H / 2]
+        if (radius > 0) {
+          // Round caps reach half the stroke past each end, so each part is shortened by its caps and half a gap at both ends:
+          // the gaps read even whatever the part sizes. A lone part is the whole ring.
+          const degrees = (pixels: number) => pixels / radius * 180 / Math.PI
+          const cap = degrees(stroke / 2), half = degrees(gap) / 2
+          let angle = 0
+          for (const part of parts) {
+            const sweep = 360 * part.v / total
+            const from = parts.length === 1 ? 0 : angle + cap + half
+            const to = parts.length === 1 ? 360 : Math.max(from + 0.01, angle + sweep - cap - half)
+            shapes.push({ kind: 'arc', mark: index, center, radius, start: from, end: to, stroke, paint: mark.paint, ...toned(part) })
+            angle += sweep
+          }
+        }
+        if (mark.center) shapes.push({ kind: 'total', mark: index, at: center, radius, value: total, ...(mark.center.unit ? { unit: mark.center.unit } : {}) })
         return
       }
       case 'label': {
@@ -351,6 +501,40 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
     }
   })
   const empty = !Object.values(sources).some(source => source.items.length)
+  // Without a current bucket, the current moment on a time scale is now, while it lies in the window.
+  if (!currentAt && domain && now >= start && now <= end) currentAt = { at: x(now), t: now }
+  const categories = category ? names.map((text, i) => ({ at: W * (i + 0.5) / names.length, text })) : undefined
   // The time window is reported so motion can tell a rescale or a sliding window from changed readings.
-  return { shapes, ...(yInfo ? { y: yInfo } : {}), ...(domain ? { x: { domain } } : {}), clipped, empty }
+  return { shapes, ...(yInfo ? { y: yInfo } : {}), ...(domain ? { x: { domain } } : {}), clipped, empty,
+    ...(currentAt ? { current: currentAt } : {}), ...(categories ? { categories } : {}), ...(buckets ? { buckets } : {}) }
+}
+
+// ---- Drawing helpers (HAK-484, HAK-486) ----
+/**
+ * A past period's paint (HAK-484): the hue mixed toward grey on dark and toward the light surface on light, so it reads
+ * as the same metric, quieter. Plain opacity would turn an orange brown on a dark tile.
+ */
+export const mutedPaint = (color: string, theme: 'light' | 'dark' = 'dark') =>
+  theme === 'light' ? `color-mix(in srgb, ${color} 32%, #e9e9e6)` : `color-mix(in srgb, ${color} 24%, #55585f)`
+/**
+ * A rect path with corner radius `r`, square on its `base` side. A capsule passes half its width.
+ */
+export function roundedRect(x: number, y: number, w: number, h: number, r: number, base?: 'top' | 'bottom') {
+  const k = Math.max(0, Math.min(r, w / 2, base ? h : h / 2))
+  const f = (n: number) => Math.round(n * 100) / 100
+  const top = base === 'top' ? 0 : k, bottom = base === 'bottom' ? 0 : k
+  return `M${f(x + top)} ${f(y)}H${f(x + w - top)}${top ? `A${f(top)} ${f(top)} 0 0 1 ${f(x + w)} ${f(y + top)}` : ''}V${f(y + h - bottom)}` +
+    `${bottom ? `A${f(bottom)} ${f(bottom)} 0 0 1 ${f(x + w - bottom)} ${f(y + h)}` : ''}H${f(x + bottom)}${bottom ? `A${f(bottom)} ${f(bottom)} 0 0 1 ${f(x)} ${f(y + h - bottom)}` : ''}` +
+    `V${f(y + top)}${top ? `A${f(top)} ${f(top)} 0 0 1 ${f(x + top)} ${f(y)}` : ''}Z`
+}
+/** An arc between two angles in degrees clockwise from twelve o'clock; a whole turn is two half arcs. */
+export function arcPath([cx, cy]: [number, number], r: number, start: number, end: number) {
+  const f = (n: number) => Math.round(n * 100) / 100
+  const at = (a: number) => [cx + r * Math.sin(a * Math.PI / 180), cy - r * Math.cos(a * Math.PI / 180)] as const
+  if (end - start >= 359.99) {
+    const [x0, y0] = at(0), [x1, y1] = at(180)
+    return `M${f(x0)} ${f(y0)}A${f(r)} ${f(r)} 0 1 1 ${f(x1)} ${f(y1)}A${f(r)} ${f(r)} 0 1 1 ${f(x0)} ${f(y0)}`
+  }
+  const [x0, y0] = at(start), [x1, y1] = at(end)
+  return `M${f(x0)} ${f(y0)}A${f(r)} ${f(r)} 0 ${end - start > 180 ? 1 : 0} 1 ${f(x1)} ${f(y1)}`
 }

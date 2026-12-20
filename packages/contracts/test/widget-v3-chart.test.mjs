@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canonicalJson, standardRegistry, validateManifest } from '@haku/contracts/v3'
+import { canonicalJson, measureChartCost, standardRegistry, validateManifest } from '@haku/contracts/v3'
 import {
-  band, chart, fit, historyInput, input, lineChart, plot, sparkline, steps, verticalFade, widget, windowTime, zeroBased,
+  band, categories, chart, fit, gauge, historyInput, input, lineChart, plot, sparkline, stack, steps, value, verticalFade, widget, windowTime, zeroBased,
 } from '@haku/sdk/v3'
 
 // The five reference plots of doc 17, written with the public SDK.
@@ -38,7 +38,7 @@ const comparison = chart({
    plot.line('outside', 'at', 'value', { paint: 'secondary', pattern: 'dash', gaps: 'break' }))
 const energy = chart({
   sources: { e: meter.series }, scales: { x: windowTime(), y: zeroBased('kWh') }, axes: ['x'], summary: 'sum',
-}, plot.bar('e', { x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'secondary', currentPaint: 'accent' }))
+}, plot.bar('e', { x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'accent', emphasis: 'current' }))
 const activity = chart({
   sources: { d: door.series }, scales: { x: windowTime() }, summary: 'transitions',
 }, plot.interval('d', { x: 'start', x2: 'end', where: { field: 'state', equals: 'open' }, openEnd: 'asOf', paint: 'accent' }))
@@ -60,7 +60,7 @@ test('the five reference charts validate and serialise deterministically', () =>
   assert.deepEqual(references.inputs.indoor, { capability: 'history.sample.v1', history: six })
   assert.deepEqual(temperature.sources, { a: { ref: 'indoor.samples' } })
   assert.deepEqual(temperature.paints.wash.stops, [[0, 'accent', 0.5], [1, 'accent', 0]])
-  assert.deepEqual(energy.marks[0], { type: 'bar', source: 'e', x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'secondary', currentPaint: 'accent' })
+  assert.deepEqual(energy.marks[0], { type: 'bar', source: 'e', x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'accent', emphasis: 'current' })
 })
 
 test('sparkline and lineChart expand into the same grammar', () => {
@@ -148,4 +148,77 @@ test('chart work is charged at the requested items and fails over budget', () =>
 test('a chart can ask for a one-time reveal', () => {
   assert.deepEqual(validateManifest(only({ ...comparison, reveal: true }), registry), [])
   assert.equal(validateManifest(only({ ...comparison, reveal: 'once' }), registry)[0]?.code, 'INVALID_SHAPE')
+})
+
+// ---- HAK-484 to HAK-486: bars on categories, ranges, tracks, emphasis, end dots, means, pills and parts ----
+const rooms = input('rooms', 'sensor.number.v1', { multiple: { max: 6 } })
+const week = historyInput('week', 'history.envelope.v1', { window: '7d', resolution: 'day', maxItems: 7 })
+const today = historyInput('today', 'history.delta.v1', { window: 'localDay', resolution: 'hour', maxItems: 25, compare: 'previous' })
+const level = input('level', 'sensor.number.v1')
+const grammar = widget('demo.grammar', '1.0.0', 'Grammar', [rooms, week, today, level], {
+  '4x2': chart({ sources: { r: rooms.entries }, scales: { x: categories('entry.name'), y: fit('°C') }, axes: ['x'], currentLabel: 'pill', summary: 'latest' },
+    plot.bar('r', { x: 'entry.name', y: 'value', baseline: 18, paint: 'accent', width: 30, cornerRadius: 4, squareBase: true, emphasis: { atLeast: 25.5 }, dividers: true })),
+  '4x3': chart({ sources: { d: week.series }, scales: { x: windowTime(), y: fit('°C') }, axes: ['x'], currentLabel: 'pill', summary: 'extrema' },
+    plot.bar('d', { x: 'start', x2: 'end', y: 'min.value', y2: 'max.value', paint: 'accent', width: { ratio: 0.5 }, cornerRadius: 'capsule', track: true, emphasis: 'current' })),
+  '4x4': chart({ sources: { e: today.series }, scales: { x: windowTime(), y: zeroBased('kWh') }, axes: ['x'], summary: 'sum' },
+    plot.bar('e', { x: 'start', x2: 'end', y: 'delta', paint: 'accent', cornerRadius: 'capsule', emphasis: 'current', future: 'dots' }),
+    plot.rule(plot.mean('e', 'delta'), 'secondary', '{value} AVG', { align: 'start' })),
+  '2x2': chart({ sources: { m: rooms.entries }, scales: {}, summary: 'latest' },
+    plot.parts('m', { value: 'value', paint: 'entry', shape: 'ring', gap: 4, center: { total: true, unit: 'kW' } })),
+  '4x1': chart({ sources: { m: rooms.entries }, scales: {}, summary: 'latest' }, plot.parts('m', { value: 'value', paint: 'entry', shape: 'bar' })),
+  '2x1': stack({ axis: 'vertical', gap: 4 }, value(today.summary.changePercent, { unit: '%', digits: 0 }), gauge(level.field('value'), { in: [0, 100], style: 'ticks' })),
+})
+const grammarOnly = (footprint, root) => ({ ...grammar, layouts: [{ footprint, root }] })
+
+test('the new chart grammar validates and builds the JSON it documents', () => {
+  assert.deepEqual(validateManifest(grammar), [])
+  assert.deepEqual(grammar.layouts[1].root.marks[0], { type: 'bar', source: 'd', x: 'start', x2: 'end', y: 'min.value', y2: 'max.value', paint: 'accent',
+    width: { ratio: 0.5 }, cornerRadius: 'capsule', track: true, emphasis: 'current' })
+  assert.deepEqual(grammar.layouts[2].root.marks[1], { type: 'rule', axis: 'y', value: { stat: 'mean', source: 'e', field: 'delta' }, paint: 'secondary', label: '{value} AVG', labelAlign: 'start' })
+  assert.deepEqual(grammar.inputs.today.history, { window: 'localDay', resolution: 'hour', maxItems: 25, compare: 'previous' })
+  const line = plot.line('a', 'at', 'value', { paint: 'accent', gaps: 'break', endDot: true })
+  assert.deepEqual(validateManifest(only(chart({ sources: { a: indoor.series }, scales: { x: windowTime(), y: fit() }, summary: 'latest' }, line)), registry), [])
+})
+
+test('bars need an extent their scale can place, and emphasis, future dots and pills need what they draw on', () => {
+  const on = (footprint, root) => validateManifest(grammarOnly(footprint, root)).map(issue => issue.code + ' ' + issue.path)
+  const timeNoEnd = chart({ sources: { d: week.series }, scales: { x: windowTime(), y: fit() }, summary: 'extrema' }, plot.bar('d', { x: 'start', y: 'max.value', paint: 'accent' }))
+  assert.deepEqual(on('4x2', timeNoEnd), ['BAR_EXTENT /layouts/0/root/marks/0/x2'])
+  const categoryEnd = chart({ sources: { r: rooms.entries }, scales: { x: categories('entry.name'), y: fit() }, summary: 'latest' }, plot.bar('r', { x: 'entry.name', x2: 'entry.key', y: 'value', paint: 'accent' }))
+  assert.deepEqual(on('4x2', categoryEnd), ['BAR_EXTENT /layouts/0/root/marks/0/x2'])
+  const both = chart({ sources: { d: week.series }, scales: { x: windowTime(), y: fit() }, summary: 'extrema' },
+    plot.bar('d', { x: 'start', x2: 'end', y: 'min.value', y2: 'max.value', baseline: 0, paint: 'accent' }))
+  assert.deepEqual(on('4x2', both), ['BAR_EXTENT /layouts/0/root/marks/0/baseline'])
+  const gradient = chart({ sources: { d: week.series }, scales: { x: windowTime(), y: fit() }, paints: { wash: verticalFade('accent', 1, 0) }, summary: 'extrema' },
+    plot.bar('d', { x: 'start', x2: 'end', y: 'max.value', paint: 'wash', emphasis: 'current' }))
+  assert.deepEqual(on('4x2', gradient), ['INVALID_PAINT /layouts/0/root/marks/0/paint'])
+  const futureOnCategory = chart({ sources: { r: rooms.entries }, scales: { x: categories('entry.name'), y: fit() }, summary: 'latest' }, plot.bar('r', { x: 'entry.name', y: 'value', paint: 'accent', future: 'dots' }))
+  assert.deepEqual(on('4x2', futureOnCategory), ['SCALE_KIND /layouts/0/root/marks/0/future'])
+  const pillNoAxis = chart({ sources: { r: rooms.entries }, scales: { x: categories('entry.name'), y: fit() }, currentLabel: 'pill', summary: 'latest' }, plot.bar('r', { x: 'entry.name', y: 'value', paint: 'accent' }))
+  assert.deepEqual(on('4x2', pillNoAxis), ['AXIS_MISSING /layouts/0/root/currentLabel'])
+  const lineOnCategory = chart({ sources: { r: rooms.entries }, scales: { x: categories('entry.name'), y: fit() }, summary: 'latest' }, plot.line('r', 'entry.name', 'value', { paint: 'accent', gaps: 'break' }))
+  assert.deepEqual(on('4x2', lineOnCategory), ['SCALE_KIND /layouts/0/root/marks/0/x'])
+  const offCategory = chart({ sources: { r: rooms.entries }, scales: { x: categories('entry.name'), y: fit() }, summary: 'latest' }, plot.bar('r', { x: 'entry.key', y: 'value', paint: 'accent' }))
+  assert.deepEqual(on('4x2', offCategory), ['SCALE_FIELD /layouts/0/root/marks/0/x'])
+  const textParts = chart({ sources: { r: rooms.entries }, scales: {}, summary: 'latest' }, plot.parts('r', { value: 'entry.name', paint: 'entry', shape: 'bar' }))
+  assert.deepEqual(on('4x2', textParts), ['FIELD_TYPE /layouts/0/root/marks/0/value'])
+})
+
+test('the change against the previous period reads only from an input that compares (HAK-485)', () => {
+  const plain = historyInput('today', 'history.delta.v1', { window: 'localDay', resolution: 'hour', maxItems: 25 })
+  const manifest = { ...grammarOnly('2x1', value(plain.summary.change)), inputs: { ...grammar.inputs, today: { capability: 'history.delta.v1', history: plain.history } } }
+  assert.deepEqual(validateManifest(manifest).map(issue => issue.code + ' ' + issue.path), ['HISTORY_COMPARE /layouts/0/root/value'])
+  assert.deepEqual(validateManifest(grammarOnly('2x1', value(today.summary.change))), [])
+})
+
+test('new marks are charged for everything they draw', () => {
+  const sourceOf = () => ({ items: 25, history: 'delta' })
+  const plain = measureChartCost({ ...grammar.layouts[2].root, marks: [{ type: 'bar', source: 'e', x: 'start', x2: 'end', y: 'delta', paint: 'accent' }] }, sourceOf)
+  const dressed = measureChartCost({ ...grammar.layouts[2].root, marks: [{ ...grammar.layouts[2].root.marks[0], track: true, dividers: true }] }, sourceOf)
+  assert.equal(dressed.expandedMarks - plain.expandedMarks, 25 * 3, 'a track, a divider and a future dot per bucket')
+  const parts = measureChartCost(grammar.layouts[0 + 3].root, () => ({ items: 6 }))
+  assert.equal(parts.expandedMarks, 7, 'six parts and the total')
+  const ended = measureChartCost(chart({ sources: { a: indoor.series }, scales: { x: windowTime(), y: fit() }, summary: 'latest' }, plot.line('a', 'at', 'value', { paint: 'accent', endDot: true })), () => ({ items: 72, history: 'sample' }))
+  const bare = measureChartCost(chart({ sources: { a: indoor.series }, scales: { x: windowTime(), y: fit() }, summary: 'latest' }, plot.line('a', 'at', 'value', { paint: 'accent' })), () => ({ items: 72, history: 'sample' }))
+  assert.equal(ended.expandedMarks - bare.expandedMarks, 2, 'the dot and its halo')
 })

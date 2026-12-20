@@ -65,6 +65,10 @@ The chart draws one copy of every mark on that source per entry, and `paint: 'en
 colour; the legend names each by its entry name. A source with `each` that isn't a list field of a list input's
 entries fails with `CHART_EACH`. Marks on such a source count toward the chart's budgets once per possible entry.
 
+A chart may also draw the entries themselves as one list, without `each` (HAK-484, HAK-486): `categories('entry.name')`
+puts one bar per entry, and `plot.parts(…, { paint: 'entry' })` one part of a whole per entry in its colour
+([charts](charts.md#bars)). `examples/widget-v3/rooms.ts` and `power.ts` do both.
+
 `historyInput(alias, capability, request, { multiple: { max } })` declares a history list input; its `series` is that
 source, so a "Compare" chart draws one line per entry. History is read per resource and composed on the host
 (`readHistory` with every bound ID).
