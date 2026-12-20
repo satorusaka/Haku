@@ -3,7 +3,7 @@
 import { v1BoundResourceIds, v1RuntimeSnapshotSchema } from '@haku/contracts'
 import type { V1Configuration, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import {
-  calendarRequestRange, civilDateOf, emptyCalendarRange, historyCapabilityKind, historyWindowFor, isListInput, isWidget, listAvailability, listReport, resolveComplication, standardRegistry, validateManifest,
+  calendarRequestRange, civilDateOf, emptyCalendarRange, historyCapabilityKind, historyRequestFor, isListInput, isWidget, listAvailability, listReport, resolveComplication, standardRegistry, validateManifest,
 } from '@haku/contracts/v3'
 import type { CalendarRangeReport, CivilRange, HistoryReport, ResolvedComplication, V3ComplicationManifest, V3Manifest, V3Policy, V3Registry } from '@haku/contracts/v3'
 import { api, apiV1, declareWidgetFormat, RequestError } from './index.ts'
@@ -193,11 +193,11 @@ export type EntryNames = readonly { key: string; name: string; icon?: string; co
  * snapshot's `entries`, with the Owner's overrides); an entry whose read fails is unavailable.
  */
 export async function readHistory(paths: Paths, manifest: V3Manifest, inputKey: string, resourceIds: string | readonly string[], signal?: AbortSignal,
-  names: EntryNames = [], settings: Readonly<Record<string, unknown>> = {}): Promise<RuntimeResource> {
+  names: EntryNames = [], placed: HistoryPlacement = {}): Promise<RuntimeResource> {
   const input = manifest.inputs[inputKey]!
   const ids = typeof resourceIds === 'string' ? [resourceIds] : resourceIds
-  if (!isListInput(input)) return readOneHistory(paths, manifest, inputKey, ids[0]!, signal, settings)
-  const reads = await Promise.all(ids.map(id => readOneHistory(paths, manifest, inputKey, id, signal, settings)))
+  if (!isListInput(input)) return readOneHistory(paths, manifest, inputKey, ids[0]!, signal, placed)
+  const reads = await Promise.all(ids.map(id => readOneHistory(paths, manifest, inputKey, id, signal, placed)))
   const named = new Map(names.map(item => [item.key, item]))
   const report = listReport(reads.map((read, index) => ({ key: ids[index]!, name: named.get(ids[index]!)?.name ?? '', icon: named.get(ids[index]!)?.icon,
     report: read.report, availability: read.availability })),
@@ -216,15 +216,20 @@ export function historyFreshUntil(resource: RuntimeResource): number {
   return times.length ? Math.min(...times) : NaN
 }
 
-/** `settings`: the placed widget's, for a window the Owner picks (P-HAK-18). */
+/**
+ * Where a widget is placed: its footprint, whose own request the input may make (HAK-488), and its settings, for a window
+ * the Owner picks (P-HAK-18).
+ */
+export type HistoryPlacement = { footprint?: string; settings?: Readonly<Record<string, unknown>> }
 async function readOneHistory(paths: Paths, manifest: V3Manifest, inputKey: string, resourceId: string, signal?: AbortSignal,
-  settings: Readonly<Record<string, unknown>> = {}): Promise<RuntimeResource> {
+  placed: HistoryPlacement = {}): Promise<RuntimeResource> {
   const input = manifest.inputs[inputKey]!
+  const history = historyRequestFor(input, { ...placed, declared: manifest.settings })
   const kind = historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]
   const base = { id: resourceId, label: '', capability: input.capability, actions: [] }
-  if (!kind || !input.history) return { ...base, report: null, availability: 'unavailable', complete: false }
-  const query = new URLSearchParams({ kind, window: historyWindowFor(input.history.window, settings, manifest.settings), resolution: input.history.resolution, maxItems: String(input.history.maxItems),
-    ...(input.history.compare ? { compare: input.history.compare } : {}) })
+  if (!kind || !history) return { ...base, report: null, availability: 'unavailable', complete: false }
+  const query = new URLSearchParams({ kind, window: history.window, resolution: history.resolution, maxItems: String(history.maxItems),
+    ...(history.compare ? { compare: history.compare } : {}) })
   try {
     const report = await api<HistoryReport>(paths.history + encodeURIComponent(resourceId) + '?' + query, { signal })
     const fresh = Date.now() < Date.parse(report.freshUntil)

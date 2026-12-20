@@ -1,32 +1,43 @@
 // Chart grammar (HAK-228, Widget Framework doc 17). A chart is a serialised leaf: sources bind bounded lists, scales are
 // shared by every mark, and marks name item fields. The host owns layout, scale arithmetic and drawing.
 import type { V3ScenePaint } from './scene-types.ts'
+import type { V3Ref } from './types.ts'
 
 /** An item field of the selected source: a name, or one level deep such as max.value in an envelope bucket. */
 export type V3ChartField = string
 /**
- * A number the chart reads: a literal, or a `$settings` ref to a number setting (P-HAK-18), so the Owner sets a limit, a
- * goal or a fixed scale. The host reads the setting when it draws.
+ * One of the widget's own settings, read where a chart takes a number or a switch (P-HAK-18): `{ ref: '$settings.goal' }`.
+ * The host puts the value in before it draws (`chartWithSettings`), so geometry only ever sees values.
  */
-export type V3ChartNumber = number | { ref: `$settings.${string}` }
-export type V3ChartLinear = {
+export type V3ChartSetting = V3Ref
+/** A number the chart reads: a literal, or a number setting, so the Owner sets a limit, a goal or a fixed scale. */
+export type V3ChartNumber<S = V3ChartSetting> = number | S
+export type V3ChartLinear<S = V3ChartSetting> = {
   kind: 'linear'
   /** fit: observed extrema and included rules, padded outward. includeZero: fit that always reaches zero. */
-  domain: 'fit' | 'includeZero' | [V3ChartNumber, V3ChartNumber]
+  domain: 'fit' | 'includeZero' | [number, number]
   unit?: string
   padding?: 'auto' | 'none'
   /** The smallest step worth showing; a constant series spans ± this. */
   resolution?: number
   /** fit and includeZero: the domain spans at least this much, centred on the data, so small changes look small (HAK-462). */
   minSpan?: number
+  /**
+   * The Owner's fixed scale (HAK-488): while `when` (a toggle setting) is on, the domain is `[min, max]` instead, each a
+   * number or a number setting. A range that doesn't increase, or an unread setting, keeps the authored domain.
+   */
+  fixed?: { when: S; min: V3ChartNumber<S>; max: V3ChartNumber<S> }
 }
-export type V3ChartScales = {
+/** A chart as the host draws it: every setting already read (HAK-488). */
+export type V3DrawnChart = V3Chart<never>
+export type V3DrawnMark = V3ChartMark<never>
+export type V3ChartScales<S = V3ChartSetting> = {
   /** window: a history report's requested window. items: the first to the last instant drawn, for forecasts (HAK-296). */
   /** `padding: 'halfStep'` (items only) pads the domain by half an item step either side, so points sit mid-column (HAK-458). */
   /** category (HAK-484): one band per item, in list order, named by a field such as `entry.name`. */
   x?: { kind: 'time'; domain: 'window' | 'items'; padding?: 'halfStep' } | V3ChartBand
     | { kind: 'category'; field: V3ChartField }
-  y?: V3ChartLinear | V3ChartBand
+  y?: V3ChartLinear<S> | V3ChartBand
   /**
    * Inclusive lower edges. Values below the first threshold take the first paint, so paints = thresholds + 1. With
    * `of: 'max'` (P-HAK-18) the thresholds are shares (0–1] of the largest value drawn, for levels relative to the data.
@@ -46,8 +57,8 @@ export type V3ChartStat = { stat: 'min' | 'max' | 'mean'; source: string; field:
  * Which bars carry the full paint; the rest take a muted mix of it that the host picks per theme (HAK-484). `current`:
  * the bucket that is partial or holds now, or on a category scale the last item. `atLeast`: bars whose value reaches it.
  */
-export type V3ChartEmphasis = 'current' | { atLeast: V3ChartNumber }
-export type V3ChartMark =
+export type V3ChartEmphasis<S = V3ChartSetting> = 'current' | { atLeast: V3ChartNumber<S> }
+export type V3ChartMark<S = V3ChartSetting> =
   | (Plotted & { type: 'line'; gaps?: 'break'; curve?: 'linear' | 'stepAfter' | 'monotone'; pattern?: 'solid' | 'dash' | 'dot'; stroke?: number
       /** A dot with a soft halo on the latest point (HAK-485). */
       endDot?: boolean })
@@ -66,9 +77,14 @@ export type V3ChartMark =
       cornerRadius?: number | 'capsule'
       /** Keep the corners at the baseline square. */
       squareBase?: boolean
-      /** A full-height track behind each bar, in the track paint. */
-      track?: boolean
-      emphasis?: V3ChartEmphasis
+      /**
+       * A full-height track behind each bar, in the track paint. `{ cut }` also cuts the track and the bar across at a
+       * value, such as a goal (HAK-488).
+       */
+      track?: boolean | { cut: V3ChartNumber<S> }
+      /** A ringed dot on the current bar at this field's value, such as now within today's low and high (HAK-488). */
+      currentDot?: V3ChartField
+      emphasis?: V3ChartEmphasis<S>
       /** Small dots at the baseline for the window's buckets still to come, such as the hours left today (HAK-485). */
       future?: 'dots'
       /** Dashed lines between neighbouring bars' slots. */
@@ -82,7 +98,7 @@ export type V3ChartMark =
   /** `shape: 'dot'` (P-HAK-18) draws each cell as a dot whose size and strength grow with its colour step; the lowest step is a faint pin. */
   | (Sourced & { type: 'rect'; x: V3ChartField; y: V3ChartField; color: V3ChartField; shape?: 'cell' | 'dot' })
   /** A horizontal reference line. `{value}` in the label is the rule's value, so a mean reads "10.8 AVG" (HAK-485). */
-  | { type: 'rule'; axis: 'y'; value: V3ChartNumber | V3ChartStat; label?: string; paint: string; labelAlign?: 'start' | 'end' }
+  | { type: 'rule'; axis: 'y'; value: V3ChartNumber<S> | V3ChartStat; label?: string; paint: string; labelAlign?: 'start' | 'end' }
   | { type: 'label'; source: string; stat: 'min' | 'max' | 'latest'; field: V3ChartField; paint?: string }
   /**
    * Parts of a whole (HAK-486): each item's `value` as one part, in list order, with even gaps between them. `bar` is one
@@ -94,9 +110,9 @@ export type V3ChartMark =
       gap?: number
       /** Bar height or ring stroke in pixels (default 12 for a bar, 11 for a ring). */
       thickness?: number
-      /** A ring's middle: the parts' total, with this unit. */
+      /** A ring's middle: the parts' total, with this unit, else the parts' own `unit` when they all share one. */
       center?: { total: true; unit?: string } })
-export type V3Chart = {
+export type V3Chart<S = V3ChartSetting> = {
   type: 'chart'
   /**
    * Bounded lists the marks draw. `each` (HAK-481) makes a source one series per item of the list: the source names a
@@ -104,8 +120,8 @@ export type V3Chart = {
    * 'samples' }`. A mark that draws it repeats once per entry, `paint: 'entry'` taking the entry's colour.
    */
   sources: Record<string, { ref: string; each?: string }>
-  scales: V3ChartScales
-  marks: V3ChartMark[]
+  scales: V3ChartScales<S>
+  marks: V3ChartMark<S>[]
   axes?: ('x' | 'y')[]
   legend?: 'latest'
   /** Which generic formatter states the chart in words: the accessible description and the fallback when it cannot draw. */

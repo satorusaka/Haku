@@ -146,7 +146,7 @@ export type RuntimeHistoryRequest = {
   kind: 'sample' | 'envelope' | 'delta' | 'state'
   /** UTC instants, half-open. */
   window: { start: string; end: string }
-  windowName: '6h' | '24h' | '7d' | 'localDay'
+  windowName: '6h' | '24h' | '7d' | 'localDay' | 'local7d' | 'local14d' | 'localMonth'
   resolution: 'raw' | 'minute' | 'hour' | 'day'
   maxItems: number
   zone: string

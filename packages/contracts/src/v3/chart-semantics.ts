@@ -5,13 +5,15 @@ import type { V3Chart, V3ChartMark, V3ChartNumber, V3ChartStat } from './chart-t
 import { historyCapabilityKind, historyCaps, type HistoryKind } from './history.ts'
 import { sceneSystemPaints, sceneDevelopmentEnvelope as envelope } from './scene-expression.ts'
 import { sceneCost, type SceneCost } from './scene-semantics.ts'
-import type { V3HistoryRequest, V3Ref, V3Setting } from './types.ts'
+import type { V3HistoryRequest, V3Ref } from './types.ts'
 
 type ReportIssue = (code: string, path: string, expected: string, actual: string, hint: string) => void
 /** A list source as the binding check resolved it: its schema and, for history, the kind and the requested window. */
 /** `repeat`: a source with `each` draws one series per entry, up to this many (HAK-481). */
 export type ChartSource = { list: Schema; history?: { kind: HistoryKind; request?: V3HistoryRequest }; repeat?: number }
 export type ResolveSource = (ref: V3Ref & { each?: string }, path: string) => ChartSource | undefined
+/** Resolves a setting the chart reads (P-HAK-18) to its schema, failing if it isn't one of `expected` types. */
+export type ResolveRef = (ref: V3Ref, path: string, expected: string[]) => Schema | undefined
 /** The paint of a mark that draws a source with `each`: each copy takes its entry's colour. */
 export const entryPaint = 'entry'
 
@@ -33,14 +35,11 @@ export function chartSourceItems(source: ChartSource) {
 
 export function checkChart(
   chart: V3Chart, path: string, copies: number, cost: SceneCost, palette: readonly string[],
-  fail: ReportIssue, costFailure: ReportIssue, resolveSource: ResolveSource, settings: Readonly<Record<string, V3Setting>> = {},
+  fail: ReportIssue, costFailure: ReportIssue, resolveSource: ResolveSource, resolveRef: ResolveRef = () => undefined,
 ): void {
   /** A chart number may read a number setting (P-HAK-18). */
   const number = (value: V3ChartNumber | V3ChartStat | undefined, at: string) => {
-    if (!value || typeof value !== 'object' || !('ref' in value)) return
-    const key = value.ref.slice('$settings.'.length)
-    if (Object.hasOwn(settings, key) ? settings[key]!.kind !== 'number' : true)
-      fail('SETTING_MISSING', at, 'a number setting', value.ref, 'Read a declared number setting.')
+    if (value && typeof value === 'object' && 'ref' in value) resolveRef(value, at, numeric)
   }
   const sources = new Map<string, ChartSource>()
   for (const [name, declared] of Object.entries(chart.sources)) {
@@ -202,13 +201,18 @@ export function checkChart(
         if (typeof mark.emphasis === 'object') number(mark.emphasis.atLeast, at + '/emphasis/atLeast')
         if (mark.future && !(scale?.kind === 'time' && scale.domain === 'window'))
           fail('SCALE_KIND', at + '/future', 'window time scale', scale?.kind ?? 'none', 'Show buckets still to come on a history window.')
+        const cut = typeof mark.track === 'object'
+        if (typeof mark.track === 'object') number(mark.track.cut, at + '/track/cut')
         if (!source) return
         axisField(source, mark.x, 'x', at + '/x', false)
         if (mark.x2 !== undefined && scale?.kind === 'time') axisField(source, mark.x2, 'x', at + '/x2', false)
         axisField(source, mark.y, 'y', at + '/y', true)
         if (mark.y2 !== undefined) axisField(source, mark.y2, 'y', at + '/y2', true)
-        // Each bar may add its track, a divider and, for a bucket still to come, a placeholder dot.
-        charge('expandedMarks', chartSourceItems(source) * (1 + (mark.track ? 1 : 0) + (mark.dividers ? 1 : 0) + (mark.future ? 1 : 0)), at)
+        if (mark.currentDot !== undefined) axisField(source, mark.currentDot, 'y', at + '/currentDot', true)
+        // Each bar may add its track (and its cut), a divider and, for a bucket still to come, a placeholder dot; the
+        // current bar one dot more.
+        charge('expandedMarks', chartSourceItems(source) * (1 + (mark.track ? 1 : 0) + (cut ? 1 : 0) + (mark.dividers ? 1 : 0) + (mark.future ? 1 : 0))
+          + (mark.currentDot !== undefined ? 1 : 0), at)
         return
       }
       case 'parts': {
@@ -273,9 +277,16 @@ export function checkChart(
 
   // Scale fields must exist even if no mark draws them yet; the color scale's paints resolve like any other paint.
   for (const [axis, scale] of Object.entries(chart.scales)) {
-    if (scale.kind === 'linear' && Array.isArray(scale.domain)) scale.domain.forEach((end, i) => number(end, path + '/scales/' + axis + '/domain/' + i))
-    if (scale.kind === 'linear' && Array.isArray(scale.domain) && typeof scale.domain[0] === 'number' && typeof scale.domain[1] === 'number' && !(scale.domain[0] < scale.domain[1]))
+    if (scale.kind === 'linear' && Array.isArray(scale.domain) && !(scale.domain[0] < scale.domain[1]))
       fail('DOMAIN_MISMATCH', path + '/scales/' + axis + '/domain', 'increasing domain', scale.domain.join(', '), 'List the lower bound first.')
+    // The Owner's fixed scale (P-HAK-18): a toggle, and a number or number setting at each end.
+    if (scale.kind === 'linear' && scale.fixed) {
+      const at = path + '/scales/' + axis + '/fixed'
+      resolveRef(scale.fixed.when, at + '/when', ['boolean'])
+      number(scale.fixed.min, at + '/min'); number(scale.fixed.max, at + '/max')
+      if (typeof scale.fixed.min === 'number' && typeof scale.fixed.max === 'number' && !(scale.fixed.min < scale.fixed.max))
+        fail('DOMAIN_MISMATCH', at, 'increasing domain', scale.fixed.min + ', ' + scale.fixed.max, 'List the lower bound first.')
+    }
     if (scale.kind === 'steps') scale.paints.forEach((name, i) => paint(name, path + '/scales/color/paints/' + i))
     // Half-step padding centres items in their columns; a history window is already the span the plot shows (HAK-458).
     if (scale.kind === 'time' && scale.padding && scale.domain !== 'items')

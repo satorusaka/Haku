@@ -52,6 +52,21 @@ is unknown, and the percentage also when the previous headline is zero. Reading 
 fails validation with `HISTORY_COMPARE`, since they would always be null. The second read costs the provider one more
 request per report refresh, so only ask for it where the widget shows it.
 
+## Windows
+
+`6h`, `24h` and `7d` end now. The local windows follow the household zone's calendar (HAK-488), midnight to midnight:
+`localDay` is today, `local7d` and `local14d` the last 7 or 14 days with today, and `localMonth` this month from its 1st.
+Day buckets of a local window line up with the days, so day bars fill their slots, and the previous period of one is
+the same span before it up to the same time into it (the same days of last month, never past its end).
+
+An input's request may differ by tile size (`historyByFootprint`), and its window may be a choice setting so the Owner
+picks the period (see [charts](charts.md#owner-settings)). Hosts read the placed request with `historyRequestFor`.
+
+The summary also carries the latest bucket's own values (HAK-488): `summary.lastTotal` (a delta bucket's total, today so
+far on day buckets) and `summary.lastMin` and `summary.lastMax` (an envelope bucket's low and high, today's range);
+`summary.mean`, the average known reading or bucket; and for state history `summary.openings`, `summary.ongoing` and
+`summary.since` (P-HAK-18). Each is null where the kind has none.
+
 ## Caps
 
 Each kind fits the capability schema limits of 400 items and a 64 KiB worst-case report: samples 400, envelope buckets

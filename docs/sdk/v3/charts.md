@@ -27,9 +27,11 @@ export default widget('demo.temperature', '1.0.0', 'Temperature', [indoor], { '2
 ## History inputs
 
 `historyInput(alias, capability, request)` declares one of the history capabilities in [history.md](history.md) and
-what the widget needs from it: `window` (6h, 24h, 7d or localDay), `resolution` and `maxItems`. `series` is the bound
+what the widget needs from it: `window` (6h, 24h, 7d, or the local localDay, local7d, local14d and localMonth), `resolution` and `maxItems`. `series` is the bound
 list. Every series on a shared time axis must request the same window. The window may be a choice setting whose
-options are windows, so the Owner picks the period: see [Owner settings](#owner-settings). With a fourth argument `{ multiple: { max } }` it binds several resources and `series` is
+options are windows, so the Owner picks the period: see [Owner settings](#owner-settings). `{ footprints: { '4x4': request } }` (HAK-488) reads another
+request at those sizes from the same binding, such as today by the hour at 4×2 and the month by the day at 4×4; each
+layout's charts and summaries are checked against its own request, and hosts read the placed size's. With a fourth argument `{ multiple: { max } }` it binds several resources and `series` is
 `{ ref: '<alias>.entries', each: <list> }`: one line per entry, painted with `paint: 'entry'` ([list inputs](list-inputs.md#charts)).
 
 ## Scales
@@ -40,7 +42,7 @@ options are windows, so the Owner picks the period: see [Owner settings](#owner-
 | `itemsTime()` | time from the first to the last instant drawn | x only. For forecast lists: fields `time`, `at`, `start` or `end`, in UTC or with an offset. Any list, history or not. `itemsTime({ padding: 'halfStep' })` reaches half an item step past each end, so points sit mid-column (HAK-458); a window scale can't be padded (`SCALE_PADDING`). |
 | `fit(unit?)` | linear, observed extrema and rules padded outward | No implicit zero. |
 | `zeroBased(unit?)` | linear that always includes zero | For bars and signed values. |
-| `fixedDomain(min, max, unit?)` | linear, fixed | Values outside are clipped and reported. Either end may be a number setting. |
+| `fixedDomain(min, max, unit?)` | linear, fixed | Values outside are clipped and reported. For a scale the Owner fixes, give `fit` or `zeroBased` the `fixed` option ([Owner settings](#owner-settings)). |
 | `categories(field)` | one band per item, in list order, named by a text or number field | x only, bars only (HAK-484). Rooms by `entry.name`, days by a label. Like a string-valued x in Swift Charts. |
 | `band(field, count)` | zero-based integer cells | For grids such as a contribution heatmap. |
 | `hourOfDay(field)`, `weekday(field)` | a band that folds an instant onto the household's clock: 24 local hours, or 7 weekdays from Monday | For an hour × weekday heatmap of a week's hourly history. The field is a history instant such as `start`. With the axis shown, x names 00, 06, 12 and 18 and y each weekday's initial. |
@@ -83,6 +85,8 @@ plot.bar('r', { x: 'entry.name', y: 'value', baseline: 18, paint: 'accent', widt
 | `emphasis` | which bars carry the full paint; the rest take its muted mix | `'current'`: the bucket that is partial, holds now or reaches the end of a window that ends now, or on a category scale the last item. `{ atLeast: n }`: bars whose value (or high) reaches `n`, which may be a number setting (a limit). The paint must be solid (`INVALID_PAINT`). |
 | `future` | `'dots'`: a faint dot at the baseline for each bucket still to come in the window, such as the hours left today | Time window scales only (`SCALE_KIND`); at most the report's `maxItems`. |
 | `dividers` | dashed lines between neighbouring slots, as columns | |
+| `track: { cut }` | the track, cut across with the bar at a value such as a goal (HAK-488): a true gap the tile shows through | A number or a number setting. |
+| `currentDot` | a ringed dot on the current bar at a field's value, such as `last.value`: now within today's low and high (HAK-488) | |
 
 **One colour per metric.** Past periods are not a second colour or plain opacity (which turns orange brown on a dark
 tile): the host mixes the bar's own paint toward grey, `color-mix(in srgb, <paint> 24%, #55585f)` on dark and
@@ -94,7 +98,9 @@ counted back from the last, if they collide. Bars of a day or longer on a time s
 on (`Sat 12`, then `Sat`, then `S`, whichever fits); shorter buckets take the time ladder. `currentLabel: 'pill'` (HAK-485)
 puts the current period's or item's label in a filled pill in the first solid mark's paint: the current bucket (its day,
 or its clock time), now on a time chart without one, or the last category. Tick labels it would cover give way. It needs
-a time or category x axis (`AXIS_MISSING`).
+a time or category x axis (`AXIS_MISSING`). With short weekday labels the bar that holds now reads "today" (HAK-488).
+More day bars than labels fit, such as a month, show the date every seventh bar from the first and the last (1, 8, 15,
+22, 29, 31), days still to come included. A window of a day or less reads in clock times, without its closing midnight.
 
 ## Parts of a whole
 
@@ -135,32 +141,40 @@ is the plot's top-left and `[1,1]` its bottom-right.
 
 ## Owner settings
 
-Built-ins are generic by data shape; the Owner tunes them with settings (P-HAK-18, HAK-487).
+Built-ins are generic by data shape; the Owner tunes them with settings (P-HAK-18). A chart reads them where it takes a
+number or a switch, so one chart follows the Owner's limit, goal or scale without a second copy.
 
 ```ts
 const settings = {
   color: colorSetting('Colour', 'teal'),
   period: choiceSetting('Period', '6h', [{ value: '6h', label: '6 h' }, { value: '24h', label: '24 h' }]),
   limit: numberSetting('Limit', 1000, -100000, 100000, 0.1),
+  fixedScale: toggleSetting('Fixed scale', false),
+  scaleMin: numberSetting('Scale low', 0, -100000, 100000, 0.1),
+  scaleMax: numberSetting('Scale high', 40, -100000, 100000, 0.1),
 }
 const sensor = historyInput('sensor', 'history.sample.v1', { window: setting(settings, 'period'), resolution: 'raw', maxItems: 288 })
+fit(undefined, { fixed: { when: setting(settings, 'fixedScale'), min: setting(settings, 'scaleMin'), max: setting(settings, 'scaleMax') } })
 plot.rule(setting(settings, 'limit'), 'accent', '{value}')
-plot.bar('s', { …, emphasis: { atLeast: setting(settings, 'limit') } })
-fixedDomain(setting(settings, 'scaleMin'), setting(settings, 'scaleMax'))
+plot.bar('s', { …, paint: 'accent', track: { cut: setting(settings, 'limit') }, emphasis: { atLeast: setting(settings, 'limit') } })
 ```
 
 - **Colour.** `colorSetting(label, initial)` (setting kind `color`): `key` follows the household's key colour, or one of
   the categorical colours (`amber`, `blue`, `red`, `green`, `purple`, `teal`, `pink`, `grey`). The host paints the
-  widget's accent with it, so `accent` marks, fades, pills and accent text all follow; no layout reads it. Studio offers
-  Household and the eight colours. At most one per package (`COLOR_SETTING`); tinted appearance still turns it into the
-  key colour.
+  widget's accent with it, so `accent` marks, fades, muted past bars, pills and accent text all follow; no layout reads
+  it, and a chart's paints never name a setting. Studio offers Household and the eight colours. At most one per package
+  (`COLOR_SETTING`); tinted appearance still turns it into the key colour. A `tone` modifier inside the widget recolours
+  `accent` for its subtree, as a change chip does.
 - **Period.** A history request's `window` may be `setting(settings, key)` naming a choice setting whose options are all
-  history windows (`HISTORY_WINDOW` otherwise). The host asks for the Owner's window (`historyWindowFor`); every option
-  shares the resolution and `maxItems`, so size them for the longest. Two series on one time axis must name the same
-  setting. A caption can name the period with one text per option under `when`.
-- **Limit, goal and scale.** A rule's value, a bar emphasis threshold and either end of a fixed domain may be a number
-  setting (`SETTING_MISSING` otherwise). The host reads the setting when it draws. A scale the Owner switches between
-  automatic and fixed is two charts under `when` on a choice setting, one fitted and one fixed.
+  history windows (`HISTORY_WINDOW` otherwise), also in a request by size. Hosts read with `historyRequestFor(input, {
+  footprint, settings, declared })`, which takes the placed size's request and the Owner's window; every option shares
+  the resolution and `maxItems`, so size them for the longest. Two series on one time axis must name the same setting. A
+  caption can name the period with one text per option under `when`.
+- **Limit, goal and scale.** `{ ref: '$settings.<key>' }` (`setting(settings, key)`) may stand for a rule's value,
+  `emphasis: { atLeast }` and `track: { cut }` (number settings), and a linear scale's `fixed: { when, min, max }` (a
+  toggle setting and two numbers or number settings), which replaces the authored domain while the toggle is on and the
+  range increases. A missing or mistyped setting fails validation (`FIELD_MISSING`, `FIELD_TYPE`). The host reads the
+  values before it draws (`chartWithSettings`); an unread number draws nothing it sets: no rule, no cut, nothing muted.
 
 ## Charts of a repeated entry
 
@@ -180,9 +194,10 @@ stepped, plus one per item for an area's closing), while points, bars, intervals
 bar's track, divider and future dot each cost one more mark per item, an end dot two marks, a part one mark (the total
 one more), and a current-label pill two.
 
-A history input's summary also gives `summary.mean` (the average known reading or bucket, as `plot.mean` draws it) and,
-for state history, `summary.openings`, `summary.ongoing` and `summary.since` (when the ongoing span began), each null
-where the kind has none.
+A history input's summary also gives `summary.mean` (the average known reading or bucket, as `plot.mean` draws it), the
+latest bucket's `summary.lastTotal`, `summary.lastMin` and `summary.lastMax`, and, for state history, `summary.openings`,
+`summary.ongoing` and `summary.since` (when the ongoing span began), each null where the kind has none
+([history](history.md#windows)).
 
 `summary` names the generic formatter that will state the chart in words: `latest`, `extrema`, `compare`, `sum` or
 `transitions`.
@@ -217,8 +232,9 @@ report to text: `room.summary.latest`, `room.summary.min`, `room.summary.max` (s
 delta subtotal), each null where the kind has none, plus report fields such as `room.field('unit')`. With `compare:
 'previous'` in the request (HAK-485), `room.summary.previous`, `room.summary.change` and `room.summary.changePercent` state
 the value against the previous period up to the same point, for a delta chip such as "−8 % vs yesterday" (see
-[history](history.md#the-previous-period) and [Energy today](../../../examples/widget-v3/energy.ts)). The numbers always
-agree with what the chart draws. See [Indoor glance](../../../examples/widget-v3/glance.ts).
+[history](history.md#the-previous-period) and [Energy today](../../../examples/widget-v3/energy.ts)). `value(…, {
+magnitude: true })` shows a number without its sign, for a chip whose arrow already says up or down (HAK-488; see
+[Usage bars](../../../examples/widget-v3/usage-bars.ts)). The numbers always agree with what the chart draws. See [Indoor glance](../../../examples/widget-v3/glance.ts).
 
 ## Axes, legend and words
 
@@ -229,6 +245,8 @@ measured in the chart's own font (the label size, tabular figures).
   the household zone's wall clock, so half-hour offsets and DST days land on local hours. The densest ladder whose
   labels do not collide wins; then just the window's two ends; then none. A repeated local time on a fall-back night
   carries its offset (`01:00 GMT-5`).
+- Chrome text (ticks, the pill, rule labels, the legend) is set like a caption: mono capitals at the label size
+  (HAK-488). A rule's label is in the secondary ink.
 - Value ticks start at the fit step and coarsen by 2, 5 and 10 until labels clear each other. The top label carries the
   unit. Faint grid lines sit behind the marks.
 - `legend: 'latest'` names each line series with its latest value and its pattern swatch, wrapping if needed.

@@ -7,7 +7,7 @@ import { v3FootprintSpan, v3FootprintsOverlap } from './footprints.ts'
 import { clockField } from './clock.ts'
 import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
-import { historyCapabilityKind, historyCaps, historyWindows } from './history.ts'
+import { historyCapabilityKind, historyCaps, historyRequestAt, historyWindows } from './history.ts'
 import { calendarCaps, calendarColors, calendarRangeCapability, isCalendarColor } from './calendar-range.ts'
 import { layoutActions } from './grants.ts'
 import { inputReportSchema, isListInput, v3ListInputCap } from './list-input.ts'
@@ -140,14 +140,24 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     else if (input.history) {
       const cap = historyCaps[historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]]
       if (input.history.maxItems > cap) issues.push(issue('HISTORY_CAP','/inputs/' + alias + '/history/maxItems','≤ ' + cap,String(input.history.maxItems),'Request fewer items or a coarser resolution.'))
+      // Requests by size (HAK-488) name the widget's own fixed footprints.
+      for (const [size, request] of Object.entries(input.historyByFootprint ?? {})) {
+        const at = '/inputs/' + alias + '/historyByFootprint/' + pointerPart(size)
+        if (!manifest.layouts.some(layout => layout.footprint === size)) issues.push(issue('HISTORY_REQUEST',at,'a layout footprint',size,'Name one of the widget\'s own sizes.'))
+        if (request.maxItems > cap) issues.push(issue('HISTORY_CAP',at + '/maxItems','≤ ' + cap,String(request.maxItems),'Request fewer items or a coarser resolution.'))
+      }
       // P-HAK-18: the Owner picks the period from a choice setting whose options are all history windows.
-      if (typeof input.history.window === 'object') {
-        const declared = own(manifest.settings, input.history.window.ref.slice('$settings.'.length))
+      for (const [at, request] of [['/inputs/' + alias + '/history', input.history] as const, ...Object.entries(input.historyByFootprint ?? {})
+        .map(([size, request]) => ['/inputs/' + alias + '/historyByFootprint/' + pointerPart(size), request] as const)]) {
+        if (typeof request.window !== 'object') continue
+        const declared = own(manifest.settings, request.window.ref.slice('$settings.'.length))
         if (declared?.kind !== 'choice' || !declared.options.every(option => (historyWindows as readonly unknown[]).includes(option.value)))
-          issues.push(issue('HISTORY_WINDOW','/inputs/' + alias + '/history/window','a choice setting of history windows',input.history.window.ref,
-            'Offer the windows as a choice setting: options 6h, 24h, 7d or localDay.'))
+          issues.push(issue('HISTORY_WINDOW',at + '/window','a choice setting of history windows',request.window.ref,
+            'Offer the windows as a choice setting: options ' + historyWindows.join(', ') + '.'))
       }
     }
+    if (input.historyByFootprint && !input.history)
+      issues.push(issue('HISTORY_REQUEST','/inputs/' + alias + '/historyByFootprint','a default history request','none','Declare the request every other size reads.'))
   }
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     const path = '/inputs/' + alias + '/range'
@@ -364,7 +374,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             field = reportOf(alias); available = !alias.startsWith('$')
             // The previous period is read only when the input asks to compare (HAK-485); otherwise it would always be null.
             const input = own(manifest.inputs,alias)
-            if (input?.history && !input.history.compare && (parts[0] === 'previous' || (parts[0] === 'summary' && ['previous','change','changePercent'].includes(parts[1]!)))) {
+            if (input?.history && !historyRequestAt(input,footprint)?.compare && (parts[0] === 'previous' || (parts[0] === 'summary' && ['previous','change','changePercent'].includes(parts[1]!)))) {
               fail('HISTORY_COMPARE',path,'an input that compares',alias,'Add compare: \'previous\' to the input\'s history request.')
               return
             }
@@ -548,7 +558,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             const alias = ownerOf(source.ref,scope)
             const input = own(manifest.inputs,alias)
             const history = input && isHistoryCapability(input.capability)
-              ? { kind: historyCapabilityKind[input.capability], request: input.history } : undefined
+              ? { kind: historyCapabilityKind[input.capability], request: historyRequestAt(input,footprint) } : undefined
             if (source.each === undefined) return { list, history }
             // HAK-481: one series per entry of a list input, from the list each entry holds at `each`.
             const each = list.type === 'array' && list.items.type === 'object' && entriesOf({ref:source.ref}) ? own(list.items.properties,source.each) : undefined
@@ -558,7 +568,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
               return
             }
             return { list: each, history, repeat: list.type === 'array' ? list.maxItems : 1 }
-          }, manifest.settings)
+          }, (ref,at,expected) => ref.ref.startsWith('$settings.') ? resolve(ref,at,scope,expected)
+            : (fail('CHART_SETTING',at,'a widget setting',ref.ref,'Read the limit, goal or scale from one of the widget\'s settings.'), undefined))
           break
         // The More button opens the host-drawn drawer (ADR-039): one per layout, never inside a control or a list.
         case 'more':

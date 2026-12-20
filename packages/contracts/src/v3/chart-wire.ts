@@ -10,16 +10,17 @@ const field = z.string().max(129).regex(/^[A-Za-z][A-Za-z0-9_]{0,63}(?:\.[A-Za-z
 const listRef = z.strictObject({ ref: z.string().max(512).regex(/^(?:\$item|[A-Za-z]\w*)(?:\.[A-Za-z]\w*)+$/), each: name.optional() })
 const finite = z.number().refine(Number.isFinite)
 /** A literal or a number setting (P-HAK-18). */
-const settingRef = z.strictObject({ ref: z.string().max(72).regex(/^\$settings\.[A-Za-z]\w{0,63}$/) }) as z.ZodType<{ ref: `$settings.${string}` }>
+const settingRef = z.strictObject({ ref: z.string().max(72).regex(/^\$settings\.[A-Za-z]\w{0,63}$/) })
 const chartNumber = z.union([finite, settingRef])
 const band = z.strictObject({ kind: z.literal('band'), field, count: z.int().min(1).max(chartDevelopmentEnvelope.bands), of: z.enum(['hour', 'weekday']).optional() })
   .refine(scale => scale.of === undefined || scale.count === (scale.of === 'hour' ? 24 : 7), 'Fold hours into 24 cells and weekdays into 7.')
 const linear = z.strictObject({
   kind: z.literal('linear'),
-  domain: z.union([z.enum(['fit', 'includeZero']), z.tuple([chartNumber, chartNumber])
-    .refine(([a, b]) => typeof a !== 'number' || typeof b !== 'number' || a < b, 'Use an increasing domain.')]),
+  domain: z.union([z.enum(['fit', 'includeZero']), z.tuple([finite, finite]).refine(([a, b]) => a < b, 'Use an increasing domain.')]),
   unit: z.string().min(1).max(16).optional(), padding: z.enum(['auto', 'none']).optional(), resolution: z.number().positive().refine(Number.isFinite).optional(),
   minSpan: z.number().positive().refine(Number.isFinite).optional(),
+  // The Owner's fixed scale: a toggle setting, and a number or number setting at each end (P-HAK-18).
+  fixed: z.strictObject({ when: settingRef, min: chartNumber, max: chartNumber }).optional(),
 })
 const steps = z.strictObject({
   kind: z.literal('steps'), field, paints: z.array(name).min(2).max(chartDevelopmentEnvelope.thresholds + 1),
@@ -41,7 +42,8 @@ const mark: z.ZodType<V3ChartMark> = z.discriminatedUnion('type', [
   z.strictObject({ ...plotted, type: z.literal('bar'), x2: field.optional(), y2: field.optional(), baseline: z.union([finite, z.literal('plotMin')]).optional(),
     width: z.union([pixels(400), z.strictObject({ ratio: z.number().min(0.05).max(1) })]).optional(),
     cornerRadius: z.union([z.number().min(0).max(64).refine(Number.isFinite), z.literal('capsule')]).optional(), squareBase: z.boolean().optional(),
-    track: z.boolean().optional(), emphasis: z.union([z.literal('current'), z.strictObject({ atLeast: chartNumber })]).optional(),
+    track: z.union([z.boolean(), z.strictObject({ cut: chartNumber })]).optional(), currentDot: field.optional(),
+    emphasis: z.union([z.literal('current'), z.strictObject({ atLeast: chartNumber })]).optional(),
     future: z.literal('dots').optional(), dividers: z.boolean().optional() }),
   z.strictObject({ type: z.literal('interval'), source: name, x: field, x2: field, paint: name,
     where: z.strictObject({ field, equals: z.union([z.string().max(64), z.boolean(), finite]) }).optional(), openEnd: z.literal('asOf').optional(),

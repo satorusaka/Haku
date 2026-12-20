@@ -217,10 +217,14 @@ const setting = z.discriminatedUnion('kind', [
 ])
 const packageKey = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/)
 const release = z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/)
+const historyRequest = z.strictObject({ window: z.union([z.enum(['6h','24h','7d','localDay','local7d','local14d','localMonth']),
+  // P-HAK-18: a choice setting of windows, so the Owner picks the period.
+  z.strictObject({ ref: z.string().regex(/^\$settings\.[A-Za-z]\w{0,63}$/) })]), resolution: z.enum(['raw','minute','hour','day']),
+  maxItems: z.int().min(1).max(developmentEnvelope.items), compare: z.literal('previous').optional() })
 const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
   multiple: z.strictObject({ max: z.int().min(2).optional() }).optional(),
-  history: z.strictObject({ window: z.union([z.enum(['6h','24h','7d','localDay']), z.strictObject({ ref: z.string().regex(/^\$settings\.[A-Za-z]\w{0,63}$/) })]), resolution: z.enum(['raw','minute','hour','day']),
-    maxItems: z.int().min(1).max(developmentEnvelope.items), compare: z.literal('previous').optional() }).optional(),
+  history: historyRequest.optional(),
+  historyByFootprint: z.record(z.string().max(16).regex(/^\d{1,2}x\d{1,2}$/), historyRequest).refine(sizes => Object.keys(sizes).length <= 16, 'Give at most 16 sizes.').optional(),
   range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
     maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() }))
 // Preview samples (doc 30): reports are checked against their capability semantically, so authors get the report codes.

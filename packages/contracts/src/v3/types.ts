@@ -292,7 +292,8 @@ export type V3Node = V3Common & (
  * (P-HAK-18); every option shares the resolution and maxItems.
  */
 export type V3HistoryRequest = { window: V3HistoryWindow | V3Ref; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number; compare?: 'previous' }
-export type V3HistoryWindow = '6h' | '24h' | '7d' | 'localDay'
+/** Elapsed windows end now; local windows run midnight to midnight in the zone: today, the last 7 or 14 days, this month (HAK-488). */
+export type V3HistoryWindow = '6h' | '24h' | '7d' | 'localDay' | 'local7d' | 'local14d' | 'localMonth'
 /** What a calendar range input asks for: the dates it shows and how many events it can take (doc 25). */
 export type V3CalendarRangeRequest = { span: 'upcoming' | 'days3' | 'week' | 'month' | 'twoMonths'; maxItems: number }
 /** A tile's outline. `capsule` is declared by the widget, per layout, on a one-row or one-column footprint (1x1 is a circle). */
@@ -346,6 +347,11 @@ export type V3PackageKind = 'widget' | 'complication'
  */
 export type V3InputDeclaration = {
   capability: string; optional?: boolean; multiple?: V3MultipleInput; history?: V3HistoryRequest; range?: V3CalendarRangeRequest
+  /**
+   * A history input's request at particular tile footprints (HAK-488), over `history` at those sizes: the same resource
+   * read for today at 4×2 and for the month at 4×4. Keys are fixed layout footprints such as `4x4`.
+   */
+  historyByFootprint?: Record<string, V3HistoryRequest>
 }
 /** Up to `max` resources (2–8) bound to one input, combined into one report in the order they are bound. */
 /** Several resources in order. `max` limits how many the Owner may pick; without it there is no limit (P-HAK-17). */

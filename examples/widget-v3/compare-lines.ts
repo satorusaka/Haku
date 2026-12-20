@@ -1,9 +1,9 @@
 import {
-  caption, chart, fit, fixedDomain, historyInput, modify, plot, preview, repeatList, setting, stack, text, textSetting, tone, value, widget,
+  caption, chart, fit, historyInput, modify, plot, preview, repeatList, setting, stack, text, textSetting, tone, value, widget,
   windowTime,
 } from '@haku/sdk/v3'
 import { insideOutside } from './chart-samples.ts'
-import { periodSetting, scaleSettings, scaled } from './chart-parts.ts'
+import { fixedScale, periodSetting, scaleSettings } from './chart-parts.ts'
 import { moment } from './samples.ts'
 
 // Compare (P-HAK-18, Chart Widgets A3): up to four histories of the same kind of number on one time axis and one scale,
@@ -18,9 +18,9 @@ const settings = {
 }
 const series = historyInput('series', 'history.sample.v1', { window: setting(settings, 'period'), resolution: 'raw', maxItems: 288 }, { multiple: { max: 4 } })
 
-const lines = (fixed: boolean) => chart({
+const lines = chart({
   sources: { a: series.series },
-  scales: { x: windowTime(), y: fixed ? fixedDomain(setting(settings, 'scaleMin'), setting(settings, 'scaleMax')) : fit(undefined, { resolution: 0.1 }) },
+  scales: { x: windowTime(), y: fit(undefined, { resolution: 0.1, ...fixedScale(settings) }) },
   axes: ['x'], summary: 'compare',
 }, plot.line('a', 'at', 'value', { paint: 'entry', gaps: 'break', curve: 'monotone', endDot: true }))
 
@@ -32,7 +32,7 @@ const base = widget('haku.compare', '1.0.0', 'Compare', [series], {
         modify(stack({ axis: 'horizontal', align: 'baseline', gap: 6 }, { ...text('━', 'caption'), accent: true }, caption(entry['entry.name'])), tone(entry['entry.color'])),
         value(entry['summary.latest'], { unit: entry.unit, unitStyle: 'compact', digits: 1, fallback: '—', typography: { size: 28, weight: 'thin' } }),
       ) }),
-    ...scaled(settings, lines),
+    lines,
   ),
 }, settings)
 

@@ -28,10 +28,10 @@ export function historyCapabilitiesOf(entity: Entity, own: readonly string[]): s
 
 /** What Home Assistant can answer per kind: every window, the resolutions its rows and statistics have. */
 const offers: Record<HistoryKind, { kind: HistoryKind; windows: readonly string[]; resolutions: readonly string[]; maxItems: number }> = {
-  sample: { kind: 'sample', windows: ['6h', '24h', '7d', 'localDay'], resolutions: ['raw', 'minute'], maxItems: historyCaps.sample },
-  envelope: { kind: 'envelope', windows: ['6h', '24h', '7d', 'localDay'], resolutions: ['minute', 'hour', 'day'], maxItems: historyCaps.envelope },
-  delta: { kind: 'delta', windows: ['6h', '24h', '7d', 'localDay'], resolutions: ['minute', 'hour', 'day'], maxItems: historyCaps.delta },
-  state: { kind: 'state', windows: ['6h', '24h', '7d', 'localDay'], resolutions: ['raw'], maxItems: historyCaps.state },
+  sample: { kind: 'sample', windows: ['6h', '24h', '7d', 'localDay', 'local7d', 'local14d', 'localMonth'], resolutions: ['raw', 'minute'], maxItems: historyCaps.sample },
+  envelope: { kind: 'envelope', windows: ['6h', '24h', '7d', 'localDay', 'local7d', 'local14d', 'localMonth'], resolutions: ['minute', 'hour', 'day'], maxItems: historyCaps.envelope },
+  delta: { kind: 'delta', windows: ['6h', '24h', '7d', 'localDay', 'local7d', 'local14d', 'localMonth'], resolutions: ['minute', 'hour', 'day'], maxItems: historyCaps.delta },
+  state: { kind: 'state', windows: ['6h', '24h', '7d', 'localDay', 'local7d', 'local14d', 'localMonth'], resolutions: ['raw'], maxItems: historyCaps.state },
 }
 const minuteMs = 60_000
 const resolutionMs = { raw: 0, minute: 5 * minuteMs, hour: 60 * minuteMs, day: 24 * 60 * minuteMs } as const

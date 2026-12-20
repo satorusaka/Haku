@@ -1,9 +1,9 @@
 import {
-  caption, chart, colorSetting, fit, fixedDomain, historyInput, joined, level, numberSetting, plot, preview, setting, stack, text, textSetting,
+  caption, chart, colorSetting, fit, historyInput, joined, level, numberSetting, plot, preview, setting, stack, text, textSetting,
   value, widget, windowTime,
 } from '@haku/sdk/v3'
 import { studyCo2 } from './chart-samples.ts'
-import { scaleSettings, scaled } from './chart-parts.ts'
+import { fixedScale, scaleSettings } from './chart-parts.ts'
 import { moment } from './samples.ts'
 
 // Needle bars (P-HAK-18, Chart Widgets D): a day of a level that matters when it runs high, such as CO₂, noise or power,
@@ -20,9 +20,9 @@ const sensor = historyInput('sensor', 'history.envelope.v1', { window: '24h', re
 const unit = sensor.field('unit')
 const limit = setting(settings, 'limit')
 
-const stems = (fixed: boolean) => chart({
+const stems = chart({
   sources: { s: sensor.series },
-  scales: { x: windowTime(), y: fixed ? fixedDomain(setting(settings, 'scaleMin'), setting(settings, 'scaleMax')) : fit() },
+  scales: { x: windowTime(), y: fit(undefined, fixedScale(settings)) },
   axes: ['x'], summary: 'extrema',
 }, plot.bar('s', { x: 'start', x2: 'end', y: 'max.value', baseline: 'plotMin', paint: 'accent', width: 2, cornerRadius: 'capsule', emphasis: { atLeast: limit } }),
    plot.rule(limit, 'accent', '{value}'))
@@ -39,7 +39,7 @@ const base = widget('haku.needle-bars', '1.0.0', 'Needle bars', [sensor], {
         value(sensor.summary.max, { unit, unitStyle: 'compact', digits: 0, fallback: '—', typography: { size: 12, weight: 'medium' } }),
       ),
     ),
-    ...scaled(settings, stems),
+    stems,
   ),
 }, settings)
 

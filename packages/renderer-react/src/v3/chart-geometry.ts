@@ -1,7 +1,7 @@
 // Chart scales and geometry (HAK-229, Widget Framework doc 17). Pure arithmetic: given a chart, its checked reports and
 // a plot size, return plain shapes in plot pixels. No React, no DOM, no measurement. Axes and labels are HAK-230.
 import { knownZone, local } from './chart-text.ts'
-import { historyTime, isChartStat, type HistoryReport, type V3Chart, type V3ChartLinear, type V3ChartMark, type V3ChartNumber } from '@haku/contracts/v3'
+import { historyTime, isChartStat, type HistoryReport, type V3DrawnChart, type V3ChartLinear as Linear, type V3DrawnMark } from '@haku/contracts/v3'
 
 export type Plot = { width: number; height: number }
 /** `label`: the legend's name for a source drawn per list entry (HAK-481), its entry's name. */
@@ -28,6 +28,10 @@ export type ChartShape =
   | { kind: 'unknown'; mark: -1; x: number; width: number }
   /** The full lane under a state timeline, or the full-height track behind a bar (HAK-484). */
   | { kind: 'track'; mark: number; x: number; y?: number; width: number; height: number; radius?: number }
+  /** A cut across a bar's track and the bar at a value, such as a goal (HAK-488). */
+  | { kind: 'cut'; mark: number; x: number; y: number; width: number }
+  /** A ringed dot on the current bar, such as now within today's range (HAK-488). Drawn above the clip. */
+  | { kind: 'currentDot'; mark: number; at: Point; paint: string }
   /** A dashed line between two neighbouring bars' slots. */
   | { kind: 'divider'; mark: number; x: number }
   /** The latest point of a line, with a soft halo (HAK-485). */
@@ -86,8 +90,6 @@ export function niceStep(span: number, intervals: number, resolution = 0) {
   return 10 * power
 }
 const snap = (value: number) => Number(value.toPrecision(12))
-/** A chart number after the host has read its settings (resolveChartSettings); an unread setting is NaN. */
-export const literal = (value: V3ChartNumber) => typeof value === 'number' ? value : NaN
 
 /**
  * A linear domain. fit: observed values and rules, with edges moved out to the next step multiple (a value already on
@@ -95,8 +97,8 @@ export const literal = (value: V3ChartNumber) => typeof value === 'number' ? val
  * `minSpan` widens a narrower fit to that span around the data's middle (HAK-462).
  * includeZero: the same fit, stretched to reach zero. Temperature never gets an implicit zero.
  */
-export function linearDomain(scale: V3ChartLinear, values: number[], intervals = 4): { domain: [number, number]; step?: number } {
-  if (Array.isArray(scale.domain)) return { domain: [literal(scale.domain[0]), literal(scale.domain[1])] }
+export function linearDomain(scale: Linear<never>, values: number[], intervals = 4): { domain: [number, number]; step?: number } {
+  if (Array.isArray(scale.domain)) return { domain: [scale.domain[0], scale.domain[1]] }
   const finite = values.filter(Number.isFinite)
   const zero = scale.domain === 'includeZero'
   if (zero) finite.push(0)
@@ -142,7 +144,7 @@ const time = (value: unknown) => {
  * The shared time domain: a history report's requested window, or with `domain: 'items'` the first to the last instant
  * any mark reads from its source (HAK-296), so a forecast fills the plot. A lone instant gets half an hour either side.
  */
-export function timeDomain(chart: V3Chart, sources: Record<string, ChartSourceData>): [number, number] | undefined {
+export function timeDomain(chart: V3DrawnChart, sources: Record<string, ChartSourceData>): [number, number] | undefined {
   if (chart.scales.x?.kind !== 'time') return undefined
   if (chart.scales.x.domain === 'window') {
     const report = Object.values(sources).find(source => source.report)?.report
@@ -243,7 +245,7 @@ function statOf(items: Record<string, unknown>[], field: string, stat: 'min' | '
  * Geometry for every mark in paint order. `now` is the host's server-derived time: an open interval ends at
  * min(asOf, now, window end), and the current bar is the partial bucket or the one containing now.
  */
-export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourceData>, plot: Plot, now: number): ChartGeometry {
+export function chartGeometry(chart: V3DrawnChart, sources: Record<string, ChartSourceData>, plot: Plot, now: number): ChartGeometry {
   const { width: W, height: H } = plot
   const shapes: ChartShape[] = []
   let clipped = 0
@@ -268,6 +270,7 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
         const v = num(read(item, mark.y2)); if (v !== undefined) values.push(v)
       }
       if (mark.type === 'bar' && mark.y2 === undefined && mark.baseline !== 'plotMin') values.push(mark.baseline ?? 0)
+      if (mark.type === 'bar' && typeof mark.track === 'object' && Number.isFinite(mark.track.cut)) values.push(mark.track.cut)
       if (mark.type === 'area' && typeof mark.baseline === 'number') values.push(mark.baseline)
       if (mark.type === 'rule' && typeof mark.value === 'number' && !Array.isArray(chart.scales.y.domain)) values.push(mark.value)
     }
@@ -300,7 +303,7 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
     ? windowed.gaps.map(gap => [x(Math.max(historyTime(gap.start)!, start)), x(Math.min(historyTime(gap.end)!, end))] as const).filter(([a, b]) => b > a) : []
   for (const [from, to] of unknown) shapes.push({ kind: 'unknown', mark: -1, x: from, width: to - from })
 
-  chart.marks.forEach((mark: V3ChartMark, index) => {
+  chart.marks.forEach((mark: V3DrawnMark, index) => {
     switch (mark.type) {
       case 'line': case 'area': case 'point': {
         const source = sources[mark.source]
@@ -353,6 +356,9 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
           return room * (mark.width?.ratio ?? (category ? 0.6 : 1))
         }
         const radius = (w: number) => mark.cornerRadius === 'capsule' ? w / 2 : mark.cornerRadius
+        const cutValue = typeof mark.track === 'object' ? mark.track.cut : undefined
+        const cutAt = cutValue !== undefined && Number.isFinite(cutValue) && cutValue >= low && cutValue <= high ? yScale(cutValue) : undefined
+        const ownBuckets = !category && !buckets
         if (!category && !buckets) buckets = slots.map(slot => ({ at: (slot.left + slot.right) / 2, t: slot.from!, span: slot.to! - slot.from! }))
         slots.forEach((slot, n) => {
           const { item, i, from, to } = slot
@@ -360,7 +366,10 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
           const w = width(slot), left = (slot.left + slot.right) / 2 - w / 2
           if (mark.track) shapes.push({ kind: 'track', mark: index, x: left, y: 0, width: w, height: H, ...(radius(w) ? { radius: radius(w) } : {}) })
           const v = num(read(item, mark.y)), v2 = mark.y2 === undefined ? undefined : num(read(item, mark.y2))
-          if (v === undefined || (mark.y2 !== undefined && v2 === undefined)) return // Unknown leaves a gap.
+          if (v === undefined || (mark.y2 !== undefined && v2 === undefined)) { // Unknown leaves a gap.
+            if (cutAt !== undefined) shapes.push({ kind: 'cut', mark: index, x: left, y: cutAt, width: w })
+            return
+          }
           const partial = item.partial === true
           const last = i === items.length - 1
           // The last bucket is current when partial, when it holds now, or when it reaches the end of a window that ends now.
@@ -384,11 +393,14 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
             if (bottom > H) { top -= bottom - H; bottom = H }
           }
           const emphasis = mark.emphasis
-          const muted = emphasis === undefined ? false : emphasis === 'current' ? !current : Math.max(v, v2 ?? -Infinity) < literal(emphasis.atLeast)
+          const muted = emphasis === undefined ? false : emphasis === 'current' ? !current : Math.max(v, v2 ?? -Infinity) < emphasis.atLeast
           const r = radius(w)
           shapes.push({ kind: 'rect', mark: index, x: left, y: top, width: w, height: bottom - top, paint: mark.paint,
             ...(current ? { current } : {}), ...(partial ? { partial } : {}), ...(muted ? { muted } : {}), ...(r ? { radius: r } : {}),
             ...(mark.squareBase && v2 === undefined ? { base: v >= baseline ? 'bottom' as const : 'top' as const } : {}) })
+          if (cutAt !== undefined) shapes.push({ kind: 'cut', mark: index, x: left, y: cutAt, width: w })
+          const dot = current && mark.currentDot !== undefined ? num(read(item, mark.currentDot)) : undefined
+          if (dot !== undefined) shapes.push({ kind: 'currentDot', mark: index, at: [left + w / 2, Math.min(bottom, Math.max(top, y(dot)))], paint: mark.paint })
         })
         // Buckets still to come in the window (HAK-485): a faint dot at the baseline in each, as many as the report may carry.
         const window = source.report
@@ -399,6 +411,8 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
           for (let t = lastEnd; step > 0 && Number.isFinite(t) && t < end && count < window.maxItems; t += step, count++) {
             const w = width({ left: x(t), right: x(Math.min(t + step, end)) })
             shapes.push({ kind: 'dot', mark: index, at: [x(t) + (x(Math.min(t + step, end)) - x(t)) / 2, base - Math.min(2, w / 2)], radius: Math.min(1.6, Math.max(0.8, w / 4)), paint: 'secondary', faint: true })
+            // Days still to come keep their place on the axis too, so a month reads 1, 8, 15, 22, 29 (HAK-488).
+            if (ownBuckets) buckets!.push({ at: x(t) + (x(Math.min(t + step, end)) - x(t)) / 2, t, span: step })
           }
         }
         return
@@ -484,7 +498,7 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
         if (!yScale) return
         const stat = isChartStat(mark.value) ? mark.value : undefined
         const items = stat ? sources[stat.source]?.items ?? [] : []
-        const value = !stat ? literal(mark.value as V3ChartNumber) : stat.stat === 'mean' ? meanOf(items, stat.field) : statOf(items, stat.field, stat.stat)?.value
+        const value = !stat ? mark.value as number : stat.stat === 'mean' ? meanOf(items, stat.field) : statOf(items, stat.field, stat.stat)?.value
         if (value === undefined || !Number.isFinite(value)) return
         // A threshold outside a fixed domain is never hidden: it sits on the edge with an off-scale cue.
         const offScale = value > high ? 'above' : value < low ? 'below' : undefined
@@ -534,7 +548,7 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
       }
       case 'label': {
         const source = sources[mark.source]
-        const xField = chart.marks.find((other): other is Extract<V3ChartMark, { x: string }> => 'x' in other && 'source' in other && other.source === mark.source)?.x
+        const xField = chart.marks.find((other): other is Extract<V3DrawnMark, { x: string }> => 'x' in other && 'source' in other && other.source === mark.source)?.x
         const best = source && statOf(source.items, mark.field, mark.stat, xField)
         if (!best || !yScale || best.t === undefined) return
         shapes.push({ kind: 'label', mark: index, at: [x(best.t), y(best.value)], text: best.value, paint: mark.paint ?? 'primary' })
@@ -558,6 +572,8 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
  */
 export const mutedPaint = (color: string, theme: 'light' | 'dark' = 'dark') =>
   theme === 'light' ? `color-mix(in srgb, ${color} 32%, #e9e9e6)` : `color-mix(in srgb, ${color} 24%, #55585f)`
+/** A bar's track (HAK-484, HAK-488): a neutral, faint column, whatever the key colour, as on the round 3 board. */
+export const barTrackPaint = (theme: 'light' | 'dark' = 'dark') => theme === 'light' ? 'rgba(16, 18, 20, 0.07)' : 'rgba(255, 255, 255, 0.08)'
 /**
  * A rect path with corner radius `r`, square on its `base` side. A capsule passes half its width.
  */

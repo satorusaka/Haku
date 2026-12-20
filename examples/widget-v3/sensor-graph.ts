@@ -1,9 +1,9 @@
 import {
-  bleed, caption, level, chart, colorSetting, fit, fixedDomain, historyInput, joined, modify, plot, preview, setting, stack, text, textSetting, value,
+  bleed, caption, level, chart, colorSetting, fit, historyInput, joined, modify, plot, preview, setting, stack, text, textSetting, value,
   verticalFade, widget, windowTime,
 } from '@haku/sdk/v3'
 import { livingRoom } from './chart-samples.ts'
-import { periodSetting, perPeriod, scaleSettings, scaled } from './chart-parts.ts'
+import { fixedScale, periodSetting, perPeriod, scaleSettings } from './chart-parts.ts'
 import { moment } from './samples.ts'
 
 // Sensor graph (P-HAK-18, Chart Widgets A1 and A2): any number's history, such as a temperature, humidity or CO₂. One
@@ -26,9 +26,9 @@ const small = (expr: Parameters<typeof value>[0], strong = false) =>
 
 const note = (words: string) => level(text(words, 'body', { size: 12 }), 'secondary')
 
-const trend = (fixed: boolean, average: boolean) => chart({
+const trend = (average: boolean) => chart({
   sources: { a: sensor.series },
-  scales: { x: windowTime(), y: fixed ? fixedDomain(setting(settings, 'scaleMin'), setting(settings, 'scaleMax')) : fit(undefined, { resolution: 0.1, padding: average ? 'none' : 'auto' }) },
+  scales: { x: windowTime(), y: fit(undefined, { resolution: 0.1, padding: average ? 'none' : 'auto', ...fixedScale(settings) }) },
   paints: { wash: verticalFade('accent', { light: 0.28, dark: 0.38 }, 0) }, summary: 'extrema', ...(average ? { axes: ['x' as const] } : {}),
 }, plot.area('a', 'at', 'value', { paint: 'wash', baseline: 'plotMin', gaps: 'break', curve: 'monotone' }),
    ...(average ? [plot.rule(plot.mean('a', 'value'), 'secondary')] : []),
@@ -39,7 +39,7 @@ const base = widget('haku.sensor-graph', '1.0.0', 'Sensor graph', [sensor], {
   '2x2': stack({ axis: 'vertical', align: 'stretch', gap: 4, fill: true },
     stack({ axis: 'horizontal', align: 'start', justify: 'between', gap: 8 }, caption(name), ...perPeriod(settings, offered, words => caption(words))),
     reading(38),
-    ...scaled(settings, fixed => modify(trend(fixed, false), bleed('horizontal'), bleed('bottom'))),
+    modify(trend(false), bleed('horizontal'), bleed('bottom')),
   ),
   // A2: reading left, average and range right, the trend with its average line and time labels under them.
   '4x2': stack({ axis: 'vertical', align: 'stretch', gap: 6, fill: true },
@@ -53,7 +53,7 @@ const base = widget('haku.sensor-graph', '1.0.0', 'Sensor graph', [sensor], {
         stack({ axis: 'horizontal', align: 'baseline', gap: 3 }, small(sensor.summary.min), note('–'), small(sensor.summary.max)),
       ),
     ),
-    ...scaled(settings, fixed => trend(fixed, true)),
+    trend(true),
   ),
 }, settings)
 
