@@ -10,7 +10,8 @@ import { actionKey, v1DisplayView } from './v1View.ts'
 import type { V1DisplayView } from './v1View.ts'
 
 /** A widget's command: which placed widget, and the input, action and arguments its control asked for. */
-export type DisplayCommand = { instanceId: string; inputKey: string; action: string; args: Record<string, number | boolean | string> }
+/** `resourceId`: the entry of a list input the command acts on (HAK-482). */
+export type DisplayCommand = { instanceId: string; inputKey: string; action: string; args: Record<string, number | boolean | string>; resourceId?: string }
 /**
  * A command the device did not carry out as asked. The widget drops what it showed and its state line shows the message
  * in the tone (doc 27), as v2's command outcome tags: FAILED is a danger, NO REPLY and MISMATCH warn, CANCELED is neutral.
@@ -371,7 +372,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
   function command(intent: DisplayCommand): Promise<void> {
     const { instanceId } = intent
     const current = view.value
-    if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action))) {
+    if (!ready.value || !current?.allowedActions.get(instanceId)?.has(actionKey(intent.inputKey, intent.action, intent.resourceId))) {
       return Promise.reject(new CommandRefused('Not allowed', 'danger'))
     }
     const id = crypto.randomUUID()
