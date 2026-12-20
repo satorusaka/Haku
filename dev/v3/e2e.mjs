@@ -113,7 +113,10 @@ try {
     // Segments and marquees can still be settling a frame after fonts load: compare until they agree, up to 2 s.
     for (let tries = 0; ; tries++) {
       const [a, b] = [await box(studio), await box(display)]
-      if (JSON.stringify(a) === JSON.stringify(b) || tries >= 20) { assert.deepEqual(a, b); break }
+      // Whole-pixel widths of the same text can round a pixel apart when it starts at a different sub-pixel offset
+      // (Glance 2×2: 85 vs 86 px, HAK-341): allow 1 px per measure, nothing more.
+      const near = a.length === b.length && a.flat().every((value, index) => Math.abs(value - b.flat()[index]) <= 1)
+      if (near || tries >= 20) { if (!near) assert.deepEqual(a, b); break }
       await display.waitForTimeout(100)
     }
     const inspect = page => widget(page).locator('article').evaluate(n=>({
@@ -720,7 +723,8 @@ try {
   assert.equal(blindRequest.request().postDataJSON().args.position,80)
   await display.waitForFunction(() => {
     const slider=document.querySelector('[role=slider][aria-label="Open percentage"]')
-    return slider?.getAttribute('aria-valuenow')==='30' && slider.dataset.pending==='true'
+    // A dropped slider holds where it was let go until the device reports (control.tsx); the scene still draws the blind where it is.
+    return slider?.getAttribute('aria-valuenow')==='80' && slider.dataset.pending==='true'
   })
   await display.locator('.hv3-value').getByText('30%',{exact:true}).waitFor()
   blind = await blindGeometry()
@@ -763,7 +767,8 @@ try {
   await display.getByText(/^Opening$/).waitFor()
   await display.waitForFunction(() => {
     const slider=document.querySelector('[role=slider][aria-label="Open percentage"]')
-    return slider?.getAttribute('aria-valuenow')==='30' && slider.dataset.pending==='true'
+    // A dropped slider holds where it was let go until the device reports (control.tsx); the scene still draws the blind where it is.
+    return slider?.getAttribute('aria-valuenow')==='80' && slider.dataset.pending==='true'
   })
   await display.locator('.hv3-value').getByText('30%',{exact:true}).waitFor()
   blind=await blindGeometry()
