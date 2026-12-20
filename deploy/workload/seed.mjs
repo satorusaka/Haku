@@ -45,7 +45,7 @@ export async function seed() {
   }, 201))
   const owner = async (path, options) => (await api(path, { cookie: login.session, ...options })).result
   const { items: [{ id: spaceId }] } = await owner('/spaces')
-  const { items: definitions } = await owner('/widgets')
+  const { items: definitions } = await owner('/widgets?limit=100')
   const light = definitions.find(item => item.key === 'haku.light')
   assert.ok(light, 'The built-in light must be present.')
 
