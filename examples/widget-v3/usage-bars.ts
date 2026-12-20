@@ -15,7 +15,7 @@ const meter = historyInput('meter', 'history.delta.v1', { window: 'localDay', re
     '4x4': { window: 'localMonth', resolution: 'day', maxItems: 31, compare: 'previous' },
   },
 })
-const settings = metricSettings('Energy', 'bolt', 'amber', 1)
+const settings = metricSettings('Energy', 'bolt', 'key', 1)
 const unit = meter.field('unit')
 
 const bars = (ratio: number, average?: 'line' | 'labelled') => chart({

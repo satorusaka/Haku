@@ -2,7 +2,7 @@ import {
   background, caption, choiceSetting, clip, historyInput, joined, modify, padding, preview, setting, stack, text, textSetting, tone, value, widget,
   type V3Node,
 } from '@haku/sdk/v3'
-import { periodSetting, perPeriod } from './chart-parts.ts'
+import { periodSetting, perPeriod, nameCaption } from './chart-parts.ts'
 import { energyToday, moment } from './samples.ts'
 
 // Delta stat (P-HAK-18, Chart Widgets G): a meter's total for the period, such as energy or water, with a chip that says
@@ -37,7 +37,7 @@ const chips = [
 
 const base = widget('haku.delta-stat', '1.0.0', 'Delta stat', [meter], {
   '2x1': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 2, fill: true },
-    ...perPeriod(settings, offered, words => caption(joined(' · ', setting(settings, 'label'), words))),
+    ...perPeriod(settings, offered, words => text(joined(' · ', setting(settings, 'label'), words), 'caption', { lines: 1 })),
     stack({ axis: 'horizontal', align: 'baseline', justify: 'between', gap: 6 },
       value(meter.summary.total, { unit: meter.field('unit'), unitStyle: 'compact', digits: 1, fallback: '—', typography: { size: 24, weight: 'thin' } }),
       ...chips,

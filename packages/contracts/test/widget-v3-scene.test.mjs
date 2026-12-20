@@ -217,7 +217,7 @@ test('clock hands sweep only on their own clock angle, and seconds only sweep', 
 })
 
 test('dashed strokes and level paints validate', () => {
-  const dashed = {...line,paint:'level',dash:[4,op('mul',2,ref('$scene.unit'))]}
+  const dashed = {...line,paint:'level',dash:[4,op('mul',2,ref('$scene.width'))]}
   assert.deepEqual(validateManifest(manifest(oneMark(dashed))),[])
   assert.deepEqual(validateManifest(manifest(oneMark({type:'rect',x:0,y:0,width:10,height:10,fill:'levelStrong'}))),[])
   const produce = mark => validateManifest(manifest(oneMark(mark)))[0]

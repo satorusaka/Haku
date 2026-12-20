@@ -15,7 +15,7 @@ export type SceneRendererProps = {
   paints?: Record<string,string>
   className?: string
   decorative?: boolean
-  /** CSS pixels per layout unit (zoom / 100). Fill scenes expose it as `$scene.unit`. */
+  /** CSS pixels per layout unit (zoom / 100). A fill scene draws in layout units, so it scales with the page zoom. */
   unit?: number
   /** The scene's JSON pointer in its manifest, exposed as data-path for measurement. */
   path?: string
@@ -267,7 +267,8 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   const affordable=useMemo(()=>sceneWithinBudget(scene),[scene])
   if (!affordable) return <span data-render-failed="true" data-path={path} hidden/>
   if (![width,height].every(Number.isFinite)||width<=0||height<=0) return null
-  const viewport=sceneViewport(scene.size,measured,scene.align)
+  const zoom=fill&&Number.isFinite(unit)&&unit>0?unit:1
+  const viewport=sceneViewport(scene.size,measured,scene.align,zoom)
   // A fill scene draws nothing until its box is measured, so marks never resolve against a guessed size.
   if (!viewport) return fill ? <svg ref={svgRef} className={className} width="100%" height="100%" aria-hidden data-scene="true" data-path={path} data-fit="fill"/> : null
   const {width:logicalWidth,height:logicalHeight}=viewport
@@ -281,11 +282,11 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   blurValues.forEach((blur,index)=>{ clipIds[blurKey(blur)]=`${prefix}-blur-${index}` })
   // The host's soft shadow, sized from the scene's shorter side so it scales with the scene.
   const shade=Math.min(logicalWidth,logicalHeight)
-  // A fill scene draws one unit per CSS px; a fixed scene is scaled to fit its measured box.
-  const textScale=fill ? 1 : measured&&measured.width>0&&measured.height>0 ? Math.min(measured.width/logicalWidth,measured.height/logicalHeight) : undefined
+  // A fill scene draws one layout unit per zoom/100 CSS px; a fixed scene is scaled to fit its measured box.
+  const textScale=fill ? zoom : measured&&measured.width>0&&measured.height>0 ? Math.min(measured.width/logicalWidth,measured.height/logicalHeight) : undefined
   const viewportId=`${prefix}-viewport`
   const paints={...defaultPaints,...providedPaints,...Object.fromEntries(Object.entries(paintIds).map(([name,id])=>[name,`url(#${id})`]))}
-  const sceneScope={...scope,$scene:{width:logicalWidth,height:logicalHeight,unit:fill&&Number.isFinite(unit)&&unit>0?unit:1}}
+  const sceneScope={...scope,$scene:{width:logicalWidth,height:logicalHeight}}
   const resolver:SceneResolver=(ref)=> {
     let value:unknown=sceneScope
     for (const key of ref.split('.')) {

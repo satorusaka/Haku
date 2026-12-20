@@ -3,7 +3,7 @@ import {
   verticalFade, widget, windowTime,
 } from '@haku/sdk/v3'
 import { livingRoom } from './chart-samples.ts'
-import { fixedScale, periodSetting, perPeriod, scaleSettings } from './chart-parts.ts'
+import { fixedScale, periodSetting, perPeriod, scaleSettings, nameCaption } from './chart-parts.ts'
 import { moment } from './samples.ts'
 
 // Sensor graph (P-HAK-18, Chart Widgets A1 and A2): any number's history, such as a temperature, humidity or CO₂. One
@@ -13,7 +13,7 @@ import { moment } from './samples.ts'
 const offered = ['6h', '24h'] as const
 const settings = {
   label: textSetting('Name', 'Sensor'),
-  color: colorSetting('Colour', 'teal'),
+  color: colorSetting('Colour'),
   period: periodSetting('6h', offered),
   ...scaleSettings(0, 40),
 }
@@ -37,7 +37,7 @@ const trend = (average: boolean) => chart({
 const base = widget('haku.sensor-graph', '1.0.0', 'Sensor graph', [sensor], {
   // A1: the reading at the inset, the trend bled to the left, right and bottom edges.
   '2x2': stack({ axis: 'vertical', align: 'stretch', gap: 4, fill: true },
-    stack({ axis: 'horizontal', align: 'start', justify: 'between', gap: 8 }, caption(name), ...perPeriod(settings, offered, words => caption(words))),
+    stack({ axis: 'horizontal', align: 'start', justify: 'between', gap: 8 }, nameCaption(name), ...perPeriod(settings, offered, words => caption(words))),
     reading(38),
     modify(trend(false), bleed('horizontal'), bleed('bottom')),
   ),
@@ -45,7 +45,7 @@ const base = widget('haku.sensor-graph', '1.0.0', 'Sensor graph', [sensor], {
   '4x2': stack({ axis: 'vertical', align: 'stretch', gap: 6, fill: true },
     stack({ axis: 'horizontal', align: 'start', justify: 'between', gap: 8 },
       stack({ axis: 'vertical', align: 'start', gap: 4 },
-        ...perPeriod(settings, offered, words => caption(joined(' · ', name, words))),
+        ...perPeriod(settings, offered, words => nameCaption(joined(' · ', name, words))),
         reading(34),
       ),
       stack({ axis: 'vertical', align: 'end', gap: 3 },

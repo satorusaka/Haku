@@ -66,7 +66,7 @@ export function checkScene(
           return
         }
         kind = 'number'; break
-      case '$scene.width': case '$scene.height': case '$scene.unit': kind = 'number'; break
+      case '$scene.width': case '$scene.height': kind = 'number'; break
       case '$index': kind = 'integer'; break
     }
     if (!kind) fail('FIELD_MISSING',at,expected.join(' or '),ref.ref,'Select a supported clock field, scene size or repeat binding.')

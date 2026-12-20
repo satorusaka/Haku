@@ -251,6 +251,17 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
   // The pill takes the colour of the first solid mark that draws data.
   const pillPaint = chart.marks.flatMap(mark => 'source' in mark && 'paint' in mark && mark.paint && mark.paint !== 'entry' && !chart.paints?.[mark.paint] ? [mark.paint] : [])[0] ?? 'accent'
   const baseline = chrome.lineHeight * 0.8
+  // The "Updated" note sits at the end of the time axis row, where it never crosses a line; axis labels it would cover
+  // give way to it. Without an x axis it keeps its place at the top of the plot.
+  const staleText = stale && !geometry.empty ? 'Updated ' + stale : undefined
+  const xRow = plot.top + plot.height + chrome.lineHeight * 0.4 + baseline
+  const staleRight = width - chrome.edges.right
+  const staleLeft = staleText && chrome.xLabels.length ? staleRight - chrome.measure(staleText.toUpperCase()) - chrome.lineHeight * 0.6 : undefined
+  const xLabels = staleLeft === undefined ? chrome.xLabels : chrome.xLabels.filter(label => {
+    const w = chrome.measure(label.text.toUpperCase())
+    const start = plot.left + label.at - (label.anchor === 'start' ? 0 : label.anchor === 'end' ? w : w / 2)
+    return start + w <= staleLeft
+  })
   return wrap(<svg {...svg} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none"
     data-empty={geometry.empty || undefined} data-clipped={geometry.clipped || undefined}
     data-domain={geometry.y ? geometry.y.domain.join(' ') : undefined} data-plot={[plot.left, plot.top, plot.width, plot.height].map(Math.round).join(' ')}>
@@ -285,7 +296,8 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
       <text x={plot.left + chrome.pill.at} y={plot.top + plot.height + chrome.lineHeight * 0.4 + baseline} textAnchor="middle"
         style={{ fill: env.theme === 'light' ? '#ffffff' : '#101214' }}>{chrome.pill.text}</text>
     </g>}
-    {chrome.xLabels.map((label, i) => <text key={i} className="hv3-chart-tick" data-axis="x" x={label.anchor === 'start' ? Math.max(chrome.edges.left, plot.left + label.at) : label.anchor === 'end' ? Math.min(width - chrome.edges.right, plot.left + label.at) : plot.left + label.at} y={plot.top + plot.height + chrome.lineHeight * 0.4 + baseline} textAnchor={label.anchor}>{label.text}</text>)}
+    {xLabels.map((label, i) => <text key={i} className="hv3-chart-tick" data-axis="x" x={label.anchor === 'start' ? Math.max(chrome.edges.left, plot.left + label.at) : label.anchor === 'end' ? Math.min(width - chrome.edges.right, plot.left + label.at) : plot.left + label.at} y={plot.top + plot.height + chrome.lineHeight * 0.4 + baseline} textAnchor={label.anchor}>{label.text}</text>)}
+    {staleText && staleLeft !== undefined && <text className="hv3-chart-annotation" data-status="stale" x={staleRight} y={xRow} textAnchor="end">{staleText}</text>}
     <g transform={`translate(${plot.left} ${plot.top})`}>
       {chrome.yTicks.map((tick, i) => <line key={i} className="hv3-chart-grid" x1={0} x2={plot.width} y1={tick.y} y2={tick.y} stroke={paint('track')} strokeWidth={1} vectorEffect="non-scaling-stroke"/>)}
       {/* No plot dim when stale: the host fades the whole tile once (doc 27). The "Updated" note stays. */}
@@ -388,7 +400,9 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
       })}
       {geometry.empty && <text data-status="empty" x={plot.width / 2} textAnchor="middle" dominantBaseline="middle"
         y={plot.height / 2 + (geometry.shapes.some(s => s.kind === 'rule' && Math.abs(s.y - plot.height / 2) < chrome.lineHeight) ? chrome.lineHeight * 1.2 : 0)}>No readings</text>}
-      {stale && !geometry.empty && <text className="hv3-chart-annotation" data-status="stale" x={chrome.yTicks.length ? 0 : Math.max(chrome.edges.left, chrome.lineHeight * 0.6)} y={baseline + Math.max(0, chrome.edges.top - plot.top)}>Updated {stale}</text>}
+      {/* Without an axis row the note needs a plot tall enough to hold it above the marks; a lane or a split bar has none,
+          and the host's fade already says the tile is stale (doc 27). */}
+      {staleText && staleLeft === undefined && plot.height >= chrome.lineHeight * 3 && <text className="hv3-chart-annotation" data-status="stale" x={chrome.yTicks.length ? 0 : Math.max(chrome.edges.left, chrome.lineHeight * 0.6)} y={baseline + Math.max(0, chrome.edges.top - plot.top)}>{staleText}</text>}
     </g>
   </svg>, { 'data-overflow': chrome.overflow || undefined, 'data-state': state })
 }

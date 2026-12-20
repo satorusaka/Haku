@@ -1,4 +1,4 @@
-import { mul, choiceSetting, colorSetting, compare, div, frame, group, icon, iconSetting, input, line, mapClamp, max, modify, numberSetting, preview, presets, rect, repeatList, scene, sceneSize, sceneText, select, setting, stack, sub, text, textSetting, value, when, widget } from '@haku/sdk/v3'
+import { choiceSetting, colorSetting, compare, div, frame, group, icon, iconSetting, input, line, mapClamp, max, modify, numberSetting, preview, presets, rect, repeatList, scene, sceneSize, sceneText, select, setting, stack, sub, text, textSetting, value, when, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Ref, V3SceneNumber } from '@haku/sdk/v3'
 import { readingPalette } from './reading-paints.ts'
 import { chartPresets } from './presets.ts'
@@ -12,7 +12,7 @@ const readings = input('readings', 'sensor.number.v1', { multiple: { max: 6 } })
 const settings = {
   label: textSetting('Name', 'Columns'),
   icon: iconSetting('Icon', 'analytics'),
-  color: colorSetting('Colour', 'amber'),
+  color: colorSetting('Colour'),
   highlight: choiceSetting('Highlight', 0, [{ value: 0, label: 'Highest' }, { value: 1, label: 'At or over the limit' }]),
   limit: numberSetting('Limit', 25, -100000, 100000, 0.1),
 }
@@ -26,25 +26,23 @@ const column = (item: Readonly<Record<string, V3Ref>>, low: V3Ref, high: V3Ref, 
   const reading = item.value!
   // The scale runs from as far under the lowest reading as the readings spread (at least 1), so the lowest bar is half height.
   const base = sub(low, max(sub(high, low), 1))
-  // A fill scene draws in CSS px; sizes go through the zoom unit so the column grows with the page.
-  const u = sceneSize.unit
-  const room = sub(sceneSize.height, mul(20, u))
+  const room = sub(sceneSize.height, 20)
   const height = mapClamp(reading, base, high, 0, room)
-  const top = sub(sceneSize.height, height), x = sub(div(sceneSize.width, 2), mul(15, u))
+  const top = sub(sceneSize.height, height), x = sub(div(sceneSize.width, 2), 15)
   const full = hot(reading, high)
-  const label = (paint: string) => sceneText([div(sceneSize.width, 2), sub(top, mul(9, u))], reading, mul(12, u), paint,
+  const label = (paint: string) => sceneText([div(sceneSize.width, 2), sub(top, 9)], reading, 12, paint,
     { anchor: 'middle', weight: 'medium', digits: item.digits!, ...(suffix ? { suffix } : {}) })
   return modify(scene('fill', [
     // Muted: the colour faintly over a grey, as the chart grammar's emphasis does.
-    rect(x, top, mul(30, u), height, 'mute', mul(4, u)),
-    group([rect(x, top, mul(30, u), height, 'accent', mul(4, u))], { opacity: select(compare('eq', full, 1), 1, 0.3) }),
+    rect(x, top, 30, height, 'mute', 4),
+    group([rect(x, top, 30, height, 'accent', 4)], { opacity: select(compare('eq', full, 1), 1, 0.3) }),
     group([label('accent')], { opacity: full }),
     group([label('ink')], { opacity: sub(1, full) }),
   ], { equivalent: reading, fallback: 'No reading' }))
 }
 
 const degrees = (item: Readonly<Record<string, V3Ref>>) => ({ any: ['°C', '°F'].map(equals => ({ field: item.unit!, equals })) })
-const divider: V3Node = modify(scene('fill', [group([line(0.5, 0, 0.5, sceneSize.height, sceneSize.unit, 'secondary', { dash: [mul(3, sceneSize.unit), mul(3, sceneSize.unit)] })], { opacity: 0.35 })],
+const divider: V3Node = modify(scene('fill', [group([line(0.5, 0, 0.5, sceneSize.height, 1, 'secondary', { dash: [3, 3] })], { opacity: 0.35 })],
   { equivalent: 'Divider' }), frame({ width: 1 }))
 
 const base = widget('haku.columns', '1.0.0', 'Columns', [readings], {

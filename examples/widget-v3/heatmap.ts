@@ -3,6 +3,7 @@ import {
 } from '@haku/sdk/v3'
 import { hallWeek } from './chart-samples.ts'
 import { moment } from './samples.ts'
+import { nameCaption } from './chart-parts.ts'
 
 // Dot heatmap (P-HAK-18, Chart Widgets F): a week of a meter or counter by hour of the day and day of the week, such as
 // energy, water or motion detections. Each hour is a dot whose size and strength grow with its share of the busiest
@@ -12,7 +13,7 @@ import { moment } from './samples.ts'
 // It reads hourly delta history (`history.delta.v1`, 7 days by the hour, 168 buckets), which Home Assistant answers for
 // any meter or counter from its long-term statistics. A door's or a motion sensor's on and off history isn't bucketed by
 // hour yet, so bind a counter of its events.
-const settings = { label: textSetting('Name', 'Activity'), color: colorSetting('Colour', 'green') }
+const settings = { label: textSetting('Name', 'Activity'), color: colorSetting('Colour') }
 const meter = historyInput('meter', 'history.delta.v1', { window: '7d', resolution: 'hour', maxItems: 168 })
 
 const dots = chart({
@@ -23,7 +24,7 @@ const dots = chart({
 const base = widget('haku.heatmap', '1.0.0', 'Dot heatmap', [meter], {
   '4x2': { padding: 'tight', root: stack({ axis: 'vertical', align: 'stretch', gap: 4, fill: true },
     stack({ axis: 'horizontal', align: 'baseline', justify: 'between', gap: 8 },
-      caption(joined(' · ', setting(settings, 'label'), '7 days')),
+      nameCaption(joined(' · ', setting(settings, 'label'), '7 days')),
       stack({ axis: 'horizontal', align: 'baseline', gap: 4 },
         value(meter.summary.total, { digits: 0, fallback: '—', typography: { family: 'mono', size: 11, weight: 'medium' } }),
         caption(meter.field('unit'))),

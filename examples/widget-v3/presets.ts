@@ -15,7 +15,7 @@ import type { V3Preset } from '@haku/sdk/v3'
 /** Batteries: every battery, lowest first, red under 20%, on haku.category-bars (list input `levels`). */
 const batteries: V3Preset = {
   key: 'batteries', title: 'Batteries',
-  settings: { label: 'Batteries', icon: 'battery_full', min: 0, max: 100, sort: 'ascending', low: 20 },
+  settings: { label: 'Batteries', icon: 'battery_full', color: 'grey', min: 0, max: 100, sort: 'ascending', low: 20 },
   suggest: { deviceClass: ['battery'], words: ['battery'] },
   preview: { reports: { levels: { entries: [
     { value: 12, unit: '%', digits: 0, deviceClass: 'battery', entry: { key: 'p1', name: 'Front door lock', color: 'red', index: 0, availability: 'ready' } },

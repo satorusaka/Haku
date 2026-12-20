@@ -1,5 +1,5 @@
 import {
-  caption, chart, fit, historyInput, modify, plot, preview, repeatList, setting, stack, text, textSetting, tone, value, widget,
+  caption, chart, fit, frame, historyInput, modify, plot, preview, repeatList, setting, stack, text, textSetting, tone, value, widget,
   windowTime,
 } from '@haku/sdk/v3'
 import { insideOutside } from './chart-samples.ts'
@@ -27,11 +27,14 @@ const lines = chart({
 const base = widget('haku.compare', '1.0.0', 'Compare', [series], {
   '4x2': stack({ axis: 'vertical', align: 'stretch', gap: 6, fill: true },
     // The legend: each entry's swatch and name, then its latest reading.
-    repeatList(series.entries!, { limit: 4, axis: 'horizontal', gap: 24, item: entry =>
-      stack({ axis: 'vertical', align: 'start', gap: 3 },
-        modify(stack({ axis: 'horizontal', align: 'baseline', gap: 6 }, { ...text('━', 'caption'), accent: true }, caption(entry['entry.name'])), tone(entry['entry.color'])),
+    // Each entry takes an equal share of the width, and a long name truncates in it. The row around the list keeps it
+    // to its content's height, so the chart keeps the rest.
+    stack({ axis: 'horizontal', align: 'start' }, repeatList(series.entries!, { limit: 4, axis: 'horizontal', gap: 16, fill: true, item: entry =>
+      stack({ axis: 'vertical', align: 'stretch', gap: 3, fill: true },
+        modify(stack({ axis: 'horizontal', align: 'baseline', gap: 6 }, { ...text('━', 'caption'), accent: true },
+          modify(text(entry['entry.name']!, 'caption', { lines: 1 }), frame({ width: 'fill' }))), tone(entry['entry.color']!, { tinted: 'keep' })),
         value(entry['summary.latest'], { unit: entry.unit, unitStyle: 'compact', digits: 1, fallback: '—', typography: { size: 28, weight: 'thin' } }),
-      ) }),
+      ) })),
     lines,
   ),
 }, settings)

@@ -7,7 +7,7 @@ import { moment, bedroomDays } from './samples.ts'
 // such as a room's temperature, a humidity or a daily power range. Past days in the metric's muted mix, today in full
 // with a ringed dot at the latest reading. The hero number is the latest reading; today's low and high sit at the right.
 const sensor = historyInput('sensor', 'history.envelope.v1', { window: 'local7d', resolution: 'day', maxItems: 7 })
-const settings = metricSettings('Bedroom', 'device_thermostat', 'purple', 1)
+const settings = metricSettings('Bedroom', 'device_thermostat', 'key', 1)
 const unit = sensor.field('unit')
 const digits = setting(settings, 'digits')
 

@@ -75,7 +75,7 @@ export function transformMatrix(transforms:V3SceneTransform[],resolve:SceneResol
  * The scene's coordinate space. A fixed size is scaled to fit (contain). 'fill' uses the CSS pixels the scene
  * receives, so a drawing reaches every edge at any footprint. Either way `$scene.width` and `$scene.height` read it.
  */
-export function sceneViewport(size:V3Scene['size'],measured:{width:number;height:number}|undefined,align?:V3Scene['align']):
+export function sceneViewport(size:V3Scene['size'],measured:{width:number;height:number}|undefined,align?:V3Scene['align'],unit=1):
   {width:number;height:number;preserve:'xMidYMid meet'|'xMinYMin meet'|'xMaxYMax meet'|'none'}|undefined {
   // `align` puts a fixed drawing at the start or end of whichever axis has room to spare.
   const preserve=align==='start' ? 'xMinYMin meet' as const : align==='end' ? 'xMaxYMax meet' as const : 'xMidYMid meet' as const
@@ -83,7 +83,8 @@ export function sceneViewport(size:V3Scene['size'],measured:{width:number;height
   if (!measured||!(measured.width>0)||!(measured.height>0)||![measured.width,measured.height].every(Number.isFinite)) return undefined
   // Round to device-independent hundredths so Studio and Display resolve identical expressions.
   const round=(v:number)=>Math.round(v*100)/100
-  return {width:round(measured.width),height:round(measured.height),preserve:'none'}
+  // A fill scene is in layout units: the measured CSS px over the zoom, so its marks scale with the page.
+  return {width:round(measured.width/unit),height:round(measured.height/unit),preserve:'none'}
 }
 
 /** Repetitions to draw: a literal count, or an expression floored and clamped to 0…max. Invalid input draws none. */

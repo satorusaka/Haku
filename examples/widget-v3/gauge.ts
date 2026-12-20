@@ -17,7 +17,7 @@ const sensor = input('sensor', 'sensor.number.v1')
 const settings = {
   label: textSetting('Name', 'Level'),
   icon: iconSetting('Icon', 'speed'),
-  color: colorSetting('Colour', 'green'),
+  color: colorSetting('Colour'),
   min: numberSetting('Min', 0, -100000, 100000, 0.1),
   max: numberSetting('Max', 100, -100000, 100000, 0.1),
   low: numberSetting('Low under', 20, -100000, 100000, 0.1),
@@ -52,7 +52,7 @@ const ring = (size: number, inside: V3Node) =>
     frame({ width: size, height: size }))
 
 /** A tick meter `height` px tall across the width, `count` ticks. */
-const ticks = (count: number) => modify(gauge(reading, { ...look, style: 'ticks', count }), frame({ height: 18 }))
+const ticks = (count: number) => modify(gauge(reading, { ...look, style: 'ticks', count }), frame({ width: 'fill', height: 18 }))
 
 const style = (...names: string[]): V3Predicate => names.length === 1 ? { field: setting(settings, 'style'), equals: names[0]! }
   : { any: names.map(equals => ({ field: setting(settings, 'style'), equals })) }

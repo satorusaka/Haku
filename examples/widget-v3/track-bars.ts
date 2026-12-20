@@ -7,7 +7,7 @@ import { moment, waterTwoWeeks } from './samples.ts'
 // as water or steps. Each day sits in a full-height track with a cut at the goal; days that reached it are in full
 // colour, the rest in its muted mix. The hero number is today so far, the goal sits at the top right.
 const meter = historyInput('meter', 'history.delta.v1', { window: 'local14d', resolution: 'day', maxItems: 14 })
-const settings = { ...metricSettings('Water', 'water_drop', 'blue', 0), goal: numberSetting('Goal', 250, 0, 1_000_000, 1) }
+const settings = { ...metricSettings('Water', 'water_drop', 'key', 0), goal: numberSetting('Goal', 250, 0, 1_000_000, 1) }
 const goal = setting(settings, 'goal')
 const unit = meter.field('unit')
 

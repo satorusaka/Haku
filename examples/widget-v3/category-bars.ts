@@ -1,4 +1,4 @@
-import { mul, choiceSetting, colorSetting, compare, frame, glide, group, icon, iconSetting, input, mapClamp, modify, numberSetting, preview, presets, rect, repeatList, scene, sceneSize, select, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
+import { choiceSetting, colorSetting, compare, frame, glide, group, icon, iconSetting, input, mapClamp, modify, numberSetting, preview, presets, rect, repeatList, scene, sceneSize, select, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 import { readingPalette } from './reading-paints.ts'
 import { chartPresets } from './presets.ts'
@@ -12,7 +12,7 @@ const levels = input('levels', 'sensor.number.v1', { multiple: { max: 8 } })
 const settings = {
   label: textSetting('Name', 'Levels'),
   icon: iconSetting('Icon', 'analytics'),
-  color: colorSetting('Colour', 'grey'),
+  color: colorSetting('Colour'),
   min: numberSetting('Min', 0, -100000, 100000, 0.1),
   max: numberSetting('Max', 100, -100000, 100000, 0.1),
   low: numberSetting('Low under', 20, -100000, 100000, 0.1),
@@ -23,8 +23,7 @@ const low = setting(settings, 'low')
 /** The bar: a grey track the full width, the reading over it in the Owner's colour, red while it is low. */
 const bar = (reading: V3Ref) => {
   const length = mapClamp(reading, setting(settings, 'min'), setting(settings, 'max'), 0, sceneSize.width)
-  // A fill scene draws in CSS px: the bar's thickness goes through the zoom unit.
-  const thick = mul(6, sceneSize.unit), round = mul(3, sceneSize.unit)
+  const thick = 6, round = 3
   return modify(scene('fill', [
     rect(0, 0, sceneSize.width, thick, 'rail', round),
     glide(rect(0, 0, length, thick, 'accent', round)),
@@ -43,17 +42,19 @@ const row = (item: Readonly<Record<string, V3Ref>>) => {
   const number = (paint?: string) => modify(stack({ axis: 'horizontal', justify: 'end', fill: true }, value(item.value!, {
     unit: item.unit!, unitStyle: 'compact', digits: item.digits!, fallback: '—', ...(paint ? { paint } : {}),
     typography: { family: 'mono', size: 11, numerals: 'tabular' }, unitTypography: { family: 'mono', size: 11 } })), frame({ width: 36 }))
-  return stack({ axis: 'horizontal', align: 'center', gap: 10 },
+  // Each row is at least 22 tall, so a taller tile shows more rows rather than cramming them into a short one.
+  return modify(stack({ axis: 'horizontal', align: 'center', gap: 10 },
     ...either(name('primary'), name('secondary'), item.value!),
     bar(item.value!),
     ...either(number('alert'), number(), item.value!),
-  )
+  ), frame({ width: 'fill', height: 22 }))
 }
 
+// 4 wide and 2 to 4 tall: the rows keep their height and as many as fit show, up to all eight bound.
 const base = widget('haku.category-bars', '1.0.0', 'Category bars', [levels], {
-  '4x2': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 6, fill: true },
+  '4x2..4x4': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 6, fill: true },
     repeatList(levels.entries, {
-      limit: 4, fill: true, sort: { by: 'value', order: setting(settings, 'sort') }, count: item => [{ field: item.value!, below: low }],
+      limit: 8, fill: true, fit: true, sort: { by: 'value', order: setting(settings, 'sort') }, count: item => [{ field: item.value!, below: low }],
       leading: list => stack({ axis: 'horizontal', align: 'start', justify: 'between', gap: 8 },
         text(setting(settings, 'label'), 'caption', { lines: 1 }),
         stack({ axis: 'horizontal', align: 'center', gap: 8 },
@@ -69,4 +70,5 @@ const battery = (index: number, name: string, value: number) =>
   ({ value, unit: '%', digits: 0, entry: { key: 'preview-battery-' + index, name, color: 'grey', index, availability: 'ready' } })
 export default presets(preview(base, { ...moment, settings: { label: 'Batteries', icon: 'battery_full' }, reports: { levels: { entries: [
   battery(0, 'Front lock', 82), battery(1, 'Smoke alarm', 64), battery(2, 'Window sensor', 12), battery(3, 'Hall motion', 41),
+  battery(4, 'Remote', 93), battery(5, 'Garage door', 57), battery(6, 'Kitchen leak', 76), battery(7, 'Bedroom button', 29),
 ] } } }), chartPresets['haku.category-bars'])

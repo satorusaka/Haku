@@ -44,17 +44,17 @@ Either way, `sceneSize.width` and `sceneSize.height` (`$scene.width`, `$scene.he
 
 ### Repeats that follow the size
 
-`repeat(count, body)` takes a literal count. `repeat({ count, max }, body)` takes an expression count, floored and clamped to 0…max, where `max` is a literal that validation charges against the cost budget before anything expands. `sceneSize.unit` is the CSS pixels per layout unit of a fill scene (zoom ÷ 100; 1 in a fixed scene), so a fixed pitch stays true at every zoom. The Blind's slats keep v2's 8-unit pitch this way:
+`repeat(count, body)` takes a literal count. `repeat({ count, max }, body)` takes an expression count, floored and clamped to 0…max, where `max` is a literal that validation charges against the cost budget before anything expands. A fill scene draws in layout units: `sceneSize` is its box in CSS pixels over the page zoom, and the host scales the drawing by the zoom, so marks, text and pitches keep their size relative to the rest of the tile at every zoom. The Blind's slats keep v2's 8-unit pitch this way:
 
 ```ts
-const pitch = mul(8, sceneSize.unit)
+const pitch = 8
 repeat({ count: add(div(sceneSize.height, pitch), 1), max: 120 },
-  i => rect(0, mul(i, pitch), sceneSize.width, mul(6, sceneSize.unit), 'levelStrong'))
+  i => rect(0, mul(i, pitch), sceneSize.width, 6, 'levelStrong'))
 ```
 
 ### Dashes and control paints
 
-Lines, arcs and stroked paths accept `dash`: up to eight alternating drawn and gap lengths, each a scene number, so `[mul(4, sceneSize.unit), mul(4, sceneSize.unit)]` stays true at every zoom. A missing or negative length draws the stroke solid.
+Lines, arcs and stroked paths accept `dash`: up to eight alternating drawn and gap lengths, each a scene number, so `[4, 4]` in a fill scene scales with the zoom like everything else in it. A missing or negative length draws the stroke solid.
 
 Inside a `tone(…)` modifier the `accent` paint of scenes and charts is the tone's colour (HAK-490), as it is for accent text, so part of a widget can take an entry's colour (`tone(item['entry.color'])`). The Owner's colour for the whole widget is its colour setting (`colorSetting`, [charts](charts.md#owner-settings)), which paints the widget's accent. System paints include `level`, `levelStrong` and `levelFaint`: the lit edge and the strong and faint tints of a filled amount, matching v2 level controls in dark, light and tinted modes. Use them for drawn controls instead of `accent` with opacity.
 

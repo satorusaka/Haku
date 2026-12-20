@@ -3,7 +3,7 @@ import {
   value, widget, windowTime,
 } from '@haku/sdk/v3'
 import { studyCo2 } from './chart-samples.ts'
-import { fixedScale, scaleSettings } from './chart-parts.ts'
+import { fixedScale, scaleSettings, nameCaption } from './chart-parts.ts'
 import { moment } from './samples.ts'
 
 // Needle bars (P-HAK-18, Chart Widgets D): a day of a level that matters when it runs high, such as CO₂, noise or power,
@@ -12,7 +12,7 @@ import { moment } from './samples.ts'
 // header shows the reading now and the day's peak. The Owner names it, sets the limit, the colour and the scale.
 const settings = {
   label: textSetting('Name', 'Sensor'),
-  color: colorSetting('Colour', 'red'),
+  color: colorSetting('Colour'),
   limit: numberSetting('Limit', 1000, -100000, 100000, 0.1),
   ...scaleSettings(0, 2000),
 }
@@ -31,7 +31,7 @@ const base = widget('haku.needle-bars', '1.0.0', 'Needle bars', [sensor], {
   '4x2': stack({ axis: 'vertical', align: 'stretch', gap: 6, fill: true },
     stack({ axis: 'horizontal', align: 'start', justify: 'between', gap: 8 },
       stack({ axis: 'vertical', align: 'start', gap: 4 },
-        caption(joined(' · ', setting(settings, 'label'), '24 h')),
+        nameCaption(joined(' · ', setting(settings, 'label'), '24 h')),
         value(sensor.summary.latest, { unit, unitStyle: 'compact', digits: 0, fallback: '—', typography: { size: 34, weight: 'thin' } }),
       ),
       stack({ axis: 'vertical', align: 'end', gap: 3 },
