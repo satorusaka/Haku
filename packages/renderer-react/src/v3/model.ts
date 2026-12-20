@@ -48,9 +48,12 @@ export interface V3Resource {
   complete: boolean
   policies?: Record<string, V3Policy[]>
   minIntervalMs?: number
+  /** A list input's granted actions by entry key (its resource id, HAK-482). Absent for other inputs. */
+  entryActions?: Record<string, string[]>
 }
 
-export interface V3Intent { input: string; action: string; args: Record<string, number | boolean | string> }
+/** `entry`: the key (resource id) of the list input entry whose control sent it (HAK-482). */
+export interface V3Intent { input: string; action: string; args: Record<string, number | boolean | string>; entry?: string }
 export interface V3WidgetProps {
   resolveAsset?: (id:unknown)=>string | undefined
   manifest: V3Manifest
@@ -122,7 +125,8 @@ export function tileStatus(manifest: Pick<V3Manifest,'inputs'>, resources: Recor
     const report = resource?.report
     const asOf = instant(resource?.asOf) ?? instant(report?.asOf)
     const unavailable = resource?.availability === 'unavailable'
-    const expired = !!report && Object.hasOwn(historyCapabilityKind, input.capability) && !(now < (historyTime(report.freshUntil) ?? -Infinity))
+    // A list input's entries carry their own freshness (HAK-481); the list as a whole is as the host reports it.
+    const expired = !!report && !Array.isArray(report.entries) && Object.hasOwn(historyCapabilityKind, input.capability) && !(now < (historyTime(report.freshUntil) ?? -Infinity))
     const stale = !unavailable && (resource?.availability === 'stale' || expired)
     const loading = resource?.availability === 'loading'
     status.inputs[alias] = { stale, unavailable, loading, ...(asOf ? { asOf } : {}) }

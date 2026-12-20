@@ -7,6 +7,7 @@ import { chooseTimeTicks, chooseValueTicks, clockText, describeChart, formatNumb
 import type { V3Resource } from './model.ts'
 import { defaultPaints, resolvedPaint, stopOpacity, useLayoutSize } from './scene-renderer.tsx'
 import { useChartMotion } from './chart-motion.ts'
+import { expandEntries } from './chart-entries.ts'
 
 type Props = { chart: V3Chart; resources: Record<string, V3Resource>; now: number; env: TextEnv & { theme?: 'light' | 'dark' }; paints?: Record<string, string>; path?: string; limits?: Record<string, number>
   /** Drawn as a filled block in a loading skeleton (doc 30). */
@@ -104,7 +105,7 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
       const latest = source?.report ? summarizeHistory(source.report, now).latest : undefined
       const unit = chart.scales.y?.kind === 'linear' ? chart.scales.y.unit ?? '' : ''
       const decimals = Math.min(2, (String(latest?.value ?? '').split('.')[1] ?? '').length)
-      const text = `${capital(mark.source)} ${latest ? formatNumber(latest.value, decimals, env) + (unit ? ' ' + unit : '') : '—'}`
+      const text = `${source?.label ?? capital(mark.source)} ${latest ? formatNumber(latest.value, decimals, env) + (unit ? ' ' + unit : '') : '—'}`
       const w = 18 + measure(text)
       const room = width - edges.left - edges.right
       if (w > room) overflow = true
@@ -137,7 +138,12 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
   return { plot, geometry, xLabels, yTicks, legend, overflow, lineHeight, measure, edges }
 }
 
-export function ChartRenderer({ chart, resources, now, env, paints: provided = {}, path, limits, redacted }: Props) {
+export function ChartRenderer({ chart: authored, resources: bound, now, env, paints: given = {}, path, limits: allowed, redacted }: Props) {
+  // A source drawn per list entry (HAK-481) becomes one source and one set of marks per entry.
+  const allowedKey = JSON.stringify(allowed ?? {})
+  const expanded = useMemo(() => expandEntries(authored, bound, JSON.parse(allowedKey), env.theme), [authored, bound, allowedKey, env.theme])
+  const { chart, resources, limits } = expanded
+  const provided = useMemo(() => ({ ...given, ...expanded.paints }), [given, expanded])
   // useId repeats across separate React roots on one page, so a per-instance number keeps gradient and clip ids unique.
   const [instance] = useState(() => ++chartInstances)
   const id = 'hv3-chart-' + instance + '-' + useId().replace(/[^a-zA-Z0-9_-]/g, '_')
@@ -153,7 +159,11 @@ export function ChartRenderer({ chart, resources, now, env, paints: provided = {
     return () => fonts.removeEventListener('loadingdone', bump)
   }, [])
   const limitKey = JSON.stringify(limits ?? {})
-  const resolved = useMemo(() => chartSources(chart, resources, JSON.parse(limitKey)), [chart, resources, limitKey])
+  const resolved = useMemo(() => {
+    const found = chartSources(chart, resources, JSON.parse(limitKey))
+    for (const [name, label] of Object.entries(expanded.labels)) if (found.sources[name]) found.sources[name] = { ...found.sources[name], label }
+    return found
+  }, [chart, resources, limitKey, expanded])
   const description = useMemo(() => describeChart(chart, Object.fromEntries(Object.entries(chart.sources).map(([name, { ref: source }]) => {
     const resource = resources[source.split('.')[0]!]
     return [name, { label: resource?.label ?? capital(name), report: resolved.sources[name]?.report }]

@@ -38,7 +38,12 @@ export type V3ChartMark =
   | { type: 'label'; source: string; stat: 'min' | 'max' | 'latest'; field: V3ChartField; paint?: string }
 export type V3Chart = {
   type: 'chart'
-  sources: Record<string, { ref: string }>
+  /**
+   * Bounded lists the marks draw. `each` (HAK-481) makes a source one series per item of the list: the source names a
+   * list input's entries and `each` the entry field holding that entry's own list, such as `{ ref: 'temps.entries', each:
+   * 'samples' }`. A mark that draws it repeats once per entry, `paint: 'entry'` taking the entry's colour.
+   */
+  sources: Record<string, { ref: string; each?: string }>
   scales: V3ChartScales
   marks: V3ChartMark[]
   axes?: ('x' | 'y')[]

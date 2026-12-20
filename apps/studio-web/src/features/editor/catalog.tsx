@@ -2,7 +2,7 @@ import "@haku/renderer-react/v3.css"
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
-import { calendarRangeCapability, civilDateOf, v3FootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
+import { alignListUnits, calendarRangeCapability, civilDateOf, isListInput, listAvailability, listReport, v3FootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
 import { displayFirstWeekday, useDisplayStyle } from "@haku/renderer-react"
 import { WidgetV3, type V3Environment } from "@haku/renderer-react/v3"
 import { useHousehold, useHouseholdDefaults, useHouseholdFormats } from "@/api/queries"
@@ -212,6 +212,23 @@ export function studioResources(widget: DraftWidget, entry: CatalogEntry, resour
       const report = sample.reports[key] ?? null
       return [key, { ...base, id: "preview." + key, report, availability: report ? "ready" : "unavailable", actions: [], complete: !!report }]
     }
+    // A list input (HAK-481): one entry per bound resource, named and coloured with the Owner's overrides.
+    if (isListInput(input) && !readsOnRequest(manifest, key)) {
+      const found = ids.map(id => resources.find(item => item.id === id))
+      const reportOf = (item: BindableLight | undefined) => item && (item.availability === "ready" || item.availability === "stale")
+        && item.values && Object.hasOwn(item.values, input.capability) ? item.values[input.capability] as Record<string, unknown> | null : null
+      const report = alignListUnits(listReport(ids.map((id, index) => {
+        const item = found[index], own = reportOf(item)
+        return { key: id, name: item?.label ?? "", icon: item?.icon ?? undefined, report: own, availability: own ? item!.availability as "ready" | "stale" : "unavailable" }
+      }), widget.inputEntries?.[key]))
+      const availability = listAvailability(report)
+      // Each entry offers its own resource's controls; Studio never sends them.
+      const entryActions = Object.fromEntries(found.flatMap(item => item?.allowDeviceControl ? [[item.id, Object.keys(contract?.actions ?? {})]] : []))
+      const actions = [...new Set(Object.values(entryActions).flat())]
+      const waiting = availability === "unavailable" && found.some(item => item?.availability === "ready" || item?.availability === "stale")
+      return [key, { ...base, id: ids.join(","), report: availability === "unavailable" ? null : report as unknown as Record<string, unknown>,
+        availability: waiting ? "loading" : availability, actions, entryActions, complete: availability === "ready", policies: policiesFor(actions) }]
+    }
     if (readsOnRequest(manifest, key)) {
       const read = requested[key]
       if (!read) return [key, { ...base, id: ids.join(","), report: null, availability: "loading", actions: [], complete: false }]
@@ -238,20 +255,26 @@ export function studioResources(widget: DraftWidget, entry: CatalogEntry, resour
 export const StudioSpaceContext = createContext<string | undefined>(undefined)
 
 /** History and calendar range inputs of a placed widget, read from the Space's routes (doc 33 §C). */
-function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, timeZone: string, firstWeekday: number) {
+function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, timeZone: string, firstWeekday: number, resources: readonly BindableLight[] = []) {
   const spaceId = useContext(StudioSpaceContext)
   const [requested, setRequested] = useState<Record<string, RuntimeResource>>({})
   const manifest = entry?.manifest
   const keys = manifest ? Object.keys(manifest.inputs).filter(key => readsOnRequest(manifest, key) && boundIds(widget.bindings[key]).length > 0) : []
   const day = civilDateOf(Date.now(), timeZone)
-  const signature = JSON.stringify([spaceId, keys.map(key => [key, widget.bindings[key]]), widget.settings, timeZone, firstWeekday, day])
+  // A list of histories (HAK-481) names its entries as the resources and the Owner's overrides do.
+  const names = (key: string) => boundIds(widget.bindings[key]).map(id => {
+    const item = resources.find(resource => resource.id === id)
+    const own = widget.inputEntries?.[key]?.[id]
+    return { key: id, name: own?.name ?? item?.label ?? "", ...(item?.icon ? { icon: item.icon } : {}), ...(own?.color ? { color: own.color } : {}) }
+  })
+  const signature = JSON.stringify([spaceId, keys.map(key => [key, widget.bindings[key], names(key)]), widget.settings, timeZone, firstWeekday, day])
   useEffect(() => {
     if (!manifest || !spaceId || !keys.length) return
     const abort = new AbortController()
     const paths = spacePaths(spaceId)
     void Promise.all(keys.map(async (key): Promise<[string, RuntimeResource]> => {
       const ids = boundIds(widget.bindings[key])
-      if (manifest.inputs[key]!.history) return [key, await readHistory(paths, manifest, key, ids[0]!, abort.signal)]
+      if (manifest.inputs[key]!.history) return [key, await readHistory(paths, manifest, key, ids, abort.signal, names(key))]
       const range = calendarRangeFor(manifest, key, widget.settings, Date.now(), timeZone, firstWeekday)
       // Several calendars (HAK-353) read in one request, merged by the server in binding order.
       return [key, range ? await readCalendarRange(paths, manifest, key, ids, range, abort.signal)
@@ -295,7 +318,7 @@ export function WidgetPreview({ widget: placed, entry, rows, cols = 2, resources
   const formats = useHouseholdFormats()
   const timeZone = useHousehold().data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const firstWeekday = displayFirstWeekday(formats)
-  const requested = useRequested(entry, widget, timeZone, firstWeekday)
+  const requested = useRequested(entry, widget, timeZone, firstWeekday, resources)
   const footprint = footprintKey(cols, rows)
   const registry = useWidgetRegistry()
   const day = civilDateOf(Date.now(), timeZone)

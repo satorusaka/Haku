@@ -3,7 +3,8 @@
 import { historyTime, type HistoryReport, type V3Chart, type V3ChartLinear, type V3ChartMark } from '@haku/contracts/v3'
 
 export type Plot = { width: number; height: number }
-export type ChartSourceData = { items: Record<string, unknown>[]; report?: HistoryReport }
+/** `label`: the legend's name for a source drawn per list entry (HAK-481), its entry's name. */
+export type ChartSourceData = { items: Record<string, unknown>[]; report?: HistoryReport; label?: string }
 export type Point = [number, number]
 export type ChartShape =
   | { kind: 'path'; mark: number; d: string; paint: string; fill: boolean; stroke?: number; pattern?: 'solid' | 'dash' | 'dot' }

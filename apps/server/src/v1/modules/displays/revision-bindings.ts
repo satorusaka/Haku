@@ -1,6 +1,6 @@
 import { v1BoundResourceIds, v1GroupMemberCapabilities, v1SnapshotMaxBytes, v2GroupMembersSchema, v2WorstCaseValue } from '@haku/contracts'
 import type { FieldIssue, Orientation, V1Configuration, V1RuntimeInputState, V1RuntimeWidgetState } from '@haku/contracts'
-import { isWidget, placedGrants, v3EventKinds, v3FootprintCovers, standardRegistry, validateSettings, type V3ComplicationManifest, type V3Manifest } from '@haku/contracts/v3'
+import { isListInput, isWidget, listEntrySchema, listInputLimit, placedGrants, v3EventKinds, v3FootprintCovers, standardRegistry, validateSettings, type V3ComplicationManifest, type V3Manifest } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { WidgetPackage, WidgetVersion } from '../widgets/catalog.ts'
@@ -126,6 +126,11 @@ export async function prepareRevisionBindings(
       for (const key of Object.keys(widget.bindings)) {
         if (!Object.hasOwn(manifest.inputs, key)) issue(path + '/bindings/' + key, 'UNKNOWN_WIDGET_INPUT', 'Choose an input declared by this widget.')
       }
+      // Entry names and colours (HAK-481) belong to list inputs; an override for a resource no longer bound is ignored.
+      for (const key of Object.keys(widget.inputEntries ?? {})) {
+        if (!isListInput(Object.hasOwn(manifest.inputs, key) ? manifest.inputs[key] : undefined))
+          issue(path + '/inputEntries/' + key, 'UNKNOWN_WIDGET_INPUT', 'Name and colour entries only of an input that takes several resources.')
+      }
       // v3 grants are the actions the placed footprints send (ADR-042, V5); a footprint that isn't placed grants nothing.
       const grants = placedGrants(manifest, placed.map(footprintOf), capabilities)
       for (const [key, input] of Object.entries(manifest.inputs)) {
@@ -144,6 +149,13 @@ export async function prepareRevisionBindings(
         if (worst && grouped && single) {
           worst = { ...worst }
           delete worst.members
+        }
+        // A list input (HAK-481) carries one report per bound resource, each with its entry.
+        if (worst && isListInput(input)) {
+          const sample = worst
+          const entry = v2WorstCaseValue(listEntrySchema(listInputLimit(input))) as Record<string, unknown>
+          // History is read on request, entry by entry: the snapshot carries only the entries' names.
+          worst = input.history ? null : { entries: Array.from({ length: Math.max(1, ids.length) }, () => ({ ...sample, entry })), mixedUnits: true }
         }
         inputs.push([key, worst
           ? { availability: 'stale', receivedAt: sampleTime, value: worst as Extract<V1RuntimeInputState, { availability: 'stale' }>['value'] }
@@ -173,14 +185,17 @@ export async function prepareRevisionBindings(
           } else if (!Object.hasOwn(standard, capability) && owners.get(capability) !== available.extensionId) {
             issue(at, 'INCOMPATIBLE_RESOURCE', 'Choose a resource from a connection linked to the extension that defines this capability.')
           } else {
-            // Controls act on one resource, so a combined input has none (the package validator refuses them).
-            const actions = multiple ? [] : grants[key] ?? []
+            // Controls act on one resource: a combined input has none (the package validator refuses them), and each entry
+            // of a list input is granted on its own (HAK-482).
+            const list = isListInput(input)
+            const actions = multiple && !list ? [] : grants[key] ?? []
             bindings.push({ instance_id: widget.id, input_key: key, position, resource_id: id, capability, actions })
-            for (const action of actions) availableActions.push({ inputKey: key, action })
+            for (const action of actions) availableActions.push({ inputKey: key, action, ...(list ? { resourceId: id } : {}) })
           }
         }
       }
-      if (availableActions.length > 16) issue(path, 'TOO_MANY_CONTROLS', 'A widget can expose up to 16 controls.')
+      // Each kind of control counts once, however many entries of a list input it repeats over (HAK-482).
+      if (new Set(availableActions.map(item => item.inputKey + ':' + item.action)).size > 16) issue(path, 'TOO_MANY_CONTROLS', 'A widget can expose up to 16 controls.')
       projectedStates.push({ instanceId: widget.id, inputs: Object.fromEntries(inputs), availableActions })
       // Doc 29: each slot's complication binds and is granted on its own.
       {

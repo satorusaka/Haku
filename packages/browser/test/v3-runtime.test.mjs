@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'
-import { connectV3, isFormatMismatch, policiesFor, readCalendarRange, registryOf, serverAsset, spacePaths, widgetResources, WidgetFormatMismatch } from '../src/v3-runtime.ts'
+import { connectV3, historyFreshUntil, isFormatMismatch, policiesFor, readCalendarRange, readHistory, registryOf, serverAsset, spacePaths, widgetResources, WidgetFormatMismatch } from '../src/v3-runtime.ts'
 
 const builtins = JSON.parse(readFileSync(new URL('../../../apps/server/src/v1/modules/widgets/v3-builtins.json', import.meta.url), 'utf8'))
 const builtin = key => builtins.find(item => item.key === key)
@@ -70,4 +70,30 @@ test('hosts load pictures from this server only, such as media artwork (HAK-362)
   for (const source of ['https://cdn.example/a.jpg', '//evil.example/a.jpg', '/api/v1/../../etc', 'javascript:alert(1)', '/studio/a.png', 42, null]) {
     assert.equal(serverAsset(source), undefined, String(source))
   }
+})
+
+test('a list input gets each entry\'s grants, and reads each entry\'s history named as the snapshot says (HAK-481, HAK-482)', async () => {
+  const grid = { formatVersion: 3, kind: 'widget', key: 'demo.grid', release: '1.0.0', title: 'Grid', settings: {}, layouts: [],
+    inputs: { lights: { capability: 'light.power.v1', multiple: {} }, temps: { capability: 'history.sample.v1', multiple: {}, history: { window: '6h', resolution: 'raw', maxItems: 10 } } } }
+  const r1 = '00000000-0000-4000-8000-000000000001', r2 = '00000000-0000-4000-8000-000000000002'
+  const state = { instanceId: 'a', availableActions: [{ inputKey: 'lights', action: 'setPower', resourceId: r1 }, { inputKey: 'lights', action: 'setPower', resourceId: r2 },
+    { inputKey: 'lights', action: 'setLevel', resourceId: r2 }],
+    inputs: { lights: { availability: 'ready', value: { entries: [] }, receivedAt: '2026-12-17T01:00:00.000Z' } } }
+  const { lights } = widgetResources(grid, state, { lights: [r1, r2] })
+  assert.deepEqual(lights.actions, ['setPower', 'setLevel'])
+  assert.deepEqual(lights.entryActions, { [r1]: ['setPower'], [r2]: ['setPower', 'setLevel'] })
+  const window = { start: '2026-12-12T00:00:00Z', end: '2026-12-12T06:00:00Z' }
+  const history = { kind: 'sample', metric: 't', unit: '°C', zone: 'UTC', window, resolution: 'raw', maxItems: 10, coverage: [window], gaps: [],
+    asOf: '2026-12-12T06:00:00Z', generatedAt: '2026-12-12T06:00:00Z', freshUntil: '2999-12-12T06:05:00Z', revision: '1', samples: [] }
+  const urls = []
+  globalThis.fetch = async url => {
+    urls.push(url)
+    return url.includes(r2) ? new Response('{}', { status: 503 }) : new Response(JSON.stringify(history), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  const read = await readHistory(spacePaths('s1'), grid, 'temps', [r1, r2], undefined, [{ key: r1, name: 'Kitchen', color: 'teal' }, { key: r2, name: 'Hall' }])
+  assert.equal(urls.length, 2)
+  assert.deepEqual(read.report.entries.map(entry => [entry.entry.name, entry.entry.color, entry.entry.availability, entry.unit]),
+    [['Kitchen', 'teal', 'ready', '°C'], ['Hall', 'blue', 'unavailable', undefined]])
+  assert.equal(read.availability, 'ready')
+  assert.equal(historyFreshUntil(read), Date.parse(history.freshUntil))
 })

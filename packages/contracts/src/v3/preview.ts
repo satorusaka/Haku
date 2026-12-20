@@ -8,6 +8,7 @@ import { error, pointerPart } from './wire.ts'
 import { checkHistory, historyCapabilityKind, type HistoryReport } from './history.ts'
 import { addDays, civilDateOf } from './calendar.ts'
 import { calendarRangeCapability, checkCalendarRange, type CalendarRangeReport } from './calendar-range.ts'
+import { isListInput, listEntrySchema, listInputLimit, listReport } from './list-input.ts'
 
 /** The moment a preview shows unless it pins its own: 10:09:30 on Saturday 12 December 2026, in UTC. */
 export const previewDefaults = { at: '2026-12-12T10:09:30', zone: 'UTC' } as const
@@ -51,6 +52,12 @@ const hours = { '6h': 6, '24h': 24, '7d': 168, localDay: 24 } as const
  * empty but valid report at the preview moment, since a guessed series would read as real data.
  */
 export function generatedReport(input: V3Manifest['inputs'][string], alias: string, registry: V3Registry, now: number, zone: string): Record<string, unknown> | null {
+  // A list input (HAK-481) draws two made-up entries of the capability's sample.
+  if (isListInput(input)) {
+    const one = generatedReport({ ...input, multiple: undefined }, alias, registry, now, zone)
+    if (!one) return null
+    return listReport([1, 2].map(n => ({ key: 'preview.' + n, name: alias + ' ' + n, report: one, availability: 'ready' as const })))
+  }
   const contract = Object.hasOwn(registry, input.capability) ? registry[input.capability] : undefined
   if (!contract) return null
   if (Object.hasOwn(historyCapabilityKind, input.capability)) {
@@ -115,6 +122,26 @@ export function checkSampleReport(capability: string, report: unknown, registry:
 }
 
 /**
+ * A list input's sample (HAK-481): `{ entries }`, at most the input's limit, each entry an `entry` record and, unless it
+ * is unavailable, a valid report of the capability.
+ */
+function checkListSample(input: V3Manifest['inputs'][string], report: unknown, registry: V3Registry, path: string): V3Diagnostic[] {
+  const entries = report && typeof report === 'object' ? (report as { entries?: unknown }).entries : undefined
+  if (!Array.isArray(entries) || entries.length > listInputLimit(input))
+    return [issue('REPORT_INVALID', path + '/entries', `a list of up to ${listInputLimit(input)} entries`, Array.isArray(entries) ? String(entries.length) : typeof entries,
+      'Give a list input\'s sample as { entries: [...] }, one entry per resource.')]
+  const meta = v2ReportValidator({ report: { type: 'object', properties: { entry: listEntrySchema(listInputLimit(input)) }, required: ['entry'] }, actions: {} })
+  return entries.flatMap((item, index) => {
+    const at = path + '/entries/' + index
+    const { entry, ...own } = item && typeof item === 'object' ? item as Record<string, unknown> : {}
+    const parsed = meta.safeParse({ entry })
+    if (!parsed.success) return parsed.error.issues.slice(0, 2).map(problem =>
+      issue('REPORT_INVALID', at + problem.path.map(key => '/' + pointerPart(key as PropertyKey)).join(''), 'list entry', problem.code, problem.message))
+    return (entry as { availability?: string }).availability === 'unavailable' && !Object.keys(own).length ? [] : checkSampleReport(input.capability, own, registry, at)
+  })
+}
+
+/**
  * Structural and semantic checks on a widget's preview: samples only for declared inputs, settings and footprints, each
  * report valid for its capability and each setting in range. An invalid preview fails like an invalid report would.
  */
@@ -133,6 +160,7 @@ export function checkPreview(manifest: V3Manifest, registry: V3Registry): V3Diag
       const path = base + '/reports/' + pointerPart(alias)
       const input = Object.hasOwn(manifest.inputs, alias) ? manifest.inputs[alias] : undefined
       if (!input) issues.push(issue('PREVIEW_UNKNOWN_INPUT', path, 'declared input', alias, 'Give samples only for the widget’s inputs.'))
+      else if (isListInput(input)) issues.push(...checkListSample(input, report, registry, path))
       else issues.push(...checkSampleReport(input.capability, report, registry, path))
     }
     for (const [key, value] of Object.entries(part.settings ?? {})) {

@@ -3,7 +3,7 @@
 import { v1BoundResourceIds, v1RuntimeSnapshotSchema } from '@haku/contracts'
 import type { V1Configuration, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import {
-  calendarRequestRange, civilDateOf, emptyCalendarRange, historyCapabilityKind, isWidget, resolveComplication, standardRegistry, validateManifest,
+  calendarRequestRange, civilDateOf, emptyCalendarRange, historyCapabilityKind, isListInput, isWidget, listAvailability, listReport, resolveComplication, standardRegistry, validateManifest,
 } from '@haku/contracts/v3'
 import type { CalendarRangeReport, CivilRange, HistoryReport, ResolvedComplication, V3ComplicationManifest, V3Manifest, V3Policy, V3Registry } from '@haku/contracts/v3'
 import { api, apiV1, declareWidgetFormat, RequestError } from './index.ts'
@@ -46,6 +46,8 @@ export type RuntimeResource = {
   complete: boolean
   policies?: Record<string, V3Policy[]>
   minIntervalMs?: number
+  /** A list input's granted actions by entry resource id (HAK-482): each entry's controls are its own binding's. */
+  entryActions?: Record<string, string[]>
 }
 
 /** The command spacing for an input whose snapshot gives none: the server's own default (HAK-349). */
@@ -139,7 +141,15 @@ export function unboundCalendar(manifest: V3Manifest, inputKey: string, context:
 export function widgetResources(manifest: V3Manifest, state: V1RuntimeWidgetState | undefined, bindings: Record<string, unknown>,
   requested: Record<string, RuntimeResource | undefined> = {}, calendar?: CalendarContext): Record<string, RuntimeResource> {
   const granted = new Map<string, string[]>()
-  for (const { inputKey, action } of state?.availableActions ?? []) granted.set(inputKey, [...granted.get(inputKey) ?? [], action])
+  const perEntry = new Map<string, Record<string, string[]>>()
+  for (const { inputKey, action, resourceId } of state?.availableActions ?? []) {
+    if (!granted.get(inputKey)?.includes(action)) granted.set(inputKey, [...granted.get(inputKey) ?? [], action])
+    if (resourceId) {
+      const entries = perEntry.get(inputKey) ?? {}
+      entries[resourceId] = [...entries[resourceId] ?? [], action]
+      perEntry.set(inputKey, entries)
+    }
+  }
   return Object.fromEntries(Object.entries(manifest.inputs).map(([inputKey, input]) => {
     const ids = boundIds(bindings[inputKey])
     const bound = ids[0] ?? null
@@ -155,6 +165,7 @@ export function widgetResources(manifest: V3Manifest, state: V1RuntimeWidgetStat
       report: live.value, availability: live.availability, ...(live.receivedAt ? { asOf: live.receivedAt } : {}),
       actions, complete: live.availability === 'ready', policies: policiesFor(actions),
       minIntervalMs: state?.commandIntervals?.[inputKey] ?? defaultCommandIntervalMs,
+      ...(isListInput(input) ? { entryActions: perEntry.get(inputKey) ?? {} } : {}),
     } satisfies RuntimeResource]
   }))
 }
@@ -173,8 +184,39 @@ export const displayPaths: Paths = { history: '/runtime/resource-history/', cale
 export const spacePaths = (spaceId: string): Paths =>
   ({ history: `/spaces/${encodeURIComponent(spaceId)}/resource-history/`, calendar: `/spaces/${encodeURIComponent(spaceId)}/calendar-range/` })
 
-/** A history input's bounded history (doc 16), as a renderer resource. Stale once past its own freshUntil. */
-export async function readHistory(paths: Paths, manifest: V3Manifest, inputKey: string, resourceId: string, signal?: AbortSignal): Promise<RuntimeResource> {
+/** How the server names a list input's entries for a display that reads them on request (snapshot `entries`, HAK-481). */
+export type EntryNames = readonly { key: string; name: string; icon?: string; color?: string }[]
+
+/**
+ * A history input's bounded history (doc 16), as a renderer resource. Stale once past its own freshUntil. A list input
+ * (HAK-481) reads each bound resource's history and gives `{ entries }`, named and coloured as `names` says (the
+ * snapshot's `entries`, with the Owner's overrides); an entry whose read fails is unavailable.
+ */
+export async function readHistory(paths: Paths, manifest: V3Manifest, inputKey: string, resourceIds: string | readonly string[], signal?: AbortSignal,
+  names: EntryNames = []): Promise<RuntimeResource> {
+  const input = manifest.inputs[inputKey]!
+  const ids = typeof resourceIds === 'string' ? [resourceIds] : resourceIds
+  if (!isListInput(input)) return readOneHistory(paths, manifest, inputKey, ids[0]!, signal)
+  const reads = await Promise.all(ids.map(id => readOneHistory(paths, manifest, inputKey, id, signal)))
+  const named = new Map(names.map(item => [item.key, item]))
+  const report = listReport(reads.map((read, index) => ({ key: ids[index]!, name: named.get(ids[index]!)?.name ?? '', icon: named.get(ids[index]!)?.icon,
+    report: read.report, availability: read.availability })),
+    Object.fromEntries(names.map(item => [item.key, { name: item.name, ...(item.color ? { color: item.color } : {}) }])))
+  const asOf = reads.flatMap(read => read.asOf ? [read.asOf] : []).sort()[0]
+  const availability = listAvailability(report)
+  return { id: ids.join(','), label: '', capability: input.capability, actions: [], report: availability === 'unavailable' ? null : report as unknown as Record<string, unknown>,
+    availability, ...(asOf ? { asOf } : {}), complete: reads.every(read => read.complete) }
+}
+
+/** When a history resource next needs reading: its report's freshUntil, or its entries' earliest for a list input. */
+export function historyFreshUntil(resource: RuntimeResource): number {
+  const report = resource.report
+  const entries = Array.isArray(report?.entries) ? report.entries as Record<string, unknown>[] : report ? [report] : []
+  const times = entries.map(entry => typeof entry.freshUntil === 'string' ? Date.parse(entry.freshUntil) : NaN).filter(Number.isFinite)
+  return times.length ? Math.min(...times) : NaN
+}
+
+async function readOneHistory(paths: Paths, manifest: V3Manifest, inputKey: string, resourceId: string, signal?: AbortSignal): Promise<RuntimeResource> {
   const input = manifest.inputs[inputKey]!
   const kind = historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]
   const base = { id: resourceId, label: '', capability: input.capability, actions: [] }

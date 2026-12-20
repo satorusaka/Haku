@@ -6,7 +6,7 @@ import type { V3ChartMark } from './chart-types.ts'
 export const chartDevelopmentEnvelope = { sources: 4, marks: 8, bands: 60, thresholds: 8, labelLength: 40 } as const
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).refine(key => !Object.hasOwn(Object.prototype, key))
 const field = z.string().max(129).regex(/^[A-Za-z][A-Za-z0-9_]{0,63}(?:\.[A-Za-z][A-Za-z0-9_]{0,63})?$/)
-const listRef = z.strictObject({ ref: z.string().max(512).regex(/^[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/) })
+const listRef = z.strictObject({ ref: z.string().max(512).regex(/^[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/), each: name.optional() })
 const finite = z.number().refine(Number.isFinite)
 const band = z.strictObject({ kind: z.literal('band'), field, count: z.int().min(1).max(chartDevelopmentEnvelope.bands) })
 const linear = z.strictObject({

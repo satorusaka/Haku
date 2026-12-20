@@ -24,7 +24,8 @@ export default widget('demo.temperature', '1.0.0', 'Temperature', [indoor], { '2
 
 `historyInput(alias, capability, request)` declares one of the history capabilities in [history.md](history.md) and
 what the widget needs from it: `window` (6h, 24h, 7d or localDay), `resolution` and `maxItems`. `series` is the bound
-list. Every series on a shared time axis must request the same window.
+list. Every series on a shared time axis must request the same window. With a fourth argument `{ multiple: { max } }` it binds several resources and `series` is
+`{ ref: '<alias>.entries', each: <list> }`: one line per entry, painted with `paint: 'entry'` ([list inputs](list-inputs.md#charts)).
 
 ## Scales
 

@@ -9,8 +9,11 @@ import type { V3HistoryRequest, V3Ref } from './types.ts'
 
 type ReportIssue = (code: string, path: string, expected: string, actual: string, hint: string) => void
 /** A list source as the binding check resolved it: its schema and, for history, the kind and the requested window. */
-export type ChartSource = { list: Schema; history?: { kind: HistoryKind; request?: V3HistoryRequest } }
-export type ResolveSource = (ref: V3Ref, path: string) => ChartSource | undefined
+/** `repeat`: a source with `each` draws one series per entry, up to this many (HAK-481). */
+export type ChartSource = { list: Schema; history?: { kind: HistoryKind; request?: V3HistoryRequest }; repeat?: number }
+export type ResolveSource = (ref: V3Ref & { each?: string }, path: string) => ChartSource | undefined
+/** The paint of a mark that draws a source with `each`: each copy takes its entry's colour. */
+export const entryPaint = 'entry'
 
 const budget = { expandedMarks: envelope.expandedMarks, expandedSegments: envelope.expandedSegments, definitions: envelope.definitions }
 const systemPaints = new Set<string>(sceneSystemPaints)
@@ -31,9 +34,9 @@ export function checkChart(
   fail: ReportIssue, costFailure: ReportIssue, resolveSource: ResolveSource,
 ): void {
   const sources = new Map<string, ChartSource>()
-  for (const [name, { ref }] of Object.entries(chart.sources)) {
+  for (const [name, declared] of Object.entries(chart.sources)) {
     const at = path + '/sources/' + name
-    const source = resolveSource({ ref }, at + '/ref')
+    const source = resolveSource(declared, at + '/ref')
     if (!source) continue
     if (source.list.type !== 'array' || source.list.items.type !== 'object') {
       fail('LIST_REQUIRED', at + '/ref', 'list of objects', source.list.type, 'Bind a bounded list of records.')
@@ -43,13 +46,15 @@ export function checkChart(
   }
   const paints = chart.paints ?? {}
   const paletteNames = new Set(palette)
-  const paint = (name: string, at: string) => {
+  const paint = (name: string, at: string, each = false) => {
+    if (each && name === entryPaint) return
     if (!systemPaints.has(name) && !paletteNames.has(name) && !Object.hasOwn(paints, name))
       fail('DEFINITION_MISSING', at, 'declared paint', name, 'Use a system paint, palette color or chart gradient.')
   }
 
   let exceeded = false
-  const charge = (dimension: keyof typeof budget, units: number, at: string) => {
+  const charge = (dimension: keyof typeof budget, units: number, at: string) => chargeAll(dimension, units, at)
+  function chargeAll(dimension: keyof typeof budget, units: number, at: string) {
     if (exceeded) return
     const next = cost[dimension] + units * copies
     if (!Number.isSafeInteger(next) || next > budget[dimension]) {
@@ -139,7 +144,10 @@ export function checkChart(
 
   chart.marks.forEach((mark: V3ChartMark, i) => {
     const at = path + '/marks/' + i
-    if ('paint' in mark && mark.paint) paint(mark.paint, at + '/paint')
+    // A mark on a source with `each` is drawn once per entry: it costs that many times.
+    const repeat = 'source' in mark ? sources.get(mark.source)?.repeat ?? 1 : 1
+    if ('paint' in mark && mark.paint) paint(mark.paint, at + '/paint', repeat > 1 || !!('source' in mark && chart.sources[mark.source]?.each))
+    const charge = (dimension: keyof typeof budget, units: number, where: string) => chargeAll(dimension, units * repeat, where)
     switch (mark.type) {
       case 'line': case 'area': case 'point': case 'bar': {
         const source = item(mark.source, at + '/source')
@@ -227,7 +235,7 @@ export function checkChart(
   })
   if (chart.axes?.includes('y')) charge('expandedMarks', chartChrome.ticks * 2, path + '/axes')
   if (chart.axes?.includes('x')) charge('expandedMarks', chartChrome.ticks, path + '/axes')
-  if (chart.legend) charge('expandedMarks', 2 * chart.marks.filter(mark => mark.type === 'line').length, path + '/legend')
+  if (chart.legend) charge('expandedMarks', 2 * chart.marks.reduce((sum, mark) => sum + (mark.type === 'line' ? sources.get(mark.source)?.repeat ?? 1 : 0), 0), path + '/legend')
 }
 
 /** Host-drawn chrome limits: unknown spans and state lanes follow the history span cap; each axis shows at most 16 ticks. */

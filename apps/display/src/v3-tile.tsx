@@ -3,7 +3,7 @@
 // display's appearance, `$sun` from the week's sun table, and history and calendar ranges read on request.
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { documentClock } from '@haku/browser/v3'
-import { boundIds, calendarRangeFor, displayPaths, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, widgetResources, type RuntimeResource, type SlotFill } from '@haku/browser/v3-runtime'
+import { boundIds, calendarRangeFor, displayPaths, historyFreshUntil, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, widgetResources, type RuntimeResource, type SlotFill } from '@haku/browser/v3-runtime'
 import { gridPitch, gridRect, type GridProfile, type V1RuntimeWidgetState } from '@haku/contracts'
 import { civilDateOf, sunAt, v3GridScale, v3PageSize, type V3Manifest, type V3Registry, type V3SunDay } from '@haku/contracts/v3'
 import { useDisplayStyle, type DisplayWidget } from '@haku/renderer-react'
@@ -31,11 +31,12 @@ const historyFallbackMs = 60_000
  * the last report, faded as stale. A calendar range follows the household's date, so it reads again after midnight.
  * An input bound to several calendars reads them in one request (HAK-353).
  */
-function useRequested(manifest: V3Manifest, widget: DisplayWidget, host: Pick<TileHost, 'timeZone' | 'firstWeekday' | 'now'>, live: boolean) {
+function useRequested(manifest: V3Manifest, widget: DisplayWidget, host: Pick<TileHost, 'timeZone' | 'firstWeekday' | 'now'>, live: boolean,
+  names: V1RuntimeWidgetState['entries'] = {}) {
   const [requested, setRequested] = useState<Record<string, RuntimeResource>>({})
   const keys = Object.keys(manifest.inputs).filter(key => readsOnRequest(manifest, key) && boundIds(widget.bindings[key]).length > 0)
   const day = civilDateOf(host.now, host.timeZone)
-  const signature = JSON.stringify([keys.map(key => [key, widget.bindings[key]]), widget.settings, host.timeZone, host.firstWeekday, day, live])
+  const signature = JSON.stringify([keys.map(key => [key, widget.bindings[key], names[key]]), widget.settings, host.timeZone, host.firstWeekday, day, live])
   useEffect(() => {
     if (!keys.length || !live) return
     const abort = new AbortController()
@@ -45,10 +46,10 @@ function useRequested(manifest: V3Manifest, widget: DisplayWidget, host: Pick<Ti
       let next = calendarRefreshMs
       const entries = await Promise.all(keys.map(async (key): Promise<[string, RuntimeResource]> => {
         const ids = boundIds(widget.bindings[key])
-        const resourceId = ids[0]!
         if (manifest.inputs[key]!.history) {
-          const resource = await readHistory(displayPaths, manifest, key, resourceId, abort.signal)
-          const freshUntil = typeof resource.report?.freshUntil === 'string' ? Date.parse(resource.report.freshUntil) : NaN
+          // A list input reads each entry's history, named as the snapshot names them (HAK-481).
+          const resource = await readHistory(displayPaths, manifest, key, ids, abort.signal, names[key])
+          const freshUntil = historyFreshUntil(resource)
           next = Math.min(next, Number.isFinite(freshUntil) ? Math.max(30_000, freshUntil - now) : historyFallbackMs)
           return [key, resource]
         }
@@ -99,7 +100,7 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
   // 0×0 is a Full Page widget (doc 29): it fills the screen at real size and picks its page layout by size class (doc 32).
   const page = cols === 0
   const footprint = page ? 'page' : `${cols}x${rows}`
-  const requested = useRequested(manifest, widget, host, live)
+  const requested = useRequested(manifest, widget, host, live, state?.entries)
   // An unbound optional calendar draws its dates with no events (HAK-353); it follows the household's date.
   const day = civilDateOf(host.now, host.timeZone)
   const resources = useMemo(() => widgetResources(manifest, state, widget.bindings, requested,

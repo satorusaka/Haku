@@ -12,11 +12,18 @@ const lists = { 'history.sample.v1': 'samples', 'history.envelope.v1': 'buckets'
 /**
  * A history input: the capability says which kind of evidence it is, the request says which window, resolution and how
  * many items the widget needs. `series` is the bound list to hand to a chart.
+ *
+ * With `{ multiple }` (HAK-481) the Owner binds several resources and the input reads as a list, one entry per resource,
+ * each with its own bounded history. `series` then draws one series per entry (`{ ref: 'temps.entries', each: 'samples' }`):
+ * a mark on it repeats once per entry, `paint: 'entry'` in the entry's colour. `entries` is the list itself, for a repeat.
  */
-export function historyInput<const Alias extends string, const C extends HistoryCapability>(alias: Alias, capability: C, history: V3HistoryRequest) {
+export function historyInput<const Alias extends string, const C extends HistoryCapability>(alias: Alias, capability: C, history: V3HistoryRequest,
+  options: { multiple?: { max?: number } } = {}) {
   const ref = (path: string) => record({ ref: `${alias}.${path}` }) as V3Ref
+  const list = options.multiple ? { multiple: record({ ...options.multiple }), entries: ref('entries') } : {}
   return {
-    alias, capability, optional: false as const, history, series: ref(lists[capability]),
+    alias, capability, optional: false as const, history, ...list,
+    series: options.multiple ? record({ ref: `${alias}.entries`, each: lists[capability] }) as V3Ref : ref(lists[capability]),
     /** Report fields such as `unit` or `metric`. */
     field: (name: 'unit' | 'metric' | 'asOf') => ref(name),
     /** The host's summary of the checked report: latest reading, low, high and known total, each null where absent. */
@@ -67,9 +74,9 @@ export const plot = Object.freeze({
 })
 
 // ---- Charts ----
-export type ChartOptions = Omit<V3Chart, 'type' | 'marks' | 'sources'> & { sources: Record<string, V3Ref> }
+export type ChartOptions = Omit<V3Chart, 'type' | 'marks' | 'sources'> & { sources: Record<string, V3Ref & { each?: string }> }
 export function chart({ sources, ...options }: ChartOptions, ...marks: V3ChartMark[]): V3Node {
-  return record({ type: 'chart', sources: Object.fromEntries(Object.entries(sources).map(([key, { ref }]) => [key, { ref }])), ...options, marks })
+  return record({ type: 'chart', sources: Object.fromEntries(Object.entries(sources).map(([key, { ref, each }]) => [key, each === undefined ? { ref } : { ref, each }])), ...options, marks })
 }
 type Shorthand = { x: string; y: string; unit?: string; domain?: [number, number]; curve?: 'linear' | 'stepAfter' | 'monotone'; paint?: string }
 const shorthand = (series: V3Ref, { x, y, unit, domain, curve, paint = 'accent' }: Shorthand, axes: ('x' | 'y')[]) => chart({

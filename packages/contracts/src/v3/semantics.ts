@@ -8,8 +8,9 @@ import { clockField } from './clock.ts'
 import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
 import { historyCapabilityKind, historyCaps } from './history.ts'
-import { calendarCaps, calendarColors, calendarRangeCapability, isCalendarColor, v3CombinableCapabilities } from './calendar-range.ts'
+import { calendarCaps, calendarColors, calendarRangeCapability, isCalendarColor } from './calendar-range.ts'
 import { layoutActions } from './grants.ts'
+import { inputReportSchema, isListInput, v3ListInputCap } from './list-input.ts'
 import { developmentEnvelope, error, pointerPart, v3TextSetting } from './wire.ts'
 import { weatherConditions } from './forecast.ts'
 import { eventScope, isEventKind, v3EventKinds } from './events.ts'
@@ -110,7 +111,7 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
   return issues
 }
 
-type Scope = { dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema }
+type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema }
 const boolean: Schema = {type:'boolean'}
 const string: Schema = {type:'string',maxLength:4096}
 const instantField: Schema = {type:'string',maxLength:64}
@@ -124,6 +125,11 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
   function capability(alias: string) {
     const input = own(manifest.inputs,alias)
     return input && own(registry,input.capability)
+  }
+  /** The report an alias reads: a list input's `{ entries }` (HAK-481), else its capability's report. */
+  function reportOf(alias: string) {
+    const input = own(manifest.inputs,alias)
+    return input && inputReportSchema(input,registry)
   }
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     if (!capability(alias)) issues.push(issue('UNKNOWN_CAPABILITY', '/inputs/' + alias + '/capability','registered capability',input.capability,'Install the capability or select an available one.'))
@@ -143,19 +149,24 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     else if (input.range && input.range.maxItems > calendarCaps.events)
       issues.push(issue('CALENDAR_CAP',path + '/maxItems','≤ ' + calendarCaps.events,String(input.range.maxItems),'Request fewer events.'))
   }
-  // HAK-353: several resources combine into one report, so only capabilities with a combine rule take them, and a
-  // combined input has no one device to send commands to or to fill from a cover's event.
+  // HAK-353: calendar ranges combine several resources into one report, which has no one device to send commands to or
+  // to fill from a cover's event. HAK-481: any other capability reads them as a list, one entry per resource, whose
+  // controls act on one entry each from inside a repeat over the entries (HAK-482), never from the drawer.
   const commanded = new Set(layoutActions([manifest.layouts, manifest.drawer]).map(action => action.input))
+  const drawerCommanded = new Set(layoutActions(manifest.drawer).map(action => action.input))
   const covered = new Set((manifest.presents ?? []).map(item => item.input))
   for (const [alias,input] of Object.entries(manifest.inputs)) {
     if (!input.multiple) continue
     const path = '/inputs/' + pointerPart(alias) + '/multiple'
-    if (!v3CombinableCapabilities.has(input.capability))
-      issues.push(issue('MULTIPLE_INPUT',path,[...v3CombinableCapabilities].join(' or '),input.capability,'Bind one resource: only calendar ranges combine.'))
-    else if (commanded.has(alias))
-      issues.push(issue('MULTIPLE_INPUT',path,'no controls','controls','Send commands to an input that binds one resource.'))
-    else if (covered.has(alias))
+    if (covered.has(alias))
       issues.push(issue('MULTIPLE_INPUT',path,'one resource','a cover input','A cover fills this input from one event. Bind one resource.'))
+    else if (isListInput(input)) {
+      if (input.multiple.max !== undefined && input.multiple.max > v3ListInputCap)
+        issues.push(issue('MULTIPLE_INPUT',path+'/max','≤ '+v3ListInputCap,String(input.multiple.max),`A list input takes up to ${v3ListInputCap} resources.`))
+      if (drawerCommanded.has(alias))
+        issues.push(issue('MULTIPLE_INPUT','/drawer','controls on one resource',alias,'Put a list input\'s controls in a repeat over its entries, one per entry.'))
+    } else if (commanded.has(alias))
+      issues.push(issue('MULTIPLE_INPUT',path,'no controls','controls','Send commands to an input that binds one resource; a combined input has none.'))
   }
   const backgrounds = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'background')
   for (const [name] of backgrounds.slice(1)) issues.push(issue('BACKGROUND_SETTING','/settings/' + pointerPart(name),
@@ -171,7 +182,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     for (const [key, ref] of sources) {
       if (!ref) continue
       const [alias = '', ...parts] = ref.ref.split('.')
-      let field: Schema | undefined = alias.startsWith('$') ? undefined : capability(alias)?.report
+      let field: Schema | undefined = alias.startsWith('$') ? undefined : reportOf(alias)
       for (const part of parts) field = field?.type === 'object' ? own(field.properties, part) : undefined
       if (field?.type !== 'array' || field.items.type !== 'string')
         issues.push(issue('SETTING_OPTIONS','/settings/' + pointerPart(name) + '/' + key,'a declared input\'s list of strings',ref.ref,
@@ -337,7 +348,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             else if (['value','actual','draft','target'].includes(key!)) field = scope.control
             break
           }
-          default: field = capability(alias)?.report; available = !alias.startsWith('$')
+          default: field = reportOf(alias); available = !alias.startsWith('$')
         }
         if (!available) {
           fail('SCOPE_INVALID',path, 'active lexical scope',alias,'Move the reference into its declaring body.')
@@ -360,7 +371,32 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       return field
     }
 
-    function action(control: {action: V3Action; value: V3Ref; arg: string}, path: string,
+    /** The input a ref reads: inside a repeat over a list input's entries, `$item` is one entry of that input (HAK-482). */
+    const ownerOf = (ref: string, scope: Scope) => {
+      const alias = ref.split('.')[0]!
+      return alias === '$item' && scope.entries ? scope.entries : alias
+    }
+    /** The list input a repeated body's items are entries of, when its source is `<list input>.entries`. */
+    const entriesOf = (ref: V3Ref) => {
+      const [alias = '', field, ...rest] = ref.ref.split('.')
+      return field === 'entries' && !rest.length && isListInput(own(manifest.inputs,alias)) ? alias : undefined
+    }
+    /**
+     * Controls sit outside styles and repeated content, except in a repeat over a list input's entries, where each cell's
+     * control acts on its own entry (HAK-482). A list input's controls live only there.
+     */
+    const misplaced = (scope: Scope, input: string, path: string, type: string) => {
+      if (scope.control || scope.group || scope.decoration || ((scope.item || scope.list) && scope.entries !== input)) {
+        fail('NESTED_CONTROL',path,'noninteractive content',type,'Keep controls outside styles and repeated content, or repeat over a list input\'s entries.')
+        return true
+      }
+      if (isListInput(own(manifest.inputs,input)) && scope.entries !== input) {
+        fail('ENTRY_CONTROL',path,'a repeat over '+input+'.entries',type,'A list input\'s controls act on one entry: put them in a repeat over its entries.')
+        return true
+      }
+      return false
+    }
+    function action(control: {action: V3Action; value: V3Ref; arg: string}, path: string, scope: Scope,
                     range?: Extract<V3Node,{type:'range'}>) {
       const {input,name} = control.action
       const contract = capability(input)
@@ -371,7 +407,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         fail('ACTION_ARGUMENT',path+'/arg',range ? 'single numeric argument' : 'single boolean argument',
           input+'.'+name+'.'+control.arg,'Check the declared action, argument and required fields.')
       }
-      if (control.value.ref.split('.')[0] !== input) fail('ACTION_INPUT',path+'/value',input,control.value.ref,'Bind report and action to the same input.')
+      if (ownerOf(control.value.ref,scope) !== input) fail('ACTION_INPUT',path+'/value',input,control.value.ref,'Bind report and action to the same input.')
       if (range && arg && (arg.type === 'number' || arg.type === 'integer')) {
         if (!(range.max > range.min) || !isStep(range.max,range.min,range.step) ||
           (arg.type === 'integer' && ![range.min,range.max,range.step].every(Number.isSafeInteger)) ||
@@ -386,7 +422,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
      * options are strings the command takes, and the command takes the option as its one string argument.
      */
     function checkChoice(n: V3ChoiceOptions & {value: V3Ref; action: V3Action; arg: string; show?: V3Expr}, path: string,
-                         read: (expr: V3Expr, key: string, expected: string[]) => Schema | undefined) {
+                         read: (expr: V3Expr, key: string, expected: string[]) => Schema | undefined, scope: Scope = {}) {
       const owner = n.action.input
       const args = own(capability(owner)?.actions ?? {},n.action.name)?.args
       const arg = args && own(args.properties,n.arg)
@@ -394,7 +430,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         fail('ACTION_ARGUMENT',path+'/arg','single string argument',owner+'.'+n.action.name+'.'+n.arg,'Choose a command that takes the option as text.')
       const bound: [string, V3Ref | undefined][] = [['value',n.value],['options',n.options],['reported/labels',n.reported?.labels],['reported/icons',n.reported?.icons]]
       for (const [key,ref] of bound)
-        if (ref && ref.ref.split('.')[0]!==owner) fail('ACTION_INPUT',path+'/'+key,owner,ref.ref,'Bind the choice to one resource.')
+        if (ref && ownerOf(ref.ref,scope)!==owner) fail('ACTION_INPUT',path+'/'+key,owner,ref.ref,'Bind the choice to one resource.')
       read(n.value,'value',['string'])
       const list = read(n.options,'options',['array'])
       if (list?.type==='array' && (list.items.type!=='string' || (arg?.type==='string' && arg.enum &&
@@ -485,14 +521,22 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         case 'chart':
           checkChart(n,path,copies,graphicsCost,palette,fail,(code,at,expected,actual,hint) => {
             issues.push({...error(code,at,expected,actual,hint),phase:'presentation',footprint})
-          }, (ref,at) => {
-            const list = resolve(ref,at,scope,['array'])
+          }, (source,at) => {
+            const list = resolve({ref:source.ref},at,scope,['array'])
             if (!list) return
-            const alias = ref.ref.split('.')[0]!
+            const alias = source.ref.split('.')[0]!
             const input = own(manifest.inputs,alias)
             const history = input && isHistoryCapability(input.capability)
               ? { kind: historyCapabilityKind[input.capability], request: input.history } : undefined
-            return { list, history }
+            if (source.each === undefined) return { list, history }
+            // HAK-481: one series per entry of a list input, from the list each entry holds at `each`.
+            const each = list.type === 'array' && list.items.type === 'object' && entriesOf({ref:source.ref}) ? own(list.items.properties,source.each) : undefined
+            if (each?.type !== 'array') {
+              fail('CHART_EACH',at.replace(/\/ref$/,'/each'),'a list field of a list input\'s entries',source.ref+' '+source.each,
+                'Name a list input\'s entries as the source and the list each entry holds, such as samples.')
+              return
+            }
+            return { list: each, history, repeat: list.type === 'array' ? list.maxItems : 1 }
           })
           break
         // The More button opens the host-drawn drawer (ADR-039): one per layout, never inside a control or a list.
@@ -534,9 +578,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           }
           // A scrubbing bar is a control (HAK-312): it sends the position, in seconds, as its one numeric argument.
           if (n.seek) {
-            if (scope.control || scope.item || scope.group || scope.list || scope.decoration)
-              fail('NESTED_CONTROL',path+'/seek','noninteractive content','progress','Keep a scrubbing bar outside styles and repeated content.')
-            else action({action:n.seek.action,value:n.value,arg:n.seek.arg},path+'/seek',{type:'range',value:n.value,action:n.seek.action,arg:n.seek.arg,label:'Position',min:0,max:1,step:1})
+            if (!misplaced(scope,n.seek.action.input,path+'/seek','progress'))
+              action({action:n.seek.action,value:n.value,arg:n.seek.arg},path+'/seek',scope,{type:'range',value:n.value,action:n.seek.action,arg:n.seek.arg,label:'Position',min:0,max:1,step:1})
             conditions(n.seek.when,'seek/when')
           }
           break
@@ -642,10 +685,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           break
         }
         case 'button': case 'stepper': case 'toggle': case 'range': {
-          if (scope.control || scope.item || scope.group || scope.list || scope.decoration) {
-            fail('NESTED_CONTROL',path,'noninteractive content',n.type,'Keep controls outside styles and repeated content.')
-            break
-          }
+          if (misplaced(scope,n.action.input,path,n.type)) break
           const field = n.value && read(n.value,'value',n.type === 'button' ? scalar :n.type==='stepper' && 'choices' in n.domain ? ['string'] :
             n.type === 'range' || n.type==='stepper' ? numeric : ['boolean'])
           if (n.type==='stepper') {
@@ -653,7 +693,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             const args = own(capability(owner)?.actions ?? {}, n.action.name)?.args
             const arg = args && own(args.properties,n.arg)
             const refs = [n.value,...Object.values(n.domain)]
-            if (refs.some(v=>typeof v!=='number' && (v.ref.split('.')[0]!==owner || v.ref.split('.').length!==2)))
+            if (refs.some(v=>typeof v!=='number' && (ownerOf(v.ref,scope)!==owner || v.ref.split('.').length!==2)))
               fail('ACTION_INPUT',path,owner,'incompatible domain','Bind the control to one resource.')
             if (!arg || args?.required?.some(k=>k!==n.arg) || !('choices' in n.domain ? arg.type==='string' : numeric.includes(arg.type)))
               fail('ACTION_ARGUMENT',path+'/arg','matching single argument',n.arg,'Choose a matching command.')
@@ -666,7 +706,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
               for (const [k,v] of Object.entries(n.domain)) read(v,'domain/'+k,numeric)
               const { min,max,step } = n.domain
               if (typeof min==='number' && typeof max==='number' && typeof step==='number')
-                action(n,path,{...n,type:'range',min,max,step})
+                action(n,path,scope,{...n,type:'range',min,max,step})
             }
             for (const part of ['decrement','increment'] as const)
               if (n[part]) visit(n[part],path+'/'+part,{...scope,control:field ?? boolean},copies,depth+1)
@@ -675,21 +715,21 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             const literal = n.sendValue !== undefined ? {[n.arg!]:n.sendValue} : n.args ?? {}
             if (!args || !v2ValueValidator(args).safeParse(literal).success)
               fail('ACTION_ARGUMENT',path+'/args','registered command arguments',Object.keys(literal).join(', '),'Choose a matching command and literal arguments.')
-            if (n.value && n.value.ref.split('.')[0] !== n.action.input)
+            if (n.value && ownerOf(n.value.ref,scope) !== n.action.input)
               fail('ACTION_INPUT',path+'/value',n.action.input,n.value.ref,'Bind report and action to the same input.')
-          } else action(n,path,n.type === 'range' ? n : undefined)
+          } else action(n,path,scope,n.type === 'range' ? n : undefined)
           if (n.type === 'range') {
             if (n.meter !== undefined) read(n.meter,'meter',['boolean'])
             for (const [name, bound] of Object.entries(n.limits ?? {})) {
               read(bound,'limits/'+name,numeric)
-              if (bound.ref.split('.')[0] !== n.action.input)
+              if (ownerOf(bound.ref,scope) !== n.action.input)
                 fail('ACTION_INPUT',path+'/limits/'+name,n.action.input,bound.ref,'Bind the limits to the same resource as the range.')
             }
           }
           if (n.type === 'range' && n.tap) {
             if (n.tap.action.input !== n.action.input) fail('ACTION_INPUT',path+'/tap/action/input',n.action.input,n.tap.action.input,'Bind the tap to the same resource as the range.')
             read(n.tap.value,'tap/value',['boolean'])
-            action(n.tap,path+'/tap')
+            action(n.tap,path+'/tap',scope)
           }
           if (n.type==='range' && n.tapStyle) {
             if (!n.tap) fail('ACTION_INPUT',path+'/tapStyle','tap action','absent','Declare the action for fallback content.')
@@ -704,11 +744,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           break
         }
         case 'choice': {
-          if (scope.control || scope.item || scope.group || scope.list || scope.decoration) {
-            fail('NESTED_CONTROL',path,'noninteractive content',n.type,'Keep controls outside styles and repeated content.')
-            break
-          }
-          checkChoice(n,path,read)
+          if (misplaced(scope,n.action.input,path,n.type)) break
+          checkChoice(n,path,read,scope)
           break
         }
         case 'dateGrid': case 'dayColumns': {
@@ -758,7 +795,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           }
           if (n.ahead && !(items.properties && Object.hasOwn(items.properties,'time')))
             fail('AHEAD_TIME',path+'/ahead','items with a time','no time field','Only lists whose items carry a time can keep the days ahead.')
-          visit(n.item,path+'/item',{...scope,list:true,item:source.items,scale},copies * Math.min(source.maxItems,n.limit),depth+1)
+          visit(n.item,path+'/item',{...scope,list:true,item:source.items,scale,entries:entriesOf(n.source)},copies * Math.min(source.maxItems,n.limit),depth+1)
           if (n.leading) visit(n.leading,path+'/leading',scope,copies,depth+1)
           if (n.empty) visit(n.empty,path+'/empty',scope,copies,depth+1)
           // A separator reads the scope outside the list, like leading, and is drawn once between each pair of items.

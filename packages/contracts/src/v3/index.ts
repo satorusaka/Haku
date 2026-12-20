@@ -24,6 +24,7 @@ export { sunAt, sunField, v3SunFields, type V3HostSun, type V3SunDay, type V3Sun
 export { clockField, isoWeek, v3ClockFields, v3ClockWeekDay, type V3ClockField, type V3ClockFieldName, type V3ClockFieldType } from './clock.ts'
 export * from './calendar.ts'
 export * from './calendar-range.ts'
+export * from './list-input.ts'
 export { evaluateSceneNumber, sceneBlurLimit, sceneCoordinateLimit, sceneDevelopmentEnvelope, sceneSystemPaints } from './scene-expression.ts'
 // Extend the isolated registry only. Old providers can omit location entirely.
 export const standardRegistry = structuredClone(v2StandardCapabilities)

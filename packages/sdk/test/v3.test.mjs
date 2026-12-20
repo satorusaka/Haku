@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { canonicalJson, validateManifest } from '@haku/contracts/v3'
-import { choice, input, label, listSetting, numberSetting, optionIconsSetting, row, setting, status, textSetting, value, widget } from '@haku/sdk/v3'
+import { choice, input, label, listSetting, repeatList, numberSetting, optionIconsSetting, row, setting, status, textSetting, value, widget } from '@haku/sdk/v3'
 import readout from '../../../examples/widget-v3/readout.ts'
 
 test('the published SDK surface emits the same JSON as P1 without any author functions', () => {
@@ -110,11 +110,13 @@ test('calendar inputs are optional unless required and may combine several calen
   assert.deepEqual(build(several).inputs.cal.multiple, { max: 8 })
   assert.equal(build(needed).inputs.cal.optional, undefined)
   assert.deepEqual(validateManifest(build(several)).filter(item => item.severity === 'error'), [])
-  // input() takes the same options for any capability; validation says which ones combine.
+  // input() takes the same options for any capability; any but a calendar range reads as a list of entries (HAK-481).
   const temp = input('temp', 'sensor.number.v1', { optional: true, multiple: { max: 2 } })
   const manifest = widget('demo.temp', '1.0.0', 'Temp', [temp], { '2x2': value(temp.field('value')) })
   assert.deepEqual(manifest.inputs.temp, { capability: 'sensor.number.v1', optional: true, multiple: { max: 2 } })
-  assert.ok(validateManifest(manifest).some(item => item.code === 'MULTIPLE_INPUT'))
+  assert.ok(validateManifest(manifest).some(item => item.code === 'FIELD_MISSING'))
+  const listed = widget('demo.temp', '1.0.0', 'Temp', [temp], { '2x2': repeatList(temp.entries, { limit: 2, item: entry => value(entry.value, { unit: entry.unit }) }) })
+  assert.deepEqual(validateManifest(listed).filter(item => item.severity === 'error'), [])
 })
 
 test('list and optionIcons settings declare the Owner\'s options and icons, and a choice reads them (HAK-352)', () => {

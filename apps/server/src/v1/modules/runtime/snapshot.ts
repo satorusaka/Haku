@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { hoistGroupMembers, v1ConfigurationSchema, v1FollowsHousehold, v1SnapshotMaxBytes, v2StandardCapabilities } from '@haku/contracts'
 import type { V1DisplayEvent, V1IconDrawings, V1RuntimeInputState, V1RuntimeSnapshot, V1RuntimeWidgetState } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
+import { alignListUnits, isListInput, listAvailability, listReport, type V3InputDeclaration, type V3ListSource } from '@haku/contracts/v3'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { lockDisplaySession } from '../displays/pairings.ts'
@@ -123,8 +124,48 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
       const inputs: Array<[string, V1RuntimeInputState]> = []
       const availableActions: V1RuntimeWidgetState['availableActions'] = []
       const commandIntervals: Record<string, number> = {}
-      for (const [inputKey, { capability, multiple }] of Object.entries(manifest.inputs)) {
+      const entries: NonNullable<V1RuntimeWidgetState['entries']> = {}
+      for (const [inputKey, input] of Object.entries(manifest.inputs) as [string, V3InputDeclaration][]) {
+        const { capability, multiple } = input
         const bound = bindings.get(instance.id + ':' + inputKey) ?? []
+        if (v3 && isListInput(input)) {
+          // HAK-481: one entry per bound resource, in the Owner's order, named and coloured with the Owner's overrides.
+          const usable = bound.filter(binding => binding.capabilities.includes(capability))
+          instance.bindings[inputKey] = usable.length ? usable.map(binding => binding.resourceId) : null
+          const overrides = instance.inputEntries?.[inputKey] ?? {}
+          if (input.history) {
+            // History is read on request, per entry (doc 16): the display fills each entry named here with its own report.
+            if (usable.length) entries[inputKey] = listReport(usable.map(binding => ({ key: binding.resourceId, name: binding.label, report: null, availability: 'unavailable' })), overrides)
+              .entries.map(({ entry: { key, name, icon, color, index } }) => ({ key, name, ...(icon ? { icon } : {}), color, index }))
+            inputs.push([inputKey, unavailableObservation])
+            continue
+          }
+          const states = usable.map(binding => {
+            const read = binding.enabled && observations
+              ? observations.read(binding.integrationId, binding.generation, binding.resourceId, capability, binding.connected) : undefined
+            const state = read?.value
+              ? inUnits(capability, { ...read, value: displayReport(capability, read.value, binding.resourceId, binding.servesArtwork, artworkRoute) } as V1RuntimeInputState)
+              : read
+            const waiting = binding.enabled && binding.connected && !state?.receivedAt && state?.availability !== 'ready'
+            return { binding, state: state ?? unavailableObservation, waiting }
+          })
+          const sources = states.map(({ binding, state }): V3ListSource => ({ key: binding.resourceId, name: binding.label,
+            report: state.value as Record<string, unknown> | null, availability: state.availability }))
+          const report = alignListUnits(listReport(sources, overrides))
+          const received = states.flatMap(({ state }) => state.value !== null && state.receivedAt ? [state.receivedAt] : []).sort()
+          const availability = listAvailability(report)
+          // Waiting for every entry's first report is loading (doc 30); once any has reported, the others show unavailable.
+          inputs.push([inputKey, !received.length || availability === 'unavailable'
+            ? (states.length && states.every(item => item.waiting) ? loadingObservation : unavailableObservation)
+            : { availability, value: report, receivedAt: received[0]! } as V1RuntimeInputState])
+          // HAK-482: each entry's controls are its own binding's grants, while its report is fresh.
+          for (const { binding, state } of states) {
+            if (state.availability !== 'ready' || !binding.allowsControl || binding.capability !== capability) continue
+            for (const action of binding.actions) availableActions.push({ inputKey, action, resourceId: binding.resourceId })
+            if (binding.actions.length) commandIntervals[inputKey] = Math.max(commandIntervals[inputKey] ?? 0, commandIntervalMs(binding.integrationKind, capability))
+          }
+          continue
+        }
         if (multiple) {
           // Several resources, combined into one report by the capability's rule (runtime/combine.ts). No controls.
           const usable = bound.filter(binding => binding.capabilities.includes(capability))
@@ -159,7 +200,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
         }
       }
       widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), availableActions,
-        ...(Object.keys(commandIntervals).length ? { commandIntervals } : {}) })
+        ...(Object.keys(commandIntervals).length ? { commandIntervals } : {}), ...(Object.keys(entries).length ? { entries } : {}) })
     }
   }
   // A complication's bindings reach the display as the resources its revision bound: an input that follows the

@@ -20,14 +20,19 @@ type Names<C extends string, K extends 'fields' | 'actions'> = C extends keyof S
 const reference = <T extends string>(ref: T) => record({ ref })
 /**
  * An input of `capability`. `optional`: the widget works unbound, so Studio doesn't ask for a resource. Pass
- * `{ optional, multiple: { max } }` to let the Owner bind several resources, read as one combined report (calendar
- * ranges only; a combined input has no actions).
+ * `{ optional, multiple: { max } }` to let the Owner bind several resources (HAK-481). Calendar ranges combine them into
+ * one report; any other capability reads them as a list, `entries`, one entry per resource in the Owner's order: the
+ * capability's fields plus `entry` (`key`, `name`, `icon`, `color`, `index`, `availability`). Repeat over `entries`
+ * (`repeatList(lights.entries, { item: light => toggle(light.isOn, lights.action('setPower'), ...) })`); a control in
+ * the repeated cell acts on that cell's resource (HAK-482).
  */
 export function input<const Alias extends string, const C extends string>(alias: Alias, capability: C,
   options: boolean | { optional?: boolean; multiple?: V3MultipleInput } = false) {
   const { optional = false, multiple } = typeof options === 'boolean' ? { optional: options } : options
   return {
     alias, capability, optional, ...(multiple ? { multiple: record({ ...multiple }) } : {}),
+    /** A list input's entries, one per bound resource (HAK-481). */
+    entries: reference(`${alias}.entries` as const),
     field: <K extends Names<C, 'fields'>>(name: K) => reference(`${alias}.${name}` as const),
     action: (name: Names<C, 'actions'>) => record({ input: alias, name }),
   }

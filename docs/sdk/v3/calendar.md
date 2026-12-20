@@ -12,13 +12,13 @@ const calendar = calendarInput('calendar', { span: 'month', maxItems: 80 }, { mu
 
 A calendar input is optional unless the widget passes `required: true` (HAK-353; Jimmy, 17 December 2026: requiring a resource is opt-in). Unbound, the host hands the widget an empty report covering its dates (`emptyCalendarRange`), so a month grid draws its dates and today, day columns their days, and a list its empty state, never a loading or unavailable look. Studio shows no "needs setup" for it, and publishing doesn't ask for one.
 
-`multiple: { max }` (2 to 8) lets the Owner bind several calendars, from any integrations, in order (v2's combined Calendar). The input declaration is:
+`multiple: { max }` lets the Owner bind several calendars, from any integrations, in order (v2's combined Calendar). The input declaration is:
 
 ```ts
 { capability: 'calendar.range.v1', optional?: true, multiple?: { max: number }, range: { span, maxItems } }
 ```
 
-The binding holds the ordered list of resource IDs (a single ID when only one is bound). The host reads them as one report (`mergeCalendarRanges`): `calendars` lists one entry per bound calendar in binding order, named by its resource's label (a holiday calendar when everything it reported is) and in its resource's colour, and each event's `calendarIndex` is its calendar's place. Events are sorted as in any report; one event two calendars share shows once, as the first calendar's, and two different events with one ID keep both (the later is renamed). A day is covered only when every calendar covers it, so a calendar that can't be read leaves the days unknown rather than empty; `truncated` is set when any calendar was cut short or the events together pass `maxItems`, keeping the earliest. Only capabilities with a combine rule take `multiple` (today `calendar.range.v1`): anything else, an input that layouts send commands to, or a cover's input fails with `MULTIPLE_INPUT`, and complications take one resource (`COMPLICATION_INPUT`).
+The binding holds the ordered list of resource IDs (a single ID when only one is bound). The host reads them as one report (`mergeCalendarRanges`): `calendars` lists one entry per bound calendar in binding order, named by its resource's label (a holiday calendar when everything it reported is) and in its resource's colour, and each event's `calendarIndex` is its calendar's place. Events are sorted as in any report; one event two calendars share shows once, as the first calendar's, and two different events with one ID keep both (the later is renamed). A day is covered only when every calendar covers it, so a calendar that can't be read leaves the days unknown rather than empty; `truncated` is set when any calendar was cut short or the events together pass `maxItems`, keeping the earliest. Only `calendar.range.v1` combines; any other capability with `multiple` reads as a list ([list inputs](list-inputs.md)). A combined input that layouts send commands to, or a cover's input, fails with `MULTIPLE_INPUT`, and complications take one resource (`COMPLICATION_INPUT`).
 
 ## Calendar colours
 
