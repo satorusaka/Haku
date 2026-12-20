@@ -90,6 +90,44 @@ export function energy(at = clock): Report {
   })
 }
 
+/**
+ * Energy so far today, hour by hour (HAK-484): the household's local day from midnight, the current hour partial and the
+ * rest of the day still to come. 11.0 kWh by 10:09.
+ */
+export function energyToday(at = clock): Report {
+  const end = Date.parse(at), hour = 60 * minute
+  const start = Date.parse(at.slice(0, 10) + 'T16:00:00Z') - (Date.parse(at) < Date.parse(at.slice(0, 10) + 'T16:00:00Z') ? 24 * hour : 0)
+  const profile = [0.62, 0.55, 0.5, 0.48, 0.52, 0.71, 1.18, 2.05, 2.36, 1.92, 0.74]
+  const buckets = []
+  for (let t = start, i = 0; t < end; t += hour, i++) {
+    const to = Math.min(t + hour, end)
+    buckets.push({ start: iso(t), end: iso(t + hour), delta: Math.round(profile[i % profile.length]! * (to - t) / hour * 1000) / 1000, partial: to < t + hour, reset: false })
+  }
+  const window = { start: iso(start), end: iso(start + 24 * hour) }
+  return {
+    kind: 'delta', metric: 'energy', unit: 'kWh', zone: moment.zone, window, asOf: iso(end), generatedAt: iso(end + 1000),
+    freshUntil: iso(end + 5 * minute), revision: 'r1', resolution: 'hour', maxItems: 25, buckets,
+    coverage: [{ start: iso(start), end: iso(end) }], gaps: [],
+    // Yesterday up to the same time (HAK-485), as the host adds it for an input that compares: 12.0 kWh, so today is 8% lower.
+    previous: { window: { start: iso(start - 24 * hour), end: iso(start) }, latest: null, min: null, max: null, total: 12 },
+  }
+}
+
+/** A bedroom's low and high for each of the last seven days (HAK-484), as day envelopes; today so far is the last. */
+export function bedroomWeek(at = clock): Report {
+  const ranges = [[20.6, 26.1], [21.2, 26.8], [19.4, 25.2], [20.1, 25.9], [21.8, 27.4], [20.9, 26.6], [19.8, 24.1]]
+  return history('envelope', 'bedroom', '°C', at, 168, (start, end) => {
+    const day = 24 * 60 * minute
+    const buckets = ranges.map(([low, high], i) => {
+      const from = start + i * day, to = Math.min(from + day, end)
+      const point = (offset: number, value: number) => ({ at: iso(from + Math.min(offset, to - from - minute)), value })
+      return { start: iso(from), end: iso(from + day), first: point(0, low! + 1.2), min: point(5 * 60 * minute, low!),
+        max: point(14 * 60 * minute, high!), last: point(23 * 60 * minute, i === ranges.length - 1 ? 24.1 : low! + 2), count: 288 }
+    })
+    return { resolution: 'day', maxItems: 7, buckets, coverage: [{ start: iso(start), end: iso(end) }], gaps: [] }
+  })
+}
+
 /** A door for 6 hours: open carried in, one unknown hour, one confirmed opening that is still open. */
 export function door(at = clock): Report {
   return history('state', 'door', 'state', at, 6, (start, end) => {

@@ -275,7 +275,11 @@ export type V3Node = V3Common & (
     days?: number | V3Ref; /** `scroll` loops rows that don't fit like the marquee instead of fitting them (HAK-347): pinned rows stay, the rest pause at the top, scroll up past the end and round to the top again; no "N more" line and no marquee inside. Reduced motion and Low power fit rows as usual. */ overflow?:'scroll' }
 )
 /** What a history input asks for. The server negotiates it against the source and the kind's cap (doc 16). */
-export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number }
+/**
+ * `compare: 'previous'` (HAK-485) also reads the previous period up to the same point, so the summary can state the
+ * value against it (`summary.change`, `summary.changePercent`). It costs the provider a second read.
+ */
+export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number; compare?: 'previous' }
 /** What a calendar range input asks for: the dates it shows and how many events it can take (doc 25). */
 export type V3CalendarRangeRequest = { span: 'upcoming' | 'days3' | 'week' | 'month' | 'twoMonths'; maxItems: number }
 /** A tile's outline. `capsule` is declared by the widget, per layout, on a one-row or one-column footprint (1x1 is a circle). */

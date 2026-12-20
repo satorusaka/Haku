@@ -11,7 +11,7 @@ const trend = chart({
   sources: { a: room.series }, scales: { x: windowTime(), y: fit('°C', { resolution: 0.1 }) },
   paints: { wash: verticalFade('accent', 0.35, 0) }, summary: 'extrema',
 }, plot.area('a', 'at', 'value', { paint: 'wash', baseline: 'plotMin', gaps: 'break' }),
-   plot.line('a', 'at', 'value', { paint: 'accent', gaps: 'break' }))
+   plot.line('a', 'at', 'value', { paint: 'accent', gaps: 'break', endDot: true }))
 
 const base = widget('examples.glance', '1.0.0', 'Indoor glance', [room], {
   // Text sits at the regular inset; only the trend bleeds, to the sides and the bottom. The corner values are overlays on

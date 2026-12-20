@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { v2CapabilityDefinitionSchema, v2ReportValidator } from '@haku/contracts'
 import {
-  checkHistory, historyCapabilities, historyFresh, historyWindowSpan, negotiateHistory, standardRegistry, summarizeHistory,
+  checkHistory, historyCapabilities, historyChange, historyDerived, historyFresh, historyPreviousOf, historyPreviousPeriod, historyWindowSpan, negotiateHistory, standardRegistry, summarizeHistory,
 } from '@haku/contracts/v3'
 
 // Doc 16 fixtures: a 6-hour window in UTC, displayed in Singapore.
@@ -156,9 +156,9 @@ test('history inputs offer latest, low, high and known total to text, null where
   const { fixtures, clock } = await import('../../../apps/server/dev/v3/history-fixtures-bridge.mjs')
   const report = id => fixtures.find(f => f.id === id).report
   const now = Date.parse(clock)
-  assert.deepEqual(historyDerived(report('indoor-history'), now), { latest: 22.8, min: 20.4, max: 24.1, total: null })
+  assert.deepEqual(historyDerived(report('indoor-history'), now), { latest: 22.8, min: 20.4, max: 24.1, total: null, previous: null, change: null, changePercent: null })
   assert.equal(historyDerived(report('energy-history'), now).total, 16.7)
-  assert.deepEqual(historyDerived(report('empty-history'), now), { latest: null, min: null, max: null, total: null })
+  assert.deepEqual(historyDerived(report('empty-history'), now), { latest: null, min: null, max: null, total: null, previous: null, change: null, changePercent: null })
   const { default: glance } = await import('../../../examples/widget-v3/glance.ts')
   assert.deepEqual(validateManifest(glance), [])
   const typo = JSON.parse(JSON.stringify(glance).replace('summary.latest', 'summary.lates'))
@@ -176,4 +176,37 @@ test('window profiles: elapsed windows end now, localDay runs midnight to midnig
   assert.deepEqual(historyWindowSpan('localDay', Date.parse('2026-11-01T12:00:00Z'), 'America/New_York'), { start: '2026-11-01T04:00:00Z', end: '2026-11-02T05:00:00Z' })
   // Santiago skips midnight itself in September, so that day starts at 01:00 local.
   assert.deepEqual(historyWindowSpan('localDay', Date.parse('2026-09-06T12:00:00Z'), 'America/Santiago'), { start: '2026-09-06T04:00:00Z', end: '2026-09-07T03:00:00Z' })
+})
+
+test('the previous period: the window before, read up to the same point, and the change against it (HAK-485)', () => {
+  // Today in Singapore at 10:09 compares with yesterday until 10:09; an elapsed 6 h window with the 6 h before it.
+  const today = historyWindowSpan('localDay', Date.parse('2026-12-12T02:09:30Z'), 'Asia/Singapore')
+  assert.deepEqual(historyPreviousPeriod('localDay', today, '2026-12-12T02:09:30Z', 'Asia/Singapore'),
+    { window: { start: '2026-12-10T16:00:00Z', end: '2026-12-11T16:00:00Z' }, at: Date.parse('2026-12-11T02:09:30Z') })
+  assert.deepEqual(historyPreviousPeriod('6h', window, window.end, 'UTC'),
+    { window: { start: '2026-12-12T18:00:00Z', end: window.start }, at: Date.parse(window.start) })
+
+  // A delta report cut at 02:30 counts half of the bucket across the cut.
+  const deltas = checkHistory({ ...meta, kind: 'delta', metric: 'energy', unit: 'kWh', resolution: 'hour', maxItems: 6, coverage: [window], gaps: [],
+    buckets: [0, 1, 2, 3].map(h => ({ start: at(h), end: at(h + 1), delta: 2, partial: false, reset: false })) }).report
+  const previous = historyPreviousOf(deltas, Date.parse('2026-12-13T02:30:00Z'), Date.parse(meta.asOf))
+  assert.deepEqual(previous, { window, latest: null, min: null, max: null, total: 5 })
+  const samples = checkHistory(sample).report
+  assert.equal(historyPreviousOf(samples, Date.parse(at(1)), Date.parse(meta.asOf)).latest, 23, 'the last reading before the cut')
+
+  // The headline is the total for deltas and the latest reading otherwise.
+  assert.deepEqual(historyChange({ ...deltas, previous: { ...previous, total: 10 } }, { latest: null, total: 8 }), { previous: 10, change: -2, changePercent: -20 })
+  assert.deepEqual(historyChange({ ...samples, previous: { window, latest: 20, min: 18, max: 24, total: null } }, { latest: 22, total: null }),
+    { previous: 20, change: 2, changePercent: 10 })
+  assert.deepEqual(historyChange({ ...deltas, previous: { ...previous, total: 0 } }, { latest: null, total: 3 }), { previous: 0, change: 3, changePercent: null })
+  assert.deepEqual(historyChange(deltas, { latest: null, total: 3 }), { previous: null, change: null, changePercent: null })
+  const derived = historyDerived({ ...deltas, previous: { ...previous, total: 10 } }, Date.parse(meta.asOf))
+  assert.deepEqual([derived.total, derived.previous, derived.change, derived.changePercent], [8, 10, -2, -20])
+
+  // A previous period is checked like the rest: it ends before this window and holds numbers or nulls.
+  const overlapping = checkHistory({ ...deltas, previous: { window, latest: null, min: null, max: null, total: 1 } })
+  assert.equal(overlapping.issues[0].code, 'HISTORY_RANGE')
+  const word = checkHistory({ ...deltas, previous: { ...previous, window: { start: '2026-12-12T18:00:00Z', end: window.start }, total: 'ten' } })
+  assert.equal(word.issues[0].code, 'HISTORY_VALUE')
+  assert.equal(checkHistory({ ...deltas, previous: { ...previous, window: { start: '2026-12-12T18:00:00Z', end: window.start } } }).report.previous.total, 5)
 })

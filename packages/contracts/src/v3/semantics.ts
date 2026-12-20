@@ -348,7 +348,15 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             else if (['value','actual','draft','target'].includes(key!)) field = scope.control
             break
           }
-          default: field = reportOf(alias); available = !alias.startsWith('$')
+          default: {
+            field = reportOf(alias); available = !alias.startsWith('$')
+            // The previous period is read only when the input asks to compare (HAK-485); otherwise it would always be null.
+            const input = own(manifest.inputs,alias)
+            if (input?.history && !input.history.compare && (parts[0] === 'previous' || (parts[0] === 'summary' && ['previous','change','changePercent'].includes(parts[1]!)))) {
+              fail('HISTORY_COMPARE',path,'an input that compares',alias,'Add compare: \'previous\' to the input\'s history request.')
+              return
+            }
+          }
         }
         if (!available) {
           fail('SCOPE_INVALID',path, 'active lexical scope',alias,'Move the reference into its declaring body.')

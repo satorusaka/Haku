@@ -76,6 +76,12 @@ test('a module answers history only for the profiles it offers, and Haku checks 
     assert.equal(Date.parse(report.freshUntil) - Date.parse(report.asOf), 60_000, 'fresh for one refresh interval by default')
     assert.match(report.revision, /^[0-9a-f]{16}$/)
 
+    // The previous period (HAK-485): the window as it stood six hours earlier.
+    const earlier = Date.parse(report.window.start)
+    const { report: previous } = await session.history('indoor', six, 'Asia/Singapore', earlier)
+    assert.deepEqual(previous.window, { start: new Date(earlier - 6 * 3600000).toISOString().replace('.000Z', 'Z'), end: report.window.start })
+    assert.ok(previous.samples.every(sample => Date.parse(sample.at) < earlier))
+
     const { report: envelope } = await session.history('indoor', { kind: 'envelope', window: '24h', resolution: 'hour', maxItems: 24 }, 'UTC')
     assert.equal(envelope.buckets.length, 24)
     assert.equal(envelope.buckets[0].mean, 20, 'an envelope keeps its declared mean')
@@ -92,7 +98,7 @@ test('a module answers history only for the profiles it offers, and Haku checks 
     const broken = await session.history('broken', six, 'UTC')
     assert.equal(broken.issue.code, 'HISTORY_INVALID')
     const status = await session.status()
-    assert.equal(status.calls.history, 5)
+    assert.equal(status.calls.history, 6)
     assert.ok(status.logs.some(line => /history: HISTORY_RANGE/.test(line.message)), 'the Owner sees why a report was refused')
   } finally {
     session.close()
@@ -169,4 +175,37 @@ test('the history cache shares a fetch, serves until freshUntil and keeps the la
   await assert.rejects(cache.get('c', request, async () => undefined), { status: 503, code: 'HISTORY_UNAVAILABLE' })
   await assert.rejects(cache.get('c', request, async () => ({ issue: { code: 'HISTORY_NONE', path: '', message: 'none' } })), { status: 404 })
   await assert.rejects(cache.get('c', request, async () => ({ issue: { code: 'HISTORY_INVALID', path: '', message: 'bad' } })), { status: 502 })
+})
+
+test('with compare, the cache also reads the previous period up to the same point and states the change (HAK-485)', async () => {
+  const cache = createHistoryCache()
+  const request = historyQuery.parse({ kind: 'delta', window: 'localDay', resolution: 'hour', maxItems: '25', compare: 'previous' })
+  const hour = 3600000, midnight = Date.parse('2026-12-12T00:00:00Z'), now = midnight + 10.5 * hour
+  // Every hour today used 1 kWh, every hour yesterday 1.25 kWh: by 10:30, 10.5 kWh against 13.125 kWh.
+  const day = (start, until, delta) => {
+    const buckets = []
+    for (let t = start; t < until; t += hour) buckets.push({ start: iso(t), end: iso(t + hour), delta: delta * (Math.min(t + hour, until) - t) / hour, partial: t + hour > until, reset: false })
+    return { kind: 'delta', metric: 'energy', unit: 'kWh', zone: 'UTC', resolution: 'hour', maxItems: 25, window: { start: iso(start), end: iso(start + 24 * hour) },
+      coverage: [{ start: iso(start), end: iso(until) }], gaps: [], buckets, asOf: iso(until), generatedAt: iso(until), freshUntil: iso(Date.now() + 60_000), revision: 'r' }
+  }
+  const asked = []
+  const fetch = async at => {
+    asked.push(at === undefined ? 'now' : iso(at))
+    // Yesterday's full day: the cache cuts it at the same time of day itself.
+    return { report: at === undefined ? day(midnight, now, 1) : day(midnight - 24 * hour, midnight, 1.25) }
+  }
+  const served = await cache.get('meter', request, fetch, 'UTC')
+  assert.deepEqual(asked, ['now', '2026-12-11T10:30:00Z'], 'the previous local day, read up to this time of day')
+  assert.deepEqual(served.previous.window, { start: '2026-12-11T00:00:00Z', end: '2026-12-12T00:00:00Z' })
+  assert.equal(served.previous.total, 13.125)
+  assert.deepEqual([served.summary.total, served.summary.previous, served.summary.change, served.summary.changePercent], [10.5, 13.125, -2.625, -20])
+  await cache.get('meter', request, fetch, 'UTC')
+  assert.equal(asked.length, 2, 'the previous period is read once per report')
+  const plain = await cache.get('meter', { ...request, compare: undefined }, fetch, 'UTC')
+  assert.equal(plain.previous, undefined)
+  assert.deepEqual([plain.summary.previous, plain.summary.change, plain.summary.changePercent], [null, null, null])
+  // A previous period that can't be read leaves the comparison null, never the report failed.
+  const lost = await createHistoryCache().get('meter', request, async at => at === undefined ? { report: day(midnight, now, 1) } : undefined, 'UTC')
+  assert.equal(lost.summary.total, 10.5)
+  assert.equal(lost.summary.change, null)
 })

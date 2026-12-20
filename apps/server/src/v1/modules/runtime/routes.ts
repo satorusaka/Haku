@@ -146,7 +146,8 @@ export function registerRuntimeRoutes(
     if (!source?.generation || !history) throw notFound()
     const { generation, integrationId, key } = source
     const { timeZone } = await readHousehold(pool)
-    return historyCache.get(resourceId, request, () => history(integrationId, generation, key, request, timeZone))
+    const { compare: _compare, ...profile } = request
+    return historyCache.get(resourceId, request, at => history(integrationId, generation, key, profile, timeZone, at), timeZone)
   }
 
   // Studio's editor preview reads history with a session that can edit the Space, as it reads the Space's resources.

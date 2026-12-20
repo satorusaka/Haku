@@ -392,14 +392,15 @@ export async function connectRuntimeModule(
      * in the window, zone, profile and generation time, and checks the result: a report that would need guessing is
      * refused, never repaired.
      */
-    async history(key: string, request: HistoryRequest, zone: string): Promise<RuntimeHistoryOutcome> {
+    async history(key: string, request: HistoryRequest, zone: string, at?: number): Promise<RuntimeHistoryOutcome> {
       const unavailable = (message: string): RuntimeHistoryOutcome => ({ issue: { code: 'HISTORY_UNAVAILABLE', path: '', message } })
       if (!baseline || signal.aborted || !runner || runner.exited) return unavailable('The extension is not connected.')
       const offer = definition.runtime.history.find(entry => entry.kind === request.kind)
       if (!offer) return { issue: { code: 'HISTORY_KIND', path: '/kind', message: `This extension has no ${request.kind} history.` } }
       const { profile, issue } = negotiateHistory(request, offer)
       if (!profile) return { issue: issue! }
-      const now = Date.now()
+      // A previous period is read as the window stood at `at` (HAK-485).
+      const now = at ?? Date.now()
       const window = historyWindowSpan(profile.window, now, zone)
       const result = await call('history', [{ key, kind: profile.kind, window, windowName: profile.window, resolution: profile.resolution, maxItems: profile.maxItems, zone }])
       if (result.error) return unavailable('The extension could not fetch this history.')

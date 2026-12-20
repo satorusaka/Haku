@@ -221,7 +221,8 @@ async function readOneHistory(paths: Paths, manifest: V3Manifest, inputKey: stri
   const kind = historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]
   const base = { id: resourceId, label: '', capability: input.capability, actions: [] }
   if (!kind || !input.history) return { ...base, report: null, availability: 'unavailable', complete: false }
-  const query = new URLSearchParams({ kind, window: input.history.window, resolution: input.history.resolution, maxItems: String(input.history.maxItems) })
+  const query = new URLSearchParams({ kind, window: input.history.window, resolution: input.history.resolution, maxItems: String(input.history.maxItems),
+    ...(input.history.compare ? { compare: input.history.compare } : {}) })
   try {
     const report = await api<HistoryReport>(paths.history + encodeURIComponent(resourceId) + '?' + query, { signal })
     const fresh = Date.now() < Date.parse(report.freshUntil)

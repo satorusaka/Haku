@@ -35,6 +35,23 @@ holds only while the report is fresh.
 `negotiateHistory(request, offer)` picks the effective profile. A different kind, an unsupported window or resolution, or
 a cap smaller than the request fails explicitly.
 
+## The previous period
+
+A history request with `compare: 'previous'` (HAK-485) also reads the same profile one period earlier, up to the same
+point: an elapsed window (6h, 24h, 7d) is compared with the window that ends where it starts, and `localDay` with the
+day before until the same time of day (`historyPreviousPeriod`). The host reads it from the provider with the window as
+it stood at that instant (a `HistorySource` takes `at`), cuts it with `historyPreviousOf` (a delta bucket across the cut
+counts for the part before it) and adds it to the served report as `previous: { window, latest, min, max, total }`. A
+provider never sends it; `checkHistory` refuses one that doesn't end before the window or holds anything but numbers
+and nulls. A previous period that can't be read leaves the comparison null and never fails the report.
+
+The summary then states the value against it (`historyChange`): the headline is the known total for delta history and the
+latest reading for samples and envelopes. `summary.previous` is that headline then, `summary.change` now minus then and
+`summary.changePercent` the change as a percentage of then; each is null without a previous period, where either headline
+is unknown, and the percentage also when the previous headline is zero. Reading them from an input that doesn't compare
+fails validation with `HISTORY_COMPARE`, since they would always be null. The second read costs the provider one more
+request per report refresh, so only ask for it where the widget shows it.
+
 ## Caps
 
 Each kind fits the capability schema limits of 400 items and a 64 KiB worst-case report: samples 400, envelope buckets

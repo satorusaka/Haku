@@ -1458,13 +1458,13 @@ export async function connectHomeAssistant(
   }
 
   /** An entity's bounded history from the recorder (HAK-328). */
-  async function answerHistory(key: string, request: HistoryRequest, zone: string): Promise<RuntimeHistoryOutcome> {
+  async function answerHistory(key: string, request: HistoryRequest, zone: string, at?: number): Promise<RuntimeHistoryOutcome> {
     const found = live && !status ? [...known].find(([, resource]) => resource.descriptor.key === key) : undefined
     if (!found) return { issue: { code: 'HISTORY_UNAVAILABLE', path: '', message: 'Home Assistant is not connected.' } }
     const [entity, resource] = found
     const unit = typeof resource.state.attributes.unit_of_measurement === 'string' ? resource.state.attributes.unit_of_measurement.trim().slice(0, 16) : ''
     return homeAssistantHistory(body => channel.request(body, requestDeadlineMs),
-      { id: entity, unit, capabilities: resource.descriptor.capabilities }, request, zone)
+      { id: entity, unit, capabilities: resource.descriptor.capabilities }, request, zone, at)
   }
 
   /**

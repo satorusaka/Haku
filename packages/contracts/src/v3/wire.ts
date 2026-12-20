@@ -218,7 +218,7 @@ const release = z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\
 const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
   multiple: z.strictObject({ max: z.int().min(2).optional() }).optional(),
   history: z.strictObject({ window: z.enum(['6h','24h','7d','localDay']), resolution: z.enum(['raw','minute','hour','day']),
-    maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional(),
+    maxItems: z.int().min(1).max(developmentEnvelope.items), compare: z.literal('previous').optional() }).optional(),
   range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
     maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() }))
 // Preview samples (doc 30): reports are checked against their capability semantically, so authors get the report codes.
