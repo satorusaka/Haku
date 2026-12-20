@@ -59,3 +59,16 @@ export const tone = (index:V3Expr, options:{tinted?:'keep'} = {}):V3Modifier =>
  */
 export const overlay = (content:V3Node,anchor:Extract<V3Modifier,{op:'overlay'}>['anchor']='topEnd',inset=0):V3Modifier =>
   ({op:'overlay',content,anchor,inset})
+/**
+ * Doc 37: every stack offers its children its own width, and text, words in values and units shrink to what they are
+ * offered (text ends in an ellipsis, a unit drops out whole). When a row runs short, the lowest priority gives way first:
+ * text is 0 by default and a unit 1, while icons, numbers and controls never shrink. A higher number keeps its width
+ * longer, as SwiftUI's `layoutPriority`: give a short status `layoutPriority(1)` so the name beside it truncates first.
+ * Whole numbers from -3 to 3. Most widgets never need it.
+ */
+export const layoutPriority = (value:number):V3Modifier => ({op:'layoutPriority',value})
+/**
+ * Doc 37: keep this node's natural width whatever its stack offers, as SwiftUI's `fixedSize()`: big clock digits, a line
+ * that must never truncate. It never shrinks, so if it can't fit, the fit check reports it.
+ */
+export const fixedSize = ():V3Modifier => ({op:'fixedSize'})

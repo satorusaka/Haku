@@ -32,7 +32,7 @@
 .hv3 [data-arranged] { line-height: 1.1; }
 .hv3 [data-arranged] > :is(.hv3-column,.hv3-row) { flex: none; }
 /* Beside a glyph, a column of text gives way rather than run past the tile, so a name can wrap to its lines (v2). */
-.hv3 .hv3-row[data-arranged] > .hv3-column:not([data-fill="true"]) { flex: 0 1 auto; min-width: 0; }
+.hv3 .hv3-row[data-arranged] > .hv3-column:not([data-fill="true"],[data-give]) { flex: 0 1 auto; min-width: 0; }
 .hv3 [data-align="start"] { align-items: flex-start; }
 .hv3 [data-align="end"] { align-items: flex-end; }
 .hv3 [data-align="center"] { align-items: center; }

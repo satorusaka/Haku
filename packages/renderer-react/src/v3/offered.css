@@ -1,0 +1,29 @@
+/* Doc 37, offered width (offered.ts). A node that can give way (text, words, a unit, or a stack or wrapper holding
+   one) takes at most the width its stack offers and may shrink to nothing, so text ends in an ellipsis instead of
+   running off the tile. In a row that runs short, the lowest layout priority gives way first: each step is ten thousand
+   times less willing to shrink, so the flex algorithm takes the shortfall from one priority until it reaches its
+   minimum, then from the next. The smallest factor is 1: factors summing under 1 would only take part of the shortfall. Nodes with no data-give (icons, numbers, controls' glyphs) keep their size, as before. */
+/* :not(.hv3-control) also lifts these over stack defaults such as an arranged stack's flex: none (composition.css), and
+   leaves a control's 44-unit floor alone. */
+.hv3 [data-give]:not(.hv3-control) { min-width: 0; max-width: 100%; }
+/* A bled node reaches past its stack into the tile inset on purpose (doc 24), so it is offered that wider box. */
+.hv3 .hv3-modifier[data-op="bleed"][data-give] { max-width: none; }
+.hv3 [data-give="-3"]:not(.hv3-control) { flex-shrink: 1e24; }
+.hv3 [data-give="-2"]:not(.hv3-control) { flex-shrink: 1e20; }
+.hv3 [data-give="-1"]:not(.hv3-control) { flex-shrink: 1e16; }
+.hv3 [data-give="0"]:not(.hv3-control) { flex-shrink: 1e12; }
+.hv3 [data-give="1"]:not(.hv3-control) { flex-shrink: 1e8; }
+.hv3 [data-give="2"]:not(.hv3-control) { flex-shrink: 1e4; }
+.hv3 [data-give="3"]:not(.hv3-control) { flex-shrink: 1; }
+/* fixedSize(): the node keeps its natural width, and nothing inside it gives way. */
+.hv3 [data-fixed]:not(.hv3-control) { flex-shrink: 0; min-width: max-content; max-width: none; }
+.hv3 [data-fixed] [data-give]:not(.hv3-control) { flex-shrink: 0; max-width: none; }
+/* A number and its unit (unit-run.tsx): the digits keep their width, and only the unit's track can shrink, so the value
+   never gets narrower than its number. A unit cut short is hidden whole. */
+.hv3 .hv3-value[data-unit-run] { display: inline-grid; grid-template-columns: max-content minmax(0, max-content); align-items: baseline; min-width: min-content; }
+.hv3 > .hv3-value[data-unit-run], .hv3 > .hv3-row > .hv3-value[data-unit-run], .hv3-control .hv3-value[data-unit-run] { justify-content: center; }
+.hv3 .hv3-unit-run { display: block; min-width: 0; overflow-x: clip; white-space: pre; }
+.hv3 .hv3-unit-run[data-dropped] { visibility: hidden; }
+/* scaleToFill lays its content out at its natural size and scales the whole of it to the room (doc 36), so nothing
+   inside gives way. */
+.hv3 .hv3-fill-content [data-give]:not(.hv3-control) { flex-shrink: 0; max-width: none; }
