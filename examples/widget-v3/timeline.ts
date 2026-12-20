@@ -41,12 +41,12 @@ const nowAt = mul(sceneSize.width, div(clock.minuteOfDay, 1440))
 /** The pill's left edge (or centre, at 0) on now, kept inside the row. */
 const pillAt = (offset: number) => add(clamp(nowAt, 15, add(sceneSize.width, -15)), offset)
 const hours = scene('fill', [
-  sceneText([0, 9], '00', 9.5, 'secondary', { anchor: 'start' }),
+  sceneText([0, 8], '00', 9.5, 'secondary', { anchor: 'start' }),
   // An hour label the pill would cover gives way to it.
-  ...[6, 12, 18].map(h => group([sceneText([hourAt(h), 9], String(h).padStart(2, '0'), 9.5, 'secondary', { anchor: 'middle' })],
+  ...[6, 12, 18].map(h => group([sceneText([hourAt(h), 8], String(h).padStart(2, '0'), 9.5, 'secondary', { anchor: 'middle' })],
     { opacity: select(compare('lt', max(sub(hourAt(h), nowAt), sub(nowAt, hourAt(h))), 28), 0, 1) })),
   rect(pillAt(-15), 1, 30, 14, 'accent', 7),
-  sceneText([pillAt(0), 10.5], 'NOW', 9, 'pillInk', { anchor: 'middle', weight: 'medium' }),
+  sceneText([pillAt(0), 8], 'NOW', 9, 'pillInk', { anchor: 'middle', weight: 'medium' }),
 ], { equivalent: 'Today' })
 
 const base = widget('haku.timeline', '1.0.0', 'Timeline', [lanes], {
