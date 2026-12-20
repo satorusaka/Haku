@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { referenceProfile, type V1Configuration } from "@haku/contracts"
 import { editorSample } from "./sample"
-import { addFullPage, addPage, copyPageInto, holdsWidgets, removePage, widgetPageFor } from "./model"
+import { addFullPage, addPage, copyPageInto, holdsWidgets, removePage, widgetPageFor, type EditorPage } from "./model"
 
 describe("copying a page to another display", () => {
   it("gives the copy new ids, keeps bindings and settings, and appends it to the destination", () => {
@@ -24,20 +24,43 @@ describe("copying a page to another display", () => {
     expect(copy.layouts.portrait).toBeUndefined()
   })
 
-  it("leaves widgets that don't fit the destination grid unplaced", () => {
-    const source = editorSample().configuration
-    const page = source.pages[0]!
-    const small = { ...referenceProfile, cols: 4, rows: 2 }
-    const destination: V1Configuration = {
-      formatVersion: 1, defaultOrientation: "landscape", profiles: { landscape: small },
-      pages: [], pageOrder: [], homePageId: null,
-    }
-    const { configuration, pageId } = copyPageInto(destination, page)
+  it("moves widgets outside a smaller grid to free spots at the same size", () => {
+    const page = gridPage([[0, 0, 2, 2], [8, 0, 2, 2], [0, 6, 4, 2]])
+    const { configuration, pageId, unplaced } = copyPageInto(destinationWith(6, 4), page, ids())
     const copy = configuration.pages.find(item => item.id === pageId)!
-    expect(copy.widgets).toHaveLength(page.widgets.length)
-    expect(copy.layouts.landscape?.placements).toHaveLength(2)
+    expect(copy.layouts.landscape?.placements.map(({ col, row, cols, rows }) => [col, row, cols, rows]))
+      .toEqual([[0, 0, 2, 2], [2, 0, 2, 2], [0, 2, 4, 2]])
+    expect(unplaced).toBe(0)
+  })
+
+  it("leaves a widget unplaced when the smaller grid has no room for it", () => {
+    const page = gridPage([[0, 0, 4, 4], [4, 0, 4, 4], [8, 0, 2, 2]])
+    const { configuration, pageId, unplaced } = copyPageInto(destinationWith(6, 4), page, ids())
+    const copy = configuration.pages.find(item => item.id === pageId)!
+    expect(copy.widgets).toHaveLength(3)
+    expect(copy.layouts.landscape?.placements.map(({ col, row, cols, rows }) => [col, row, cols, rows]))
+      .toEqual([[0, 0, 4, 4], [4, 0, 2, 2]])
+    expect(unplaced).toBe(1)
   })
 })
+
+function ids() {
+  let next = 0
+  return () => `00000000-0000-4000-8000-${String(++next).padStart(12, "0")}`
+}
+
+function destinationWith(cols: number, rows: number): V1Configuration {
+  return { formatVersion: 1, defaultOrientation: "landscape", profiles: { landscape: { ...referenceProfile, cols, rows } },
+    pages: [], pageOrder: [], homePageId: null }
+}
+
+/** A page from the sample with one widget per [col, row, cols, rows] placement, in that order. */
+function gridPage(cells: [number, number, number, number][]): EditorPage {
+  const sample = editorSample().configuration.pages[0]!
+  const widgets = cells.map((_, index) => ({ ...sample.widgets[0]!, id: `widget-${index}` }))
+  return { ...sample, widgets, layouts: { landscape: { type: "grid", placements:
+    cells.map(([col, row, cols, rows], index) => ({ instanceId: `widget-${index}`, col, row, cols, rows })) } } }
+}
 
 describe("deleting a page", () => {
   it("removes the page and its widgets, moves Home on and keeps the last page", () => {

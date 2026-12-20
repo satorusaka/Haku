@@ -351,9 +351,10 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
   async function copyPage(page: EditorPage, targetId: string) {
     try {
       const target = await studioApi.draft(targetId)
-      const { configuration } = copyPageInto(target.configuration, page)
+      const { configuration, unplaced } = copyPageInto(target.configuration, page)
       const saved = await studioApi.saveDraft(targetId, target.version, configuration, target.parking ?? [])
       queryClient.setQueryData(keys.draft(targetId), saved)
+      return { unplaced }
     } catch (cause) {
       throw new Error(problemMessage(cause))
     }
