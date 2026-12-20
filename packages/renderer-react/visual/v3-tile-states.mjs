@@ -21,7 +21,7 @@ const states = {
   unavailable: [readout, { sensor: sensor('unavailable', undefined, { asOf }) }],
   'optional missing': [withOptional, { sensor: sensor('ready'), extra: sensor('unavailable') }],
   'last heard': [lastHeard, { sensor: sensor('stale', { value: 18.1, unit: '°C' }, { asOf }) }],
-  'unsupported size': [readout, { sensor: sensor('ready') }, '4x4'],
+  'unsupported size': [readout, { sensor: sensor('ready') }, '7x7'], // no layout covers 7x7 (4x4 is inside readout's 3x2..6x4 range, doc 36)
 }
 const rows = Object.entries(looks).map(([look, env]) => Object.entries(states).map(([state, [manifest, resources, footprint = '2x2']]) => ({
   name: look + ' · ' + state,
