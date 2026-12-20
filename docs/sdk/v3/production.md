@@ -26,7 +26,7 @@ For each placed v3 widget the server checks:
 
 - the footprint is one of the package's layouts;
 - the settings with `validateSettings`;
-- each binding: an enabled resource with the input's capability; an extension capability only from a connection linked to its extension; an optional input may stay unbound; an input with `multiple` takes an ordered list of up to `max` resources (`TOO_MANY_RESOURCES` past it, or for a list on an input without `multiple`), each checked on its own; a combined (calendar) input is granted no actions, a list input's grants are kept per binding ([list inputs](list-inputs.md)); `inputEntries` may name and colour a list input's entries;
+- each binding: an enabled resource with the input's capability; an extension capability only from a connection linked to its extension; an optional input may stay unbound; an input with `multiple` takes an ordered list of up to `max` resources (`TOO_MANY_RESOURCES` past it, or for a list on an input without `multiple`), each checked on its own; a combined (calendar) input is granted no actions, a list input's grants are kept per binding ([list inputs](list-inputs.md)); `inputEntries` may name and colour a list input's entries; `preset` may name the [preset](presets.md) the widget was added from, which only Studio reads;
 - **grants**: the actions the placed footprints' layouts send (`placedGrants`), limited to what the capability declares. A footprint that isn't placed grants nothing, so a 2×1 Light that only switches power can't be sent a level. Grants are stored per binding, and the command path already refuses anything else.
 
 ## Fit is checked at build time

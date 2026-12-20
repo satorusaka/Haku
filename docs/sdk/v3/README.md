@@ -230,6 +230,7 @@ rounded, serif and mono designs. Widgets cannot bring their own fonts. Studio's 
 - [Bounded history reports](history.md)
 - [Charts](charts.md)
 - [List inputs: one or many resources](list-inputs.md)
+- [Presets: ready-made uses of a widget](presets.md)
 - [Motion](motion.md)
 - [Fitted lists and Up Next](fitted-lists.md)
 - [Forecasts](forecasts.md)

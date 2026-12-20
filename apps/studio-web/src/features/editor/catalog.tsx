@@ -2,7 +2,7 @@ import "@haku/renderer-react/v3.css"
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
-import { alignListUnits, calendarRangeCapability, civilDateOf, isListInput, listAvailability, listReport, v3FootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Registry } from "@haku/contracts/v3"
+import { alignListUnits, calendarRangeCapability, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, v3FootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Preset, type V3Registry } from "@haku/contracts/v3"
 import { displayFirstWeekday, useDisplayStyle } from "@haku/renderer-react"
 import { WidgetV3, type V3Environment } from "@haku/renderer-react/v3"
 import { useHousehold, useHouseholdDefaults, useHouseholdFormats } from "@/api/queries"
@@ -15,6 +15,21 @@ import { widgetName, type BindableLight } from "./widget-inspector"
 export type CatalogEntry = {
   id: string; key: string; title: string; manifest: V3Manifest
   extension?: { title: string; version: string } | null
+  /**
+   * Set on a preset's entry (HAK-491): the preset's key and the widget's own title. The entry's title is the preset's,
+   * and its manifest is the widget's with the preset's settings as defaults and its sample in the preview.
+   */
+  preset?: { key: string; widget: string }
+}
+
+/** The entry a preset of `entry` adds from: the same widget definition, started and drawn with the preset. */
+export function presetEntry(entry: CatalogEntry, preset: V3Preset): CatalogEntry {
+  return { ...entry, title: preset.title, manifest: presetManifest(entry.manifest, preset), preset: { key: preset.key, widget: entry.title } }
+}
+
+/** A widget's entry and one entry for each of its presets, as the Add widget panel lists them. */
+export function withPresets(entry: CatalogEntry): CatalogEntry[] {
+  return [entry, ...(entry.manifest.presets ?? []).map(preset => presetEntry(entry, preset))]
 }
 /** Installed widgets by definition id. */
 export type WidgetCatalog = ReadonlyMap<string, CatalogEntry>
@@ -154,7 +169,7 @@ export function placementSizes(entry?: CatalogEntry): Footprint[] {
 }
 
 /**
- * A fresh instance of a catalog widget with its declared setting defaults. Calendars, weather and media inputs follow
+ * A fresh instance of a catalog widget with its declared setting defaults (a preset's, from a preset's entry). Calendars, weather and media inputs follow
  * the household's defaults (P-HAK-17); every other input starts unbound.
  */
 export function newWidget(entry: CatalogEntry, id: string = crypto.randomUUID()): DraftWidget {
@@ -162,6 +177,8 @@ export function newWidget(entry: CatalogEntry, id: string = crypto.randomUUID())
   if ("label" in settings) settings.label = typeof settings.label === "string" && settings.label ? settings.label : entry.title
   return {
     id, definitionId: entry.id, settings,
+    // A preset's widget remembers it, so the inspector keeps suggesting the resources that suit it (HAK-491).
+    ...(entry.preset ? { preset: entry.preset.key } : {}),
     bindings: Object.fromEntries(Object.entries(entry.manifest.inputs).map(([key, input]) =>
       [key, v1HouseholdFollows(input.capability) ? v1HouseholdBinding : null])),
   }
@@ -307,9 +324,14 @@ export const footprintKey = (cols: number, rows: number) => cols ? `${cols}x${ro
  * Draws a widget instance the way the display will (doc 33 §C), with the household's formats and the surrounding
  * display style, or a labelled placeholder for an unknown definition. Studio previews are inert: nothing is sent.
  */
-export function WidgetPreview({ widget: placed, entry, rows, cols = 2, resources = [], profile = referenceProfile }: {
+export function WidgetPreview({ widget: placed, entry: own, rows, cols = 2, resources = [], profile = referenceProfile }: {
   widget: DraftWidget; entry?: CatalogEntry; rows: number; cols?: number; resources?: readonly BindableLight[]; profile?: GridProfile
 }) {
+  // A widget added from a preset (HAK-491) draws an unbound input from the preset's sample, as its card in the picker did.
+  const entry = useMemo(() => {
+    const preset = own && findPreset(own.manifest, placed.preset)
+    return own && preset ? presetEntry(own, preset) : own
+  }, [own, placed.preset])
   const household = useHouseholdDefaults().data?.resolved
   const complicationCatalog = useContext(ComplicationCatalogContext)
   // Inputs that follow the household draw its defaults (P-HAK-17).

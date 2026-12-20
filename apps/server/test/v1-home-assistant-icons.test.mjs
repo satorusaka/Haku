@@ -49,6 +49,8 @@ test("Home Assistant's mode icons fill in options Haku's tables don't know", () 
 
 test('the adapter schema takes a requested provider icon only in provider:name form', () => {
   const base = { key: 'a', label: 'A', capabilities: ['light.power.v1'] }
+  assert.equal(adapterV1ResourceSchema.safeParse({ ...base, deviceClass: 'battery' }).success, true)
+  for (const bad of ['Battery', 'carbon monoxide', '', 'x'.repeat(33)]) assert.equal(adapterV1ResourceSchema.safeParse({ ...base, deviceClass: bad }).success, false, bad)
   assert.equal(adapterV1ResourceSchema.safeParse({ ...base, requestedIcon: 'mdi:ray-vertex' }).success, true)
   for (const bad of ['ray-vertex', 'mdi:Ray', 'mdi:ray vertex', 'mdi:' + 'a'.repeat(130)]) {
     assert.equal(adapterV1ResourceSchema.safeParse({ ...base, requestedIcon: bad }).success, false, bad)
@@ -69,7 +71,7 @@ test("Home Assistant entities and modes report the icons Home Assistant shows", 
   const ids = Array.from({ length: 3 }, () => randomUUID().replaceAll('-', ''))
   const at = '2026-12-04T09:00:00.000000+00:00'
   fixture.states = [
-    { entity_id: 'switch.kettle', state: 'off', last_updated: at, attributes: { friendly_name: 'Kettle', icon: 'mdi:kettle' } },
+    { entity_id: 'switch.kettle', state: 'off', last_updated: at, attributes: { friendly_name: 'Kettle', icon: 'mdi:kettle', device_class: 'outlet' } },
     { entity_id: 'switch.laser', state: 'off', last_updated: at, attributes: { friendly_name: 'Laser', icon: 'mdi:ray-vertex' } },
     { entity_id: 'climate.bedroom', state: 'cool', last_updated: at, attributes: {
       friendly_name: 'Bedroom AC', supported_features: 8, hvac_modes: ['off', 'cool'], fan_mode: 'auto', fan_modes: ['auto', 'breeze'] } },
@@ -85,9 +87,11 @@ test("Home Assistant entities and modes report the icons Home Assistant shows", 
   const kettle = catalog.find(resource => resource.key === ids[0])
   assert.equal(kettle.icon, 'kettle')
   assert.equal(kettle.requestedIcon, undefined)
+  assert.equal(kettle.deviceClass, 'outlet', "Home Assistant's device class, for preset suggestions (HAK-491)")
   const laser = catalog.find(resource => resource.key === ids[1])
   assert.equal(laser.icon, 'power_settings_new', "Haku's suggestion for a switch")
   assert.equal(laser.requestedIcon, 'mdi:ray-vertex', 'the untranslated icon is kept for Studio')
+  assert.equal(laser.deviceClass, undefined)
   const baseline = updates.filter(update => update.type === 'observations' && update.baseline).flatMap(update => update.observations)
   assert.deepEqual(baseline.find(item => item.key === ids[2] + '#fan_mode').value.icons, { auto: 'mode_fan', breeze: 'air' })
 })

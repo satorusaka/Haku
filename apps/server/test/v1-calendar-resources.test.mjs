@@ -168,3 +168,30 @@ test('a calendar widget publishes several calendars in order, each bound by posi
   assert.ok(snapshot.widgets.find(item => item.instanceId === instanceId))
   assert.deepEqual(snapshot.configuration.pages[0].widgets[0].bindings, { calendar: [work, family] })
 })
+
+test('resources carry their device class to Studio, and a widget keeps the preset it was added from (HAK-491)', { skip: !database }, async t => {
+  const setup = await server(t)
+  const { pool, body, call, display, source, cipher } = setup
+  // A new connection sends a fresh catalog, as Home Assistant does after its device classes are read.
+  const connection = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, source.id))
+  await inV1Transaction(pool, db => replaceResourceCatalog(db, source.id, connection.generation, 1, [
+    { key: 'calendar.family', label: 'Family', capabilities: ['calendar.range.v1'] },
+    { key: 'sensor.phone_battery', label: 'Phone battery', capabilities: ['sensor.number.v1'], deviceClass: 'battery' },
+    { key: 'sensor.hall', label: 'Hall', capabilities: ['sensor.number.v1'] },
+  ]))
+  for (const identity of await inV1Transaction(pool, db => activeCatalogIdentities(db, source.id)))
+    await inV1Transaction(pool, db => setResourceEnabled(db, source.id, identity.id, true))
+  const spaceId = (await body('GET', '/spaces')).items[0].id
+  const listed = (await body('GET', '/spaces/' + spaceId + '/resources?limit=100')).items
+  assert.equal(listed.find(item => item.label === 'Phone battery').deviceClass, 'battery')
+  assert.equal('deviceClass' in listed.find(item => item.label === 'Hall'), false, 'no class, no field')
+
+  const path = '/displays/' + display.id
+  const draft = await body('GET', path + '/draft')
+  const definitionId = (await body('GET', '/widgets?limit=100')).items.find(item => item.key === 'haku.readout').id
+  const instanceId = randomUUID()
+  draft.configuration.pages[0].widgets = [{ id: instanceId, definitionId, bindings: { sensor: null }, settings: {}, preset: 'humidity' }]
+  draft.configuration.pages[0].layouts.landscape.placements = [{ instanceId, col: 0, row: 0, cols: 2, rows: 2 }]
+  await call('PUT', path + '/draft', { expectedVersion: draft.version, configuration: draft.configuration })
+  assert.equal((await body('GET', path + '/draft')).configuration.pages[0].widgets[0].preset, 'humidity')
+})

@@ -111,14 +111,17 @@ async function upsertResources(db: PoolClient, integrationId: string, resources:
   // A calendar's own colour (0101, HAK-371), mapped onto the palette; Studio's choice (color) stays the Owner's.
   const colored = (await db.query(`SELECT 1 FROM information_schema.columns
     WHERE table_schema = 'haku_v1' AND table_name = 'resources' AND column_name = 'reported_color'`)).rowCount === 1
+  // The provider's kind of device (0113, HAK-491), for Studio's preset suggestions.
+  const classed = (await db.query(`SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'haku_v1' AND table_name = 'resources' AND column_name = 'device_class'`)).rowCount === 1
   await db.query(`
-    INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities, icon, part_of${ordered ? ', catalog_order' : ''}${requested ? ', requested_icon' : ''}${colored ? ', reported_color' : ''})
-    SELECT $1, item.key, item.label, item.capabilities, item.icon, item."partOf"${ordered ? ', item.order' : ''}${requested ? ', item."requestedIcon"' : ''}${colored ? ', item."reportedColor"' : ''}
-    FROM jsonb_to_recordset($2::jsonb) AS item(key text, label text, capabilities text[], icon text, "partOf" text, "order" integer, "requestedIcon" text, "reportedColor" text)
+    INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities, icon, part_of${ordered ? ', catalog_order' : ''}${requested ? ', requested_icon' : ''}${colored ? ', reported_color' : ''}${classed ? ', device_class' : ''})
+    SELECT $1, item.key, item.label, item.capabilities, item.icon, item."partOf"${ordered ? ', item.order' : ''}${requested ? ', item."requestedIcon"' : ''}${colored ? ', item."reportedColor"' : ''}${classed ? ', item."deviceClass"' : ''}
+    FROM jsonb_to_recordset($2::jsonb) AS item(key text, label text, capabilities text[], icon text, "partOf" text, "order" integer, "requestedIcon" text, "reportedColor" text, "deviceClass" text)
     ON CONFLICT (integration_id, external_key) WHERE retired_at IS NULL
     DO UPDATE SET label = EXCLUDED.label, capabilities = EXCLUDED.capabilities, icon = EXCLUDED.icon, part_of = EXCLUDED.part_of
       ${ordered ? ', catalog_order = EXCLUDED.catalog_order' : ''}${requested ? ', requested_icon = EXCLUDED.requested_icon' : ''}
-      ${colored ? ', reported_color = EXCLUDED.reported_color' : ''}
+      ${colored ? ', reported_color = EXCLUDED.reported_color' : ''}${classed ? ', device_class = EXCLUDED.device_class' : ''}
   `, [integrationId, JSON.stringify(resources.map(({ color, ...resource }) => ({
     ...resource, reportedColor: nearestCalendarColor(color) ?? null,
   })))])
