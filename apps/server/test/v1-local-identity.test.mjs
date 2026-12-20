@@ -980,7 +980,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             })).statusCode, 200)
             return widget
           }
-          const builtin = (await owner('GET', '/widgets')).json().items.find(widget => widget.key === 'haku.light')
+          const builtin = (await owner('GET', '/widgets?limit=100')).json().items.find(widget => widget.key === 'haku.light')
           assert.ok(builtin)
           const versionPath = '/widgets/' + builtin.id + '/versions/' + builtin.activeVersionId
           const served = await request('GET', versionPath, { server, session: editorCookie })
@@ -989,7 +989,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
           assert.equal(widget.package.key, 'haku.light')
           assert.equal(widget.digest, widgetPackageDigest(widget.package))
           assert.deepEqual(widget.package.layouts.map(layout => layout.footprint), ['1x1', '2x2', '2x1', '1x2..1x4', '3x1..6x1', '3x2..6x3'])
-          assert.equal((await request('GET', '/widgets', { server, session: editorCookie })).json().items.find(widget => widget.key === 'haku.light').id,
+          assert.equal((await request('GET', '/widgets?limit=100', { server, session: editorCookie })).json().items.find(widget => widget.key === 'haku.light').id,
             builtin.id)
           assert.equal((await owner('DELETE', '/widgets/' + builtin.id)).json().code, 'BUILTIN_WIDGET')
           assert.equal((await owner('POST', '/widgets/imports', widget.package)).json().code, 'RESERVED_WIDGET_KEY')
@@ -1405,7 +1405,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const path = '/widgets/' + first.definitionId + '/versions'
       assert.equal((await request('GET', path, { session: editorCookie })).statusCode, 403)
       assert.equal((await request('GET', path + '/' + first.id, { session: editorCookie })).statusCode, 404)
-      const active = async () => (await request('GET', '/widgets', { session: editorCookie })).json().items
+      const active = async () => (await request('GET', '/widgets?limit=100', { session: editorCookie })).json().items
       assert.ok(!(await active()).some(definition => definition.id === first.definitionId))
       const versions = await request('GET', path, { session: ownerSession })
       assert.deepEqual(new Set(versions.json().items.map(item => item.id)), new Set([first.id, second.id]))

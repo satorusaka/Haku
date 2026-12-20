@@ -220,7 +220,7 @@ test('external adapters serve extension capabilities and actions for linked conn
   const space = await owner('POST', '/spaces', { name: 'Desk' }, 201)
   const display = await owner('POST', `/spaces/${space.id}/displays`, { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Desk screen' }, 201)
   const displayPath = '/displays/' + display.id
-  const definition = (await owner('GET', '/widgets')).items.find(item => item.key === widget.key)
+  const definition = (await owner('GET', '/widgets?limit=100')).items.find(item => item.key === widget.key)
   const instanceId = randomUUID()
   const draft = (await owner('GET', displayPath + '/draft')).configuration
   const placeWidget = resourceId => {
