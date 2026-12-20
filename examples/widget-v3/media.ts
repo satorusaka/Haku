@@ -17,6 +17,7 @@ const field = (name: MediaField) => player.field(name)
 const settings = {
   label: textSetting('Name', 'Now playing'),
   powerButton: toggleSetting('Power button', false),
+  volumeSlider: toggleSetting('Volume slider', true),
   sourceLabel: toggleSetting('Playing from', false),
 }
 const name = setting(settings, 'label')
@@ -121,11 +122,15 @@ export const position = (times = false) => progress(field('position'), field('du
   at: field('positionAt'), running: playing,
   ...(times ? { times: true, seek: { action: player.action('seek'), arg: 'position', when: [supports('seek')] } } : {}),
 })
-/** The volume groove; Now playing's page layouts use it too. */
-export const volume: V3Node = {
+const volumeOn: Field = { field: setting(settings, 'volumeSlider'), equals: true }
+/** The volume groove, while the Owner shows it; the drawer keeps volume either way. */
+const volume: V3Node = {
   ...range(field('volume'), player.action('setVolume'), { arg: 'volume', label: 'Volume', min: 0, max: 100, step: 1, track: 'groove', ends: { low: 'volume_down', high: 'volume_up' } }),
-  when: [supports('setVolume')],
+  when: [volumeOn, supports('setVolume')],
 }
+
+/** The transport centred in whatever height the heading and the volume leave, so it stays centred when the volume is hidden. */
+const centred = (node: V3Node): V3Node => stack({ axis: 'vertical', align: 'stretch', justify: 'center', gap: 0, fill: true }, node)
 
 /** The artwork, square, clipped concentric with the tile; a note on a well while there is none. */
 const cover = (side: number, note: number): V3Node => modify(image(field('artwork'), icon('music_note', undefined, note, true), 'Cover artwork'),
@@ -176,7 +181,7 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
       stack({ axis: 'vertical', align: 'stretch', gap: 18 }, titleRow(), position(true)),
       // As 4×6: the transport keeps at least 72 units of height, so the cover gives way before it crowds the volume
       // (HAK-469: at 75% on a Pi the volume's tap area covered prev, pause and next).
-      modify(stack({ axis: 'vertical', align: 'stretch', justify: 'center', gap: 0 }, wideTransport()), frame({ height: 72 })),
+      centred(modify(stack({ axis: 'vertical', align: 'stretch', justify: 'center', gap: 0 }, wideTransport()), frame({ height: 72 }))),
       volume,
     ),
   ), { padding: 16 }),
@@ -188,7 +193,7 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
     // The transport sits centred in the height between the bar and the volume, at any size in the range.
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },
       stack({ axis: 'vertical', align: 'stretch', gap: 24 }, stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner), position(true)),
-      controls(),
+      centred(controls()),
       volume,
     )), { padding: 20 }),
   // 7×4 and 8×4 have the width for a full-height cover, as 6×3.
@@ -196,7 +201,7 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
     // The transport sits centred in the height between the bar and the volume, at any size in the range.
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },
       stack({ axis: 'vertical', align: 'stretch', gap: 24 }, stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner), position(true)),
-      controls(),
+      centred(controls()),
       volume,
     )), { padding: 20 }),
   // 6×4: a full-height cover would leave the controls too narrow, so the cover takes what they leave, centred.
@@ -205,7 +210,7 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
     // The transport sits centred in the height between the bar and the volume, at any size in the range.
     stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 8, fill: true },
       stack({ axis: 'vertical', align: 'stretch', gap: 24 }, stack({ axis: 'horizontal', align: 'start', gap: 8 }, heading(), corner), position(true)),
-      controls(),
+      centred(controls()),
       volume,
     )), { padding: 20 }),
   '4x6..5x8': tinted(stack({ axis: 'vertical', align: 'stretch', gap: 14, fill: true },
@@ -217,7 +222,7 @@ const base = widget('haku.media', '1.0.0', 'Media', [player], {
         position(true)), padding({ horizontal: 4, vertical: 0 })),
       // Each wrapped in a stretching stack: padding alone would shrink the volume slider to its handle. The transport keeps
       // at least 72 units of height (Jimmy's pick), so the cover gives way before it crowds the volume.
-      modify(stack({ axis: 'vertical', align: 'stretch', gap: 0 }, modify(stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 0 }, controls()), frame({ height: 72 }))), padding({ horizontal: 4, vertical: 0 })),
+      centred(modify(stack({ axis: 'vertical', align: 'stretch', gap: 0 }, modify(stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 0 }, controls()), frame({ height: 72 }))), padding({ horizontal: 4, vertical: 0 }))),
       modify(stack({ axis: 'vertical', align: 'stretch', gap: 0 }, volume), padding({ horizontal: 4, vertical: 0 })),
     ),
   ), { padding: 20 }),
