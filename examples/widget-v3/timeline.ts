@@ -38,21 +38,24 @@ const lane = repeatList(lanes.entries!, { limit: 4, axis: 'vertical', gap: 8, it
 // The hours under the lanes: 00, 06, 12 and 18 at their place in the day and now in a pill, drawn from the host clock.
 const hourAt = (h: number) => mul(sceneSize.width, h / 24)
 const nowAt = mul(sceneSize.width, div(clock.minuteOfDay, 1440))
+/** CSS px per layout unit: a fill scene draws in CSS px, so the labels and pill grow with the page zoom. */
+const u = sceneSize.unit
+const px = (n: number) => mul(n, u)
 /** The pill's left edge (or centre, at 0) on now, kept inside the row. */
-const pillAt = (offset: number) => add(clamp(nowAt, 15, add(sceneSize.width, -15)), offset)
+const pillAt = (offset: number) => add(clamp(nowAt, px(15), add(sceneSize.width, px(-15))), px(offset))
 const hours = scene('fill', [
-  sceneText([0, 8], '00', 9.5, 'secondary', { anchor: 'start' }),
+  sceneText([0, px(8)], '00', px(9.5), 'secondary', { anchor: 'start' }),
   // An hour label the pill would cover gives way to it.
-  ...[6, 12, 18].map(h => group([sceneText([hourAt(h), 8], String(h).padStart(2, '0'), 9.5, 'secondary', { anchor: 'middle' })],
-    { opacity: select(compare('lt', max(sub(hourAt(h), nowAt), sub(nowAt, hourAt(h))), 28), 0, 1) })),
-  rect(pillAt(-15), 1, 30, 14, 'accent', 7),
-  sceneText([pillAt(0), 8], 'NOW', 9, 'pillInk', { anchor: 'middle', weight: 'medium' }),
+  ...[6, 12, 18].map(h => group([sceneText([hourAt(h), px(8)], String(h).padStart(2, '0'), px(9.5), 'secondary', { anchor: 'middle' })],
+    { opacity: select(compare('lt', max(sub(hourAt(h), nowAt), sub(nowAt, hourAt(h))), px(28)), 0, 1) })),
+  rect(pillAt(-15), px(1), px(30), px(14), 'accent', px(7)),
+  sceneText([pillAt(0), px(8)], 'NOW', px(9), 'pillInk', { anchor: 'middle', weight: 'medium' }),
 ], { equivalent: 'Today' })
 
 const base = widget('haku.timeline', '1.0.0', 'Timeline', [lanes], {
   '4x2': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 6, fill: true },
     lane,
-    { ...hours, modifiers: [{ op: 'frame', height: 16 }] } as V3Node,
+    { ...hours, modifiers: [{ op: 'frame', width: 'fill', height: 16 }] } as V3Node,
   ),
 }, settings, { pillInk: { light: '#ffffff', dark: '#101214' } })
 

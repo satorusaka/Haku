@@ -28,9 +28,10 @@ const base = widget('haku.parts', '1.0.0', 'Split bar', [parts], {
         modify(shape('bar'), frame({ width: 'fill', height: 12 })),
       ),
       item: part => stack({ axis: 'horizontal', align: 'center', justify: 'between', gap: 6 },
-        stack({ axis: 'horizontal', align: 'center', gap: 6 },
-          modify(scene([8, 8], [rect(0, 0, 8, 8, 'accent', 3)], { equivalent: part['entry.name']! }), tone(part['entry.color']!), frame({ width: 8, height: 8 })),
-          { ...text(part['entry.name']!, 'body', { size: 12, lines: 1 }), level: 'secondary' }),
+        // The name takes what the number leaves and truncates; the dot keeps the part's own colour when tinted, as the bar does.
+        modify(stack({ axis: 'horizontal', align: 'center', gap: 6 },
+          modify(scene([8, 8], [rect(0, 0, 8, 8, 'accent', 3)], { equivalent: part['entry.name']! }), tone(part['entry.color']!, { tinted: 'keep' }), frame({ width: 8, height: 8 })),
+          modify({ ...text(part['entry.name']!, 'body', { size: 12, lines: 1 }), level: 'secondary' }, frame({ width: 'fill' }))), frame({ width: 'fill' })),
         value(part.value!, { unit: part.unit!, digits: part.digits!, fallback: '—', typography: { size: 12, weight: 'medium', numerals: 'tabular' } })),
     }),
   ),

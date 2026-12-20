@@ -19,7 +19,7 @@ const reading = (size: number, trim = false) => value(sensor.field('value'), {
 const base = widget('demo.readout', '1.0.0', 'Readout', [sensor], {
   // 1×1 reads at 20 so a reading such as −18.3 °C still fits at 75% zoom with Google Sans Flex's wider figures.
   '1x1': { padding: 'tight', root: reading(20) },
-  ...readoutLayouts(setting(settings, 'label'), setting(settings, 'icon'), size => size === 'fill' ? modify(reading(40, true), scaleToFill({ min: 0.5, max: 3, align: 'start', vertical: 'end' })) : size === 'large' ? reading(40) : reading(24, true), undefined, true),
+  ...readoutLayouts(setting(settings, 'label'), setting(settings, 'icon'), size => size === 'fill' ? modify(reading(40, true), scaleToFill({ min: 0.5, max: 1, align: 'start', vertical: 'end' })) : size === 'large' ? reading(40) : reading(24, true), undefined, true),
 }, settings)
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).

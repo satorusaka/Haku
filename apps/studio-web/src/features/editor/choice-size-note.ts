@@ -15,7 +15,9 @@ function drawnChoices(root: unknown, scope: Record<string, unknown>, found: Choi
     for (const item of root) drawnChoices(item, scope, found)
   } else if (root && typeof root === "object") {
     const node = root as { type?: unknown; when?: Parameters<typeof conditionMatches>[0] }
-    if (node.when && !conditionMatches(node.when, scope)) return found
+    // A node's `when` is a list of conditions; other objects use `when` for their own thing (a chart scale's `fixed.when`
+    // is a setting ref), so only a list gates.
+    if (Array.isArray(node.when) && !conditionMatches(node.when, scope)) return found
     if (node.type === "choice") found.push(root as Choice)
     else for (const value of Object.values(root)) drawnChoices(value, scope, found)
   }

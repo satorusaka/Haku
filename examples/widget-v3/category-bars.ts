@@ -1,4 +1,4 @@
-import { choiceSetting, colorSetting, compare, frame, glide, group, icon, iconSetting, input, mapClamp, modify, numberSetting, preview, presets, rect, repeatList, scene, sceneSize, select, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
+import { mul, choiceSetting, colorSetting, compare, frame, glide, group, icon, iconSetting, input, mapClamp, modify, numberSetting, preview, presets, rect, repeatList, scene, sceneSize, select, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 import { readingPalette } from './reading-paints.ts'
 import { chartPresets } from './presets.ts'
@@ -23,10 +23,12 @@ const low = setting(settings, 'low')
 /** The bar: a grey track the full width, the reading over it in the Owner's colour, red while it is low. */
 const bar = (reading: V3Ref) => {
   const length = mapClamp(reading, setting(settings, 'min'), setting(settings, 'max'), 0, sceneSize.width)
+  // A fill scene draws in CSS px: the bar's thickness goes through the zoom unit.
+  const thick = mul(6, sceneSize.unit), round = mul(3, sceneSize.unit)
   return modify(scene('fill', [
-    rect(0, 0, sceneSize.width, 6, 'rail', 3),
-    glide(rect(0, 0, length, 6, 'accent', 3)),
-    group([glide(rect(0, 0, length, 6, 'alert', 3))], { opacity: select(compare('lt', reading, low), 1, 0) }),
+    rect(0, 0, sceneSize.width, thick, 'rail', round),
+    glide(rect(0, 0, length, thick, 'accent', round)),
+    group([glide(rect(0, 0, length, thick, 'alert', round))], { opacity: select(compare('lt', reading, low), 1, 0) }),
   ], { equivalent: reading, fallback: 'No reading' }), frame({ width: 120, height: 6 }))
 }
 

@@ -105,8 +105,9 @@
 /* A framed scene keeps the size its frame names instead of growing (HAK-273). */
 .hv3 [data-arranged] .hv3-modifier[data-graphic][data-op="frame"] { flex: none; align-self: center; }
 /* …except on an axis it fills: a chart lane or a split bar framed to a height and filling its column's width (P-HAK-18). */
-.hv3 [data-arranged] .hv3-column > .hv3-modifier[data-graphic][data-op="frame"][data-fill-width]:not([data-frame-width]) { align-self: stretch; }
-.hv3 [data-arranged] .hv3-row > .hv3-modifier[data-graphic][data-op="frame"][data-fill-width]:not([data-frame-width]) { flex: 1 1 0; }
+/* The stack may be the tile's root, so its own data-arranged counts as well as an ancestor's. */
+.hv3 :is(.hv3-column[data-arranged], [data-arranged] .hv3-column) > .hv3-modifier[data-graphic][data-op="frame"][data-fill-width]:not([data-frame-width]) { align-self: stretch; }
+.hv3 :is(.hv3-row[data-arranged], [data-arranged] .hv3-row) > .hv3-modifier[data-graphic][data-op="frame"][data-fill-width]:not([data-frame-width]) { flex: 1 1 0; }
 /* In a stretching stack, a padded group spans the cross axis like an unmodified one would. */
 .hv3 [data-arranged][data-align="stretch"] > .hv3-modifier { align-self: stretch; }
 .hv3 [data-arranged][data-align="stretch"] > .hv3-modifier > :is(.hv3-row, .hv3-column) { flex: 1 1 auto; }
