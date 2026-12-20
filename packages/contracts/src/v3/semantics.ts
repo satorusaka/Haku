@@ -239,7 +239,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       const at = Array.isArray(modifiers) ? modifiers.findIndex(m => m?.op === 'scaleToFill') : -1
       if (at >= 0) {
         if (inside) fail('SCALE_TO_FILL',path+'/modifiers/'+at,'one scaleToFill on a branch','scaleToFill inside scaleToFill','Scale the outer node only; everything inside it scales with it.')
-        else if (at !== modifiers!.length - 1) fail('SCALE_TO_FILL',path+'/modifiers/'+at,'the last modifier','modifier '+(at+1)+' of '+modifiers!.length,'Put scaleToFill last, so the whole modified node grows into its stack.')
+        // layoutPriority and fixedSize draw nothing (doc 37), so they may follow it.
+        else if (modifiers!.slice(at + 1).some(m => m?.op !== 'layoutPriority' && m?.op !== 'fixedSize')) fail('SCALE_TO_FILL',path+'/modifiers/'+at,'the last modifier','modifier '+(at+1)+' of '+modifiers!.length,'Put scaleToFill last, so the whole modified node grows into its stack.')
       }
       for (const [key,child] of Object.entries(value)) scaled(child,path+'/'+key,inside || at >= 0)
     }

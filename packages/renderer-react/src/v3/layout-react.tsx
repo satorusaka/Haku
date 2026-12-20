@@ -3,6 +3,7 @@ import type { V3Expr, V3Modifier, V3Node, V3Track } from '@haku/contracts/v3'
 import { v3AspectRatio } from '@haku/contracts/v3'
 import { allocateTracks, fitContents, snapEdges } from './layout.ts'
 import { observeResize } from './measure.ts'
+import { layoutOnly, offerAttributes } from './offered.ts'
 
 type Render = (node:V3Node,index:number,path:string)=>ReactNode
 type GridNode = Extract<V3Node,{type:'grid'}>
@@ -79,7 +80,7 @@ function appearance(m:V3Modifier,tone:(index:V3Expr,keep:boolean)=>string):CSSPr
       width:m.width === undefined || m.width === 'fill' ? 'auto' : units(m.width),
       height:m.height === undefined || m.height === 'fill' ? 'auto' : units(m.height),
     }
-    case 'overlay': case 'opensCover': case 'scaleToFill': return {}
+    case 'overlay': case 'opensCover': case 'scaleToFill': case 'layoutPriority': case 'fixedSize': return {}
     case 'bleed': {
       // Pull out by the tile inset on the chosen sides; the bled amounts are published so a chart can keep its text inside.
       const sides = bleedSides[m.sides]
@@ -106,7 +107,13 @@ const bleedSides: Record<Extract<V3Modifier,{op:'bleed'}>['sides'], ('top'|'bott
 export function Modified({node,path,render,tone,opener}:{node:V3Node;path:string;render:Render;tone:(index:V3Expr,keep:boolean)=>string
   opener?:(event:string,input:string)=>(()=>void)|undefined
 }) {
-  const {modifiers,priority,...base} = node
+  const {modifiers:all,priority,...rest} = node
+  // layoutPriority and fixedSize stay on the node itself; they draw no wrapper (doc 37).
+  const steering = all?.filter(layoutOnly) ?? []
+  const modifiers = all?.filter(m => !layoutOnly(m))
+  const base = steering.length ? {...rest,modifiers:steering} as V3Node : rest as V3Node
+  // Every wrapper gives way as the node does, so a padded or toned name still shrinks to its offer.
+  const offer = offerAttributes(node)
   let output = render(base,0,path)
   // An image kept at a ratio (HAK-356): its wrappers keep it too, so the outermost one sizes it in its stack.
   const aspect = node.type === 'image' ? v3AspectRatio(node.aspect) : undefined
@@ -120,7 +127,7 @@ export function Modified({node,path,render,tone,opener}:{node:V3Node;path:string
   const fillWidth = fills('width'), fillHeight = fills('height')
   const fillFrom = Math.max(fillWidth,fillHeight)
   modifiers?.forEach((m,i)=>{
-    const pointer = path+'/modifiers/'+i
+    const pointer = path+'/modifiers/'+all!.indexOf(m)
     const open = m.op === 'opensCover' ? opener?.(m.event,m.input) : undefined
     if (m.op === 'scaleToFill') {
       output = <ScaleToFill key={pointer} modifier={m} path={pointer} priority={i===modifiers.length-1 ? priority : undefined}>{output}</ScaleToFill>
@@ -128,7 +135,7 @@ export function Modified({node,path,render,tone,opener}:{node:V3Node;path:string
     }
     const button = open ? {role:'button',tabIndex:0,'aria-label':'Open cover',onClick:(event:MouseEvent)=>{event.stopPropagation();open()},
       onKeyDown:(event:KeyboardEvent)=>{if (event.key==='Enter'||event.key===' ') {event.preventDefault();open()}}} : {}
-    output = <div {...button} className="hv3-modifier" data-image={node.type === 'image' || undefined} data-aspect={aspect ? true : undefined} data-flex-content={['fitList','dateGrid','dayColumns'].includes(node.type) || undefined}
+    output = <div {...button} {...offer} className="hv3-modifier" data-image={node.type === 'image' || undefined} data-aspect={aspect ? true : undefined} data-flex-content={['fitList','dateGrid','dayColumns'].includes(node.type) || undefined}
         data-graphic={node.type === 'scene' || node.type === 'chart' || undefined} data-op={m.op} data-path={pointer}
         style={{...appearance(m,tone), ...(aspect ? {'--hv3-aspect':aspect} : {})} as CSSProperties}
         data-concentric={(m.op==='clip' && m.radius==='concentric') || undefined}
