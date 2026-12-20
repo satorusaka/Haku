@@ -1,4 +1,4 @@
-import { attention, button, frame, modify, optional, disc, icon, iconSetting, setting, stack, textSetting, value, widget, preview } from '@haku/sdk/v3'
+import { attention, button, optional, disc, icon, iconSetting, setting, stack, textSetting, value, widget, preview } from '@haku/sdk/v3'
 import { moment } from './samples.ts'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
 import { chip, cover, coverButton, is, movingLine, moving, nameBlock, position, supports } from './covers.ts'
@@ -25,8 +25,7 @@ const face = (size: 14 | 16): V3Node => stack({ axis: 'vertical', align: 'start'
   { ...chip(glyph), when: [{ any: [is('open'), is('closed')] }] },
   { ...disc(icon('stop', undefined, 20, true), false, position), when: [moving, supports('stop')] },
   { ...disc(icon(glyph, undefined, 20), false, position), when: [moving, { ...supports('stop'), not: true }] },
-  // The name takes the tile's width, so a long name wraps and ends in an ellipsis instead of running off.
-  modify(nameBlock(name, lines, size), frame({ width: 'fill' })),
+  nameBlock(name, lines, size),
 )
 // The whole 2×2 tile is one button: open when closed, close when open, stop while it moves.
 const tap = (action: 'open' | 'close' | 'stop', label: string, when: V3Predicate[]): V3Node =>

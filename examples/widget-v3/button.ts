@@ -2,7 +2,7 @@
 // presses it. A 1×1 circle shows the icon and a 2×1 pill the icon and name, as v2. At 2×2 (Jimmy's v3 redesign, 16 Dec)
 // the icon, the name and an optional caption (such as "Scene") sit centred together. The Owner names it, captions it
 // and picks the icon.
-import { button, capsule, frame, icon, iconSetting, input, modify, setting, stack, text, textSetting, widget, preview } from '@haku/sdk/v3'
+import { button, capsule, icon, iconSetting, input, setting, stack, text, textSetting, widget, preview } from '@haku/sdk/v3'
 import { moment } from './samples.ts'
 import type { V3Node } from '@haku/sdk/v3'
 import { secondary } from './switches.ts'
@@ -22,11 +22,9 @@ const base = widget('demo.button', '1.0.0', 'Button', [control], {
   '2x1..4x1': capsule(face(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph, name(14))), named),
   '2x2': face(stack({ axis: 'vertical', align: 'center', justify: 'center', gap: 14, fill: true },
     icon(setting(settings, 'icon'), undefined, 48),
-    // The name and caption take the tile's width, so a long name wraps and ends in an ellipsis instead of running off.
-    modify(stack({ axis: 'vertical', align: 'center', gap: 2 },
+    stack({ axis: 'vertical', align: 'center', gap: 2 },
       text(setting(settings, 'label'), 'title', { size: 16, weight: 'medium', lines: 2 }),
-      { ...secondary(setting(settings, 'caption'), 13), when: [{ field: setting(settings, 'caption'), equals: '', not: true }] }),
-      frame({ width: 'fill' })))),
+      { ...secondary(setting(settings, 'caption'), 13), when: [{ field: setting(settings, 'caption'), equals: '', not: true }] }))),
 }, settings)
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).

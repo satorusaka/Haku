@@ -99,6 +99,18 @@ export type V3Modifier =
    * `vertical` down it (both default `center`), so a reading can sit on the foot of its tile. Outermost modifier only, and never inside another `scaleToFill`.
    */
   | { op:'scaleToFill'; min?:number; max?:number; align?:'start'|'center'|'end'; vertical?:'start'|'center'|'end' }
+  /**
+   * Doc 37: which part of a row gives way first when the row runs out of width. Every stack offers its children its own
+   * width, and text, words and units shrink to what they are offered: the lowest priority first, down to nothing (text
+   * ends in an ellipsis, a unit drops out whole). Text is 0 by default and a unit 1; icons, numbers and controls never
+   * shrink. A higher number keeps its width longer, as SwiftUI's `layoutPriority`. From -3 to 3.
+   */
+  | { op:'layoutPriority'; value:number }
+  /**
+   * Doc 37: keep the node's natural width, whatever its stack offers, as SwiftUI's `fixedSize()`: big clock digits, a
+   * line that must never truncate. If it doesn't fit, the fit check reports it.
+   */
+  | { op:'fixedSize' }
 export type V3OverlayAnchor = 'topStart'|'topEnd'|'bottomStart'|'bottomEnd'|'trailingTop'|'trailingBottom'
 export type V3BleedSides = 'all'|'horizontal'|'vertical'|'top'|'bottom'|'leading'|'trailing'
 /** Named tile insets in reference px: tight 8, regular 14 (the default), loose 20; capsules add 2. */

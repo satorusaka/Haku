@@ -144,7 +144,10 @@ function inspect(root:HTMLElement) {
       required.height = Math.max(required.height,available.height+dy)
     }
   }
-  return {status,path,available,required,alternative:Number(selected?.dataset.choice ?? 0),removed,attempts:Number(root.dataset.attempts ?? 1)}
+  // Units cut short drop out whole (unit-run.tsx). That still fits, but fitting first tries removing optional content.
+  const short = tileElements(root,'.hv3-unit-run').filter(run => visible(run) &&
+    run.firstElementChild!.getBoundingClientRect().width - run.getBoundingClientRect().width > 0.5*scale).length
+  return {status,path,available,required,alternative:Number(selected?.dataset.choice ?? 0),removed,short,attempts:Number(root.dataset.attempts ?? 1)}
 }
 
 /** Keep one ordered fit group per fitting context. Never search subsets. */
@@ -158,6 +161,9 @@ export function fitContents(root:HTMLElement, budget:number) {
   for (let i=0; i<Math.max(1,choices.length); i++) {
     for (const el of choices) el.hidden = Number(el.dataset.choice) !== i
     for (const item of items) delete item.dataset.fitRemoved
+    // Doc 37: a layout that fits only by dropping a unit is kept as a fallback while removing optional content is tried,
+    // so "64% · 3,000 K" becomes "64%", not "64 · 3,000 K".
+    let fallback: HTMLElement[]|undefined
     for (const candidate of [undefined,...items]) {
       if (candidate && !visible(candidate)) continue
       if (attempts >= budget) {
@@ -166,7 +172,15 @@ export function fitContents(root:HTMLElement, budget:number) {
       }
       if (candidate) candidate.dataset.fitRemoved = 'true'
       root.dataset.attempts = String(++attempts)
-      if (inspectLayout(root).status === 'ok') return
+      const report = inspectLayout(root)
+      if (report.status === 'ok') {
+        if (!report.short) return
+        fallback ??= items.filter(item => item.dataset.fitRemoved)
+      }
+    }
+    if (fallback) {
+      for (const item of items) if (!fallback.includes(item)) delete item.dataset.fitRemoved
+      return
     }
   }
 }

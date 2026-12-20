@@ -2,7 +2,7 @@
 // position. The whole tile is the track with an edge-lit level; a drag follows the finger from where it lands, and a
 // tap switches power where the device switches. The level reads "Off" at 0. Bound to a group (ADR-033 amendment,
 // groups) the level is the group's, and a long press opens a drawer with each member as a switch.
-import { capsule, drawer, frame, icon, iconSetting, input, modify, range, setting, stack, text, textSetting, value, widget, preview } from '@haku/sdk/v3'
+import { capsule, drawer, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget, preview } from '@haku/sdk/v3'
 import { moment } from './samples.ts'
 import type { V3Node, V3Ref } from '@haku/sdk/v3'
 import { membersSection, withFailure } from './switches.ts'
@@ -28,10 +28,8 @@ const faces: Record<Face, (shown: V3Ref) => V3Node> = {
   '2x1': shown => stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, glyph,
     stack({ axis: 'vertical', align: 'start', gap: 2 }, title(14), ...withFailure(value(shown, { unit: '%', words: { zero: 'Off' }, level: 'secondary', typography: { size: 13, weight: 'regular' } })))),
   '2x2': shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, nameOver(16), level(shown, 40, '%')),
-  // The icon and name take what the level leaves, so a long name ends in an ellipsis and the level stays on the tile.
   '4x1': shown => stack({ axis: 'horizontal', align: 'center', justify: 'between', fill: true },
-    modify(stack({ axis: 'horizontal', align: 'center', gap: 12 }, glyph, modify(nameOver(14, 1), frame({ width: 'fill' }))), frame({ width: 'fill' })),
-    level(shown, 24, '%')),
+    stack({ axis: 'horizontal', align: 'center', gap: 12 }, glyph, nameOver(14, 1)), level(shown, 24, '%')),
   '4x2': shown => stack({ axis: 'vertical', align: 'start', justify: 'between', fill: true }, nameOver(16), level(shown, 40, '%')),
 }
 const slider = (face: Face) => range(fields.field('level'), fields.action('setLevel'), {

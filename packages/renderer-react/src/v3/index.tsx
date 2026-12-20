@@ -1,6 +1,8 @@
 import { ChartRenderer } from './chart-renderer.tsx'
 import { v3AspectRatio, calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
+import { drawsModifiers, offerAttributes } from './offered.ts'
+import { UnitRun } from './unit-run.tsx'
 import { Component, Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { blockedReason } from './blocked.ts'
@@ -181,12 +183,14 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
   const child = (n:V3Node,i:number,p:string) => render(n,scope,context,i,p)
   // A modified picture or text morphs itself, not its wrapper: a wrapper can be wider than the picture it
   // centres (a square cover in a wide row), and morphing that box would not resize the picture.
-  if (node.modifiers?.length) return <Modified key={key} node={node} path={path}
+  if (drawsModifiers(node)) return <Modified key={key} node={node} path={path}
     render={child} tone={(index,keep) => itemTone(read(index,scope),context.env,keep)}
     opener={context.env.active && context.variant !== 'ambient' && !context.cover ? context.openCover : undefined}/>
   const font = node.type === 'text' || node.type === 'value' || node.type === 'countdown' ? node.typography : undefined
   const common = {
     'data-path':path, 'data-priority':node.priority, 'data-accent':node.accent,
+    // Doc 37: whether and how soon this node gives way when its stack runs short of width (offered.css).
+    ...offerAttributes(node),
     // Numbers that change in place use tabular figures; literal text keeps proportional ones.
     ...typeAttributes(font, node.type === 'value' || (node.type === 'text' && typeof node.text === 'object') ? 'tabular'
       : node.type === 'text' ? 'proportional' : node.type === 'countdown' ? 'tabular' : undefined),
@@ -332,7 +336,13 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const unit = node.unitStyle === 'compact' && read(node.unit,scope)
       const actual = valueOf(node,scope,context.env)
       const smallUnit = typeof unit === 'string' && unit && typeof actual === 'number' && !(actual===0 && node.words?.zero!==undefined)
-      const formatted = formatValue(smallUnit ? {...node,unit:undefined} : node,scope,context.env)
+      // Doc 37: a number's unit is its own run, so when the row runs short the unit drops out whole and the digits stay.
+      const plainUnit = node.unitStyle !== 'compact' && !node.typography?.trim && typeof actual === 'number' && !(actual===0 && node.words?.zero!==undefined)
+        ? read(node.unit,scope) : undefined
+      // Spaces the unit brings of its own ("3,000" and " K") would show doubled in the run: HTML no longer collapses them.
+      const bare = typeof plainUnit === 'string' ? plainUnit.trim() : undefined
+      const unitRun = bare ? (bare === '%' || bare === '°' ? '' : ' ') + bare : undefined
+      const formatted = formatValue(smallUnit || unitRun ? {...node,unit:undefined} : node,scope,context.env)
       const contentLength = formatted.length+(smallUnit ? unit.length : 0)
       const compact = node.unitStyle==='compact'
       // Numbers and digit strings (clock hours and minutes, HAK-287) roll their changed digits; words, dates and times
@@ -343,15 +353,17 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       const content = <>
         {compact ? <span className="hv3-number">{shown}</span> : shown}
         {smallUnit && <small className="hv3-unit" {...typeAttributes(node.unitTypography)}>{unit}</small>}
+        {unitRun && <UnitRun text={unitRun}/>}
       </>
       const span = (fade:{className?:string;onAnimationEnd?:()=>void}) => <span className={fade.className ? 'hv3-value '+fade.className : 'hv3-value'}
         onAnimationEnd={fade.onAnimationEnd} data-unit-style={node.unitStyle} data-scale={node.scale} data-level={node.level}
         data-words={node.format === 'day' || node.format === 'relativeDay' || node.format === 'relativeTime' || undefined}
+        data-unit-run={unitRun ? true : undefined}
         data-value-length={compact ? contentLength>=8 ? 'longer' : contentLength>=6 ? 'long' : undefined : undefined}
         {...common}>
         {bar ? <span className="hv3-bar">{content}</span> : content}
       </span>
-      return node.transition==='none' || rolls ? <Fragment key={key}>{span({})}</Fragment> : <FadingText key={key} text={formatted}>{span}</FadingText>
+      return node.transition==='none' || rolls ? <Fragment key={key}>{span({})}</Fragment> : <FadingText key={key} text={formatted+(unitRun ?? '')}>{span}</FadingText>
     }
     case 'strip': {
       const color = itemTone(read(node.index,scope),context.env,node.tinted === 'keep')

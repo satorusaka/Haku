@@ -122,6 +122,17 @@ It is a soft guideline: nothing here blocks validation or publishing.
   that axis, like SwiftUI's `.frame(maxWidth: .infinity)`: a grid cell, or a share of a stack beside other filling
   children. The modifiers before it and the node stretch to the filled box, so a tile built from `padding`, `background`
   and `clip` fills its cell: `modify(content, padding(20), background('surface'), clip(24), frame('fill'))` (HAK-455).
+- Offered width ([doc 37](https://linear.app/haku-displays/document/37-offered-width-text-that-always-fits-its-stack-0f3ff4f3c66f)):
+  every stack offers its children its own width, and text never grows past it. Text, words in a value (a date) and a
+  number's unit shrink to what they are offered: text ends in an ellipsis, a unit drops out whole ("3,000 K" becomes
+  "3,000"), and digits never shrink. When a row runs short, the lowest `layoutPriority` gives way first: text from data
+  is 0, words the author wrote ("Off", a " · " separator) and units are 1. Icons, numbers, controls, pictures, scenes and
+  nodes with a set `frame` width keep their size. Optional and preferred content keeps its width too and drops out whole
+  when it doesn't fit, before a unit is dropped. No `frame({ width: 'fill' })` is needed to make a name truncate.
+- `layoutPriority(n)`, a whole number from -3 to 3, changes how soon a node gives way, as SwiftUI's: give a short status
+  `layoutPriority(1)` and the name beside it truncates first. `fixedSize()` keeps a node at its natural width whatever
+  it is offered, and nothing inside it shrinks; if it can't fit, the fit check reports it. Neither draws anything, so
+  both may follow `scaleToFill`. Content inside `scaleToFill` never gives way: it scales instead.
 - Bars and rules have no size options of their own: they take their size from a `frame`, as a SwiftUI shape fills what
   it is offered (HAK-456). `frame({ height: 10 })` makes a `span` or `progress` bar 10 thick; on a `rule` it sets a
   horizontal rule's weight, or a vertical rule's length. Across the axis the frame leaves alone, the bar still spans its
