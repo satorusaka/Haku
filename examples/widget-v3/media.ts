@@ -17,6 +17,7 @@ const field = (name: MediaField) => player.field(name)
 const settings = {
   label: textSetting('Name', 'Now playing'),
   powerButton: toggleSetting('Power button', false),
+  volumeSlider: toggleSetting('Volume slider', true),
   sourceLabel: toggleSetting('Playing from', false),
 }
 const name = setting(settings, 'label')
@@ -121,10 +122,11 @@ export const position = (times = false) => progress(field('position'), field('du
   at: field('positionAt'), running: playing,
   ...(times ? { times: true, seek: { action: player.action('seek'), arg: 'position', when: [supports('seek')] } } : {}),
 })
-/** The volume groove; Now playing's page layouts use it too. */
-export const volume: V3Node = {
+const volumeOn: Field = { field: setting(settings, 'volumeSlider'), equals: true }
+/** The volume groove, while the Owner shows it; the drawer keeps volume either way. */
+const volume: V3Node = {
   ...range(field('volume'), player.action('setVolume'), { arg: 'volume', label: 'Volume', min: 0, max: 100, step: 1, track: 'groove', ends: { low: 'volume_down', high: 'volume_up' } }),
-  when: [supports('setVolume')],
+  when: [volumeOn, supports('setVolume')],
 }
 
 /** The artwork, square, clipped concentric with the tile; a note on a well while there is none. */
