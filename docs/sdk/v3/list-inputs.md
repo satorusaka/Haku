@@ -37,6 +37,11 @@ warns, since they can't share one scale. History entries are not converted.
 The Owner's names and colours live on the placed widget: `inputEntries[inputKey][resourceId] = { name?, color? }`
 (`v1InputEntriesSchema`). Only list inputs take them (`UNKNOWN_WIDGET_INPUT` otherwise).
 
+In Studio every input that takes several resources, list or combined, uses one picker (HAK-483): rows in binding order
+that drag by their handle or move with the arrow keys and Move up / Move down, Remove, and Add up to `max`. A list
+entry's row renames it and picks its colour in this widget; a calendar's swatch is the calendar's own colour, which the
+Owner changes for every widget (HAK-371), and calendars aren't renamed.
+
 ## Repeats
 
 Repeat over `<alias>.entries` like any list. Inside the repeat, `$item` refers to the entry, so `entry.name`,

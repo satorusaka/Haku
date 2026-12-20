@@ -56,7 +56,7 @@ it("draws an unbound calendar as the display does: its dates, known and empty, n
   expect(bound.calendar).toMatchObject({ id: "family,work", availability: "loading" })
 })
 
-it("picks calendars as ordered chips, removes one, and adds in order", async () => {
+it("picks calendars as ordered rows, removes one, and adds in order (HAK-483)", async () => {
   const onEdit = vi.fn<(next: DraftWidget) => void>()
   const draw = (widget: DraftWidget) => <WidgetInspector widget={widget} page={{ id: "page", name: "Home", background: null, widgets: [widget],
     layouts: { landscape: { type: "grid", placements: [{ instanceId: widget.id, col: 0, row: 0, cols: 4, rows: 4 }] } } }}
@@ -66,33 +66,41 @@ it("picks calendars as ordered chips, removes one, and adds in order", async () 
   const { rerender } = render(draw(widget))
   expect(screen.getByText("Calendars")).toBeInTheDocument()
   expect(screen.getByText("Optional")).toBeInTheDocument()
-  // Chips keep the binding's order; names say where they are from when calendars come from several integrations.
-  const chips = screen.getAllByRole("button", { name: /^Remove / }).map(button => button.getAttribute("aria-label"))
-  expect(chips).toEqual(["Remove Work · Home Assistant", "Remove Family · Home Assistant"])
+  // Rows keep the binding's order; names say where they are from when calendars come from several integrations.
+  const rows = screen.getAllByRole("button", { name: /^Remove / }).map(button => button.getAttribute("aria-label"))
+  expect(rows).toEqual(["Remove Work · Home Assistant", "Remove Family · Home Assistant"])
+  // A calendar keeps its own name: only list inputs rename their entries.
+  fireEvent.click(screen.getByRole("button", { name: "More for Work · Home Assistant" }))
+  expect(await screen.findByRole("menuitem", { name: "Move down" })).toBeInTheDocument()
+  expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull()
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }))
+  expect(onEdit.mock.lastCall?.[0].bindings.calendar).toEqual(["family", "work"])
+  expect(onEdit.mock.lastCall?.[0].inputEntries).toBeUndefined()
   fireEvent.click(screen.getByRole("button", { name: "Remove Work · Home Assistant" }))
   expect(onEdit.mock.lastCall?.[0].bindings.calendar).toEqual(["family"])
   // Emptied, the input is unbound.
   rerender(draw({ ...widget, bindings: { calendar: ["family"] } }))
   fireEvent.click(screen.getByRole("button", { name: "Remove Family · Home Assistant" }))
   expect(onEdit.mock.lastCall?.[0].bindings.calendar).toBeNull()
-  // Adding appends in order.
+  // Adding appends in order, offering only calendars not yet in the list.
   rerender(draw({ ...widget, bindings: { calendar: ["work"] } }))
   const input = screen.getByRole("combobox", { name: /^Calendars/ })
   fireEvent.keyDown(input, { key: "ArrowDown" })
   fireEvent.click(await screen.findByRole("option", { name: "School" }))
+  expect(screen.queryByRole("option", { name: "Work" })).toBeNull()
   expect(onEdit.mock.lastCall?.[0].bindings.calendar).toEqual(["work", "school"])
 })
 
-it("offers no calendar beyond max", async () => {
+it("offers no calendar beyond max", () => {
   const manifest = { ...month.manifest, inputs: { calendar: { ...month.manifest.inputs.calendar!, multiple: { max: 2 } } } }
   const widget = { ...newWidget(month, "month"), bindings: { calendar: ["work", "family"] } }
   render(<WidgetInspector widget={widget} page={{ id: "page", name: "Home", background: null, widgets: [widget],
     layouts: { landscape: { type: "grid", placements: [] } } }} resources={calendars} parkedAt={{ x: 0, y: 0 }}
     entry={{ ...month, manifest }} selectedCount={1} onEdit={() => {}} onMove={() => {}} />)
   const input = screen.getByRole("combobox", { name: /^Calendars/ })
-  fireEvent.keyDown(input, { key: "ArrowDown" })
-  expect(await screen.findByRole("option", { name: "School" })).toHaveAttribute("aria-disabled", "true")
-  expect(await screen.findByText("Up to 2. Remove one to add another.")).toBeInTheDocument()
+  expect(input).toBeDisabled()
+  expect(input).toHaveAttribute("placeholder", "Up to 2")
+  expect(screen.getByText("2 of 2")).toBeInTheDocument()
 })
 
 // HAK-371: each calendar has one colour, set once by the Owner, shown on its chip and changed from it for every widget.
@@ -117,11 +125,10 @@ describe("calendar colours", () => {
   it("shows each chip in its calendar's colour, and the Owner changes it from the chip", async () => {
     const set = vi.spyOn(studioApi, "setResourceColor").mockResolvedValue({ id: "work", color: "teal", automaticColor: "red", colorChosen: true })
     draw("owner")
-    const swatches = [...document.querySelectorAll("[data-slot=combobox-chip] [data-calendar-color]")].map(swatch => swatch.getAttribute("data-calendar-color"))
+    const swatches = [...document.querySelectorAll("[data-slot=resource-list] [data-calendar-color]")].map(swatch => swatch.getAttribute("data-calendar-color"))
     expect(swatches).toEqual(["red", "blue"])
-    expect(screen.getByText(/Each calendar keeps its own colour in every widget; its swatch changes it everywhere/)).toBeInTheDocument()
-    expect(screen.queryByText(/Each takes the next colour/)).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Colour of Work: Red" }))
+    expect(await screen.findByText("Work in every widget")).toBeInTheDocument()
     // Automatic names the colour the calendar has without a choice.
     expect(await screen.findByRole("menuitemradio", { name: /Automatic\s*Red/ })).toHaveAttribute("aria-checked", "true")
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Teal" }))
@@ -140,7 +147,6 @@ describe("calendar colours", () => {
   it("shows an Editor the colours without a way to change them", () => {
     draw("editor")
     expect(screen.queryByRole("button", { name: /^Colour of/ })).toBeNull()
-    expect([...document.querySelectorAll("[data-slot=combobox-chip] [data-calendar-color]")].length).toBe(2)
-    expect(screen.getByText(/The Owner sets it\./)).toBeInTheDocument()
+    expect([...document.querySelectorAll("[data-slot=resource-list] [data-calendar-color]")].length).toBe(2)
   })
 })
