@@ -1,4 +1,4 @@
-import { capsule, column, frame, icon, input, modify, range, setting, stack, text, textSetting, toggle, toggleSetting, value, widget } from '@haku/sdk/v3'
+import { capsule, column, icon, input, range, setting, stack, text, textSetting, toggle, toggleSetting, value, widget } from '@haku/sdk/v3'
 import type { V3Layout, V3Node, V3Ref } from '@haku/sdk/v3'
 
 // The storage-neutral control can be reused independently of the device capability.
@@ -39,9 +39,7 @@ export function dimmable(key: string, title: string, capability: 'light.power.v1
         value(s.value,{words:{on:'On',off:'Off'},typography:{size:40,weight:'thin'}})),
     style:s => {
       if (footprint==='4x1') return stack({axis:'horizontal',align:'center',justify:'between',fill:true},
-        // The icon and name take what the level leaves, so a long name ends in an ellipsis and the level stays on the tile.
-        modify(stack({axis:'horizontal',align:'center',gap:12},glyph(power),modify(labels(14),frame({width:'fill'}))),frame({width:'fill'})),
-        level(s.value,24,'%'))
+        stack({axis:'horizontal',align:'center',gap:12},glyph(power),labels(14)),level(s.value,24,'%'))
       return stack({axis:'vertical',align:footprint==='1x2' ? 'center' : 'start',justify:'between',fill:true},
         footprint==='1x2' ? glyph(power) : labels(16),
         level(s.value,footprint==='1x2' ? 24 : 40,footprint==='1x2' ? undefined : '%'))

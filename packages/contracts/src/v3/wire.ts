@@ -57,6 +57,8 @@ const modifiers = z.array(z.discriminatedUnion('op',[
   z.strictObject({op:z.literal('opensCover'),event:z.string().min(1).max(64),input:z.string().min(1).max(64)}),
   z.strictObject({op:z.literal('scaleToFill'),min:z.number().min(0.25).max(8).optional(),max:z.number().min(0.25).max(8).optional(),
     align:z.enum(['start','center','end']).optional(),vertical:z.enum(['start','center','end']).optional()}).refine(x => (x.min ?? 1) <= (x.max ?? 4), 'min must not exceed max'),
+  z.strictObject({op:z.literal('layoutPriority'),value:z.int().min(-3).max(3)}),
+  z.strictObject({op:z.literal('fixedSize')}),
 ])).max(developmentEnvelope.depth)
 const scalar = z.union([z.string().max(256),z.boolean(),z.number()])
 const equals = z.strictObject({field:ref,equals:scalar,not:z.boolean().optional()})
