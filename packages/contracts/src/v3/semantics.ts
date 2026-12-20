@@ -113,7 +113,7 @@ export function validateListFields(source: Schema, expected: Record<string, Expe
   return issues
 }
 
-type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema }
+type Scope = { /** Inside a repeat over this list input's entries (HAK-482): `$item` is one entry, and controls act on it. */ entries?: string; dialog?:boolean; decoration?: boolean; list?: boolean; alternative?:boolean; item?: Schema; group?: Schema; control?: Schema; complication?: boolean; /** A repeat's scale (HAK-313): `$list.low` and `$list.high`. */ scale?: Schema; /** A repeat that counts (HAK-490): `$list.count`, in its items and its leading. */ counted?: boolean }
 const boolean: Schema = {type:'boolean'}
 const string: Schema = {type:'string',maxLength:4096}
 const instantField: Schema = {type:'string',maxLength:64}
@@ -355,9 +355,11 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
             break
           }
           case '$list': {
-            available = !!scope.list
             const key = parts.shift()
+            available = !!scope.list || (['count','total','mean'].includes(key!) && !!scope.counted)
             if (key === 'today') field = string
+            else if (key === 'count' && scope.counted) field = {type:'integer',minimum:0} as Schema
+            else if ((key === 'total' || key === 'mean') && scope.counted) field = {type:'number',nullable:true} as Schema
             else if ((key === 'low' || key === 'high') && scope.scale) field = scope.scale
             break
           }
@@ -827,8 +829,21 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           }
           if (n.ahead && !(items.properties && Object.hasOwn(items.properties,'time')))
             fail('AHEAD_TIME',path+'/ahead','items with a time','no time field','Only lists whose items carry a time can keep the days ahead.')
-          visit(n.item,path+'/item',{...scope,list:true,item:source.items,scale,entries:entriesOf(n.source)},copies * Math.min(source.maxItems,n.limit),depth+1)
-          if (n.leading) visit(n.leading,path+'/leading',scope,copies,depth+1)
+          // A sort reads one numeric field of the items, in a fixed order or the order a setting names (HAK-490).
+          if (n.sort) {
+            const field = items.properties && Object.hasOwn(items.properties, n.sort.by) ? items.properties[n.sort.by] : undefined
+            if (!field || !['number','integer'].includes(String(field.type))) fail('SORT_FIELD',path+'/sort/by','numeric item field',n.sort.by,'Sort by a numeric field of the list items.')
+            if (typeof n.sort.order === 'object') resolve(n.sort.order,path+'/sort/order',scope,['string'])
+          }
+          if (n.sum) {
+            const field = items.properties && Object.hasOwn(items.properties, n.sum) ? items.properties[n.sum] : undefined
+            if (!field || !['number','integer'].includes(String(field.type))) fail('SUM_FIELD',path+'/sum','numeric item field',n.sum,'Sum a numeric field of the list items.')
+          }
+          if (n.columns && n.axis === 'horizontal') fail('REPEAT_COLUMNS',path+'/columns','a vertical list','horizontal','Columns lay out a vertical list row by row.')
+          const counted = !!(n.count || n.sum)
+          if (n.count) conditions(n.count,'count',{...scope,list:true,item:source.items,entries:entriesOf(n.source)})
+          visit(n.item,path+'/item',{...scope,list:true,item:source.items,scale,entries:entriesOf(n.source),counted},copies * Math.min(source.maxItems,n.limit),depth+1)
+          if (n.leading) visit(n.leading,path+'/leading',{...scope,counted},copies,depth+1)
           if (n.empty) visit(n.empty,path+'/empty',scope,copies,depth+1)
           // A separator reads the scope outside the list, like leading, and is drawn once between each pair of items.
           if (n.separator) visit(n.separator,path+'/separator',{...scope,decoration:true},copies * Math.max(1,Math.min(source.maxItems,n.limit) - 1),depth+1)

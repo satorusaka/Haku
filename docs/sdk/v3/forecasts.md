@@ -26,7 +26,7 @@ can't nest inside another list, a control style or a decoration (`NESTED_LIST`).
 
 ## Repeated items
 
-`repeatList(source, { limit, axis?, gap?, justify?, fill?, ahead?, scale?, leading?, empty?, item })` is v2's Repeat
+`repeatList(source, { limit, axis?, gap?, justify?, fill?, ahead?, scale?, sort?, count?, sum?, columns?, leading?, empty?, item })` is v2's Repeat
 (HAK-313): the first `limit` items (24 at most) down a column, or across a row with `axis: 'horizontal'`;
 `justify: 'between'` spreads them edge to edge. Unlike columns, the count is the author's, never the width's.
 
@@ -43,6 +43,17 @@ can't nest inside another list, a control style or a decoration (`NESTED_LIST`).
 - `fit: true` shows as many whole items as the room holds, up to `limit`, like SwiftUI's `ViewThatFits`; `list.low` and
   `list.high` then cover the items shown. Use it with `fill` for a day list that grows with its tile:
   `repeatList(daily, { limit: 10, ahead: true, fill: true, fit: true, separator: rule(), item })`.
+- Across a row, `fill: true` stretches each item to the row's height, so an item that is a filling stack (`fill: true`)
+  takes it all, such as a column with its bar over its name; a drawn separator runs the row's height (HAK-490).
+- `sort: { by, order }` orders the items by a numeric field before the limit (HAK-490): `'ascending'`, `'descending'`, or
+  a choice setting whose value is one of those (any other value, such as `'none'`, keeps the list's order). Items without
+  a number come after the rest, in their order (`SORT_FIELD` for a field that isn't numeric).
+- `count: item => conditions` and `sum: field` summarise the whole list, not only the first `limit` (HAK-490):
+  `list.count` is how many items match the conditions (every item without them), `list.total` and `list.mean` the sum
+  and average of the numeric field (`SUM_FIELD` otherwise). The item callback and `leading` read them; pass `leading`
+  as a function, `leading: list => text(…)`, to get them. A heading such as "1 low" or "avg 24.4°" is a leading row.
+- `columns: n` (2–4) lays a vertical list out in `n` equal columns, row by row, 14 apart, such as a two-column legend
+  (`REPEAT_COLUMNS` on a horizontal list).
 
 `span(from, to, min, max)` draws v2's forecast bar: a pill from `from` to `to` on a faint track from `min` to `max`,
 in the key colour (white on a painted tile). It draws an empty track while any of the four is unknown. It is 6 units thick; give it

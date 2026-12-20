@@ -387,3 +387,9 @@ test('a track cut at a goal crosses every track; the current range bar carries a
   const dots = chartGeometry(range, { d: { items: room.buckets, report: room } }, { width: 200, height: 100 }, start + 1.5 * day).shapes.filter(s => s.kind === 'currentDot')
   assert.deepEqual(dots.map(s => [s.at[0], Math.round(s.at[1] * 10) / 10, s.paint]), [[150, 45, 'violet']], 'only today, at 23.5°')
 })
+
+test('a donut\'s total takes the parts\' shared unit when it names none (HAK-490)', () => {
+  const total = items => chartGeometry(partsChart({ shape: 'ring', center: { total: true } }), { m: { items } }, { width: 100, height: 100 }, now).shapes.find(s => s.kind === 'total')
+  assert.equal(total(meters.map(item => ({ ...item, unit: 'kW' }))).unit, 'kW')
+  assert.equal(total(meters.map((item, i) => ({ ...item, unit: i ? 'kW' : 'W' }))).unit, undefined)
+})

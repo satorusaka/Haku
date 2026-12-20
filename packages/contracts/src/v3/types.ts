@@ -84,6 +84,7 @@ export type V3Modifier =
   /**
    * A categorical paint for the node and its accent text: a slot 0–7, or a calendar colour such as `item.color` (HAK-371).
    * In tinted appearance it turns into the key colour, unless `tinted: 'keep'` keeps it, as calendar events do (HAK-439).
+   * Scenes and charts inside it draw their `accent` paint in it, so a colour setting can paint a gauge (HAK-490).
    */
   | { op:'tone'; index:V3Expr; tinted?:'keep' }
   /**
@@ -272,7 +273,18 @@ export type V3Node = V3Common & (
    * `separator` sits between items only; `fit` shows as many whole items as fit the room, up to `limit` (HAK-454).
    */
   | { type: 'repeat'; source: V3Ref; limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'end' | 'between'; fill?: boolean
-      fit?: boolean; separator?: V3Node; ahead?: boolean; scale?: { low: string; high: string }; item: V3Node; leading?: V3Node; empty?: V3Node }
+      fit?: boolean; separator?: V3Node; ahead?: boolean; scale?: { low: string; high: string }; item: V3Node; leading?: V3Node; empty?: V3Node
+      /**
+       * Order the items by a numeric field before the limit (HAK-490): `ascending`, `descending`, or a choice setting
+       * whose other values keep the list's order. Items without a number keep their order after the rest.
+       */
+      sort?: { by: string; order: 'ascending' | 'descending' | V3Ref }
+      /** `$list.count` is how many items match these conditions, read in the items and in `leading` (HAK-490). */
+      count?: V3Predicate[]
+      /** A numeric item field: `$list.total` and `$list.mean` are its sum and average over the items, read as `count` (HAK-490). */
+      sum?: string
+      /** Vertical lists only: lay the items out in this many equal columns, row by row, 14 apart, such as a two-column legend. */
+      columns?: number }
   /** A bar from `from` to `to` on a track running `min` to `max`, as v2's forecast bars (HAK-313). */
   | { type: 'span'; from: V3Ref; to: V3Ref; min: V3Ref; max: V3Ref }
   | { type: 'fitList'; source: V3Ref; limit: number; row: V3Node; groupBy?: V3Ref; heading?: V3Node; empty?: V3Node; where?: V3Ref; end?: V3Ref; sortBy?:V3Ref; leading?:V3Node; emptyDay?:V3Node; remainderBy?:V3Ref; /** `keep`: the "N more" marks keep their paints when tinted, as `tone`'s (HAK-439). */ remainderTinted?:'keep'; remainderNoun?:{one:string; other:string}; /** Rows matching these conditions come first, in their order (HAK-346). */ pin?:V3Predicate[]; /** Only rows matching these conditions (HAK-346). */ filter?:V3Predicate[]; /** `false` leaves out the "N more" line, for a face too small to spare it, such as a 2×1 board. */ remainder?:false;

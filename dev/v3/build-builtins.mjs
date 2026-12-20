@@ -62,6 +62,11 @@ export const builtinSources = {
   'haku.usage-bars': 'examples/widget-v3/usage-bars.ts',
   'haku.track-bars': 'examples/widget-v3/track-bars.ts',
   'haku.range-bars': 'examples/widget-v3/range-bars.ts',
+  // Chart widgets (P-HAK-18, HAK-490): one number on a gauge, and lists of numbers as parts, rows and columns.
+  'haku.gauge': 'examples/widget-v3/gauge.ts',
+  'haku.parts': 'examples/widget-v3/parts.ts',
+  'haku.category-bars': 'examples/widget-v3/category-bars.ts',
+  'haku.columns': 'examples/widget-v3/columns.ts',
   // Milestone 6 Full Page references (doc 29). They seed now so the catalog is complete; placing a Full Page widget
   // in production comes with the Full Page part of the cutover.
   'haku.weather-1': 'examples/widget-v3/weather-1.ts',

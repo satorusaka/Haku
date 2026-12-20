@@ -27,7 +27,8 @@ export type SceneRendererProps = {
   sweep?: { angles?: SweepAngles; quiet: boolean }
 }
 
-export const defaultPaints:Record<string,string>={primary:'var(--hv3-color, currentColor)',secondary:'var(--hv3-secondary, var(--hv3-color, currentColor))',accent:'var(--hv3-color, currentColor)',accentSecondary:'color-mix(in oklch, var(--hv3-color, currentColor) 62%, var(--hv3-secondary, currentColor))',track:'var(--hv3-track, currentColor)',surface:'var(--hv3-surface, transparent)',accentWash:'var(--hv3-accent-wash, var(--hv3-color, currentColor))',level:'var(--hv3-color, currentColor)',levelStrong:'var(--hv3-level-strong, currentColor)',levelFaint:'var(--hv3-level-faint, transparent)'}
+/** `accent` follows the nearest `tone` modifier, so an Owner's colour (a calendar colour setting) paints scenes and charts. */
+export const defaultPaints:Record<string,string>={primary:'var(--hv3-color, currentColor)',secondary:'var(--hv3-secondary, var(--hv3-color, currentColor))',accent:'var(--hv3-tone, var(--hv3-color, currentColor))',accentSecondary:'color-mix(in oklch, var(--hv3-color, currentColor) 62%, var(--hv3-secondary, currentColor))',track:'var(--hv3-track, currentColor)',surface:'var(--hv3-surface, transparent)',accentWash:'var(--hv3-accent-wash, var(--hv3-color, currentColor))',level:'var(--hv3-color, currentColor)',levelStrong:'var(--hv3-level-strong, currentColor)',levelFaint:'var(--hv3-level-faint, transparent)'}
 export function resolvedPaint(name:string,paints:Record<string,string>) { return paints[name] ?? ((sceneSystemPaints as readonly string[]).includes(name) ? defaultPaints[name] ?? 'currentColor' : 'none') }
 let sceneInstances=0
 function idPart(value:string) { return value.replace(/[^a-zA-Z0-9_-]/g,'_') }
@@ -116,9 +117,11 @@ function SceneTextView({mark,resolve,fill}:{mark:V3SceneText;resolve:SceneResolv
 export function sceneText(mark: V3SceneText, resolve: SceneResolver): string | undefined {
   const format = (value: number) => {
     const locale = resolve('$env.locale')
-    const digits = mark.digits ?? 0
-    try { return new Intl.NumberFormat(typeof locale === 'string' ? locale : undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits, ...(mark.grouping === false ? { useGrouping: false } : {}) }).format(value) }
-    catch { return value.toFixed(digits) }
+    const bound = typeof mark.digits === 'object' ? resolve(mark.digits.ref) : mark.digits
+    const digits = typeof bound === 'number' && Number.isInteger(bound) ? Math.min(3, Math.max(0, bound)) : 0
+    const suffix = mark.suffix ?? ''
+    try { return new Intl.NumberFormat(typeof locale === 'string' ? locale : undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits, ...(mark.grouping === false ? { useGrouping: false } : {}) }).format(value) + suffix }
+    catch { return value.toFixed(digits) + suffix }
   }
   let text: string | undefined
   if (typeof mark.text === 'string') text = mark.text

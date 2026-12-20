@@ -114,7 +114,7 @@ chart({ sources: { m: meters.entries }, scales: {}, summary: 'latest' },
 (`gap`, 4 px). `shape: 'bar'` is one split bar across the plot (`thickness` 12 px, round ends); `'ring'` is a donut
 (`thickness` 11 px) whose round-capped parts are shortened by their caps and half a gap at each end, so every gap reads
 the same whatever the part sizes; a lone part is the whole ring. `center: { total: true, unit }` writes the total in the
-ring's middle. `paint: 'entry'` paints each part in its list entry's colour (`entry.color`), or the palette by position
+ring's middle; without `unit` it takes the parts' own `unit` when they all share one (HAK-490). `paint: 'entry'` paints each part in its list entry's colour (`entry.color`), or the palette by position
 for a list without entries; any other paint paints them all. A legend is ordinary layout: repeat over the entries. Like
 Swift Charts' `SectorMark` with an inner radius and angular inset, or a stacked `BarMark`. Each part costs one mark, the
 total one more.
@@ -135,6 +135,21 @@ whole arc or row in the `track` paint and the value is drawn over it from the sa
 it changes; it is never only the empty part. A tick meter fills the width it is given with `count` thin ticks (2–96,
 `thickness` px wide) and lights those below the value's share, rounded to the nearest tick. `paint`, `track`,
 `thickness`, `unit`, `fallback` and `equivalent` (the value by default) are as for any scene.
+
+Either end of `in` may be a number setting, such as the Owner's Min and Max (HAK-490), and `labels` may name numbers as
+well as words (`labels: range` prints the range's ends, in the mono face). A gauge in a `tone(…)` paints its `accent` in
+the tone's colour. The built-in `haku.gauge` (`examples/widget-v3/gauge.ts`) draws all four styles with a neutral grey
+track from its palette.
+
+## Chart built-ins (HAK-490)
+
+`haku.gauge` (one `sensor.number.v1`: 1×1 ring, 2×1 and 4×1 ring or tick meter by its Style setting, 2×2 ¾ arc, 4×2 half
+gauge), `haku.parts` (a list of numbers: 4×2 split bar with the total and a two-column legend, 2×2 donut),
+`haku.category-bars` (a list: 4×2 rows sorted by the Owner's order, red under the Low limit, "1 low" in the heading) and
+`haku.columns` (a list: 4×2 columns between dashed dividers, the reading on each bar, the highest or those at or over the
+limit in full colour) are generic by data shape. Their Owner settings are a name, an icon, the widget's colour
+(`colorSetting`, see [Owner settings](#owner-settings); the parts take each entry's colour), and the scale and limits
+where they apply.
 
 Paints are system paints, palette colors or chart gradients. A chart gradient's coordinates are plot fractions: `[0,0]`
 is the plot's top-left and `[1,1]` its bottom-right.
