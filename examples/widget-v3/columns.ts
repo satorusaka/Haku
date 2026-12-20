@@ -1,6 +1,7 @@
-import { choiceSetting, colorSetting, compare, div, frame, group, icon, iconSetting, input, line, mapClamp, max, modify, numberSetting, preview, rect, repeatList, scene, sceneSize, sceneText, select, setting, stack, sub, text, textSetting, value, when, widget } from '@haku/sdk/v3'
+import { choiceSetting, colorSetting, compare, div, frame, group, icon, iconSetting, input, line, mapClamp, max, modify, numberSetting, preview, presets, rect, repeatList, scene, sceneSize, sceneText, select, setting, stack, sub, text, textSetting, value, when, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Ref, V3SceneNumber } from '@haku/sdk/v3'
 import { readingPalette } from './reading-paints.ts'
+import { chartPresets } from './presets.ts'
 import { moment } from './samples.ts'
 
 // Columns (Chart Widgets N2, HAK-490): several readings side by side, such as room temperatures, as a list of up to six
@@ -68,6 +69,6 @@ const base = widget('haku.columns', '1.0.0', 'Columns', [readings], {
 // Made-up rooms for the catalog and the loading skeleton (doc 30): one list entry per sensor.
 const room = (index: number, name: string, value: number) =>
   ({ value, unit: '°C', digits: 1, entry: { key: 'preview-room-' + index, name, color: 'amber', index, availability: 'ready' } })
-export default preview(base, { ...moment, settings: { label: 'Rooms', icon: 'device_thermostat', highlight: 1, limit: 25.5 }, reports: { readings: { entries: [
+export default presets(preview(base, { ...moment, settings: { label: 'Rooms', icon: 'device_thermostat', highlight: 1, limit: 25.5 }, reports: { readings: { entries: [
   room(0, 'Living', 22.8), room(1, 'Bed', 24.1), room(2, 'Study', 25.6), room(3, 'Kids', 23.4), room(4, 'Kitchen', 26.2),
-] } } })
+] } } }), chartPresets['haku.columns'])

@@ -1,6 +1,7 @@
-import { caption, choiceSetting, colorSetting, frame, gauge, icon, iconSetting, input, modify, numberSetting, overlay, preview, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
+import { caption, choiceSetting, colorSetting, frame, gauge, icon, iconSetting, input, modify, numberSetting, overlay, preview, presets, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
 import { readingPalette } from './reading-paints.ts'
+import { chartPresets } from './presets.ts'
 import { moment } from './samples.ts'
 
 // Gauge (Chart Widgets H, I, I2 and J, HAK-490): one number now against a fixed scale, such as a battery, a humidity or
@@ -100,4 +101,4 @@ const base = widget('haku.gauge', '1.0.0', 'Gauge', [sensor], {
 }, settings, readingPalette)
 
 // A made-up humidity for the catalog and the loading skeleton (doc 30).
-export default preview(base, { ...moment, settings: { label: 'Bathroom humidity', icon: 'humidity_percentage', color: 'teal' }, reports: { sensor: { value: 58, unit: '%', digits: 0 } } })
+export default presets(preview(base, { ...moment, settings: { label: 'Bathroom humidity', icon: 'humidity_percentage', color: 'teal' }, reports: { sensor: { value: 58, unit: '%', digits: 0 } } }), chartPresets['haku.gauge'])

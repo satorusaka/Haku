@@ -1,6 +1,7 @@
-import { choiceSetting, colorSetting, compare, frame, glide, group, icon, iconSetting, input, mapClamp, modify, numberSetting, preview, rect, repeatList, scene, sceneSize, select, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
+import { choiceSetting, colorSetting, compare, frame, glide, group, icon, iconSetting, input, mapClamp, modify, numberSetting, preview, presets, rect, repeatList, scene, sceneSize, select, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 import { readingPalette } from './reading-paints.ts'
+import { chartPresets } from './presets.ts'
 import { moment } from './samples.ts'
 
 // Category bars (Chart Widgets M, HAK-490): several readings side by side, such as battery levels, as a list of up to eight
@@ -64,6 +65,6 @@ const base = widget('haku.category-bars', '1.0.0', 'Category bars', [levels], {
 // Made-up batteries for the catalog and the loading skeleton (doc 30): one list entry per sensor, in %, as bound.
 const battery = (index: number, name: string, value: number) =>
   ({ value, unit: '%', digits: 0, entry: { key: 'preview-battery-' + index, name, color: 'grey', index, availability: 'ready' } })
-export default preview(base, { ...moment, settings: { label: 'Batteries', icon: 'battery_full' }, reports: { levels: { entries: [
+export default presets(preview(base, { ...moment, settings: { label: 'Batteries', icon: 'battery_full' }, reports: { levels: { entries: [
   battery(0, 'Front lock', 82), battery(1, 'Smoke alarm', 64), battery(2, 'Window sensor', 12), battery(3, 'Hall motion', 41),
-] } } })
+] } } }), chartPresets['haku.category-bars'])

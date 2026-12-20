@@ -1,6 +1,7 @@
-import { chart, clock, historyInput, plot, stack, widget, windowTime, zeroBased, preview } from '@haku/sdk/v3'
+import { chart, clock, historyInput, plot, stack, widget, windowTime, zeroBased, preview, presets } from '@haku/sdk/v3'
 import { changeChip, heading, metricSettings, note, noteText, reading } from './bar-parts.ts'
 import { fixedScale } from './chart-parts.ts'
+import { chartPresets } from './presets.ts'
 import { moment, energyMonth, energyToday, energyWeek } from './samples.ts'
 
 // Usage bars (Chart Widgets B1, B3, B4; HAK-488): totals per period from a meter's delta history, such as energy or
@@ -48,6 +49,6 @@ const base = widget('haku.usage-bars', '1.0.0', 'Usage bars', [meter], {
 }, settings)
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30): the same meter at each size's period.
-export default preview(base, { ...moment, reports: { meter: energyToday() }, footprints: {
+export default presets(preview(base, { ...moment, reports: { meter: energyToday() }, footprints: {
   '2x2': { reports: { meter: energyWeek() } }, '4x4': { reports: { meter: energyMonth() } },
-} })
+} }), chartPresets['haku.usage-bars'])
