@@ -1,4 +1,4 @@
-import { choiceSetting, colorSetting, compare, div, frame, group, icon, iconSetting, input, line, mapClamp, max, modify, numberSetting, preview, presets, rect, repeatList, scene, sceneSize, sceneText, select, setting, stack, sub, text, textSetting, value, when, widget } from '@haku/sdk/v3'
+import { choiceSetting, colorSetting, compare, div, frame, group, icon, iconSetting, input, line, mapClamp, max, modify, numberSetting, padding, preview, presets, rect, repeatList, scene, sceneSize, sceneText, select, setting, stack, sub, text, textSetting, value, when, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Ref, V3SceneNumber } from '@haku/sdk/v3'
 import { readingPalette } from './reading-paints.ts'
 import { chartPresets } from './presets.ts'
@@ -60,7 +60,8 @@ const base = widget('haku.columns', '1.0.0', 'Columns', [readings], {
       item: (item, list) => stack({ axis: 'vertical', align: 'center', gap: 6, fill: true },
         when(column(item, list.low, list.high, '°'), degrees(item)),
         when(column(item, list.low, list.high), ...degrees(item).any.map(condition => ({ ...condition, not: true }))),
-        text(item['entry.name']!, 'caption', { lines: 1 }),
+        // A little room each side, so a cut name never runs into the divider.
+        modify(text(item['entry.name']!, 'caption', { lines: 1 }), padding({ horizontal: 4, vertical: 0 })),
       ),
     }),
   ),

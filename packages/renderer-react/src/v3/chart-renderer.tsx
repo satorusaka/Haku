@@ -255,12 +255,22 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
   // give way to it. Without an x axis it keeps its place at the top of the plot.
   const staleText = stale && !geometry.empty ? 'Updated ' + stale : undefined
   const xRow = plot.top + plot.height + chrome.lineHeight * 0.4 + baseline
-  const staleRight = width - chrome.edges.right
-  const staleLeft = staleText && chrome.xLabels.length ? staleRight - chrome.measure(staleText.toUpperCase()) - chrome.lineHeight * 0.6 : undefined
-  const xLabels = staleLeft === undefined ? chrome.xLabels : chrome.xLabels.filter(label => {
+  // The current period's pill never gives way: when the note would cover it at the row's end, the note moves to the
+  // row's start, and with the pill under both ends it goes back to the top of the plot.
+  const staleWidth = staleText ? chrome.measure(staleText.toUpperCase()) : 0
+  const pillSpan = chrome.pill ? [plot.left + chrome.pill.at - chrome.pill.width / 2, plot.left + chrome.pill.at + chrome.pill.width / 2] : undefined
+  const clearOfPill = (from: number, to: number) => !pillSpan || pillSpan[1] <= from || pillSpan[0] >= to
+  const gap = chrome.lineHeight * 0.6
+  const endSpan: [number, number] = [width - chrome.edges.right - staleWidth - gap, width - chrome.edges.right]
+  const startSpan: [number, number] = [chrome.edges.left, chrome.edges.left + staleWidth + gap]
+  const staleSpan = staleText && chrome.xLabels.length
+    ? clearOfPill(...endSpan) ? { span: endSpan, anchor: 'end' as const } : clearOfPill(...startSpan) ? { span: startSpan, anchor: 'start' as const } : undefined
+    : undefined
+  const staleLeft = staleSpan?.span[0]
+  const xLabels = !staleSpan ? chrome.xLabels : chrome.xLabels.filter(label => {
     const w = chrome.measure(label.text.toUpperCase())
     const start = plot.left + label.at - (label.anchor === 'start' ? 0 : label.anchor === 'end' ? w : w / 2)
-    return start + w <= staleLeft
+    return start + w <= staleSpan.span[0] || start >= staleSpan.span[1]
   })
   return wrap(<svg {...svg} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none"
     data-empty={geometry.empty || undefined} data-clipped={geometry.clipped || undefined}
@@ -297,7 +307,7 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
         style={{ fill: env.theme === 'light' ? '#ffffff' : '#101214' }}>{chrome.pill.text}</text>
     </g>}
     {xLabels.map((label, i) => <text key={i} className="hv3-chart-tick" data-axis="x" x={label.anchor === 'start' ? Math.max(chrome.edges.left, plot.left + label.at) : label.anchor === 'end' ? Math.min(width - chrome.edges.right, plot.left + label.at) : plot.left + label.at} y={plot.top + plot.height + chrome.lineHeight * 0.4 + baseline} textAnchor={label.anchor}>{label.text}</text>)}
-    {staleText && staleLeft !== undefined && <text className="hv3-chart-annotation" data-status="stale" x={staleRight} y={xRow} textAnchor="end">{staleText}</text>}
+    {staleText && staleSpan && <text className="hv3-chart-annotation" data-status="stale" x={staleSpan.anchor === 'end' ? staleSpan.span[1] : staleSpan.span[0]} y={xRow} textAnchor={staleSpan.anchor}>{staleText}</text>}
     <g transform={`translate(${plot.left} ${plot.top})`}>
       {chrome.yTicks.map((tick, i) => <line key={i} className="hv3-chart-grid" x1={0} x2={plot.width} y1={tick.y} y2={tick.y} stroke={paint('track')} strokeWidth={1} vectorEffect="non-scaling-stroke"/>)}
       {/* No plot dim when stale: the host fades the whole tile once (doc 27). The "Updated" note stays. */}
