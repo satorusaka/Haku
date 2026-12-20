@@ -607,9 +607,12 @@ function describe(key: string, item: HomeAssistantState, capabilities: string[],
     translated ?? (isSensorCapability(capability) ? sensorIcon(item, capability) : controlIcon(item)),
   )
   const untranslated = translated ? undefined : adapterV1ResourceSchema.shape.requestedIcon.safeParse(requested)
+  // Home Assistant's device class (HAK-491), such as battery or energy, so Studio can suggest the entity for a preset.
+  const deviceClass = adapterV1ResourceSchema.shape.deviceClass.safeParse(item.attributes.device_class)
   return {
     key, label: entityLabel(item, area), capabilities, ...(icon.success && icon.data ? { icon: icon.data } : {}),
     ...(untranslated?.success && untranslated.data ? { requestedIcon: untranslated.data } : {}),
+    ...(deviceClass.success && deviceClass.data ? { deviceClass: deviceClass.data } : {}),
   }
 }
 
@@ -808,7 +811,7 @@ export async function connectHomeAssistant(
           if (sensor && !capabilities.length) { close('offline'); return }
           const described = describe(resource.descriptor.key, next, capabilities.length ? capabilities : resource.descriptor.capabilities, areaLabels.get(entity))
           const renamed = described.label !== resource.descriptor.label || described.icon !== resource.descriptor.icon
-            || described.requestedIcon !== resource.descriptor.requestedIcon
+            || described.requestedIcon !== resource.descriptor.requestedIcon || described.deviceClass !== resource.descriptor.deviceClass
           if (renamed || described.capabilities.join() !== resource.descriptor.capabilities.join()) {
             resource.descriptor = described
             updates.set(described.key, described)

@@ -1,11 +1,10 @@
 // The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
 import type {
-  V3Action, V3Aspect, V3ColorSetting, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3MultipleInput, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
+  V3Action, V3Aspect, V3ColorSetting, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3MultipleInput, V3Node, V3Policy, V3Predicate, V3Preset, V3PresetSuggestion, V3Preview, V3Ref, V3Scalar, V3Setting,
   V3SettingOption, V3ShaderColors,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-export type { V3ColorSetting } from '@haku/contracts/v3'
-export type { V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Setting, V3SettingOption, V3ShaderColors }
+export type { V3Action, V3Aspect, V3ColorSetting, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preset, V3PresetSuggestion, V3Preview, V3Ref, V3Setting, V3SettingOption, V3ShaderColors }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
@@ -182,6 +181,16 @@ export function widget(
  * household's real data here. Without a preview the host generates one from the report schema, with a warning.
  */
 export const preview = (manifest: V3Manifest, sample: V3Preview): V3Manifest => record({ ...manifest, preview: sample })
+
+/**
+ * Give a widget presets (HAK-491): ready-made uses that Studio's Add widget panel lists as entries of their own, such as
+ * Batteries for a bar chart. Each sets setting values over the declared defaults, may hint at the resources that suit it
+ * (`suggest`: device classes, units or name words; the resource picker lists matches first) and may give its card its own
+ * sample (`preview`). Any resource with the input's capability can still be bound. Call it on the finished widget,
+ * after `preview()`: `presets(preview(base, sample), [{ key: 'batteries', title: 'Batteries', settings: { icon: 'battery_full' } }])`.
+ */
+export const presets = (manifest: V3Manifest, list: readonly V3Preset[]): V3Manifest =>
+  record({ ...manifest, presets: [...(manifest.presets ?? []), ...list] })
 
 type NodeOf<T extends V3Node['type']> = Extract<V3Node, { type: T }>
 /** The More button: the host draws its glyph and opens the widget's drawer with it. Holding the tile opens it too. */

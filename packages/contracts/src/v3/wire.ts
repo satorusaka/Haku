@@ -235,6 +235,23 @@ const preview = z.strictObject({
   ...previewSample, at: z.string().max(19).optional(), zone: z.string().max(64).optional(),
   footprints: z.record(z.string().max(12), z.strictObject(previewSample)).optional(),
 })
+/** Presets (HAK-491): how many a package may offer, and how many hints of each kind one may give. */
+export const v3PresetBudgets = { maxPresets: 16, maxHints: 12 } as const
+const hints = (item: z.ZodString) => z.array(item).min(1).max(v3PresetBudgets.maxHints).optional()
+/** A preset's key, kept on a placed widget: letters, digits, `-` and `_`. */
+export const v3PresetKeyPattern = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
+const preset = z.strictObject({
+  key: z.string().regex(v3PresetKeyPattern), title, settings: z.record(name, settingValue).optional(),
+  suggest: z.strictObject({
+    input: name.optional(),
+    deviceClass: hints(z.string().regex(/^[a-z0-9_]{1,32}$/)),
+    unit: hints(z.string().min(1).max(32)),
+    words: hints(z.string().min(1).max(32)),
+  }).optional(),
+  preview: z.strictObject(previewSample).optional(),
+})
+const presets = z.array(preset).min(1).max(v3PresetBudgets.maxPresets)
+  .refine(list => new Set(list.map(item => item.key)).size === list.length, 'Give each preset its own key.')
 export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   formatVersion: z.literal(3), kind: z.literal('widget'), key: packageKey, release,
   title, inputs, settings: z.record(name, setting), palette: z.record(name, token).optional(), drawer: drawer.optional(),
@@ -244,6 +261,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   })).optional(),
   presents: z.array(z.strictObject({ event: z.string().min(1).max(64), input: name })).min(1).max(8).optional(),
   preview: preview.optional(),
+  presets: presets.optional(),
   layouts: z.array(z.strictObject({
     footprint: z.string().regex(v3FootprintPattern).refine(key => {
       // A range runs from its smaller corner to a larger one (doc 36).

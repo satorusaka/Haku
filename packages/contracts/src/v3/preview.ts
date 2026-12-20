@@ -145,6 +145,25 @@ function checkListSample(input: V3Manifest['inputs'][string], report: unknown, r
   })
 }
 
+/** One preview sample's reports and settings, each for a declared input or setting and valid for it. */
+export function checkPreviewSample(manifest: V3Manifest, part: V3PreviewSample, base: string, registry: V3Registry): V3Diagnostic[] {
+  const issues: V3Diagnostic[] = []
+  for (const [alias, report] of Object.entries(part.reports ?? {})) {
+    const path = base + '/reports/' + pointerPart(alias)
+    const input = Object.hasOwn(manifest.inputs, alias) ? manifest.inputs[alias] : undefined
+    if (!input) issues.push(issue('PREVIEW_UNKNOWN_INPUT', path, 'declared input', alias, 'Give samples only for the widget’s inputs.'))
+    else if (isListInput(input)) issues.push(...checkListSample(input, report, registry, path))
+    else issues.push(...checkSampleReport(input.capability, report, registry, path))
+  }
+  for (const [key, value] of Object.entries(part.settings ?? {})) {
+    const path = base + '/settings/' + pointerPart(key)
+    const declared = Object.hasOwn(manifest.settings, key) ? manifest.settings[key] : undefined
+    if (!declared || !validSetting(declared, value)) issues.push(issue('PREVIEW_SETTING', path,
+      declared?.kind ?? 'declared setting', typeof value, 'Use a declared setting and one of its allowed values.'))
+  }
+  return issues
+}
+
 /**
  * Structural and semantic checks on a widget's preview: samples only for declared inputs, settings and footprints, each
  * report valid for its capability and each setting in range. An invalid preview fails like an invalid report would.
@@ -159,21 +178,7 @@ export function checkPreview(manifest: V3Manifest, registry: V3Registry): V3Diag
   if (preview.zone !== undefined && !validZone(preview.zone)) {
     issues.push(issue('PREVIEW_CLOCK', '/preview/zone', 'IANA time zone', preview.zone, 'Use a time zone such as Asia/Singapore.'))
   }
-  const sample = (part: V3PreviewSample, base: string) => {
-    for (const [alias, report] of Object.entries(part.reports ?? {})) {
-      const path = base + '/reports/' + pointerPart(alias)
-      const input = Object.hasOwn(manifest.inputs, alias) ? manifest.inputs[alias] : undefined
-      if (!input) issues.push(issue('PREVIEW_UNKNOWN_INPUT', path, 'declared input', alias, 'Give samples only for the widget’s inputs.'))
-      else if (isListInput(input)) issues.push(...checkListSample(input, report, registry, path))
-      else issues.push(...checkSampleReport(input.capability, report, registry, path))
-    }
-    for (const [key, value] of Object.entries(part.settings ?? {})) {
-      const path = base + '/settings/' + pointerPart(key)
-      const declared = Object.hasOwn(manifest.settings, key) ? manifest.settings[key] : undefined
-      if (!declared || !validSetting(declared, value)) issues.push(issue('PREVIEW_SETTING', path,
-        declared?.kind ?? 'declared setting', typeof value, 'Use a declared setting and one of its allowed values.'))
-    }
-  }
+  const sample = (part: V3PreviewSample, base: string) => issues.push(...checkPreviewSample(manifest, part, base, registry))
   sample(preview, '/preview')
   for (const [footprint, part] of Object.entries(preview.footprints ?? {})) {
     const path = '/preview/footprints/' + pointerPart(footprint)

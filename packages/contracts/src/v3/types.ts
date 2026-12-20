@@ -389,6 +389,36 @@ export type V3Manifest = {
   drawer?: V3Drawer
   /** Made-up sample data the catalog, gallery and CLI draw the widget with, and the host redacts into a skeleton (doc 30). */
   preview?: V3Preview
+  /**
+   * Presets (HAK-491): ready-made uses of this widget that Studio's Add widget panel lists as entries of their own, such as
+   * Batteries for a bar chart. A preset is the same widget with other setting defaults and hints at which resources suit
+   * it; any resource with the input's capability can still be bound.
+   */
+  presets?: V3Preset[]
+}
+/**
+ * What a preset's resources look like, so Studio's resource picker lists matching ones first under Suggested. A resource
+ * matches when it meets any hint given: one of the device classes (as the provider names them, such as Home Assistant's
+ * `battery`), one of the units its current report carries (`%`, `kWh`), or one of the words in its name.
+ */
+export type V3PresetSuggestion = {
+  /** The input the hints are for; without one, every input. */
+  input?: string
+  deviceClass?: string[]
+  unit?: string[]
+  words?: string[]
+}
+/** A preset (HAK-491). Studio adds the widget with `settings` over its defaults and remembers the preset's key on it. */
+export type V3Preset = {
+  /** Unique in the package, kept on the placed widget. */
+  key: string
+  /** Its name in the Add widget panel. */
+  title: string
+  /** Setting values the widget starts with, over the declared defaults. */
+  settings?: Record<string, V3SettingValue>
+  suggest?: V3PresetSuggestion
+  /** Sample reports and settings for the preset's card, over the widget's preview (the settings above apply too). */
+  preview?: V3PreviewSample
 }
 /** One sample: a report for each input, as its capability reports it, and setting values to show instead of defaults. */
 export type V3PreviewSample = {

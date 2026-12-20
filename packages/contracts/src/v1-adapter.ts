@@ -35,6 +35,11 @@ export const adapterV1ResourceSchema = z.strictObject({
    * Haku shows the nearest calendar colour until the Owner picks one in Studio. Ignored for other resources.
    */
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  /**
+   * What kind of device the provider says it is, in its own words, such as Home Assistant's `battery`, `temperature` or
+   * `energy` device class (HAK-491). Studio lists resources that suit a widget preset first by it.
+   */
+  deviceClass: z.string().regex(/^[a-z0-9_]{1,32}$/).optional(),
   /** The device this resource is a part of, by the device's key: a climate unit's fan mode, a player's volume (ADR-036). */
   partOf: adapterV1ResourceKeySchema.optional(),
   /**

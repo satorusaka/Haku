@@ -263,7 +263,7 @@ test('a toggles row switches one boolean and passes item arguments (ADR-039)', (
   }
   const toggles = {kind:'toggles',label:'Members',items:ref('group.members'),itemLabel:ref('$item.name'),value:ref('$item.isOn'),
     action:{input:'group',name:'setMember'},arg:'isOn',args:{member:ref('$item.id')}}
-  const {preview:_,...plain} = readout
+  const {preview:_,presets:__,...plain} = readout
   const pkg = {...plain,inputs:{group:{capability:'demo.group.v1'}},settings:{},
     layouts:[{footprint:'2x2',root:{type:'more'}}],drawer:{sections:[{rows:[toggles]}]}}
   assert.deepEqual(validateManifest(pkg,registry),[])

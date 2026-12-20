@@ -7,13 +7,14 @@ import { StudioIcon } from "@/components/haku/icon"
 import { targetFloor, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type V1Binding } from "@haku/contracts"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { useHouseholdDefaults } from "@/api/queries"
-import { alignListUnits, isListInput, listInputLimit, listReport, v3EventKinds } from "@haku/contracts/v3"
+import { alignListUnits, findPreset, isListInput, listInputLimit, listReport, v3EventKinds } from "@haku/contracts/v3"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
 import { builtInIcons, fieldDeclaration, fieldValue, settingDefaults, settingInput, settingValue } from "./settings/v3-setting"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
-import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, sizeChoicesFor, type CatalogEntry, type SizeChoice, type WidgetCatalog } from "./catalog"
+import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, presetEntry, sizeChoicesFor, type CatalogEntry, type SizeChoice, type WidgetCatalog } from "./catalog"
+import { presetSuggests } from "./preset-suggestion"
 import { NumberField, NumberFieldDecrement, NumberFieldGroup, NumberFieldIncrement, NumberFieldInput } from "@/components/ui/number-field"
 import { useContext } from "react"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -34,6 +35,8 @@ export type BindableLight = {
   icon?: string | null
   /** The provider's own icon when Haku has no Material Symbol for it, such as `mdi:ray-vertex` (HAK-305). */
   requestedIcon?: string | null
+  /** The provider's kind of device, such as Home Assistant's `battery` device class (HAK-491). */
+  deviceClass?: string | null
   /** The current report of each capability, when Studio asked for them (the live editor's preview). */
   values?: Record<string, unknown>
   integrationId?: string
@@ -88,6 +91,10 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
 }) {
   const household = useHouseholdDefaults().data?.resolved
   const footprints = footprintsFor(entry)
+  // A widget added from a preset (HAK-491) treats the preset's settings as its defaults when a resource is bound, so its
+  // name and icon follow the resource as a fresh widget's would.
+  const preset = entry && findPreset(entry.manifest, widget.preset)
+  const started = entry && preset ? presetEntry(entry, preset) : entry
   // A cover widget bound to a cover another one suits better (a Blind on a garage door) says which.
   // A Switch or Slider bound to a light that the Light widget suits better says so too.
   const suggestion = (key: string) => {
@@ -209,7 +216,7 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
         onChange={next => {
           // Choosing starts from what the household shows now, so the list is there to edit.
           const chosen = household ? v1HouseholdBindingFor(capability, Boolean(multiple), household) : null
-          onEdit(withEntries(bindResource(widget, entry, resources, key, next === "household" ? v1HouseholdBinding : chosen, iconSettings), key,
+          onEdit(withEntries(bindResource(widget, started, resources, key, next === "household" ? v1HouseholdBinding : chosen, iconSettings), key,
             next === "household" ? {} : prunedEntries(widget.inputEntries?.[key] ?? {}, v1BoundResourceIds(chosen))))
         }} />
       if (follows) {
@@ -236,8 +243,8 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
           {source}
           <ResourceList labelId={labelId} items={items} bound={bound} list={list} max={max} entries={widget.inputEntries?.[key] ?? {}}
             mixedUnits={list && mixedUnitsOf(capability, bound, resources)}
-            placeholder={`Add a ${capabilityLabel[capability] ?? "resource"}`}
-            onChange={({ ids, entries }) => onEdit(withEntries(bindResource(widget, entry, resources, key, ids.length ? ids : null, iconSettings), key, entries))} />
+            placeholder={`Add a ${capabilityLabel[capability] ?? "resource"}`} suggested={presetSuggests(entry, widget, key, capability)}
+            onChange={({ ids, entries }) => onEdit(withEntries(bindResource(widget, started, resources, key, ids.length ? ids : null, iconSettings), key, entries))} />
           {!items.length && <p className="text-xs text-haku-secondary" role="note">
             No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
           </p>}
@@ -248,8 +255,9 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
           {optional && <span className="ms-1 font-normal text-haku-secondary">Optional</span>}</FieldLabel>
         {source}
         <ResourcePicker labelId={labelId} items={items} bound={typeof widget.bindings[key] === "string" ? widget.bindings[key] : null}
+          suggested={presetSuggests(entry, widget, key, capability)}
           placeholder={optional ? "None" : `Choose a ${capabilityLabel[capability] ?? "resource"}`}
-          onChange={id => onEdit(bindResource(widget, entry, resources, key, id, iconSettings))} />
+          onChange={id => onEdit(bindResource(widget, started, resources, key, id, iconSettings))} />
         {suggestion(key) && <p className="text-xs text-haku-secondary" role="note">{suggestion(key)}</p>}
         {!items.length && <p className="text-xs text-haku-secondary" role="note">
           No enabled {capabilityLabel[capability] ?? "matching"} resources yet. Add an integration, or ask the Owner to enable one.
@@ -425,14 +433,16 @@ function mixedUnitsOf(capability: string, ids: readonly string[], resources: rea
 }
 
 /** Every enabled resource with the input's capability, searchable and grouped by integration (ADR-025). */
-function ResourcePicker({ labelId, items, bound, placeholder, onChange }: {
+function ResourcePicker({ labelId, items, bound, placeholder, suggested, onChange }: {
   labelId: string
   items: readonly BindableLight[]
   bound: string | null
   placeholder: string
+  /** Resources a widget preset suits (HAK-491), listed first under Suggested. */
+  suggested?: (item: BindableLight) => boolean
   onChange: (id: string | null) => void
 }) {
-  const groups = resourceGroups(items)
+  const groups = resourceGroups(items, suggested)
   // A binding the list no longer offers (disabled, retired or incompatible) stays visible until it is changed.
   const selected = bound ? items.find(item => item.id === bound)
     ?? { id: bound, label: "Unavailable resource", availability: "unavailable", allowDeviceControl: false, capabilities: [] } : null

@@ -32,15 +32,24 @@ export type ResourceListChange = { ids: string[]; entries: EntryOverrides }
 export const pickerLimit = 100
 export type ResourceGroup = { value: string; items: BindableLight[] }
 
-/** Resources grouped by integration, groups by name and members in catalog order. */
-export function resourceGroups(items: readonly BindableLight[]): ResourceGroup[] {
+/** The group a widget preset's matching resources lead with (HAK-491). */
+export const suggestedGroup = "Suggested"
+
+/**
+ * Resources grouped by integration, groups by name and members in catalog order. With `suggested` (a widget preset's
+ * hints), the resources it matches lead in a Suggested group of their own; every other one still follows.
+ */
+export function resourceGroups(items: readonly BindableLight[], suggested?: (item: BindableLight) => boolean): ResourceGroup[] {
+  const matching = suggested ? items.filter(suggested) : []
+  const lead: ResourceGroup[] = matching.length ? [{ value: suggestedGroup, items: [...matching].sort(byCatalogOrder) }] : []
   const byIntegration = new Map<string, BindableLight[]>()
   for (const item of items) {
+    if (matching.includes(item)) continue
     const name = item.integrationName ?? "Resources"
     byIntegration.set(name, [...(byIntegration.get(name) ?? []), item])
   }
-  return [...byIntegration].sort(([first], [second]) => first.localeCompare(second))
-    .map(([value, members]): ResourceGroup => ({ value, items: [...members].sort(byCatalogOrder) }))
+  return [...lead, ...[...byIntegration].sort(([first], [second]) => first.localeCompare(second))
+    .map(([value, members]): ResourceGroup => ({ value, items: [...members].sort(byCatalogOrder) }))]
 }
 /** The adapter's order first, when it gives one, then by label. */
 function byCatalogOrder(a: BindableLight, b: BindableLight) {
@@ -56,7 +65,7 @@ type Row = { id: string; item: BindableLight | undefined; label: string; name: s
   /** Where it is from, drawn quieter after an entry that goes by the resource's own name. */
   source?: string; color?: CalendarColor; automaticColor?: CalendarColor; colorChosen?: boolean }
 
-export function ResourceList({ labelId, items, bound, entries, list, max, mixedUnits, placeholder, onChange }: {
+export function ResourceList({ labelId, items, bound, entries, list, max, mixedUnits, placeholder, suggested, onChange }: {
   labelId: string
   /** Every resource the input may take. */
   items: readonly BindableLight[]
@@ -71,6 +80,8 @@ export function ResourceList({ labelId, items, bound, entries, list, max, mixedU
   /** The entries carry units that can't share one scale. */
   mixedUnits?: boolean
   placeholder: string
+  /** Resources a widget preset suits (HAK-491), listed first under Suggested. */
+  suggested?: (item: BindableLight) => boolean
   onChange: (next: ResourceListChange) => void
 }) {
   // Names repeat across integrations (two "Family" calendars), so a row says where it is from when there are several.
@@ -126,7 +137,7 @@ export function ResourceList({ labelId, items, bound, entries, list, max, mixedU
     if (!over || active.id === over.id) return
     move(bound.indexOf(String(active.id)), bound.indexOf(String(over.id)))
   }
-  const addable = resourceGroups(items.filter(item => !bound.includes(item.id)))
+  const addable = resourceGroups(items.filter(item => !bound.includes(item.id)), suggested)
   const addableCount = addable.reduce((sum, group) => sum + group.items.length, 0)
 
   return <div ref={root} className="grid grid-cols-1 gap-1.5">

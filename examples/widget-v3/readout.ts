@@ -1,4 +1,4 @@
-import { choiceSetting, iconSetting, input, modify, preview, scaleToFill, setting, textSetting, value, widget } from '@haku/sdk/v3'
+import { choiceSetting, iconSetting, input, modify, presets, preview, scaleToFill, setting, textSetting, value, widget } from '@haku/sdk/v3'
 import { readoutLayouts } from './readouts.ts'
 import { moment } from './samples.ts'
 
@@ -23,4 +23,13 @@ const base = widget('demo.readout', '1.0.0', 'Readout', [sensor], {
 }, settings)
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).
-export default preview(base, { ...moment, settings: { label: 'Living room' }, reports: { sensor: { value: 22.8, digits: 1, unit: '°C' } } })
+const sampled = preview(base, { ...moment, settings: { label: 'Living room' }, reports: { sensor: { value: 22.8, digits: 1, unit: '°C' } } })
+
+// Presets (HAK-491): the Add widget panel lists Humidity as its own entry, a Readout that starts with a humidity icon and
+// whole percents and lists humidity sensors first.
+export default presets(sampled, [{
+  key: 'humidity', title: 'Humidity',
+  settings: { label: 'Humidity', icon: 'humidity_percentage', digits: 0 },
+  suggest: { deviceClass: ['humidity'], words: ['humidity'] },
+  preview: { reports: { sensor: { value: 54, digits: 0, unit: '%', deviceClass: 'humidity' } } },
+}])
