@@ -222,3 +222,43 @@ test('new marks are charged for everything they draw', () => {
   const bare = measureChartCost(chart({ sources: { a: indoor.series }, scales: { x: windowTime(), y: fit() }, summary: 'latest' }, plot.line('a', 'at', 'value', { paint: 'accent' })), () => ({ items: 72, history: 'sample' }))
   assert.equal(ended.expandedMarks - bare.expandedMarks, 2, 'the dot and its halo')
 })
+
+test('a chart reads the Owner\'s colour, goal and fixed scale from settings, checked like any setting (HAK-488)', async () => {
+  const { chartWithSettings } = await import('@haku/contracts/v3')
+  const { choiceSetting, numberSetting, setting, toggleSetting } = await import('@haku/sdk/v3')
+  const days = historyInput('days', 'history.delta.v1', { window: 'local14d', resolution: 'day', maxItems: 14 })
+  const settings = { colour: choiceSetting('Colour', 'blue', [{ value: 'blue', label: 'Blue' }, { value: 'accent', label: 'Key' }]), goal: numberSetting('Goal', 250, 0, 1000),
+    fixed: toggleSetting('Fixed scale', false), high: numberSetting('High', 400, 0, 1000) }
+  const drawn = chart({ sources: { d: days.series }, scales: { x: windowTime(), y: zeroBased('L', { fixed: { when: setting(settings, 'fixed'), min: 0, max: setting(settings, 'high') } }) }, summary: 'sum' },
+    plot.bar('d', { x: 'start', x2: 'end', y: 'delta', paint: setting(settings, 'colour'), track: { cut: setting(settings, 'goal') }, emphasis: { atLeast: setting(settings, 'goal') } }),
+    plot.rule(setting(settings, 'goal'), 'secondary'))
+  const palette = { blue: { light: '#2f78ea', dark: '#5aa9ff' } }
+  assert.deepEqual(validateManifest(widget('demo.goal', '1.0.0', 'Goal', [days], { '4x2': drawn }, settings, palette)), [])
+  // A colour setting must offer paints only, and a number must read a number setting.
+  const words = { ...settings, colour: choiceSetting('Colour', 'blue', [{ value: 'blue', label: 'Blue' }, { value: 'sky', label: 'Sky' }]) }
+  assert.equal(validateManifest(widget('demo.goal', '1.0.0', 'Goal', [days], { '4x2': drawn }, words, palette))[0]?.code, 'INVALID_PAINT')
+  const text = { ...settings, goal: { kind: 'text', label: 'Goal', default: '250' } }
+  assert.equal(validateManifest(widget('demo.goal', '1.0.0', 'Goal', [days], { '4x2': drawn }, text, palette))[0]?.code, 'FIELD_TYPE')
+  // The host reads them before drawing.
+  const read = chartWithSettings(drawn, { colour: 'accent', goal: 200, fixed: true, high: 500 })
+  assert.deepEqual([read.marks[0].paint, read.marks[0].track, read.marks[0].emphasis, read.marks[1].value, read.scales.y.domain, read.scales.y.fixed],
+    ['accent', { cut: 200 }, { atLeast: 200 }, 200, [0, 500], undefined])
+  assert.equal(chartWithSettings(drawn, { colour: 'blue', goal: 250, fixed: false, high: 500 }).scales.y.domain, 'includeZero', 'auto while the toggle is off')
+})
+
+test('an input may read another window at some sizes; each layout\'s chart is checked against its own (HAK-488)', async () => {
+  const { historyRequestAt } = await import('@haku/contracts/v3')
+  const meter = historyInput('meter', 'history.delta.v1', { window: 'localDay', resolution: 'hour', maxItems: 25 },
+    { footprints: { '4x4': { window: 'localMonth', resolution: 'day', maxItems: 31, compare: 'previous' } } })
+  const bars = chart({ sources: { e: meter.series }, scales: { x: windowTime(), y: zeroBased('kWh') }, summary: 'sum' },
+    plot.bar('e', { x: 'start', x2: 'end', y: 'delta', paint: 'accent', future: 'dots' }))
+  const manifest = widget('demo.usage', '1.0.0', 'Usage', [meter], { '4x2': bars, '4x4': stack({ axis: 'vertical' }, value(meter.summary.changePercent), bars) })
+  assert.deepEqual(validateManifest(manifest), [])
+  assert.equal(historyRequestAt(manifest.inputs.meter, '4x4').window, 'localMonth')
+  assert.equal(historyRequestAt(manifest.inputs.meter, '4x2').window, 'localDay')
+  // The change is only there at the size that compares.
+  const wrong = widget('demo.usage', '1.0.0', 'Usage', [meter], { '4x2': stack({ axis: 'vertical' }, value(meter.summary.changePercent), bars), '4x4': bars })
+  assert.equal(validateManifest(wrong)[0]?.code, 'HISTORY_COMPARE')
+  const stray = { ...manifest, inputs: { meter: { ...manifest.inputs.meter, historyByFootprint: { '2x2': manifest.inputs.meter.history } } } }
+  assert.equal(validateManifest(stray)[0]?.code, 'HISTORY_REQUEST')
+})

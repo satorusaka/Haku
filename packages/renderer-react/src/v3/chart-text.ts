@@ -1,6 +1,6 @@
 // Chart chrome and words (HAK-230, Widget Framework doc 17): measured tick ladders, zone-anchored time ticks, the latest
 // legend and the accessible description. Pure: text is measured by a function the host supplies.
-import { historyFresh, historyTime, summarizeHistory, type HistoryReport, type V3Chart } from '@haku/contracts/v3'
+import { historyFresh, historyTime, summarizeHistory, type HistoryReport, type V3DrawnChart } from '@haku/contracts/v3'
 
 export type Measure = (text: string) => number
 export type TickLabel = { at: number; text: string; anchor: 'start' | 'middle' | 'end' }
@@ -38,9 +38,9 @@ export function timeTicks(start: number, end: number, interval: number, env: Tex
   return ticks
 }
 
-function timeText(t: number, interval: number, at: Local, env: TextEnv) {
-  // A day boundary on a sub-day ladder names the day; day ladders show weekday and date.
-  if (interval >= 1440 || at.minutes === 0 && interval < 1440 && interval >= 360)
+function timeText(t: number, interval: number, at: Local, env: TextEnv, days = true) {
+  // A day boundary on a sub-day ladder names the day when the window spans days; day ladders show weekday and date.
+  if (interval >= 1440 || days && at.minutes === 0 && interval < 1440 && interval >= 360)
     return formatter('day|' + env.locale + env.timeZone, () => new Intl.DateTimeFormat(env.locale, { timeZone: env.timeZone, weekday: 'short', day: 'numeric' })).format(t)
   return formatter('time|' + env.locale + env.timeZone + env.hourCycle, () => new Intl.DateTimeFormat(env.locale, {
     timeZone: env.timeZone, hour: '2-digit', minute: '2-digit', ...(env.hourCycle ? { hourCycle: env.hourCycle } : {}),
@@ -71,12 +71,14 @@ function place(items: { x: number; text: string }[], width: number, measure: Mea
 /** Each axis shows at most this many labels; validation charges chart chrome at the same limit. */
 export const maxTicks = 16
 export function chooseTimeTicks(start: number, end: number, width: number, measure: Measure, env: TextEnv, gap: number) {
+  // A window of a day or less reads as clock times; its closing midnight, the next day's 00:00, is left out (HAK-488).
+  const days = end - start > 25 * 3_600_000
   for (const interval of timeLadder) {
-    const ticks = timeTicks(start, end, interval, env)
+    const ticks = timeTicks(start, end, interval, env).filter(tick => days || interval >= 1440 || tick.t < end)
     if (ticks.length < 2 || ticks.length > Math.min(maxTicks, width / 8)) continue
     const seen = new Set<string>()
     const items = ticks.map(({ t, local: at }) => {
-      let text = timeText(t, interval, at, env)
+      let text = timeText(t, interval, at, env, days)
       if (seen.has(text)) text += ' ' + at.offset
       seen.add(text)
       return { x: width * (t - start) / (end - start), text }
@@ -131,6 +133,9 @@ export function windowPhrase(report: HistoryReport, env: TextEnv) {
   const span = historyTime(report.window.end)! - historyTime(report.window.start)!
   const start = local(historyTime(report.window.start)!, env.timeZone)
   if (span >= 82_800_000 && span <= 90_000_000 && start.minutes === 0) return 'today'
+  // A calendar month (HAK-488): midnight on the 1st, 28 to 31 days.
+  const date = formatter('date|' + env.timeZone, () => new Intl.DateTimeFormat('en-US', { timeZone: env.timeZone, day: 'numeric' })).format(historyTime(report.window.start)!)
+  if (span >= 27 * 86_400_000 && span <= 32 * 86_400_000 && start.minutes === 0 && date === '1') return 'this month'
   return 'last ' + duration(span)
 }
 export const clockText = (t: number, env: TextEnv) => timeText(t, 15, local(t, env.timeZone), env)
@@ -138,18 +143,40 @@ export const clockText = (t: number, env: TextEnv) => timeText(t, 15, local(t, e
 export const periodText = (t: number, span: number, env: TextEnv) => timeText(t, span >= 86_400_000 ? 1440 : 15, local(t, env.timeZone), env)
 
 const dayFormats: Intl.DateTimeFormatOptions[] = [{ weekday: 'short', day: 'numeric' }, { weekday: 'short' }, { weekday: 'narrow' }]
+/** "Today" in the locale's words, for the pill on a day bar that reaches now. */
+const todays = new Map<string, string>()
+const today = (locale: string) => {
+  let word = todays.get(locale)
+  if (word === undefined) todays.set(locale, word = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(0, 'day'))
+  return word
+}
 /**
  * Day bars name each bar (HAK-484): the weekday and date under every bucket of a day or more, else the short or narrow
- * weekday, whichever fits first. Undefined when the buckets are shorter than a day or even the narrowest collide; the
- * time ladder labels the axis then. `text` formats the current-label pill the same way.
+ * weekday, whichever fits first. With the short weekday a bar that reaches now reads "today" in the pill (HAK-488).
+ * Too many to name each, such as a month of days, they show the date every seventh bar from the first, and the last
+ * (1, 8, 15, 22, 30). Undefined when the buckets are shorter than a day or even those collide; the time ladder labels
+ * the axis then. `text` formats the current-label pill the same way.
  */
-export function chooseBucketLabels(buckets: { at: number; t: number; span: number }[], width: number, measure: Measure, env: TextEnv, gap: number) {
-  if (!buckets.length || buckets.length > maxTicks || buckets.some(bucket => bucket.span < 82_800_000)) return undefined
-  for (const options of dayFormats) {
+export function chooseBucketLabels(buckets: { at: number; t: number; span: number }[], width: number, measure: Measure, env: TextEnv, gap: number, now?: number) {
+  if (!buckets.length || buckets.some(bucket => bucket.span < 82_800_000)) return undefined
+  const named = (options: Intl.DateTimeFormatOptions) => {
     const format = formatter('bucket|' + JSON.stringify(options) + env.locale + env.timeZone, () => new Intl.DateTimeFormat(env.locale, { timeZone: env.timeZone, ...options }))
     // A bucket names the day it ends on, so a rolling day that reaches now is today and a midnight-aligned day is itself.
-    const text = (t: number, span = 86_400_000) => format.format(t + span - 1)
-    const labels = place(buckets.map(bucket => ({ x: bucket.at, text: text(bucket.t, bucket.span) })), width, measure, gap)
+    return (t: number, span = 86_400_000) => format.format(t + span - 1)
+  }
+  if (buckets.length <= maxTicks) for (const options of dayFormats) {
+    const name = named(options)
+    const reachesNow = (t: number, span: number) => now !== undefined && t <= now && now < t + span + 1000
+    const text = options.weekday === 'short' && !options.day ? (t: number, span = 86_400_000) => reachesNow(t, span) ? today(env.locale) : name(t, span) : name
+    const labels = place(buckets.map(bucket => ({ x: bucket.at, text: name(bucket.t, bucket.span) })), width, measure, gap)
+    if (labels) return { labels, text }
+  }
+  const text = named({ day: 'numeric' })
+  const shown = buckets.filter((_, i) => i % 7 === 0 || i === buckets.length - 1)
+  // The last sits at the end; a weekly label that would crowd it gives way.
+  const items = shown.map(bucket => ({ x: bucket.at, text: text(bucket.t, bucket.span) }))
+  for (let drop = 0; drop <= 1 && items.length > 1; drop++) {
+    const labels = place(drop ? [...items.slice(0, -2), items.at(-1)!] : items, width, measure, gap)
     if (labels) return { labels, text }
   }
   return undefined
@@ -176,7 +203,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
  * extrema or subtotal, unknown time, freshness and anything ongoing. Example: "Front door, last 6 hours, one confirmed
  * opening, still open at 10:09, one hour unknown."
  */
-export function describeChart(chart: V3Chart, sources: Record<string, DescribedSource>, now: number, env: TextEnv) {
+export function describeChart(chart: V3DrawnChart, sources: Record<string, DescribedSource>, now: number, env: TextEnv) {
   const entries = Object.entries(sources)
   const first = entries[0]?.[1]
   if (!first?.report) return first?.items ? describeItems(chart, sources, env) : first ? `${first.label}, unavailable.` : 'Chart unavailable.'
@@ -222,7 +249,7 @@ export function describeChart(chart: V3Chart, sources: Record<string, DescribedS
  * A chart of a plain list in words: each category bar's name and value, or each part and the total, for example "Power
  * now, Aircon 1.2 kW, Kitchen 0.62 kW, total 1.82 kW." At most eight items are named.
  */
-function describeItems(chart: V3Chart, sources: Record<string, DescribedSource>, env: TextEnv) {
+function describeItems(chart: V3DrawnChart, sources: Record<string, DescribedSource>, env: TextEnv) {
   const mark = chart.marks.find(item => item.type === 'parts' || (item.type === 'bar' && chart.scales.x?.kind === 'category'))
   const source = mark && 'source' in mark ? sources[mark.source] : Object.values(sources)[0]
   const label = source?.label ?? Object.values(sources)[0]?.label ?? 'Chart'

@@ -5,7 +5,7 @@ import { v2ReportValidator, v2SampleValue } from '../v2-capabilities.ts'
 import type { V3Diagnostic, V3Manifest, V3Preview, V3PreviewSample, V3Registry } from './types.ts'
 import { validSetting } from './semantics.ts'
 import { error, pointerPart } from './wire.ts'
-import { checkHistory, historyCapabilityKind, type HistoryReport } from './history.ts'
+import { checkHistory, historyCapabilityKind, historyRequestAt, type HistoryReport } from './history.ts'
 import { addDays, civilDateOf } from './calendar.ts'
 import { calendarRangeCapability, checkCalendarRange, type CalendarRangeReport } from './calendar-range.ts'
 import { isListInput, listEntrySchema, listInputLimit, listReport } from './list-input.ts'
@@ -45,16 +45,16 @@ export function previewInstant(at: string = previewDefaults.at, zone: string = p
 }
 
 const iso = (time: number) => new Date(time).toISOString().replace('.000Z', 'Z')
-const hours = { '6h': 6, '24h': 24, '7d': 168, localDay: 24 } as const
+const hours = { '6h': 6, '24h': 24, '7d': 168, localDay: 24, local7d: 168, local14d: 336, localMonth: 744 } as const
 
 /**
  * A sample generated from an input's report contract, for widgets that give none. History and calendar inputs get an
  * empty but valid report at the preview moment, since a guessed series would read as real data.
  */
-export function generatedReport(input: V3Manifest['inputs'][string], alias: string, registry: V3Registry, now: number, zone: string): Record<string, unknown> | null {
+export function generatedReport(input: V3Manifest['inputs'][string], alias: string, registry: V3Registry, now: number, zone: string, footprint?: string): Record<string, unknown> | null {
   // A list input (HAK-481) draws two made-up entries of the capability's sample.
   if (isListInput(input)) {
-    const one = generatedReport({ ...input, multiple: undefined }, alias, registry, now, zone)
+    const one = generatedReport({ ...input, multiple: undefined }, alias, registry, now, zone, footprint)
     if (!one) return null
     return listReport([1, 2].map(n => ({ key: 'preview.' + n, name: alias + ' ' + n, report: one, availability: 'ready' as const })))
   }
@@ -62,9 +62,10 @@ export function generatedReport(input: V3Manifest['inputs'][string], alias: stri
   if (!contract) return null
   if (Object.hasOwn(historyCapabilityKind, input.capability)) {
     const kind = historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]
-    const window = { start: iso(now - hours[input.history?.window ?? '6h'] * 3_600_000), end: iso(now) }
+    const history = historyRequestAt(input, footprint)
+    const window = { start: iso(now - hours[history?.window ?? '6h'] * 3_600_000), end: iso(now) }
     return { kind, metric: alias, unit: '', zone, window, asOf: iso(now), generatedAt: iso(now), freshUntil: iso(now + 300_000), revision: 'preview',
-      resolution: input.history?.resolution ?? 'raw', maxItems: input.history?.maxItems ?? 1, coverage: [window], gaps: [],
+      resolution: history?.resolution ?? 'raw', maxItems: history?.maxItems ?? 1, coverage: [window], gaps: [],
       [kind === 'sample' ? 'samples' : kind === 'state' ? 'intervals' : 'buckets']: [] }
   }
   if (input.capability === calendarRangeCapability) {
@@ -99,7 +100,7 @@ export function previewData(manifest: V3Manifest, footprint: string, registry: V
   const reports = Object.fromEntries(Object.entries(manifest.inputs).map(([alias, input]) => {
     if (Object.hasOwn(authored, alias)) return [alias, authored[alias]!]
     generated.push(alias)
-    return [alias, generatedReport(input, alias, registry, now, timeZone)]
+    return [alias, generatedReport(input, alias, registry, now, timeZone, footprint)]
   }))
   return { now, timeZone, reports, generated, settings: { ...preview.settings, ...own?.settings } }
 }

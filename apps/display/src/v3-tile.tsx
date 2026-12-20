@@ -32,11 +32,11 @@ const historyFallbackMs = 60_000
  * An input bound to several calendars reads them in one request (HAK-353).
  */
 function useRequested(manifest: V3Manifest, widget: DisplayWidget, host: Pick<TileHost, 'timeZone' | 'firstWeekday' | 'now'>, live: boolean,
-  names: V1RuntimeWidgetState['entries'] = {}) {
+  names: V1RuntimeWidgetState['entries'] = {}, footprint?: string) {
   const [requested, setRequested] = useState<Record<string, RuntimeResource>>({})
   const keys = Object.keys(manifest.inputs).filter(key => readsOnRequest(manifest, key) && boundIds(widget.bindings[key]).length > 0)
   const day = civilDateOf(host.now, host.timeZone)
-  const signature = JSON.stringify([keys.map(key => [key, widget.bindings[key], names[key]]), widget.settings, host.timeZone, host.firstWeekday, day, live])
+  const signature = JSON.stringify([keys.map(key => [key, widget.bindings[key], names[key]]), widget.settings, host.timeZone, host.firstWeekday, day, live, footprint])
   useEffect(() => {
     if (!keys.length || !live) return
     const abort = new AbortController()
@@ -48,7 +48,7 @@ function useRequested(manifest: V3Manifest, widget: DisplayWidget, host: Pick<Ti
         const ids = boundIds(widget.bindings[key])
         if (manifest.inputs[key]!.history) {
           // A list input reads each entry's history, named as the snapshot names them (HAK-481).
-          const resource = await readHistory(displayPaths, manifest, key, ids, abort.signal, names[key])
+          const resource = await readHistory(displayPaths, manifest, key, ids, abort.signal, names[key], footprint)
           const freshUntil = historyFreshUntil(resource)
           next = Math.min(next, Number.isFinite(freshUntil) ? Math.max(30_000, freshUntil - now) : historyFallbackMs)
           return [key, resource]
@@ -100,7 +100,7 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
   // 0×0 is a Full Page widget (doc 29): it fills the screen at real size and picks its page layout by size class (doc 32).
   const page = cols === 0
   const footprint = page ? 'page' : `${cols}x${rows}`
-  const requested = useRequested(manifest, widget, host, live, state?.entries)
+  const requested = useRequested(manifest, widget, host, live, state?.entries, footprint)
   // An unbound optional calendar draws its dates with no events (HAK-353); it follows the household's date.
   const day = civilDateOf(host.now, host.timeZone)
   const resources = useMemo(() => widgetResources(manifest, state, widget.bindings, requested,

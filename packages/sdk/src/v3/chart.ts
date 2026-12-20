@@ -16,13 +16,17 @@ const lists = { 'history.sample.v1': 'samples', 'history.envelope.v1': 'buckets'
  * With `{ multiple }` (HAK-481) the Owner binds several resources and the input reads as a list, one entry per resource,
  * each with its own bounded history. `series` then draws one series per entry (`{ ref: 'temps.entries', each: 'samples' }`):
  * a mark on it repeats once per entry, `paint: 'entry'` in the entry's colour. `entries` is the list itself, for a repeat.
+ *
+ * With `{ footprints }` (HAK-488) the input reads another request at those sizes, such as today by the hour at 4×2 and
+ * the month by the day at 4×4: one binding, the period each size shows.
  */
 export function historyInput<const Alias extends string, const C extends HistoryCapability>(alias: Alias, capability: C, history: V3HistoryRequest,
-  options: { multiple?: { max?: number } } = {}) {
+  options: { multiple?: { max?: number }; footprints?: Partial<Record<`${number}x${number}`, V3HistoryRequest>> } = {}) {
   const ref = (path: string) => record({ ref: `${alias}.${path}` }) as V3Ref
   const list = options.multiple ? { multiple: record({ ...options.multiple }), entries: ref('entries') } : {}
+  const sized = options.footprints ? { historyByFootprint: record({ ...options.footprints }) as Record<string, V3HistoryRequest> } : {}
   return {
-    alias, capability, optional: false as const, history, ...list,
+    alias, capability, optional: false as const, history, ...list, ...sized,
     series: options.multiple ? record({ ref: `${alias}.entries`, each: lists[capability] }) as V3Ref : ref(lists[capability]),
     /** Report fields such as `unit` or `metric`. */
     field: (name: 'unit' | 'metric' | 'asOf') => ref(name),
@@ -32,7 +36,9 @@ export function historyInput<const Alias extends string, const C extends History
      * `previous` (its total for delta history, its latest reading otherwise), `change` and `changePercent`, for a delta chip.
      */
     summary: { latest: ref('summary.latest'), min: ref('summary.min'), max: ref('summary.max'), total: ref('summary.total'),
-      previous: ref('summary.previous'), change: ref('summary.change'), changePercent: ref('summary.changePercent') },
+      previous: ref('summary.previous'), change: ref('summary.change'), changePercent: ref('summary.changePercent'),
+      /** The latest bucket's own values (HAK-488): a delta bucket's total, an envelope bucket's low and high, such as today's on day buckets. */
+      lastTotal: ref('summary.lastTotal'), lastMin: ref('summary.lastMin'), lastMax: ref('summary.lastMax') },
   }
 }
 
@@ -47,10 +53,14 @@ export const windowTime = (): NonNullable<V3ChartScales['x']> => record({ kind: 
 export const itemsTime = (options: { padding?: 'halfStep' } = {}): NonNullable<V3ChartScales['x']> =>
   record({ kind: 'time', domain: 'items', ...options })
 /** Fit observed values and rules, padded outward to a 1, 2 or 5 step. No implicit zero. */
-export const fit = (unit?: string, options: Pick<V3ChartLinear, 'resolution' | 'padding' | 'minSpan'> = {}): V3ChartLinear =>
+export const fit = (unit?: string, options: Pick<V3ChartLinear, 'resolution' | 'padding' | 'minSpan' | 'fixed'> = {}): V3ChartLinear =>
   record({ kind: 'linear', domain: 'fit', ...(unit ? { unit } : {}), padding: 'auto', ...options })
-/** Fit that always reaches zero, for bars and signed values. */
-export const zeroBased = (unit?: string): V3ChartLinear => record({ kind: 'linear', domain: 'includeZero', ...(unit ? { unit } : {}) })
+/**
+ * Fit that always reaches zero, for bars and signed values. `fixed` (HAK-488) lets the Owner fix the scale: while a
+ * toggle setting is on, the domain is its min and max, numbers or number settings.
+ */
+export const zeroBased = (unit?: string, options: Pick<V3ChartLinear, 'fixed'> = {}): V3ChartLinear =>
+  record({ kind: 'linear', domain: 'includeZero', ...(unit ? { unit } : {}), ...options })
 export const fixedDomain = (min: number, max: number, unit?: string): V3ChartLinear => record({ kind: 'linear', domain: [min, max], ...(unit ? { unit } : {}) })
 export const band = (field: string, count: number) => record({ kind: 'band' as const, field, count })
 /**
@@ -77,7 +87,7 @@ export const plot = Object.freeze({
   interval: (source: string, options: Options<'interval', never>): V3ChartMark => record({ type: 'interval', source, ...options }),
   rect: (source: string, options: Options<'rect', never>): V3ChartMark => record({ type: 'rect', source, ...options }),
   /** A reference line. `{value}` in the label shows the rule's value: `plot.rule(plot.mean('e', 'kWh'), 'secondary', '{value} AVG', { align: 'start' })`. */
-  rule: (value: number | V3ChartStat, paint: string, label?: string, options: { align?: 'start' | 'end' } = {}): V3ChartMark =>
+  rule: (value: number | V3ChartStat | V3Ref, paint: string | V3Ref, label?: string, options: { align?: 'start' | 'end' } = {}): V3ChartMark =>
     record({ type: 'rule', axis: 'y', value, paint, ...(label ? { label } : {}), ...(options.align ? { labelAlign: options.align } : {}) }),
   label: (source: string, stat: Of<'label'>['stat'], field: string, paint?: string): V3ChartMark =>
     record({ type: 'label', source, stat, field, ...(paint ? { paint } : {}) }),

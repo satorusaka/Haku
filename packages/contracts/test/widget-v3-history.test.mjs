@@ -156,9 +156,9 @@ test('history inputs offer latest, low, high and known total to text, null where
   const { fixtures, clock } = await import('../../../apps/server/dev/v3/history-fixtures-bridge.mjs')
   const report = id => fixtures.find(f => f.id === id).report
   const now = Date.parse(clock)
-  assert.deepEqual(historyDerived(report('indoor-history'), now), { latest: 22.8, min: 20.4, max: 24.1, total: null, previous: null, change: null, changePercent: null })
+  assert.deepEqual(historyDerived(report('indoor-history'), now), { latest: 22.8, min: 20.4, max: 24.1, total: null, previous: null, change: null, changePercent: null, lastTotal: null, lastMin: null, lastMax: null })
   assert.equal(historyDerived(report('energy-history'), now).total, 16.7)
-  assert.deepEqual(historyDerived(report('empty-history'), now), { latest: null, min: null, max: null, total: null, previous: null, change: null, changePercent: null })
+  assert.deepEqual(historyDerived(report('empty-history'), now), { latest: null, min: null, max: null, total: null, previous: null, change: null, changePercent: null, lastTotal: null, lastMin: null, lastMax: null })
   const { default: glance } = await import('../../../examples/widget-v3/glance.ts')
   assert.deepEqual(validateManifest(glance), [])
   const typo = JSON.parse(JSON.stringify(glance).replace('summary.latest', 'summary.lates'))
@@ -209,4 +209,26 @@ test('the previous period: the window before, read up to the same point, and the
   const word = checkHistory({ ...deltas, previous: { ...previous, window: { start: '2026-12-12T18:00:00Z', end: window.start }, total: 'ten' } })
   assert.equal(word.issues[0].code, 'HISTORY_VALUE')
   assert.equal(checkHistory({ ...deltas, previous: { ...previous, window: { start: '2026-12-12T18:00:00Z', end: window.start } } }).report.previous.total, 5)
+})
+
+test('local windows: the last 7 or 14 days with today, and this month, midnight to midnight in the zone (HAK-488)', () => {
+  const now = Date.parse('2026-12-12T02:09:30Z'), zone = 'Asia/Singapore'
+  assert.deepEqual(historyWindowSpan('local7d', now, zone), { start: '2026-12-05T16:00:00Z', end: '2026-12-12T16:00:00Z' })
+  assert.deepEqual(historyWindowSpan('local14d', now, zone), { start: '2026-11-28T16:00:00Z', end: '2026-12-12T16:00:00Z' })
+  assert.deepEqual(historyWindowSpan('localMonth', now, zone), { start: '2026-11-30T16:00:00Z', end: '2026-12-31T16:00:00Z' })
+  // Last month to the same point, and never past its end: 31 March compares with all of February.
+  assert.deepEqual(historyPreviousPeriod('localMonth', historyWindowSpan('localMonth', now, zone), '2026-12-12T02:09:30Z', zone),
+    { window: { start: '2026-10-31T16:00:00Z', end: '2026-11-30T16:00:00Z' }, at: Date.parse('2026-11-12T02:09:30Z') })
+  const march = historyWindowSpan('localMonth', Date.parse('2026-03-31T12:00:00Z'), 'Europe/London')
+  assert.deepEqual(march, { start: '2026-03-01T00:00:00Z', end: '2026-03-31T23:00:00Z' })
+  assert.equal(historyPreviousPeriod('localMonth', march, '2026-03-31T12:00:00Z', 'Europe/London').at, Date.parse('2026-03-01T00:00:00Z'))
+  assert.deepEqual(historyPreviousPeriod('local7d', historyWindowSpan('local7d', now, zone), '2026-12-12T02:09:30Z', zone).window,
+    { start: '2026-11-28T16:00:00Z', end: '2026-12-05T16:00:00Z' })
+})
+
+test('the latest bucket\'s own values: today\'s total and today\'s low and high (HAK-488)', async () => {
+  const { energyWeek, bedroomDays } = await import('../../../examples/widget-v3/samples.ts')
+  const now = Date.parse('2026-12-12T02:09:30Z')
+  assert.equal(historyDerived(checkHistory(energyWeek()).report, now).lastTotal, 11)
+  assert.deepEqual(['lastMin', 'lastMax'].map(key => historyDerived(checkHistory(bedroomDays()).report, now)[key]), [19.8, 24.6])
 })

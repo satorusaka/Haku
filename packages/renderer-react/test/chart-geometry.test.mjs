@@ -360,3 +360,30 @@ test('a donut: round-capped parts with even gaps, a lone part the whole ring, th
   const one = chartGeometry(partsChart({ shape: 'ring' }), { m: { items: meters.slice(0, 1) } }, { width: 100, height: 100 }, now).shapes
   assert.deepEqual([one[0].start, one[0].end], [0, 360])
 })
+
+test('a track cut at a goal crosses every track; the current range bar carries a dot at its latest reading (HAK-488)', () => {
+  const day = 86_400_000, start = Date.parse('2026-12-06T00:00:00Z')
+  const stamp = t => new Date(t).toISOString().replace('.000Z', 'Z')
+  const deltas = [120, 300, null, 260].map((delta, i) => ({ start: stamp(start + i * day), end: stamp(start + (i + 1) * day), delta, partial: i === 3, reset: false }))
+  const water = checkHistory({ kind: 'delta', metric: 'water', unit: 'L', zone: 'UTC', resolution: 'day', maxItems: 4,
+    window: { start: deltas[0].start, end: deltas[3].end }, asOf: stamp(start + 3.5 * day), generatedAt: stamp(start + 3.5 * day), freshUntil: stamp(start + 4 * day), revision: 'r',
+    coverage: [{ start: deltas[0].start, end: stamp(start + 3.5 * day) }], gaps: [], buckets: deltas }).report
+  const chart = { type: 'chart', sources: { d: { ref: 'd.buckets' } }, scales: { x: { kind: 'time', domain: 'window' }, y: { kind: 'linear', domain: [0, 400] } },
+    marks: [{ type: 'bar', source: 'd', x: 'start', x2: 'end', y: 'delta', paint: 'blue', width: 10, cornerRadius: 'capsule', track: { cut: 250 }, emphasis: { atLeast: 250 } }], summary: 'sum' }
+  const drawn = chartGeometry(chart, { d: { items: water.buckets, report: water } }, { width: 400, height: 100 }, start + 3.5 * day)
+  assert.deepEqual(drawn.shapes.filter(s => s.kind === 'cut').map(s => [s.x, s.y, s.width]), [[45, 37.5, 10], [145, 37.5, 10], [245, 37.5, 10], [345, 37.5, 10]],
+    'the day with no total keeps its track and its cut')
+  assert.deepEqual(drawn.shapes.filter(s => s.kind === 'rect').map(s => !!s.muted), [true, false, false], 'days that reach the goal are in full colour')
+
+  const ranges = [[20, 26, 21], [19.8, 24.1, 23.5]].map(([low, high, last], i) => {
+    const from = start + i * day, point = (t, value) => ({ at: stamp(t), value })
+    return { start: stamp(from), end: stamp(from + day), first: point(from, low), last: point(from + 3000, last), min: point(from + 1000, low), max: point(from + 2000, high), count: 4 }
+  })
+  const room = checkHistory({ kind: 'envelope', metric: 'm', unit: '°C', zone: 'UTC', resolution: 'day', maxItems: 2,
+    window: { start: ranges[0].start, end: ranges[1].end }, asOf: stamp(start + 1.5 * day), generatedAt: stamp(start + 1.5 * day), freshUntil: stamp(start + 2 * day), revision: 'r',
+    coverage: [{ start: ranges[0].start, end: stamp(start + 1.5 * day) }], gaps: [], buckets: ranges }).report
+  const range = { type: 'chart', sources: { d: { ref: 'd.buckets' } }, scales: { x: { kind: 'time', domain: 'window' }, y: { kind: 'linear', domain: [18, 28] } },
+    marks: [{ type: 'bar', source: 'd', x: 'start', x2: 'end', y: 'min.value', y2: 'max.value', paint: 'violet', width: 14, cornerRadius: 'capsule', track: true, emphasis: 'current', currentDot: 'last.value' }], summary: 'extrema' }
+  const dots = chartGeometry(range, { d: { items: room.buckets, report: room } }, { width: 200, height: 100 }, start + 1.5 * day).shapes.filter(s => s.kind === 'currentDot')
+  assert.deepEqual(dots.map(s => [s.at[0], Math.round(s.at[1] * 10) / 10, s.paint]), [[150, 45, 'violet']], 'only today, at 23.5°')
+})

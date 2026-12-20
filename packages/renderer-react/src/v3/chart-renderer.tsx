@@ -1,15 +1,16 @@
 // Draws a chart leaf (HAK-229). The SVG fills its box; geometry comes from chart-geometry.ts once the box is measured,
 // so marks are never placed against a guessed size. Axes, legend and the full description arrive with HAK-230.
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
-import { checkHistory, historyCapabilityKind, historyFresh, historyKinds, historyTime, summarizeHistory, type HistoryReport, type V3Chart } from '@haku/contracts/v3'
-import { arcPath, chartGeometry, mutedPaint, roundedRect, timeDomain, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
+import { chartWithSettings, checkHistory, historyCapabilityKind, historyFresh, historyKinds, historyTime, summarizeHistory, type HistoryReport, type V3Chart, type V3DrawnChart } from '@haku/contracts/v3'
+import { arcPath, barTrackPaint, chartGeometry, mutedPaint, roundedRect, timeDomain, type ChartGeometry, type ChartSourceData } from './chart-geometry.ts'
 import { chooseBucketLabels, chooseCategoryLabels, chooseTimeTicks, clockText, chooseValueTicks, describeChart, formatNumber, periodText, ruleText, type Measure, type TextEnv, type TickLabel } from './chart-text.ts'
 import type { V3Resource } from './model.ts'
 import { defaultPaints, resolvedPaint, stopOpacity, useLayoutSize } from './scene-renderer.tsx'
 import { useChartMotion } from './chart-motion.ts'
 import { entryTone, expandEntries } from './chart-entries.ts'
 
-type Props = { chart: V3Chart; resources: Record<string, V3Resource>; now: number; env: TextEnv & { theme?: 'light' | 'dark' }; paints?: Record<string, string>; path?: string; limits?: Record<string, number>
+/** `settings`: the widget's setting values, read where the chart names one (HAK-488). */
+type Props = { chart: V3Chart; settings?: Record<string, unknown>; resources: Record<string, V3Resource>; now: number; env: TextEnv & { theme?: 'light' | 'dark' }; paints?: Record<string, string>; path?: string; limits?: Record<string, number>
   /** Drawn as a filled block in a loading skeleton (doc 30). */
   redacted?: boolean }
 type Resolved = { sources: Record<string, ChartSourceData>; failed?: string; unavailable?: boolean }
@@ -17,7 +18,7 @@ type Resolved = { sources: Record<string, ChartSourceData>; failed?: string; una
 const isHistory = (report: Record<string, unknown>) => historyKinds.includes(report.kind as never) && typeof report.window === 'object'
 
 /** Bind each source to its report's list. A malformed history report, or one in another unit, fails this tile only. */
-export function chartSources(chart: V3Chart, resources: Record<string, V3Resource>, limits: Record<string, number> = {}): Resolved {
+export function chartSources(chart: V3DrawnChart, resources: Record<string, V3Resource>, limits: Record<string, number> = {}): Resolved {
   const sources: Record<string, ChartSourceData> = {}
   for (const [name, { ref }] of Object.entries(chart.sources)) {
     const [alias = '', ...parts] = ref.split('.')
@@ -65,7 +66,8 @@ function measurer(element: Element | null, fontSize: number): Measure {
   const style = element ? getComputedStyle(element) : undefined
   if (!canvas || !style) return text => text.length * fontSize * 0.6
   const font = `${style.fontWeight} ${fontSize}px ${style.fontFamily}`
-  return text => { canvas!.font = font; return canvas!.measureText(text.replace(/[0-9]/g, '0')).width }
+  // Chrome text is set in capitals (style.css), so it is measured that way.
+  return text => { canvas!.font = font; return canvas!.measureText(text.toUpperCase().replace(/[0-9]/g, '0')).width }
 }
 
 type Chrome = {
@@ -96,7 +98,7 @@ function bleedEdges(element: Element | null): Edges {
     top: reach(outer.top + pad('top') - box.top), bottom: reach(box.bottom - (outer.bottom - pad('bottom'))) }
 }
 
-function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, width: number, height: number, now: number,
+function layoutChart(chart: V3DrawnChart, sources: Record<string, ChartSourceData>, width: number, height: number, now: number,
   measure: Measure, fontSize: number, env: TextEnv, edges: Edges = noEdges): Chrome {
   const lineHeight = Math.ceil(fontSize * 1.25)
   const gap = Math.round(fontSize * 0.5)
@@ -142,7 +144,7 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
   const geometry = chartGeometry(chart, sources, { width: Math.max(1, plot.width), height: Math.max(1, plot.height) }, now)
   const domain = timeDomain(chart, sources)
   // Day bars name each bar; other time axes take the tick ladder; a category axis names its bands.
-  const days = timeAxis && geometry.buckets ? chooseBucketLabels(geometry.buckets, plot.width, measure, env, gap) : undefined
+  const days = timeAxis && geometry.buckets ? chooseBucketLabels(geometry.buckets, plot.width, measure, env, gap, now) : undefined
   const ticks = timeAxis && domain && !days ? chooseTimeTicks(domain[0], domain[1], plot.width, measure, env, gap) : undefined
   let xLabels = days?.labels ?? ticks?.labels ?? (categoryAxis && geometry.categories ? chooseCategoryLabels(geometry.categories, plot.width, measure, gap) : [])
   // The current period's label sits in a pill; tick labels it would cover give way to it.
@@ -155,7 +157,8 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
     pill = { at, text, width: w }
     xLabels = xLabels.filter(label => {
       const lw = measure(label.text), left = label.anchor === 'start' ? label.at : label.anchor === 'end' ? label.at - lw : label.at - lw / 2
-      return label.text !== text && (left + lw + gap <= at - w / 2 || left >= at + w / 2 + gap)
+      // A time tick that repeats the pill's own time gives way; day names only where the pill covers them.
+      return (days || label.text !== text) && (left + lw + gap <= at - w / 2 || left >= at + w / 2 + gap)
     })
   }
   // A threshold is never hidden silently: its label must fit across the plot.
@@ -163,7 +166,10 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
   return { plot, geometry, xLabels, yTicks, legend, overflow, lineHeight, measure, edges, ...(pill ? { pill } : {}) }
 }
 
-export function ChartRenderer({ chart: authored, resources: bound, now, env, paints: given = {}, path, limits: allowed, redacted }: Props) {
+export function ChartRenderer({ chart: declared, settings, resources: bound, now, env, paints: given = {}, path, limits: allowed, redacted }: Props) {
+  // The Owner's goal, colour or scale go in before anything is drawn (HAK-488).
+  const settingsKey = JSON.stringify(settings ?? {})
+  const authored = useMemo(() => chartWithSettings(declared, JSON.parse(settingsKey)), [declared, settingsKey])
   // A source drawn per list entry (HAK-481) becomes one source and one set of marks per entry.
   const allowedKey = JSON.stringify(allowed ?? {})
   const expanded = useMemo(() => expandEntries(authored, bound, JSON.parse(allowedKey), env.theme), [authored, bound, allowedKey, env.theme])
@@ -215,6 +221,7 @@ export function ChartRenderer({ chart: authored, resources: bound, now, env, pai
   const lead = Object.values(resolved.sources).find(source => source.report)?.report
   const stale = lead && !historyFresh(lead, now) ? clockText(historyTime(lead.asOf)!, env) : undefined
   const state = geometry.empty ? 'empty' : stale ? 'stale' : 'ok'
+  const cuts = geometry.shapes.filter((shape): shape is Extract<typeof shape, { kind: 'cut' }> => shape.kind === 'cut')
   const gradientIds = Object.fromEntries(Object.keys(chart.paints ?? {}).map((name, i) => [name, `${id}-paint-${i}`]))
   const palette = { ...defaultPaints, ...provided, ...Object.fromEntries(Object.entries(gradientIds).map(([name, gid]) => [name, `url(#${gid})`])) }
   const paint = (name: string) => resolvedPaint(name, palette)
@@ -236,6 +243,11 @@ export function ChartRenderer({ chart: authored, resources: bound, now, env, pai
           : <radialGradient key={name} id={gradientIds[name]} gradientUnits="userSpaceOnUse" cx={gradient.center[0] * plot.width} cy={gradient.center[1] * plot.height} r={gradient.radius * Math.max(plot.width, plot.height)}>{stops}</radialGradient>
       })}
       <clipPath id={`${id}-plot`}><rect width={plot.width} height={plot.height}/></clipPath>
+      {/* A cut across a track and its bar (HAK-488) is a true gap: the tile shows through it. */}
+      {cuts.length > 0 && <mask id={`${id}-cut`} maskUnits="userSpaceOnUse" x={-1} y={-1} width={plot.width + 2} height={plot.height + 2}>
+        <rect x={-1} y={-1} width={plot.width + 2} height={plot.height + 2} fill="#fff"/>
+        {cuts.map((cut, i) => <rect key={i} x={cut.x - 0.5} y={cut.y - 0.75} width={cut.width + 1} height={1.5} fill="#000"/>)}
+      </mask>}
       {motion.sweep && <clipPath id={`${id}-sweep`}><rect className="hv3-chart-sweep" width={plot.width} height={plot.height}/></clipPath>}
       <pattern id={`${id}-unknown`} patternUnits="userSpaceOnUse" width={6} height={6} patternTransform="rotate(45)">
         <line x1={0} y1={0} x2={0} y2={6} stroke={paint('track')} strokeWidth={2}/>
@@ -256,7 +268,7 @@ export function ChartRenderer({ chart: authored, resources: bound, now, env, pai
     <g transform={`translate(${plot.left} ${plot.top})`}>
       {chrome.yTicks.map((tick, i) => <line key={i} className="hv3-chart-grid" x1={0} x2={plot.width} y1={tick.y} y2={tick.y} stroke={paint('track')} strokeWidth={1} vectorEffect="non-scaling-stroke"/>)}
       {/* No plot dim when stale: the host fades the whole tile once (doc 27). The "Updated" note stays. */}
-      <g clipPath={`url(#${id}-plot)`}>
+      <g clipPath={`url(#${id}-plot)`} mask={cuts.length ? `url(#${id}-cut)` : undefined}>
         {geometry.shapes.map((shape, i) => {
           const data = { 'data-mark': shape.mark, 'data-kind': shape.kind }
           const move = motion.shapes[i]
@@ -275,12 +287,17 @@ export function ChartRenderer({ chart: authored, resources: bound, now, env, pai
             }
             case 'dot': return <circle key={i} {...data} cx={shape.at[0]} cy={shape.at[1]} r={shape.radius} fill={paint(shape.paint)} opacity={shape.faint ? 0.35 : undefined} data-faint={shape.faint || undefined}/>
             case 'unknown': return <rect key={i} {...data} x={shape.x} y={0} width={shape.width} height={plot.height} fill={`url(#${id}-unknown)`}/>
-            case 'track': return shape.radius
-              ? <path key={i} {...data} d={roundedRect(shape.x, shape.y ?? 0, shape.width, shape.height, shape.radius)} fill={paint('track')}/>
-              : <rect key={i} {...data} x={shape.x} y={shape.y ?? 0} width={shape.width} height={shape.height} fill={paint('track')}/>
+            case 'track': {
+              // A bar's track is neutral; a state lane keeps the track paint.
+              const fill = chart.marks[shape.mark]?.type === 'bar' ? barTrackPaint(env.theme) : paint('track')
+              return shape.radius
+                ? <path key={i} {...data} d={roundedRect(shape.x, shape.y ?? 0, shape.width, shape.height, shape.radius)} fill={fill}/>
+                : <rect key={i} {...data} x={shape.x} y={shape.y ?? 0} width={shape.width} height={shape.height} fill={fill}/>
+            }
             case 'divider': return <line key={i} {...data} x1={shape.x} x2={shape.x} y1={0} y2={plot.height} stroke={paint('secondary')} strokeOpacity={0.35}
               strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke"/>
-            case 'endDot': return null // Drawn above the clip, so the halo is never cut.
+            case 'endDot': case 'currentDot': return null // Drawn above the clip, so the halo is never cut.
+            case 'cut': return null // A gap in the mask above.
             case 'total': return null
             case 'arc': return <path key={i} {...data} d={arcPath(shape.center, shape.radius, shape.start, shape.end)} fill="none" stroke={tone(shape)}
               strokeWidth={shape.stroke} strokeLinecap="round"/>
@@ -323,6 +340,8 @@ export function ChartRenderer({ chart: authored, resources: bound, now, env, pai
             x={start ? Math.max(0, chrome.edges.left - plot.left) : plot.width - Math.max(0, chrome.edges.right - (width - plot.left - plot.width))} textAnchor={start ? 'start' : 'end'}
             y={above ? shape.y - chrome.lineHeight * 0.3 : shape.y + baseline + 2}>{(shape.offScale === 'above' ? '↑ ' : shape.offScale === 'below' ? '↓ ' : '') + ruleText(shape.label, shape.value, env)}</text>
         }
+        if (shape.kind === 'currentDot') return <circle key={'t' + i} data-mark={shape.mark} data-kind="currentDot" cx={shape.at[0]} cy={shape.at[1]} r={4}
+          fill={env.theme === 'light' ? '#ffffff' : '#fafafc'} stroke={paint(shape.paint)} strokeWidth={2}/>
         if (shape.kind === 'endDot') return <g key={'t' + i} data-mark={shape.mark} data-kind="endDot">
           <circle cx={shape.at[0]} cy={shape.at[1]} r={endHalo} fill={paint(shape.paint)} fillOpacity={0.18}/>
           <circle cx={shape.at[0]} cy={shape.at[1]} r={3.6} fill={paint(shape.paint)} stroke={env.theme === 'light' ? '#f0f0ee' : '#1c1d20'} strokeWidth={1.5}/>

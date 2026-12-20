@@ -255,7 +255,7 @@ export function studioResources(widget: DraftWidget, entry: CatalogEntry, resour
 export const StudioSpaceContext = createContext<string | undefined>(undefined)
 
 /** History and calendar range inputs of a placed widget, read from the Space's routes (doc 33 §C). */
-function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, timeZone: string, firstWeekday: number, resources: readonly BindableLight[] = []) {
+function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, timeZone: string, firstWeekday: number, resources: readonly BindableLight[] = [], footprint?: string) {
   const spaceId = useContext(StudioSpaceContext)
   const [requested, setRequested] = useState<Record<string, RuntimeResource>>({})
   const manifest = entry?.manifest
@@ -267,14 +267,15 @@ function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, time
     const own = widget.inputEntries?.[key]?.[id]
     return { key: id, name: own?.name ?? item?.label ?? "", ...(item?.icon ? { icon: item.icon } : {}), ...(own?.color ? { color: own.color } : {}) }
   })
-  const signature = JSON.stringify([spaceId, keys.map(key => [key, widget.bindings[key], names(key)]), widget.settings, timeZone, firstWeekday, day])
+  const signature = JSON.stringify([spaceId, keys.map(key => [key, widget.bindings[key], names(key)]), widget.settings, timeZone, firstWeekday, day, footprint])
   useEffect(() => {
     if (!manifest || !spaceId || !keys.length) return
     const abort = new AbortController()
     const paths = spacePaths(spaceId)
     void Promise.all(keys.map(async (key): Promise<[string, RuntimeResource]> => {
       const ids = boundIds(widget.bindings[key])
-      if (manifest.inputs[key]!.history) return [key, await readHistory(paths, manifest, key, ids, abort.signal, names(key))]
+      // An input may read another window at this size (HAK-488).
+      if (manifest.inputs[key]!.history) return [key, await readHistory(paths, manifest, key, ids, abort.signal, names(key), footprint)]
       const range = calendarRangeFor(manifest, key, widget.settings, Date.now(), timeZone, firstWeekday)
       // Several calendars (HAK-353) read in one request, merged by the server in binding order.
       return [key, range ? await readCalendarRange(paths, manifest, key, ids, range, abort.signal)
@@ -318,8 +319,8 @@ export function WidgetPreview({ widget: placed, entry, rows, cols = 2, resources
   const formats = useHouseholdFormats()
   const timeZone = useHousehold().data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const firstWeekday = displayFirstWeekday(formats)
-  const requested = useRequested(entry, widget, timeZone, firstWeekday, resources)
   const footprint = footprintKey(cols, rows)
+  const requested = useRequested(entry, widget, timeZone, firstWeekday, resources, footprint)
   const registry = useWidgetRegistry()
   const day = civilDateOf(Date.now(), timeZone)
   const drawn = useMemo(() => entry ? studioResources(widget, entry, resources, footprint, registry, requested,

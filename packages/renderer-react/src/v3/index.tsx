@@ -1,5 +1,5 @@
 import { ChartRenderer } from './chart-renderer.tsx'
-import { v3AspectRatio, calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
+import { v3AspectRatio, calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived, historyRequestAt } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
 import { Component, Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
@@ -364,8 +364,8 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         paints={context.scenePaints} scope={scope} sweep={context.sweep} className={!readsInputs(context.redaction,node) ? 'hv3-scene' : node.size === 'fill' ? 'hv3-scene hv3-redact-hide' : 'hv3-scene hv3-redact-block'} decorative={'$control' in scope || (context.hasClockCaption &&
           typeof node.equivalent==='object' && 'ref' in node.equivalent && node.equivalent.ref==='$clock.shortTime')}/>
     case 'chart':
-      return <ChartRenderer key={key} chart={node} resources={context.resources} redacted={readsInputs(context.redaction,node)} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}
-        limits={Object.fromEntries(Object.entries(context.manifest.inputs).flatMap(([alias, input]) => input.history ? [[alias, input.history.maxItems]] : []))}/>
+      return <ChartRenderer key={key} chart={node} settings={scope.$settings as Record<string, unknown> | undefined} resources={context.resources} redacted={readsInputs(context.redaction,node)} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}
+        limits={Object.fromEntries(Object.entries(context.manifest.inputs).flatMap(([alias, input]) => { const history = historyRequestAt(input, context.footprint); return history ? [[alias, history.maxItems]] : [] }))}/>
     case 'dateGrid':
       return <DateGrid key={key} {...{node,scope,path}} env={context.env}
         render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>

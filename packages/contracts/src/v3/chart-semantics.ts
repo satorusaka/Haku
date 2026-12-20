@@ -12,6 +12,8 @@ type ReportIssue = (code: string, path: string, expected: string, actual: string
 /** `repeat`: a source with `each` draws one series per entry, up to this many (HAK-481). */
 export type ChartSource = { list: Schema; history?: { kind: HistoryKind; request?: V3HistoryRequest }; repeat?: number }
 export type ResolveSource = (ref: V3Ref & { each?: string }, path: string) => ChartSource | undefined
+/** Resolves a setting the chart reads (HAK-488) to its schema, failing if it isn't one of `expected` types. */
+export type ResolveRef = (ref: V3Ref, path: string, expected: string[]) => Schema | undefined
 /** The paint of a mark that draws a source with `each`: each copy takes its entry's colour. */
 export const entryPaint = 'entry'
 
@@ -31,7 +33,7 @@ export function chartSourceItems(source: ChartSource) {
 
 export function checkChart(
   chart: V3Chart, path: string, copies: number, cost: SceneCost, palette: readonly string[],
-  fail: ReportIssue, costFailure: ReportIssue, resolveSource: ResolveSource,
+  fail: ReportIssue, costFailure: ReportIssue, resolveSource: ResolveSource, resolveRef: ResolveRef = () => undefined,
 ): void {
   const sources = new Map<string, ChartSource>()
   for (const [name, declared] of Object.entries(chart.sources)) {
@@ -46,7 +48,16 @@ export function checkChart(
   }
   const paints = chart.paints ?? {}
   const paletteNames = new Set(palette)
-  const paint = (name: string, at: string, each = false) => {
+  const isPaint = (name: string) => systemPaints.has(name) || paletteNames.has(name)
+  const paint = (name: string | V3Ref, at: string, each = false) => {
+    // A choice setting whose options are all solid paints: the Owner's colour (HAK-488).
+    if (typeof name === 'object') {
+      const schema = resolveRef(name, at, ['string'])
+      const options = schema?.type === 'string' ? schema.enum : undefined
+      if (schema && !options?.every(isPaint))
+        fail('INVALID_PAINT', at, 'a choice setting of system or palette paints', options?.join(', ') ?? 'any text', 'Offer only system paints and palette colours.')
+      return
+    }
     if (each && name === entryPaint) return
     if (!systemPaints.has(name) && !paletteNames.has(name) && !Object.hasOwn(paints, name))
       fail('DEFINITION_MISSING', at, 'declared paint', name, 'Use a system paint, palette color or chart gradient.')
@@ -183,17 +194,23 @@ export function checkChart(
         if (mark.y2 !== undefined && mark.baseline !== undefined)
           fail('BAR_EXTENT', at + '/baseline', 'a range or a baseline', 'both', 'A range bar runs from y to y2: drop the baseline.')
         // Emphasis mixes the paint toward grey, which a gradient can't take.
-        if (mark.emphasis !== undefined && Object.hasOwn(paints, mark.paint))
+        if (mark.emphasis !== undefined && typeof mark.paint === 'string' && Object.hasOwn(paints, mark.paint))
           fail('INVALID_PAINT', at + '/paint', 'solid paint', mark.paint, 'Emphasis mutes a solid paint: use a system or palette paint.')
         if (mark.future && !(scale?.kind === 'time' && scale.domain === 'window'))
           fail('SCALE_KIND', at + '/future', 'window time scale', scale?.kind ?? 'none', 'Show buckets still to come on a history window.')
+        if (typeof mark.emphasis === 'object' && typeof mark.emphasis.atLeast === 'object') resolveRef(mark.emphasis.atLeast, at + '/emphasis/atLeast', numeric)
+        const cut = typeof mark.track === 'object'
+        if (cut && typeof (mark.track as { cut: unknown }).cut === 'object') resolveRef((mark.track as { cut: V3Ref }).cut, at + '/track/cut', numeric)
         if (!source) return
         axisField(source, mark.x, 'x', at + '/x', false)
         if (mark.x2 !== undefined && scale?.kind === 'time') axisField(source, mark.x2, 'x', at + '/x2', false)
         axisField(source, mark.y, 'y', at + '/y', true)
         if (mark.y2 !== undefined) axisField(source, mark.y2, 'y', at + '/y2', true)
-        // Each bar may add its track, a divider and, for a bucket still to come, a placeholder dot.
-        charge('expandedMarks', chartSourceItems(source) * (1 + (mark.track ? 1 : 0) + (mark.dividers ? 1 : 0) + (mark.future ? 1 : 0)), at)
+        if (mark.currentDot !== undefined) axisField(source, mark.currentDot, 'y', at + '/currentDot', true)
+        // Each bar may add its track (and its cut), a divider and, for a bucket still to come, a placeholder dot; the
+        // current bar one dot more.
+        charge('expandedMarks', chartSourceItems(source) * (1 + (mark.track ? 1 : 0) + (cut ? 1 : 0) + (mark.dividers ? 1 : 0) + (mark.future ? 1 : 0))
+          + (mark.currentDot !== undefined ? 1 : 0), at)
         return
       }
       case 'parts': {
@@ -237,7 +254,8 @@ export function checkChart(
       case 'rule': {
         linearY(at + '/axis')
         if (!y) fail('SCALE_MISSING', at + '/axis', 'y scale', 'none', 'Declare the scale a rule marks.')
-        if (typeof mark.value === 'object') {
+        if (typeof mark.value === 'object' && 'ref' in mark.value) resolveRef(mark.value, at + '/value', numeric)
+        else if (typeof mark.value === 'object') {
           const source = item(mark.value.source, at + '/value/source')
           if (source) axisField(source, mark.value.field, 'y', at + '/value/field', true)
         }
@@ -257,6 +275,14 @@ export function checkChart(
   for (const [axis, scale] of Object.entries(chart.scales)) {
     if (scale.kind === 'linear' && Array.isArray(scale.domain) && !(scale.domain[0] < scale.domain[1]))
       fail('DOMAIN_MISMATCH', path + '/scales/' + axis + '/domain', 'increasing domain', scale.domain.join(', '), 'List the lower bound first.')
+    // The Owner's fixed scale (HAK-488): a toggle, and a number or number setting at each end.
+    if (scale.kind === 'linear' && scale.fixed) {
+      const at = path + '/scales/' + axis + '/fixed'
+      resolveRef(scale.fixed.when, at + '/when', ['boolean'])
+      for (const end of ['min', 'max'] as const) { const bound = scale.fixed[end]; if (typeof bound === 'object') resolveRef(bound, at + '/' + end, numeric) }
+      if (typeof scale.fixed.min === 'number' && typeof scale.fixed.max === 'number' && !(scale.fixed.min < scale.fixed.max))
+        fail('DOMAIN_MISMATCH', at, 'increasing domain', scale.fixed.min + ', ' + scale.fixed.max, 'List the lower bound first.')
+    }
     if (scale.kind === 'steps') scale.paints.forEach((name, i) => paint(name, path + '/scales/color/paints/' + i))
     // Half-step padding centres items in their columns; a history window is already the span the plot shows (HAK-458).
     if (scale.kind === 'time' && scale.padding && scale.domain !== 'items')

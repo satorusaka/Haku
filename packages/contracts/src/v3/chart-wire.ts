@@ -8,19 +8,24 @@ const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/).refine(key => !Obj
 const field = z.string().max(129).regex(/^[A-Za-z][A-Za-z0-9_]{0,63}(?:\.[A-Za-z][A-Za-z0-9_]{0,63})?$/)
 const listRef = z.strictObject({ ref: z.string().max(512).regex(/^[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/), each: name.optional() })
 const finite = z.number().refine(Number.isFinite)
+/** One of the widget's settings, read where a chart takes a number, a paint or a switch (HAK-488). */
+const setting = z.strictObject({ ref: z.string().max(80).regex(/^\$settings\.[A-Za-z]\w*$/) })
+const settable = z.union([finite, setting])
+const paintName = z.union([name, setting])
 const band = z.strictObject({ kind: z.literal('band'), field, count: z.int().min(1).max(chartDevelopmentEnvelope.bands) })
 const linear = z.strictObject({
   kind: z.literal('linear'),
   domain: z.union([z.enum(['fit', 'includeZero']), z.tuple([finite, finite]).refine(([a, b]) => a < b, 'Use an increasing domain.')]),
   unit: z.string().min(1).max(16).optional(), padding: z.enum(['auto', 'none']).optional(), resolution: z.number().positive().refine(Number.isFinite).optional(),
   minSpan: z.number().positive().refine(Number.isFinite).optional(),
+  fixed: z.strictObject({ when: setting, min: settable, max: settable }).optional(),
 })
 const steps = z.strictObject({
   kind: z.literal('steps'), field, paints: z.array(name).min(2).max(chartDevelopmentEnvelope.thresholds + 1),
   thresholds: z.array(finite).min(1).max(chartDevelopmentEnvelope.thresholds)
     .refine(list => list.every((value, i) => i === 0 || value > list[i - 1]!), 'List thresholds in increasing order.'),
 }).refine(scale => scale.paints.length === scale.thresholds.length + 1, 'Give one more paint than thresholds.')
-const plotted = { source: name, x: field, y: field, paint: name }
+const plotted = { source: name, x: field, y: field, paint: paintName }
 const label = z.string().max(chartDevelopmentEnvelope.labelLength).refine(value => value.trim().length > 0)
 const stat = z.strictObject({ stat: z.enum(['min', 'max', 'mean']), source: name, field })
 const pixels = (max: number) => z.number().positive().max(max).refine(Number.isFinite)
@@ -33,15 +38,16 @@ const mark: z.ZodType<V3ChartMark> = z.discriminatedUnion('type', [
   z.strictObject({ ...plotted, type: z.literal('bar'), x2: field.optional(), y2: field.optional(), baseline: finite.optional(),
     width: z.union([pixels(400), z.strictObject({ ratio: z.number().min(0.05).max(1) })]).optional(),
     cornerRadius: z.union([z.number().min(0).max(64).refine(Number.isFinite), z.literal('capsule')]).optional(), squareBase: z.boolean().optional(),
-    track: z.boolean().optional(), emphasis: z.union([z.literal('current'), z.strictObject({ atLeast: finite })]).optional(),
+    track: z.union([z.boolean(), z.strictObject({ cut: settable })]).optional(), currentDot: field.optional(),
+    emphasis: z.union([z.literal('current'), z.strictObject({ atLeast: settable })]).optional(),
     future: z.literal('dots').optional(), dividers: z.boolean().optional() }),
-  z.strictObject({ type: z.literal('interval'), source: name, x: field, x2: field, paint: name,
+  z.strictObject({ type: z.literal('interval'), source: name, x: field, x2: field, paint: paintName,
     where: z.strictObject({ field, equals: z.union([z.string().max(64), z.boolean(), finite]) }).optional(), openEnd: z.literal('asOf').optional() }),
   z.strictObject({ type: z.literal('rect'), source: name, x: field, y: field, color: field }),
-  z.strictObject({ type: z.literal('rule'), axis: z.literal('y'), value: z.union([finite, stat]), label: label.optional(), paint: name,
+  z.strictObject({ type: z.literal('rule'), axis: z.literal('y'), value: z.union([finite, stat, setting]), label: label.optional(), paint: paintName,
     labelAlign: z.enum(['start', 'end']).optional() }),
-  z.strictObject({ type: z.literal('label'), source: name, stat: z.enum(['min', 'max', 'latest']), field, paint: name.optional() }),
-  z.strictObject({ type: z.literal('parts'), source: name, value: field, paint: name, shape: z.enum(['bar', 'ring']),
+  z.strictObject({ type: z.literal('label'), source: name, stat: z.enum(['min', 'max', 'latest']), field, paint: paintName.optional() }),
+  z.strictObject({ type: z.literal('parts'), source: name, value: field, paint: paintName, shape: z.enum(['bar', 'ring']),
     gap: z.number().min(0).max(24).refine(Number.isFinite).optional(), thickness: pixels(48).optional(),
     center: z.strictObject({ total: z.literal(true), unit: z.string().min(1).max(16).optional() }).optional() }),
 ])

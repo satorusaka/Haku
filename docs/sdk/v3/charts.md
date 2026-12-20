@@ -25,8 +25,10 @@ export default widget('demo.temperature', '1.0.0', 'Temperature', [indoor], { '2
 ## History inputs
 
 `historyInput(alias, capability, request)` declares one of the history capabilities in [history.md](history.md) and
-what the widget needs from it: `window` (6h, 24h, 7d or localDay), `resolution` and `maxItems`. `series` is the bound
-list. Every series on a shared time axis must request the same window. With a fourth argument `{ multiple: { max } }` it binds several resources and `series` is
+what the widget needs from it: `window` (6h, 24h, 7d, or the local localDay, local7d, local14d and localMonth), `resolution` and `maxItems`. `series` is the bound
+list. Every series on a shared time axis must request the same window. `{ footprints: { '4x4': request } }` (HAK-488) reads another
+request at those sizes from the same binding, such as today by the hour at 4×2 and the month by the day at 4×4; each
+layout's charts and summaries are checked against its own request, and hosts read the placed size's. With a fourth argument `{ multiple: { max } }` it binds several resources and `series` is
 `{ ref: '<alias>.entries', each: <list> }`: one line per entry, painted with `paint: 'entry'` ([list inputs](list-inputs.md#charts)).
 
 ## Scales
@@ -79,6 +81,8 @@ plot.bar('r', { x: 'entry.name', y: 'value', baseline: 18, paint: 'accent', widt
 | `emphasis` | which bars carry the full paint; the rest take its muted mix | `'current'`: the bucket that is partial, holds now or reaches the end of a window that ends now, or on a category scale the last item. `{ atLeast: n }`: bars whose value (or high) reaches `n`. The paint must be solid (`INVALID_PAINT`). |
 | `future` | `'dots'`: a faint dot at the baseline for each bucket still to come in the window, such as the hours left today | Time window scales only (`SCALE_KIND`); at most the report's `maxItems`. |
 | `dividers` | dashed lines between neighbouring slots, as columns | |
+| `track: { cut }` | the track, cut across with the bar at a value such as a goal (HAK-488): a true gap the tile shows through | A number or a number setting. |
+| `currentDot` | a ringed dot on the current bar at a field's value, such as `last.value`: now within today's low and high (HAK-488) | |
 
 **One colour per metric.** Past periods are not a second colour or plain opacity (which turns orange brown on a dark
 tile): the host mixes the bar's own paint toward grey, `color-mix(in srgb, <paint> 24%, #55585f)` on dark and
@@ -90,7 +94,23 @@ counted back from the last, if they collide. Bars of a day or longer on a time s
 on (`Sat 12`, then `Sat`, then `S`, whichever fits); shorter buckets take the time ladder. `currentLabel: 'pill'` (HAK-485)
 puts the current period's or item's label in a filled pill in the first solid mark's paint: the current bucket (its day,
 or its clock time), now on a time chart without one, or the last category. Tick labels it would cover give way. It needs
-a time or category x axis (`AXIS_MISSING`).
+a time or category x axis (`AXIS_MISSING`). With short weekday labels the bar that holds now reads "today" (HAK-488).
+More day bars than labels fit, such as a month, show the date every seventh bar from the first and the last (1, 8, 15,
+22, 29, 31), days still to come included. A window of a day or less reads in clock times, without its closing midnight.
+
+## The Owner's settings
+
+A chart may read the widget's own settings (HAK-488), so the Owner sets the colour, goal and scale without a second
+chart: `{ ref: '$settings.<key>' }` (`setting(settings, key)`) where a mark takes a `paint` (a choice setting whose
+options are all system or palette paints), `emphasis: { atLeast }`, `track: { cut }` and a rule's value (number
+settings), and a linear scale's `fixed: { when, min, max }` (a toggle and two numbers or number settings), which
+replaces the fitted domain while the toggle is on. Anything else fails validation (`CHART_SETTING`, `INVALID_PAINT`,
+`FIELD_TYPE`). The host puts the values in before it draws (`chartWithSettings`).
+
+```ts
+zeroBased(undefined, { fixed: { when: setting(settings, 'fixedScale'), min: setting(settings, 'scaleMin'), max: setting(settings, 'scaleMax') } })
+plot.bar('d', { …, paint: setting(settings, 'colour'), track: { cut: setting(settings, 'goal') }, emphasis: { atLeast: setting(settings, 'goal') } })
+```
 
 ## Parts of a whole
 
@@ -172,8 +192,9 @@ report to text: `room.summary.latest`, `room.summary.min`, `room.summary.max` (s
 delta subtotal), each null where the kind has none, plus report fields such as `room.field('unit')`. With `compare:
 'previous'` in the request (HAK-485), `room.summary.previous`, `room.summary.change` and `room.summary.changePercent` state
 the value against the previous period up to the same point, for a delta chip such as "−8 % vs yesterday" (see
-[history](history.md#the-previous-period) and [Energy today](../../../examples/widget-v3/energy.ts)). The numbers always
-agree with what the chart draws. See [Indoor glance](../../../examples/widget-v3/glance.ts).
+[history](history.md#the-previous-period) and [Energy today](../../../examples/widget-v3/energy.ts)). `value(…, {
+magnitude: true })` shows a number without its sign, for a chip whose arrow already says up or down (HAK-488; see
+[Usage bars](../../../examples/widget-v3/usage-bars.ts)). The numbers always agree with what the chart draws. See [Indoor glance](../../../examples/widget-v3/glance.ts).
 
 ## Axes, legend and words
 
@@ -184,6 +205,8 @@ measured in the chart's own font (the label size, tabular figures).
   the household zone's wall clock, so half-hour offsets and DST days land on local hours. The densest ladder whose
   labels do not collide wins; then just the window's two ends; then none. A repeated local time on a fall-back night
   carries its offset (`01:00 GMT-5`).
+- Chrome text (ticks, the pill, rule labels, the legend) is set like a caption: mono capitals at the label size
+  (HAK-488). A rule's label is in the secondary ink.
 - Value ticks start at the fit step and coarsen by 2, 5 and 10 until labels clear each other. The top label carries the
   unit. Faint grid lines sit behind the marks.
 - `legend: 'latest'` names each line series with its latest value and its pattern swatch, wrapping if needed.

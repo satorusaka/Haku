@@ -137,7 +137,8 @@ type Orientation = 'landscape' | 'portrait'
 type Footprint = `${number}x${number}` | 'page' | `page/${Orientation}` | `page/${PageSize}` | `page/${PageSize}/${Orientation}`
 export function widget(
   key: string, release: string, title: string,
-  inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { multiple?: V3MultipleInput; history?: V3Manifest['inputs'][string]['history']; range?: V3Manifest['inputs'][string]['range'] })[],
+  inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { multiple?: V3MultipleInput; history?: V3Manifest['inputs'][string]['history']
+    historyByFootprint?: V3Manifest['inputs'][string]['historyByFootprint']; range?: V3Manifest['inputs'][string]['range'] })[],
   layouts: Partial<Record<Footprint, V3Node | Variant>>,
   settings: V3Manifest['settings'] = {}, palette?: V3Manifest['palette'],
   /** The More drawer, shared by every layout (see `drawer()`). */
@@ -147,8 +148,9 @@ export function widget(
   /** Event kinds this Full Page widget presents as a cover, with the input each fills (doc 29). See `presents()`. */
   presents?: V3Manifest['presents'],
 ): V3Manifest {
-  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, multiple, history, range }) =>
-    [alias, { capability, ...(optional ? { optional } : {}), ...(multiple ? { multiple } : {}), ...(history ? { history } : {}), ...(range ? { range } : {}) }]))
+  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, multiple, history, historyByFootprint, range }) =>
+    [alias, { capability, ...(optional ? { optional } : {}), ...(multiple ? { multiple } : {}), ...(history ? { history } : {}),
+      ...(historyByFootprint ? { historyByFootprint } : {}), ...(range ? { range } : {}) }]))
   if (Object.keys(declarations).length !== inputs.length) throw new Error('Duplicate input alias')
   return record({
     formatVersion: 3 as const, kind: 'widget' as const, key, release, title, inputs: declarations, settings,

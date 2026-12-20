@@ -1,12 +1,12 @@
 // One series per entry (HAK-481): a chart source with `each` names a list input's entries and the list each entry holds.
 // Before drawing, the chart is expanded into an ordinary one: a source per entry, read from a resource of its own (the
 // entry's report), and each mark that draws the source repeated per entry, `paint: 'entry'` in the entry's colour.
-import { calendarColors, type V3Chart, type V3ChartMark } from '@haku/contracts/v3'
+import { calendarColors, type V3DrawnChart, type V3DrawnMark } from '@haku/contracts/v3'
 import type { V3Resource } from './model.ts'
 import { toneDark, toneLight } from './tones.ts'
 
 export type ExpandedChart = {
-  chart: V3Chart
+  chart: V3DrawnChart
   resources: Record<string, V3Resource>
   limits: Record<string, number>
   /** Each entry's paint, as a colour, by the paint name its marks use. */
@@ -23,11 +23,11 @@ export function entryTone(color: unknown, index: number, theme: 'light' | 'dark'
 }
 
 /** The chart as drawn: unchanged when no source has `each`. Entries without a report draw no series. */
-export function expandEntries(chart: V3Chart, resources: Record<string, V3Resource>, limits: Record<string, number> = {},
+export function expandEntries(chart: V3DrawnChart, resources: Record<string, V3Resource>, limits: Record<string, number> = {},
   theme: 'light' | 'dark' = 'dark'): ExpandedChart {
   const each = Object.entries(chart.sources).filter(([, source]) => source.each !== undefined)
   if (!each.length) return { chart, resources, limits, paints: {}, labels: {} }
-  const sources: V3Chart['sources'] = {}
+  const sources: V3DrawnChart['sources'] = {}
   const copies = new Map<string, { source: string; paint: string }[]>()
   const nextResources = { ...resources }
   const nextLimits = { ...limits }
@@ -54,12 +54,12 @@ export function expandEntries(chart: V3Chart, resources: Record<string, V3Resour
     })
     copies.set(name, drawn)
   }
-  const marks = chart.marks.flatMap((mark): V3ChartMark[] => {
+  const marks = chart.marks.flatMap((mark): V3DrawnMark[] => {
     const named = 'source' in mark ? mark.source : mark.type === 'rule' && typeof mark.value === 'object' ? mark.value.source : undefined
     const drawn = named !== undefined ? copies.get(named) : undefined
     if (!drawn) return [mark]
     return drawn.map(({ source, paint }) => {
-      const copy = { ...mark } as V3ChartMark & { paint?: string }
+      const copy = { ...mark } as V3DrawnMark & { paint?: string }
       if ('source' in copy) copy.source = source
       if (copy.type === 'rule' && typeof copy.value === 'object') copy.value = { ...copy.value, source }
       if (copy.paint === 'entry') copy.paint = paint

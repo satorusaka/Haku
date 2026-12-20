@@ -94,3 +94,27 @@ test('the current label, rule values and lists in words (HAK-485, HAK-486)', () 
   assert.equal(describeChart(rooms, { r: { label: 'Rooms', items: [{ value: 22.8, entry: { name: 'Living' } }] } }, 0, sg), 'Rooms, Living 22.8°C.')
   assert.equal(describeChart(rooms, { r: { label: 'Rooms', items: [] } }, 0, sg), 'Rooms, no readings.')
 })
+
+test('day bars: a short weekday pill reads today; a month of days shows its dates every seventh bar and the last (HAK-488)', () => {
+  const day = 86_400_000, start = at('2026-12-05T16:00:00Z')
+  const week = Array.from({ length: 7 }, (_, i) => ({ at: 20 + i * 40, t: start + i * day, span: day }))
+  const now = at('2026-12-12T02:09:30Z')
+  const short = chooseBucketLabels(week, 280, text => text.length * 7, sg, 4, now)
+  assert.deepEqual(short.labels.map(l => l.text), ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+  assert.equal(short.text(start + 6 * day, day), 'today', 'the bar that holds now')
+  assert.equal(short.text(start + 5 * day, day), 'Fri')
+  const first = at('2026-11-30T16:00:00Z') // 1 December, local midnight
+  const month = Array.from({ length: 31 }, (_, i) => ({ at: 5 + i * 10, t: first + i * day, span: day }))
+  const dates = chooseBucketLabels(month, 310, measure, sg, 4, now)
+  assert.deepEqual(dates.labels.map(l => l.text), ['1', '8', '15', '22', '29', '31'].filter(text => dates.labels.some(l => l.text === text)))
+  assert.equal(dates.labels[0].text, '1')
+  assert.equal(dates.labels.at(-1).text, '31')
+  assert.equal(dates.text(first + 11 * day, day), '12', 'the pill names the date')
+})
+
+test('a window of a day reads in clock times, without the next midnight (HAK-488)', () => {
+  const ticks = chooseTimeTicks(at('2026-12-11T16:00:00Z'), at('2026-12-12T16:00:00Z'), 280, measure, sg, 4)
+  assert.equal(ticks.labels[0].text, '00:00')
+  assert.ok(ticks.labels.every(label => !/Sat|Sun/.test(label.text)))
+  assert.notEqual(ticks.labels.at(-1).text, '00:00')
+})

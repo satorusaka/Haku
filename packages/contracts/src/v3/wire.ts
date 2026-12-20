@@ -113,7 +113,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(),
     words:z.strictObject({on:z.string().optional(),off:z.string().optional(),zero:z.string().optional()}).optional(),
     format: z.enum(['number','day','time','relativeDay','relativeTime','elapsed','hour','hourOfDay','weekday','minutes']).optional(), allDay: expr.optional(), unit: expr.optional(),
-    pad: z.literal(2).optional(),
+    pad: z.literal(2).optional(), magnitude: z.literal(true).optional(),
   }),
   z.strictObject({ ...control, type: z.literal('button'), value:ref.optional(), arg:name.optional(), sendValue:z.boolean().optional(),
     args:z.record(name,scalar).optional(), ...buttonFace,
@@ -215,10 +215,12 @@ const setting = z.discriminatedUnion('kind', [
 ])
 const packageKey = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/)
 const release = z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/)
+const historyRequest = z.strictObject({ window: z.enum(['6h','24h','7d','localDay','local7d','local14d','localMonth']), resolution: z.enum(['raw','minute','hour','day']),
+  maxItems: z.int().min(1).max(developmentEnvelope.items), compare: z.literal('previous').optional() })
 const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
   multiple: z.strictObject({ max: z.int().min(2).optional() }).optional(),
-  history: z.strictObject({ window: z.enum(['6h','24h','7d','localDay']), resolution: z.enum(['raw','minute','hour','day']),
-    maxItems: z.int().min(1).max(developmentEnvelope.items), compare: z.literal('previous').optional() }).optional(),
+  history: historyRequest.optional(),
+  historyByFootprint: z.record(z.string().max(16).regex(/^\d{1,2}x\d{1,2}$/), historyRequest).refine(sizes => Object.keys(sizes).length <= 16, 'Give at most 16 sizes.').optional(),
   range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
     maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() }))
 // Preview samples (doc 30): reports are checked against their capability semantically, so authors get the report codes.

@@ -181,7 +181,8 @@ export type V3Node = V3Common & (
     /** `marquee` keeps one line and loops a line too long for its box, as iOS does: pause at the start, scroll past the end and round to the start again; a tile's marquee lines move together. */
     overflow?: 'marquee'; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
   | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; /** `elapsed` reads an instant as the time since it, as v2: "12 min", "3 hr", "2 days". `hour` is the bare hour (08), `hourOfDay` the hour on the household's clock (08:00, 8 AM), `weekday` the short day (Sun), as v2's forecasts (HAK-313). `minutes`: whole minutes from now until an instant, rounded down and never below 0, counting down with the host's clock; `words.zero` names 0, such as Arr. */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number' | 'elapsed' | 'hour' | 'hourOfDay' | 'weekday' | 'minutes'; allDay?: V3Expr
-    /** 2 puts a figure space before a one-digit number, so columns line up on the last digit (v2's pad). */ pad?: 2 }
+    /** 2 puts a figure space before a one-digit number, so columns line up on the last digit (v2's pad). */ pad?: 2
+    /** Shows a number without its sign, for a change chip whose arrow already says up or down (HAK-488). */ magnitude?: true }
   /** A categorical bar: a slot 0–7, or a calendar colour such as `item.color` (HAK-371). `tinted: 'keep'` as `tone`'s (HAK-439). */
   | { type: 'strip'; index: V3Expr; tinted?: 'keep' }
   | ({ type: 'button'; args?: Record<string,V3Scalar>; value?: V3Ref; arg?: string; sendValue?: boolean; plain?: boolean; emphasis?:'accent'|'muted'|'subdued'
@@ -279,7 +280,7 @@ export type V3Node = V3Common & (
  * `compare: 'previous'` (HAK-485) also reads the previous period up to the same point, so the summary can state the
  * value against it (`summary.change`, `summary.changePercent`). It costs the provider a second read.
  */
-export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number; compare?: 'previous' }
+export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay' | 'local7d' | 'local14d' | 'localMonth'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number; compare?: 'previous' }
 /** What a calendar range input asks for: the dates it shows and how many events it can take (doc 25). */
 export type V3CalendarRangeRequest = { span: 'upcoming' | 'days3' | 'week' | 'month' | 'twoMonths'; maxItems: number }
 /** A tile's outline. `capsule` is declared by the widget, per layout, on a one-row or one-column footprint (1x1 is a circle). */
@@ -333,6 +334,11 @@ export type V3PackageKind = 'widget' | 'complication'
  */
 export type V3InputDeclaration = {
   capability: string; optional?: boolean; multiple?: V3MultipleInput; history?: V3HistoryRequest; range?: V3CalendarRangeRequest
+  /**
+   * A history input's request at particular tile footprints (HAK-488), over `history` at those sizes: the same resource
+   * read for today at 4×2 and for the month at 4×4. Keys are fixed layout footprints such as `4x4`.
+   */
+  historyByFootprint?: Record<string, V3HistoryRequest>
 }
 /** Up to `max` resources (2–8) bound to one input, combined into one report in the order they are bound. */
 /** Several resources in order. `max` limits how many the Owner may pick; without it there is no limit (P-HAK-17). */
