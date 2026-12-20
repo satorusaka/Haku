@@ -258,7 +258,7 @@ export function ChartRenderer({ chart: declared, settings, resources: bound, now
   // The current period's pill never gives way: when the note would cover it at the row's end, the note moves to the
   // row's start, and with the pill under both ends it goes back to the top of the plot.
   const staleWidth = staleText ? chrome.measure(staleText.toUpperCase()) : 0
-  const pillSpan = chrome.pill ? [plot.left + chrome.pill.at - chrome.pill.width / 2, plot.left + chrome.pill.at + chrome.pill.width / 2] : undefined
+  const pillSpan: [number, number] | undefined = chrome.pill ? [plot.left + chrome.pill.at - chrome.pill.width / 2, plot.left + chrome.pill.at + chrome.pill.width / 2] : undefined
   const clearOfPill = (from: number, to: number) => !pillSpan || pillSpan[1] <= from || pillSpan[0] >= to
   const gap = chrome.lineHeight * 0.6
   const endSpan: [number, number] = [width - chrome.edges.right - staleWidth - gap, width - chrome.edges.right]
