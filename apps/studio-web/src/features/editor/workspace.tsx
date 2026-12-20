@@ -70,7 +70,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   saveState?: ReactNode
   /** Other displays a page can be copied to, and the action that adds the copy to that display's draft. */
   copyTargets?: { id: string; name: string }[]
-  onCopyPage?: (page: EditorPage, targetId: string) => Promise<void>
+  onCopyPage?: (page: EditorPage, targetId: string) => Promise<{ unplaced: number }>
   /** The screen the paired display last reported, offered as a screen size. */
   reportedScreen?: { widthCssPx: number; heightCssPx: number } | null
   displaySettings?: DisplaySettingsEntry
@@ -433,9 +433,10 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
     const target = copyTargets.find(item => item.id === copying.targetId)
     setCopying({ ...copying, busy: true, error: undefined })
     try {
-      await onCopyPage(copying.page, copying.targetId)
+      const { unplaced } = await onCopyPage(copying.page, copying.targetId)
       setCopying(null)
-      toastManager.add({ type: "success", title: "Page copied", description: `${copying.page.name} was added to ${target?.name ?? "the display"}'s draft.` })
+      const left = unplaced ? ` ${unplaced} ${unplaced === 1 ? "widget is" : "widgets are"} in Unplaced.` : ""
+      toastManager.add({ type: "success", title: "Page copied", description: `Added to ${target?.name ?? "the display"}'s draft.${left}` })
     } catch (error) {
       setCopying(current => current && { ...current, busy: false, error: error instanceof Error ? error.message : "The page couldn't be copied." })
     }
@@ -612,7 +613,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         <form onSubmit={event => void copyPage(event)}>
           <DialogHeader>
             <DialogTitle>Copy page</DialogTitle>
-            <DialogDescription>Add a copy of {copying.page.name} to another display's draft. Its widgets keep their resources and settings.</DialogDescription>
+            <DialogDescription>Adds a copy of {copying.page.name} to another display's draft.</DialogDescription>
             <Field>
               <FieldLabel id="editor-copy-target">Display</FieldLabel>
               <Select items={copyTargets.map(item => ({ value: item.id, label: item.name }))} value={copying.targetId}

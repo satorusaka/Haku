@@ -1,4 +1,4 @@
-import { pageProfile, pageZoomAvailable, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
+import { overlaps, pageProfile, pageZoomAvailable, type GridProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { v3EventKinds, type V3EventKind } from "@haku/contracts/v3"
 import { orderedPages, rotationPages } from "@/features/displays/page-order"
 
@@ -130,12 +130,13 @@ export function reorderPage(configuration: V1Configuration, id: string, offset: 
 }
 
 /**
- * Adds a copy of `page` to another display's configuration: new page and widget ids, the name suffixed " (copy)",
- * and only the placements that fit the destination's grid in each orientation it supports. Widgets that don't fit
- * stay on the page unplaced, so the destination's editor asks for them to be placed before publishing.
+ * Adds a copy of `page` to another display's configuration: new page and widget ids, the name suffixed " (copy)".
+ * In each orientation the destination supports, placements that fit its grid keep their spot; the rest take the first
+ * free spot on the copy at the same size, in reading order. A widget with no room left stays unplaced on the copy, so
+ * the destination's editor asks for it to be placed before publishing. `unplaced` counts those widgets.
  */
 export function copyPageInto(destination: V1Configuration, page: EditorPage, newId: () => string = () => crypto.randomUUID()): {
-  configuration: V1Configuration; pageId: string
+  configuration: V1Configuration; pageId: string; unplaced: number
 } {
   const pageId = newId()
   const ids = new Map(page.widgets.map(widget => [widget.id, newId()]))
@@ -145,11 +146,18 @@ export function copyPageInto(destination: V1Configuration, page: EditorPage, new
   for (const orientation of ["landscape", "portrait"] as const) {
     const profile = pageProfile(destination, { zoom }, orientation)
     if (!profile) continue
-    const placements = (page.layouts[orientation]?.placements ?? [])
-      .filter(item => item.col + item.cols <= profile.cols && item.row + item.rows <= profile.rows)
-      .map(item => ({ ...item, instanceId: ids.get(item.instanceId)! }))
+    const source = (page.layouts[orientation]?.placements ?? []).map(item => ({ ...item, instanceId: ids.get(item.instanceId)! }))
+    const fits = (item: GridPlacement) => item.col + item.cols <= profile.cols && item.row + item.rows <= profile.rows
+    const placements = source.filter(fits)
+    const moved = source.filter(item => !fits(item)).sort((a, b) => a.row - b.row || a.col - b.col)
+    for (const item of moved) {
+      const spot = firstFreeSpot(profile, placements, item)
+      if (spot) placements.push(spot)
+    }
     layouts[orientation] = { type: "grid", placements }
   }
+  const unplaced = page.widgets.filter(widget => Object.values(layouts)
+    .some(layout => !layout?.placements.some(item => item.instanceId === ids.get(widget.id)))).length
   const { zoom: _, cover, ...rest } = structuredClone(page)
   // A cover stays a cover where the destination has none for its event; otherwise it arrives as a Full Page page.
   const keepsCover = cover !== undefined && !destination.pages.some(item => item.cover === cover)
@@ -162,12 +170,23 @@ export function copyPageInto(destination: V1Configuration, page: EditorPage, new
   }
   return {
     pageId,
+    unplaced,
     configuration: {
       ...destination,
       pages: [...destination.pages, copy],
       pageOrder: keepsCover ? destination.pageOrder : [...rotationPages(destination).map(item => item.id), pageId],
       homePageId: keepsCover ? destination.homePageId : destination.homePageId ?? pageId,
     },
+  }
+}
+
+/** The first spot, in reading order, where `item` fits the grid at its size without covering a placement. */
+function firstFreeSpot(profile: GridProfile, placements: GridPlacement[], item: GridPlacement): GridPlacement | undefined {
+  for (let row = 0; row <= profile.rows - item.rows; row++) {
+    for (let col = 0; col <= profile.cols - item.cols; col++) {
+      const candidate = { ...item, col, row }
+      if (!placements.some(other => overlaps(candidate, other))) return candidate
+    }
   }
 }
 
