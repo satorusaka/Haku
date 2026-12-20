@@ -104,6 +104,8 @@
 .hv3 .hv3-modifier[data-graphic] > .hv3-scene { flex: 1 1 0; align-self: stretch; }
 /* A framed scene keeps the size its frame names instead of growing (HAK-273). */
 .hv3 [data-arranged] .hv3-modifier[data-graphic][data-op="frame"] { flex: none; align-self: center; }
+/* A frame that fixes only the height and fills the width (a chart lane, P-HAK-18) spans its column. */
+.hv3 [data-arranged] .hv3-modifier[data-graphic][data-op="frame"][data-fill-width]:not([data-frame-width]) { align-self: stretch; }
 /* In a stretching stack, a padded group spans the cross axis like an unmodified one would. */
 .hv3 [data-arranged][data-align="stretch"] > .hv3-modifier { align-self: stretch; }
 .hv3 [data-arranged][data-align="stretch"] > .hv3-modifier > :is(.hv3-row, .hv3-column) { flex: 1 1 auto; }

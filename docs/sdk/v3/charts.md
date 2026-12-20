@@ -1,7 +1,9 @@
 # Charts
 
 Status: lab contract, SDK, drawing, axes and descriptions (HAK-228 to HAK-230); category and range bars, tracks, corners,
-emphasis, end dots, means, pills, future dots, parts of a whole and gauges (HAK-484 to HAK-486, P-HAK-18 Chart Widgets).
+emphasis, end dots, means, pills, future dots, parts of a whole and gauges (HAK-484 to HAK-486, P-HAK-18 Chart Widgets);
+Owner settings in charts, a period the Owner picks, folded hour and weekday bands, dot cells, timeline lanes and charts
+of a repeated entry (HAK-487, HAK-489).
 The design is Widget Framework doc 17; the approved look is the Chart Widgets round 3 board.
 
 A chart is one leaf. It binds bounded lists as `sources`, declares the `scales` every mark shares, and lists `marks` in
@@ -26,7 +28,8 @@ export default widget('demo.temperature', '1.0.0', 'Temperature', [indoor], { '2
 
 `historyInput(alias, capability, request)` declares one of the history capabilities in [history.md](history.md) and
 what the widget needs from it: `window` (6h, 24h, 7d or localDay), `resolution` and `maxItems`. `series` is the bound
-list. Every series on a shared time axis must request the same window. With a fourth argument `{ multiple: { max } }` it binds several resources and `series` is
+list. Every series on a shared time axis must request the same window. The window may be a choice setting whose
+options are windows, so the Owner picks the period: see [Owner settings](#owner-settings). With a fourth argument `{ multiple: { max } }` it binds several resources and `series` is
 `{ ref: '<alias>.entries', each: <list> }`: one line per entry, painted with `paint: 'entry'` ([list inputs](list-inputs.md#charts)).
 
 ## Scales
@@ -37,10 +40,11 @@ list. Every series on a shared time axis must request the same window. With a fo
 | `itemsTime()` | time from the first to the last instant drawn | x only. For forecast lists: fields `time`, `at`, `start` or `end`, in UTC or with an offset. Any list, history or not. `itemsTime({ padding: 'halfStep' })` reaches half an item step past each end, so points sit mid-column (HAK-458); a window scale can't be padded (`SCALE_PADDING`). |
 | `fit(unit?)` | linear, observed extrema and rules padded outward | No implicit zero. |
 | `zeroBased(unit?)` | linear that always includes zero | For bars and signed values. |
-| `fixedDomain(min, max, unit?)` | linear, fixed | Values outside are clipped and reported. |
+| `fixedDomain(min, max, unit?)` | linear, fixed | Values outside are clipped and reported. Either end may be a number setting. |
 | `categories(field)` | one band per item, in list order, named by a text or number field | x only, bars only (HAK-484). Rooms by `entry.name`, days by a label. Like a string-valued x in Swift Charts. |
 | `band(field, count)` | zero-based integer cells | For grids such as a contribution heatmap. |
-| `steps(field, thresholds, paints)` | color bins with inclusive lower edges | One more paint than thresholds. |
+| `hourOfDay(field)`, `weekday(field)` | a band that folds an instant onto the household's clock: 24 local hours, or 7 weekdays from Monday | For an hour × weekday heatmap of a week's hourly history. The field is a history instant such as `start`. With the axis shown, x names 00, 06, 12 and 18 and y each weekday's initial. |
+| `steps(field, thresholds, paints, { of? })` | color bins with inclusive lower edges | One more paint than thresholds. `{ of: 'max' }`: thresholds are shares (0–1] of the largest value drawn, so levels follow the data. |
 
 ## Marks
 
@@ -50,8 +54,8 @@ list. Every series on a shared time axis must request the same window. With a fo
 | `plot.area` | a filled series to `baseline` (`plotMin` or a value) | As line. Each run closes separately. |
 | `plot.point` | one dot per item | |
 | `plot.bar` | a bucket from `x` to `x2` on time, or a band on `categories`, from `baseline` (0) to `y`, or from `y` to `y2` | See [Bars](#bars). An unknown value leaves a gap. A non-zero bucket is at least 1 px tall, the current one at least 2 px. |
-| `plot.interval` | spans of a state timeline, optionally `where` a field equals a value | State history only. An open last end needs `openEnd: 'asOf'`. |
-| `plot.rect` | band cells colored by the color scale | Needs band x and y and a steps color scale. |
+| `plot.interval` | spans of a state timeline, optionally `where` a field equals a value | State history only. An open last end needs `openEnd: 'asOf'`. `emphasis: 'current'` gives the ongoing span the full paint and earlier spans its muted mix; `cornerRadius` (pixels or `'capsule'`) rounds the spans and the lane, and a capsule span is never narrower than the lane is tall. |
+| `plot.rect` | band cells colored by the color scale | Needs band x and y and a steps color scale. `shape: 'dot'` draws each cell as a dot centred in it: the lowest step is a faint pin, each step up a larger and stronger dot. |
 | `plot.rule` | a horizontal threshold at a value or at `plot.max`/`plot.min`/`plot.mean` of a field | `{value}` in the label is the rule's value: `'{value} AVG'` reads "10.8 AVG". `{ align: 'start' }` puts the label at the leading edge. Drawn as a fine dashed line. Keep to one per chart. |
 | `plot.label` | the min, max or latest value of a field | |
 | `plot.parts` | each item's `value` as a part of the whole, `shape: 'bar'` (a split bar) or `'ring'` (a donut) | See [Parts of a whole](#parts-of-a-whole). |
@@ -71,12 +75,12 @@ plot.bar('r', { x: 'entry.name', y: 'value', baseline: 18, paint: 'accent', widt
 | -- | -- | -- |
 | `x2` | the bucket's end on a time scale | Required on time (`BAR_EXTENT`), refused on categories: a category bar fills its band. |
 | `y2` | a range bar from `y` to `y2`, such as a day's low to high from envelope buckets (`min.value`, `max.value`) | Not with `baseline` (`BAR_EXTENT`). |
-| `baseline` | where a bar without `y2` starts | 0 when left out; it is always in the fitted domain. |
+| `baseline` | where a bar without `y2` starts | 0 when left out; it is always in the fitted domain. `'plotMin'`: the foot of the plot, so a level such as CO₂ rises from its fitted low and the scale needs no zero. |
 | `width` | fixed pixels (`14`) or a ratio of the bucket or band (`{ ratio: 0.6 }`), centred | Time bars fill their bucket less a hairline; category bars take 0.6 of their band. |
 | `cornerRadius` | a radius in pixels, or `'capsule'` for fully round ends | A capsule is never shorter than it is wide, so a small value is still a round dot: it grows away from its base (a range grows around its middle). |
 | `squareBase` | keeps the corners at the baseline square | |
 | `track` | a full-height track behind each bar, in the `track` paint, with the bar's corners | |
-| `emphasis` | which bars carry the full paint; the rest take its muted mix | `'current'`: the bucket that is partial, holds now or reaches the end of a window that ends now, or on a category scale the last item. `{ atLeast: n }`: bars whose value (or high) reaches `n`. The paint must be solid (`INVALID_PAINT`). |
+| `emphasis` | which bars carry the full paint; the rest take its muted mix | `'current'`: the bucket that is partial, holds now or reaches the end of a window that ends now, or on a category scale the last item. `{ atLeast: n }`: bars whose value (or high) reaches `n`, which may be a number setting (a limit). The paint must be solid (`INVALID_PAINT`). |
 | `future` | `'dots'`: a faint dot at the baseline for each bucket still to come in the window, such as the hours left today | Time window scales only (`SCALE_KIND`); at most the report's `maxItems`. |
 | `dividers` | dashed lines between neighbouring slots, as columns | |
 
@@ -129,6 +133,43 @@ it changes; it is never only the empty part. A tick meter fills the width it is 
 Paints are system paints, palette colors or chart gradients. A chart gradient's coordinates are plot fractions: `[0,0]`
 is the plot's top-left and `[1,1]` its bottom-right.
 
+## Owner settings
+
+Built-ins are generic by data shape; the Owner tunes them with settings (P-HAK-18, HAK-487).
+
+```ts
+const settings = {
+  color: colorSetting('Colour', 'teal'),
+  period: choiceSetting('Period', '6h', [{ value: '6h', label: '6 h' }, { value: '24h', label: '24 h' }]),
+  limit: numberSetting('Limit', 1000, -100000, 100000, 0.1),
+}
+const sensor = historyInput('sensor', 'history.sample.v1', { window: setting(settings, 'period'), resolution: 'raw', maxItems: 288 })
+plot.rule(setting(settings, 'limit'), 'accent', '{value}')
+plot.bar('s', { …, emphasis: { atLeast: setting(settings, 'limit') } })
+fixedDomain(setting(settings, 'scaleMin'), setting(settings, 'scaleMax'))
+```
+
+- **Colour.** `colorSetting(label, initial)` (setting kind `color`): `key` follows the household's key colour, or one of
+  the categorical colours (`amber`, `blue`, `red`, `green`, `purple`, `teal`, `pink`, `grey`). The host paints the
+  widget's accent with it, so `accent` marks, fades, pills and accent text all follow; no layout reads it. Studio offers
+  Household and the eight colours. At most one per package (`COLOR_SETTING`); tinted appearance still turns it into the
+  key colour.
+- **Period.** A history request's `window` may be `setting(settings, key)` naming a choice setting whose options are all
+  history windows (`HISTORY_WINDOW` otherwise). The host asks for the Owner's window (`historyWindowFor`); every option
+  shares the resolution and `maxItems`, so size them for the longest. Two series on one time axis must name the same
+  setting. A caption can name the period with one text per option under `when`.
+- **Limit, goal and scale.** A rule's value, a bar emphasis threshold and either end of a fixed domain may be a number
+  setting (`SETTING_MISSING` otherwise). The host reads the setting when it draws. A scale the Owner switches between
+  automatic and fixed is two charts under `when` on a choice setting, one fitted and one fixed.
+
+## Charts of a repeated entry
+
+Inside a repeat over a history list input's entries, a chart may draw the repeated entry's own list:
+`sources: { s: { ref: '$item.intervals' } }` (HAK-489). It is checked and drawn as that input's history, so a list of
+state histories becomes one lane per entry, each with its own text beside it, as in
+[Timeline](../../../examples/widget-v3/timeline.ts). Give such a chart a fixed height and `frame({ width: 'fill' })` to
+span its row.
+
 ## What validation catches
 
 Fields are checked against the bound list's item schema even when the list is empty: a typo, a meter bound as a series,
@@ -138,6 +179,10 @@ Chart work is charged to the same scene budget at the requested `maxItems`: a li
 stepped, plus one per item for an area's closing), while points, bars, intervals and cells cost one mark per item. A
 bar's track, divider and future dot each cost one more mark per item, an end dot two marks, a part one mark (the total
 one more), and a current-label pill two.
+
+A history input's summary also gives `summary.mean` (the average known reading or bucket, as `plot.mean` draws it) and,
+for state history, `summary.openings`, `summary.ongoing` and `summary.since` (when the ongoing span began), each null
+where the kind has none.
 
 `summary` names the generic formatter that will state the chart in words: `latest`, `extrema`, `compare`, `sum` or
 `transitions`.

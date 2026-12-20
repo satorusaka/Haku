@@ -2,7 +2,8 @@
 // Decimals (-1 = Auto); the field works in strings, so its value maps back to the option's own value on change. A list or
 // optionIcons setting (HAK-352) reads an input field by ref, such as `control.modes`; the fields read it as v2's source.
 import type { V2SettingDeclaration, V2SettingValue } from "@haku/contracts"
-import type { V3Drawer, V3Manifest, V3Ref, V3Setting } from "@haku/contracts/v3"
+import { calendarColors, type V3Drawer, type V3Manifest, type V3Ref, type V3Setting } from "@haku/contracts/v3"
+import { calendarColorNames } from "@/features/integrations/calendar-color"
 
 /** An input field ref as v2's choice source: `control.modes` is the `modes` field of the `control` input. */
 export function optionSource(ref: V3Ref): { input: string; field: string } {
@@ -20,6 +21,9 @@ export function fieldDeclaration(setting: V3Setting): V2SettingDeclaration {
       of: { choices: Array.isArray(setting.options) ? setting.options : { from: optionSource(setting.options) } },
       ...(setting.offeredBy ? { offeredBy: optionSource(setting.offeredBy) } : {}), ...(setting.names ? { names: setting.names } : {}) }
     case "optionIcons": return { kind: "optionIcons", label: setting.label, default: setting.default, of: { choices: { from: optionSource(setting.options) } } }
+    // P-HAK-18: the widget's colour, the household's key colour or a categorical colour, picked from a menu.
+    case "color": return { kind: "choice", label: setting.label, default: setting.default,
+      choices: [{ value: "key", label: "Household" }, ...calendarColors.map(color => ({ value: color, label: calendarColorNames[color] }))] }
     default: return setting as V2SettingDeclaration
   }
 }

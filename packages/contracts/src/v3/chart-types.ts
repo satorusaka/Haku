@@ -4,10 +4,15 @@ import type { V3ScenePaint } from './scene-types.ts'
 
 /** An item field of the selected source: a name, or one level deep such as max.value in an envelope bucket. */
 export type V3ChartField = string
+/**
+ * A number the chart reads: a literal, or a `$settings` ref to a number setting (P-HAK-18), so the Owner sets a limit, a
+ * goal or a fixed scale. The host reads the setting when it draws.
+ */
+export type V3ChartNumber = number | { ref: `$settings.${string}` }
 export type V3ChartLinear = {
   kind: 'linear'
   /** fit: observed extrema and included rules, padded outward. includeZero: fit that always reaches zero. */
-  domain: 'fit' | 'includeZero' | [number, number]
+  domain: 'fit' | 'includeZero' | [V3ChartNumber, V3ChartNumber]
   unit?: string
   padding?: 'auto' | 'none'
   /** The smallest step worth showing; a constant series spans ± this. */
@@ -19,12 +24,20 @@ export type V3ChartScales = {
   /** window: a history report's requested window. items: the first to the last instant drawn, for forecasts (HAK-296). */
   /** `padding: 'halfStep'` (items only) pads the domain by half an item step either side, so points sit mid-column (HAK-458). */
   /** category (HAK-484): one band per item, in list order, named by a field such as `entry.name`. */
-  x?: { kind: 'time'; domain: 'window' | 'items'; padding?: 'halfStep' } | { kind: 'band'; field: V3ChartField; count: number }
+  x?: { kind: 'time'; domain: 'window' | 'items'; padding?: 'halfStep' } | V3ChartBand
     | { kind: 'category'; field: V3ChartField }
-  y?: V3ChartLinear | { kind: 'band'; field: V3ChartField; count: number }
-  /** Inclusive lower edges. Values below the first threshold take the first paint, so paints = thresholds + 1. */
-  color?: { kind: 'steps'; field: V3ChartField; thresholds: number[]; paints: string[] }
+  y?: V3ChartLinear | V3ChartBand
+  /**
+   * Inclusive lower edges. Values below the first threshold take the first paint, so paints = thresholds + 1. With
+   * `of: 'max'` (P-HAK-18) the thresholds are shares (0–1] of the largest value drawn, for levels relative to the data.
+   */
+  color?: { kind: 'steps'; field: V3ChartField; thresholds: number[]; paints: string[]; of?: 'max' }
 }
+/**
+ * Zero-based integer cells. `of` (P-HAK-18) folds an instant field onto the household's clock instead: `hour` puts an
+ * item in its local hour of the day (24 cells), `weekday` in its local day of the week from Monday (7 cells).
+ */
+export type V3ChartBand = { kind: 'band'; field: V3ChartField; count: number; of?: 'hour' | 'weekday' }
 type Sourced = { source: string }
 type Plotted = Sourced & { x: V3ChartField; y: V3ChartField; paint: string }
 /** A value read from a source: its low, high or average (HAK-485). */
@@ -33,7 +46,7 @@ export type V3ChartStat = { stat: 'min' | 'max' | 'mean'; source: string; field:
  * Which bars carry the full paint; the rest take a muted mix of it that the host picks per theme (HAK-484). `current`:
  * the bucket that is partial or holds now, or on a category scale the last item. `atLeast`: bars whose value reaches it.
  */
-export type V3ChartEmphasis = 'current' | { atLeast: number }
+export type V3ChartEmphasis = 'current' | { atLeast: V3ChartNumber }
 export type V3ChartMark =
   | (Plotted & { type: 'line'; gaps?: 'break'; curve?: 'linear' | 'stepAfter' | 'monotone'; pattern?: 'solid' | 'dash' | 'dot'; stroke?: number
       /** A dot with a soft halo on the latest point (HAK-485). */
@@ -45,8 +58,8 @@ export type V3ChartMark =
       x2?: V3ChartField
       /** A range bar from y to y2, such as a day's low to high (HAK-484). No baseline then. */
       y2?: V3ChartField
-      /** Where a bar without y2 starts; 0 when left out. */
-      baseline?: number
+      /** Where a bar without y2 starts; 0 when left out. `plotMin`: the foot of the plot, so a fitted scale needs no zero (P-HAK-18). */
+      baseline?: number | 'plotMin'
       /** Fixed pixels, or a ratio of the bucket or band. Time bars fill their bucket and category bars 0.6 of the band by default. */
       width?: number | { ratio: number }
       /** Corner radius in pixels, or capsule for fully round ends (a capsule is never shorter than it is wide). */
@@ -61,10 +74,15 @@ export type V3ChartMark =
       /** Dashed lines between neighbouring bars' slots. */
       dividers?: boolean })
   | (Sourced & { type: 'interval'; x: V3ChartField; x2: V3ChartField; paint: string;
-      where?: { field: V3ChartField; equals: string | number | boolean }; openEnd?: 'asOf' })
-  | (Sourced & { type: 'rect'; x: V3ChartField; y: V3ChartField; color: V3ChartField })
+      where?: { field: V3ChartField; equals: string | number | boolean }; openEnd?: 'asOf'
+      /** `current`: the ongoing span carries the full paint, earlier spans its muted mix (P-HAK-18). */
+      emphasis?: 'current'
+      /** Corner radius of each span and the lane, or capsule for round ends; a capsule span is never narrower than it is tall. */
+      cornerRadius?: number | 'capsule' })
+  /** `shape: 'dot'` (P-HAK-18) draws each cell as a dot whose size and strength grow with its colour step; the lowest step is a faint pin. */
+  | (Sourced & { type: 'rect'; x: V3ChartField; y: V3ChartField; color: V3ChartField; shape?: 'cell' | 'dot' })
   /** A horizontal reference line. `{value}` in the label is the rule's value, so a mean reads "10.8 AVG" (HAK-485). */
-  | { type: 'rule'; axis: 'y'; value: number | V3ChartStat; label?: string; paint: string; labelAlign?: 'start' | 'end' }
+  | { type: 'rule'; axis: 'y'; value: V3ChartNumber | V3ChartStat; label?: string; paint: string; labelAlign?: 'start' | 'end' }
   | { type: 'label'; source: string; stat: 'min' | 'max' | 'latest'; field: V3ChartField; paint?: string }
   /**
    * Parts of a whole (HAK-486): each item's `value` as one part, in list order, with even gaps between them. `bar` is one

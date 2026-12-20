@@ -10,6 +10,17 @@ export const historyKinds = ['sample', 'envelope', 'delta', 'state'] as const
 export type HistoryKind = typeof historyKinds[number]
 export const historyWindows = ['6h', '24h', '7d', 'localDay'] as const
 export const historyResolutions = ['raw', 'minute', 'hour', 'day'] as const
+/**
+ * The window a history request asks for: its own, or the Owner's choice when it names a choice setting (P-HAK-18), else
+ * that setting's default. Anything else falls back to 6h, which validation never lets through.
+ */
+export function historyWindowFor(window: typeof historyWindows[number] | { ref: string }, settings: Readonly<Record<string, unknown>> = {},
+  declared: Readonly<Record<string, { default?: unknown }>> = {}): typeof historyWindows[number] {
+  if (typeof window === 'string') return window
+  const key = window.ref.slice('$settings.'.length)
+  const value = Object.hasOwn(settings, key) ? settings[key] : Object.hasOwn(declared, key) ? declared[key]!.default : undefined
+  return (historyWindows as readonly unknown[]).includes(value) ? value as typeof historyWindows[number] : '6h'
+}
 type Common = {
   metric: string; unit: string; window: HistorySpan; zone: string
   resolution: typeof historyResolutions[number]; maxItems: number
@@ -56,8 +67,10 @@ const common = (kind: HistoryKind): V2ObjectSchema['properties'] => ({
   asOf: instant, generatedAt: instant, freshUntil: instant, revision: { type: 'string', maxLength: 32 },
   // Filled in by the host from the checked report (historyDerived), so text can show them; a provider never sends them.
   summary: { type: 'object', properties: { latest: derivedNumber, min: derivedNumber, max: derivedNumber, total: derivedNumber,
-    previous: derivedNumber, change: derivedNumber, changePercent: derivedNumber },
-    required: ['latest', 'min', 'max', 'total', 'previous', 'change', 'changePercent'] },
+    previous: derivedNumber, change: derivedNumber, changePercent: derivedNumber,
+    // State history (P-HAK-18): confirmed openings, whether the last state is still open, and since when.
+    mean: derivedNumber, openings: derivedNumber, ongoing: { type: 'boolean', nullable: true }, since: { ...instant, nullable: true } },
+    required: ['latest', 'min', 'max', 'total', 'previous', 'change', 'changePercent', 'mean', 'openings', 'ongoing', 'since'] },
   // The previous period, when the input asks to compare (HAK-485). Filled in by the host.
   previous: { type: 'object', properties: { window: span(), latest: derivedNumber, min: derivedNumber, max: derivedNumber, total: derivedNumber },
     required: ['window', 'latest', 'min', 'max', 'total'] },
@@ -289,7 +302,16 @@ export const historyFresh = (report: HistoryReport, now: number) => now < histor
 export function historyDerived(report: HistoryReport, now: number) {
   const summary = summarizeHistory(report, now)
   const derived = { latest: summary.latest?.value ?? null, min: summary.min?.value ?? null, max: summary.max?.value ?? null, total: summary.knownTotal ?? null }
-  return { ...derived, ...historyChange(report, derived) }
+  // State history: confirmed openings, whether the last state is still open (while fresh) and when that span began.
+  const last = report.kind === 'state' ? report.intervals.at(-1) : undefined
+  const state = report.kind === 'state'
+    ? { openings: summary.openings ?? 0, ongoing: summary.ongoing ?? false, since: summary.ongoing && last ? last.start : null }
+    : { openings: null, ongoing: null, since: null }
+  // The average of the known readings (samples) or buckets (delta), as a chart's mean rule draws it (P-HAK-18).
+  const known = report.kind === 'sample' ? report.samples.flatMap(s => s.value === null ? [] : [s.value])
+    : report.kind === 'delta' ? report.buckets.flatMap(b => b.delta === null ? [] : [b.delta]) : []
+  const mean = known.length ? Number((known.reduce((sum, v) => sum + v, 0) / known.length).toPrecision(12)) : null
+  return { ...derived, ...historyChange(report, derived), mean, ...state }
 }
 
 /**

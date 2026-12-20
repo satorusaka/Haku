@@ -7,7 +7,7 @@ import { v3FootprintSpan, v3FootprintsOverlap } from './footprints.ts'
 import { clockField } from './clock.ts'
 import { sunField } from './sun.ts'
 import { checkChart, isHistoryCapability } from './chart-semantics.ts'
-import { historyCapabilityKind, historyCaps } from './history.ts'
+import { historyCapabilityKind, historyCaps, historyWindows } from './history.ts'
 import { calendarCaps, calendarColors, calendarRangeCapability, isCalendarColor } from './calendar-range.ts'
 import { layoutActions } from './grants.ts'
 import { inputReportSchema, isListInput, v3ListInputCap } from './list-input.ts'
@@ -36,6 +36,7 @@ export function validSetting(s: V3Setting, value: unknown) {
     case 'number': return typeof value === 'number' && s.min <= value && value <= s.max && isStep(value, s.min, s.step)
     case 'choice': return s.options.some(option => option.value === value)
     case 'icon': return isIconName(value)
+    case 'color': return value === 'key' || isCalendarColor(value)
     case 'list': {
       // Null follows the device, so only a list of an input's options can hold it.
       if (value === null) return !Array.isArray(s.options)
@@ -77,6 +78,7 @@ export function settingType(setting: V3Setting): Schema {
       : { type: 'string', maxLength: 64, enum: values as string[] }
   }
   if (setting.kind === 'icon') return { type: 'string', maxLength: 64 }
+  if (setting.kind === 'color') return { type: 'string', maxLength: 8, enum: ['key', ...calendarColors] }
   if (setting.kind === 'hourCycle') return { type: 'string', maxLength: 4, enum: ['auto','h23','h12'] }
   if (setting.kind === 'list') return {
     type: 'array', maxItems: setting.max, nullable: !Array.isArray(setting.options),
@@ -138,6 +140,13 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     else if (input.history) {
       const cap = historyCaps[historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]]
       if (input.history.maxItems > cap) issues.push(issue('HISTORY_CAP','/inputs/' + alias + '/history/maxItems','≤ ' + cap,String(input.history.maxItems),'Request fewer items or a coarser resolution.'))
+      // P-HAK-18: the Owner picks the period from a choice setting whose options are all history windows.
+      if (typeof input.history.window === 'object') {
+        const declared = own(manifest.settings, input.history.window.ref.slice('$settings.'.length))
+        if (declared?.kind !== 'choice' || !declared.options.every(option => (historyWindows as readonly unknown[]).includes(option.value)))
+          issues.push(issue('HISTORY_WINDOW','/inputs/' + alias + '/history/window','a choice setting of history windows',input.history.window.ref,
+            'Offer the windows as a choice setting: options 6h, 24h, 7d or localDay.'))
+      }
     }
   }
   for (const [alias,input] of Object.entries(manifest.inputs)) {
@@ -171,6 +180,9 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
   const backgrounds = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'background')
   for (const [name] of backgrounds.slice(1)) issues.push(issue('BACKGROUND_SETTING','/settings/' + pointerPart(name),
     'at most one background setting',String(backgrounds.length),'Keep one background setting; it switches the whole tile surface.'))
+  const colors = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'color')
+  for (const [name] of colors.slice(1)) issues.push(issue('COLOR_SETTING','/settings/' + pointerPart(name),
+    'at most one color setting',String(colors.length),'Keep one color setting; it paints the whole widget\'s accent.'))
   const cycles = Object.entries(manifest.settings).filter(([, setting]) => setting.kind === 'hourCycle')
   for (const [name] of cycles.slice(1)) issues.push(issue('HOUR_CYCLE_SETTING','/settings/' + pointerPart(name),
     'at most one hour cycle setting',String(cycles.length),'Keep one hour cycle setting; it sets the whole widget\'s clock.'))
@@ -532,7 +544,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
           }, (source,at) => {
             const list = resolve({ref:source.ref},at,scope,['array'])
             if (!list) return
-            const alias = source.ref.split('.')[0]!
+            // Inside a repeat over a history list input's entries, `$item.<list>` is that entry's own history (P-HAK-18).
+            const alias = ownerOf(source.ref,scope)
             const input = own(manifest.inputs,alias)
             const history = input && isHistoryCapability(input.capability)
               ? { kind: historyCapabilityKind[input.capability], request: input.history } : undefined
@@ -545,7 +558,7 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
               return
             }
             return { list: each, history, repeat: list.type === 'array' ? list.maxItems : 1 }
-          })
+          }, manifest.settings)
           break
         // The More button opens the host-drawn drawer (ADR-039): one per layout, never inside a control or a list.
         case 'more':

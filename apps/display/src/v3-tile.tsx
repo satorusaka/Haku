@@ -48,7 +48,7 @@ function useRequested(manifest: V3Manifest, widget: DisplayWidget, host: Pick<Ti
         const ids = boundIds(widget.bindings[key])
         if (manifest.inputs[key]!.history) {
           // A list input reads each entry's history, named as the snapshot names them (HAK-481).
-          const resource = await readHistory(displayPaths, manifest, key, ids, abort.signal, names[key])
+          const resource = await readHistory(displayPaths, manifest, key, ids, abort.signal, names[key], widget.settings)
           const freshUntil = historyFreshUntil(resource)
           next = Math.min(next, Number.isFinite(freshUntil) ? Math.max(30_000, freshUntil - now) : historyFallbackMs)
           return [key, resource]

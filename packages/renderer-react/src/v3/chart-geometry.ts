@@ -1,6 +1,7 @@
 // Chart scales and geometry (HAK-229, Widget Framework doc 17). Pure arithmetic: given a chart, its checked reports and
 // a plot size, return plain shapes in plot pixels. No React, no DOM, no measurement. Axes and labels are HAK-230.
-import { historyTime, type HistoryReport, type V3Chart, type V3ChartLinear, type V3ChartMark } from '@haku/contracts/v3'
+import { knownZone, local } from './chart-text.ts'
+import { historyTime, isChartStat, type HistoryReport, type V3Chart, type V3ChartLinear, type V3ChartMark, type V3ChartNumber } from '@haku/contracts/v3'
 
 export type Plot = { width: number; height: number }
 /** `label`: the legend's name for a source drawn per list entry (HAK-481), its entry's name. */
@@ -11,7 +12,9 @@ type Toned = { tone?: string; index?: number }
 export type ChartShape =
   | { kind: 'path'; mark: number; d: string; paint: string; fill: boolean; stroke?: number; pattern?: 'solid' | 'dash' | 'dot' }
   /** `faint`: a placeholder for a bucket still to come (HAK-485). */
-  | { kind: 'dot'; mark: number; at: Point; radius: number; paint: string; faint?: boolean }
+  | { kind: 'dot'; mark: number; at: Point; radius: number; paint: string; faint?: boolean
+      /** A dot cell's opacity by its colour step (P-HAK-18). */
+      strength?: number }
   /**
    * A bar, interval span, cell or split-bar part. `radius` rounds its corners (a capsule is half its width), except the
    * `base` side when that is square. `muted`: drawn in the host's muted mix of its paint, as a past period (HAK-484).
@@ -83,6 +86,8 @@ export function niceStep(span: number, intervals: number, resolution = 0) {
   return 10 * power
 }
 const snap = (value: number) => Number(value.toPrecision(12))
+/** A chart number after the host has read its settings (resolveChartSettings); an unread setting is NaN. */
+export const literal = (value: V3ChartNumber) => typeof value === 'number' ? value : NaN
 
 /**
  * A linear domain. fit: observed values and rules, with edges moved out to the next step multiple (a value already on
@@ -91,7 +96,7 @@ const snap = (value: number) => Number(value.toPrecision(12))
  * includeZero: the same fit, stretched to reach zero. Temperature never gets an implicit zero.
  */
 export function linearDomain(scale: V3ChartLinear, values: number[], intervals = 4): { domain: [number, number]; step?: number } {
-  if (Array.isArray(scale.domain)) return { domain: [scale.domain[0], scale.domain[1]] }
+  if (Array.isArray(scale.domain)) return { domain: [literal(scale.domain[0]), literal(scale.domain[1])] }
   const finite = values.filter(Number.isFinite)
   const zero = scale.domain === 'includeZero'
   if (zero) finite.push(0)
@@ -262,7 +267,7 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
       if (mark.type === 'bar' && mark.y2 !== undefined) for (const item of sources[mark.source]?.items ?? []) {
         const v = num(read(item, mark.y2)); if (v !== undefined) values.push(v)
       }
-      if (mark.type === 'bar' && mark.y2 === undefined) values.push(mark.baseline ?? 0)
+      if (mark.type === 'bar' && mark.y2 === undefined && mark.baseline !== 'plotMin') values.push(mark.baseline ?? 0)
       if (mark.type === 'area' && typeof mark.baseline === 'number') values.push(mark.baseline)
       if (mark.type === 'rule' && typeof mark.value === 'number' && !Array.isArray(chart.scales.y.domain)) values.push(mark.value)
     }
@@ -326,7 +331,8 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
       case 'bar': {
         const source = sources[mark.source]
         if (!source || !yScale) return
-        const baseline = mark.baseline ?? 0
+        // `plotMin` (P-HAK-18): stems rise from the foot of a fitted plot, so a level such as CO₂ needs no zero.
+        const baseline = mark.baseline === 'plotMin' ? low : mark.baseline ?? 0
         const base = y(baseline)
         const items = source.items
         // Each item's slot: its bucket on a time scale, its band on a category scale.
@@ -378,7 +384,7 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
             if (bottom > H) { top -= bottom - H; bottom = H }
           }
           const emphasis = mark.emphasis
-          const muted = emphasis === undefined ? false : emphasis === 'current' ? !current : Math.max(v, v2 ?? -Infinity) < emphasis.atLeast
+          const muted = emphasis === undefined ? false : emphasis === 'current' ? !current : Math.max(v, v2 ?? -Infinity) < literal(emphasis.atLeast)
           const r = radius(w)
           shapes.push({ kind: 'rect', mark: index, x: left, y: top, width: w, height: bottom - top, paint: mark.paint,
             ...(current ? { current } : {}), ...(partial ? { partial } : {}), ...(muted ? { muted } : {}), ...(r ? { radius: r } : {}),
@@ -402,10 +408,13 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
         if (!source) return
         const asOf = source.report ? historyTime(source.report.asOf)! : end
         // The lane covers known time only: it runs to the cutoff and leaves unknown spans to their hatching.
+        // Rounded lanes and spans (P-HAK-18): a capsule is never narrower than it is tall.
+        const radius = mark.cornerRadius === 'capsule' ? H / 2 : mark.cornerRadius ?? 0
+        const round = radius ? { radius: Math.min(radius, H / 2) } : {}
         let cursor = 0
         for (const [from, to] of [...unknown, [x(Math.min(asOf, now, end)), Infinity] as const]) {
           const stop = Math.min(from, x(Math.min(asOf, now, end)))
-          if (stop > cursor) shapes.push({ kind: 'track', mark: index, x: cursor, width: stop - cursor, height: H })
+          if (stop > cursor) shapes.push({ kind: 'track', mark: index, x: cursor, width: stop - cursor, height: H, ...round })
           cursor = Math.max(cursor, to)
         }
         for (const item of source.items) {
@@ -415,9 +424,17 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
           const open = rawEnd === null && mark.openEnd === 'asOf'
           const to = open ? Math.min(asOf, now, end) : time(rawEnd)
           if (from === undefined || to === undefined || to <= from) continue
-          const left = x(Math.max(from, start)), right = x(Math.min(to, end))
-          // Short spans keep their true width; the description, not the drawing, carries their count.
-          shapes.push({ kind: 'rect', mark: index, x: left, y: 0, width: Math.max(0, right - left), height: H, paint: mark.paint, ...(open ? { openEnd: true } : {}) })
+          let left = x(Math.max(from, start)), right = x(Math.min(to, end))
+          // Short spans keep their true width; the description, not the drawing, carries their count. A capsule span is
+          // at least as wide as it is tall, centred on its true span and kept inside the plot.
+          if (mark.cornerRadius === 'capsule' && right - left < H) {
+            const middle = (left + right) / 2
+            left = Math.min(Math.max(0, middle - H / 2), Math.max(0, W - H)); right = left + Math.min(H, W)
+          }
+          // With emphasis, only the ongoing span carries the full paint; earlier spans take its muted mix.
+          const muted = mark.emphasis === 'current' && !open
+          shapes.push({ kind: 'rect', mark: index, x: left, y: 0, width: Math.max(0, right - left), height: H, paint: mark.paint,
+            ...(open ? { openEnd: true } : {}), ...(muted ? { muted } : {}), ...round })
         }
         return
       }
@@ -426,24 +443,49 @@ export function chartGeometry(chart: V3Chart, sources: Record<string, ChartSourc
         const { x: bx, y: by, color } = chart.scales
         if (!source || bx?.kind !== 'band' || by?.kind !== 'band' || color?.kind !== 'steps') return
         // Cells are square: one whole-pixel pitch from the tighter axis, the grid centred in the plot on whole pixels.
+        // Dots (P-HAK-18) take each axis's own pitch, so a 24 × 7 week fills its plot.
+        const dots = mark.shape === 'dot'
         const fitted = Math.min(W / bx.count, H / by.count)
-        const pitch = fitted >= 2 ? Math.floor(fitted) : fitted
-        const ox = Math.round((W - pitch * bx.count) / 2), oy = Math.round((H - pitch * by.count) / 2)
-        for (const item of source.items) {
-          const column = num(read(item, mark.x)), row = num(read(item, mark.y)), value = num(read(item, mark.color))
+        const square = fitted >= 2 ? Math.floor(fitted) : fitted
+        const [px, py] = dots ? [W / bx.count, H / by.count] : [square, square]
+        const ox = dots ? 0 : Math.round((W - px * bx.count) / 2), oy = dots ? 0 : Math.round((H - py * by.count) / 2)
+        // A zone the host can't read (a broken report) folds on UTC rather than failing the chart.
+        const zone = knownZone(source.report?.zone)
+        // A folded band reads an instant on the household's clock: its hour of the day, or its weekday from Monday.
+        const cell = (scale: typeof bx, field: string) => {
+          if (!scale.of) return num(read(item, field))
+          const t = time(read(item, field))
+          if (t === undefined) return undefined
+          const at = local(t, zone)
+          return scale.of === 'hour' ? Math.floor(at.minutes / 60) : (at.weekday + 6) % 7
+        }
+        let item: Record<string, unknown> = {}
+        const values = source.items.map(entry => num(read(entry, mark.color))).filter((v): v is number => v !== undefined)
+        // Shares of the largest value (of: 'max'): levels relative to the data drawn.
+        const largest = values.length ? Math.max(...values) : 0
+        const thresholds = color.of === 'max' ? color.thresholds.map(share => largest > 0 ? share * largest : Infinity) : color.thresholds
+        for (const entry of source.items) {
+          item = entry
+          const column = cell(bx, mark.x), row = cell(by, mark.y), value = num(read(item, mark.color))
           if (column === undefined || row === undefined || value === undefined) continue
           if (!Number.isInteger(column) || !Number.isInteger(row) || column < 0 || row < 0 || column >= bx.count || row >= by.count) { clipped++; continue }
-          const bin = color.thresholds.filter(threshold => value >= threshold).length
-          shapes.push({ kind: 'rect', mark: index, x: ox + column * pitch, y: oy + row * pitch, width: pitch, height: pitch, paint: color.paints[bin]! })
+          const bin = thresholds.filter(threshold => value >= threshold).length
+          if (dots) {
+            // The lowest step is a faint pin; each step up is a larger, stronger dot, never wider than its cell.
+            const steps = thresholds.length, share = bin / steps, room = Math.max(1, Math.min(px, py) / 2 - 0.5)
+            const radius = bin === 0 ? Math.min(1.3, room) : Math.min(room, 1.6 + share * (room - 1.6))
+            shapes.push({ kind: 'dot', mark: index, at: [ox + (column + 0.5) * px, oy + (row + 0.5) * py], radius, paint: color.paints[bin]!,
+              ...(bin === 0 ? { faint: true } : { strength: 0.35 + 0.65 * share }) })
+          } else shapes.push({ kind: 'rect', mark: index, x: ox + column * px, y: oy + row * py, width: px, height: py, paint: color.paints[bin]! })
         }
         return
       }
       case 'rule': {
         if (!yScale) return
-        const stat = typeof mark.value === 'number' ? undefined : mark.value
+        const stat = isChartStat(mark.value) ? mark.value : undefined
         const items = stat ? sources[stat.source]?.items ?? [] : []
-        const value = !stat ? mark.value as number : stat.stat === 'mean' ? meanOf(items, stat.field) : statOf(items, stat.field, stat.stat)?.value
-        if (value === undefined) return
+        const value = !stat ? literal(mark.value as V3ChartNumber) : stat.stat === 'mean' ? meanOf(items, stat.field) : statOf(items, stat.field, stat.stat)?.value
+        if (value === undefined || !Number.isFinite(value)) return
         // A threshold outside a fixed domain is never hidden: it sits on the edge with an off-scale cue.
         const offScale = value > high ? 'above' : value < low ? 'below' : undefined
         shapes.push({ kind: 'rule', mark: index, y: yScale(Math.min(high, Math.max(low, value))), value, paint: mark.paint,

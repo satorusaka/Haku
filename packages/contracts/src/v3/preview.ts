@@ -5,7 +5,7 @@ import { v2ReportValidator, v2SampleValue } from '../v2-capabilities.ts'
 import type { V3Diagnostic, V3Manifest, V3Preview, V3PreviewSample, V3Registry } from './types.ts'
 import { validSetting } from './semantics.ts'
 import { error, pointerPart } from './wire.ts'
-import { checkHistory, historyCapabilityKind, type HistoryReport } from './history.ts'
+import { checkHistory, historyCapabilityKind, historyWindowFor, type HistoryReport } from './history.ts'
 import { addDays, civilDateOf } from './calendar.ts'
 import { calendarRangeCapability, checkCalendarRange, type CalendarRangeReport } from './calendar-range.ts'
 import { isListInput, listEntrySchema, listInputLimit, listReport } from './list-input.ts'
@@ -62,7 +62,7 @@ export function generatedReport(input: V3Manifest['inputs'][string], alias: stri
   if (!contract) return null
   if (Object.hasOwn(historyCapabilityKind, input.capability)) {
     const kind = historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]
-    const window = { start: iso(now - hours[input.history?.window ?? '6h'] * 3_600_000), end: iso(now) }
+    const window = { start: iso(now - hours[input.history ? historyWindowFor(input.history.window) : '6h'] * 3_600_000), end: iso(now) }
     return { kind, metric: alias, unit: '', zone, window, asOf: iso(now), generatedAt: iso(now), freshUntil: iso(now + 300_000), revision: 'preview',
       resolution: input.history?.resolution ?? 'raw', maxItems: input.history?.maxItems ?? 1, coverage: [window], gaps: [],
       [kind === 'sample' ? 'samples' : kind === 'state' ? 'intervals' : 'buckets']: [] }

@@ -1,7 +1,7 @@
 // One series per entry (HAK-481): a chart source with `each` names a list input's entries and the list each entry holds.
 // Before drawing, the chart is expanded into an ordinary one: a source per entry, read from a resource of its own (the
 // entry's report), and each mark that draws the source repeated per entry, `paint: 'entry'` in the entry's colour.
-import { calendarColors, type V3Chart, type V3ChartMark } from '@haku/contracts/v3'
+import { calendarColors, isChartStat, type V3Chart, type V3ChartMark } from '@haku/contracts/v3'
 import type { V3Resource } from './model.ts'
 import { toneDark, toneLight } from './tones.ts'
 
@@ -55,7 +55,7 @@ export function expandEntries(chart: V3Chart, resources: Record<string, V3Resour
     copies.set(name, drawn)
   }
   const marks = chart.marks.flatMap((mark): V3ChartMark[] => {
-    const named = 'source' in mark ? mark.source : mark.type === 'rule' && typeof mark.value === 'object' ? mark.value.source : undefined
+    const named = 'source' in mark ? mark.source : mark.type === 'rule' && isChartStat(mark.value) ? mark.value.source : undefined
     const drawn = named !== undefined ? copies.get(named) : undefined
     if (!drawn) return [mark]
     return drawn.map(({ source, paint }) => {

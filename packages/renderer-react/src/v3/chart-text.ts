@@ -18,7 +18,13 @@ function formatter(key: string, make: () => Intl.DateTimeFormat) {
   return value
 }
 const weekdays: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }
-function local(time: number, zone: string): Local {
+/** The zone when Intl knows it, else UTC. */
+export function knownZone(zone: string | undefined): string {
+  if (!zone) return 'UTC'
+  try { formatter('zone|' + zone, () => new Intl.DateTimeFormat('en-US', { timeZone: zone })); return zone } catch { return 'UTC' }
+}
+/** The zone's wall clock at an instant: minutes into the day, the civil day number, weekday (Sunday 0) and offset. */
+export function local(time: number, zone: string): Local {
   const parts = Object.fromEntries(formatter('parts|' + zone, () => new Intl.DateTimeFormat('en-US', {
     timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', weekday: 'short', timeZoneName: 'shortOffset',
   })).formatToParts(time).map(part => [part.type, part.value]))

@@ -46,6 +46,12 @@ export function chartSources(chart: V3Chart, resources: Record<string, V3Resourc
   return { sources }
 }
 
+/** Names of a folded band's cells: two-digit hours (or 12a, 6p on a 12-hour clock), or narrow weekdays from Monday. */
+function foldNames(of: 'hour' | 'weekday', env: TextEnv): string[] {
+  if (of === 'hour') return Array.from({ length: 24 }, (_, h) => env.hourCycle === 'h12' ? `${h % 12 || 12}${h < 12 ? 'a' : 'p'}` : String(h).padStart(2, '0'))
+  const format = new Intl.DateTimeFormat(env.locale, { weekday: 'narrow', timeZone: 'UTC' })
+  return Array.from({ length: 7 }, (_, i) => format.format(Date.UTC(2024, 0, 1 + i))) // 1 January 2024 was a Monday.
+}
 const totalDecimals = (value: number) => Math.abs(value) >= 100 || Number.isInteger(value) ? 0 : 1
 let chartInstances = 0
 const dashes = { solid: undefined, dash: '6 4', dot: '0.5 4' } as const
@@ -72,6 +78,8 @@ type Chrome = {
   plot: { left: number; top: number; width: number; height: number }
   geometry: ChartGeometry
   xLabels: TickLabel[]; yTicks: { y: number; text: string }[]
+  /** Row names of a folded band y axis (P-HAK-18), such as weekday initials: text only, no grid. */
+  rowLabels: { y: number; text: string }[]
   /** The filled pill on the current period's or item's x label (HAK-485), at its centre. */
   pill?: { at: number; text: string; width: number }
   legend: { x: number; y: number; text: string; paint: string; pattern?: 'solid' | 'dash' | 'dot' }[]
@@ -125,7 +133,10 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
   const timeAxis = axes.has('x') && chart.scales.x?.kind === 'time'
   const categoryAxis = axes.has('x') && chart.scales.x?.kind === 'category'
   // A bled chart keeps its axis text at the tile inset: the time axis sits above a bottom bleed, the value axis inside a side one.
-  const xHeight = timeAxis || categoryAxis ? lineHeight + gap + edges.bottom : 0
+  // A folded band (P-HAK-18) names a few hours along x, or each weekday down y.
+  const foldX = axes.has('x') && chart.scales.x?.kind === 'band' ? chart.scales.x.of : undefined
+  const foldY = axes.has('y') && chart.scales.y?.kind === 'band' ? chart.scales.y.of : undefined
+  const xHeight = timeAxis || categoryAxis || foldX ? lineHeight + gap + edges.bottom : 0
   const valueAxis = axes.has('y') && chart.scales.y?.kind === 'linear'
   const half = valueAxis ? Math.ceil(lineHeight / 2) : 0
   const plotHeight = Math.max(0, height - legendHeight - xHeight - half - (xHeight ? 0 : half))
@@ -134,17 +145,26 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
   const linear = chart.scales.y?.kind === 'linear' ? chart.scales.y : undefined
   const yTicks = axes.has('y') && linear && provisional.y
     ? chooseValueTicks(provisional.y.domain, provisional.y.step, plotHeight, lineHeight, linear.unit, env) : []
-  const yWidth = yTicks.length ? Math.ceil(Math.max(...yTicks.map(t => measure(t.text)))) + gap + edges.left : 0
+  const rowNames = foldY ? foldNames(foldY, env) : []
+  const yWidth = yTicks.length ? Math.ceil(Math.max(...yTicks.map(t => measure(t.text)))) + gap + edges.left
+    : rowNames.length ? Math.ceil(Math.max(...rowNames.map(measure))) + gap + edges.left : 0
   // A line's end dot and its halo stay inside the tile's inset, so the plot stops short of a bled right edge (HAK-485).
   const halo = chart.marks.some(mark => mark.type === 'line' && mark.endDot) ? endHalo + edges.right : 0
   const plot = { left: yWidth, top: legendHeight + half, width: Math.max(0, width - yWidth - halo), height: plotHeight }
-  if (plot.width < 16 || plot.height < 8) overflow = true
+  // A lane of spans (P-HAK-18 timeline) still reads as a thin strip; other marks need a plot at least 8 px tall.
+  const lanes = chart.marks.every(mark => mark.type === 'interval')
+  if (plot.width < 16 || plot.height < (lanes ? 4 : 8)) overflow = true
   const geometry = chartGeometry(chart, sources, { width: Math.max(1, plot.width), height: Math.max(1, plot.height) }, now)
   const domain = timeDomain(chart, sources)
   // Day bars name each bar; other time axes take the tick ladder; a category axis names its bands.
   const days = timeAxis && geometry.buckets ? chooseBucketLabels(geometry.buckets, plot.width, measure, env, gap) : undefined
   const ticks = timeAxis && domain && !days ? chooseTimeTicks(domain[0], domain[1], plot.width, measure, env, gap) : undefined
   let xLabels = days?.labels ?? ticks?.labels ?? (categoryAxis && geometry.categories ? chooseCategoryLabels(geometry.categories, plot.width, measure, gap) : [])
+  if (foldX) {
+    const names = foldNames(foldX, env), every = foldX === 'hour' ? 6 : 1
+    xLabels = names.flatMap((text, i) => i % every ? [] : [{ at: plot.width * (i + 0.5) / names.length, text, anchor: 'middle' as const }])
+  }
+  const rowLabels = rowNames.map((text, i) => ({ y: plot.height * (i + 0.5) / rowNames.length, text }))
   // The current period's label sits in a pill; tick labels it would cover give way to it.
   let pill: Chrome['pill']
   const current = geometry.current
@@ -160,7 +180,7 @@ function layoutChart(chart: V3Chart, sources: Record<string, ChartSourceData>, w
   }
   // A threshold is never hidden silently: its label must fit across the plot.
   for (const shape of geometry.shapes) if (shape.kind === 'rule' && shape.label && measure(ruleText(shape.label, shape.value, env)) > plot.width) overflow = true
-  return { plot, geometry, xLabels, yTicks, legend, overflow, lineHeight, measure, edges, ...(pill ? { pill } : {}) }
+  return { plot, geometry, xLabels, yTicks, rowLabels, legend, overflow, lineHeight, measure, edges, ...(pill ? { pill } : {}) }
 }
 
 export function ChartRenderer({ chart: authored, resources: bound, now, env, paints: given = {}, path, limits: allowed, redacted }: Props) {
@@ -245,6 +265,7 @@ export function ChartRenderer({ chart: authored, resources: bound, now, env, pai
       <line x1={0} x2={12} y1={chrome.lineHeight / 2} y2={chrome.lineHeight / 2} stroke={paint(item.paint)} strokeWidth={2} strokeLinecap="round" strokeDasharray={dashes[item.pattern ?? 'solid']}/>
       <text x={18} y={baseline}>{item.text}</text>
     </g>)}
+    {chrome.rowLabels.map((row, i) => <text key={'r' + i} className="hv3-chart-tick" data-axis="y" x={plot.left - chrome.lineHeight * 0.4} y={plot.top + row.y} textAnchor="end" dominantBaseline="middle">{row.text}</text>)}
     {chrome.yTicks.map((tick, i) => <text key={i} className="hv3-chart-tick" data-axis="y" x={plot.left - chrome.lineHeight * 0.4} y={plot.top + tick.y} textAnchor="end" dominantBaseline="middle">{tick.text}</text>)}
     {chrome.pill && <g className="hv3-chart-pill" data-axis="x" data-current="true">
       <rect x={plot.left + chrome.pill.at - chrome.pill.width / 2} y={plot.top + plot.height + chrome.lineHeight * 0.4 + baseline - chrome.lineHeight * 0.85}
@@ -273,7 +294,7 @@ export function ChartRenderer({ chart: authored, resources: bound, now, env, pai
                 {draw(shape.d, move ? { className: move.className, style: move.style } : {})}
               </g>
             }
-            case 'dot': return <circle key={i} {...data} cx={shape.at[0]} cy={shape.at[1]} r={shape.radius} fill={paint(shape.paint)} opacity={shape.faint ? 0.35 : undefined} data-faint={shape.faint || undefined}/>
+            case 'dot': return <circle key={i} {...data} cx={shape.at[0]} cy={shape.at[1]} r={shape.radius} fill={paint(shape.paint)} opacity={shape.faint ? 0.35 : shape.strength} data-faint={shape.faint || undefined}/>
             case 'unknown': return <rect key={i} {...data} x={shape.x} y={0} width={shape.width} height={plot.height} fill={`url(#${id}-unknown)`}/>
             case 'track': return shape.radius
               ? <path key={i} {...data} d={roundedRect(shape.x, shape.y ?? 0, shape.width, shape.height, shape.radius)} fill={paint('track')}/>
@@ -304,7 +325,7 @@ export function ChartRenderer({ chart: authored, resources: bound, now, env, pai
                 {move?.ghostBar && bar(move.ghostBar.y, move.ghostBar.height, { className: move.ghostClassName, 'aria-hidden': true, 'data-ghost': true })}
                 {bar(shape.y, shape.height, { ...data, className: move?.className, style: move?.style,
                   'data-current': shape.current || undefined, 'data-partial': shape.partial || undefined, 'data-open-end': shape.openEnd || undefined })}
-                {shape.openEnd && <line className="hv3-chart-cutoff" x1={shape.x + shape.width} x2={shape.x + shape.width} y1={0} y2={shape.height}
+                {shape.openEnd && !shape.radius && <line className="hv3-chart-cutoff" x1={shape.x + shape.width} x2={shape.x + shape.width} y1={0} y2={shape.height}
                   stroke={paint('primary')} strokeWidth={2} vectorEffect="non-scaling-stroke"/>}
               </g>
             }

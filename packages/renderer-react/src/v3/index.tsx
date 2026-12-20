@@ -1,4 +1,5 @@
 import { ChartRenderer } from './chart-renderer.tsx'
+import { chartResources, chartWithSettings } from './chart-scope.ts'
 import { v3AspectRatio, calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
 import { Component, Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
@@ -363,9 +364,12 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
       return <SceneRenderer key={key} scene={node} width={context.env.width} height={context.env.height} unit={context.env.zoom/100} path={path}
         paints={context.scenePaints} scope={scope} sweep={context.sweep} className={!readsInputs(context.redaction,node) ? 'hv3-scene' : node.size === 'fill' ? 'hv3-scene hv3-redact-hide' : 'hv3-scene hv3-redact-block'} decorative={'$control' in scope || (context.hasClockCaption &&
           typeof node.equivalent==='object' && 'ref' in node.equivalent && node.equivalent.ref==='$clock.shortTime')}/>
-    case 'chart':
-      return <ChartRenderer key={key} chart={node} resources={context.resources} redacted={readsInputs(context.redaction,node)} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}
+    case 'chart': {
+      // Number settings and a repeated entry's own history (P-HAK-18) are read here, so the chart draws plain data.
+      const chart = chartWithSettings(node, (scope.$settings ?? {}) as Record<string, unknown>)
+      return <ChartRenderer key={key} chart={chart} resources={chartResources(chart, context.manifest, scope, context.resources)} redacted={readsInputs(context.redaction,node)} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}
         limits={Object.fromEntries(Object.entries(context.manifest.inputs).flatMap(([alias, input]) => input.history ? [[alias, input.history.maxItems]] : []))}/>
+    }
     case 'dateGrid':
       return <DateGrid key={key} {...{node,scope,path}} env={context.env}
         render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
@@ -737,6 +741,10 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   canOpen.current = sections.length > 0 && !!env.active && variant !== 'ambient'
   const drawer = sections.length ? { title:titles.title, ...(canOpen.current ? { open:() => setDrawerOpen(true) } : {}) } : undefined
   const accent = manifest.palette?.accent
+  // P-HAK-18: the Owner's colour for this widget, a categorical colour, paints its accent; `key` keeps the household's.
+  const colorSetting = Object.entries(manifest.settings).find(([, setting]) => setting.kind === 'color')
+  const chosenColor = colorSetting ? (scope.$settings as Record<string, unknown> | undefined)?.[colorSetting[0]] : undefined
+  const ownColor = typeof chosenColor === 'string' && chosenColor !== 'key' ? chosenColor : undefined
   const style = {
     '--hv3-corner-scale': env.cornerScale ?? 1,
     // A number is an explicit inset; a name (or nothing, meaning regular) comes from the stylesheet with the capsule allowance.
@@ -745,7 +753,8 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
     ...(typeof layout.padding==='object' ? { '--hv3-inset-block':'calc('+layout.padding.vertical+' * var(--hv3-unit))',
       '--hv3-inset-end':'calc('+layout.padding.end+' * var(--hv3-unit))' } : {}),
     width: env.width, height: env.height, '--hv3-unit': env.zoom / 100 + 'px',
-    '--hv3-color': skeleton ? 'var(--hv3-skeleton)' : env.tinted && accent?.tinted === 'key' ? env.keyColor : accent?.[env.theme] ?? env.keyColor,
+    '--hv3-color': skeleton ? 'var(--hv3-skeleton)' : env.tinted && accent?.tinted === 'key' ? env.keyColor
+      : ownColor ? itemTone(ownColor,env) : accent?.[env.theme] ?? env.keyColor,
     '--hv3-digits': Math.max(10, Math.min(24*env.zoom/100,env.width/5.1)) + 'px',
   } as CSSProperties
   const root = layout[variant ?? 'interactive'] ?? layout.root

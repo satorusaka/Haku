@@ -28,6 +28,8 @@ export type V3Expr = string | number | boolean | V3Ref
 export type V3Action = { input: string; name: string }
 /** A widget's hour cycle setting: the household's, or a 24-hour or 12-hour clock for this widget. */
 export type V3HourCycleSetting = 'auto' | 'h23' | 'h12'
+/** A colour setting's value: the household's key colour or a categorical colour. */
+export type V3ColorSetting = 'key' | 'amber' | 'blue' | 'red' | 'green' | 'purple' | 'teal' | 'pink' | 'grey'
 export type V3Setting =
   /**
    * `multiline` asks Studio for a text box that takes line breaks, for a note's body. `maxLength` caps the value in
@@ -42,6 +44,12 @@ export type V3Setting =
   | { kind: 'choice'; default: string | number; label: string; options: { value: string | number; label: string }[] }
   /** Any Material Symbols Rounded name, picked in Studio's icon picker (HAK-305). An `icon` node draws it by `$settings` ref. */
   | { kind: 'icon'; default: IconName; label: string }
+  /**
+   * The widget's colour (P-HAK-18): `key` follows the household's key colour, or one of the categorical colours
+   * (`calendarColors`). The host paints the widget's accent with it, so every `accent` paint, chart and pill follows.
+   * At most one per package.
+   */
+  | { kind: 'color'; default: V3ColorSetting; label: string }
   /**
    * The widget's own clock (ADR-040, HAK-354): `auto` follows the household's Time format, `h23` and `h12` override it for
    * this widget's `$clock`, `$sun` and time values. At most one per package.
@@ -180,7 +188,7 @@ export type V3Node = V3Common & (
     text: V3Expr | V3TextJoin
     /** `marquee` keeps one line and loops a line too long for its box, as iOS does: pause at the start, scroll past the end and round to the start again; a tile's marquee lines move together. */
     overflow?: 'marquee'; role?: 'label' | 'title' | 'body' | 'caption' | 'name'; level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint }
-  | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; words?: { on?:string; off?:string; zero?:string }; /** `elapsed` reads an instant as the time since it, as v2: "12 min", "3 hr", "2 days". `hour` is the bare hour (08), `hourOfDay` the hour on the household's clock (08:00, 8 AM), `weekday` the short day (Sun), as v2's forecasts (HAK-313). `minutes`: whole minutes from now until an instant, rounded down and never below 0, counting down with the host's clock; `words.zero` names 0, such as Arr. */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number' | 'elapsed' | 'hour' | 'hourOfDay' | 'weekday' | 'minutes'; allDay?: V3Expr
+  | { type: 'value'; /** Ink level, as text's: v2 set readings beside a name in the secondary ink. */ level?: V3TextLevel; transition?: V3Transition; paint?: V3TextPaint; typography?: V3Typography; /** Value ramp: Google Sans Flex Light 24, 32 or 40. */ scale?: 's' | 'm' | 'l'; value: V3Expr; unit?: V3Expr; unitStyle?: 'compact'; unitTypography?: V3Typography; fallback?: string; digits?: V3Expr; fallbackDigits?: V3Expr; /** Show a number without its sign, as a change beside an arrow that already says which way (P-HAK-18). */ magnitude?: boolean; words?: { on?:string; off?:string; zero?:string }; /** `elapsed` reads an instant as the time since it, as v2: "12 min", "3 hr", "2 days". `hour` is the bare hour (08), `hourOfDay` the hour on the household's clock (08:00, 8 AM), `weekday` the short day (Sun), as v2's forecasts (HAK-313). `minutes`: whole minutes from now until an instant, rounded down and never below 0, counting down with the host's clock; `words.zero` names 0, such as Arr. */ format?: 'time' | 'day' | 'relativeDay' | 'relativeTime' | 'number' | 'elapsed' | 'hour' | 'hourOfDay' | 'weekday' | 'minutes'; allDay?: V3Expr
     /** 2 puts a figure space before a one-digit number, so columns line up on the last digit (v2's pad). */ pad?: 2 }
   /** A categorical bar: a slot 0–7, or a calendar colour such as `item.color` (HAK-371). `tinted: 'keep'` as `tone`'s (HAK-439). */
   | { type: 'strip'; index: V3Expr; tinted?: 'keep' }
@@ -279,7 +287,12 @@ export type V3Node = V3Common & (
  * `compare: 'previous'` (HAK-485) also reads the previous period up to the same point, so the summary can state the
  * value against it (`summary.change`, `summary.changePercent`). It costs the provider a second read.
  */
-export type V3HistoryRequest = { window: '6h' | '24h' | '7d' | 'localDay'; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number; compare?: 'previous' }
+/**
+ * `window` may be a `$settings` ref to a choice setting whose options are windows, so the Owner picks the period
+ * (P-HAK-18); every option shares the resolution and maxItems.
+ */
+export type V3HistoryRequest = { window: V3HistoryWindow | V3Ref; resolution: 'raw' | 'minute' | 'hour' | 'day'; maxItems: number; compare?: 'previous' }
+export type V3HistoryWindow = '6h' | '24h' | '7d' | 'localDay'
 /** What a calendar range input asks for: the dates it shows and how many events it can take (doc 25). */
 export type V3CalendarRangeRequest = { span: 'upcoming' | 'days3' | 'week' | 'month' | 'twoMonths'; maxItems: number }
 /** A tile's outline. `capsule` is declared by the widget, per layout, on a one-row or one-column footprint (1x1 is a circle). */

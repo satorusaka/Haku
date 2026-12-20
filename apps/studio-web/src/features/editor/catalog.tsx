@@ -274,7 +274,7 @@ function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, time
     const paths = spacePaths(spaceId)
     void Promise.all(keys.map(async (key): Promise<[string, RuntimeResource]> => {
       const ids = boundIds(widget.bindings[key])
-      if (manifest.inputs[key]!.history) return [key, await readHistory(paths, manifest, key, ids, abort.signal, names(key))]
+      if (manifest.inputs[key]!.history) return [key, await readHistory(paths, manifest, key, ids, abort.signal, names(key), widget.settings)]
       const range = calendarRangeFor(manifest, key, widget.settings, Date.now(), timeZone, firstWeekday)
       // Several calendars (HAK-353) read in one request, merged by the server in binding order.
       return [key, range ? await readCalendarRange(paths, manifest, key, ids, range, abort.signal)

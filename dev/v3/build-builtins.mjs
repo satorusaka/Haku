@@ -50,6 +50,12 @@ export const builtinSources = {
   'haku.this-week': 'examples/widget-v3/this-week.ts',
   'haku.serif-date': 'examples/widget-v3/serif-date.ts',
   'haku.year': 'examples/widget-v3/year.ts',
+  // Chart Widgets (P-HAK-18): number history, several histories, a day of a level against a limit and a change against
+  // the previous period.
+  'haku.sensor-graph': 'examples/widget-v3/sensor-graph.ts',
+  'haku.compare': 'examples/widget-v3/compare-lines.ts',
+  'haku.needle-bars': 'examples/widget-v3/needle-bars.ts',
+  'haku.delta-stat': 'examples/widget-v3/delta-stat.ts',
   // Milestone 6 Full Page references (doc 29). They seed now so the catalog is complete; placing a Full Page widget
   // in production comes with the Full Page part of the cutover.
   'haku.weather-1': 'examples/widget-v3/weather-1.ts',

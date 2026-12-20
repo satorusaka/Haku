@@ -1,11 +1,11 @@
 // Chart binding and cost checks (HAK-228). Fields are checked against the bound list's item schema even when the list is
 // empty, so a typo or a meter bound as a series fails at build time rather than drawing nothing.
 import type { V2ValueSchema as Schema } from '../v2-capabilities.ts'
-import type { V3Chart, V3ChartMark } from './chart-types.ts'
+import type { V3Chart, V3ChartMark, V3ChartNumber, V3ChartStat } from './chart-types.ts'
 import { historyCapabilityKind, historyCaps, type HistoryKind } from './history.ts'
 import { sceneSystemPaints, sceneDevelopmentEnvelope as envelope } from './scene-expression.ts'
 import { sceneCost, type SceneCost } from './scene-semantics.ts'
-import type { V3HistoryRequest, V3Ref } from './types.ts'
+import type { V3HistoryRequest, V3Ref, V3Setting } from './types.ts'
 
 type ReportIssue = (code: string, path: string, expected: string, actual: string, hint: string) => void
 /** A list source as the binding check resolved it: its schema and, for history, the kind and the requested window. */
@@ -20,6 +20,8 @@ const systemPaints = new Set<string>(sceneSystemPaints)
 const numeric = ['number', 'integer']
 /** Item fields that hold instants in history lists; forecast lists add time (HAK-296). Other strings are never time. */
 const instantNames = new Set(['at', 'start', 'end'])
+/** A rule's value read from a series (min, max or mean), as opposed to a number or a number setting. */
+export const isChartStat = (value: V3ChartNumber | V3ChartStat): value is V3ChartStat => typeof value === 'object' && 'stat' in value
 export const isHistoryCapability = (name: string): name is keyof typeof historyCapabilityKind => Object.hasOwn(historyCapabilityKind, name)
 
 /** The bound items a chart may draw from one source: the negotiated request where there is one, else the schema bound. */
@@ -31,8 +33,15 @@ export function chartSourceItems(source: ChartSource) {
 
 export function checkChart(
   chart: V3Chart, path: string, copies: number, cost: SceneCost, palette: readonly string[],
-  fail: ReportIssue, costFailure: ReportIssue, resolveSource: ResolveSource,
+  fail: ReportIssue, costFailure: ReportIssue, resolveSource: ResolveSource, settings: Readonly<Record<string, V3Setting>> = {},
 ): void {
+  /** A chart number may read a number setting (P-HAK-18). */
+  const number = (value: V3ChartNumber | V3ChartStat | undefined, at: string) => {
+    if (!value || typeof value !== 'object' || !('ref' in value)) return
+    const key = value.ref.slice('$settings.'.length)
+    if (Object.hasOwn(settings, key) ? settings[key]!.kind !== 'number' : true)
+      fail('SETTING_MISSING', at, 'a number setting', value.ref, 'Read a declared number setting.')
+  }
   const sources = new Map<string, ChartSource>()
   for (const [name, declared] of Object.entries(chart.sources)) {
     const at = path + '/sources/' + name
@@ -85,7 +94,7 @@ export function checkChart(
     for (const [name, source] of sources) {
       if (!source.history) continue
       if (!source.history.request) fail('HISTORY_REQUEST', path + '/sources/' + name, 'input with a history request', 'none', 'Declare the window, resolution and maxItems on the input.')
-      else windows.add(source.history.request.window)
+      else windows.add(typeof source.history.request.window === 'object' ? source.history.request.window.ref : source.history.request.window)
     }
     if (windows.size > 1) fail('WINDOW_MISMATCH', path + '/sources', 'one requested window', [...windows].join(', '), 'Bind every series on a shared time axis to the same window.')
   }
@@ -135,6 +144,11 @@ export function checkChart(
     } else if (scale.kind === 'category') {
       if (!['string', ...numeric].includes(schema.type)) return fail('FIELD_TYPE', at, 'string or number', schema.type, 'Name each category by a text or number field.')
       if (scale.field !== name) return fail('SCALE_FIELD', at, scale.field, name, 'Place marks by the category scale\'s own field.')
+    } else if (scale.kind === 'band' && scale.of) {
+      // A folded band reads an instant on the household's clock (P-HAK-18).
+      const leaf = name.split('.').at(-1)!
+      if (schema.type !== 'string' || !(instantNames.has(leaf) || leaf === 'time')) return fail('FIELD_TYPE', at, 'instant', schema.type, 'Fold an instant field: at, start, end or time.')
+      if (scale.field !== name) return fail('SCALE_FIELD', at, scale.field, name, 'Place marks by the band scale\'s own field.')
     } else if (scale.kind === 'band') {
       if (schema.type !== 'integer') return fail('FIELD_TYPE', at, 'integer', schema.type, 'Band positions are zero-based integers.')
       if (scale.field !== name) return fail('SCALE_FIELD', at, scale.field, name, 'Place marks by the band scale\'s own field.')
@@ -185,6 +199,7 @@ export function checkChart(
         // Emphasis mixes the paint toward grey, which a gradient can't take.
         if (mark.emphasis !== undefined && Object.hasOwn(paints, mark.paint))
           fail('INVALID_PAINT', at + '/paint', 'solid paint', mark.paint, 'Emphasis mutes a solid paint: use a system or palette paint.')
+        if (typeof mark.emphasis === 'object') number(mark.emphasis.atLeast, at + '/emphasis/atLeast')
         if (mark.future && !(scale?.kind === 'time' && scale.domain === 'window'))
           fail('SCALE_KIND', at + '/future', 'window time scale', scale?.kind ?? 'none', 'Show buckets still to come on a history window.')
         if (!source) return
@@ -208,6 +223,8 @@ export function checkChart(
         const source = item(mark.source, at + '/source')
         if (!source) return
         if (source.history && source.history.kind !== 'state') fail('HISTORY_KIND', at + '/source', 'state history', source.history.kind, 'Draw intervals from a state timeline.')
+        if (mark.emphasis && Object.hasOwn(paints, mark.paint))
+          fail('INVALID_PAINT', at + '/paint', 'solid paint', mark.paint, 'Emphasis mutes a solid paint: use a system or palette paint.')
         axisField(source, mark.x, 'x', at + '/x', false)
         axisField(source, mark.x2, 'x', at + '/x2', mark.openEnd === 'asOf')
         if (mark.where) {
@@ -237,7 +254,8 @@ export function checkChart(
       case 'rule': {
         linearY(at + '/axis')
         if (!y) fail('SCALE_MISSING', at + '/axis', 'y scale', 'none', 'Declare the scale a rule marks.')
-        if (typeof mark.value === 'object') {
+        number(mark.value, at + '/value')
+        if (isChartStat(mark.value)) {
           const source = item(mark.value.source, at + '/value/source')
           if (source) axisField(source, mark.value.field, 'y', at + '/value/field', true)
         }
@@ -255,7 +273,8 @@ export function checkChart(
 
   // Scale fields must exist even if no mark draws them yet; the color scale's paints resolve like any other paint.
   for (const [axis, scale] of Object.entries(chart.scales)) {
-    if (scale.kind === 'linear' && Array.isArray(scale.domain) && !(scale.domain[0] < scale.domain[1]))
+    if (scale.kind === 'linear' && Array.isArray(scale.domain)) scale.domain.forEach((end, i) => number(end, path + '/scales/' + axis + '/domain/' + i))
+    if (scale.kind === 'linear' && Array.isArray(scale.domain) && typeof scale.domain[0] === 'number' && typeof scale.domain[1] === 'number' && !(scale.domain[0] < scale.domain[1]))
       fail('DOMAIN_MISMATCH', path + '/scales/' + axis + '/domain', 'increasing domain', scale.domain.join(', '), 'List the lower bound first.')
     if (scale.kind === 'steps') scale.paints.forEach((name, i) => paint(name, path + '/scales/color/paints/' + i))
     // Half-step padding centres items in their columns; a history window is already the span the plot shows (HAK-458).

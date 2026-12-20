@@ -156,9 +156,11 @@ test('history inputs offer latest, low, high and known total to text, null where
   const { fixtures, clock } = await import('../../../apps/server/dev/v3/history-fixtures-bridge.mjs')
   const report = id => fixtures.find(f => f.id === id).report
   const now = Date.parse(clock)
-  assert.deepEqual(historyDerived(report('indoor-history'), now), { latest: 22.8, min: 20.4, max: 24.1, total: null, previous: null, change: null, changePercent: null })
+  assert.deepEqual(historyDerived(report('indoor-history'), now), { latest: 22.8, min: 20.4, max: 24.1, total: null, previous: null, change: null, changePercent: null, mean: 22.3609375, openings: null, ongoing: null, since: null })
   assert.equal(historyDerived(report('energy-history'), now).total, 16.7)
-  assert.deepEqual(historyDerived(report('empty-history'), now), { latest: null, min: null, max: null, total: null, previous: null, change: null, changePercent: null })
+  const door = historyDerived(report('door-history'), now)
+  assert.deepEqual([door.openings, door.ongoing, door.since], [2, true, '2026-12-12T01:39:30Z'])
+  assert.deepEqual(historyDerived(report('empty-history'), now), { latest: null, min: null, max: null, total: null, previous: null, change: null, changePercent: null, mean: null, openings: null, ongoing: null, since: null })
   const { default: glance } = await import('../../../examples/widget-v3/glance.ts')
   assert.deepEqual(validateManifest(glance), [])
   const typo = JSON.parse(JSON.stringify(glance).replace('summary.latest', 'summary.lates'))

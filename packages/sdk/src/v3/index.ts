@@ -1,9 +1,10 @@
 // The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
 import type {
-  V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3MultipleInput, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
+  V3Action, V3Aspect, V3ColorSetting, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3MultipleInput, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
   V3SettingOption, V3ShaderColors,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
+export type { V3ColorSetting } from '@haku/contracts/v3'
 export type { V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Setting, V3SettingOption, V3ShaderColors }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
@@ -69,6 +70,12 @@ export const numberSetting = (label: string, initial: number, min: number, max: 
 export const toggleSetting = (label: string, initial: boolean) => record({ kind: 'toggle' as const, label, default: initial })
 /** Any Material Symbols Rounded name the Owner picks (HAK-305). Draw it with `icon(setting(settings, key))`. */
 export const iconSetting = (label: string, initial: Extract<NodeOf<'icon'>['name'], string>) => record({ kind: 'icon' as const, label, default: initial })
+/**
+ * The widget's colour (P-HAK-18): `key` follows the household's key colour, or a categorical colour such as `teal`. The
+ * host paints the widget's accent with it, so every `accent` paint, chart, pill and accent text follows; no layout reads
+ * it. Studio offers Household and the eight colours. At most one per package.
+ */
+export const colorSetting = (label = 'Colour', initial: V3ColorSetting = 'key') => record({ kind: 'color' as const, label, default: initial })
 /**
  * The options the Owner shows, in their order (HAK-352), for a choice's `owner.order`: Studio draws Shown and Hidden lists
  * to drag between. `options` is an input's list of strings, such as `control.field('modes')`, or fixed options, which

@@ -86,6 +86,11 @@ It is a soft guideline: nothing here blocks validation or publishing.
   the page's tone (`env.backdrop`, default the theme) with a soft halo. Read `$surface.bare` (SDK: `surface('bare')`) to
   adjust the face. A brand surface or backdrop on such a package gets the hint `GUIDE_BARE_HIDDEN`; a second background
   setting fails with `BACKGROUND_SETTING`.
+- A package may declare one `color` setting (SDK `colorSetting('Colour', 'teal')`, P-HAK-18): the Owner's colour for the
+  widget, the household's key colour (`key`) or a categorical colour. The host paints the widget's accent with it. A
+  second one fails with `COLOR_SETTING`. See [Owner settings](charts.md#owner-settings).
+- A `value` with `magnitude: true` shows a number without its sign, such as a change beside an arrow that already says
+  which way it went.
 - Concentric corners: `clip('concentric')` rounds a node to its container's corner minus its inset (its distance to
   the container's nearest edge), the same on every corner, so a cover inset from three edges is rounded alike on all
   four; a node flush with an edge (bled) follows the container per corner instead. Floor 4, in the tile's corner shape (squircle, or fully round inside a capsule, following

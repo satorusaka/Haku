@@ -291,6 +291,7 @@ export function minutesUntil(value: unknown, now: number) {
 /** A value node's reading: its bound value, or for `minutes` the whole minutes until it. */
 export function valueOf(node: Extract<V3Node,{ type:'value' }>, scope: Scope, env: V3Environment) {
   const value = read(node.value, scope)
+  if (node.magnitude && typeof value === 'number') return Math.abs(value)
   return node.format === 'minutes' ? minutesUntil(value, env.now) : value
 }
 
