@@ -374,10 +374,12 @@ test("Unpair still targets the reviewed screen after a different browser pairs",
       expect(nextId).toBeDefined()
       expect(nextId).not.toBe(firstId)
       await page.clock.setFixedTime(Date.now() + 20_000)
-      const refresh = page.waitForResponse(result => result.url() === `${origin}/api/v1/displays/${displayId}/screen`, { timeout: 20_000 })
+      // The live connection may refetch too: wait for the refetch that carries the new pairing, reading each body as it lands.
+      const refresh = page.waitForResponse(async result => result.url() === `${origin}/api/v1/displays/${displayId}/screen`
+        && (await result.json().catch(() => null))?.pairingId === nextId, { timeout: 20_000 })
       await page.bringToFront()
       await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
-      expect(await (await refresh).json()).toMatchObject({ pairingId: nextId })
+      await refresh
 
       const revoke = page.waitForResponse(result => result.request().method() === "DELETE" && result.url().startsWith(pairingApi + "/"))
       await confirmation.getByRole("button", { name: "Unpair screen" }).click()
@@ -612,8 +614,12 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   test.skip(!endpoint || !credential, "The disposable provider needs a private IPv4 interface.")
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn(page)
+  const api = `${origin}/api/v1`
+  // Other scenarios may have added their own fixture connections first.
+  const existing = (await (await page.request.get(`${api}/integrations`)).json()).items.length as number
   await page.getByRole("link", { name: "Integrations" }).click()
-  await expect(page.getByRole("heading", { name: "No integrations yet" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Integrations", level: 1 })).toBeVisible()
+  if (!existing) await expect(page.getByRole("heading", { name: "No integrations yet" })).toBeVisible()
   await page.getByRole("link", { name: "Add integration" }).click()
   await page.getByRole("button", { name: "Add Home Assistant" }).click()
 
@@ -621,19 +627,11 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   await expect(setup).toBeVisible()
   await capture(page, info, "I3-home-assistant-setup")
   const name = "Rehearsal connection"
-  await setup.getByLabel("Name", { exact: true }).fill(name)
-  await setup.getByLabel("Base URL").fill(endpoint)
+  await setup.getByRole("textbox", { name: "Name (optional)" }).fill(name)
+  await setup.getByRole("textbox", { name: "Base URL" }).fill(endpoint)
+  // Home Assistant sign-in (HAK-330) is the default; this rehearsal uses the long-lived token fallback.
+  await setup.getByRole("button", { name: "Use a long-lived access token instead" }).click()
   await setup.getByLabel("Long-lived access token").fill("incorrect-fixture-token")
-  await setup.getByRole("button", { name: "Test connection" }).click()
-  await expect(setup.getByText("The provider rejected the token.", { exact: false })).toBeVisible()
-  const api = `${origin}/api/v1`
-  const list = await page.request.get(`${api}/integrations`)
-  expect(list.ok()).toBe(true)
-  expect((await list.json()).items).toHaveLength(0)
-
-  await setup.getByLabel("Long-lived access token").fill(credential)
-  await setup.getByRole("button", { name: "Test connection" }).click()
-  await expect(setup.getByText("Connection is ready.")).toBeVisible()
   // ADR-025: device control starts on. This rehearsal turns it off to review the published controls later.
   const deviceControl = setup.getByRole("switch", { name: "Allow device control" })
   await expect(deviceControl).toBeChecked()
@@ -641,7 +639,14 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   await capture(page, info, "I3-device-control-default")
   await deviceControl.click()
   await expect(deviceControl).not.toBeChecked()
-  await expect(setup.getByText("Connection is ready.")).toBeVisible()
+  // Adding tests the connection first; a rejected token adds nothing.
+  await setup.getByRole("button", { name: "Add integration", exact: true }).click()
+  await expect(setup.getByText("The provider rejected the token.", { exact: false })).toBeVisible()
+  const list = await page.request.get(`${api}/integrations`)
+  expect(list.ok()).toBe(true)
+  expect((await list.json()).items).toHaveLength(existing)
+
+  await setup.getByLabel("Long-lived access token").fill(credential)
   const createResponse = page.waitForResponse(response => response.url() === `${api}/integrations` && response.request().method() === "POST")
   await setup.getByRole("button", { name: "Add integration", exact: true }).click()
   const created = await createResponse
@@ -660,9 +665,9 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   await expect(addProvider).toBeFocused()
   await expect(page.getByRole("heading", { name: "Add integration", level: 1 })).toBeVisible()
   const navigation = page.getByRole("navigation", { name: "Main" })
-  await expect(navigation.getByRole("link", { name: "Integrations", exact: true })).toHaveAccessibleDescription("1")
+  await expect(navigation.getByRole("link", { name: "Integrations", exact: true })).toHaveAccessibleDescription(String(existing + 1))
   await addProvider.click()
-  await expect(setup.getByLabel("Name", { exact: true })).toHaveValue("")
+  await expect(setup.getByRole("textbox", { name: "Name (optional)" })).toHaveValue("")
   await setup.getByRole("button", { name: "Cancel" }).click()
   await expect(setup).toBeHidden()
   await navigation.getByRole("link", { name: "Integrations", exact: true }).click()
@@ -685,12 +690,12 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   expect(home).toBeDefined()
   const { items: widgets } = await send("GET", "/widgets", 200)
   const light = widgets.find((widget: { key: string }) => widget.key === "haku.light")
-  const display = await send("POST", `/spaces/${home.id}/displays`, 201, { name: "Control rehearsal" })
+  const display = await send("POST", `/spaces/${home.id}/displays`, 201, { name: "Control rehearsal", screen: { widthCssPx: 800, heightCssPx: 480 } })
   const displayPath = `/displays/${display.id}`
   const draft = await send("GET", displayPath + "/draft", 200)
   const instanceId = "f0b04bea-2013-4eaf-9ff8-561a5d4dce11"
   const homePage = draft.configuration.pages[0]
-  homePage.widgets = [{ id: instanceId, definitionId: light.id, settings: { label: "Front light" }, bindings: { light: resource.id } }]
+  homePage.widgets = [{ id: instanceId, definitionId: light.id, settings: { label: "Front light" }, bindings: { device: resource.id } }]
   homePage.layouts.landscape.placements = [{ instanceId, row: 0, col: 0, rows: 2, cols: 2 }]
   const saved = await send("PUT", displayPath + "/draft", 200, { expectedVersion: draft.version, configuration: draft.configuration })
   const revision = await send("POST", displayPath + "/publications", 201, { expectedVersion: saved.version, expectedRevisionId: null })
@@ -818,7 +823,9 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   await overview.getByRole("button", { name: "Retire connection" }).click()
   await retire.getByLabel("Connection name").fill(name)
   await retire.getByRole("button", { name: "Retire connection" }).click()
-  await expect(page.getByRole("heading", { name: "No integrations yet" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Integrations", level: 1 })).toBeVisible()
+  await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0)
+  if (!existing) await expect(page.getByRole("heading", { name: "No integrations yet" })).toBeVisible()
   await send("GET", provider, 404)
   expect((await send("GET", `/spaces/${home.id}/resources`, 200)).items.filter((item: { integrationId: string }) => item.integrationId === id))
     .toHaveLength(0)
@@ -858,8 +865,10 @@ test("Owner manages Spaces, resources are server-wide and Editors see only their
   await expect(spaceActions).toBeFocused()
   await expect(page.getByRole("heading", { name: "Studio workshop", level: 1 })).toBeVisible()
 
-  const addDisplay = page.getByRole("button", { name: "New display" })
-  await addDisplay.click()
+  // Add display › Create without a screen (HAK-407): a display whose screen is paired later opens on its overview.
+  const spacePage = page.url()
+  await page.getByRole("button", { name: "Add display" }).click()
+  await page.getByRole("dialog", { name: "Add display" }).getByRole("button", { name: "Create without a screen" }).click()
   const newDisplay = page.getByRole("dialog", { name: "New display" })
   await expect(newDisplay.getByRole("combobox", { name: "Space" })).toHaveCount(0)
   await newDisplay.getByLabel("Display name").fill("Workshop blocker")
@@ -869,14 +878,10 @@ test("Owner manages Spaces, resources are server-wide and Editors see only their
   const registration = await registered
   expect(registration.status()).toBe(201)
   const { id: blockerId } = await registration.json()
-  const pairing = page.getByRole("dialog", { name: "Pair Workshop blocker" })
-  await expect(pairing).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(pairing).toBeHidden()
-  await expect(addDisplay).toBeFocused()
+  await expect(page.getByRole("heading", { name: "Workshop blocker", level: 1 })).toBeVisible()
+  await page.goto(spacePage)
   const displayRoster = page.getByRole("table", { name: "Displays", exact: true })
   await expect(displayRoster.getByRole("link", { name: "Workshop blocker" })).toBeVisible()
-  await expect(displayRoster.getByRole("cell", { name: "800 × 480 · 10 × 6" })).toBeVisible()
   await expect(page.getByRole("tab", { name: "Displays · 1", exact: true })).toBeVisible()
   await capture(page, info, "S1-live-space-displays")
   await page.getByRole("searchbox", { name: "Search displays" }).fill("unrelated")
@@ -915,7 +920,7 @@ test("Owner manages Spaces, resources are server-wide and Editors see only their
       await editorPage.getByRole("link", { name: "Home", exact: true }).click()
       await expect(editorPage.getByRole("heading", { name: "Home", level: 1 })).toBeVisible()
       await expect(editorPage.getByRole("button", { name: "Space actions" })).toHaveCount(0)
-      await expect(editorPage.getByRole("button", { name: "New display" })).toHaveCount(0)
+      await expect(editorPage.getByRole("button", { name: "Add display" })).toHaveCount(0)
       await expect(editorPage.getByRole("tab", { name: "Members" })).toHaveCount(0)
       const editorSpaceUrl = new URL(editorPage.url())
       editorSpaceUrl.searchParams.set("tab", "members")
@@ -1231,10 +1236,13 @@ test("Account Settings revokes browser sessions and manages password and OpenID 
     await expect(changePassword.locator("svg")).toHaveCount(0)
     const currentSession = list.getByRole("listitem").filter({ hasText: "This browser" })
     await capture(accountPage, info, "account-actions-phone")
+    // Settings rows stay one line on phones (HAK-304): the action sits beside the description, inside the row.
     await expect.poll(() => currentSession.evaluate(row => {
-      const description = row.firstElementChild?.getBoundingClientRect()
+      const description = row.querySelector("p")?.parentElement?.getBoundingClientRect()
       const action = row.querySelector("button")?.getBoundingClientRect()
-      return Boolean(description && action && description.bottom <= action.top)
+      const box = row.getBoundingClientRect()
+      return Boolean(description && action && action.top < description.bottom && action.bottom > description.top
+        && action.right <= box.right + 0.5)
     })).toBe(true)
     await changePassword.click()
     const change = accountPage.getByRole("dialog", { name: "Change password" })
@@ -1268,9 +1276,10 @@ test("Account Settings revokes browser sessions and manages password and OpenID 
       await expect(accountPage.getByText("OpenID Connect linked.", { exact: true })).toBeVisible()
       const unlinkAction = accountPage.getByRole("button", { name: "Unlink…", exact: true })
       await expect(unlinkAction).toBeVisible()
+      // The settings row keeps the action inside its card on a phone.
       expect(await unlinkAction.evaluate(button => {
-        const column = button.closest("dd")
-        return Boolean(column && button.getBoundingClientRect().right <= column.getBoundingClientRect().right + 1)
+        const card = button.parentElement?.parentElement?.parentElement
+        return Boolean(card && button.getBoundingClientRect().right <= card.getBoundingClientRect().right + 1)
       })).toBe(true)
       await capture(accountPage, info, "account-oidc-linked-phone")
 
@@ -1372,7 +1381,7 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   const spaces = await (await page.request.get(`${origin}/api/v1/spaces`)).json()
   const home = spaces.items.find((item: { name: string }) => item.name === "Home")
   const registered = await page.request.post(`${origin}/api/v1/spaces/${home.id}/displays`, {
-    headers, data: { name: "Draft editor panel" },
+    headers, data: { name: "Draft editor panel", screen: { widthCssPx: 800, heightCssPx: 480 } },
   })
   expect(registered.status()).toBe(201)
   const { id } = await registered.json()
@@ -1383,7 +1392,7 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
     await page.getByRole("menuitem", { name: "Save draft", exact: true }).click()
   }
   await page.goto(launch)
-  await page.getByRole("link", { name: "Open editor" }).click()
+  await page.getByRole("link", { name: "Open editor" }).first().click()
   await expect(page.getByRole("heading", { name: "Draft editor panel", level: 1 })).toBeVisible()
   await page.getByRole("button", { name: "Add widget", exact: true }).click()
   await page.getByRole("dialog", { name: "Add widgets" }).getByRole("checkbox", { name: /^Light / }).first().click()
@@ -1393,7 +1402,7 @@ test("Studio saves editor drafts and parking, rejects stale writes, and generate
   await expect(page.getByText("1 unplaced", { exact: true })).toBeVisible()
   await expect(page.locator(".editor-parked-outline")).toBeVisible()
   await page.getByRole("button", { name: "Zoom out", exact: true }).click()
-  await expect(page.locator(".editor-parked-label")).toBeInViewport({ ratio: 1 })
+  await expect(page.locator(".editor-parked-outline")).toBeInViewport({ ratio: 0.99 })
   await capture(page, info, "editor-parked-widget")
   await page.getByRole("button", { name: /^Review & publish/ }).click()
   const review = page.getByRole("dialog", { name: "Review and publish Draft editor panel" })
@@ -1497,8 +1506,14 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
   const { id } = await ownerCall("POST", `/spaces/${home.id}/displays`, 201, { name: "Kitchen light panel" })
   const displayPath = `/displays/${id}`
   const original: { version: number; configuration: V1Configuration } = await ownerCall("GET", displayPath + "/draft", 200)
-  original.configuration.profiles.portrait = { ...original.configuration.profiles.landscape!, widthCssPx: 480, heightCssPx: 800, cols: 6, rows: 10 }
-  for (const page of original.configuration.pages) page.layouts.portrait = { type: "grid", placements: [] }
+  // A display added in Studio has no screen size yet: give it the 7-inch landscape size and its portrait turn.
+  original.configuration.profiles.landscape ??= { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8, zoom: 100 }
+  original.configuration.profiles.portrait = { ...original.configuration.profiles.landscape, widthCssPx: 480, heightCssPx: 800, cols: 6, rows: 10 }
+  original.configuration.defaultOrientation = "landscape"
+  for (const page of original.configuration.pages) {
+    page.layouts.landscape ??= { type: "grid", placements: [] }
+    page.layouts.portrait = { type: "grid", placements: [] }
+  }
   const updated = await ownerCall("PUT", displayPath + "/draft", 200, { expectedVersion: original.version, configuration: original.configuration })
   const baseline = await ownerCall("POST", displayPath + "/publications", 201, { expectedVersion: updated.version, expectedRevisionId: null })
   const kiosk = await browser.newContext({ ignoreHTTPSErrors: insecure, viewport: { width: 800, height: 480 } })
@@ -1511,7 +1526,7 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await signIn(studio, editor)
     await studio.goto(`displays/${id}`)
     await expect(studio.getByRole("button", { name: "Display actions" })).toHaveCount(0)
-    await studio.getByRole("link", { name: "Open editor" }).click()
+    await studio.getByRole("link", { name: "Open editor" }).first().click()
     const reviewToggle = studio.getByRole("button", { name: /^Review & publish/ })
     await expect(studio.getByText("No unpublished changes", { exact: false })).toBeVisible()
     await expect(reviewToggle).toBeDisabled()
@@ -1532,7 +1547,8 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     // Resources are server-wide, so earlier fixtures with the same lights appear under their own integration.
     await studio.getByRole("group", { name: "Editor publication fixture" }).getByRole("option", { name: "Fixture desk light" }).click()
     await inspector.getByRole("textbox", { name: "Widget label" }).fill("Desk light")
-    await inspector.getByRole("heading", { name: "Light", exact: true }).click()
+    // The inspector heading shows the widget label; clicking it commits the field.
+    await inspector.getByRole("heading", { name: "Desk light", level: 2 }).click()
     await expect(studio.getByRole("button", { name: "Studio preferences" })).toBeVisible()
     await capture(studio, info, "editor-bind-desktop")
     await studio.setViewportSize({ width: 1024, height: 768 })
@@ -1548,8 +1564,11 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await expect(tabletActions.getByText("1 unplaced", { exact: true })).toBeVisible()
     const orientationBounds = await studio.getByRole("radiogroup", { name: "Orientation", exact: true }).boundingBox()
     const actionsBounds = await tabletActions.boundingBox()
+    // With Live/Draft and Display settings the actions wrap under the orientation at tablet width: one 32 px row,
+    // clear of the orientation and inside the canvas.
     expect(orientationBounds?.y).toBe(80)
-    expect(actionsBounds?.y).toBe(80)
+    expect(actionsBounds!.y).toBeGreaterThanOrEqual(orientationBounds!.y + orientationBounds!.height)
+    expect(actionsBounds!.x + actionsBounds!.width).toBeLessThanOrEqual(724)
     expect(actionsBounds?.height).toBe(32)
     await studio.getByRole("button", { name: "Undo", exact: true }).click()
     await studio.setViewportSize({ width: 1440, height: 900 })
@@ -1580,7 +1599,8 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await capture(studio, info, "editor-live-view")
     await studio.getByRole("radio", { name: "Draft", exact: true }).click()
 
-    await studio.locator(".react-flow__node-widget .editor-widget[data-selected=true]").click({ button: "right" })
+    // Back in Draft nothing is selected: open the Desk light's menu from the widget itself.
+    await studio.locator(".react-flow__node-widget").filter({ hasText: "Desk light" }).locator(".editor-widget").click({ button: "right" })
     await studio.getByRole("menuitem", { name: "Move to page" }).click()
     await studio.getByRole("menu", { name: "Move to page" }).getByRole("menuitem", { name: "Home", exact: true }).click()
     await reviewToggle.click()
@@ -1609,25 +1629,30 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
     await expect(link).toHaveValue(editorUrl)
     expect(await link.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd])).toEqual([0, editorUrl.length])
 
-    await expect(displayPage.getByRole("button", { name: "Next", exact: true })).toBeEnabled()
+    // The page toolbar shows only while paging (HAK-414): page with the keyboard.
     await displayPage.keyboard.press("ArrowRight")
-    const control = displayPage.getByRole("switch", { name: "Desk light power" })
-    // A read-only light is a readout with no switch.
+    const tile = displayPage.getByRole("article", { name: "Desk light" })
+    const control = tile.locator(".hv3-control")
+    // Read-only, the Light keeps its control in place but blocked.
     const expectReadOnly = async () => {
-      await expect(control).toHaveCount(0)
-      await expect(displayPage.getByRole("article", { name: "Desk light" }).getByText("Read-only", { exact: true })).toBeVisible()
+      await expect(control).toHaveAttribute("aria-disabled", "true")
+      await expect(control).toHaveAttribute("data-blocked", "true")
     }
     await expectReadOnly()
     await capture(displayPage, info, "reference-display-read-only")
 
     await ownerCall("PUT", provider + "/write-policy", 200, { allowDeviceControl: true })
-    await expect(control).toBeEnabled()
-    const first = await control.getAttribute("aria-checked")
-    await control.click()
-    await expect.poll(async () => {
+    // Allowed, the Light is a brightness slider whose tap switches its power.
+    await expect(tile.getByRole("slider")).toHaveAttribute("aria-disabled", "false")
+    const power = async () => {
       const snapshot = await kiosk.request.get(`${origin}/api/v1/runtime/snapshot?revisionId=${active.activeRevisionId}`)
-      return String((await snapshot.json()).widgets[0]?.inputs.light.value?.isOn)
-    }).toBe(first === "true" ? "false" : "true")
+      const { widgets } = await snapshot.json() as { widgets: Array<{ inputs: Record<string, { value?: { isOn?: boolean } }> }> }
+      // The page has a media widget too: read the Light's input.
+      return String(widgets.find(widget => widget.inputs.light)?.inputs.light?.value?.isOn)
+    }
+    const first = await power()
+    await tile.getByRole("slider").click()
+    await expect.poll(power).toBe(first === "true" ? "false" : "true")
     await ownerCall("PUT", provider + "/write-policy", 200, { allowDeviceControl: false })
     await expectReadOnly()
     expect((await ownerCall("GET", displayPath, 200)).activeRevisionId).toBe(active.activeRevisionId)

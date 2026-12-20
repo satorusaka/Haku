@@ -217,6 +217,9 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
         .toBe("rgba(0, 0, 0, 0)")
     } finally {
       await kiosk.close()
+      // The speaker keeps playing, and a Space's displays share its media covers: retire this display so the later
+      // scenarios' displays in Home aren't covered by it.
+      expect((await page.request.delete(`${origin}/api/v1${path}`, { headers })).status()).toBe(204)
     }
   }
 })
