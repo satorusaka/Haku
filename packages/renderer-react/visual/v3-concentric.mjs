@@ -59,10 +59,10 @@ try {
       const tile = name => tiles.find(t => t.name === `${zoom} · ${name}`)
       // 2x2: the well sits at the inset, so its corners are the tile's minus the inset; the chip is 10 inside the well.
       const [wellBox, chipBox] = tile('2x2').boxes; if (process.env.DUMP) console.log(JSON.stringify(tile('2x2').boxes))
-      // The well's top corners sit at the inset: the tile's corner minus 14. Its bottom is far from the edge: the floor.
+      // An inset well takes one even radius (HAK-355): the tile's corner minus its inset, 14, on all four corners.
       near(wellBox.radii[0], Math.max(floor, corner - inset), `${zoom} well top-left`)
       near(wellBox.radii[1], Math.max(floor, corner - inset), `${zoom} well top-right`)
-      near(wellBox.radii[2], floor, `${zoom} well bottom-right`)
+      near(wellBox.radii[2], Math.max(floor, corner - inset), `${zoom} well bottom-right`)
       // The chip resolves against the well, not the tile: the well's corner minus the chip's distance to its edges.
       const dl = chipBox.left - wellBox.left, dt = chipBox.top - wellBox.top
       near(chipBox.radii[0], Math.max(floor, wellBox.radii[0] - Math.max(dl, dt)), `${zoom} chip in the well`)

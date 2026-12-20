@@ -2,7 +2,7 @@ import { assetSource } from '@haku/browser/v3'
 import { Field, FieldLabel } from "@/components/ui/field"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentClock, slotContent, type Artifact, type Connection, type LabReactions as LabReactionsState, type PublishedSlot, type Resource } from "@haku/browser/v3"
-import { guidelineHints, isWidget, previewHints, resolveComplication, v3EventKinds, v3PagePresets, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
+import { guidelineHints, isWidget, previewHints, resolveComplication, v3EventKinds, v3FootprintCovers, v3FootprintSpan, v3PagePresets, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
 import { WidgetPreview, WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
 import { IconPicker } from "./settings/icon-picker"
@@ -200,10 +200,21 @@ function ComplicationPreview({ manifest, digest, lab }: { manifest: V3Complicati
   </section>
 }
 
+/** Every exact size a layout key covers: `4x2..5x3` is 4x2, 4x3, 5x2, 5x3; one size or `page` is itself. */
+function v3FootprintSizes(key: string): string[] {
+  const span = v3FootprintSpan(key)
+  if (!span) return [key]
+  const sizes: string[] = []
+  for (let cols = span.cols[0]; cols <= span.cols[1]; cols++) for (let rows = span.rows[0]; rows <= span.rows[1]; rows++) sizes.push(`${cols}x${rows}`)
+  return sizes
+}
+
 function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V3Manifest }; lab: Lab }) {
   const { manifest, digest } = artifact
   const { session } = lab
-  const [footprint, setFootprint] = useState(manifest.layouts[0]!.footprint)
+  // A placed tile has one exact size: a range layout (doc 36) offers every size it covers, smallest first.
+  const footprints = [...new Set(manifest.layouts.flatMap(l => v3FootprintSizes(l.footprint)))]
+  const [footprint, setFootprint] = useState(footprints[0]!)
   const [options, setOptions] = useState(() => new URLSearchParams(location.search))
   const [bindings, setBindings] = useState<Record<string, string>>({})
   const [settings, setSettings] = useState<Record<string, unknown>>({})
@@ -313,7 +324,7 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
       <h2 className="font-medium">Placement</h2>
       <div className="flex flex-col gap-2">Footprint
         <Choice name="Footprint" value={footprint} change={value => { setFootprint(value); setSimulated({}); setTrace("") }}
-          options={[...new Set(manifest.layouts.map(l => l.footprint))].map(f => ({ value: f, label: f === "page" ? "Full Page" : f.replace("x"," × ") }))} />
+          options={footprints.map(f => ({ value: f, label: f === "page" ? "Full Page" : f.replace("x"," × ") }))} />
       </div>
       {page && <ComplicationsSection slots={slotsOf(manifest)} catalog={lab.catalog} value={slots}
         onChange={(name, value) => setSlots({ ...slots, [name]: value })} />}
@@ -344,7 +355,7 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
       {(() => {
         // Spacing and type guideline (doc 24): advice only, never a reason to block publishing.
         // A missing preview (doc 30) is advice too: the catalog draws a generated sample instead.
-        const hints = [...guidelineHints(manifest).filter(h => h.footprint === footprint),
+        const hints = [...guidelineHints(manifest).filter(h => h.footprint !== undefined && v3FootprintCovers(h.footprint, footprint)),
           ...previewHints(manifest).filter(h => h.actual.split(/, | /).includes(footprint))]
         return hints.length > 0 && <section aria-label="Guideline hints" className="space-y-1.5 text-xs text-muted-foreground">
           <h3 className="font-medium text-foreground">Hints</h3>

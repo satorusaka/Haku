@@ -175,7 +175,8 @@ test('isolated package import, development publication, grants and recovery', { 
   await publish(readout, '2x1', { sensor: 'temp' }, { registryDigest: 'stale' }, 409)
   await publish(readout, '2x1', { sensor: 'temp' }, { profile: 'production' }, 422)
   await publish(readout, '2x1', { sensor: 'temp' }, { settings: { digits: 15 } }, 422)
-  await publish(readout, '4x4', { sensor: 'temp' }, {}, 422)
+  // A size no layout covers: 4x4 is inside the 3x2..6x4 range now (doc 36).
+  await publish(readout, '7x7', { sensor: 'temp' }, {}, 422)
   await publish(readout, '2x1', { sensor: 'power' }, {}, 422)
   assert.deepEqual(await send('revisions/active'), reading)
   const sensor = catalog.find(r=>r.id==='temp')

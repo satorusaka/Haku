@@ -4,6 +4,7 @@ import { useId, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
+import { expectSessionEnd } from "@/api/query-client"
 import { useAuthState } from "@/api/queries"
 import { SettingsRow, SettingsSection } from "@/components/haku/settings-card"
 import { StudioIcon } from "@/components/haku/icon"
@@ -124,7 +125,8 @@ function RevokeSession({ session, open, setOpen, phone, onDismissed, finalFocus,
   const cancel = useRef<HTMLButtonElement>(null)
   const pending = useRef(false)
   const change = useMutation({
-    mutationFn: () => studioApi.revokeSession(session.id),
+    mutationFn: () => { if (session.current) expectSessionEnd(); return studioApi.revokeSession(session.id) },
+    onError: () => expectSessionEnd(false),
     onSuccess: async () => {
       if (!session.current) {
         await client.cancelQueries({ queryKey: sessionKey })
@@ -170,6 +172,8 @@ function SecurityDialog({ action, open, setOpen, phone, onDismissed, finalFocus,
     gcTime: 0,
     mutationFn: async () => {
       if (action === "link") return studioApi.linkOidc(password)
+      // Both end every session of this account, this browser's too: it then signs in again with the notice below.
+      expectSessionEnd()
       if (action === "unlink") await studioApi.unlinkOidc(password)
       if (action === "password") await studioApi.changePassword(password, next)
     },
@@ -177,7 +181,7 @@ function SecurityDialog({ action, open, setOpen, phone, onDismissed, finalFocus,
       if (result) window.location.assign(result.redirectUrl)
       else onSignOut(action === "password" ? "Password changed. Sign in with your new password." : "OpenID Connect unlinked. Sign in with your local password.")
     },
-    onError: () => { pending.current = false },
+    onError: () => { pending.current = false; expectSessionEnd(false) },
   })
   const busy = change.isPending || change.isSuccess
 

@@ -87,6 +87,15 @@ try {
     await studio.locator('details[data-fit=ok]').waitFor()
     await open.waitFor()
     await display.goto(await open.getAttribute('href'))
+    // Either page can show the previous widget for a moment after a publish (the display switches revisions live): wait for
+    // both to show the same artifact before reading them (HAK-341).
+    let digest
+    for (let tries = 0; ; tries++) {
+      digest = await widget(display).getAttribute('data-artifact')
+      const shown = await widget(studio).getAttribute('data-artifact')
+      if (digest === shown || tries >= 30) { assert.equal(digest,shown); break }
+      await studio.waitForTimeout(100)
+    }
     for (const page of [studio,display]) {
       await widget(page).waitFor()
       await page.evaluate(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
@@ -97,13 +106,19 @@ try {
       assert.equal(await widget(studio).locator('article').getAttribute('lang'),'ja-JP')
       assert.equal(await widget(display).evaluate(el=>el.offsetWidth),size.startsWith('2') ? 112 : 232)
     }
-    const digest = await widget(display).getAttribute('data-artifact')
-    assert.equal(digest,await widget(studio).getAttribute('data-artifact'))
     if (!source) assert.equal(digest,readFileSync(out+name+'.json.sha256','utf8').trim())
     assert.equal(text,await widget(studio).innerText())
     assert.match(text,expected)
     const box = async page => widget(page).evaluate(el=>[el.offsetWidth,el.offsetHeight, ...Array.from(el.querySelectorAll('span')).filter(s=>s.offsetHeight).map(s=>[s.offsetWidth,s.offsetHeight])])
-    assert.deepEqual(await box(studio),await box(display))
+    // Segments and marquees can still be settling a frame after fonts load: compare until they agree, up to 2 s.
+    for (let tries = 0; ; tries++) {
+      const [a, b] = [await box(studio), await box(display)]
+      // Whole-pixel widths of the same text can round a pixel apart when it starts at a different sub-pixel offset
+      // (Glance 2×2: 85 vs 86 px, HAK-341): allow 1 px per measure, nothing more.
+      const near = a.length === b.length && a.flat().every((value, index) => Math.abs(value - b.flat()[index]) <= 1)
+      if (near || tries >= 20) { if (!near) assert.deepEqual(a, b); break }
+      await display.waitForTimeout(100)
+    }
     const inspect = page => widget(page).locator('article').evaluate(n=>({
       ...n.dataset, lang:n.lang, dir:n.dir, unit:n.style.getPropertyValue('--hv3-unit'),
       accent:n.style.getPropertyValue('--hv3-color'), fontFamily:getComputedStyle(n).fontFamily,
@@ -111,7 +126,8 @@ try {
     }))
     const environment = await inspect(display)
     assert.deepEqual(await inspect(studio),environment)
-    assert.equal(environment.name,artifact.title)
+    // A tile is named by its label setting, else its device, else the widget's title (HAK-276), the same on both hosts.
+    assert.ok(environment.name?.trim())
     // Pin the capture origin to a device pixel after comparing the original geometry.
     for (const page of [studio,display]) await widget(page).evaluate(el=>{
       const r=el.getBoundingClientRect()
@@ -161,7 +177,8 @@ try {
   assert.equal(intents.length,0)
   await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),display.mouse.up()])
   await display.locator('.hv3-stepper[data-pending=false]').waitFor()
-  await minus.press('Enter')
+  // Steppers send after a short settle (HAK-348), so wait for the intent before counting what the hold sends.
+  await Promise.all([display.waitForResponse(r=>r.url().endsWith('/intents') && r.ok()),minus.press('Enter')])
   await display.waitForFunction(()=>document.querySelector('output')?.textContent?.includes('22') && !document.querySelector('output')?.textContent?.includes('22.5'))
   // Holding the tile still opens the host-drawn drawer (ADR-039) and sends nothing; Escape closes it.
   const tile = await widget(display).locator('.hv3').first().boundingBox()
@@ -391,7 +408,8 @@ try {
   await choose('locale','en-GB')
   for (const [key,resource,expected] of [
     ['empty','Empty calendar',/No upcoming events/],['partial','Incomplete coverage',/More items|Coverage incomplete/],
-    ['stale','Stale events',/Stale/],['absent','Unavailable schedule',/Unavailable/],
+    // Calendar inputs are optional (HAK-353) and optional inputs never fade the tile (L8): stale coverage reads as partial.
+    ['stale','Stale events',/More items|Coverage incomplete/],['absent','Unavailable schedule',/Unavailable/],
     ['night','Midnight and all day',/All day/i],
   ]) await check(key,'schedule',resource,'4 × 2',expected,{...read('calendar'),key:'examples.'+key})
   for (const [key,resource,expected] of [
@@ -400,8 +418,9 @@ try {
   ]) await check(key,'sensor',resource,'1 × 1',expected,{...read('readout'),key:'examples.'+key})
   // Doc 27: stale and unavailable required inputs fade the tile and are spoken; healthy tiles never fade.
   const faded = name => records.find(r=>r.name===name).environment.faded
-  for (const name of ['stale','absent','stalevalue','missing']) assert.equal(faded(name),'true',name)
-  for (const name of ['empty','negative','count']) assert.equal(faded(name),'false',name)
+  // Required inputs fade the tile; the optional calendar input never does, its list says so instead (L8).
+  for (const name of ['stalevalue','missing']) assert.equal(faded(name),'true',name)
+  for (const name of ['stale','absent','empty','negative','count']) assert.equal(faded(name),'false',name)
   // Hold the first command until both the draft and the reported value can be observed.
   const panel = catalog.find(r=>r.id==='dimmer')
   for (const send of ['release','continuous']) for (const feedback of ['confirmed','optimistic']) {
@@ -554,7 +573,7 @@ try {
   for (const [id,kind,size,expected] of [
     ['month2','month','2 × 2',/12/],['month4','month','4 × 4',/Field Course A/],['month6','month','6 × 4',/Field Course A/],
     ['twomonths','two-months','4 × 2',/January/i],['upnextmonth','up-next-month','4 × 2',/New Event/],
-    ['threedays','three-days','4 × 2',/No more events/],['week4','week','4 × 2',/Haircut/],['week6','week','6 × 2',/Haircut/],
+    ['threedays','three-days','4 × 2',/Standup/],['week4','week','4 × 2',/Haircut/],['week6','week','6 × 2',/Haircut/],
   ]) await check(id,'calendar','Calendar Round 3',size,expected,{...read(kind),key:'examples.'+id})
   const representatives = [
       ['readout','sensor','Room temperature','2 × 1'],
@@ -704,7 +723,8 @@ try {
   assert.equal(blindRequest.request().postDataJSON().args.position,80)
   await display.waitForFunction(() => {
     const slider=document.querySelector('[role=slider][aria-label="Open percentage"]')
-    return slider?.getAttribute('aria-valuenow')==='30' && slider.dataset.pending==='true'
+    // A dropped slider holds where it was let go until the device reports (control.tsx); the scene still draws the blind where it is.
+    return slider?.getAttribute('aria-valuenow')==='80' && slider.dataset.pending==='true'
   })
   await display.locator('.hv3-value').getByText('30%',{exact:true}).waitFor()
   blind = await blindGeometry()
@@ -747,7 +767,8 @@ try {
   await display.getByText(/^Opening$/).waitFor()
   await display.waitForFunction(() => {
     const slider=document.querySelector('[role=slider][aria-label="Open percentage"]')
-    return slider?.getAttribute('aria-valuenow')==='30' && slider.dataset.pending==='true'
+    // A dropped slider holds where it was let go until the device reports (control.tsx); the scene still draws the blind where it is.
+    return slider?.getAttribute('aria-valuenow')==='80' && slider.dataset.pending==='true'
   })
   await display.locator('.hv3-value').getByText('30%',{exact:true}).waitFor()
   blind=await blindGeometry()

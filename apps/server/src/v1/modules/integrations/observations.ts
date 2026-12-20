@@ -82,6 +82,14 @@ export function createObservationCache(monotonic = () => performance.now(), wall
       return recorded
     },
     read,
+    /** The latest report of one capability on a resource of the connection's generation, by its provider key. */
+    latest(integrationId: string, generation: string, key: string, capability: string) {
+      const source = sources.get(integrationId)
+      const identity = source?.generation === generation ? source.byKey.get(key) : undefined
+      if (!identity || !source?.connected) return undefined
+      const report = source.reports.get(identity.id)?.get(capability)
+      return report?.generation === generation ? report.value : undefined
+    },
     /** The fresh report of one capability on a connected resource, for command checks; undefined when stale or absent. */
     readFresh(integrationId: string, generation: string, resourceId: string, capability: string) {
       const { fresh, report } = current(integrationId, generation, resourceId, capability, true)

@@ -14,8 +14,18 @@ export function onSessionEnded(listener: Listener) {
   }
 }
 
+// Set while Studio ends this browser's session itself (a password change, unlinking OpenID Connect, signing out). The
+// server also says so on the live stream, often before the request returns; the page that asked shows its own notice.
+let endingOnPurpose = false
+
+/** Studio is about to end this session itself; `false` once that failed or a new session starts. */
+export function expectSessionEnd(expected = true) {
+  endingOnPurpose = expected
+}
+
 /** The session is over: AuthGate clears Studio and goes to sign-in. */
 export function endSession() {
+  if (endingOnPurpose) return
   sessionEndedListeners.forEach(listener => listener())
 }
 
