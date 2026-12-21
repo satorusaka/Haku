@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { withProfile, type FieldIssue } from "@haku/contracts"
@@ -26,7 +26,7 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { useStore } from "zustand"
 import { createEditorStore } from "./store"
 import { copyPageInto, type EditorDraft, type EditorPage } from "./model"
-import { publicationChanges, PublishReview, reviewIssues, sameConfiguration, type ReviewTarget } from "./publish-review"
+import { publicationChanges, PublishReview, reviewIssues, sameConfiguration, sameDraft, type ReviewTarget } from "./publish-review"
 import { EditorWorkspace } from "./workspace"
 import { ComplicationCatalogContext, StudioSpaceContext, type WidgetCatalog } from "./catalog"
 import { useWidgetCatalog } from "./use-widget-catalog"
@@ -125,7 +125,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
   const [target, setTarget] = useState<ReviewTarget>()
   const publishLock = useRef(false)
   const saveLock = useRef(false)
-  const dirty = draft !== saved.document
+  const dirty = useMemo(() => !sameDraft(draft, saved.document), [draft, saved.document])
   const waitingForScreen = needsScreen(draft.configuration)
   const unpublishedChanges = published ? publicationChanges(draft.configuration, published.configuration).length : undefined
   const noUnpublishedChanges = published?.id === saved.revision && unpublishedChanges === 0
@@ -137,7 +137,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
   // The same check notices a publication from another tab. The live connection says when the display changed; the
   // slow poll covers a dropped connection.
   const latest = useRef({ saved, dirty: false, conflict })
-  latest.current = { saved, dirty: draft !== saved.document, conflict }
+  latest.current = { saved, dirty, conflict }
   function checkDraft() {
     if (unsupported) return
     const { saved: base, conflict: stuck } = latest.current

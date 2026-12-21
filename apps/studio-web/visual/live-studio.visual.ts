@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { V1Configuration } from "@haku/contracts"
+import builtins from "../../server/src/v1/modules/widgets/v3-builtins.json" with { type: "json" }
 
 const owner = { id: "00000000-0000-4000-8000-00000000000a", username: "kai", role: "owner", active: true, oidcLinked: true }
 const space = { id: "5b0c6a8e-1f2d-4c3b-9a7e-000000000001", name: "Kitchen", archived: false }
@@ -166,3 +167,51 @@ test("live sidebar counts and collapsed tooltips follow collection totals", asyn
   await expect(page.getByRole("tooltip").filter({ hasText: "Expand sidebar" })).toBeVisible()
 })
 
+
+test("the editor counts a widget moved and put back as saved", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "The save status sits in the desktop top bar.")
+  const server = await mockStudio(page, true)
+  const readout = (builtins as { key: string; title: string }[]).find(item => item.key === "haku.readout")!
+  const definitionId = "00000000-0000-4000-8000-000000000101"
+  const versionId = "00000000-0000-4000-8000-000000000102"
+  await page.route(`**/api/v1/widgets*`, route => route.fulfill({ json: { items: [{ id: definitionId, key: readout.key, title: readout.title, activeVersionId: versionId, retired: false }], nextCursor: null } }))
+  await page.route(`**/api/v1/widgets/${definitionId}/versions/${versionId}`, route => route.fulfill({ json: { id: versionId, definitionId, digest: "0".repeat(64), package: readout, createdAt: "2026-11-20T09:00:00Z" } }))
+  await page.route(`**/api/v1/spaces/${space.id}/resources*`, route => route.fulfill({ json: { items: [], nextCursor: null } }))
+  const first = "00000000-0000-4000-8000-000000000201"
+  const second = "00000000-0000-4000-8000-000000000202"
+  // Two widgets: moving the first one also moves it to the end of the page's lists.
+  const today = configuration.pages[0]!
+  server.draft = server.revision = {
+    ...configuration,
+    pages: [{
+      ...today,
+      widgets: [first, second].map(id => ({ id, definitionId, settings: { label: "Sensor" }, bindings: { value: null } })),
+      layouts: { landscape: { type: "grid", placements: [
+        { instanceId: first, col: 0, row: 0, cols: 2, rows: 1 }, { instanceId: second, col: 4, row: 0, cols: 2, rows: 1 },
+      ] } },
+    }],
+  }
+  await page.goto(`displays/${display.id}/editor`)
+  const unsaved = page.getByRole("status").filter({ hasText: "Unsaved changes" })
+  const leave = page.getByRole("dialog", { name: "Leave the editor?" })
+  const publish = page.getByRole("button", { name: /^Review & publish/ })
+  const back = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")
+  await page.locator(`[data-id="${first}"]`).click()
+  await expect(publish).toBeDisabled()
+  await page.keyboard.press("ArrowDown")
+  await expect(unsaved).toBeVisible()
+  await expect(publish).toBeEnabled()
+  await page.screenshot({ path: info.outputPath("moved.png") })
+  await back.click()
+  await expect(leave).toBeVisible()
+  await leave.getByRole("button", { name: "Keep editing" }).click()
+
+  await page.locator(`[data-id="${first}"]`).click()
+  await page.keyboard.press("ArrowUp")
+  await expect(unsaved).toHaveCount(0)
+  await expect(publish).toBeDisabled()
+  await page.screenshot({ path: info.outputPath("put-back.png") })
+  await back.click()
+  await expect(page).not.toHaveURL(/\/editor$/)
+  await expect(leave).toHaveCount(0)
+})

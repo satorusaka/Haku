@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react"
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from "react"
+import { flushSync } from "react-dom"
 import { SearchField } from "@/components/haku/search-field"
 import { referenceProfile } from "@haku/contracts"
 import { DisplaySurface } from "@haku/renderer-react"
@@ -87,19 +88,45 @@ function scrollerOf(element: HTMLElement) {
   return null
 }
 
+/** Thumbnails waiting to draw, in the order they came near view. */
+const waiting = new Set<() => void>()
+let drawing = 0
+/** Draws waiting thumbnails for a few milliseconds of each frame, so a screenful of them never holds up the page. */
+function drawWaiting() {
+  const start = performance.now()
+  for (const draw of waiting) {
+    waiting.delete(draw)
+    flushSync(draw)
+    if (performance.now() - start > 6) break
+  }
+  drawing = waiting.size ? requestAnimationFrame(drawWaiting) : 0
+}
+
+/**
+ * False while a picker's dialog first shows, then true: the frame, navigation and buttons open at once, and the cards
+ * render after them without blocking the page.
+ */
+export const useCardsReady = () => useDeferredValue(true, false)
+
 /**
  * Whether an element has come within a screen of what its scroller shows; true from then on. Lets a long list mount its
- * widget drawings as they near view rather than all at once. Without IntersectionObserver (tests) everything draws.
+ * widget drawings as they near view, a few each frame, rather than all at once; one scrolled past before its turn is
+ * skipped. Without IntersectionObserver (tests) everything draws.
  */
 function useNearView(ref: RefObject<HTMLElement | null>) {
   const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined")
   useEffect(() => {
     const element = ref.current
     if (!element || near) return
-    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) setNear(true) },
+    const draw = () => setNear(true)
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.at(-1)!.isIntersecting) return void waiting.delete(draw)
+      waiting.add(draw)
+      drawing ||= requestAnimationFrame(drawWaiting)
+    },
       { root: scrollerOf(element), rootMargin: "100% 0px" })
     observer.observe(element)
-    return () => observer.disconnect()
+    return () => { observer.disconnect(); waiting.delete(draw) }
   }, [ref, near])
   return near
 }
@@ -116,9 +143,62 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   pageName?: string
   onAdd: (choices: WidgetChoice[]) => void
 }) {
+  // The picker's contents are only built while it is open: the editor redraws often, and building every card each
+  // time cost the canvas more than anything but the widgets themselves.
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogPopup showCloseButton={false} className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
+      <PickerContents catalog={catalog} pageName={pageName} onAdd={onAdd} close={() => onOpenChange(false)} />
+    </DialogPopup>
+  </Dialog>
+}
+
+/**
+ * One card per declared layout, the default size's first: a range (doc 36) shows once, at the size it is added at
+ * (the default when the range holds it, else its smallest), and resizes freely on the canvas.
+ */
+function choices(entry: CatalogEntry): (WidgetChoice & { id: string; label: string })[] {
+  const first = placementSizes(entry)[0]!
+  return sizeChoicesFor(entry).map(({ cols, rows }) => {
+    const holdsFirst = first.cols >= cols[0] && first.cols <= cols[1] && first.rows >= rows[0] && first.rows <= rows[1]
+    const size = holdsFirst ? first : { cols: cols[0], rows: rows[0] }
+    const label = cols[0] === cols[1] && rows[0] === rows[1] ? `${size.cols}×${size.rows}` : `${cols[0]}×${rows[0]}–${cols[1]}×${rows[1]}`
+    return { entry, size, id: choiceId(entry, size), label, holdsFirst }
+  }).sort((a, b) => Number(b.holdsFirst) - Number(a.holdsFirst)).map(({ holdsFirst: _, ...choice }) => choice)
+}
+
+/** One widget in the list: its name and a card per size. A component of its own, so the list can render in steps. */
+function WidgetRow({ entry, chosen, toggle }: { entry: CatalogEntry; chosen: string[]; toggle: (id: string) => void }) {
+  return <div role="group" aria-label={entry.title} className="grid gap-2">
+    {/* A preset names the widget it starts, so it reads as a ready-made use, not another widget. */}
+    <h4 className="text-sm">{entry.title}{entry.preset && <span className="ms-2 text-haku-secondary">{entry.preset.widget}</span>}</h4>
+    <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
+      {choices(entry).map(({ size, id, label }) => {
+        const picked = chosen.includes(id)
+        return <div key={id} className="grid justify-items-start gap-2">
+          {/* The checkbox is the control; the drawing is a pointer target only, and holds the widget's own buttons. */}
+          <div aria-hidden onClick={() => toggle(id)}
+            className={cn("cursor-pointer rounded-[18px] p-1 outline-2 outline-offset-0 transition-[outline-color]",
+              picked ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
+            <WidgetThumbnail entry={entry} footprint={size} />
+          </div>
+          <label className="flex items-center gap-2 font-mono text-xs text-haku-secondary">
+            <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${label}`} />
+            {label}
+          </label>
+        </div>
+      })}
+    </div>
+  </div>
+}
+
+/** Everything inside the open picker; its search, category and choices start afresh each time the picker opens. */
+function PickerContents({ catalog, pageName, onAdd, close }: {
+  catalog: WidgetCatalog; pageName?: string; onAdd: (choices: WidgetChoice[]) => void; close: () => void
+}) {
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState<string>("all")
   const [chosen, setChosen] = useState<string[]>([])
+  const ready = useCardsReady()
   // The Light widget is retired once the basic controls are installed (ADR-033); placed Lights still render. Widgets
   // with only a Full Page layout are in the page picker instead (doc 35). Each preset (HAK-491) is an entry of its own,
   // in its widget's category.
@@ -141,87 +221,50 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
     ...extensionCategories.map(item => ({ id: item.id, label: item.section, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
     ...categories.map(item => ({ ...item, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
   ].filter(section => section.entries.length)
-  // One card per declared layout, the default size's first: a range (doc 36) shows once, at the size it is added at
-  // (the default when the range holds it, else its smallest), and resizes freely on the canvas.
-  const choices = (entry: CatalogEntry): (WidgetChoice & { id: string; label: string })[] => {
-    const first = placementSizes(entry)[0]!
-    return sizeChoicesFor(entry).map(({ cols, rows }) => {
-      const holdsFirst = first.cols >= cols[0] && first.cols <= cols[1] && first.rows >= rows[0] && first.rows <= rows[1]
-      const size = holdsFirst ? first : { cols: cols[0], rows: rows[0] }
-      const label = cols[0] === cols[1] && rows[0] === rows[1] ? `${size.cols}×${size.rows}` : `${cols[0]}×${rows[0]}–${cols[1]}×${rows[1]}`
-      return { entry, size, id: choiceId(entry, size), label, holdsFirst }
-    }).sort((a, b) => Number(b.holdsFirst) - Number(a.holdsFirst)).map(({ holdsFirst: _, ...choice }) => choice)
-  }
-  const selection = entries.flatMap(choices).filter(choice => chosen.includes(choice.id))
+  const selection = !chosen.length ? [] : entries.flatMap(choices).filter(choice => chosen.includes(choice.id))
 
-  function close(next: boolean) {
-    if (!next) { setChosen([]); setQuery(""); setCategory("all") }
-    onOpenChange(next)
-  }
   function toggle(id: string) {
     setChosen(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])
   }
 
-  return <Dialog open={open} onOpenChange={close}>
-    <DialogPopup showCloseButton={false} className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
-      {/* A fixed height keeps the footer in view; the nav and the widget list scroll on their own. */}
-      <div className="grid h-[min(1100px,calc(100dvh-4rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-        <nav aria-label="Widget categories" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
-          <SearchField label="Search widgets" value={query} onSearch={setQuery} className="mb-2" />
-          {[{ id: "all", label: "All widgets", icon: GridViewIcon }, ...allCategories].map(item => {
-            const count = item.id === "all" ? entries.length : counts.get(item.id) ?? 0
-            if (item.id !== "all" && !count) return null
-            return <Button key={item.id} variant={category === item.id ? "secondary" : "ghost"} aria-pressed={category === item.id}
-              className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal aria-pressed:text-active-tool" onClick={() => setCategory(item.id)}>
-              <StudioIcon icon={item.icon} className={category === item.id ? "text-active-tool" : "text-haku-secondary"} /><span className="min-w-0 truncate" title={item.label}>{item.label}</span>
-              <span className="ms-auto font-mono text-xs text-haku-secondary">{count}</span>
-            </Button>
-          })}
-        </nav>
-        <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
-          <PickerHeader title="Add widgets" description={`Choose widgets for ${pageName ?? "this display"}.`} />
-          <div className="min-h-0 overflow-y-auto px-7 py-4">
-            {sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
-              <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
-              {/* One row per widget: its name, then every size it offers, default first (E1). */}
-              <div className="grid gap-5">
-                {section.entries.map(entry => <div key={entryId(entry)} role="group" aria-label={entry.title} className="grid gap-2">
-                  {/* A preset names the widget it starts, so it reads as a ready-made use, not another widget. */}
-                  <h4 className="text-sm">{entry.title}{entry.preset && <span className="ms-2 text-haku-secondary">{entry.preset.widget}</span>}</h4>
-                  <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
-                    {choices(entry).map(({ size, id, label }) => {
-                      const picked = chosen.includes(id)
-                      return <div key={id} className="grid justify-items-start gap-2">
-                        {/* The checkbox is the control; the drawing is a pointer target only, and holds the widget's own buttons. */}
-                        <div aria-hidden onClick={() => toggle(id)}
-                          className={cn("cursor-pointer rounded-[18px] p-1 outline-2 outline-offset-0 transition-[outline-color]",
-                            picked ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
-                          <WidgetThumbnail entry={entry} footprint={size} />
-                        </div>
-                        <label className="flex items-center gap-2 font-mono text-xs text-haku-secondary">
-                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${label}`} />
-                          {label}
-                        </label>
-                      </div>
-                    })}
-                  </div>
-                </div>)}
-              </div>
-            </section>) : <p className="py-10 text-center text-haku-secondary">No widgets match “{query}”.</p>}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
-            <p role="status" className="text-sm text-haku-secondary">{selection.length
-              ? `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
-              : "Choose one or more widgets."}</p>
-            <div className="flex gap-2">
-              <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-              <Button variant="jade" disabled={!selection.length} onClick={() => { onAdd(selection); close(false) }}>
-                {selection.length > 1 ? `Add ${selection.length} widgets` : "Add widget"}
-              </Button>
+  return <>
+    {/* A fixed height keeps the footer in view; the nav and the widget list scroll on their own. */}
+    <div className="grid h-[min(1100px,calc(100dvh-4rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+      <nav aria-label="Widget categories" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
+        <SearchField label="Search widgets" value={query} onSearch={setQuery} className="mb-2" />
+        {[{ id: "all", label: "All widgets", icon: GridViewIcon }, ...allCategories].map(item => {
+          const count = item.id === "all" ? entries.length : counts.get(item.id) ?? 0
+          if (item.id !== "all" && !count) return null
+          return <Button key={item.id} variant={category === item.id ? "secondary" : "ghost"} aria-pressed={category === item.id}
+            className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal aria-pressed:text-active-tool" onClick={() => setCategory(item.id)}>
+            <StudioIcon icon={item.icon} className={category === item.id ? "text-active-tool" : "text-haku-secondary"} /><span className="min-w-0 truncate" title={item.label}>{item.label}</span>
+            <span className="ms-auto font-mono text-xs text-haku-secondary">{count}</span>
+          </Button>
+        })}
+      </nav>
+      <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
+        <PickerHeader title="Add widgets" description={`Choose widgets for ${pageName ?? "this display"}.`} />
+        <div className="min-h-0 overflow-y-auto px-7 py-4">
+          {!ready ? null : sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
+            <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
+            {/* One row per widget: its name, then every size it offers, default first (E1). */}
+            <div className="grid gap-5">
+              {section.entries.map(entry => <WidgetRow key={entryId(entry)} entry={entry} chosen={chosen} toggle={toggle} />)}
             </div>
+          </section>) : <p className="py-10 text-center text-haku-secondary">No widgets match “{query}”.</p>}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
+          <p role="status" className="text-sm text-haku-secondary">{selection.length
+            ? `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
+            : "Choose one or more widgets."}</p>
+          <div className="flex gap-2">
+            <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+            <Button variant="jade" disabled={!selection.length} onClick={() => { onAdd(selection); close() }}>
+              {selection.length > 1 ? `Add ${selection.length} widgets` : "Add widget"}
+            </Button>
           </div>
         </div>
       </div>
-    </DialogPopup>
-  </Dialog>
+    </div>
+  </>
 }

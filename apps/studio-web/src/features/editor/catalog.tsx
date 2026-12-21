@@ -1,5 +1,5 @@
 import "@haku/renderer-react/v3.css"
-import { createContext, useContext, useEffect, useMemo, useState } from "react"
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
 import { alignListUnits, calendarRangeCapability, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, v3FootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Preset, type V3Registry } from "@haku/contracts/v3"
@@ -325,6 +325,33 @@ export const footprintKey = (cols: number, rows: number) => cols ? `${cols}x${ro
  * Draws a widget instance the way the display will (doc 33 §C), with the household's formats and the surrounding
  * display style, or a labelled placeholder for an unknown definition. Studio previews are inert: nothing is sent.
  */
+/** Every string in a value: the resource ids a widget's bindings, or the household's defaults, can name. */
+function strings(value: unknown, into: Set<string>): Set<string> {
+  if (typeof value === "string") into.add(value)
+  else if (Array.isArray(value)) value.forEach(item => strings(item, into))
+  else if (value && typeof value === "object") Object.values(value).forEach(item => strings(item, into))
+  return into
+}
+
+/**
+ * The resources a placed widget can draw: those its inputs and its slots' inputs are bound to, and the household's
+ * defaults when an input follows the household. The list stays the same array while those resources are unchanged, so a
+ * value pushed for another device doesn't redraw this widget (a pushed value replaces only its own resource's entry).
+ */
+export function useOwnResources(widget: DraftWidget, resources: readonly BindableLight[]): readonly BindableLight[] {
+  const household = useHouseholdDefaults().data?.resolved
+  const follows = [widget.bindings, ...Object.values(widget.complications ?? {}).map(item => item.bindings)]
+    .some(bindings => Object.values(bindings).some(binding => v1FollowsHousehold(binding)))
+  const ids = useMemo(() => {
+    const found = strings([widget.bindings, Object.values(widget.complications ?? {}).map(item => item.bindings)], new Set())
+    return follows ? strings(household, found) : found
+  }, [widget.bindings, widget.complications, follows, household])
+  const own = resources.filter(resource => ids.has(resource.id))
+  const kept = useRef(own)
+  if (own.length !== kept.current.length || own.some((resource, index) => resource !== kept.current[index])) kept.current = own
+  return kept.current
+}
+
 export function WidgetPreview({ widget: placed, entry: own, rows, cols = 2, resources = [], profile = referenceProfile }: {
   widget: DraftWidget; entry?: CatalogEntry; rows: number; cols?: number; resources?: readonly BindableLight[]; profile?: GridProfile
 }) {
