@@ -106,6 +106,8 @@ export const v1IntegrationProviderSchema = z.object({
   token: z.object({ label: name, help: z.string().max(200) }).nullable(),
   /** The connection's settings. The connect form asks for the required ones. */
   settings: z.array(v1ExtensionAdapterSettingSchema()).max(adapterSettingsMax),
+  /** The address settings Haku can test before they are saved, by key. */
+  testableSettings: z.array(z.string().max(32)).max(adapterSettingsMax),
   /** Whether its resources can be controlled, and so whether device control applies. */
   controls: z.boolean(),
   /** Whether it reads the household location. */
@@ -126,7 +128,11 @@ export const v1IntegrationReplacementPlanSchema = z.object({
     match: z.object({ resourceId: id, doubt: z.enum(['name', 'kind', 'several']).nullable() }).nullable(),
   })).max(2000),
   candidates: z.array(z.object({ id, label: name, capabilities: z.array(providerCapabilityNameSchema) })).max(2000),
-  displays: z.array(z.object({ id, name, widgetCount: count, published: z.boolean(), unpublishedEdits: z.boolean() })),
+  displays: z.array(z.object({
+    id, name, published: z.boolean(), unpublishedEdits: z.boolean(),
+    /** Each widget that uses the connection, as the ids of the resources it uses. */
+    widgets: z.array(z.array(id)),
+  })),
 })
 export type V1IntegrationReplacementPlan = z.infer<typeof v1IntegrationReplacementPlanSchema>
 const keptDisplays = z.array(z.object({ id, name }))

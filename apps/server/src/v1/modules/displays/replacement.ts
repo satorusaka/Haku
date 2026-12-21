@@ -165,7 +165,7 @@ async function readUses(db: Queryable, sourceId: string) {
   }
   const affected: V1IntegrationReplacementPlan['displays'] = []
   for (const display of displays) {
-    const widgets = new Set<string>()
+    const widgets = new Map<string, Set<string>>()
     for (const configuration of [display.published, display.draft]) {
       if (!configuration) continue
       for (const bound of boundResources(configuration, inputsOf)) {
@@ -173,11 +173,11 @@ async function readUses(db: Queryable, sourceId: string) {
         if (!found) continue
         if (bound.capability) found.needs.add(bound.capability)
         found.widgets.add(`${display.id}:${bound.instanceId}`)
-        widgets.add(bound.instanceId)
+        widgets.set(bound.instanceId, (widgets.get(bound.instanceId) ?? new Set()).add(bound.resourceId))
       }
     }
     if (widgets.size) affected.push({
-      id: display.id, name: display.name, widgetCount: widgets.size, published: display.published !== null,
+      id: display.id, name: display.name, widgets: [...widgets.values()].map(ids => [...ids]), published: display.published !== null,
       unpublishedEdits: display.published !== null && display.draft !== null &&
         !isDeepStrictEqual(withoutBuiltInCovers(display.published), display.draft),
     })

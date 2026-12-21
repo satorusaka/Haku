@@ -227,6 +227,9 @@ test('replacing a connection moves published widgets, drafts and defaults, and c
   assert.ok(!plan.candidates.some(item => item.id === next.of('m1')), 'nothing in use needs a player')
   assert.deepEqual(plan.displays.map(({ name, published, unpublishedEdits }) => [name, published, unpublishedEdits]).sort(), [['Hallway', true, true], ['Kitchen', false, false]])
 
+  assert.deepEqual(plan.displays.map(display => display.widgets.length).sort(), [1, 6])
+  assert.ok(plan.displays.some(display => display.widgets.some(ids => ids.length === 2)), 'a list widget uses two')
+
   // What a widget needs is checked again when replacing, and nothing changes when any of it is wrong.
   const before = [await live(hallway), await drafted(hallway), await drafted(kitchen)]
   const wrong = await body('POST', path, { with: next.id, resources: [{ from: old.of('light.living'), to: next.of('s1') }] }, 422)

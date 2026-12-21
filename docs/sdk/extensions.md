@@ -24,6 +24,15 @@ A capability name belongs to the extension that first installs it and keeps the 
 
 To serve live data and actions for its capabilities, ship a [runtime module](runtime-modules.md) that Haku runs in its sandbox. Once the extension is installed, the Owner adds it from **Add integration**. Only that connection's resources can be bound to inputs with the extension's capabilities. Haku checks each report against the capability's schema and drops one that doesn't match. The integration page shows how many it dropped.
 
+### Description and icon
+
+`description` (up to 160 characters) and `icon` (a [Material Symbols](https://fonts.google.com/icons) name) are optional. Studio shows them on the extension's card in **Add integration**, beside the built-in providers:
+
+```json
+"description": "Next buses at the stops you choose, from LTA DataMall.",
+"icon": "directions_bus"
+```
+
 ### Settings and the household location
 
 An extension can ask Studio for what its module needs, so each household enters its own API key. Add `adapter` to `haku-extension.json`:

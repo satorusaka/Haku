@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
+import { integrationProviders } from "./integration-providers"
 
 // Studio Extensions (Haku Flows K1–K34) against a mocked Server v1, so the screens are covered without GitHub.
 const uuid = (suffix: string) => `00000000-0000-4000-8000-0000000000${suffix}`
@@ -139,6 +140,7 @@ async function mockExtensions(page: Page, { installed: isInstalled = false, cura
     if (path === `/widgets/${uuid("81")}/versions/${uuid("82")}`) {
       return route.fulfill({ json: { id: uuid("82"), definitionId: uuid("81"), digest: "e".repeat(64), package: widget, createdAt: date } })
     }
+    if (path === "/integration-providers") return route.fulfill({ json: integrationProviders(isInstalled ? [installed] : []) })
     if (path === "/integrations") return route.fulfill({ json: list([integration]) })
     if (path === `/integrations/${integration.id}`) return route.fulfill({ json: integration })
     if (path === `/integrations/${integration.id}/resources`) return route.fulfill({ json: list([{ id: uuid("41"), integrationId: integration.id,
@@ -236,9 +238,9 @@ test("Installed shows updates and the update, rollback and removal previews", as
 test("Add integration lists an installed extension beside the built-ins", async ({ page }, info) => {
   await mockExtensions(page, { installed: true })
   await page.goto("integrations/new")
-  const kinds = page.getByRole("list", { name: "Integration kinds" })
+  const kinds = page.getByRole("list", { name: "Integrations to add" })
   await expect(kinds.getByRole("button", { name: "Add Sample temperature readout" })).toBeVisible()
-  await expect(kinds).toContainText("From the Sample temperature readout extension, 1.0.0. Runs on your Haku server.")
+  await expect(kinds).toContainText("Extension")
   await shot(page, info, "I2-add-integration.png")
 })
 

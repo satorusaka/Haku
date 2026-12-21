@@ -22,12 +22,14 @@ export async function listProviders(pool: Pool): Promise<V1IntegrationProvider[]
     builtIn: true, connections: connections(provider.kind), endpoint: null,
     address: provider.address && { placeholder: provider.address.placeholder },
     signsInAtAddress: provider.signIn.includes('oauth-at-address'), token: provider.token,
-    settings: Array.isArray(provider.settings) ? provider.settings : [], controls: true, household: false,
+    settings: Array.isArray(provider.settings) ? provider.settings : [], testableSettings: [], controls: true, household: false,
   }))
   return [...builtIn, ...extensions.map(({ id, manifest }) => ({
     id, kind: 'extension' as const, extensionId: id, title: manifest.title, description: manifest.description ?? null, icon: manifest.icon ?? null,
     builtIn: false, connections: connections('extension', id), endpoint: runtimeEndpoint(manifest.id), address: null,
     signsInAtAddress: false, token: null, settings: manifest.adapter?.settings ?? [],
+    // An address its code reaches as a local device can be tried before it is saved.
+    testableSettings: (manifest.runtime?.local ?? []).flatMap(device => device.setting ? [device.setting] : []),
     // A module that declares no actions has no controls.
     controls: manifest.runtime?.actions !== false, household: Boolean(manifest.adapter?.household),
   }))]

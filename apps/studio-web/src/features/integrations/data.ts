@@ -1,16 +1,18 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import type { CalendarColor } from "@haku/contracts/v3"
-import { studioApi, type IntegrationResource } from "@/api/client"
+import { studioApi, type Integration, type IntegrationResource } from "@/api/client"
 import { fallbackPollMs } from "@/api/queries"
 
 export const integrationKeys = {
   list: ["integrations"] as const,
+  providers: ["integration-providers"] as const,
   detail: (id: string) => ["integrations", id] as const,
   resources: (id: string) => ["integrations", id, "resources"] as const,
   impact: (id: string) => ["integrations", id, "write-impact"] as const,
   connection: (id: string) => ["integrations", id, "connection"] as const,
   runtime: (id: string) => ["integrations", id, "runtime"] as const,
   signIn: (id: string) => ["integrations", id, "sign-in"] as const,
+  replacement: (id: string, target: string | null) => ["integrations", id, "replacement", target] as const,
   access: (id: string) => ["integrations", id, "access"] as const,
 }
 
@@ -21,6 +23,24 @@ const integrationListQuery = {
 export const useIntegrations = () => useQuery({ ...integrationListQuery, refetchInterval: fallbackPollMs })
 export const useIntegrationCount = (enabled: boolean) => useQuery({
   ...integrationListQuery, enabled, select: integrations => integrations.length,
+})
+
+/** Owner only. Everything that can be connected: built-in providers, then installed extensions (HAK-517). */
+export const useProviders = () => useQuery({
+  queryKey: integrationKeys.providers, queryFn: ({ signal }) => studioApi.integrationProviders(signal),
+})
+
+/** The provider a connection was made with. */
+export function useProvider(integration: Pick<Integration, "kind" | "extensionId">) {
+  return useProviders().data?.find(provider => provider.kind === integration.kind && provider.extensionId === (integration.extensionId ?? null))
+}
+
+/** What uses a connection and, with a target, what would stand in for each resource (HAK-518). */
+export const useIntegrationReplacement = (id: string, target: string | null) => useQuery({
+  queryKey: integrationKeys.replacement(id, target),
+  queryFn: ({ signal }) => studioApi.integrationReplacement(id, target, signal),
+  // What is in use stays on screen while a target's matches load.
+  placeholderData: keepPreviousData,
 })
 
 export const useIntegration = (id: string) =>
@@ -88,6 +108,7 @@ const availableResources = ({ queryKey }: { queryKey: readonly unknown[] }) => q
 export function refreshIntegrations(client: QueryClient) {
   return Promise.all([
     client.invalidateQueries({ queryKey: integrationKeys.list, exact: true }),
+    client.invalidateQueries({ queryKey: integrationKeys.providers }),
     client.invalidateQueries({ predicate: availableResources }),
   ])
 }

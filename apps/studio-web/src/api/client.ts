@@ -1,5 +1,6 @@
 import { api, apiNoContent, apiV1, RequestError } from "@haku/browser"
 import type { CalendarColor } from "@haku/contracts/v3"
+import type { V1IntegrationProvider } from "@haku/contracts"
 import {
   v1IntegrationAddressTestSchema,
   v1IntegrationSettingOptionsSchema,
@@ -26,6 +27,10 @@ import {
   v1DisplaySummarySchema,
   v1IntegrationImpactSchema,
   v1IntegrationPageSchema,
+  v1IntegrationProviderListSchema,
+  v1IntegrationReplacementPlanSchema,
+  v1IntegrationReplacementSchema,
+  v1IntegrationReplacementUndoSchema,
   v1IntegrationConnectionSchema,
   v1IntegrationRuntimeSchema,
   v1IntegrationRuntimeLocationSchema,
@@ -87,7 +92,9 @@ export type BackgroundImage = ReturnType<typeof v1BackgroundImageSchema.parse>
 export type BackgroundImageUsage = ReturnType<typeof v1BackgroundImageUsageSchema.parse>
 export type DisplaySettingsDocument = ReturnType<typeof v1DisplaySettingsDocumentSchema.parse>
 export type Household = ReturnType<typeof v1HouseholdSchema.parse>
-export type ConnectionKind = "home-assistant" | "extension"
+/** What the Owner can connect: how it looks, where it connects, how it signs in and what it asks for (HAK-517). */
+export type IntegrationProvider = V1IntegrationProvider
+export type ConnectionKind = IntegrationProvider["kind"]
 /** extensionId links an extension connection to the installed extension whose capabilities it provides (ADR-031). */
 export type ConnectionConfig = {
   /** Left out for a connection that runs extension code on the server: it has no token. */
@@ -237,6 +244,14 @@ export const studioApi = {
   notifications: (signal?: AbortSignal) => apiV1("/notifications", { parse: parseNotificationFeed }, { signal }),
   markNotificationsRead: (readThrough: string) => apiNoContent("/notifications/read", { method: "PUT", body: { readThrough } }),
 
+  integrationProviders: async (signal?: AbortSignal) => (await apiV1("/integration-providers", v1IntegrationProviderListSchema, { signal })).items,
+  /** What replacing a connection would touch, with matches once a replacement is chosen (HAK-518). */
+  integrationReplacement: (id: string, target: string | null, signal?: AbortSignal) =>
+    apiV1(`${integrationPath(id)}/replacement${target ? `?with=${encodeURIComponent(target)}` : ""}`, v1IntegrationReplacementPlanSchema, { signal }),
+  replaceIntegration: (id: string, target: string, resources: { from: string; to: string }[]) =>
+    apiV1(`${integrationPath(id)}/replacement`, v1IntegrationReplacementSchema, { method: "POST", body: { with: target, resources } }),
+  undoIntegrationReplacement: (id: string) =>
+    apiV1(`/integration-replacements/${path(id)}/undo`, v1IntegrationReplacementUndoSchema, { method: "POST" }),
   integrations: (signal?: AbortSignal) => all("/integrations", v1IntegrationPageSchema, signal),
   integration: (id: string, signal?: AbortSignal) => apiV1(integrationPath(id), v1IntegrationSchema, { signal }),
   integrationResources: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/resources`, v1ResourcePageSchema, signal),
@@ -250,7 +265,7 @@ export const studioApi = {
   setResourceColor: (integrationId: string, resourceId: string, color: CalendarColor | null) =>
     apiV1(`${integrationPath(integrationId)}/resources/${path(resourceId)}/color`, v1ResourceColorSchema, { method: "PUT", body: { color } }),
   /** Tests an address typed for an extension's device setting, without saving it (HAK-233). */
-  testIntegrationAddress: (body: { extensionId: string; key: string; value: string } | { kind: "home-assistant"; endpoint: string }) =>
+  testIntegrationAddress: (body: { extensionId: string; key: string; value: string } | { kind: ConnectionKind; endpoint: string }) =>
     apiV1("/integrations/address-test", v1IntegrationAddressTestSchema, { method: "POST", body }),
   testIntegration: (body: ConnectionConfig) => apiV1("/integrations/test", v1IntegrationTestSchema, { method: "POST", body }),
   /** Connections start with device control on unless allowDeviceControl is false. */
@@ -272,9 +287,9 @@ export const studioApi = {
   /** Owner only. Trusts a local device's certificate for this connection, or forgets it with a null fingerprint; it restarts. */
   setIntegrationRuntimeCertificate: (id: string, origin: string, fingerprint: string | null) =>
     apiV1(`${integrationPath(id)}/runtime/certificates`, v1IntegrationRuntimeCertificatePageSchema, { method: "PUT", body: { origin, fingerprint } }),
-  /** Sign in with Home Assistant as a new connection: the login page on the Owner's Home Assistant (HAK-510). */
-  startHomeAssistantSignIn: (body: { endpoint: string; name?: string; allowDeviceControl?: boolean }) =>
-    apiV1("/integrations/sign-in", v1IntegrationSignInStartSchema, { method: "POST", body: { provider: "home-assistant", ...body } }),
+  /** Signs in at a provider's address as a new connection: the login page there (HAK-510). */
+  startNewIntegrationSignIn: (body: { provider: ConnectionKind; endpoint: string; name?: string; allowDeviceControl?: boolean }) =>
+    apiV1("/integrations/sign-in", v1IntegrationSignInStartSchema, { method: "POST", body }),
   /** Owner only. How a connection signs in, and a device sign-in's code or outcome; null when it has none (HAK-510). */
   integrationSignIn: async (id: string, signal?: AbortSignal) =>
     (await apiV1(`${integrationPath(id)}/sign-in`, v1IntegrationSignInResponseSchema, { signal })).signIn,

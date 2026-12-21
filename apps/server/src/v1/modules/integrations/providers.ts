@@ -49,7 +49,7 @@ const providers: Record<ProviderKind, ProviderDescriptor> = {
   'home-assistant': {
     kind: 'home-assistant', title: 'Home Assistant', execution: 'native',
     description: 'Lights, climate, media, sensors and calendars from your Home Assistant server.', icon: 'home',
-    address: { protocols: ['http:', 'https:'], placeholder: 'http://homeassistant.local:8123' },
+    address: { protocols: ['http:', 'https:'], placeholder: 'http://192.168.1.20:8123' },
     signIn: ['oauth-at-address', 'token'],
     token: { label: 'Long-lived access token', help: 'Create one under Security in your Home Assistant profile.' },
     capabilities: 'standard', settings: homeAssistantSettings,
