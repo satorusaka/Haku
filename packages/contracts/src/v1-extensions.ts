@@ -169,7 +169,7 @@ export function readLocation(value: string): V1LocationSettingValue | undefined 
 /** The most settings an extension declares. */
 export const adapterSettingsMax = 24
 const distinctKeys = (settings: { key: string }[]) => new Set(settings.map(setting => setting.key)).size === settings.length
-/** One value an Owner enters for a linked adapter, as the manifest's `adapter.settings` declares it. */
+/** One value an Owner enters for an extension, as the manifest's `adapter.settings` declares it. */
 export const v1ExtensionAdapterSettingValueSchema = z.string().max(choicesValueBytes).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 export type V1ExtensionAdapterSetting = z.infer<ReturnType<typeof v1ExtensionAdapterSettingSchema>>
 const artifact = z.strictObject({
@@ -187,7 +187,7 @@ export const v1ExtensionManifestSchema = z.strictObject({
   /** Capability definitions (ADR-031) the extension adds; each name starts with the extension id. */
   capabilities: z.array(artifact).max(8).optional(),
   /**
-   * What an external adapter linked to this extension receives in `hello`: the household location, and the values of
+   * What this extension's module receives: the household location, and the values of
    * the settings the Owner fills in when adding the connection, such as a service's API key. Secret values are stored
    * encrypted, like a connection's token, and never shown again.
    */
@@ -195,7 +195,7 @@ export const v1ExtensionManifestSchema = z.strictObject({
     household: z.boolean().optional(),
     settings: z.array(v1ExtensionAdapterSettingSchema()).max(adapterSettingsMax).optional(),
   }).refine(adapter => distinctKeys(adapter.settings ?? []), { path: ['settings'], message: 'Give each setting a distinct key.' }).optional(),
-  /** A module Haku runs in its sandbox (ADR-041) instead of an external adapter, and what it may reach. */
+  /** A module Haku runs in its sandbox (ADR-041), and what it may reach. */
   runtime: v1ExtensionRuntimeSchema.optional(),
 }).superRefine((manifest, context) => {
   const { runtime } = manifest

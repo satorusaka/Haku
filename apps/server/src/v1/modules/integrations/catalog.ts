@@ -39,11 +39,11 @@ export function addressSuitsProvider(input: { kind: z.infer<typeof integrationCo
 const addressCheck = { path: ['endpoint'], message: 'This address does not suit the integration kind.' }
 export const integrationConfigurationSchema = integrationConfigurationFields.refine(addressSuitsProvider, addressCheck)
 
-/** The Owner's values for the adapter settings a linked extension declares, by key (ADR-016 amendment, 14 December 2026). */
+/** The Owner's values for the settings a linked extension declares, by key (ADR-016 amendment, 14 December 2026). */
 export const adapterSettingsInputSchema = z.record(z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), z.string().max(16_384))
   .refine(values => Object.keys(values).length <= adapterSettingsMax, `An extension declares at most ${adapterSettingsMax} adapter settings.`)
 /**
- * An update may leave out the credential to keep the stored one, but only while the endpoint stays the same. Adapter
+ * An update may leave out the credential to keep the stored one, but only while the endpoint stays the same. Extension
  * settings left out keep their stored values on the same terms.
  */
 export const integrationUpdateSchema = integrationConfigurationFields.extend({
@@ -113,7 +113,7 @@ function verifyDistinctKeys(keys: string[]) {
 }
 
 async function upsertResources(db: PoolClient, integrationId: string, resources: ProviderResource[]) {
-  // The picker order (0089) is only written by adapters that send one, so catalogs without it work on any schema.
+  // The picker order (0089) is only written by providers that send one, so catalogs without it work on any schema.
   const ordered = resources.some(resource => resource.order !== undefined)
   // Requested icons (0100) are written whenever the schema has them, so one that now translates is cleared.
   const requested = (await db.query(`SELECT 1 FROM information_schema.columns
@@ -165,7 +165,7 @@ export async function replaceResourceCatalog(db: PoolClient, integrationId: stri
   return true
 }
 
-// The adapter owns wire sequencing and baseline completion. The catalog additionally
+// The provider ingress owns sequencing and baseline completion. The catalog additionally
 // fences writes from older connections and serializes them with a replacement snapshot.
 export async function applyResourceChanges(db: PoolClient, integrationId: string, generation: string, sequence: number, input: Delta) {
   const previous = await lockCatalog(db, integrationId, generation, sequence)

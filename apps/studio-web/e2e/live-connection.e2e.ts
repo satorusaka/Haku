@@ -89,7 +89,7 @@ test("the editor preview follows Home Assistant, and says when the display was p
     const { items: resources } = await request(other, "GET", `/spaces/${home.id}/resources`, 200)
     const temperature = resources.find((item: { label: string; integrationId: string }) =>
       item.label === "Fixture temperature" && item.integrationId === integration)
-    const { items: widgets } = await request(other, "GET", "/widgets", 200)
+    const { items: widgets } = await request(other, "GET", "/widgets?limit=100", 200)
     const readout = widgets.find((item: { key: string }) => item.key === "haku.readout")
     const { id } = await request(other, "POST", `/spaces/${home.id}/displays`, 201,
       { name: "Live readout", screen: { widthCssPx: 800, heightCssPx: 480 } })

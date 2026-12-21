@@ -66,7 +66,7 @@ export function runtimeDeclarationFromManifest(manifest: V1ExtensionManifest): R
   })
 }
 
-/** The endpoint an external connection uses to run a registered module instead of dialing an adapter. */
+/** The endpoint of a connection that runs a registered module. */
 export const runtimeEndpointProtocol = 'haku-runtime:'
 export const isRuntimeEndpoint = (endpoint: string) => URL.parse(endpoint)?.protocol === runtimeEndpointProtocol
 

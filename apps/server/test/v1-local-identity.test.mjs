@@ -807,7 +807,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
         for (let tick = 0; tick < 100 && (await owner('GET', path)).json().status !== 'incompatible'; tick++) await sleep(20)
         assert.equal((await owner('GET', path)).json().status, 'incompatible')
-        assert.deepEqual((await resources())[0], { ...resource, availability: 'stale' })
+        assert.deepEqual((await resources())[0], { ...resource, label: 'Updated light', availability: 'stale' })
         announce()
         assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
         const restored = await ready(renamed)

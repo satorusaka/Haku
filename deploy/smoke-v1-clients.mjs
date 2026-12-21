@@ -107,13 +107,13 @@ try {
   const owner = await api('/auth/bootstrap', 'POST', { username: 'Fixture Owner', password: 'ephemeral-browser-fixture-password', code }, 201)
   ownerCookie = owner.headers.get('set-cookie').split(';')[0]
   const { items: [{ id: spaceId }] } = await (await api('/spaces')).json()
-  const adapter = await (await api('/integrations', 'POST', {
+  const connection = await (await api('/integrations', 'POST', {
     name: 'Simulated provider', endpoint: provider.origin, kind: 'home-assistant', credential: provider.credential,
     allowDeviceControl: false,
   }, 201)).json()
-  assert.equal(adapter.allowDeviceControl, false)
+  assert.equal(connection.allowDeviceControl, false)
   const readyResources = await until('both simulated lights', async () => {
-    const { items } = await (await api('/integrations/' + adapter.id + '/resources')).json()
+    const { items } = await (await api('/integrations/' + connection.id + '/resources')).json()
     return items.length === 2 && items.every(item => item.availability === 'ready') && items
   })
   const resource = readyResources.find(item => item.label === 'Fixture front light')
@@ -304,12 +304,12 @@ try {
   await signOut()
   await signIn('Fixture Owner', 'ephemeral-browser-fixture-password')
   // Home Assistant's device control sits on its Settings tab (HAK-390).
-  await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id + '?tab=settings' })
+  await cdp('Page.navigate', { url: origin + '/studio/integrations/' + connection.id + '?tab=settings' })
   await toggle('Device control')
   await until('the Owner impact preview', async () => await bodyContains('Allow device control for')
     && await bodyContains('Browser fixture') && await bodyContains('Studio copy target'))
   await click('Cancel')
-  assert.equal((await (await api('/integrations/' + adapter.id)).json()).allowDeviceControl, false)
+  assert.equal((await (await api('/integrations/' + connection.id)).json()).allowDeviceControl, false)
   console.log('React Studio served deep links, created and paired displays, kept the Editor in their Space, and previewed both affected displays.')
 
   const copyPair = await pairThroughApi(copy.id)
@@ -341,7 +341,7 @@ try {
   const lightValue = () => evaluate('[...document.querySelectorAll("article.hv3 [role=switch] *")].filter(node => !node.children.length).map(node => node.textContent.trim()).find(text => text === "On" || text === "Off")')
   await until('the read-only light readout with writes off', readOnly)
   // Home Assistant's device control sits on its Settings tab (HAK-390).
-  await cdp('Page.navigate', { url: origin + '/studio/integrations/' + adapter.id + '?tab=settings' })
+  await cdp('Page.navigate', { url: origin + '/studio/integrations/' + connection.id + '?tab=settings' })
   await toggle('Device control')
   await until('the enable confirmation', () => bodyContains('Allow device control for'))
   await click('Allow device control')
@@ -366,7 +366,7 @@ try {
   provider.stateChange(provider.entityId, off, on)
   provider.states = [off, secondLight]
   await until('an active service worker and stored v1 shell', () => evaluate('Boolean(navigator.serviceWorker.controller)'))
-  await api('/integrations/' + adapter.id + '/write-policy', 'PUT', { allowDeviceControl: false })
+  await api('/integrations/' + connection.id + '/write-policy', 'PUT', { allowDeviceControl: false })
   await until('live policy revocation with state still visible', async () => await readOnly() && await lightValue() === 'Off')
   assert.equal((await (await api(path)).json()).activeRevisionId, revision.id)
   console.log('Chromium rendered state with writes off, controlled one simulated light after enablement, and received revocation without republishing.')

@@ -10,7 +10,7 @@ Before an Editor can bind a widget, the Owner has to share each resource with a 
 
 ### Device control on by default
 
-- New Home Assistant and external adapter connections are created with **Allow device control** on. The add-integration form shows the switch already on, with a short note that anyone using a paired display can operate published controls, and the Owner can turn it off before saving. The create API takes an optional `allowDeviceControl` that defaults to true for kinds that can write.
+- New connections are created with **Allow device control** on. The add-integration form shows the switch already on, with a short note that anyone using a paired display can operate published controls, and the Owner can turn it off before saving. The create API takes an optional `allowDeviceControl` that defaults to true for kinds that can write.
 - Declarative HTTP connections stay read-only. The default does not apply to them.
 - Creating a connection with writes on records the same `integration.write.enable` audit entry as turning it on later.
 - Upgrades never change an existing connection's setting. Restoring from backup still starts every connection disabled with writes off, because its credentials must be re-entered.

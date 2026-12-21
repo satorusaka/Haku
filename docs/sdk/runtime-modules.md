@@ -2,7 +2,7 @@
 
 **Status** · Preview of [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md): the sandbox (HAK-205), the request checker (HAK-206), connections (HAK-208, HAK-209), the store (HAK-211) and the manifest's `runtime` block (HAK-204). Studio shows what a module can reach before install and asks the Owner to **Install and allow** (HAK-207). The connection's page in Studio shows an **Extension code** section with the module's state, calls, requests, hosts it was refused, memory and its recent log. When a module asks for a precise location, the Owner can switch on **Use approximate location** there, which gives it the household location rounded to about 1 km and restarts it (`PUT /api/v1/integrations/{id}/runtime/location` with `{ "approximate": true }`). When a local device presents a certificate Haku can't verify, such as a NAS's self-signed one, the request is refused and the section lists the device with its SHA-256 fingerprint. The Owner compares it with the device and chooses **Trust certificate**, which pins it for that connection and restarts the module (`PUT /api/v1/integrations/{id}/runtime/certificates` with `{ "origin": "https://192.168.1.40:5001", "fingerprint": "AB:…" }`, or `null` to forget it; at most 16). Only devices at the address the Owner typed are reached at all, so a pin can't open anything else.
 
-A runtime module is a small JavaScript file that does an external adapter's job inside Haku. Haku runs it in QuickJS compiled to WebAssembly, in its own child process with Node's permission model and an empty environment. The module asks Haku for every request, and Haku checks each one against what the module declared.
+A runtime module is a small JavaScript file that connects an outside service to Haku. Haku runs it in QuickJS compiled to WebAssembly, in its own child process with Node's permission model and an empty environment. The module asks Haku for every request, and Haku checks each one against what the module declared.
 
 ## Ship a module in an extension
 
@@ -27,12 +27,12 @@ Add the module to the release and a `runtime` block to `haku-extension.json`. It
 
 Haku checks the block when it reads the release, and reports problems as issues on `haku-extension.json`:
 
-- A `local` device's `setting` is a non-secret adapter setting, where the Owner types the address.
-- `sendTo` keys are secret adapter settings, and each destination is a declared `network` host or `local:<setting>`.
+- A `local` device's `setting` is a non-secret setting, where the Owner types the address.
+- `sendTo` keys are secret settings, and each destination is a declared `network` host or `local:<setting>`.
 - `location` is required when `adapter.household` is set, and not allowed otherwise. It says `coarse` (rounded to about 1 km) or `precise`, and why.
 - The module is at most 1 MiB of UTF-8 JavaScript, and its digest must match. JSON connectors were retired (HAK-235), so a manifest with `connector` is invalid.
 
-Installing a release with a module needs `allowRuntime: true` in the request, which Studio sends from **Install and allow**; without it Haku answers `RUNTIME_CONSENT_REQUIRED` (422). An update asks again only when it widens what the module may do: a new host, device, protocol, port or MQTT topic, more precise location, a secret sent somewhere new, device control, or more storage. The release preview lists those under `runtimeWidening`, and Studio shows them as **New in** that version with **Update and allow**; until then the installed release keeps running. An update that keeps or narrows its permissions, or only changes the code, applies without asking. The first time, Studio shows a one-time notice that extensions can run code. Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, open **Add integration** in Studio: each installed extension with a module has its own card beside the built-in integrations, and its form asks only for a name and the extension's settings. Under the hood the connection is an external adapter at `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, linked to the extension. It has no token: the API takes `credential` left out for a `haku-runtime://` address. Studio shows the connection as an Extension and lets the Owner rename it or change its settings, not its address. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off.
+Installing a release with a module needs `allowRuntime: true` in the request, which Studio sends from **Install and allow**; without it Haku answers `RUNTIME_CONSENT_REQUIRED` (422). An update asks again only when it widens what the module may do: a new host, device, protocol, port or MQTT topic, more precise location, a secret sent somewhere new, device control, or more storage. The release preview lists those under `runtimeWidening`, and Studio shows them as **New in** that version with **Update and allow**; until then the installed release keeps running. An update that keeps or narrows its permissions, or only changes the code, applies without asking. The first time, Studio shows a one-time notice that extensions can run code. Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, open **Add integration** in Studio: each installed extension with a module has its own card beside the built-in integrations, and its form asks only for a name and the extension's settings. Its address is `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, and it has no token, so the API takes no `credential` for it. Studio shows the connection as an Extension and lets the Owner rename it or change its settings, not its address. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off.
 
 ## Run a module on your machine
 
@@ -83,16 +83,16 @@ A server operator can also run modules from a development registry, by name, whi
    ```
 
 2. Start Haku with `HAKU_V1_EXTENSION_RUNTIME_DEV` set to the registry file's path. In Compose, mount the folder into the `haku` service and set the variable there. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off, whatever the registry says.
-3. In Studio, add an external adapter connection with the address `haku-runtime://sgbus`, link it to the extension, and fill in its settings. Studio asks for a token because external adapters need one; a development module ignores it. (Installed extensions get their own card in Add integration instead.)
+3. Studio has no form for a development module, so add its connection through the API as the Owner: `POST /api/v1/integrations` with `kind` `extension`, `endpoint` `haku-runtime://sgbus`, the installed extension's `extensionId` and its `settings`. Installed extensions get their own card in Add integration instead.
 
-The registry's `runtime` block is the server's own shape: `household` holds the precision and `settings` lists each setting with its `sendTo`. The connection gives the module the Owner's adapter settings and the household location, which the linked extension must declare as it does for an external adapter.
+The registry's `runtime` block is the server's own shape: `household` holds the precision and `settings` lists each setting with its `sendTo`. The connection gives the module the Owner's settings and the household location, which the extension must declare in its manifest.
 
 | Field | Meaning |
 | --- | --- |
 | `network` | Public host names the module may reach, over HTTPS on port 443 only. DNS answers in private or reserved ranges are refused, and the checked address is the one Haku connects to. |
 | `local` | Home-network devices: `{ "setting", "protocols", "ports", "topics", "purpose" }`. The Owner types the device's address in that setting, as a URL (`https://nas.lan`) or a bare `host[:port]`, which takes the first protocol. Haku allows only that host, on the protocols listed (`http`, `https`, `ws`, `wss`, `mqtt`, `mqtts`, `tcp`, `udp`) and on the port typed or one in `ports`. An MQTT device lists the topic filters it may subscribe and publish to in `topics`. Loopback, link-local and Haku's own database and origin are refused, whatever the Owner types. |
 | `household` | `none`, `coarse` (rounded to about 1 km) or `precise`. |
-| `settings` | The extension's adapter settings the module receives. A `secret` setting reaches the module only as a handle, and `sendTo` lists the hosts, or `local:<setting>` devices, that may receive its value. |
+| `settings` | The extension's settings the module receives. A `secret` setting reaches the module only as a handle, and `sendTo` lists the hosts, or `local:<setting>` devices, that may receive its value. |
 | `storageBytes` | The quota for `ctx.store` in bytes of JSON, at most 16 MiB (default 1 MiB). |
 | `storageVersion` | Optional whole number naming the format of what the module keeps in `ctx.store`. Before an update Haku copies each connection's store; rolling back restores that copy unless both releases declare the same `storageVersion` (HAK-513). Raise it when the new code stores things the older code can't read. |
 | `actions` | Whether Haku calls `invoke` for display commands. |
@@ -114,7 +114,7 @@ The entry exports handlers, and Haku calls them:
 
 ```js
 globalThis.__module = {
-  // At start. Returns the resources, as an adapter's catalog does.
+  // At start. Returns the resources.
   async catalog(ctx) { return [{ key: '83139', label: 'Opp Blk 3', capabilities: ['satorusaka.sgbus.arrivals.v1'], order: 0 }] },
   // Every refreshSeconds, with up to 20 keys a call. A null value marks the resource unavailable.
   async refresh(ctx, keys) { return keys.map(key => ({ key, capability: 'satorusaka.sgbus.arrivals.v1', value: { /* report */ } })) },
@@ -127,7 +127,7 @@ globalThis.__module = {
 }
 ```
 
-A catalog resource takes the same fields as an adapter's: `key`, `label`, `capabilities`, and optionally `icon` (a Material Symbols name), `order` (for pickers) and `partOf`. `partOf` names the key of the device the resource belongs to, such as a NAS's disks or a player's volume, so pickers list parts under their device as they do for Home Assistant (ADR-036, HAK-234).
+A catalog resource takes `key`, `label`, `capabilities`, and optionally `icon` (a Material Symbols name), `order` (for pickers) and `partOf`. `partOf` names the key of the device the resource belongs to, such as a NAS's disks or a player's volume, so pickers list parts under their device as they do for Home Assistant (ADR-036, HAK-234).
 
 `ctx` is the module's only way out:
 
@@ -220,7 +220,7 @@ For devices that push updates or speak their own protocol (HAK-208, HAK-209), Ha
 
 Data is a string or bytes (`Uint8Array`). Secret handles are replaced in text data, headers, and MQTT usernames and passwords, under the same `sendTo` rules; put a secret in text, because Haku can't rewrite a binary message without breaking its lengths. Each open, send, publish and exchange counts against the request rate. Messages from a device are at most 256 KiB, and arrive at `message(ctx, events)` as `{ connection, type, topic?, data?, reason? }` with `type` one of `open`, `message`, `closed` (with the reason; Haku is reconnecting) or `dropped` (how many messages Haku dropped because the module fell behind; it keeps up to 500). A `wss` or `mqtts` device with a self-signed certificate needs its fingerprint trusted, and Haku checks it before sending anything, the same as for `https`.
 
-Limits per call: 2 s of CPU for `catalog` and `history`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results become adapter frames and pass the same checks as an external adapter's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
+Limits per call: 2 s of CPU for `catalog` and `history`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results pass the same checks as any provider's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
 
 ## Events
 

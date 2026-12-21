@@ -9,7 +9,6 @@ type IngressUpdate = Exclude<ProviderFrame, CatalogFrame | ObservationFrame>
 
 export class ProviderProtocolError extends Error {}
 
-
 function parseFrame(input: Record<string, unknown>): ProviderFrame {
   if (Buffer.byteLength(JSON.stringify(input)) > providerFrameBytes) throw new ProviderProtocolError('Provider frame exceeds the size limit.')
   const frame = providerFrameSchema.safeParse(input)

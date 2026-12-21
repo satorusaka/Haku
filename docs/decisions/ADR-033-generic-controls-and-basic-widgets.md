@@ -49,7 +49,7 @@ Accepted on 6 December 2026 in [HAK-168](https://linear.app/haku-displays/issue/
 - **Status 1.0.0** shows binary sensors and text or enum sensors. Binary sensors use Home Assistant's English device-class wording, such as Open and Closed. Text and enum sensors display readable versions of their raw states. A binary sensor lights the surface when its state is on. At 1×1 a binary sensor uses an icon and exposes its state as the icon's accessible name. Text and enum sensors use compact text. Larger tiles show the name, icon and state.
 - The adapter offers enabled, visible sensors with a registry entry. It excludes diagnostic and config sensors, with an exception for enabled, visible battery diagnostics. Date and timestamp sensors are excluded. Numeric reports coalesce per resource over two seconds and send the latest reading at the end of the interval. Binary and text state changes are delivered promptly. Existing resource types and their parts have priority at the 2,000-resource limit. Studio's integration details show the count of eligible sensors omitted at that limit.
 
-Both widgets are read-only and use one input capability. Their name and icon default to the bound resource's suggestions in Studio. See the [SDK presentation contract](../sdk/presentation.md#capability-schemas) and [Home Assistant adapter](../proposals/server-v1/realtime.md#home-assistant-adapter).
+Both widgets are read-only and use one input capability. Their name and icon default to the bound resource's suggestions in Studio. See the [SDK presentation contract](../sdk/presentation.md#capability-schemas) and [Home Assistant adapter](../proposals/server-v1/realtime.md#media-and-calendar-capabilities).
 
 ## Amendment · Covers
 

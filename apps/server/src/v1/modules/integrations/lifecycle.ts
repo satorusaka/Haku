@@ -375,7 +375,7 @@ export function createIntegrationLifecycle(
     return connectionCapabilities(pool, input.extensionId)
   }
 
-  /** The linked extension's adapter settings with the Owner's values checked, stored ones filling in what's left out. */
+  /** The linked extension's settings with the Owner's values checked, stored ones filling in what's left out. */
   async function enrollmentSettings(input: ExternalEnrollment, stored?: Record<string, string>) {
     const declaration = await readSettingsDeclaration(pool, input.kind, input.extensionId)
     if (!declaration?.settings?.length && !input.settings) return { declaration, settings: undefined }
@@ -425,7 +425,7 @@ export function createIntegrationLifecycle(
     audit: AuditActor, action: 'integration.update' | 'integration.credential',
   ) {
     if (!current.providerInstanceId || input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
-    // Stored adapter settings, secrets included, only go back to the same endpoint, like the stored credential.
+    // Stored settings, secrets included, only go back to the same endpoint, like the stored credential.
     // Home Assistant's settings hold no secrets, so they move with the connection to a new address (HAK-390).
     const stored = current.settingsEnvelope && (input.endpoint === current.endpoint || current.kind === 'home-assistant')
       ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : undefined
@@ -858,7 +858,7 @@ export function createIntegrationLifecycle(
         else searches.delete(id)
       }
     },
-    /** A connection's stored adapter settings, for the Owner's edit form. */
+    /** A connection's stored settings, for the Owner's edit form. */
     openSettings(id: string, envelope: string) {
       return JSON.parse(cipher.open(id, envelope, 'settings')) as Record<string, string>
     },
@@ -928,7 +928,7 @@ export function createIntegrationLifecycle(
       if (input.kind !== current.kind) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
       // The stored credential is never sent to a new endpoint: a new address needs the credential again.
       if (input.endpoint !== current.endpoint) throw new V1Problem(409, 'INTEGRATION_CREDENTIAL_REQUIRED', 'Conflict')
-      // New adapter settings at the same endpoint reconnect with the stored credential.
+      // New settings at the same endpoint reconnect with the stored credential.
       if (input.settings && current.secretEnvelope) {
         return reconfigure(id, current, { ...input, credential: cipher.open(id, current.secretEnvelope) }, audit, 'integration.update')
       }

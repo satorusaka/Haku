@@ -47,7 +47,7 @@ test("Home Assistant sensor tiles stay live on the paired display at every footp
     { name: "Sensor fixture", kind: "home-assistant", endpoint, credential, allowDeviceControl: false })
   const provider = `/integrations/${integration}`
   await expect.poll(async () => (await request("GET", provider, 200)).status).toBe("ready")
-  const { items: catalog } = await request("GET", "/widgets", 200)
+  const { items: catalog } = await request("GET", "/widgets?limit=100", 200)
   const widget = (key: string) => catalog.find((item: { key: string }) => item.key === key)
   const { items: spaces } = await request("GET", "/spaces", 200)
   const home = spaces.find((item: { name: string }) => item.name === "Home")
@@ -148,7 +148,7 @@ test("Studio and the paired display fit two-line switch names at the calibrated 
   await expect.poll(async () => (await request("GET", provider, 200)).status).toBe("ready")
   const { items: resources } = await request("GET", provider + "/resources", 200)
   const resource = resources.find((item: { label: string }) => item.label === "Fixture desk light")
-  const { items: catalog } = await request("GET", "/widgets", 200)
+  const { items: catalog } = await request("GET", "/widgets?limit=100", 200)
   const switchId = catalog.find((item: { key: string }) => item.key === "haku.switch").id
   const iconSwitchId = catalog.find((item: { key: string }) => item.key === "haku.icon-switch").id
   const { items: spaces } = await request("GET", "/spaces", 200)
@@ -296,7 +296,7 @@ test("React Display renders a published Light and reports device state without r
   const resource = resources.find((item: { label: string }) => item.label === "Fixture front light")
   const { id } = await send("POST", `/spaces/${space.id}/displays`, 201, { name: "React Light", screen: { widthCssPx: 800, heightCssPx: 480 } })
   const path = `/displays/${id}`
-  const { items: catalog } = await send("GET", "/widgets", 200)
+  const { items: catalog } = await send("GET", "/widgets?limit=100", 200)
   const light = catalog.find((item: { key: string }) => item.key === "haku.light")
   const { version, configuration } = await send("GET", path + "/draft", 200) as { version: number; configuration: V1Configuration }
   const home = configuration.pages[0]!
@@ -469,14 +469,14 @@ test("Owner installs an extension, connects it, and its read-only widget goes li
 
       // Update to the latest release (K29, K30): Haku moves the published widget to the new release and keeps its binding.
       // The catalog moves its pin to 1.1.0 (a curated extension follows the pin, HAK-394). The daily check hasn't run
-      // yet in a fresh rehearsal, so look now (HAK-399). The household rule is Update automatically.
+      // yet in a fresh rehearsal, so look now (HAK-399). The household updates automatically, but only patches: a new minor version waits for the Owner (HAK-514).
       await rehearsal("github", { catalogVersions: { "example-public/haku-sample-temperature": "1.1.0" } })
       await page.goto(studio("extensions/updates"))
       await page.getByRole("button", { name: "Check now" }).click()
       await expect(page.getByText("Checked just now")).toBeVisible()
       await page.goto(studio("extensions/installed"))
       const installedTable = page.getByRole("table", { name: "Installed extensions" })
-      await expect(installedTable.getByText("Updates to 1.1.0", { exact: true })).toBeVisible()
+      await expect(installedTable.getByText("1.1.0 waits for you", { exact: true })).toBeVisible()
       await expect(installedTable).toContainText("1 published display")
       const actions = installedTable.getByRole("button", { name: "Sample temperature readout actions" })
       await actions.click()
@@ -547,7 +547,7 @@ test("built-in Clock, Date and Text publish without resources and follow the dis
     expect(response.status(), `${method} ${path}`).toBe(status)
     return status === 204 ? undefined : response.json()
   }
-  const { items: widgets } = await send("GET", "/widgets", 200)
+  const { items: widgets } = await send("GET", "/widgets?limit=100", 200)
   const builtIn = (key: string) => widgets.find((item: { key: string }) => item.key === key)
   for (const key of ["haku.words", "haku.serif-date", "haku.text"]) expect(builtIn(key)?.extension).toBeNull()
   const { items: spaces } = await send("GET", "/spaces", 200)
@@ -605,7 +605,7 @@ test("the display flags a different screen size, returns Home when idle, and say
     expect(response.status(), `${method} ${path}`).toBe(status)
     return status === 204 ? undefined : response.json()
   }
-  const { items: widgets } = await send("GET", "/widgets", 200)
+  const { items: widgets } = await send("GET", "/widgets?limit=100", 200)
   const builtIn = (key: string) => widgets.find((item: { key: string }) => item.key === key).id
   const { items: spaces } = await send("GET", "/spaces", 200)
   const space = spaces.find((item: { name: string }) => item.name === "Home")

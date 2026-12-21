@@ -53,8 +53,8 @@ export async function seed() {
   const catalogs = []
   for (let index = 0; index < 5; index++) {
     const integration = await owner('/integrations', write('POST', {
-      name: 'Workload provider ' + index, kind: 'adapter',
-      endpoint: 'ws://workload-provider:8080/adapter/' + index, credential: process.env.HAKU_WORKLOAD_TOKEN,
+      name: 'Workload provider ' + index, kind: 'home-assistant',
+      endpoint: 'http://workload-provider:' + (8081 + index), credential: process.env.HAKU_WORKLOAD_TOKEN,
       allowDeviceControl: false,
     }, 201))
     const catalog = await until('a full fixture catalog', async () => {

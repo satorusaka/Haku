@@ -123,7 +123,7 @@ export function registerIntegrationRoutes(
     await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
     const current = await readIntegrationConfiguration(pool, integrationId)
-    // The linked extension's adapter settings: plain values to edit, and only whether each secret one is set.
+    // The linked extension's settings: plain values to edit, and only whether each secret one is set.
     const declared = (await readSettingsDeclaration(pool, current.kind, current.extensionId))?.settings ?? []
     const stored: Record<string, string> = current.settingsEnvelope ? lifecycle.openSettings(integrationId, current.settingsEnvelope) : {}
     const settings = declared.length ? Object.fromEntries(declared.map(setting =>

@@ -66,7 +66,7 @@ export async function replaceIntegrationConfiguration(
   return integration
 }
 
-/** Replaces a connection's adapter settings without touching its endpoint, credential or live session (doc 12). */
+/** Replaces a connection's settings without touching its endpoint, credential or live session (doc 12). */
 export async function replaceIntegrationSettings(db: PoolClient, id: string, version: string, settingsEnvelope: string | null) {
   const { rows: [integration] } = await db.query<Integration>(`
     UPDATE haku_v1.integrations SET settings_envelope = $3, configuration_version = configuration_version + 1

@@ -19,7 +19,7 @@ export async function fakeHomeAssistant(t, address, port = 0) {
     if (!image || request.headers.authorization !== 'Bearer ' + fixture.credential) return response.writeHead(image ? 401 : 404).end()
     response.writeHead(200, { 'content-type': image.type }).end(image.body)
   })
-  const server = new WebSocketServer({ server: http })
+  const server = new WebSocketServer({ server: http, verifyClient: (_info, done) => done(!fixture.offline, 503) })
   t.after(async () => {
     for (const socket of server.clients) socket.terminate()
     await new Promise(resolve => server.close(resolve))
@@ -54,6 +54,8 @@ export async function fakeHomeAssistant(t, address, port = 0) {
     /** Whether a token signs in, and what to wait for before answering it. */
     accepts: token => token === fixture.credential,
     beforeAuth: async () => {},
+    /** Refuses connections while true. Disconnect the open ones too. */
+    offline: false,
   }
   // Home Assistant's own sign-in (auth API): codes from /auth/authorize, refresh tokens traded for access tokens that
   // the WebSocket accepts, and revocation. A code is single-use and checked against its client ID and PKCE challenge.
@@ -161,6 +163,8 @@ export async function fakeHomeAssistant(t, address, port = 0) {
     }
   }
   return Object.assign(fixture, {
+    /** How many sessions listen for state changes now. */
+    connections: () => subscribers.size,
     disconnect() {
       for (const socket of server.clients) socket.terminate()
     },

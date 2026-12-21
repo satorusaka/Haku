@@ -27,7 +27,7 @@ const keysPerCall = 20
 const eventsPerCall = 50
 const eventQueue = 500
 const frameKinds = new Set(['catalog', 'resources.changed', 'observations', 'baseline.end', 'result', 'ready'])
-/** The most capabilities an adapter's ready frame advertises. */
+/** The most capabilities a module's ready frame advertises. */
 const adapterReadyCapabilities = 16
 /** The most search results a module's `options` handler returns (doc 12). */
 const optionsMax = 50

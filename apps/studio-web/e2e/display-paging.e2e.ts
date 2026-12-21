@@ -140,7 +140,7 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
   await expect.poll(async () => (await request("GET", `/integrations/${integration}`, 200)).status).toBe("ready")
   const { items: resources } = await request("GET", `/integrations/${integration}/resources`, 200)
   const speaker = resources.find((item: { label: string }) => item.label === "Paging speaker")
-  const { items: catalog } = await request("GET", "/widgets", 200)
+  const { items: catalog } = await request("GET", "/widgets?limit=100", 200)
   const definition = (key: string) => catalog.find((item: { key: string }) => item.key === key).id
   const { items: spaces } = await request("GET", "/spaces", 200)
   const home = spaces.find((item: { name: string }) => item.name === "Home")

@@ -89,7 +89,7 @@ export const v1IntegrationPageSchema = page(v1IntegrationSchema)
 /** The editable connection of an integration. Summaries leave the endpoint out. */
 export const v1IntegrationConnectionSchema = z.object({
   id, name, kind: z.enum(['home-assistant', 'extension']), endpoint: z.string().min(1).max(2048),
-  /** The linked extension's adapter settings: a plain one's value, and only whether a secret one is set. */
+  /** The linked extension's settings: a plain one's value, and only whether a secret one is set. */
   settings: z.record(z.string().max(32), z.union([z.object({ set: z.boolean() }), z.object({ value: z.string().max(16384).nullable() })])).optional(),
   /** Home Assistant only: whether it uses Sign in with Home Assistant rather than a long-lived access token. */
   signedIn: z.boolean().optional(),
