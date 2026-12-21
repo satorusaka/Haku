@@ -1,7 +1,8 @@
 import { referenceProfile, type V1Configuration } from "@haku/contracts"
 import { expect, it } from "vitest"
 import { catalogOf, controlInputs } from "./catalog"
-import { measurementIssues, publicationChanges, reviewIssues } from "./publish-review"
+import { measurementIssues, publicationChanges, reviewIssues, sameDraft } from "./publish-review"
+import { moveWidgets } from "./placement"
 import { builtin } from "./sample"
 
 const light = builtin("haku.light")
@@ -70,4 +71,31 @@ it("names a widget without a label by its catalog title", () => {
   config.pages[0]!.widgets[0] = { id: "w1", definitionId: "bus", settings: {}, bindings: { value: null } }
   expect(reviewIssues(config, [], catalog).map(issue => issue.message)).toEqual(["Choose a resource for Bus arrivals on Home."])
   expect(publicationChanges(config, { ...config, pages: [{ ...config.pages[0]!, widgets: [] }] }, catalog)).toEqual(["Bus arrivals added to Home"])
+})
+
+it("sees no change once moved widgets are back where they were", () => {
+  const live = configuration({ device: "lamp" })
+  const home = live.pages[0]!
+  home.widgets.push({ ...home.widgets[0]!, id: "w2" })
+  home.layouts.landscape!.placements.push({ instanceId: "w2", col: 2, row: 0, cols: 2, rows: 1 })
+  live.pages.push({ id: "other", name: "Other", background: null, widgets: [], layouts: { landscape: { type: "grid", placements: [] } } })
+  live.pageOrder.push("other")
+  const start = { configuration: live, parking: [] }
+  const back = { id: "w1", target: { pageId: "home", placement: home.layouts.landscape!.placements[0]! } }
+  for (const target of [
+    { pageId: "home", placement: { instanceId: "w1", col: 0, row: 1, cols: 2, rows: 1 } },
+    { pageId: "other", placement: { instanceId: "w1", col: 0, row: 0, cols: 2, rows: 1 } },
+    { parking: { x: 10, y: 900 } },
+  ]) {
+    const moved = moveWidgets(start, "landscape", [{ id: "w1", target }])
+    expect(sameDraft(moved, start)).toBe(false)
+    const restored = moveWidgets(moved, "landscape", [back])
+    expect(sameDraft(restored, start)).toBe(true)
+    expect(publicationChanges(restored.configuration, live)).toEqual([])
+  }
+})
+
+it("counts a parked widget's new spot as unsaved", () => {
+  const start = { configuration: configuration({ device: "lamp" }), parking: [{ instanceId: "w1", orientation: "landscape" as const, x: 0, y: 0 }] }
+  expect(sameDraft({ ...start, parking: [{ ...start.parking[0]!, x: 40 }] }, start)).toBe(false)
 })
