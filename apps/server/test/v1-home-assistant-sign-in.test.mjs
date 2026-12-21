@@ -162,7 +162,8 @@ test('an Owner signs in with Home Assistant to add a connection, signs in again,
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM haku_v1.audit_history WHERE action = 'integration.oauth-sign-in'")).rows[0].n, 1)
 
   // A state works once; a refusal on Home Assistant's page comes back with its code.
-  assert.equal((await callback({ state: asked.state, code })).headers.location, '/studio/integrations/new?signIn=OAUTH_STATE_INVALID')
+  // A used state no longer says which provider it was for, so it returns to the Integrations list.
+  assert.equal((await callback({ state: asked.state, code })).headers.location, '/studio/integrations?signIn=OAUTH_STATE_INVALID')
   const denied = authorize((await owner('POST', '/integrations/sign-in', { provider: 'home-assistant', endpoint: fixture.origin })).authorizeUrl)
   assert.equal((await callback({ state: denied.asked.state, error: 'access_denied' })).headers.location,
     '/studio/integrations/new?signIn=OAUTH_DENIED&providerError=access_denied')
