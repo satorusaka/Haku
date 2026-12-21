@@ -158,8 +158,8 @@ function IntegrationContent({ integration, heading, error }: {
               <DetailRow label="Last contact">{lastContact(integration.lastGoodAt)}</DetailRow>
               <IntegrationAddressRow integration={integration} />
               <DetailRow label="Resources">{catalog.isError ? "Unavailable" : catalog.isPending ? "Loading…" : resourceCount(catalog.data)}</DetailRow>
-              {integration.sensorsOmitted ? <DetailRow label="Sensors omitted">
-                {integration.sensorsOmitted} due to the 2,000-resource limit.
+              {integration.resourcesOmitted ? <DetailRow label="Left out">
+                {`${integration.resourcesOmitted} over the 2,000-resource limit`}
               </DetailRow> : null}
               {cap.length > 0 && <DetailRow label="Capabilities" mono>{cap.join(", ")}</DetailRow>}
               {integration.kind !== "home-assistant" && integration.extensionId && <LinkedExtension id={integration.extensionId} />}

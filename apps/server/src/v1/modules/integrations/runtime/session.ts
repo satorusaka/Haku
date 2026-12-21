@@ -84,7 +84,8 @@ export type RuntimeStatus = {
   droppedMessages: number
   /** Device certificates refused because the Owner hasn't trusted them, newest per origin. */
   untrustedCertificates: { origin: string; fingerprint: string; at: string }[]
-  memory: { rss: number; engineBytes: number } | null
+  /** Its process's memory, the engine's share of it, and recent CPU as a percentage of one core (HAK-516). */
+  usage: { rss: number; engineBytes: number; cpuPercent: number } | null
   /** The OAuth sign-in, when the module declares one (HAK-212). */
   oauth: { signedIn: boolean; signedInAt: string | null; problem: string | null } | null
   logs: { at: string; level: string; message: string }[]
@@ -426,13 +427,13 @@ export async function connectRuntimeModule(
     /** The module's status for the Owner's status page. Messages are the module's own log lines and Haku's errors. */
     async status(): Promise<RuntimeStatus> {
       const stats = runner?.broker.stats
-      const memory = runner && !runner.exited ? await Promise.race([runner.memory(), sleep(1000).then(() => undefined)]) : undefined
+      const usage = runner && !runner.exited ? await Promise.race([runner.usage(), sleep(1000).then(() => undefined)]) : undefined
       return {
         module: definition.name, startedAt, lastRefreshAt, calls: { ...calls }, failedCalls, budgetHits,
         requests: stats?.requests ?? 0, refused: stats?.refused ?? 0, refusedBy: { ...stats?.refusedBy }, bytesIn: stats?.bytesIn ?? 0,
         openConnections: runner?.connections.open ?? 0, droppedMessages: droppedTotal,
         untrustedCertificates: [...runner?.broker.devices.untrusted ?? []].map(([origin, seen]) => ({ origin, ...seen }))
-          .filter(entry => connection.runtimeCertificates?.[entry.origin] !== entry.fingerprint), memory: memory ?? null,
+          .filter(entry => connection.runtimeCertificates?.[entry.origin] !== entry.fingerprint), usage: usage ?? null,
         oauth: runner?.broker.oauth() ?? null, logs: [...logs],
       }
     },

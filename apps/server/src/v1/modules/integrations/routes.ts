@@ -108,7 +108,7 @@ export function registerIntegrationRoutes(
     return {
       ...await readIntegration(pool, integrationId),
       rejectedReports: lifecycle.rejectedReports(integrationId),
-      sensorsOmitted: lifecycle.sensorsOmitted(integrationId),
+      resourcesOmitted: lifecycle.resourcesOmitted(integrationId),
     }
   })
 
@@ -142,7 +142,8 @@ export function registerIntegrationRoutes(
     const [status, location] = await Promise.all([lifecycle.runtimeStatus(integrationId), lifecycle.runtimeLocation(integrationId)])
     if (!location) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     const trusted = Object.entries(await lifecycle.runtimeCertificates(integrationId)).map(([at, fingerprint]) => ({ origin: at, fingerprint }))
-    return status ? { running: true, ...status, location, trustedCertificates: trusted } : { running: false, location, trustedCertificates: trusted }
+    const restarts = lifecycle.restarts(integrationId)
+    return status ? { running: true, ...status, restarts, location, trustedCertificates: trusted } : { running: false, restarts, location, trustedCertificates: trusted }
   })
 
   // What the Owner approved for a connection (HAK-511).

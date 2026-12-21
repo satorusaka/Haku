@@ -38,6 +38,13 @@ export function resourcesQuery(id: string) {
   }
 }
 
+/** What an extension connection's code is doing (HAK-207), read every 10 seconds while a page shows it. */
+export const runtimeQuery = (id: string) => ({
+  queryKey: integrationKeys.runtime(id),
+  queryFn: ({ signal }: { signal: AbortSignal }) => studioApi.integrationRuntime(id, signal),
+  refetchInterval: 10_000,
+})
+
 export const useIntegrationResources = (id: string) => useQuery(resourcesQuery(id))
 
 /** Owner only. Enables or disables one resource for every Space, then refreshes the catalog and the pickers. */

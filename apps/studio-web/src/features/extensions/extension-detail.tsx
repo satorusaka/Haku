@@ -34,6 +34,7 @@ import {
 } from "./data"
 import { ExtensionActions } from "./lifecycle"
 import { ExtensionUpdates } from "./updates"
+import { ExtensionUsage } from "./usage"
 import { accessRating, CodeNotice, RuntimePermissions } from "./runtime-permissions"
 
 /** What the page shows about one release, whether it comes from GitHub (a preview) or from this server (installed). */
@@ -213,7 +214,10 @@ export default function ExtensionDetail() {
         <TabsPanel value="overview">
           {loading ? <p role="status" className="flex items-center gap-2 py-6"><Spinner />Checking the release…</p>
             : view && <Overview view={view} repository={repository}
-              updates={installed && !wantsPreview ? <ExtensionUpdates extension={installed} onDone={setNotice} /> : null} />}
+              updates={installed && !wantsPreview ? <>
+                <ExtensionUpdates extension={installed} onDone={setNotice} />
+                {installed.manifest.runtime && <ExtensionUsage extensionId={installed.id} />}
+              </> : null} />}
         </TabsPanel>
         <TabsPanel value="contents">{view && <Contents view={view} />}</TabsPanel>
         <TabsPanel value="releases">

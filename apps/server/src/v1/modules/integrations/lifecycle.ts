@@ -136,7 +136,9 @@ export function createIntegrationLifecycle(
   const closing = new AbortController()
   // Reports and events dropped for not matching their capability's schema, per connection, since the server started.
   const rejected = new Map<string, number>()
-  const omittedSensors = new Map<string, number>()
+  /** Times a connection stopped by itself and was started again, since the server started (HAK-516). */
+  const restarts = new Map<string, number>()
+  const omittedResources = new Map<string, number>()
   // The household location adapters last heard about, to reconnect them only when it changes.
   let lastHousehold: string | undefined
   // Sign-ins started in Studio and not yet finished (HAK-510). In memory: a restart just means signing in again.
@@ -244,9 +246,9 @@ export function createIntegrationLifecycle(
         }
         if (!current || identities === null) throw new Error('Integration generation was replaced.')
         if (identities && !signal.aborted && !sessionSignal.aborted) {
-          if ((update.type === 'catalog.complete' || update.type === 'resources.changed') && update.sensorsOmitted !== undefined) {
-            if (update.sensorsOmitted) omittedSensors.set(id, update.sensorsOmitted)
-            else omittedSensors.delete(id)
+          if ((update.type === 'catalog.complete' || update.type === 'resources.changed') && update.resourcesOmitted !== undefined) {
+            if (update.resourcesOmitted) omittedResources.set(id, update.resourcesOmitted)
+            else omittedResources.delete(id)
           }
           observations.setCatalog(id, generation, identities)
           changed(id)
@@ -292,6 +294,7 @@ export function createIntegrationLifecycle(
       if (result.reachedBaseline) retryMs = 1000
       await sleep(retryMs / 2 + Math.random() * retryMs / 2, undefined, { signal }).catch(() => undefined)
       retryMs = Math.min(retryMs * 2, 30000)
+      if (!worker.interrupted) restarts.set(id, (restarts.get(id) ?? 0) + 1)
     }
   }
 
@@ -868,8 +871,11 @@ export function createIntegrationLifecycle(
     rejectedReports(id: string) {
       return rejected.get(id) ?? 0
     },
-    sensorsOmitted(id: string) {
-      return omittedSensors.get(id)
+    restarts(id: string) {
+      return restarts.get(id) ?? 0
+    },
+    resourcesOmitted(id: string) {
+      return omittedResources.get(id)
     },
     /** Tests an address the Owner typed for an extension's local device, before saving it (HAK-233). */
     async testAddress(extensionId: string, key: string, value: string) {
@@ -958,7 +964,8 @@ export function createIntegrationLifecycle(
       observations.forget(id)
       signIns.forget(id)
       rejected.delete(id)
-      omittedSensors.delete(id)
+      restarts.delete(id)
+      omittedResources.delete(id)
       if (current) revokeReplaced(current.kind, id, current.endpoint, current.secretEnvelope)
       changed(id)
       wake(id)

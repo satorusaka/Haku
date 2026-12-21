@@ -29,6 +29,9 @@ export function AccessRating({ manifest }: { manifest: Manifest }) {
   return <span className="inline-flex flex-wrap gap-1.5">{labels.map(label => <StatusBadge key={label} tone="info">{label}</StatusBadge>)}</span>
 }
 
+/** Recent CPU as a share of one core, such as 0.4% of a core. */
+export const cpu = (percent: number) => `${percent.toLocaleString(undefined, { maximumFractionDigits: percent < 10 ? 1 : 0 })}% of a core`
+
 export function bytes(count: number) {
   return count >= 1024 * 1024 ? `${Math.round(count / (1024 * 1024) * 10) / 10} MB` : `${Math.max(1, Math.round(count / 1024))} KB`
 }

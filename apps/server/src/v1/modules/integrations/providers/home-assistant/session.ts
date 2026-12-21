@@ -730,7 +730,7 @@ export async function connectHomeAssistant(
   let refreshingPrecision = false
   let registryMembershipChanged = false
   let resourceCount = 0
-  let sensorsOmitted = 0
+  let resourcesOmitted = 0
   let seq = 0
   let refreshTimer: NodeJS.Timeout | undefined
   let numericTimer: NodeJS.Timeout | undefined
@@ -871,7 +871,7 @@ export async function connectHomeAssistant(
             sensorPrecisions.delete(entity)
             numericReports.delete(entity)
             evicted.add(resource.descriptor.key)
-            sensorsOmitted += 1
+            resourcesOmitted += 1
             if (--resourceCount <= adapterV1MaxResources) break
           }
           if (resourceCount > adapterV1MaxResources) { close('overloaded'); return }
@@ -881,7 +881,7 @@ export async function connectHomeAssistant(
         for (let start = 0; start < retiredKeys.length && !status; start += adapterV1BatchSize) {
           await emit({
             ...envelope(), type: 'resources.changed', upserts: [], retiredKeys: retiredKeys.slice(start, start + adapterV1BatchSize),
-            ...(evicted.size ? { sensorsOmitted } : {}),
+            ...(evicted.size ? { resourcesOmitted } : {}),
           })
         }
         const upserts = [...updates.values()]
@@ -1211,7 +1211,7 @@ export async function connectHomeAssistant(
             if (entry.entity_category != null && !options.diagnostic && !(entry.entity_category === 'diagnostic' && battery)) continue
           }
         }
-        if (isSensorCapability(capability) && resourceKeys.size >= adapterV1MaxResources) { sensorsOmitted += 1; continue }
+        if (isSensorCapability(capability) && resourceKeys.size >= adapterV1MaxResources) { resourcesOmitted += 1; continue }
         if (options.names === 'area' && area && areaNames.has(area)) areaLabels.set(item.entity_id, areaNames.get(area)!)
         const key = entry.id
         if (resourceKeys.has(key) || resourceKeys.size >= adapterV1MaxResources) {
@@ -1263,7 +1263,7 @@ export async function connectHomeAssistant(
       await emit({
         type: 'catalog.complete', snapshotId, seq: ++seq,
         resources: [...known.values()].flatMap(resource => [resource.descriptor, ...resource.parts.map(part => describePart(resource.descriptor, part))]),
-        sensorsOmitted,
+        resourcesOmitted,
       })
       const firstNumericUpdateAt = performance.now() + numericReportIntervalMs
       for (const resource of known.values()) if (resource.capability === sensorNumber) resource.nextNumericAt = firstNumericUpdateAt
