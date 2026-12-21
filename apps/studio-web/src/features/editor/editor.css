@@ -6,7 +6,6 @@
   background-color: var(--editor-workspace-background);
   background-image: radial-gradient(circle, var(--editor-workspace-dot) max(.45px, calc(.8px * var(--editor-zoom))), transparent max(.85px, calc(1.15px * var(--editor-zoom))));
   background-size: calc(16px * var(--editor-zoom)) calc(16px * var(--editor-zoom));
-  background-position: var(--editor-dot-position, 0 0);
 }
 [data-haku-studio][data-theme="light"] .editor-canvas-column {
   --editor-workspace-background: #eef0f2;

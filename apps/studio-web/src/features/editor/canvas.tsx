@@ -2,7 +2,7 @@ import { v3FootprintCovers } from "@haku/contracts/v3"
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
 import { defaultDisplayStyle, DisplayGrid, DisplaySurface, referenceCellPitch, useBackdropTone, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
 import { gridPitch, gridRect, gridMetrics, pageProfile, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
-import { cloneElement, Fragment, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
+import { cloneElement, Fragment, memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
 import type { IconSvgElement } from "@hugeicons/react"
 import { Add01Icon, GridViewIcon, PencilEdit02Icon, ZoomInIcon, ZoomOutIcon, ZoomSquareIcon } from "@hugeicons/core-free-icons"
@@ -75,31 +75,40 @@ export function shortcutKeys(shortcut: string) {
   return `${apple() ? "Meta" : "Control"}+${shortcut}`
 }
 
-/** Opens `entries` on right-click (or the context-menu key) anywhere on `children`, which render as the trigger element. */
+/**
+ * Opens `entries` on right-click (or the context-menu key) anywhere on `children`, which render as the trigger element.
+ * Entries given as a function are only worked out when the menu opens, and the menu is only built while it shows:
+ * every page and widget has one, and building them all on each canvas redraw made a display with many pages lag.
+ */
 function NodeMenu({ label, entries, onOpen, trigger, children }: {
-  label: string; entries?: EditorMenuEntry[]; onOpen?: () => void; trigger: React.ReactElement; children: ReactNode
+  label: string; entries?: EditorMenuEntry[] | (() => EditorMenuEntry[]); onOpen?: () => void; trigger: React.ReactElement; children: ReactNode
 }) {
-  if (!entries?.length) return cloneTrigger(trigger, children)
-  return <ContextMenu>
+  const [shown, setShown] = useState(false)
+  if (!entries || (Array.isArray(entries) && !entries.length)) return cloneTrigger(trigger, children)
+  return <ContextMenu onOpenChange={open => { if (open) setShown(true) }} onOpenChangeComplete={open => { if (!open) setShown(false) }}>
     <ContextMenuTrigger render={trigger} onContextMenu={() => onOpen?.()}>{children}</ContextMenuTrigger>
-    <ContextMenuPopup aria-label={label} align="start">
-      {entries.map(entry => <Fragment key={entry.label}>
-        {entry.separatorBefore && <ContextMenuSeparator />}
-        {entry.items ? <ContextMenuSub>
-          <ContextMenuSubTrigger disabled={entry.disabled}>{entry.icon && <StudioIcon icon={entry.icon} />}{entry.label}</ContextMenuSubTrigger>
-          <ContextMenuSubPopup aria-label={entry.label}>
-            {entry.items.map(item => <ContextMenuItem key={item.label} disabled={item.disabled} onClick={item.onSelect}>
-              <span className="block max-w-56 truncate" title={item.label}>{item.label}</span>
-            </ContextMenuItem>)}
-          </ContextMenuSubPopup>
-        </ContextMenuSub> : <ContextMenuItem disabled={entry.disabled} variant={entry.destructive ? "destructive" : "default"} onClick={entry.onSelect}
-          aria-keyshortcuts={entry.shortcut && shortcutKeys(entry.shortcut)}>
-          {entry.icon && <StudioIcon icon={entry.icon} />}{entry.label}
-          {entry.shortcut && <ContextMenuShortcut aria-hidden>{shortcutLabel(entry.shortcut)}</ContextMenuShortcut>}
-        </ContextMenuItem>}
-      </Fragment>)}
-    </ContextMenuPopup>
+    {shown && <NodeMenuPopup label={label} entries={typeof entries === "function" ? entries() : entries} />}
   </ContextMenu>
+}
+
+function NodeMenuPopup({ label, entries }: { label: string; entries: EditorMenuEntry[] }) {
+  return <ContextMenuPopup aria-label={label} align="start">
+    {entries.map(entry => <Fragment key={entry.label}>
+      {entry.separatorBefore && <ContextMenuSeparator />}
+      {entry.items ? <ContextMenuSub>
+        <ContextMenuSubTrigger disabled={entry.disabled}>{entry.icon && <StudioIcon icon={entry.icon} />}{entry.label}</ContextMenuSubTrigger>
+        <ContextMenuSubPopup aria-label={entry.label}>
+          {entry.items.map(item => <ContextMenuItem key={item.label} disabled={item.disabled} onClick={item.onSelect}>
+            <span className="block max-w-56 truncate" title={item.label}>{item.label}</span>
+          </ContextMenuItem>)}
+        </ContextMenuSubPopup>
+      </ContextMenuSub> : <ContextMenuItem disabled={entry.disabled} variant={entry.destructive ? "destructive" : "default"} onClick={entry.onSelect}
+        aria-keyshortcuts={entry.shortcut && shortcutKeys(entry.shortcut)}>
+        {entry.icon && <StudioIcon icon={entry.icon} />}{entry.label}
+        {entry.shortcut && <ContextMenuShortcut aria-hidden>{shortcutLabel(entry.shortcut)}</ContextMenuShortcut>}
+      </ContextMenuItem>}
+    </Fragment>)}
+  </ContextMenuPopup>
 }
 
 function cloneTrigger(trigger: React.ReactElement, children: ReactNode) {
@@ -117,7 +126,8 @@ type PageNode = Node<{
   empty: boolean
   addWidget?: () => void
   actions: ReactNode
-  menu?: EditorMenuEntry[]
+  /** Right-click actions, worked out when the menu opens. */
+  menu?: () => EditorMenuEntry[]
   /** Renames the page from its name field; absent when read-only. */
   rename?: (name: string) => void
   /** Changes when the page's name field should take focus, as after Add page or Rename. */
@@ -214,7 +224,9 @@ function PageFrame({ data }: NodeProps<PageNode>) {
       <div aria-hidden className="editor-bezel" data-selected={data.selected} />
       <div className="editor-display-screen">
         <DisplaySurface style={data.style}><DisplayGrid page={page} layout={undefined} profile={profile} background={data.background}
-          imageUrl={backgroundImageUrl} blurInBrowser renderWidget={() => null} /></DisplaySurface>
+          imageUrl={backgroundImageUrl} blurInBrowser renderWidget={() => null}
+          // Only the page being worked on runs its shader: one moving full-screen shader per page is too much at once.
+          backgroundPaused={!data.selected} /></DisplaySurface>
         {data.showGrid && <GridGuides profile={profile} />}
         {data.empty && <div className="pointer-events-none absolute inset-0 grid place-content-center gap-2 text-center text-white [text-shadow:0_1px_4px_#000]">
           <p className="text-2xl font-medium">Empty page</p>
@@ -237,7 +249,7 @@ type WidgetNode = Node<{
   /** Not ready to publish: an input still needs a resource. */
   attention?: boolean
   resize?: { size: Footprint; options: Footprint[]; stepX: number; stepY: number; preview: (size?: Footprint, commit?: boolean) => void }
-  menu?: EditorMenuEntry[]; openMenu?: () => void
+  menu?: () => EditorMenuEntry[]; openMenu?: () => void
   /** Half the grid gap: the selection ring and resize arc run along the gutter centre this far outside the widget. */
   ringOffset?: number
   style?: DisplayStyle
@@ -311,18 +323,18 @@ function ResizeArc({ zoom, offset, corner: { radius: cornerSize, shape } }: { zo
   </svg>
 }
 
-function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<WidgetNode>) {
-  const corner: Corner = data.fullPage ? { radius: PAGE_BEZEL_SIZE, shape: "round" } : widgetCorner(data, width, height)
-  const tone = useBackdropTone(data.backdrop, backgroundImageUrl, data.style ?? defaultDisplayStyle)
-  const style = data.style && { ...data.style, backdrop: tone }
-  const bare = !!data.entry && !showsBackground(data.entry.manifest, data.widget.settings)
+type ResizeControl = NonNullable<WidgetNode["data"]["resize"]>
+
+/**
+ * The resize handle, apart from the widget it sits on: it alone follows the canvas zoom, so panning and zooming
+ * redraw only the selected widget's handle, not every widget on every page.
+ */
+function ResizeHandle({ resize, offset, corner }: { resize: ResizeControl; offset: number; corner: Corner }) {
   const start = useRef<Point | null>(null)
   const { zoom } = useViewport()
-  const resize = data.resize
-  const showSelection = selected && !data.ghost && !data.dragging
 
   function resizeAt(event: PointerEvent<HTMLElement>, commit?: boolean) {
-    if (!start.current || !resize) return
+    if (!start.current) return
     const cols = resize.size.cols + (event.clientX - start.current.x) / (resize.stepX * zoom)
     const rows = resize.size.rows + (event.clientY - start.current.y) / (resize.stepY * zoom)
     const distance = (size: Footprint) => Math.hypot(size.cols - cols, size.rows - rows)
@@ -331,32 +343,65 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
     if (commit) start.current = null
   }
 
+  return <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
+    onPointerDown={event => {
+      event.stopPropagation()
+      event.currentTarget.setPointerCapture(event.pointerId)
+      start.current = { x: event.clientX, y: event.clientY }
+    }}
+    onPointerMove={event => resizeAt(event)}
+    onPointerUp={event => resizeAt(event, true)}
+    onLostPointerCapture={() => { start.current = null; resize.preview() }}
+    onKeyDown={event => {
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return
+      event.preventDefault()
+      event.stopPropagation()
+      // Inside a range (doc 36) arrows grow and shrink one side; elsewhere Left and Right step through the sizes.
+      const { cols, rows } = resize.size
+      const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key]!
+      const beside = resize.options.find(size => size.cols === cols + step[0]! && size.rows === rows + step[1]!)
+      const current = resize.options.findIndex(size => size.cols === cols && size.rows === rows)
+      const next = beside ?? (step[1] ? undefined : resize.options[current + step[0]!])
+      if (next) resize.preview(next, true)
+    }}><ResizeArc zoom={zoom} offset={offset} corner={corner} /></button>
+}
+
+type TileProps = { style?: DisplayStyle; widget: DraftWidget; entry?: CatalogEntry; rows: number; cols: number; resources: readonly BindableLight[]; profile: GridProfile }
+
+function sameFields<T extends object>(a: T | undefined, b: T | undefined) {
+  if (a === b) return true
+  if (!a || !b) return false
+  const keys = Object.keys(a) as (keyof T)[]
+  return keys.length === Object.keys(b).length && keys.every(key => Object.is(a[key], b[key]))
+}
+
+/** Whether a tile would draw the same: edits that copy the whole draft leave an unchanged widget equal, if not the same object. */
+function sameTile(a: TileProps, b: TileProps) {
+  return a.entry === b.entry && a.rows === b.rows && a.cols === b.cols && a.resources === b.resources
+    && sameFields(a.style, b.style) && sameFields(a.profile, b.profile)
+    && (a.widget === b.widget || JSON.stringify(a.widget) === JSON.stringify(b.widget))
+}
+
+/**
+ * A widget drawn as the display draws it. Drawing one is the canvas's heaviest work, so a tile only draws again when
+ * something it shows changes: not when another widget is selected, dragged or edited, or the canvas moves.
+ */
+const WidgetTile = memo(function WidgetTile({ style, ...preview }: TileProps) {
+  return <DisplaySurface style={style}><WidgetPreview {...preview} /></DisplaySurface>
+}, sameTile)
+
+function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<WidgetNode>) {
+  const corner: Corner = data.fullPage ? { radius: PAGE_BEZEL_SIZE, shape: "round" } : widgetCorner(data, width, height)
+  const tone = useBackdropTone(data.backdrop, backgroundImageUrl, data.style ?? defaultDisplayStyle)
+  const style = data.style && { ...data.style, backdrop: tone }
+  const bare = !!data.entry && !showsBackground(data.entry.manifest, data.widget.settings)
+  const showSelection = selected && !data.ghost && !data.dragging
+
   return <NodeMenu label={`Actions for ${widgetName(data.widget, data.entry)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
     trigger={<div className="editor-widget" data-full-page={data.fullPage || undefined} data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
-    <DisplaySurface style={style}><WidgetPreview widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols}
-      resources={data.resources} profile={data.profile} /></DisplaySurface>
-    {resize && showSelection && <button type="button" className="editor-resize nodrag nopan" aria-label="Resize widget"
-      onPointerDown={event => {
-        event.stopPropagation()
-        event.currentTarget.setPointerCapture(event.pointerId)
-        start.current = { x: event.clientX, y: event.clientY }
-      }}
-      onPointerMove={event => resizeAt(event)}
-      onPointerUp={event => resizeAt(event, true)}
-      onLostPointerCapture={() => { start.current = null; resize.preview() }}
-      onKeyDown={event => {
-        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return
-        event.preventDefault()
-        event.stopPropagation()
-        // Inside a range (doc 36) arrows grow and shrink one side; elsewhere Left and Right step through the sizes.
-        const { cols, rows } = resize.size
-        const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key]!
-        const beside = resize.options.find(size => size.cols === cols + step[0]! && size.rows === rows + step[1]!)
-        const current = resize.options.findIndex(size => size.cols === cols && size.rows === rows)
-        const next = beside ?? (step[1] ? undefined : resize.options[current + step[0]!])
-        if (next) resize.preview(next, true)
-      }}><ResizeArc zoom={zoom} offset={data.ringOffset ?? 4} corner={corner} /></button>}
+    <WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={data.resources} profile={data.profile} />
+    {data.resize && showSelection && <ResizeHandle resize={data.resize} offset={data.ringOffset ?? 4} corner={corner} />}
     {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}
   </NodeMenu>
 }
@@ -514,7 +559,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           selected: page.id === selected, showGrid: !readOnly && page.id === activePage && !page.fullPage, select: () => onSelect(page.id),
           empty: !page.fullPage && !page.layouts[orientation]?.placements.length,
           addWidget: onAddWidget && (() => onAddWidget(page.id)),
-          actions: actions(page, index, pages.length), menu: pageMenu?.(page, index, pages.length),
+          actions: actions(page, index, pages.length), menu: readOnly || !pageMenu ? undefined : () => pageMenu(page, index, pages.length),
           rename: !readOnly && onRenamePage ? name => onRenamePage(page.id, name) : undefined,
           editName: editName?.id === page.id ? editName.token : undefined,
           style: styleFor(page), background: page.background ?? displayBackground },
@@ -536,7 +581,7 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           zIndex: 2, selected: !readOnly && selectedWidgets.includes(widget.id), draggable: !readOnly && !fullPage, selectable: !readOnly,
           data: { widget, rows: size.rows, cols: size.cols, profile: grid,
             entry, resources, parked: !placement, fullPage, dragging: Boolean(transient[widget.id]), attention: !readOnly && needsSetup(widget, entry, resources, presentedInput(page, widget, entry)),
-            menu: widgetMenu?.(widget.id), ringOffset: grid.gapCssPx / 2, style: styleFor(page),
+            menu: readOnly || !widgetMenu ? undefined : () => widgetMenu(widget.id), ringOffset: grid.gapCssPx / 2, style: styleFor(page),
             backdrop: placement || fullPage ? page.background ?? displayBackground : null,
             openMenu: () => { if (!selectedWidgets.includes(widget.id)) onSelectWidgets([widget.id]) } },
         }
@@ -664,8 +709,11 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
 
   function styleViewport({ x, y, zoom }: Viewport) {
     const style = canvas.current?.parentElement?.style
-    style?.setProperty("--editor-dot-position", `${x}px ${y}px`)
-    style?.setProperty("--editor-zoom", String(zoom))
+    // The dots move with a plain property: a custom property here is inherited, so changing it on every pan made the
+    // browser restyle every page and widget on the canvas. The zoom, which the outlines read, changes far less often.
+    if (!style) return
+    style.backgroundPosition = `${x}px ${y}px`
+    if (style.getPropertyValue("--editor-zoom") !== String(zoom)) style.setProperty("--editor-zoom", String(zoom))
   }
 
   const menu: EditorMenuEntry[] = [
