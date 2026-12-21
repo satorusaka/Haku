@@ -189,7 +189,7 @@ test('external adapters serve extension capabilities and actions for linked conn
 
   // A link adds the extension's capabilities; a capability the extension doesn't define stays unsupported.
   const endpoint = 'ws://' + hostname + ':' + adapter.port
-  const config = { name: 'Contributions', kind: 'external', endpoint, credential: randomUUID() }
+  const config = { name: 'Contributions', kind: 'adapter', endpoint, credential: randomUUID() }
   assert.deepEqual(await owner('POST', '/integrations/test', config), { result: 'ready', capabilities: ['sensor.number.v1'] })
   assert.deepEqual(await owner('POST', '/integrations/test', { ...config, extensionId: extension.id }),
     { result: 'ready', capabilities: [graph.name, 'sensor.number.v1'] })

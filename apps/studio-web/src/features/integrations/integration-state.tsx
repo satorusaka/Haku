@@ -4,20 +4,16 @@ import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import type { Integration, IntegrationResource } from "@/api/client"
 import { Button } from "@/components/ui/button"
-import { useInstalledExtensions } from "@/features/extensions/data"
 import { StatusBadge } from "@/shell/status-badge"
 
 export const kindLabel: Record<Integration["kind"], string> = {
   "home-assistant": "Built-in",
-  external: "External adapter",
+  extension: "Extension",
+  adapter: "External adapter",
 }
 
-/** An external adapter linked to an installed extension that runs on the server reads as that extension. */
 export function useKindLabel() {
-  const installed = useInstalledExtensions().data
-  return (integration: Pick<Integration, "kind"> & { extensionId?: string | null }) =>
-    integration.kind === "external" && installed?.some(item => item.id === integration.extensionId && item.manifest.runtime)
-      ? "Extension" : kindLabel[integration.kind]
+  return (integration: Pick<Integration, "kind">) => kindLabel[integration.kind]
 }
 
 export const statusLabel: Record<Integration["status"], string> = {

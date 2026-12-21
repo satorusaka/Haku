@@ -155,7 +155,7 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   const { version, manifestDigest, githubId, commit } = preview
   const extension = (await owner('POST', '/extensions/installed', { repository, version, manifestDigest, githubId, commit, allowRuntime: true }, 201)).extension
   const path = `/extensions/installed/${extension.id}`
-  const connection = await owner('POST', '/integrations', { name: 'Buses', kind: 'external', endpoint: 'haku-runtime://example.buses', extensionId: extension.id, settings: { accountKey: 'k1' } }, 201)
+  const connection = await owner('POST', '/integrations', { name: 'Buses', kind: 'extension', endpoint: 'haku-runtime://example.buses', extensionId: extension.id, settings: { accountKey: 'k1' } }, 201)
   const status = async () => (await owner('GET', `/integrations/${connection.id}`)).status
   await waitFor(async () => await status() === 'ready')
 

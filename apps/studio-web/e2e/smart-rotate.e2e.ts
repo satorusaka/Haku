@@ -31,7 +31,7 @@ test("Rotate reactions show the Music and Agenda pages while the fixture plays a
 
   // Connect the fixture adapter and find its player and calendar.
   const connected = await page.request.post(api("/integrations"), {
-    headers, data: { name: "Media and calendar fixture", kind: "external", endpoint, credential: token },
+    headers, data: { name: "Media and calendar fixture", kind: "adapter", endpoint, credential: token },
   })
   expect(connected.status(), await connected.text()).toBe(201)
   const integration = await connected.json()

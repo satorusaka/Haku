@@ -17,12 +17,12 @@ async function mockIntegrations(page: Page) {
   const list = [
     active,
     { ...active, id: cabin, name: "Home Assistant · Cabin", status: "offline" },
-    { ...active, id: weather, name: "Weather station", kind: "external" },
-    { ...active, id: garage, name: "Garage sensors", kind: "external", status: "incompatible" },
-    { ...active, id: storage, name: "Storage metrics", kind: "external", enabled: false, status: "disabled" },
+    { ...active, id: weather, name: "Weather station", kind: "adapter" },
+    { ...active, id: garage, name: "Garage sensors", kind: "adapter", status: "incompatible" },
+    { ...active, id: storage, name: "Storage metrics", kind: "adapter", enabled: false, status: "disabled" },
   ]
   // Reachable by its address only, so the list baselines stay as they are.
-  const hidden = [{ ...active, id: buses, name: "Bus arrivals", kind: "external" }]
+  const hidden = [{ ...active, id: buses, name: "Bus arrivals", kind: "extension" }]
   const power = { id: resourceId, integrationId: incumbent, label: "Front light", capabilities: ["light.power.v1"], availability: "ready", allowDeviceControl: false,
     enabled: true, disabledAt: null, publishedWidgetCount: 1 }
   const porch = { ...power, id: "b4ffb968-75ff-40f1-ad0f-621984ef9003", label: "Porch light", enabled: false,
@@ -99,7 +99,7 @@ async function mockIntegrations(page: Page) {
         return route.fulfill({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Unprocessable Content",
           status: 422, code: "INTEGRATION_TEST_FAILED", testResult: "unreachable", requestId: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e99" }) })
       }
-      const added = { ...active, id: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15", name: body.name ?? "Weather station adapter", kind: "external" }
+      const added = { ...active, id: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15", name: body.name ?? "Weather station adapter", kind: body.kind }
       list.push(added)
       return ok(added, 201)
     }
@@ -499,7 +499,7 @@ test("an extension that runs on the server is added from Add integration, with n
   await capture(page, info, "K10b-connect-runtime-extension")
   await dialog.getByRole("button", { name: "Add integration" }).click()
   await expect(page.getByRole("dialog", { name: "Integration added" })).toBeVisible()
-  expect(state.tests.at(-1)).toEqual({ kind: "external", endpoint: "haku-runtime://example.bus",
+  expect(state.tests.at(-1)).toEqual({ kind: "extension", endpoint: "haku-runtime://example.bus",
     extensionId: busExtension.id, settings: { accountKey: "fixture-account-key" }, allowDeviceControl: false })
   expect(state.tests.at(-1)).not.toHaveProperty("credential")
 })
@@ -508,7 +508,7 @@ test("a runtime connection reads as its extension and edits only its name and se
   const state = await mockIntegrations(page)
   state.installed = [busExtension]
   await page.route(`**/api/v1/integrations/${buses}`, route => route.request().method() === "GET"
-    ? route.fulfill({ json: { id: buses, name: "Bus arrivals", kind: "external", enabled: true, status: "ready", allowDeviceControl: false,
+    ? route.fulfill({ json: { id: buses, name: "Bus arrivals", kind: "extension", enabled: true, status: "ready", allowDeviceControl: false,
       lastGoodAt, extensionId: busExtension.id } }) : route.fallback())
   await page.goto(`integrations/${buses}`)
   await expect(page.getByRole("heading", { name: "Bus arrivals", level: 1 })).toBeVisible()
@@ -605,9 +605,9 @@ test("an extension's Settings tab adds bus stops from a search and saves without
   await page.route(`**/api/v1/integrations/${buses}**`, async route => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
     const method = route.request().method()
-    const summary = { id: buses, name: "Bus arrivals", kind: "external", enabled: true, status: "ready", allowDeviceControl: false, lastGoodAt, extensionId: stopsExtension.id }
+    const summary = { id: buses, name: "Bus arrivals", kind: "extension", enabled: true, status: "ready", allowDeviceControl: false, lastGoodAt, extensionId: stopsExtension.id }
     if (path === `/integrations/${buses}` && method === "GET") return route.fulfill({ json: summary })
-    if (path.endsWith("/connection")) return route.fulfill({ json: { id: buses, name: "Bus arrivals", kind: "external", endpoint: "haku-runtime://example.bus",
+    if (path.endsWith("/connection")) return route.fulfill({ json: { id: buses, name: "Bus arrivals", kind: "extension", endpoint: "haku-runtime://example.bus",
       settings: { accountKey: { set: true }, place: { value: saved.place }, stops: { value: saved.stops } } } })
     if (path.endsWith("/resources")) {
       const listed = JSON.parse(saved.stops ?? "[]") as { value: string; label: string }[]

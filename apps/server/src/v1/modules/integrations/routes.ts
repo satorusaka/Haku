@@ -7,9 +7,8 @@ import { requireOwner } from '../identity/http.ts'
 import { auditedChange, humanAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { listIntegrationWriteImpact, setIntegrationWritePolicy } from './write-policy.ts'
-import { adapterSettingsInputSchema, integrationConfigurationSchema, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
+import { adapterSettingsInputSchema, addressSuitsProvider, integrationConfigurationFields, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
 import { readSettingsDeclaration } from './adapter-context.ts'
-import { isRuntimeEndpoint } from './runtime/registry.ts'
 import type { createIntegrationLifecycle } from './lifecycle.ts'
 import { listIntegrations, readIntegration, readIntegrationConfiguration, readIntegrationImpact } from './lifecycle-store.ts'
 
@@ -41,28 +40,31 @@ const addressTestInput = z.union([
     key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/),
     value: z.string().min(1).max(512),
   }),
-  z.strictObject({ kind: z.enum(['home-assistant', 'external']), endpoint: z.string().min(1).max(2048) }),
+  z.strictObject({ kind: z.enum(['home-assistant', 'adapter']), endpoint: z.string().min(1).max(2048) }),
 ])
 // Sign in with Home Assistant: a new connection at this address, or a connection to sign in again (at a new address too).
 const homeAssistantSignInInput = z.strictObject({
   endpoint: z.string().min(1).max(2048),
-  name: integrationConfigurationSchema.shape.name.optional(),
+  name: integrationConfigurationFields.shape.name.optional(),
   integrationId: z.uuid().toLowerCase().optional(),
   allowDeviceControl: z.boolean().default(true),
 })
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
-// An external adapter may provide the capabilities of one installed extension, fixed for the connection's life (ADR-031).
-const testInput = integrationConfigurationSchema.extend({
+// An extension or adapter connection provides the capabilities of one installed extension, fixed for its life (ADR-031).
+const testFields = integrationConfigurationFields.extend({
   extensionId: z.uuid().toLowerCase().nullable().optional(), settings: adapterSettingsInputSchema.optional(),
 })
+const addressCheck = { path: ['endpoint'], message: 'This address does not suit the integration kind.' }
+const testInput = testFields.refine(addressSuitsProvider, addressCheck)
 // A connection added without a name is named after its provider (see defaultConnectionName).
-const createInput = testInput.extend({ name: testInput.shape.name.optional(), allowDeviceControl: z.boolean().default(true) })
+const createInput = testFields.extend({ name: testFields.shape.name.optional(), allowDeviceControl: z.boolean().default(true) })
+  .refine(addressSuitsProvider, addressCheck)
 // Extension code runs on this server, so its connection has no token to enter. The stored placeholder is never sent anywhere.
 const runtimeCredential = 'haku-runtime'
 function withRuntimeCredential(body: unknown) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return body
-  const { endpoint, credential } = body as { endpoint?: unknown; credential?: unknown }
-  return typeof endpoint === 'string' && credential === undefined && isRuntimeEndpoint(endpoint) ? { ...body, credential: runtimeCredential } : body
+  const { kind, credential } = body as { kind?: unknown; credential?: unknown }
+  return kind === 'extension' && credential === undefined ? { ...body, credential: runtimeCredential } : body
 }
 
 export function registerIntegrationRoutes(
@@ -131,7 +133,7 @@ export function registerIntegrationRoutes(
     await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
     const current = await readIntegrationConfiguration(pool, integrationId)
-    if (!current.endpoint?.startsWith('haku-runtime://')) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    if (current.kind !== 'extension') throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     const [status, location] = await Promise.all([lifecycle.runtimeStatus(integrationId), lifecycle.runtimeLocation(integrationId)])
     if (!location) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     const trusted = Object.entries(await lifecycle.runtimeCertificates(integrationId)).map(([at, fingerprint]) => ({ origin: at, fingerprint }))

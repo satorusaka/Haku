@@ -29,7 +29,7 @@ const blockedV6 = new BlockList()
 blockedV6.addSubnet('2002::', 16, 'ipv6')
 blockedV6.addSubnet('2001::', 32, 'ipv6')
 
-type AdapterKind = 'home-assistant' | 'external'
+type AdapterKind = 'home-assistant' | 'adapter'
 export type SocketOptions = {
   privateDockerHosts?: ReadonlySet<string>
   lookupAll?: (hostname: string) => Promise<LookupAddress[]>
@@ -53,7 +53,7 @@ function endpointUrl(kind: AdapterKind, endpoint: string) {
   if (endpoint.length > 2048 || /[\p{Cc}\s]/u.test(endpoint)) throw new AdapterEndpointError('invalidEndpoint')
   const url = URL.parse(endpoint)
   if (!url?.hostname || url.username || url.password || url.search || url.hash) throw new AdapterEndpointError('invalidEndpoint')
-  if (kind === 'external') {
+  if (kind === 'adapter') {
     if (!['ws:', 'wss:'].includes(url.protocol)) throw new AdapterEndpointError('invalidEndpoint')
     return url
   }
@@ -93,7 +93,7 @@ export async function resolveAdapterEndpoint(kind: AdapterKind, endpoint: string
   const url = endpointUrl(kind, endpoint)
   const hostname = url.hostname.replace(/^\[|\]$/g, '')
   const privateOnly = url.protocol === 'ws:'
-  if (privateOnly && kind === 'external' && (isIP(hostname) || !options.privateDockerHosts?.has(hostname))) {
+  if (privateOnly && kind === 'adapter' && (isIP(hostname) || !options.privateDockerHosts?.has(hostname))) {
     throw new AdapterEndpointError('restrictedEndpoint')
   }
   const addresses = await resolveAll(hostname, options.lookupAll ?? (name => lookup(name, { all: true })))
@@ -160,9 +160,9 @@ export async function dialAdapterSocket(kind: AdapterKind, endpoint: string, cre
     rejectUnauthorized: true,
     handshakeTimeout: remaining,
     perMessageDeflate: false,
-    maxPayload: kind === 'external' ? adapterV1FrameBytes : 8 * 1024 * 1024,
+    maxPayload: kind === 'adapter' ? adapterV1FrameBytes : 8 * 1024 * 1024,
   }
-  const socket = kind === 'external'
+  const socket = kind === 'adapter'
     ? new WebSocket(url, adapterV1Subprotocol, { ...socketOptions, headers: { Authorization: 'Bearer ' + credential } })
     : new WebSocket(url, socketOptions)
   const timer = setTimeout(() => socket.terminate(), remaining)

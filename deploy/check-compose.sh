@@ -241,7 +241,7 @@ const request = (path, method = 'GET', input) => fetch('http://127.0.0.1:8080/ap
 })
 let id = process.env.HAKU_SMOKE_ADAPTER_ID
 if (!id) {
-  const input = { name: 'Compose sample sensor', kind: 'external', endpoint, credential }
+  const input = { name: 'Compose sample sensor', kind: 'adapter', endpoint, credential }
   const probe = await request('/integrations/test', 'POST', input)
   assert.equal(probe.status, 200)
   assert.deepEqual(await probe.json(), { result: 'ready', capabilities: ['sensor.number.v1'] })

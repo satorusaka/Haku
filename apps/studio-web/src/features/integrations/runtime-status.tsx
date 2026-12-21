@@ -13,11 +13,8 @@ import { bytes } from "@/features/extensions/runtime-permissions"
 import { StatusBadge } from "@/shell/status-badge"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
 import { integrationKeys } from "./data"
-import { useIntegrationConnection } from "./integration-connection"
 import { lastContact } from "./integration-state"
 
-/** A connection runs extension code on this server when its endpoint is haku-runtime://… (ADR-041). */
-export const runtimeEndpoint = (endpoint: string | undefined) => Boolean(endpoint?.startsWith("haku-runtime://"))
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString()} ${count === 1 ? one : many}`
 const time = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" })
@@ -28,8 +25,8 @@ const shownLogLines = 12
  * the page is open. Owner-only. Log lines are the module's own and Haku's errors; secrets never reach them.
  */
 export function RuntimeStatusSection({ integration, compact }: { integration: Integration; compact: boolean }) {
-  const connection = useIntegrationConnection(integration)
-  const runtime = runtimeEndpoint(connection.data?.endpoint)
+  // An extension connection runs its code on this server (ADR-041).
+  const runtime = integration.kind === "extension"
   const status = useQuery({
     queryKey: integrationKeys.runtime(integration.id),
     queryFn: ({ signal }) => studioApi.integrationRuntime(integration.id, signal),

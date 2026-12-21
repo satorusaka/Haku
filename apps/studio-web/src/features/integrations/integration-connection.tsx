@@ -16,11 +16,11 @@ import { AdapterSettingsFields, adapterSettingsInput, invalidAdapterSetting, sav
 import { integrationKeys, refreshIntegrations } from "./data"
 import { useHomeAssistantSignIn } from "./home-assistant-sign-in"
 
-type EditableKind = "home-assistant" | "external"
+type EditableKind = "home-assistant" | "extension" | "adapter"
 
-/** Home Assistant and external adapter connections can be renamed and moved. */
+/** Every connection can be renamed; Home Assistant and adapter connections can also move. */
 export const editableConnection = (integration: Integration): integration is Integration & { kind: EditableKind } =>
-  integration.kind === "home-assistant" || integration.kind === "external"
+  integration.kind === "home-assistant" || integration.kind === "extension" || integration.kind === "adapter"
 
 /** The Owner-only endpoint. Integration summaries leave it out, so it has its own request. */
 export const useIntegrationConnection = (integration: Integration) => useQuery({
@@ -31,7 +31,7 @@ export const useIntegrationConnection = (integration: Integration) => useQuery({
 
 export function IntegrationAddressRow({ integration }: { integration: Integration }) {
   const connection = useIntegrationConnection(integration)
-  if (!editableConnection(integration) || connection.data?.endpoint.startsWith("haku-runtime://")) return null
+  if (!editableConnection(integration) || integration.kind === "extension") return null
   return <>
     <DetailRow label={integration.kind === "home-assistant" ? "Base URL" : "Adapter endpoint"} mono>
       {connection.data?.endpoint ?? (connection.isError ? "Unavailable" : "Loading…")}
@@ -59,7 +59,7 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
 }) {
   const homeAssistant = integration.kind === "home-assistant"
   // Extension code on this server: only its name and settings change. It has no address or token.
-  const runtime = endpoint.startsWith("haku-runtime://")
+  const runtime = integration.kind === "extension"
   const client = useQueryClient()
   const formId = useId()
   const nameInput = useRef<HTMLInputElement>(null)
@@ -169,7 +169,7 @@ export function EditIntegrationConnection({ integration, endpoint, phone, open, 
       <Field invalid={submitted && !validUrl}>
         <FieldLabel>{homeAssistant ? "Base URL" : "Adapter endpoint"}</FieldLabel>
         <TestableAddress label={homeAssistant ? "Base URL" : "Adapter endpoint"} value={form.endpoint} disabled={busy}
-          run={typed => studioApi.testIntegrationAddress({ kind: homeAssistant ? "home-assistant" : "external", endpoint: typed })}>
+          run={typed => studioApi.testIntegrationAddress({ kind: homeAssistant ? "home-assistant" : "adapter", endpoint: typed })}>
           <Input ref={endpointInput} type="url" value={form.endpoint} onChange={event => change("endpoint", event.target.value)}
             placeholder={homeAssistant ? "https://home-assistant.example" : "wss://adapter.example/haku"}
             maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={busy} required />

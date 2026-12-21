@@ -10,7 +10,9 @@ import type { RuntimeHistoryOutcome } from './history.ts'
 import type { AdapterV1FromAdapter, AdapterV1Invocation, V2CapabilityRegistry } from '@haku/contracts'
 import { AdapterProtocolError, createAdapterIngress } from '../adapter-ingress.ts'
 import { AdapterEndpointError } from '../adapter-socket.ts'
-import type { AdapterContext, AdapterSessionOutcome, AdapterSessionUpdate } from '../external-session.ts'
+import type { AdapterContext } from '../external-session.ts'
+import { providerEvent } from '../provider-events.ts'
+import type { ProviderEvent, ProviderSessionOutcome } from '../provider-events.ts'
 import type { OAuthState } from './broker.ts'
 import { startRunner } from './host.ts'
 import type { Runner } from './host.ts'
@@ -134,7 +136,7 @@ export function providerInstanceFor(name: string) {
 
 export async function connectRuntimeModule(
   connection: Connection,
-  onUpdate: (update: AdapterSessionUpdate, signal: AbortSignal) => Promise<void>,
+  onUpdate: (update: ProviderEvent, signal: AbortSignal) => Promise<void>,
   options: RuntimeOptions = {},
 ) {
   const name = URL.parse(connection.endpoint)?.hostname ?? ''
@@ -186,7 +188,7 @@ export async function connectRuntimeModule(
       signal.throwIfAborted()
       if (!frameKinds.has(String(frame.type))) throw new AdapterProtocolError('Unknown frame.')
       const update = ingress.accept(Buffer.from(JSON.stringify({ v: 1, generation, seq: ++seq, ...frame })))
-      if (update && update.type !== 'ping' && update.type !== 'pong') await onUpdate(update as AdapterSessionUpdate, signal)
+      if (update && !('nonce' in update)) await onUpdate(providerEvent(update), signal)
     })
     emitting = next.catch(() => {})
     return next
@@ -281,7 +283,7 @@ export async function connectRuntimeModule(
     return value as { key: string; capabilities?: unknown }[]
   }
 
-  const closed = (async (): Promise<AdapterSessionOutcome> => {
+  const closed = (async (): Promise<ProviderSessionOutcome> => {
     try {
       const store = saved ? await saved.load(connection.integrationId) : new Map<string, string>()
       const persist = saved ? (key: string, value: string | null) => saved.write(connection.integrationId, key, value) : undefined

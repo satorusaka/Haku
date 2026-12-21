@@ -17,13 +17,13 @@ import type { ExternalEnrollment, IntegrationConfiguration, IntegrationUpdate } 
 import { integrationCredentialCipher } from './credentials.ts'
 import { connectExternalAdapter } from './external-session.ts'
 import type { RuntimeModuleDefinition } from './runtime/registry.ts'
-import type { AdapterSessionUpdate } from './external-session.ts'
+import type { ProviderEvent } from './provider-events.ts'
 import { connectHomeAssistant } from './home-assistant-session.ts'
 import {
   HomeAssistantSignInRejected, homeAssistantAuthorizeUrl, homeAssistantClientId, homeAssistantOAuthCredential, homeAssistantRedirectUri,
   readHomeAssistantCredential, requestHomeAssistantTokens, revokeHomeAssistantSignIn,
 } from './home-assistant-oauth.ts'
-import { isRuntimeEndpoint } from './runtime/registry.ts'
+import { providerOf } from './providers.ts'
 import { connectRuntimeModule, moduleProblem } from './runtime/session.ts'
 import type { RuntimeHistoryOutcome, RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
 import { standardRegistry } from '@haku/contracts/v3'
@@ -65,7 +65,7 @@ type Session = Awaited<ReturnType<typeof connectExternalAdapter>> & {
 type SettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string }
 /** Searches one connection runs at once: the Owner types faster than a module answers. */
 const maximumSearches = 2
-type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome'] | 'unavailable'
+type InvocationOutcome = Extract<ProviderEvent, { type: 'result' }>['outcome'] | 'unavailable'
 type Connected = {
   generation: string
   session: Session
@@ -99,13 +99,11 @@ function failure(error: unknown): 'offline' | 'incompatible' | 'invalidCredentia
   return error instanceof AdapterEndpointError && error.reason !== 'unreachable' ? 'incompatible' : 'offline'
 }
 
-/** An external connection whose endpoint names a registered runtime module runs it in the sandbox instead (ADR-041). */
-function connectExternal(
+/** An extension connection runs its runtime module in the sandbox (ADR-041); an adapter connection dials its adapter. */
+function connectExtension(
   connection: Parameters<typeof connectExternalAdapter>[0], onUpdate: Parameters<typeof connectExternalAdapter>[1], options?: SocketOptions,
 ) {
-  return isRuntimeEndpoint(connection.endpoint)
-    ? connectRuntimeModule(connection, onUpdate, options)
-    : connectExternalAdapter(connection, onUpdate, options)
+  return connectRuntimeModule(connection, onUpdate, options)
 }
 
 /**
@@ -116,7 +114,9 @@ export type IntegrationChange = { kind: 'state' } | { kind: 'values'; resourceId
 const stateChanged: IntegrationChange = { kind: 'state' }
 
 function adapterFor(kind: IntegrationConfiguration['kind']) {
-  return kind === 'external' ? connectExternal : connectHomeAssistant
+  // Execution decides how a connection runs; nothing else in Haku needs to know (HAK-507).
+  const execution = providerOf(kind).execution
+  return execution === 'sandbox' ? connectExtension : execution === 'remote' ? connectExternalAdapter : connectHomeAssistant
 }
 
 export function createIntegrationLifecycle(
@@ -148,9 +148,9 @@ export function createIntegrationLifecycle(
   async function runtimeConnection(id: string) {
     const { rows: [row] } = await pool.query<{ endpoint: string; extensionId: string | null; settingsEnvelope: string | null; certificates: Record<string, string> | null }>(`
       SELECT endpoint, extension_id AS "extensionId", settings_envelope AS "settingsEnvelope", to_jsonb(integrations) -> 'runtime_certificates' AS certificates
-      FROM haku_v1.integrations WHERE id = $1 AND kind = 'external' AND retired_at IS NULL
+      FROM haku_v1.integrations WHERE id = $1 AND kind = 'extension' AND retired_at IS NULL
     `, [id])
-    if (!row || !isRuntimeEndpoint(row.endpoint)) return undefined
+    if (!row) return undefined
     const name = URL.parse(row.endpoint)?.hostname ?? ''
     const definition = await readRuntimeModule(pool, row.endpoint, row.extensionId) ?? socketOptions?.runtimeModules?.get(name)
     if (!definition) return undefined
@@ -192,16 +192,19 @@ export function createIntegrationLifecycle(
       return { status: 'incompatible', reachedBaseline: false } as const
     }
     observations.begin(id, generation)
-    const capabilities = stored.kind === 'external' ? await connectionCapabilities(pool, stored.extensionId) : standardRegistry
-    const context = stored.kind === 'external'
+    const provider = providerOf(stored.kind)
+    const capabilities = provider.capabilities === 'extension' ? await connectionCapabilities(pool, stored.extensionId) : standardRegistry
+    const context = provider.settings === 'extension'
       ? await adapterContext(pool, await readAdapterDeclaration(pool, stored.extensionId), stored.settings) : undefined
-    const runtimeModule = stored.kind === 'external' ? await readRuntimeModule(pool, stored.endpoint, stored.extensionId) : undefined
+    const runtimeModule = provider.execution === 'sandbox' ? await readRuntimeModule(pool, stored.endpoint, stored.extensionId) : undefined
+    // A provider that doesn't answer calendar ranges itself gets them derived from the events its calendars report.
+    const derivedRanges = provider.features.calendarRanges === 'derived'
     const onRejected = (count: number) => { rejected.set(id, Math.min((rejected.get(id) ?? 0) + count, Number.MAX_SAFE_INTEGER)) }
     let reachedBaseline = false
     let status: Status
     const pending: Connected['pending'] = new Map()
     try {
-      const onUpdate = async (update: AdapterSessionUpdate, sessionSignal: AbortSignal) => {
+      const onUpdate = async (update: ProviderEvent, sessionSignal: AbortSignal) => {
         if (signal.aborted || sessionSignal.aborted) throw new Error('Integration was interrupted.')
         let current = true
         let identities: CatalogResourceIdentity[] | null | undefined
@@ -211,12 +214,12 @@ export function createIntegrationLifecycle(
             throw new AdapterProtocolError('Adapter identity or capabilities do not match this integration.')
           }
         } else if (update.type === 'catalog.complete') {
-          const resources = stored.kind === 'external' ? update.resources.map(withCalendarRange) : update.resources
+          const resources = derivedRanges ? update.resources.map(withCalendarRange) : update.resources
           identities = await inV1Transaction(pool, async db =>
             (await replaceResourceCatalog(db, id, generation, update.seq, resources)) ? activeCatalogIdentities(db, id) : null)
         } else if (update.type === 'resources.changed') {
           // An adapter's calendar reports its events; Haku answers its date ranges from them for v3 calendar widgets.
-          const upserts = stored.kind === 'external' ? update.upserts.map(withCalendarRange) : update.upserts
+          const upserts = derivedRanges ? update.upserts.map(withCalendarRange) : update.upserts
           const { retiredKeys } = update
           identities = await inV1Transaction(pool, async db =>
             (await applyResourceChanges(db, id, generation, update.seq, { upserts, retiredKeys })) ? activeCatalogIdentities(db, id) : null)
@@ -311,7 +314,7 @@ export function createIntegrationLifecycle(
     let timer: NodeJS.Timeout | undefined
     let resolveBaseline!: (probe: Probe) => void
     const baseline = new Promise<Probe>(resolve => { resolveBaseline = resolve })
-    const runtime = kind === 'external' && isRuntimeEndpoint(endpoint)
+    const runtime = providerOf(kind).features.slowFirstStart
     const deadline = runtime ? runtimeProbeDeadlineMs : probeDeadlineMs
     const stop = (message?: string) => {
       resolveBaseline({ result: 'unreachable', capabilities: [], ...(message ? { message } : {}) })
@@ -358,10 +361,10 @@ export function createIntegrationLifecycle(
     }
   }
 
-  /** The capabilities a new or edited connection may serve; an extension link is only for external adapters. */
+  /** The capabilities a new or edited connection may serve; only providers with extension capabilities link one. */
   async function enrollmentCapabilities(input: ExternalEnrollment) {
     if (!input.extensionId) return standardRegistry
-    if (input.kind !== 'external') throw new V1Problem(422, 'EXTENSION_LINK_UNSUPPORTED', 'Unprocessable Content')
+    if (providerOf(input.kind).capabilities !== 'extension') throw new V1Problem(422, 'EXTENSION_LINK_UNSUPPORTED', 'Unprocessable Content')
     await getExtension(pool, input.extensionId)
     return connectionCapabilities(pool, input.extensionId)
   }
@@ -382,7 +385,8 @@ export function createIntegrationLifecycle(
     if (providerName) return providerName
     const manifest = input.extensionId ? await readActiveManifest(pool, input.extensionId) : undefined
     if (manifest) return manifest.title.slice(0, 120)
-    return `Adapter · ${URL.parse(input.endpoint)?.hostname ?? 'unknown'}`.slice(0, 120)
+    const { title, address } = providerOf(input.kind)
+    return (address ? `${title} · ${URL.parse(input.endpoint)?.hostname ?? 'unknown'}` : title).slice(0, 120)
   }
 
   async function probeCandidate(input: ExternalEnrollment, stored?: Record<string, string>) {
@@ -391,7 +395,7 @@ export function createIntegrationLifecycle(
     const capabilities = await enrollmentCapabilities(input)
     const { declaration, settings } = await enrollmentSettings(input, stored)
     const context = await adapterContext(pool, declaration, settings)
-    const runtimeModule = input.kind === 'external' ? await readRuntimeModule(pool, input.endpoint, input.extensionId) : undefined
+    const runtimeModule = providerOf(input.kind).execution === 'sandbox' ? await readRuntimeModule(pool, input.endpoint, input.extensionId) : undefined
     if (probes.size >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
     const probe = testConnection(input, capabilities, context, runtimeModule).finally(() => { probes.delete(probe) })
     probes.add(probe)
@@ -493,9 +497,9 @@ export function createIntegrationLifecycle(
     async runtimeLocation(id: string) {
       const { rows: [row] } = await pool.query<{ endpoint: string; extensionId: string | null; location: 'coarse' | null }>(`
         SELECT endpoint, extension_id AS "extensionId", to_jsonb(integrations) ->> 'runtime_location' AS location
-        FROM haku_v1.integrations WHERE id = $1 AND kind = 'external' AND retired_at IS NULL
+        FROM haku_v1.integrations WHERE id = $1 AND kind = 'extension' AND retired_at IS NULL
       `, [id])
-      if (!row || !isRuntimeEndpoint(row.endpoint)) return undefined
+      if (!row) return undefined
       const name = URL.parse(row.endpoint)?.hostname ?? ''
       const definition = await readRuntimeModule(pool, row.endpoint, row.extensionId) ?? socketOptions?.runtimeModules?.get(name)
       return { asked: definition?.runtime.household ?? 'none', approximate: row.location === 'coarse' }
@@ -775,7 +779,7 @@ export function createIntegrationLifecycle(
       const settingsEnvelope = Object.keys(settings).length ? cipher.seal(id, JSON.stringify(settings), 'settings') : null
       const updated = await auditedChange(pool, audit, 'integration.update', [id], db => replaceIntegrationSettings(db, id, current.version, settingsEnvelope))
       const live = connected.get(id)
-      const applied = !secretChanged && isRuntimeEndpoint(current.endpoint) && live?.session.applySettings
+      const applied = !secretChanged && current.kind === 'extension' && live?.session.applySettings
         ? await live.session.applySettings(settings).catch(() => false) : false
       if (!applied && updated.enabled) await restart(id)
       else changed(id)
@@ -837,8 +841,8 @@ export function createIntegrationLifecycle(
         })
       } finally { addressTests -= 1 }
     },
-    /** Tests a Home Assistant or external adapter address before the Owner enters its token. */
-    async testEndpoint(kind: 'home-assistant' | 'external', endpoint: string) {
+    /** Tests a Home Assistant or adapter address before the Owner enters its token. */
+    async testEndpoint(kind: 'home-assistant' | 'adapter', endpoint: string) {
       if (addressTests >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
       addressTests += 1
       try { return await testEndpoint(kind, endpoint, socketOptions) }
@@ -862,7 +866,7 @@ export function createIntegrationLifecycle(
         SELECT integration.id FROM haku_v1.integrations AS integration
         JOIN haku_v1.extensions AS extension ON extension.id = integration.extension_id
         JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
-        WHERE integration.kind = 'external' AND integration.enabled AND integration.retired_at IS NULL
+        WHERE integration.kind IN ('extension', 'adapter') AND integration.enabled AND integration.retired_at IS NULL
           AND (release.manifest -> 'adapter' ->> 'household')::boolean IS TRUE
       `)
       for (const { id } of rows) wake(id)
@@ -885,7 +889,7 @@ export function createIntegrationLifecycle(
         return reconfigure(id, current, { ...input, credential: cipher.open(id, current.secretEnvelope) }, audit, 'integration.update')
       }
       // Extension code has no token, so after a restore cleared the stored placeholder, entering its settings again is enough.
-      if (input.settings && isRuntimeEndpoint(current.endpoint)) {
+      if (input.settings && current.kind === 'extension') {
         return reconfigure(id, current, { ...input, credential: 'haku-runtime' }, audit, 'integration.update')
       }
       if (input.name === current.name) return readIntegration(pool, id)

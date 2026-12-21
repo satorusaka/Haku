@@ -18,6 +18,6 @@ test('a Home Assistant address answers with its version before any token', { ski
 test('addresses outside the connection policy are refused before Haku dials them', async () => {
   assert.match((await testEndpoint('home-assistant', 'http://localhost:8123')).message, /private network/)
   assert.match((await testEndpoint('home-assistant', 'ftp://ha.example')).message, /http or https/)
-  assert.match((await testEndpoint('external', 'ws://192.168.1.20:8080')).message, /wss/)
+  assert.match((await testEndpoint('adapter', 'ws://192.168.1.20:8080')).message, /wss/)
   assert.equal((await testEndpoint('home-assistant', 'https://ha.invalid', { lookupAll: async () => [] })).result, 'unreachable')
 })

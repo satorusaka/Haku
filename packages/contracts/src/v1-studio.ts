@@ -76,7 +76,7 @@ export const v1IntegrationImpactSchema = z.object({
   displayIds: z.array(id).max(500), resourceCount: z.int().nonnegative(),
 })
 export const v1IntegrationSchema = z.object({
-  id, name, kind: z.enum(['home-assistant', 'external']), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
+  id, name, kind: z.enum(['home-assistant', 'extension', 'adapter']), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
   status: z.enum(['connecting', 'ready', 'offline', 'invalidCredentials', 'incompatible', 'disabled']),
   /** The installed extension whose capabilities the connection provides (ADR-031). Older servers omit it. */
   extensionId: id.nullable().optional(),
@@ -86,9 +86,9 @@ export const v1IntegrationSchema = z.object({
   sensorsOmitted: z.int().nonnegative().optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
-/** The editable connection of a Home Assistant or external adapter integration. Summaries leave the endpoint out. */
+/** The editable connection of a Home Assistant, extension or adapter integration. Summaries leave the endpoint out. */
 export const v1IntegrationConnectionSchema = z.object({
-  id, name, kind: z.enum(['home-assistant', 'external']), endpoint: z.string().min(1).max(2048),
+  id, name, kind: z.enum(['home-assistant', 'extension', 'adapter']), endpoint: z.string().min(1).max(2048),
   /** The linked extension's adapter settings: a plain one's value, and only whether a secret one is set. */
   settings: z.record(z.string().max(32), z.union([z.object({ set: z.boolean() }), z.object({ value: z.string().max(16384).nullable() })])).optional(),
   /** Home Assistant only: whether it uses Sign in with Home Assistant rather than a long-lived access token. */

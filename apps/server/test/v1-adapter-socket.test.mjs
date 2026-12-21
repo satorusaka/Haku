@@ -24,22 +24,22 @@ test('v1 adapter endpoint policy checks schemes and every address before dialing
   await assert.rejects(resolveAdapterEndpoint('home-assistant', 'http://2130706433'), restricted)
   await assert.rejects(resolveAdapterEndpoint('home-assistant', 'https://[::ffff:127.0.0.1]'), restricted)
   await assert.rejects(resolveAdapterEndpoint('home-assistant', 'https://[fe80::1]'), restricted)
-  await assert.rejects(resolveAdapterEndpoint('external', 'wss://ha.test/ws?secret=secret'), invalid)
-  await assert.rejects(resolveAdapterEndpoint('external', 'wss://foo:bar@ha.test/ws'), invalid)
-  await assert.rejects(resolveAdapterEndpoint('external', 'https://ha.test/ws'), invalid)
-  await assert.rejects(resolveAdapterEndpoint('external', 'ws+unix:///local.sock'), invalid)
-  await assert.rejects(resolveAdapterEndpoint('external', 'ws://adapter.test', { lookupAll: resolves('10.0.0.10') }), restricted)
-  await assert.rejects(resolveAdapterEndpoint('external', 'ws://10.0.0.10', { privateDockerHosts }), restricted)
-  await assert.rejects(resolveAdapterEndpoint('external', 'ws://adapter.test', {
+  await assert.rejects(resolveAdapterEndpoint('adapter', 'wss://ha.test/ws?secret=secret'), invalid)
+  await assert.rejects(resolveAdapterEndpoint('adapter', 'wss://foo:bar@ha.test/ws'), invalid)
+  await assert.rejects(resolveAdapterEndpoint('adapter', 'https://ha.test/ws'), invalid)
+  await assert.rejects(resolveAdapterEndpoint('adapter', 'ws+unix:///local.sock'), invalid)
+  await assert.rejects(resolveAdapterEndpoint('adapter', 'ws://adapter.test', { lookupAll: resolves('10.0.0.10') }), restricted)
+  await assert.rejects(resolveAdapterEndpoint('adapter', 'ws://10.0.0.10', { privateDockerHosts }), restricted)
+  await assert.rejects(resolveAdapterEndpoint('adapter', 'ws://adapter.test', {
     privateDockerHosts, lookupAll: resolves('192.168.1.50', '203.0.113.1'),
   }), restricted)
-  await assert.rejects(resolveAdapterEndpoint('external', 'wss://adapter.test', {
+  await assert.rejects(resolveAdapterEndpoint('adapter', 'wss://adapter.test', {
     lookupAll: resolves('192.168.1.50', '127.0.0.1'),
   }), restricted)
-  await assert.rejects(resolveAdapterEndpoint('external', 'wss://adapter.test', {
+  await assert.rejects(resolveAdapterEndpoint('adapter', 'wss://adapter.test', {
     lookupAll: async () => { throw new Error('sensitive resolver message') },
   }), { reason: 'unreachable', message: 'Adapter endpoint could not be reached.' })
-  const endpoint = await resolveAdapterEndpoint('external', 'ws://adapter.test/path', {
+  const endpoint = await resolveAdapterEndpoint('adapter', 'ws://adapter.test/path', {
     privateDockerHosts, lookupAll: resolves('172.17.0.3', '192.168.1.40'),
   })
   assert.deepEqual(endpoint.address, { address: '172.17.0.3', family: 4 })
@@ -88,15 +88,15 @@ test('v1 external adapter uses its pinned socket address and never follows redir
       return [{ address: privateAddress, family: 4 }]
     },
   }
-  const connected = await dialAdapterSocket('external', endpoint + '/fixture', key, options)
+  const connected = await dialAdapterSocket('adapter', endpoint + '/fixture', key, options)
   const [frame] = await once(connected, 'message')
   assert.equal(connected.protocol, adapterV1Subprotocol)
   assert.equal(frame.toString(), 'fixture frame')
   connected.terminate()
-  const redirected = await dialAdapterSocket('external', endpoint + '/redirect', key, options)
+  const redirected = await dialAdapterSocket('adapter', endpoint + '/redirect', key, options)
   const [error] = await once(redirected, 'error')
   assert.match(error.message, /302/)
-  const stalled = await dialAdapterSocket('external', endpoint + '/stall', key, options)
+  const stalled = await dialAdapterSocket('adapter', endpoint + '/stall', key, options)
   const [timeout] = await once(stalled, 'error')
   assert.match(timeout.message, /timed out|closed before/i)
   assert.ok(!timeout.message.includes(key))

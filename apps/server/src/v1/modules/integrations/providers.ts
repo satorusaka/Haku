@@ -1,0 +1,97 @@
+// Provider-neutral integrations (P-HAK-19, HAK-507). Every connection is made by a provider kind, and everything that
+// used to check for Home Assistant by name reads the kind's description here instead: what it serves, how its address
+// is checked, how it signs in, which capabilities and settings it has and how often a display may command it.
+// Execution (native code in the server, a sandboxed runtime module, a remote adapter) is the server's concern; Studio,
+// publication and displays only see features and capabilities.
+import { homeAssistantSettings } from '@haku/contracts'
+import type { V1ExtensionAdapterSetting } from '@haku/contracts'
+
+export const providerKinds = ['home-assistant', 'extension', 'adapter'] as const
+export type ProviderKind = typeof providerKinds[number]
+
+export type ProviderDescriptor = {
+  kind: ProviderKind
+  /** The name Haku gives a connection the Owner left unnamed, before the provider's own name. */
+  title: string
+  /** Where its code runs. Native code ships in the server image; sandboxed code in an extension release. */
+  execution: 'native' | 'sandbox' | 'remote'
+  /** The address the Owner types, or null when the connection has none (an extension names its module). */
+  address: { protocols: readonly string[]; label: string } | null
+  /** Sign-in strategies the provider accepts, in Studio's order. */
+  signIn: readonly ('token' | 'oauth-at-address' | 'module')[]
+  /** Capabilities: Haku's standard set, or the linked extension's declared ones on top. */
+  capabilities: 'standard' | 'extension'
+  /** Settings for the connection's Settings tab: built in, or the linked extension's `adapter.settings`. */
+  settings: 'extension' | V1ExtensionAdapterSetting[] | null
+  features: {
+    /** Serves media artwork through its session (HAK-504). */
+    artwork: boolean
+    /** Reports bounded history: for every resource it offers (a module's history handler), or per resource capability. */
+    history: 'module' | 'capability' | false
+    /** Answers calendar.range.v1 itself; otherwise Haku derives ranges from calendar.events.v1 reports. */
+    calendarRanges: 'native' | 'derived'
+    /** Starts slowly on first run (a module may download what it lists), so tests wait longer. */
+    slowFirstStart: boolean
+  }
+  /** The least ms between two commands from one display to one device, by capability; others get the default. */
+  commandIntervals: Readonly<Record<string, number>>
+}
+
+/** Anything not listed by a provider: an extension's or a capability its table doesn't know yet (HAK-349). */
+export const defaultCommandIntervalMs = 500
+
+const providers: Record<ProviderKind, ProviderDescriptor> = {
+  'home-assistant': {
+    kind: 'home-assistant', title: 'Home Assistant', execution: 'native',
+    address: { protocols: ['http:', 'https:'], label: 'Base URL' },
+    signIn: ['oauth-at-address', 'token'], capabilities: 'standard', settings: homeAssistantSettings,
+    features: { artwork: true, history: 'capability', calendarRanges: 'native', slowFirstStart: false },
+    // Home Assistant's own calls are cheap and its lights, players and switches answer fast; covers, climate and fans are slow.
+    commandIntervals: {
+      'light.control.v1': 250, 'light.power.v1': 250, 'light.warmth.v1': 250, 'control.power.v1': 250, 'control.level.v1': 250,
+      'control.number.v1': 250, 'control.mode.v1': 250, 'control.press.v1': 250, 'media.playback.v1': 250,
+      'cover.position.v1': 500, 'climate.control.v1': 500, 'fan.control.v1': 400,
+    },
+  },
+  extension: {
+    kind: 'extension', title: 'Extension', execution: 'sandbox', address: null,
+    signIn: ['module'], capabilities: 'extension', settings: 'extension',
+    features: { artwork: true, history: 'module', calendarRanges: 'derived', slowFirstStart: true },
+    commandIntervals: {},
+  },
+  adapter: {
+    kind: 'adapter', title: 'Adapter', execution: 'remote',
+    address: { protocols: ['ws:', 'wss:'], label: 'Adapter endpoint' },
+    signIn: ['token'], capabilities: 'extension', settings: 'extension',
+    features: { artwork: false, history: false, calendarRanges: 'derived', slowFirstStart: false },
+    commandIntervals: {},
+  },
+}
+
+export const isProviderKind = (kind: unknown): kind is ProviderKind => typeof kind === 'string' && Object.hasOwn(providers, kind)
+
+/** The description of a connection's provider kind. Throws for a retired kind, which no live code path should reach. */
+export function providerOf(kind: string): ProviderDescriptor {
+  if (!isProviderKind(kind)) throw new Error(`Unknown integration provider kind: ${kind}`)
+  return providers[kind]
+}
+
+const kindsWith = (has: (provider: ProviderDescriptor) => boolean) =>
+  providerKinds.filter(kind => has(providers[kind])).map(kind => `'${kind}'`).join(', ')
+
+/**
+ * SQL over `integration` (a haku_v1.integrations row): whether the connection serves media artwork. One rule for
+ * snapshots, Studio's resources and the artwork routes, so a report never names artwork its route then refuses.
+ */
+export const servesArtworkSql = `(integration.kind IN (${kindsWith(provider => provider.features.artwork)}))`
+
+const historyCapabilities = ['history.sample.v1', 'history.envelope.v1', 'history.delta.v1', 'history.state.v1']
+/** SQL over `integration` and `resource`: whether the resource's connection can report its bounded history. */
+export const reportsHistorySql = `(integration.kind IN (${kindsWith(provider => provider.features.history === 'module')})
+  OR (integration.kind IN (${kindsWith(provider => provider.features.history === 'capability')})
+    AND resource.capabilities && ARRAY[${historyCapabilities.map(name => `'${name}'`).join(', ')}]))`
+
+/** The least time between two commands from one display to one device of a connection of `kind`, in ms (HAK-349). */
+export function commandIntervalMs(kind: string | null | undefined, capability: string) {
+  return (isProviderKind(kind) ? providers[kind].commandIntervals[capability] : undefined) ?? defaultCommandIntervalMs
+}

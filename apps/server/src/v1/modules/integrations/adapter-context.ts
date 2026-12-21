@@ -1,4 +1,5 @@
-import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue, homeAssistantSettings } from '@haku/contracts'
+import { isProviderKind, providerOf } from './providers.ts'
+import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue } from '@haku/contracts'
 import type { FieldIssue, V1ExtensionManifest } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import type { AdapterContext } from './external-session.ts'
@@ -36,8 +37,10 @@ export async function readAdapterDeclaration(db: Pool | PoolClient, extensionId:
  * Home Assistant connection's own (HAK-390).
  */
 export async function readSettingsDeclaration(db: Pool | PoolClient, kind: string, extensionId: string | null | undefined): Promise<AdapterDeclaration | undefined> {
-  if (kind === 'home-assistant') return { settings: homeAssistantSettings }
-  return kind === 'external' ? readAdapterDeclaration(db, extensionId) : undefined
+  if (!isProviderKind(kind)) return undefined
+  const { settings } = providerOf(kind)
+  if (settings === 'extension') return readAdapterDeclaration(db, extensionId)
+  return settings ? { settings } : undefined
 }
 
 /**
