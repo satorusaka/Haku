@@ -12,7 +12,7 @@ const readout = (JSON.parse(readFileSync(new URL("../../server/src/v1/modules/wi
   { key: string; layouts: { footprint: string }[] }[]).find(item => item.key === "haku.readout")!
 const widget = {
   ...readout, key: "example.temperature.readout", release: "1.0.0", title: "Temperature",
-  layouts: readout.layouts.filter(layout => layout.footprint === "2x2" || layout.footprint === "2x1"),
+  layouts: readout.layouts.filter(layout => layout.footprint !== "1x1"),
 }
 const manifest = (version: string) => ({
   formatVersion: 1, id: "example.temperature", title: "Sample temperature readout", repository, version, compatibility: { serverMajor: 1 },
@@ -178,7 +178,7 @@ test("Browse lists curated and custom extensions and keeps the saved catalog whe
 test("an extension's detail previews its widget and states what installing changes", async ({ page }, info) => {
   await mockExtensions(page)
   await page.goto(`extensions/${repository}`)
-  await expect(page.getByRole("list", { name: "Widget previews" }).getByRole("article", { name: "Temperature" })).toBeVisible()
+  await expect(page.getByRole("list", { name: "Widget previews" }).getByRole("article", { name: "Living room" })).toBeVisible()
   await expect(page.getByText("Runs on your Haku server · refreshes every 30 s")).toBeVisible()
   await shot(page, info, "K7-extension-detail.png")
   await page.getByRole("button", { name: "Install 1.0.0" }).click()
