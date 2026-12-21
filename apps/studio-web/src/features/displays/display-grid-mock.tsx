@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { isOnline } from "@/features/overview/dashboard"
 import { cn } from "@/lib/utils"
 import { DisplayRowActions } from "./display-row-actions"
+import "@/features/editor/editor.css"
 import { PageMiniature } from "./page-miniature"
 import { ago } from "./screen-labels"
 
@@ -41,6 +42,14 @@ function Preview({ display, className, style }: { display: Display; className?: 
   return <div className={cn("overflow-hidden", className)} style={style}>
     {live.data?.snapshot ? <div className={cn(offline && "opacity-55 saturate-50")}><PageMiniature snapshot={live.data.snapshot} /></div>
       : <div className="grid place-items-center text-xs text-haku-tertiary" style={{ aspectRatio: aspect(display) }}>{display.activeRevisionId ? <Spinner /> : "Not published yet"}</div>}
+  </div>
+}
+
+/** The editor's bezel, 7 px at every size. An offline screen dims toward black inside it, as a screen would. */
+function Framed({ display }: { display: Display }) {
+  return <div className="relative" style={{ "--editor-bezel": "7px", width: `min(100% - 14px, calc(var(--stage) * ${aspect(display)}))` } as React.CSSProperties}>
+    <div aria-hidden className="editor-bezel" />
+    <div className="editor-display-screen bg-[#0b0c0e] [&_.text-haku-tertiary]:text-white/60"><Preview display={display} /></div>
   </div>
 }
 
@@ -116,10 +125,7 @@ function C({ displays, spaceNames, ...rest }: Props) {
         </div>
         <Actions display={display} {...rest} />
       </div>
-      <div className="grid h-60 place-items-center px-4 sm:px-6">
-        <Preview display={display} className={cn("rounded-lg ring-1 ring-haku-divider", !display.activeRevisionId && "border border-dashed border-haku-divider ring-0")}
-          style={{ width: `min(100%, calc(var(--stage) * ${aspect(display)}))` }} />
-      </div>
+      <div className="grid h-64 place-items-center px-4 sm:px-6"><Framed display={display} /></div>
       <dl className="mt-auto grid grid-cols-3 border-t border-haku-divider-subtle [&>div]:min-w-0 [&>div]:px-4 [&>div]:py-3 sm:[&>div:first-child]:ps-6 [&>div+div]:border-s [&>div+div]:border-haku-divider-subtle [&_dd]:truncate [&_dd]:text-xs [&_dd]:leading-5">
         <div><dt className={mono}>Space</dt><dd>{spaceNames.get(display.spaceId)}</dd></div>
         <div><dt className={mono}>Screen</dt><dd className="tabular-nums">{display.profile ? `${display.profile.widthCssPx} × ${display.profile.heightCssPx}` : "—"}</dd></div>
