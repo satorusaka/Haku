@@ -439,7 +439,7 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await expect(section.getByText("Device certificates")).toHaveCount(0)
 
   // Not running: the connection is offline or the runtime is turned off.
-  state.runtime = { running: false, location: { asked: "coarse", approximate: false }, trustedCertificates: [], oauth: null }
+  state.runtime = { running: false, restarts: 0, location: { asked: "coarse", approximate: false }, trustedCertificates: [], oauth: null }
   await page.reload()
   await expect(section.getByText("Not running", { exact: true })).toBeVisible()
   await expect(section.getByRole("list", { name: "Recent log, newest first" })).toHaveCount(0)
