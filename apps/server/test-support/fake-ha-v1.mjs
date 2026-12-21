@@ -131,7 +131,7 @@ export async function fakeHomeAssistant(t, address) {
         'config/entity_registry/list_for_display': fixture.displayRegistry,
         'config/entity_registry/get_entries': type === 'config/entity_registry/get_entries'
           ? Object.fromEntries(fixture.registry.filter(entry => message.entity_ids.includes(entry.entity_id)).map(entry => [entry.entity_id, entry])) : null,
-        get_config: { time_zone: fixture.timeZone, ...(fixture.locationName ? { location_name: fixture.locationName } : {}), ...(fixture.temperatureUnit ? { unit_system: { temperature: fixture.temperatureUnit } } : {}) },
+        get_config: { time_zone: fixture.timeZone, ...(fixture.runState ? { state: fixture.runState } : {}), ...(fixture.locationName ? { location_name: fixture.locationName } : {}), ...(fixture.temperatureUnit ? { unit_system: { temperature: fixture.temperatureUnit } } : {}) },
         subscribe_events: null,
         'frontend/get_icons': fixture.icons ?? { resources: {} },
         'config/area_registry/list': fixture.areas ?? [],

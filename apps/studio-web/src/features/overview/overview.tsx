@@ -18,7 +18,8 @@ import { useSession } from "@/session/session"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 
-import { OwnerDashboard, onlineWindowMs } from "./dashboard"
+import { OwnerDashboard } from "./dashboard"
+import { onlineWindowMs } from "@/lib/display-profile"
 
 function relative(timestamp: string) {
   const minutes = Math.round((Date.now() - Date.parse(timestamp)) / 60_000)

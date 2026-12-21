@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import type { V1Configuration } from "@haku/contracts"
+import { defaultDisplaySettings, type V1Configuration } from "@haku/contracts"
 import builtins from "../../server/src/v1/modules/widgets/v3-builtins.json" with { type: "json" }
 
 const owner = { id: "00000000-0000-4000-8000-00000000000a", username: "kai", role: "owner", active: true, oidcLinked: true }
@@ -10,6 +10,8 @@ const display = {
   name: "Kitchen panel",
   activeRevisionId: "9a1f4c2e-5b6d-4e7f-8a9b-0c1d2e3f4a19",
   lastSeenAt: "2026-11-24T14:22:00Z",
+  publishedAt: "2026-11-21T09:40:00Z",
+  profile: { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8 },
   archived: false,
 }
 
@@ -63,6 +65,13 @@ async function mockStudio(page: Page, signedIn = false) {
     if (path === `/displays/${display.id}/publications/${display.activeRevisionId}`) {
       return ok({ id: display.activeRevisionId, displayId: display.id, publishedAt: "2026-11-21T09:40:00Z", configuration: state.revision })
     }
+    if (path === `/owner/displays/${display.id}/live`) {
+      return ok({ displayId: display.id, snapshot: { revisionId: display.activeRevisionId, projectionVersion: 1, configuration: state.revision, definitions: [], widgets: [], navigation: null } })
+    }
+    if (path === `/displays/${display.id}/settings`) {
+      return ok({ version: 1, settings: { ...defaultDisplaySettings, appearance: { ...defaultDisplaySettings.appearance, mode: "light" } },
+        pinSet: false, viewport: null, schedule: { source: "custom", timeZone: "Asia/Singapore", days: [] } })
+    }
     if (path === "/notifications") return ok({ items: [], unreadCount: 0, readThrough: null })
     if (path === `/displays/${display.id}/screen`) {
       return ok({
@@ -87,6 +96,8 @@ for (const theme of ["dark", "light"] as const) {
   test(`live Studio sign-in, fleet and Overview in ${theme}`, async ({ page }) => {
     await page.addInitScript(value => localStorage.setItem("haku.studio.theme", value), theme)
     await mockStudio(page)
+    // "Offline · 38 min ago" stays the same whenever this runs.
+    await page.clock.setFixedTime("2026-11-24T15:00:00Z")
     await page.goto("")
     await expect(page.getByRole("heading", { name: "Sign in to Haku" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Continue with OpenID Connect" })).toBeVisible()
@@ -115,6 +126,29 @@ for (const theme of ["dark", "light"] as const) {
   })
 }
 
+test("a display's cell previews its own theme, and opens the display wherever it is clicked", async ({ page }, info) => {
+  await mockStudio(page, true)
+  await page.goto("displays")
+  const cell = page.getByRole("list", { name: "Displays", exact: true }).getByRole("listitem")
+  await expect(cell).toHaveCount(1)
+  await expect(cell.getByText(/^Offline · /)).toBeVisible()
+  await expect(cell.locator("[data-haku-display-theme]")).toHaveAttribute("data-theme", "light")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
+
+  await cell.getByRole("button", { name: "Actions for Kitchen panel" }).click()
+  await expect(page.getByRole("menuitem", { name: "Display settings" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page).toHaveURL(/\/displays$/)
+
+  // Anywhere on the preview, not only on the name.
+  await cell.click({ position: { x: 100, y: 180 } })
+  await expect(page).toHaveURL(new RegExp(`/displays/${display.id}$`))
+  if (info.project.name === "phone-390") return
+  await page.goBack()
+  await cell.getByRole("link", { name: "Edit Kitchen panel" }).click()
+  await expect(page).toHaveURL(new RegExp(`/displays/${display.id}/editor$`))
+})
+
 test("a failed fleet read can retry, and an expired session clears the live view", async ({ page }) => {
   const server = await mockStudio(page, true)
   server.displayError = true
@@ -123,12 +157,14 @@ test("a failed fleet read can retry, and an expired session clears the live view
   await expect(page.getByRole("heading", { name: "Couldn’t load displays" })).toBeVisible()
   server.displayError = false
   await page.getByRole("button", { name: "Try again" }).click()
-  await expect(page.getByRole("link", { name: "Kitchen panel" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Kitchen panel", exact: true })).toBeVisible()
 
+  // The preview has its data, so Refresh is what finds the session gone.
+  await expect(page.locator("[data-haku-display-theme]")).toBeVisible()
   server.signedIn = false
   await page.getByRole("button", { name: "Refresh displays" }).click()
   await expect(page.getByText("Your session ended.")).toBeVisible()
-  await expect(page.getByRole("link", { name: "Kitchen panel" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Kitchen panel", exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Continue with OpenID Connect" })).toHaveCount(0)
 })
 

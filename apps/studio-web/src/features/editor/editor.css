@@ -37,35 +37,6 @@
   width: 28px;
   height: 28px;
 }
-.editor-bezel {
-  --editor-bezel-top: #2a2c31;
-  --editor-bezel-bottom: #141518;
-  position: absolute;
-  inset: calc(-1 * var(--editor-bezel));
-  pointer-events: none;
-  border: 1.8px solid transparent;
-  border-radius: calc(2 * var(--editor-bezel));
-  /* The rim follows the fill's gradient a step lighter, so it reads evenly around the bezel instead of as a
-     dark line along the top and a bright one along the bottom. */
-  background:
-    linear-gradient(180deg, var(--editor-bezel-top), var(--editor-bezel-bottom)) padding-box,
-    linear-gradient(180deg, color-mix(in srgb, var(--editor-bezel-top), #fff 9%), color-mix(in srgb, var(--editor-bezel-bottom), #fff 9%)) border-box;
-  box-shadow: 0 9px 20px #0004;
-}
-.editor-bezel[data-selected="true"] {
-  background:
-    linear-gradient(180deg, var(--editor-bezel-top), var(--editor-bezel-bottom)) padding-box,
-    linear-gradient(180deg, color-mix(in srgb, var(--editor-bezel-top), #fff 16%), color-mix(in srgb, var(--editor-bezel-bottom), #fff 16%)) border-box;
-}
-.editor-display-screen {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: var(--editor-bezel);
-  /* A shader's WebGL canvas gets its own compositing layer, which Safari doesn't clip to a rounded overflow box
-     inside the transformed canvas, so it painted over the bezel. A clip path clips composited layers too. */
-  clip-path: inset(0 round var(--editor-bezel));
-}
 .editor-grid-guides {
   position: absolute;
   pointer-events: none;
@@ -126,7 +97,7 @@
 .react-flow__node-widget:hover .editor-widget:not([data-ghost="true"]):not([data-selected="true"])::after { border-color: #ffffff4d; }
 .editor-widget[data-selected="true"]::after { border-color: var(--editor-placement-accent); }
 /* A Full Page widget fills the screen, so it takes the screen's rounded corners, as the page frame below it does. A clip
-   path also clips a shader's composited canvas in Safari (see .editor-display-screen). */
+   path also clips a shader's composited canvas in Safari (see .display-bezel-screen). */
 .editor-widget[data-full-page] > :not(.editor-resize) {
   border-radius: var(--editor-widget-radius);
   overflow: hidden;

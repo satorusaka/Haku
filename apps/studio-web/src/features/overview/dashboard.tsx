@@ -15,7 +15,7 @@ import { Link } from "react-router"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { studioApi, type Display, type Integration } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import { fallbackPollMs } from "@/api/queries"
+import { useDisplayLive } from "@/api/queries"
 import { useWatchSpaceValues } from "@/api/studio-stream"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
@@ -24,14 +24,12 @@ import { Card } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 import { ConnectionStatus } from "@/features/integrations/integration-state"
 import { actionLabels } from "@/features/operations/activity"
+import { isOnline } from "@/lib/display-profile"
 import { StatusBadge } from "@/shell/status-badge"
 import { PageMiniature } from "@/features/displays/page-miniature"
 
 export type Range = V1OwnerOverview["range"]
 const rangeLabels: Record<Range, string> = { "24h": "24 hours", "7d": "7 days", "30d": "30 days" }
-/** Same window the server uses: a display that hasn't reported for two minutes is offline. */
-export const onlineWindowMs = 2 * 60_000
-export const isOnline = (display: Display) => Boolean(display.lastSeenAt && Date.now() - Date.parse(display.lastSeenAt) < onlineWindowMs)
 
 // Series colours come from the Studio tokens, so they follow light and dark themes. The Tailwind theme is inline, so
 // charts read the underlying custom properties directly.
@@ -320,15 +318,11 @@ function DisplayWall({ displays, spaceNames }: { displays: Display[]; spaceNames
 }
 
 function WallTile({ display, space }: { display: Display; space?: string }) {
-  const live = useQuery({
-    queryKey: ["overview", "live", display.id, display.activeRevisionId], enabled: Boolean(display.activeRevisionId),
-    meta: { spaceId: display.spaceId }, refetchInterval: fallbackPollMs,
-    queryFn: ({ signal }) => studioApi.ownerDisplayLive(display.id, signal),
-  })
+  const live = useDisplayLive(display)
   const online = isOnline(display)
   return <Link to={`/displays/${display.id}`} className="group grid gap-2 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
     <div className="overflow-hidden rounded-xl border border-haku-divider bg-[#0b0c0e] transition-colors group-hover:border-haku-secondary">
-      {live.data?.snapshot ? <PageMiniature snapshot={live.data.snapshot} />
+      {live.data?.snapshot ? <PageMiniature displayId={display.id} snapshot={live.data.snapshot} />
         : <div className="grid aspect-[5/3] place-items-center text-xs text-haku-secondary">
           {display.activeRevisionId ? (live.isError ? "Preview unavailable" : <Spinner />) : "Not published yet"}
         </div>}

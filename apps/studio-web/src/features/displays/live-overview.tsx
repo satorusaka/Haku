@@ -11,7 +11,7 @@ import {
 } from "@haku/contracts"
 import { kioskUrl, studioApi, type Configuration, type Display, type DisplayScreen } from "@/api/client"
 import { isNotFound, problemMessage } from "@/api/errors"
-import { fallbackPollMs, keys, useDisplay, useDisplayConfiguration, useDisplayScreen, useDisplaySettings, useFleet, useHouseholdFormats, studioHourCycle } from "@/api/queries"
+import { useDisplayLive, keys, useDisplay, useDisplayConfiguration, useDisplayScreen, useDisplaySettings, useFleet, useHouseholdFormats, studioHourCycle } from "@/api/queries"
 import { useWatchSpaceValues } from "@/api/studio-stream"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
 import { EmptyState } from "@/components/haku/empty-state"
@@ -30,8 +30,7 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { publicationChanges } from "@/features/editor/publish-review"
 import { LiveShell } from "@/features/live-shell"
 import { actionLabels } from "@/features/operations/activity"
-import { isOnline } from "@/features/overview/dashboard"
-import { describeConfiguration } from "@/lib/display-profile"
+import { describeConfiguration, isOnline } from "@/lib/display-profile"
 import { cn } from "@/lib/utils"
 import { useIsOwner } from "@/session/session"
 import { AddDisplayDialog } from "./add-display-dialog"
@@ -70,12 +69,7 @@ function DisplayOverview({ displayId }: { displayId: string }) {
   const config = useDisplayConfiguration(display.data)
   const fleet = useFleet()
   const screen = useDisplayScreen(displayId, isOwner && display.isSuccess)
-  const live = useQuery({
-    queryKey: ["overview", "live", displayId, display.data?.activeRevisionId], enabled: isOwner && Boolean(display.data?.activeRevisionId),
-    // Pushed values for its Space refresh it (api/studio-stream.ts); the slow poll covers a dropped connection.
-    meta: { spaceId: display.data?.spaceId }, refetchInterval: fallbackPollMs,
-    queryFn: ({ signal }) => studioApi.ownerDisplayLive(displayId, signal),
-  })
+  const live = useDisplayLive(display.data, isOwner)
   useWatchSpaceValues([isOwner && display.data?.activeRevisionId ? display.data.spaceId : undefined])
   const [pairing, setPairing] = useState<{ code: string } | null>(null)
   const [pairingOpen, setPairingOpen] = useState(false)
@@ -195,7 +189,7 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
     <div className="grid gap-4 p-4">
       {frame(snapshot && current ? <>
         <div className={cn(state === "offline" && !selected && "opacity-60 saturate-50")}>
-          <PageMiniature snapshot={snapshot} pageId={current.id} />
+          <PageMiniature displayId={display.id} snapshot={snapshot} pageId={current.id} />
         </div>
         {state === "offline" && !selected && <span className="absolute right-3 bottom-3 rounded-full bg-black/70 px-2.5 py-1 text-xs text-white backdrop-blur">Last known</span>}
       </> : <div className="grid aspect-[5/3] place-items-center text-xs text-white/60">{loading ? <Spinner /> : "Preview unavailable"}</div>)}
@@ -205,7 +199,7 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
           return <li key={page.id}><button type="button" aria-pressed={active} onClick={() => setSelected(page.id === onScreen ? null : page.id)}
             className={cn("group grid w-full gap-1.5 rounded-lg p-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-accent" : "hover:bg-accent/50")}>
             <span className={cn("block overflow-hidden rounded-md border bg-black", active ? "border-cta" : "border-haku-divider")}>
-              <PageMiniature snapshot={snapshot} pageId={page.id} />
+              <PageMiniature displayId={display.id} snapshot={snapshot} pageId={page.id} />
             </span>
             <span className="flex min-w-0 items-center gap-1.5 px-0.5 text-xs">
               {page.id === configuration!.homePageId && <StudioIcon icon={Home01Icon} className="size-3.5 shrink-0 text-haku-tertiary" aria-label="Home page" />}
