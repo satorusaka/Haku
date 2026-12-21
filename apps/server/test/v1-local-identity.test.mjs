@@ -582,7 +582,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('PUT', member, { session: ownerSession })).statusCode, 204)
       const cipher = integrationCredentialCipher(randomBytes(32))
       const integration = await inV1Transaction(pool, db => registerIntegration(db, cipher, {
-        name: 'Fixture adapter', kind: 'external', endpoint: 'wss://adapter.test/ws', credential: 'test-only-provider-key',
+        name: 'Fixture adapter', kind: 'adapter', endpoint: 'wss://adapter.test/ws', credential: 'test-only-provider-key',
       }))
       const { generation } = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, integration.id))
       const sensor = { key: 'temperature', label: 'Temperature', capabilities: ['sensor.number.v1'] }
@@ -723,7 +723,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       let server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
       try {
         const endpoint = 'ws://' + hostname + ':' + peer.address().port
-        const config = { name: 'Household sensor', kind: 'external', credential, endpoint }
+        const config = { name: 'Household sensor', kind: 'adapter', credential, endpoint }
         const integrations = '/integrations'
         const owner = (method, path, payload) => request(method, path, { server, session: ownerSession, payload })
         const count = async () => (await setupDb.query('SELECT count(*)::int AS count FROM haku_v1.integrations')).rows[0].count
@@ -815,7 +815,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const renamed = await ready(competed.generation)
         const connectionPath = path + '/connection'
         assert.equal((await request('GET', connectionPath, { server, session: editorCookie })).statusCode, 403)
-        assert.deepEqual((await owner('GET', connectionPath)).json(), { id: integration.id, name: 'Renamed sensor', kind: 'external', endpoint })
+        assert.deepEqual((await owner('GET', connectionPath)).json(), { id: integration.id, name: 'Renamed sensor', kind: 'adapter', endpoint })
         const { credential: _kept, ...withoutCredential } = config
         const nameOnly = await owner('PUT', path, { ...withoutCredential, name: 'Kitchen sensor' })
         assert.equal(nameOnly.statusCode, 200, nameOnly.body)
@@ -1463,7 +1463,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
       const cipher = integrationCredentialCipher(randomBytes(32))
       const integration = await inV1Transaction(pool, db => registerIntegration(db, cipher, {
-        name: 'Binding fixture', kind: 'external', endpoint: 'wss://fixture.test/ws', credential: 'test-only-provider-key',
+        name: 'Binding fixture', kind: 'adapter', endpoint: 'wss://fixture.test/ws', credential: 'test-only-provider-key',
       }))
       const { generation } = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, integration.id))
       const lifecycle = createIntegrationLifecycle(pool, randomBytes(32))

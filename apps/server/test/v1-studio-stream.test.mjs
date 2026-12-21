@@ -214,7 +214,7 @@ test('the Studio stream tells each signed-in tab what changed, as it commits', {
   const seed = new pg.Client({ connectionString: seedUrl.href })
   await seed.connect()
   await seed.query(`INSERT INTO haku_v1.integrations (id, name, kind, endpoint, secret_envelope, provider_instance_id, status, connection_generation, last_good_at)
-    VALUES ($1, 'Fixture', 'external', 'wss://example.test', 'v1.fixture', $2, 'ready', $3, now())`, [integration, randomUUID(), generation])
+    VALUES ($1, 'Fixture', 'adapter', 'wss://example.test', 'v1.fixture', $2, 'ready', $3, now())`, [integration, randomUUID(), generation])
   const { rows: [{ id: lamp }] } = await seed.query(`INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities)
     VALUES ($1, 'lamp', 'Lamp', ARRAY['light.power.v1']) RETURNING id`, [integration])
   await seed.end()

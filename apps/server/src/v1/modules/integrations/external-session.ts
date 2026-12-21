@@ -43,7 +43,7 @@ export async function connectExternalAdapter(
   onUpdate: (update: AdapterSessionUpdate, signal: AbortSignal) => Promise<void>,
   socketOptions?: Parameters<typeof dialAdapterSocket>[3],
 ) {
-  const socket = await dialAdapterSocket('external', connection.endpoint, connection.credential, socketOptions)
+  const socket = await dialAdapterSocket('adapter', connection.endpoint, connection.credential, socketOptions)
   const { generation, integrationId } = connection
   const { accept } = createAdapterIngress(generation, connection.capabilities, connection.onRejected)
   const lifetime = new AbortController()

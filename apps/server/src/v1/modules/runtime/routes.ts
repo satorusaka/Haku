@@ -13,7 +13,8 @@ import type { CalendarColor } from '@haku/contracts/v3'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { DisplayEvents } from '../display-events/engine.ts'
 import { checkManualNavigation } from '../display-events/manual.ts'
-import { artworkVersion, createArtworkCache, servesArtworkSql } from './artwork.ts'
+import { artworkVersion, createArtworkCache } from './artwork.ts'
+import { reportsHistorySql, servesArtworkSql } from '../integrations/providers.ts'
 import { readHousehold } from '../displays/settings.ts'
 import { createHistoryCache, historyQuery } from './history.ts'
 import type { HistorySource } from './history.ts'
@@ -128,16 +129,15 @@ export function registerRuntimeRoutes(
 
   type HistoryResource = { key: string; integrationId: string; generation: string | null }
   /**
-   * A resource of an enabled connection that reports history: one that runs extension code (HAK-211), or a Home
-   * Assistant resource that offers a history capability (HAK-328).
+   * A resource of an enabled connection whose provider reports history: any resource of an extension module
+   * (HAK-211), or one that offers a history capability where the provider reports it per capability (HAK-328, HAK-507).
    */
   const runtimeResource = `
     SELECT resource.external_key AS key, integration.id AS "integrationId", integration.connection_generation AS generation
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
       AND integration.retired_at IS NULL AND integration.enabled
-      AND ((integration.kind = 'external' AND integration.endpoint LIKE 'haku-runtime:%')
-        OR (integration.kind = 'home-assistant' AND resource.capabilities && ARRAY['history.sample.v1', 'history.envelope.v1', 'history.delta.v1', 'history.state.v1']))
+      AND ${reportsHistorySql}
     WHERE resource.id = $1 AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL
   `
   /** A resource's bounded history in the household's zone, shared by every reader until the report's freshUntil. */

@@ -7,6 +7,7 @@ import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import type { integrationCredentialCipher } from './credentials.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
+import { providerKinds, providerOf } from './providers.ts'
 
 const displayText = z.string().min(1).max(120).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 const generationSchema = z.uuid()
@@ -17,17 +18,26 @@ const deltaSchema = z.strictObject({
   retiredKeys: z.array(adapterV1ResourceKeySchema).max(adapterV1BatchSize),
 }).refine(delta => delta.upserts.length + delta.retiredKeys.length <= adapterV1BatchSize)
 export const integrationCredentialSchema = z.string().min(1).max(4096).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
-export const integrationConfigurationSchema = z.strictObject({
+/** The fields of a connection's configuration; parse with integrationConfigurationSchema, which checks them together. */
+export const integrationConfigurationFields = z.strictObject({
   name: displayText,
-  kind: z.enum(['home-assistant', 'external']),
+  kind: z.enum(providerKinds),
   endpoint: z.string().max(2048).pipe(z.url()).refine(value => {
     const url = new URL(value)
-    // haku-runtime://<name> runs a registered runtime module instead of dialing an adapter (ADR-041, development only).
+    // haku-runtime://<module> names the runtime module an extension connection runs (ADR-041).
     return ['http:', 'https:', 'ws:', 'wss:', 'haku-runtime:'].includes(url.protocol)
       && !url.username && !url.password && !url.search && !url.hash
   }),
   credential: integrationCredentialSchema,
 })
+/** An extension connection always names a runtime module, and nothing else does; other addresses suit their provider (HAK-508). */
+export function addressSuitsProvider(input: { kind: z.infer<typeof integrationConfigurationFields>['kind']; endpoint: string }) {
+  const protocol = URL.parse(input.endpoint)?.protocol
+  if (input.kind === 'extension') return protocol === 'haku-runtime:'
+  return protocol !== undefined && protocol !== 'haku-runtime:' && Boolean(providerOf(input.kind).address?.protocols.includes(protocol))
+}
+const addressCheck = { path: ['endpoint'], message: 'This address does not suit the integration kind.' }
+export const integrationConfigurationSchema = integrationConfigurationFields.refine(addressSuitsProvider, addressCheck)
 
 /** The Owner's values for the adapter settings a linked extension declares, by key (ADR-016 amendment, 14 December 2026). */
 export const adapterSettingsInputSchema = z.record(z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), z.string().max(16_384))
@@ -36,24 +46,24 @@ export const adapterSettingsInputSchema = z.record(z.string().regex(/^[a-z][A-Za
  * An update may leave out the credential to keep the stored one, but only while the endpoint stays the same. Adapter
  * settings left out keep their stored values on the same terms.
  */
-export const integrationUpdateSchema = integrationConfigurationSchema.extend({
+export const integrationUpdateSchema = integrationConfigurationFields.extend({
   credential: integrationCredentialSchema.optional(), settings: adapterSettingsInputSchema.optional(),
-})
+}).refine(addressSuitsProvider, addressCheck)
 
 type CredentialCipher = ReturnType<typeof integrationCredentialCipher>
 type Delta = z.infer<typeof deltaSchema>
 export type IntegrationConfiguration = z.infer<typeof integrationConfigurationSchema>
 export type IntegrationUpdate = z.infer<typeof integrationUpdateSchema>
-/** An external adapter may provide the capabilities of one installed extension (ADR-031). */
+/** An extension connection, or an external adapter, provides the capabilities of one installed extension (ADR-031). */
 export type ExternalEnrollment = IntegrationConfiguration & { extensionId?: string | null; settings?: Record<string, string> }
 export type IntegrationEnrollment = ExternalEnrollment
 export type IntegrationKind = IntegrationEnrollment['kind']
 
 export async function registerIntegration(db: PoolClient, cipher: CredentialCipher, input: IntegrationEnrollment, providerInstanceId: string | null = null) {
   const { name, kind, endpoint, credential } = integrationConfigurationSchema.parse({ name: input.name, kind: input.kind, endpoint: input.endpoint, credential: input.credential })
-  const extensionId = input.kind === 'external' ? input.extensionId ?? null : null
+  const extensionId = input.kind !== 'home-assistant' ? input.extensionId ?? null : null
   const id = randomUUID()
-  const settings = input.kind === 'external' && input.settings && Object.keys(input.settings).length
+  const settings = input.kind !== 'home-assistant' && input.settings && Object.keys(input.settings).length
     ? cipher.seal(id, JSON.stringify(input.settings), 'settings') : null
   // The settings column is only named when there are settings, so older schemas in migration tests still take the rest.
   const { rows: [created] } = await db.query<{ id: string; name: string; kind: IntegrationKind; enabled: boolean }>(`

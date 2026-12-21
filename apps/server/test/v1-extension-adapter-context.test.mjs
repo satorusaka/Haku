@@ -183,7 +183,7 @@ test('linked adapters get the household location and the Owner’s adapter setti
   const extension = (await owner('POST', '/extensions/installed', { repository, version, manifestDigest, githubId, commit }, 201)).extension
 
   const endpoint = 'ws://' + hostname + ':' + fake.port
-  const config = { name: 'Buses', kind: 'external', endpoint, credential: randomUUID(), extensionId: extension.id }
+  const config = { name: 'Buses', kind: 'adapter', endpoint, credential: randomUUID(), extensionId: extension.id }
 
   // A required setting must be filled in, and only declared settings are taken.
   const missing = await owner('POST', '/integrations/test', config, 422)
@@ -232,7 +232,7 @@ test('linked adapters get the household location and the Owner’s adapter setti
   assert.equal(fake.hellos.length, settled)
 
   // A new key at the same endpoint reconnects with the stored token; left-out settings keep their values.
-  await owner('PUT', `/integrations/${created.id}`, { name: 'Buses', kind: 'external', endpoint, settings: { accountKey: 'k2' } })
+  await owner('PUT', `/integrations/${created.id}`, { name: 'Buses', kind: 'adapter', endpoint, settings: { accountKey: 'k2' } })
   await waitFor(() => fake.hellos.at(-1).settings?.accountKey === 'k2')
   assert.deepEqual(fake.hellos.at(-1).settings, { accountKey: 'k2', radius: '20' })
   // Rotating the token keeps the settings.

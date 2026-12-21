@@ -38,7 +38,7 @@ import {
 
 const providers = [
   { kind: "home-assistant", title: "Home Assistant", detail: "Connect lights from a Home Assistant server.", icon: HomeIcon },
-  { kind: "external", title: "External adapter", detail: "Connect an adapter you run using the Haku adapter protocol.", icon: PlugIcon },
+  { kind: "adapter", title: "External adapter", detail: "Connect an adapter you run using the Haku adapter protocol.", icon: PlugIcon },
 ] as const
 
 export default function AddIntegration() {
@@ -67,7 +67,7 @@ export default function AddIntegration() {
 
   // Set up connection on an extension's page (K9) lands here with that extension's form open.
   useEffect(() => {
-    if (requestedRuntime && !runtime) { setRuntime(requestedRuntime); setKind("external"); setOpen(true) }
+    if (requestedRuntime && !runtime) { setRuntime(requestedRuntime); setKind("extension"); setOpen(true) }
   }, [requestedRuntime, runtime])
 
   return <LiveShell section="integrations" title="Add integration" detail>
@@ -102,7 +102,7 @@ export default function AddIntegration() {
         </CardHeader>
         <CardFooter className="mt-auto justify-end">
           <Button variant="outline" aria-label={`Add ${item.manifest.title}`}
-            onClick={event => { trigger.current = event.currentTarget; setRuntime(item); setKind("external"); setOpen(true) }}>
+            onClick={event => { trigger.current = event.currentTarget; setRuntime(item); setKind("extension"); setOpen(true) }}>
             <StudioIcon icon={Add01Icon} />Add
           </Button>
         </CardFooter>
@@ -276,7 +276,7 @@ function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocu
       <Field invalid={submitted && !validUrl}>
         <FieldLabel>{homeAssistant ? "Base URL" : "Adapter endpoint"}</FieldLabel>
         <TestableAddress label={homeAssistant ? "Base URL" : "Adapter endpoint"} value={config.endpoint} disabled={busy}
-          run={typed => studioApi.testIntegrationAddress({ kind: homeAssistant ? "home-assistant" : "external", endpoint: typed })}>
+          run={typed => studioApi.testIntegrationAddress({ kind: homeAssistant ? "home-assistant" : "adapter", endpoint: typed })}>
           <Input ref={endpoint} type="url" value={config.endpoint} onChange={event => change("endpoint", event.target.value)}
             placeholder={homeAssistant ? "https://home-assistant.example" : "wss://adapter.example/haku"}
             maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={busy} required />

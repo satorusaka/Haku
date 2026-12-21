@@ -294,7 +294,7 @@ test('extensions verify GitHub releases and retain published bindings through up
   await once(server, 'listening')
   // The sample's module reads the address the Owner typed, with the token only for that address.
   const metricsAddress = 'http://' + address + ':' + server.address().port + '/metrics'
-  const config = { name: 'Storage fixture', kind: 'external', endpoint: 'haku-runtime://example.metrics', extensionId: packageId,
+  const config = { name: 'Storage fixture', kind: 'extension', endpoint: 'haku-runtime://example.metrics', extensionId: packageId,
     settings: { address: metricsAddress, token: credential } }
   const probe = async input => (await body('POST', '/integrations/test', input)).result
   assert.notEqual(await probe({ ...config, settings: { ...config.settings, address: 'http://127.0.0.1:' + server.address().port + '/metrics' } }), 'ready')

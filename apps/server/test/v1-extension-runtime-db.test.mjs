@@ -146,7 +146,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   if (installed) assert.equal((await owner('GET', '/extensions/catalog/release?repository=' + repository + '&version=1.0.0')).codeNoticeSeen, true)
   assert.equal(Boolean(preview.manifest.runtime), installed, 'the install preview shows what the module may do')
   const endpoint = installed ? 'haku-runtime://example.buses' : 'haku-runtime://buses'
-  const config = { name: 'Buses', kind: 'external', endpoint, extensionId: extension.id,
+  const config = { name: 'Buses', kind: 'extension', endpoint, extensionId: extension.id,
     settings: { accountKey: 'k1' } }
 
   // An unregistered module fails its test; a registered one passes without keeping anything.
@@ -233,7 +233,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
         refresh: async (ctx, keys) => keys.map(key => ({ key, capability: 'media.playback.v1', value: { state: 'playing', title: 'Song', artwork: '${cover}',
           supports: { play: true, pause: true, next: true, previous: true, setVolume: false } } })),
       }` })
-    const player = await owner('POST', '/integrations', { name: 'Player', kind: 'external', endpoint: 'haku-runtime://player' }, 201)
+    const player = await owner('POST', '/integrations', { name: 'Player', kind: 'extension', endpoint: 'haku-runtime://player' }, 201)
     await waitFor(async () => (await owner('GET', `/integrations/${player.id}`)).status === 'ready')
     const [speaker] = (await owner('GET', `/integrations/${player.id}/resources`)).items
     await owner('PUT', `/integrations/${player.id}/resources/${speaker.id}/enabled`, { enabled: true })

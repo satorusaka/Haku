@@ -150,7 +150,7 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
       `, [id])).rows
       const sensor = { key: 'value', label: 'Temperature', capabilities: ['sensor.number.v1'] }
       const home = await add('Home Assistant', 'home-assistant', 'http://home.test:8123')
-      const external = await add('External adapter', 'external', 'wss://adapter.test/ws')
+      const external = await add('External adapter', 'adapter', 'wss://adapter.test/ws')
       assert.deepEqual(Object.keys(home).sort(), ['enabled', 'id', 'kind', 'name'])
       const { rows: [record] } = await setup.query('SELECT secret_envelope FROM haku_v1.integrations WHERE id = $1', [home.id])
       assert.match(record.secret_envelope, /^v1\./)

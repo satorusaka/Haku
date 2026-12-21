@@ -91,7 +91,7 @@ function IntegrationContent({ integration, heading, error }: {
   const linked = useInstalledExtensions().data?.find(item => item.id === integration.extensionId)
   // Home Assistant declares its own (HAK-390), and its device control moves there.
   const homeAssistant = integration.kind === "home-assistant"
-  const declared = homeAssistant ? homeAssistantSettings : integration.kind === "external" ? linked?.manifest.adapter?.settings ?? [] : []
+  const declared = homeAssistant ? homeAssistantSettings : integration.kind !== "home-assistant" ? linked?.manifest.adapter?.settings ?? [] : []
   const connection = useIntegrationConnection(integration)
   const tabs = ["overview", ...declared.length ? ["settings"] : [], "resources"]
   const requested = params.get("tab") ?? "overview"
@@ -109,7 +109,7 @@ function IntegrationContent({ integration, heading, error }: {
   const cap = [...new Set(catalog.data?.filter(resource => resource.availability !== "retired").flatMap(resource => resource.capabilities) ?? [])]
   const policyAction = integration.allowDeviceControl ? "Turn off device control" : "Review device controls"
   const canChangePolicy = integration.allowDeviceControl || integration.kind === "home-assistant" ||
-    (integration.kind === "external" && catalog.data?.some(supportsControl))
+    Boolean(catalog.data?.some(supportsControl))
 
   const deviceControl = <DetailSection title="Device control" compact={phone}
     footer={canChangePolicy && <Button ref={policyButton} variant="outline"
@@ -172,7 +172,7 @@ function IntegrationContent({ integration, heading, error }: {
                 {integration.sensorsOmitted} due to the 2,000-resource limit.
               </DetailRow> : null}
               {cap.length > 0 && <DetailRow label="Capabilities" mono>{cap.join(", ")}</DetailRow>}
-              {integration.kind === "external" && integration.extensionId && <LinkedExtension id={integration.extensionId} />}
+              {integration.kind !== "home-assistant" && integration.extensionId && <LinkedExtension id={integration.extensionId} />}
               {integration.rejectedReports ? <DetailRow label="Rejected reports">
                 {`${integration.rejectedReports} since the server started. The adapter sent data that doesn’t match its capability.`}
               </DetailRow> : null}
@@ -185,7 +185,7 @@ function IntegrationContent({ integration, heading, error }: {
           </DetailSection>
           {!homeAssistant && <div className="grid gap-5">
             {deviceControl}
-            {integration.kind === "external" && <RuntimeStatusSection integration={integration} compact={phone} />}
+            {integration.kind === "extension" && <RuntimeStatusSection integration={integration} compact={phone} />}
           </div>}
         </div>
       </TabsPanel>

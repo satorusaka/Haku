@@ -7,7 +7,7 @@ import type { AddressTestResult } from './runtime/address-test.ts'
 const answerMs = 4000
 
 /** Tests a connection's address. A Home Assistant server says which version it runs before asking for a token. */
-export async function testEndpoint(kind: 'home-assistant' | 'external', endpoint: string, options: SocketOptions = {}): Promise<AddressTestResult> {
+export async function testEndpoint(kind: 'home-assistant' | 'adapter', endpoint: string, options: SocketOptions = {}): Promise<AddressTestResult> {
   let socket: Awaited<ReturnType<typeof dialAdapterSocket>>
   try {
     // An adapter checks its token on upgrade, so a placeholder only learns whether something answers there.
@@ -36,11 +36,11 @@ export async function testEndpoint(kind: 'home-assistant' | 'external', endpoint
         finish({ result: 'reachable', address, ...version ? { detail: `Home Assistant ${version}` } : {} })
       } else finish({ result: 'unreachable', message: 'Something answered, but it isn’t Home Assistant.' })
     })
-    socket.on('open', () => { if (kind === 'external') finish({ result: 'reachable', address }) })
+    socket.on('open', () => { if (kind === 'adapter') finish({ result: 'reachable', address }) })
     socket.on('unexpected-response', (_request, response) => {
       const status = response.statusCode ?? 0
       // The adapter turned the placeholder token down: it is there, and will ask for the real one.
-      if (kind === 'external' && (status === 401 || status === 403)) finish({ result: 'reachable', address })
+      if (kind === 'adapter' && (status === 401 || status === 403)) finish({ result: 'reachable', address })
       else finish({ result: 'unreachable', message: kind === 'home-assistant' && status === 404 ? 'Something answered, but it isn’t Home Assistant.' : `The server answered with HTTP ${status}.` })
     })
     socket.on('error', (error: NodeJS.ErrnoException) => {
@@ -50,7 +50,7 @@ export async function testEndpoint(kind: 'home-assistant' | 'external', endpoint
   })
 }
 
-function refusal(kind: 'home-assistant' | 'external', reason: 'invalidEndpoint' | 'restrictedEndpoint') {
+function refusal(kind: 'home-assistant' | 'adapter', reason: 'invalidEndpoint' | 'restrictedEndpoint') {
   if (reason === 'invalidEndpoint') return kind === 'home-assistant' ? 'Enter an http or https address, such as https://homeassistant.local:8123.' : 'Enter a ws or wss address.'
   return kind === 'home-assistant'
     ? 'Haku can’t use this address. Plain http works only on your private network, and never for this server itself.'

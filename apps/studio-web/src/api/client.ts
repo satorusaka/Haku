@@ -82,8 +82,8 @@ export type BackgroundImage = ReturnType<typeof v1BackgroundImageSchema.parse>
 export type BackgroundImageUsage = ReturnType<typeof v1BackgroundImageUsageSchema.parse>
 export type DisplaySettingsDocument = ReturnType<typeof v1DisplaySettingsDocumentSchema.parse>
 export type Household = ReturnType<typeof v1HouseholdSchema.parse>
-export type ConnectionKind = "home-assistant" | "external"
-/** extensionId links an external adapter to the installed extension whose capabilities it provides (ADR-031). */
+export type ConnectionKind = "home-assistant" | "extension" | "adapter"
+/** extensionId links an extension or adapter connection to the installed extension whose capabilities it provides (ADR-031). */
 export type ConnectionConfig = {
   /** Left out for a connection that runs extension code on the server: it has no token. */
   kind: ConnectionKind; name: string; endpoint: string; credential?: string; extensionId?: string | null
@@ -245,7 +245,7 @@ export const studioApi = {
   setResourceColor: (integrationId: string, resourceId: string, color: CalendarColor | null) =>
     apiV1(`${integrationPath(integrationId)}/resources/${path(resourceId)}/color`, v1ResourceColorSchema, { method: "PUT", body: { color } }),
   /** Tests an address typed for an extension's device setting, without saving it (HAK-233). */
-  testIntegrationAddress: (body: { extensionId: string; key: string; value: string } | { kind: ConnectionKind; endpoint: string }) =>
+  testIntegrationAddress: (body: { extensionId: string; key: string; value: string } | { kind: "home-assistant" | "adapter"; endpoint: string }) =>
     apiV1("/integrations/address-test", v1IntegrationAddressTestSchema, { method: "POST", body }),
   testIntegration: (body: ConnectionConfig) => apiV1("/integrations/test", v1IntegrationTestSchema, { method: "POST", body }),
   /** Home Assistant and external adapters start with device control on unless allowDeviceControl is false. */

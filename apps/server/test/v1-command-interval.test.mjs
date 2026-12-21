@@ -6,7 +6,8 @@ test('each integration kind and capability has a command interval, with a defaul
   assert.equal(commandIntervalMs('home-assistant', 'light.control.v1'), 250)
   assert.equal(commandIntervalMs('home-assistant', 'cover.position.v1'), 500)
   assert.equal(commandIntervalMs('home-assistant', 'demo.unknown.v1'), defaultCommandIntervalMs)
-  assert.equal(commandIntervalMs('external', 'light.control.v1'), defaultCommandIntervalMs)
+  assert.equal(commandIntervalMs('extension', 'light.control.v1'), defaultCommandIntervalMs)
+  assert.equal(commandIntervalMs('adapter', 'light.control.v1'), defaultCommandIntervalMs)
   assert.equal(commandIntervalMs(undefined, 'light.control.v1'), defaultCommandIntervalMs)
   assert.equal(commandIntervalMs('toString', 'light.control.v1'), defaultCommandIntervalMs)
   // The route allows half the interval, so a client keeping to it is never turned away.

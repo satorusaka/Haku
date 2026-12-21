@@ -127,7 +127,7 @@ test('the Settings tab adds stops to a running extension without a reconnect, an
   await owner('PUT', '/household/location', { label: 'Home', latitude: 1.4296, longitude: 103.8354, timeZone: 'Asia/Singapore' })
 
   // Adding asks only for the key; the connection starts with no stops.
-  const created = await owner('POST', '/integrations', { name: 'Buses', kind: 'external', endpoint: 'haku-runtime://example.buses', extensionId: extension.id, settings: { accountKey: 'k1' } }, 201)
+  const created = await owner('POST', '/integrations', { name: 'Buses', kind: 'extension', endpoint: 'haku-runtime://example.buses', extensionId: extension.id, settings: { accountKey: 'k1' } }, 201)
   await waitFor(async () => (await owner('GET', `/integrations/${created.id}`)).status === 'ready')
   assert.deepEqual((await owner('GET', `/integrations/${created.id}/resources`)).items, [])
   const connection = await owner('GET', `/integrations/${created.id}/connection`)

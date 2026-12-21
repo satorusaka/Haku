@@ -2326,7 +2326,7 @@
                       "kind": {
                         "enum": [
                           "home-assistant",
-                          "external"
+                          "adapter"
                         ]
                       },
                       "endpoint": {
@@ -11479,7 +11479,10 @@
                 "maxLength": 120
               },
               "kind": {
-                "const": "external"
+                "enum": [
+                  "extension",
+                  "adapter"
+                ]
               },
               "endpoint": {
                 "type": "string",
@@ -11567,7 +11570,10 @@
                 "maxLength": 120
               },
               "kind": {
-                "const": "external"
+                "enum": [
+                  "extension",
+                  "adapter"
+                ]
               },
               "endpoint": {
                 "type": "string",
@@ -11606,7 +11612,8 @@
             "type": "string",
             "enum": [
               "home-assistant",
-              "external"
+              "extension",
+              "adapter"
             ]
           },
           "enabled": {
@@ -13001,7 +13008,10 @@
                 "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the adapter’s providerName, or the linked extension’s title."
               },
               "kind": {
-                "const": "external"
+                "enum": [
+                  "extension",
+                  "adapter"
+                ]
               },
               "endpoint": {
                 "type": "string",
@@ -15460,7 +15470,10 @@
                 "maxLength": 120
               },
               "kind": {
-                "const": "external"
+                "enum": [
+                  "extension",
+                  "adapter"
+                ]
               },
               "endpoint": {
                 "type": "string",
@@ -15511,7 +15524,8 @@
           "kind": {
             "enum": [
               "home-assistant",
-              "external"
+              "extension",
+              "adapter"
             ]
           },
           "endpoint": {

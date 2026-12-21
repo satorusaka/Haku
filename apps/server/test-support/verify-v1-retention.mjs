@@ -64,7 +64,7 @@ export async function verifyV1Retention(setup, serving) {
   const { rows: [{ id: resource }] } = await setup.query(`
     WITH provider AS (
       INSERT INTO haku_v1.integrations (id, name, kind, endpoint, enabled, status)
-      VALUES (gen_random_uuid(), 'Retention fixture', 'external', 'wss://retention.invalid', false, 'disabled')
+      VALUES (gen_random_uuid(), 'Retention fixture', 'adapter', 'wss://retention.invalid', false, 'disabled')
       RETURNING id
     )
     INSERT INTO haku_v1.resources (integration_id, external_key, label, capabilities)

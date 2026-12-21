@@ -156,7 +156,7 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
   const extension = (await owner('POST', '/extensions/installed', { repository: 'example-public/profile', version, manifestDigest, githubId, commit }, 201)).extension
 
   // Signed out, the module lists nothing, so the connection still tests and saves.
-  const config = { name: 'Profile', kind: 'external', endpoint: 'haku-runtime://profile', extensionId: extension.id, settings: { clientId: 'client-one', clientSecret } }
+  const config = { name: 'Profile', kind: 'extension', endpoint: 'haku-runtime://profile', extensionId: extension.id, settings: { clientId: 'client-one', clientSecret } }
   assert.equal((await owner('POST', '/integrations/test', config)).result, 'ready')
   const created = await owner('POST', '/integrations', config, 201)
   await waitFor(async () => (await owner('GET', `/integrations/${created.id}`)).status === 'ready')
