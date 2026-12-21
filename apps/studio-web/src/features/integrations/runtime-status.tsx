@@ -116,7 +116,7 @@ function LocationRow({ integration, location }: { integration: Integration; loca
       </Field>
       <p className="mt-1 text-sm text-haku-secondary">{location.approximate
         ? "The extension gets your home’s location rounded to about 1 km. Turn this off to give it the exact location it asks for."
-        : "The extension asked for your home’s exact location. Turn this on to give it one rounded to about 1 km. It restarts to apply the change."}</p>
+        : "The extension asked for the household’s exact location. Turn this on to give it one rounded to about 1 km. It restarts to apply the change."}</p>
       {change.isError && <p role="alert" className="mt-1 text-sm text-destructive-foreground">{problemMessage(change.error)}</p>}
     </div>}
   </div>

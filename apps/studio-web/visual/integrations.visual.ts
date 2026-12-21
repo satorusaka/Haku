@@ -550,6 +550,9 @@ test("a connection lists what the Owner approved for its code (HAK-511)", async 
   const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Access" }) })
   await expect(section.getByText("Sends your LTA account key to datamall2.mytransport.sg")).toBeVisible()
   await expect(section.getByText("satorusaka/haku-sg-bus-arrivals")).toBeVisible()
+  // Device control is a setting, there only when the connection has something to control (HAK-390).
+  await expect(page.getByRole("heading", { name: "Device control" })).toHaveCount(0)
+  await expect(page.getByRole("tab", { name: "Settings" })).toHaveCount(0)
   await capture(page, info, "K11g-access")
 })
 

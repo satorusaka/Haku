@@ -85,7 +85,6 @@ function IntegrationContent({ integration, heading, error }: {
   const [resourceSearch, setResourceSearch] = useState("")
   const [policyOpen, setPolicyOpen] = useState(false)
   const [policyTarget, setPolicyTarget] = useState<boolean | null>(null)
-  const policyButton = useRef<HTMLButtonElement>(null)
   const policySwitch = useRef<HTMLElement>(null)
   const reconnect = useReconnectIntegration(integration.id)
   // The linked extension's settings get their own tab (doc 12).
@@ -94,7 +93,10 @@ function IntegrationContent({ integration, heading, error }: {
   const homeAssistant = integration.kind === "home-assistant"
   const declared = homeAssistant ? homeAssistantSettings : integration.kind !== "home-assistant" ? linked?.manifest.adapter?.settings ?? [] : []
   const connection = useIntegrationConnection(integration)
-  const tabs = ["overview", ...declared.length ? ["settings"] : [], "resources"]
+  // Device control is a setting like any other (HAK-390): there whenever the connection has something to control.
+  const controllable = homeAssistant || integration.allowDeviceControl || Boolean(linked?.manifest.runtime?.actions) ||
+    Boolean(catalog.data?.some(supportsControl))
+  const tabs = ["overview", ...declared.length || controllable ? ["settings"] : [], "resources"]
   const requested = params.get("tab") ?? "overview"
   const active = tabs.includes(requested) ? requested : "overview"
   const openTab = (value: string) => setParams(value === "overview" ? {} : { tab: value }, { replace: true })
@@ -109,22 +111,7 @@ function IntegrationContent({ integration, heading, error }: {
     setParams(withoutSignInOutcome(params), { replace: true })
   }, [homeAssistant, params, setParams])
   const cap = [...new Set(catalog.data?.filter(resource => resource.availability !== "retired").flatMap(resource => resource.capabilities) ?? [])]
-  const policyAction = integration.allowDeviceControl ? "Turn off device control" : "Review device controls"
-  const canChangePolicy = integration.allowDeviceControl || integration.kind === "home-assistant" ||
-    Boolean(catalog.data?.some(supportsControl))
-
-  const deviceControl = <DetailSection title="Device control" compact={phone}
-    footer={canChangePolicy && <Button ref={policyButton} variant="outline"
-      onClick={() => { setPolicyTarget(!integration.allowDeviceControl); setPolicyOpen(true) }}>{policyAction}</Button>}>
-    <dl>
-      <DetailRow label="Allow device control">
-        <StatusBadge tone={integration.allowDeviceControl ? "positive" : "neutral"}>{integration.allowDeviceControl ? "On" : "Off"}</StatusBadge>
-      </DetailRow>
-    </dl>
-    <p className="px-4 py-3 text-sm text-haku-secondary">{canChangePolicy ? "Resources can show state with device control off. Turning it on lets people use eligible controls on paired displays as soon as their resources report fresh state."
-      : "Device control is available when a compatible resource is reported."}</p>
-  </DetailSection>
-  // On Home Assistant's Settings tab, device control is one more settings row (HAK-390). The switch still asks first.
+  // On the Settings tab, device control is one more settings row (HAK-390). The switch still asks first.
   const deviceControlSetting = <SettingsSection title="Device control">
     <SettingsRow icon={TouchInteraction01Icon} label="Allow device control" note="Lets people use controls on paired displays.">
       <Switch ref={policySwitch} aria-label="Device control" checked={integration.allowDeviceControl}
@@ -163,7 +150,7 @@ function IntegrationContent({ integration, heading, error }: {
         </TabsList>
       </div>
       <TabsPanel value="overview">
-        <div className={`grid items-start gap-5 px-4 pt-3 pb-8 sm:px-6 lg:px-10 ${homeAssistant ? "max-w-3xl" : "lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]"}`}>
+        <div className="grid max-w-3xl items-start gap-5 px-4 pt-3 pb-8 sm:px-6 lg:px-10">
           <DetailSection title="Connection" compact={phone} footer={<IntegrationLifecycle integration={integration} phone={phone} fallbackFocus={heading} />}>
             <dl>
               <DetailRow label="Status"><ConnectionStatus status={integration.status} /></DetailRow>
@@ -185,20 +172,22 @@ function IntegrationContent({ integration, heading, error }: {
               <Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={RefreshIcon} />Retry resource details</Button>
             </div>}
           </DetailSection>
-          {!homeAssistant && <div className="grid gap-5">
-            {deviceControl}
-            {integration.kind === "extension" && <AccessSection integration={integration} compact={phone} />}
-            {integration.kind === "extension" && <RuntimeStatusSection integration={integration} compact={phone} />}
+          {integration.kind === "extension" && <div className="grid gap-5">
+            <AccessSection integration={integration} compact={phone} />
+            <RuntimeStatusSection integration={integration} compact={phone} />
           </div>}
         </div>
       </TabsPanel>
+      {!declared.length && controllable && <TabsPanel value="settings">
+        <div className="grid max-w-3xl gap-6 px-4 pt-4 pb-8 sm:px-6 lg:px-10">{deviceControlSetting}</div>
+      </TabsPanel>}
       {declared.length > 0 && (linked || homeAssistant) && <TabsPanel value="settings">
         {connection.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading settings…</p>
           : connection.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load settings" description={problemMessage(connection.error)}
             action={<Button variant="outline" onClick={() => void connection.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />
           : <IntegrationSettings integration={integration} declared={declared} title={linked?.manifest.title ?? integration.name}
             extension={linked} saved={connection.data?.settings} resources={catalog.data} phone={phone}>
-            {homeAssistant && deviceControlSetting}
+            {controllable && deviceControlSetting}
           </IntegrationSettings>}
       </TabsPanel>}
       <TabsPanel value="resources">
@@ -217,7 +206,7 @@ function IntegrationContent({ integration, heading, error }: {
       </TabsPanel>
     </Tabs>
     {policyTarget !== null && <PolicyDialog integration={integration} enabled={policyTarget} phone={phone}
-      open={policyOpen} onOpenChange={setPolicyOpen} afterClose={() => setPolicyTarget(null)} finalFocus={() => homeAssistant ? policySwitch.current : policyButton.current} />}
+      open={policyOpen} onOpenChange={setPolicyOpen} afterClose={() => setPolicyTarget(null)} finalFocus={() => policySwitch.current} />}
   </LiveShell>
 }
 
