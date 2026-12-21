@@ -1,4 +1,4 @@
-import { choiceSetting, colorSetting, compare, frame, glide, group, icon, iconSetting, input, mapClamp, modify, numberSetting, preview, presets, rect, repeatList, scene, sceneSize, select, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
+import { scaleToFill, choiceSetting, colorSetting, compare, frame, glide, group, icon, iconSetting, input, mapClamp, modify, numberSetting, preview, presets, rect, repeatList, scene, sceneSize, select, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
 import { readingPalette } from './reading-paints.ts'
 import { chartPresets } from './presets.ts'
@@ -39,9 +39,10 @@ const either = (isLow: V3Node, otherwise: V3Node, reading: V3Ref) => {
 
 const row = (item: Readonly<Record<string, V3Ref>>) => {
   const name = (level: 'primary' | 'secondary') => modify({ ...text(item['entry.name']!, 'body', { size: 12.5, lines: 1 }), level }, frame({ width: 'fill' }))
-  const number = (paint?: string) => modify(stack({ axis: 'horizontal', justify: 'end', fill: true }, value(item.value!, {
+  // A reading too wide for its column is set smaller, so the bars stay lined up.
+  const number = (paint?: string) => modify(stack({ axis: 'horizontal', justify: 'end', fill: true }, modify(value(item.value!, {
     unit: item.unit!, unitStyle: 'compact', digits: item.digits!, fallback: '—', ...(paint ? { paint } : {}),
-    typography: { family: 'mono', size: 11, numerals: 'tabular' }, unitTypography: { family: 'mono', size: 11 } })), frame({ width: 36 }))
+    typography: { family: 'mono', size: 11, numerals: 'tabular' }, unitTypography: { family: 'mono', size: 11 } }), scaleToFill({ min: 0.6, max: 1, align: 'end' }))), frame({ width: 44, height: 22 }))
   // Each row is at least 22 tall, so a taller tile shows more rows rather than cramming them into a short one.
   return modify(stack({ axis: 'horizontal', align: 'center', gap: 10 },
     ...either(name('primary'), name('secondary'), item.value!),

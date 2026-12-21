@@ -31,7 +31,7 @@ const column = (item: Readonly<Record<string, V3Ref>>, low: V3Ref, high: V3Ref, 
   const top = sub(sceneSize.height, height), x = sub(div(sceneSize.width, 2), 15)
   const full = hot(reading, high)
   const label = (paint: string) => sceneText([div(sceneSize.width, 2), sub(top, 9)], reading, 12, paint,
-    { anchor: 'middle', weight: 'medium', digits: item.digits!, ...(suffix ? { suffix } : {}) })
+    { anchor: 'middle', weight: 'medium', digits: item.digits!, ...(suffix ? { suffix } : {}), maxWidth: sub(sceneSize.width, 8) })
   return modify(scene('fill', [
     // Muted: the colour faintly over a grey, as the chart grammar's emphasis does.
     rect(x, top, 30, height, 'mute', 4),

@@ -1,4 +1,4 @@
-import { caption, choiceSetting, colorSetting, frame, gauge, icon, iconSetting, input, modify, numberSetting, overlay, preview, presets, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
+import { scaleToFill, caption, choiceSetting, colorSetting, frame, gauge, icon, iconSetting, input, modify, numberSetting, overlay, preview, presets, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
 import type { V3Node, V3Predicate } from '@haku/sdk/v3'
 import { readingPalette } from './reading-paints.ts'
 import { chartPresets } from './presets.ts'
@@ -45,10 +45,14 @@ const word = (size: number, weight: 'regular' | 'medium', level: 'primary' | 'se
   )
 }
 
-/** A ring `size` px across with `inside` centred in it. */
+/** Centred in `width` × `height`, set smaller when it is wider, as a big reading in a small ring. */
+const fitted = (inside: V3Node, width: number, height: number) =>
+  modify(stack({ axis: 'horizontal', align: 'center', justify: 'center', fill: true }, modify(inside, scaleToFill({ min: 0.4, max: 1 }))), frame({ width, height }))
+
+/** A ring `size` px across with `inside` centred in it, inside the ring's hole. */
 const ring = (size: number, inside: V3Node) =>
   modify(gauge(reading, { ...look, style: 'ring', thickness: 10 }),
-    overlay(modify(stack({ axis: 'horizontal', align: 'center', justify: 'center', fill: true }, inside), frame({ width: size, height: size })), 'topStart'),
+    overlay(modify(stack({ axis: 'horizontal', align: 'center', justify: 'center', fill: true }, fitted(inside, size - 24, size - 24)), frame({ width: size, height: size })), 'topStart'),
     frame({ width: size, height: size }))
 
 /** A tick meter `height` px tall across the width, `count` ticks. */
@@ -85,7 +89,7 @@ const base = widget('haku.gauge', '1.0.0', 'Gauge', [sensor], {
       modify(gauge(reading, { ...look, style: 'arc', thickness: 8 }),
         // The words sit in the circle's middle, 56 px down: centred in the 84 px over the arc's foot.
         overlay(modify(stack({ axis: 'horizontal', align: 'center', justify: 'center', fill: true },
-          stack({ axis: 'vertical', align: 'center', gap: 2 }, number(30, false), word(12, 'regular', 'secondary'))),
+          stack({ axis: 'vertical', align: 'center', gap: 2 }, fitted(number(30, false), 84, 36), word(12, 'regular', 'secondary'))),
           frame({ width: 112, height: 84 })), 'bottomStart'),
         frame({ width: 112, height: 98 }))),
   ),

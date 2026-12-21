@@ -55,6 +55,8 @@ export type V3SceneText = V3Font & {
   grouping?: false
   /** Upper-case the drawn text in the display's locale, for labels such as a weekday. */
   case?: 'upper'
+  /** The widest the drawn text may be, in scene units: a longer text is set smaller to fit, never larger than `size`. */
+  maxWidth?: V3SceneNumber
 }
 export type V3SceneMark =
   | (V3SceneText & Animated)

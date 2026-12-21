@@ -102,9 +102,20 @@ function SceneTextView({mark,resolve,fill}:{mark:V3SceneText;resolve:SceneResolv
   const scale=useContext(SceneTextScale)
   const element=useRef<SVGTextElement>(null)
   const loading=useFaceLoading(element)
-  const [x,y]=point(mark.at,resolve) ?? [],size=sceneNumber(mark.size,resolve)
-  if (x===undefined||y===undefined||size===undefined||size<=0) return null
+  const [x,y]=point(mark.at,resolve) ?? [],authored=sceneNumber(mark.size,resolve)
   const text=sceneText(mark,resolve)
+  // A text with a widest width is set smaller until it fits, never larger than its size: measured at the authored size.
+  const maxWidth=mark.maxWidth===undefined ? undefined : sceneNumber(mark.maxWidth,resolve)
+  const [natural,setNatural]=useState<number>()
+  useLayoutEffect(()=>{
+    const node=element.current
+    if (maxWidth===undefined||!node||!authored||typeof node.getComputedTextLength!=='function') { setNatural(undefined); return }
+    const drawn=Number(node.getAttribute('font-size'))||authored
+    const length=node.getComputedTextLength()*authored/drawn
+    setNatural(previous=>previous!==undefined&&Math.abs(previous-length)<0.5 ? previous : length)
+  },[text,authored,maxWidth,loading,mark.family,mark.weight,mark.width])
+  const size=authored!==undefined&&maxWidth!==undefined&&natural!==undefined&&natural>maxWidth&&maxWidth>0 ? authored*maxWidth/natural : authored
+  if (x===undefined||y===undefined||size===undefined||size<=0) return null
   // Bound and computed text changes in place, so it gets tabular figures; a literal keeps proportional ones.
   const numerals=mark.numerals ?? (typeof mark.text==='string' ? 'proportional' : 'tabular')
   const variations=fontVariations(mark.family,scale===undefined ? undefined : size*scale,mark.roundness)

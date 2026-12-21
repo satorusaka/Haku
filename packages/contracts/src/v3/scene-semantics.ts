@@ -142,6 +142,7 @@ export function checkScene(
         if (!charge('expandedSegments',8,times,at)) return
         point(shape.at,'at')
         field(shape.size,'size',Number.MIN_VALUE)
+        if (shape.maxWidth !== undefined) field(shape.maxWidth,'maxWidth',Number.MIN_VALUE)
         if (typeof shape.text === 'object' && 'ref' in shape.text) {
           if (!charge('expressionSteps',1,times,at+'/text')) return
           read(shape.text,at+'/text',['string',...numbers],indexed)

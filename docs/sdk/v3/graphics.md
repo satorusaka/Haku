@@ -107,7 +107,7 @@ repeat(12, i => sceneText(at(i), add(i, 1), 9, 'primary', { weight: 'medium' }))
 * `family`, `weight`, `width` and `numerals` work as they do on text nodes (see [Type](README.md#type)). The default family is the tile's.
 * Bound and computed text uses tabular figures, so a changing number does not shift; literal text uses proportional ones. Text is centred vertically on `at`, and `anchor` (start, middle or end) sets the horizontal edge.
 * Each text run costs eight segments, so the repeat limit of 400 runs fits within the 6400-segment budget. The stress proof draws 400 numerals in about 6 ms in the lab.
-* For large numerals on a face or gauge, use a heavy weight and a wide width, for example `{ weight: 'heavy', width: 151 }`. `case: 'upper'` upper-cases the text in the display's locale.
+* For large numerals on a face or gauge, use a heavy weight and a wide width, for example `{ weight: 'heavy', width: 151 }`. `case: 'upper'` upper-cases the text in the display's locale. `maxWidth` (scene units, a number or expression) sets the widest the text may be drawn: a longer text, such as a big reading over a narrow bar, is set smaller to fit and never larger than `size`.
 * The clock also binds `clock.weekday`, a short weekday name such as Tue in the display's locale, and `clock.day`, the day of the month. Both use the display's time zone, so a face shows the local date.
 * Bound strings are cut to 32 characters when drawn. Text glides with `glide()` like any other mark, so a number expression counts towards its new value.
 
