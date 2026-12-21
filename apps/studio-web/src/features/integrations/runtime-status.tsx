@@ -41,7 +41,7 @@ export function RuntimeStatusSection({ integration, compact }: { integration: In
         <CertificateRows integration={integration} status={status.data} />
       </>} /> : <dl><DetailRow label="State">{status.isError ? "Unavailable" : "Loading…"}</DetailRow></dl>}
     <p className="px-4 py-3 text-sm text-haku-secondary">
-      This connection runs its extension’s code on your Haku server, inside a sandbox. To stop it, disable the connection.
+      Runs in a sandbox on your Haku server. Disable the connection to stop it.
     </p>
   </DetailSection>
 }
@@ -77,7 +77,7 @@ function RuntimeRows({ status, enabled, location }: { status: IntegrationRuntime
     </dl>
     {location}
     <div className="border-t border-haku-divider-subtle px-4 pt-3">
-      <h3 className="text-sm text-haku-primary">Recent log</h3>
+      <h3 className="text-xs text-haku-secondary">Recent log</h3>
       {logs.length ? <ol aria-label="Recent log, newest first" className="mt-2 max-h-64 overflow-y-auto font-mono text-xs leading-5">
         {logs.map((line, index) => <li key={`${line.at}-${index}`} className="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2 py-0.5">
           <time dateTime={line.at} className="text-haku-tertiary">{time.format(new Date(line.at))}</time>
@@ -106,19 +106,16 @@ function LocationRow({ integration, location }: { integration: Integration; loca
   })
   const label = { none: "Not used", coarse: "Approximate, about 1 km", precise: location.approximate ? "Approximate, about 1 km" : "Precise" }[location.asked]
   return <div className="border-t border-haku-divider-subtle">
-    <dl className="[&>div]:border-b-0"><DetailRow label="Location">{label}</DetailRow></dl>
-    {location.asked === "precise" && <div className="px-4 py-3">
-      <Field>
+    <dl className="[&>div]:border-b-0"><DetailRow label="Location" stack>
+      <span>{label}</span>
+      {location.asked === "precise" && <Field className="w-full">
         <FieldLabel className="flex w-full items-center justify-between gap-3 font-normal text-haku-primary">
-          Use approximate location
+          <span className="grid gap-0.5">Use approximate location<span className="text-xs text-haku-secondary">Rounds it to about 1 km. Restarts the extension.</span></span>
           <Switch checked={location.approximate} disabled={change.isPending} onCheckedChange={checked => change.mutate(checked)} />
         </FieldLabel>
-      </Field>
-      <p className="mt-1 text-sm text-haku-secondary">{location.approximate
-        ? "The extension gets your home’s location rounded to about 1 km. Turn this off to give it the exact location it asks for."
-        : "The extension asked for the household’s exact location. Turn this on to give it one rounded to about 1 km. It restarts to apply the change."}</p>
-      {change.isError && <p role="alert" className="mt-1 text-sm text-destructive-foreground">{problemMessage(change.error)}</p>}
-    </div>}
+      </Field>}
+      {change.isError && <p role="alert" className="text-sm text-destructive-foreground">{problemMessage(change.error)}</p>}
+    </DetailRow></dl>
   </div>
 }
 
@@ -148,7 +145,7 @@ function CertificateRows({ integration, status }: { integration: Integration; st
   const untrusted = status.running ? status.untrustedCertificates : []
   if (!untrusted.length && !status.trustedCertificates.length) return null
   return <div className="border-t border-haku-divider-subtle px-4 py-3">
-    <h3 className="text-sm text-haku-primary">Device certificates</h3>
+    <h3 className="text-xs text-haku-secondary">Device certificates</h3>
     <ul className="mt-2 grid gap-3">
       {untrusted.map(entry => <li key={entry.origin} className="grid gap-1">
         <p className="text-sm text-haku-secondary"><span className="font-mono text-haku-primary">{hostOf(entry.origin)}</span> uses a certificate Haku can’t verify, so the extension can’t reach it.</p>

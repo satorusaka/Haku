@@ -167,7 +167,6 @@ function IntegrationContent({ integration, heading, error }: {
               </DetailRow> : null}
               <DetailRow label="Available to">Every Space</DetailRow>
             </dl>
-            <p className="px-4 py-3 text-sm text-haku-secondary">{editorReach}</p>
             {catalog.isError && <div className="px-4 py-3">
               <Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={RefreshIcon} />Retry resource details</Button>
             </div>}

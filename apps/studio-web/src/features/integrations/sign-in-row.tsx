@@ -75,14 +75,11 @@ function SignInRows({ integration, signIn }: { integration: Integration; signIn:
   const redirecting = start.isPending || (start.isSuccess && "authorizeUrl" in start.data)
   const busy = redirecting || revoke.isPending
   return <div className="border-t border-haku-divider-subtle">
-    <dl className="[&>div]:border-b-0"><DetailRow label={`${signIn.provider} account`}>
+    <dl className="[&>div]:border-b-0"><DetailRow label={`${signIn.provider} account`} stack>
       <StatusBadge tone={signIn.signedIn ? "positive" : "warning"}>{signIn.signedIn ? "Signed in" : "Not signed in"}</StatusBadge>
-    </DetailRow></dl>
-    <div className="grid gap-2 px-4 pb-3">
       {outcome && <p role={outcome.ok ? "status" : "alert"} className={"text-sm " + (outcome.ok ? "text-haku-secondary" : "text-destructive-foreground")}>{outcome.text}</p>}
       {signIn.problem && <p role="alert" className="text-sm text-warning-foreground">{signIn.problem}</p>}
-      <p className="text-sm text-haku-secondary">Haku keeps the sign-in. The extension never sees your password or tokens.
-        {signIn.scopes.length > 0 && <> Asks for <span className="font-mono text-xs">{signIn.scopes.join(", ")}</span>.</>}</p>
+      {signIn.scopes.length > 0 && <p className="font-mono text-xs wrap-anywhere text-haku-secondary">{signIn.scopes.join(", ")}</p>}
       <div className="flex flex-wrap gap-2">
         <Button ref={trigger} variant={signIn.signedIn ? "outline" : "jade"} size="sm" loading={redirecting} disabled={busy} onClick={() => start.mutate()}>
           {signIn.signedIn ? "Sign in again" : `Sign in to ${signIn.provider}`}
@@ -90,13 +87,15 @@ function SignInRows({ integration, signIn }: { integration: Integration; signIn:
         {signIn.signedIn && signIn.revocable && <Button variant="ghost" size="sm" disabled={busy} onClick={() => revoke.mutate()}>Revoke</Button>}
       </div>
       {(start.isError || revoke.isError) && <p role="alert" className="text-sm text-destructive-foreground">{problemMessage(start.error ?? revoke.error)}</p>}
-      {signIn.redirectUri && <div className="grid gap-1 pt-1">
-        <p className="text-sm text-haku-secondary">Redirect URI for your {signIn.provider} app ({signIn.host})</p>
+    </DetailRow>
+    {signIn.redirectUri && <DetailRow label="Redirect URI" stack>
+      <div className="grid w-full gap-1">
         <CopyField value={signIn.redirectUri} label="Redirect URI" input={input}
           onCopy={() => { void copyFieldValue(signIn.redirectUri!, input).then(ok => setCopied(ok)) }} />
-        {copied && <p role="status" className="text-xs text-haku-tertiary">Copied</p>}
-      </div>}
-    </div>
+        <p className="text-xs text-haku-tertiary">{copied ? "Copied" : `Register in your ${signIn.provider} app`}</p>
+      </div>
+    </DetailRow>}
+    </dl>
     {device && <DeviceSignIn phone={phone} integration={integration} provider={signIn.provider} started={device} open={deviceOpen}
       onOpenChange={setDeviceOpen} onClosed={() => { setDevice(null); start.reset(); refresh() }} again={() => start.mutate()}
       againPending={start.isPending} finalFocus={() => trigger.current} />}
