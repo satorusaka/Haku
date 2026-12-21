@@ -3,7 +3,7 @@ import type { V1Configuration } from '@haku/contracts'
 import { validateSettings, type V3Manifest } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
-import { appendRevision } from '../displays/publications.ts'
+import { appendRevision, withoutRetiredWidgets } from '../displays/publications.ts'
 import { prepareRevisionBindings } from '../displays/revision-bindings.ts'
 import { lockSpace } from '../spaces/store.ts'
 import { builtInLightKey } from './catalog.ts'
@@ -22,6 +22,20 @@ async function lockDefinition(db: PoolClient, id: string) {
 const currentUse = `NOT display.archived AND EXISTS (
   SELECT 1 FROM haku_v1.display_revision_widgets AS widget
   WHERE widget.definition_id = ANY($1::uuid[]) AND widget.display_id = display.id AND widget.revision_id = display.active_revision_id
+)`
+
+/**
+ * Displays whose published revision pins a version of a target definition other than its target version ($2), and
+ * that aren't already held at that target: one that couldn't take it isn't retried until something changes.
+ */
+const outdatedUse = `NOT display.archived AND EXISTS (
+  SELECT 1 FROM haku_v1.display_revision_widgets AS widget
+  WHERE widget.definition_id = ANY($1::uuid[]) AND widget.display_id = display.id AND widget.revision_id = display.active_revision_id
+    AND widget.version_id <> ALL($2::uuid[])
+    AND NOT EXISTS (
+      SELECT 1 FROM haku_v1.display_widget_holds AS hold
+      WHERE hold.display_id = display.id AND hold.definition_id = widget.definition_id AND hold.target_version_id = ANY($2::uuid[])
+    )
 )`
 
 /**
@@ -84,20 +98,24 @@ export type Republished = {
  * the switch: one display's problem, maybe on an unrelated widget, doesn't hold back every other display (HAK-463).
  * The hold is recorded with its issues for the notification tray, until the display is published again.
  */
-async function republishAffectedDisplays(db: PoolClient, targets: WidgetVersion<WidgetPackage>[]): Promise<Republished> {
+async function republishAffectedDisplays(
+  db: PoolClient, targets: WidgetVersion<WidgetPackage>[], { outdatedOnly = false } = {},
+): Promise<Republished> {
   if (!targets.length) return { affectedDisplayIds: [], heldDisplayIds: [] }
   const definitionIds = targets.map(target => target.definitionId)
+  const use = outdatedOnly ? outdatedUse : currentUse
+  const parameters = outdatedOnly ? [definitionIds, targets.map(target => target.id)] : [definitionIds]
   const { rows: spaces } = await db.query<{ id: string }>(`
     SELECT DISTINCT display.space_id AS id FROM haku_v1.displays AS display
-    WHERE ${currentUse} ORDER BY id
-  `, [definitionIds])
+    WHERE ${use} ORDER BY id
+  `, parameters)
   for (const space of spaces) await lockSpace(db, space.id)
 
   // The definition lock prevents new uses while the Space locks stabilize current uses.
   const { rows: displays } = await db.query<{ id: string; space_id: string; active_revision_id: string }>(`
     SELECT display.id, display.space_id, display.active_revision_id FROM haku_v1.displays AS display
-    WHERE ${currentUse} ORDER BY display.id FOR UPDATE OF display
-  `, [definitionIds])
+    WHERE ${use} ORDER BY display.id FOR UPDATE OF display
+  `, parameters)
   const byDefinition = new Map(targets.map(target => [target.definitionId, target]))
   const republished: string[] = []
   const held: string[] = []
@@ -106,7 +124,8 @@ async function republishAffectedDisplays(db: PoolClient, targets: WidgetVersion<
       'SELECT document FROM haku_v1.display_revisions WHERE display_id = $1 AND id = $2',
       [display.id, display.active_revision_id],
     )
-    const configuration = repairForTargets(v1ConfigurationSchema.parse(revision.document), byDefinition)
+    // A retired widget leaves the display here too, as it would on the next publish (HAK-442).
+    const configuration = await withoutRetiredWidgets(db, repairForTargets(v1ConfigurationSchema.parse(revision.document), byDefinition))
     const { rows: pinned } = await db.query<WidgetVersion<WidgetPackage>>(`
       SELECT DISTINCT version.id, version.definition_id AS "definitionId", version.digest,
         version.artifact AS "package", version.created_at AS "createdAt"
@@ -143,6 +162,24 @@ async function republishAffectedDisplays(db: PoolClient, targets: WidgetVersion<
     }
   }
   return { affectedDisplayIds: republished, heldDisplayIds: held }
+}
+
+/**
+ * When the server starts, republishes every display whose published revision still pins an older version of a widget
+ * than its active one: a built-in a Haku update changed, or an extension widget a display was left on. It then shows
+ * the active version without being published again from Studio. A display that can't take it is held, as for an
+ * extension update (HAK-463), and isn't retried on later starts until that widget changes again.
+ */
+export async function republishOutdatedDisplays(db: PoolClient) {
+  const { rows: targets } = await db.query<WidgetVersion<WidgetPackage>>(`
+    SELECT version.id, version.definition_id AS "definitionId", version.digest,
+      version.artifact AS "package", version.created_at AS "createdAt"
+    FROM haku_v1.widget_definitions AS definition
+    JOIN haku_v1.widget_versions AS version ON version.definition_id = definition.id AND version.id = definition.active_version_id
+    WHERE NOT definition.retired
+    ORDER BY definition.id
+  `)
+  return republishAffectedDisplays(db, targets, { outdatedOnly: true })
 }
 
 export async function widgetUsage(db: PoolClient, id: string) {

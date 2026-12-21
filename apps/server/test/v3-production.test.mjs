@@ -226,6 +226,59 @@ test('a built-in Haku no longer ships is retired: it leaves the catalog, drafts 
   assert.ok((await catalog(call))['haku.words'])
 })
 
+test('a Haku update that changes a built-in republishes the displays that show it', { skip: !database }, async t => {
+  const { pool, call, display } = await server(t, { format: 3 })
+  const widgets = await catalog(call)
+  const ids = { words: randomUUID(), stacked: randomUUID() }
+  const published = await publish(call, display, [
+    { id: ids.words, definitionId: widgets['haku.words'].id, bindings: {}, settings: { label: 'Hall' }, at: { col: 0, row: 0, cols: 2, rows: 2 } },
+    { id: ids.stacked, definitionId: widgets['haku.stacked'].id, bindings: {}, at: { col: 2, row: 0, cols: 2, rows: 2 } },
+  ])
+  const path = '/displays/' + display.id
+  const pinned = async revisionId => Object.fromEntries((await pool.query(
+    'SELECT instance_id, version_id FROM haku_v1.display_revision_widgets WHERE revision_id = $1', [revisionId],
+  )).rows.map(row => [row.instance_id, row.version_id]))
+  const before = await pinned(published.id)
+  assert.equal(before[ids.words], widgets['haku.words'].activeVersionId)
+
+  // The next server start ships a changed Words: the display moves to it without a publish from Studio.
+  const builtins = JSON.parse(readFileSync(new URL('../src/v1/modules/widgets/v3-builtins.json', import.meta.url), 'utf8'))
+  const changed = builtins.map(item => item.key === 'haku.words' ? { ...item, release: '9.9.9-test', title: 'Word clock (new)' } : item)
+  const result = await seedV3Builtins(pool, changed)
+  assert.deepEqual(result.affectedDisplayIds, [display.id])
+  assert.deepEqual(result.heldDisplayIds, [])
+  const updated = (await catalog(call))['haku.words']
+  assert.notEqual(updated.activeVersionId, widgets['haku.words'].activeVersionId)
+  const current = await call('GET', path)
+  assert.notEqual(current.activeRevisionId, published.id)
+  const after = await pinned(current.activeRevisionId)
+  assert.equal(after[ids.words], updated.activeVersionId)
+  assert.equal(after[ids.stacked], before[ids.stacked])
+  const revision = await call('GET', path + '/publications/' + current.activeRevisionId)
+  assert.deepEqual(revision.configuration.pages[0].widgets.find(item => item.id === ids.words).settings, { label: 'Hall' })
+
+  // A start with nothing new leaves it alone.
+  assert.deepEqual((await seedV3Builtins(pool, changed)).affectedDisplayIds, [])
+  assert.equal((await call('GET', path)).activeRevisionId, current.activeRevisionId)
+
+  // Going back to the earlier build moves it back too.
+  assert.deepEqual((await seedV3Builtins(pool, builtins)).affectedDisplayIds, [display.id])
+  assert.equal((await pinned((await call('GET', path)).activeRevisionId))[ids.words], widgets['haku.words'].activeVersionId)
+
+  // A display that can't take the new build keeps its revision, is held, and isn't retried on the next start.
+  const needsInput = builtins.map(item => item.key === 'haku.words' ? { ...item, release: '9.9.10-test', inputs: { sensor: { capability: 'sensor.number.v1' } } } : item)
+  const kept = (await call('GET', path)).activeRevisionId
+  const held = await seedV3Builtins(pool, needsInput)
+  assert.deepEqual([held.affectedDisplayIds, held.heldDisplayIds], [[], [display.id]])
+  assert.equal((await call('GET', path)).activeRevisionId, kept)
+  const holds = async () => (await pool.query('SELECT held_at FROM haku_v1.display_widget_holds WHERE display_id = $1', [display.id])).rows
+  const [hold] = await holds()
+  assert.ok(hold)
+  const again = await seedV3Builtins(pool, needsInput)
+  assert.deepEqual([again.affectedDisplayIds, again.heldDisplayIds], [[], []])
+  assert.deepEqual(await holds(), [hold])
+})
+
 test('a format 3 publication goes through when a widget overflows', { skip: !database }, async t => {
   const { call, display, resources } = await server(t, { format: 3 })
   const sensor = resources['sensor.kitchen']
