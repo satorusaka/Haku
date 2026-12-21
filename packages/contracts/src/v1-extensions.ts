@@ -16,7 +16,7 @@ const settingOptionSchema = z.strictObject({
   value: z.string().min(1).max(64).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value) && value.trim() === value),
   label: extensionLabelSchema.max(64),
 })
-function v1ExtensionAdapterSettingSchema() {
+export function v1ExtensionAdapterSettingSchema() {
   return z.strictObject({
     key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/),
     label: extensionLabelSchema.max(64),
@@ -180,6 +180,10 @@ export const v1ExtensionManifestSchema = z.strictObject({
   formatVersion: z.literal(1),
   id: extensionIdSchema,
   title: extensionLabelSchema,
+  /** One line on what the extension brings, for its Add integration card, such as "Next buses at the stops you choose." */
+  description: extensionLabelSchema.max(160).optional(),
+  /** The card's icon: a Material Symbols Rounded name, such as `directions_bus`. */
+  icon: iconNameSchema.optional(),
   repository: extensionRepositorySchema,
   version: extensionVersionSchema,
   compatibility: z.strictObject({ serverMajor: z.literal(1) }),
