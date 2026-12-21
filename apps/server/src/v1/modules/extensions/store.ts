@@ -113,8 +113,23 @@ export async function extensionImpact(db: PoolClient, extension: Installed) {
   return { connections: attached.map(({ id, name }) => ({ id, name })), displayIds: [...new Set([...used.flat(), ...rows.map(row => row.id)])].sort().slice(0, 500) }
 }
 
+/**
+ * Whether moving between two releases changes what runs or what it reports: the runtime module, its declaration, or
+ * the capabilities. Displays can't be held on the old code, so such a switch must suit every published display (HAK-512).
+ */
+async function executableChange(db: PoolClient, id: string, from: string | null, to: string | null) {
+  if (!from || !to) return false
+  const { rows: [row] } = await db.query<{ changed: boolean }>(`
+    SELECT (a.runtime_module IS DISTINCT FROM b.runtime_module OR a.manifest -> 'runtime' IS DISTINCT FROM b.manifest -> 'runtime'
+      OR a.capabilities::jsonb IS DISTINCT FROM b.capabilities::jsonb) AS changed
+    FROM haku_v1.extension_releases AS a JOIN haku_v1.extension_releases AS b ON b.extension_id = a.extension_id
+    WHERE a.extension_id = $1 AND a.version = $2 AND b.version = $3
+  `, [id, from, to])
+  return row?.changed ?? false
+}
+
 async function activateRelease(
-  db: PoolClient, extension: Installed, next: string | null, previous: string | null
+  db: PoolClient, extension: Installed, next: string | null, previous: string | null, { holdDisplays = true } = {},
 ) {
   const id = extension.id
   const release = await getExtensionRelease(db, id, next)
@@ -132,6 +147,10 @@ async function activateRelease(
   const registry = await readCapabilityRegistry(db)
   checkWidgetCapabilities(await widgetPackages(db, id, next), registry)
   const { affectedDisplayIds, heldDisplayIds } = await activateExtensionWidgets(db, id, index(before), index(after), index(rollback))
+  // A display held on old widgets would read new code's reports: such an update waits until every display can take it.
+  if (heldDisplayIds.length && !holdDisplays && await executableChange(db, id, extension.activeVersion, next)) {
+    throw new V1Problem(409, 'EXTENSION_UPDATE_BLOCKED', 'Conflict', undefined, { affectedDisplayIds: heldDisplayIds })
+  }
   await requireCapabilitiesUnused(db, installed.filter(name => !Object.hasOwn(registry, name)))
 
   if (attached.length) {
@@ -211,7 +230,8 @@ export async function updateExtension(
   if (next === expectedVersion) return {
     extension, release: await getExtensionRelease(db, id, next), affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [],
   }
-  return activateRelease(db, extension, next, expectedVersion)
+  // Rollback still holds displays: it restores code that ran before, and must work when an update went wrong.
+  return activateRelease(db, extension, next, expectedVersion, { holdDisplays: false })
 }
 
 export async function rollbackExtension(db: PoolClient, id: string, expectedVersion: string) {
