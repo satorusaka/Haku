@@ -116,6 +116,19 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   pageName?: string
   onAdd: (choices: WidgetChoice[]) => void
 }) {
+  // The picker's contents are only built while it is open: the editor redraws often, and building every card each
+  // time cost the canvas more than anything but the widgets themselves.
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogPopup showCloseButton={false} className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
+      <PickerContents catalog={catalog} pageName={pageName} onAdd={onAdd} close={() => onOpenChange(false)} />
+    </DialogPopup>
+  </Dialog>
+}
+
+/** Everything inside the open picker; its search, category and choices start afresh each time the picker opens. */
+function PickerContents({ catalog, pageName, onAdd, close }: {
+  catalog: WidgetCatalog; pageName?: string; onAdd: (choices: WidgetChoice[]) => void; close: () => void
+}) {
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState<string>("all")
   const [chosen, setChosen] = useState<string[]>([])
@@ -154,74 +167,68 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   }
   const selection = entries.flatMap(choices).filter(choice => chosen.includes(choice.id))
 
-  function close(next: boolean) {
-    if (!next) { setChosen([]); setQuery(""); setCategory("all") }
-    onOpenChange(next)
-  }
   function toggle(id: string) {
     setChosen(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])
   }
 
-  return <Dialog open={open} onOpenChange={close}>
-    <DialogPopup showCloseButton={false} className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
-      {/* A fixed height keeps the footer in view; the nav and the widget list scroll on their own. */}
-      <div className="grid h-[min(1100px,calc(100dvh-4rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-        <nav aria-label="Widget categories" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
-          <SearchField label="Search widgets" value={query} onSearch={setQuery} className="mb-2" />
-          {[{ id: "all", label: "All widgets", icon: GridViewIcon }, ...allCategories].map(item => {
-            const count = item.id === "all" ? entries.length : counts.get(item.id) ?? 0
-            if (item.id !== "all" && !count) return null
-            return <Button key={item.id} variant={category === item.id ? "secondary" : "ghost"} aria-pressed={category === item.id}
-              className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal aria-pressed:text-active-tool" onClick={() => setCategory(item.id)}>
-              <StudioIcon icon={item.icon} className={category === item.id ? "text-active-tool" : "text-haku-secondary"} /><span className="min-w-0 truncate" title={item.label}>{item.label}</span>
-              <span className="ms-auto font-mono text-xs text-haku-secondary">{count}</span>
-            </Button>
-          })}
-        </nav>
-        <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
-          <PickerHeader title="Add widgets" description={`Choose widgets for ${pageName ?? "this display"}.`} />
-          <div className="min-h-0 overflow-y-auto px-7 py-4">
-            {sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
-              <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
-              {/* One row per widget: its name, then every size it offers, default first (E1). */}
-              <div className="grid gap-5">
-                {section.entries.map(entry => <div key={entryId(entry)} role="group" aria-label={entry.title} className="grid gap-2">
-                  {/* A preset names the widget it starts, so it reads as a ready-made use, not another widget. */}
-                  <h4 className="text-sm">{entry.title}{entry.preset && <span className="ms-2 text-haku-secondary">{entry.preset.widget}</span>}</h4>
-                  <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
-                    {choices(entry).map(({ size, id, label }) => {
-                      const picked = chosen.includes(id)
-                      return <div key={id} className="grid justify-items-start gap-2">
-                        {/* The checkbox is the control; the drawing is a pointer target only, and holds the widget's own buttons. */}
-                        <div aria-hidden onClick={() => toggle(id)}
-                          className={cn("cursor-pointer rounded-[18px] p-1 outline-2 outline-offset-0 transition-[outline-color]",
-                            picked ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
-                          <WidgetThumbnail entry={entry} footprint={size} />
-                        </div>
-                        <label className="flex items-center gap-2 font-mono text-xs text-haku-secondary">
-                          <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${label}`} />
-                          {label}
-                        </label>
+  return <>
+    {/* A fixed height keeps the footer in view; the nav and the widget list scroll on their own. */}
+    <div className="grid h-[min(1100px,calc(100dvh-4rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+      <nav aria-label="Widget categories" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
+        <SearchField label="Search widgets" value={query} onSearch={setQuery} className="mb-2" />
+        {[{ id: "all", label: "All widgets", icon: GridViewIcon }, ...allCategories].map(item => {
+          const count = item.id === "all" ? entries.length : counts.get(item.id) ?? 0
+          if (item.id !== "all" && !count) return null
+          return <Button key={item.id} variant={category === item.id ? "secondary" : "ghost"} aria-pressed={category === item.id}
+            className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal aria-pressed:text-active-tool" onClick={() => setCategory(item.id)}>
+            <StudioIcon icon={item.icon} className={category === item.id ? "text-active-tool" : "text-haku-secondary"} /><span className="min-w-0 truncate" title={item.label}>{item.label}</span>
+            <span className="ms-auto font-mono text-xs text-haku-secondary">{count}</span>
+          </Button>
+        })}
+      </nav>
+      <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
+        <PickerHeader title="Add widgets" description={`Choose widgets for ${pageName ?? "this display"}.`} />
+        <div className="min-h-0 overflow-y-auto px-7 py-4">
+          {sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
+            <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
+            {/* One row per widget: its name, then every size it offers, default first (E1). */}
+            <div className="grid gap-5">
+              {section.entries.map(entry => <div key={entryId(entry)} role="group" aria-label={entry.title} className="grid gap-2">
+                {/* A preset names the widget it starts, so it reads as a ready-made use, not another widget. */}
+                <h4 className="text-sm">{entry.title}{entry.preset && <span className="ms-2 text-haku-secondary">{entry.preset.widget}</span>}</h4>
+                <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
+                  {choices(entry).map(({ size, id, label }) => {
+                    const picked = chosen.includes(id)
+                    return <div key={id} className="grid justify-items-start gap-2">
+                      {/* The checkbox is the control; the drawing is a pointer target only, and holds the widget's own buttons. */}
+                      <div aria-hidden onClick={() => toggle(id)}
+                        className={cn("cursor-pointer rounded-[18px] p-1 outline-2 outline-offset-0 transition-[outline-color]",
+                          picked ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
+                        <WidgetThumbnail entry={entry} footprint={size} />
                       </div>
-                    })}
-                  </div>
-                </div>)}
-              </div>
-            </section>) : <p className="py-10 text-center text-haku-secondary">No widgets match “{query}”.</p>}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
-            <p role="status" className="text-sm text-haku-secondary">{selection.length
-              ? `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
-              : "Choose one or more widgets."}</p>
-            <div className="flex gap-2">
-              <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-              <Button variant="jade" disabled={!selection.length} onClick={() => { onAdd(selection); close(false) }}>
-                {selection.length > 1 ? `Add ${selection.length} widgets` : "Add widget"}
-              </Button>
+                      <label className="flex items-center gap-2 font-mono text-xs text-haku-secondary">
+                        <Checkbox checked={picked} onCheckedChange={() => toggle(id)} aria-label={`${entry.title} ${label}`} />
+                        {label}
+                      </label>
+                    </div>
+                  })}
+                </div>
+              </div>)}
             </div>
+          </section>) : <p className="py-10 text-center text-haku-secondary">No widgets match “{query}”.</p>}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
+          <p role="status" className="text-sm text-haku-secondary">{selection.length
+            ? `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
+            : "Choose one or more widgets."}</p>
+          <div className="flex gap-2">
+            <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+            <Button variant="jade" disabled={!selection.length} onClick={() => { onAdd(selection); close() }}>
+              {selection.length > 1 ? `Add ${selection.length} widgets` : "Add widget"}
+            </Button>
           </div>
         </div>
       </div>
-    </DialogPopup>
-  </Dialog>
+    </div>
+  </>
 }
