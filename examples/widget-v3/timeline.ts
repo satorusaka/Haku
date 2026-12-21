@@ -7,7 +7,7 @@ import { periodSetting } from './chart-parts.ts'
 import { todayLanes } from './chart-samples.ts'
 import { moment } from './samples.ts'
 
-// Timeline (P-HAK-18, Chart Widgets E): on and off for up to four things, such as a door, an appliance or someone home,
+// Timeline (P-HAK-18, Chart Widgets E): on and off for up to eight things, such as a door, an appliance or someone home,
 // one lane each, today from midnight or over a rolling range that ends now. Earlier spans are muted, a span still going
 // is in full colour, and the rest of the day stays empty. Each lane says how many times it opened in the range, or since
 // when it has been on. A shared row of hours (or of time ago, for a rolling range) ends with a pill on now. One colour
@@ -15,14 +15,15 @@ import { moment } from './samples.ts'
 // The Owner picks the range: today from midnight, or a rolling 6 h, 24 h or 7 days that ends now.
 const offered = ['localDay', '6h', '24h', '7d'] as const
 const settings = { label: textSetting('Name', 'Timeline'), color: colorSetting('Colour'), period: periodSetting('localDay', offered) }
-const lanes = historyInput('lanes', 'history.state.v1', { window: setting(settings, 'period'), resolution: 'raw', maxItems: 48 }, { multiple: { max: 4 } })
+const lanes = historyInput('lanes', 'history.state.v1', { window: setting(settings, 'period'), resolution: 'raw', maxItems: 48 }, { multiple: { max: 8 } })
 
 const words = (expr: Parameters<typeof value>[0] | string, strong = false): V3Node => typeof expr === 'string'
   ? (strong ? text(expr, 'body', { size: 12, weight: 'medium' }) : level(text(expr, 'body', { size: 12 }), 'secondary'))
   : value(expr, { typography: { size: 12, weight: 'medium' }, fallback: '—' })
 
-/** One lane: the entry's name and its short state, then its spans across today. */
-const lane = repeatList(lanes.entries!, { limit: 4, axis: 'vertical', gap: 8, item: entry => stack({ axis: 'vertical', align: 'stretch', gap: 5 },
+/** One lane: the entry's name and its short state, then its spans across today. Each lane keeps its height, so a taller
+ * tile shows more lanes and a short one shows as many as fit, never one over the hours. */
+const lane = repeatList(lanes.entries!, { limit: 8, axis: 'vertical', gap: 8, fill: true, fit: true, item: entry => modify(stack({ axis: 'vertical', align: 'stretch', gap: 5 },
   stack({ axis: 'horizontal', align: 'baseline', justify: 'between', gap: 8 },
     // The name gives way to the state, which always shows in full.
     modify(level(text(entry['entry.name'], 'body', { size: 12, lines: 1 }), 'secondary'), frame({ width: 'fill' })),
@@ -37,7 +38,7 @@ const lane = repeatList(lanes.entries!, { limit: 4, axis: 'vertical', gap: 8, it
   { ...chart({ sources: { s: { ref: '$item.intervals' } }, scales: { x: windowTime() }, summary: 'transitions' },
     plot.interval('s', { x: 'start', x2: 'end', paint: 'accent', where: { field: 'state', equals: 'open' }, openEnd: 'asOf', emphasis: 'current', cornerRadius: 'capsule' })),
     modifiers: [{ op: 'frame', width: 'fill', height: 8 }] } as V3Node,
-) })
+), frame({ width: 'fill', height: 30 })) })
 
 // The hours under the lanes: 00, 06, 12 and 18 at their place in the day and now in a pill, drawn from the host clock.
 const hourAt = (h: number) => mul(sceneSize.width, h / 24)
@@ -69,7 +70,8 @@ const hourRow = offered.map(period => when({ ...rows[period], modifiers: [{ op: 
   { field: setting(settings, 'period'), equals: period }))
 
 const base = widget('haku.timeline', '1.0.0', 'Timeline', [lanes], {
-  '4x2': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 6, fill: true },
+  // 4 wide and 2 to 4 tall, like Category bars.
+  '4x2..4x4': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 6, fill: true },
     lane,
     ...hourRow,
   ),

@@ -85,6 +85,9 @@ export const todayLanes = (): Report => entries(
   { name: 'Front door', color: 'blue', report: day0('front-door', [[clockHours(7, 12), clockHours(7, 20)], [clockHours(8, 24), clockHours(8, 30)], [clockHours(9, 40), clockHours(9, 52)]]) },
   { name: 'Washer', color: 'blue', report: day0('washer', [[clockHours(8, 5), clockHours(9, 10)], [clockHours(9, 35), null]]) },
   { name: 'Someone home', color: 'blue', report: day0('presence', [[0, clockHours(8, 18)], [clockHours(9, 46), null]], true) },
+  { name: 'Dishwasher', color: 'blue', report: day0('dishwasher', [[clockHours(7, 45), clockHours(9, 5)]]) },
+  { name: 'Garage door', color: 'blue', report: day0('garage', [[clockHours(8, 20), clockHours(8, 26)]]) },
+  { name: 'Hall light', color: 'blue', report: day0('hall-light', [[clockHours(6, 30), clockHours(7, 15)], [clockHours(9, 50), null]]) },
 )
 
 /**
