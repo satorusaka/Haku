@@ -1,4 +1,4 @@
-import type { V1ExtensionManifest } from "@haku/contracts"
+import { runtimeOAuthHost, type V1ExtensionManifest } from "@haku/contracts"
 import { useId, type ReactNode } from "react"
 import { StatusBadge } from "@/shell/status-badge"
 
@@ -74,7 +74,7 @@ export function RuntimePermissions({ manifest }: { manifest: Manifest }) {
         Sends your <strong>{settings.get(key) ?? key}</strong> only to {list(targets.map(destination))}
       </Line>)}
       {runtime.oauth && <Line detail={`${runtime.oauth.purpose}.${runtime.oauth.scopes.length ? ` Asks for: ${runtime.oauth.scopes.join(", ")}.` : ""} Only ${list(runtime.oauth.sendTo)} gets the sign-in; the extension never sees your password or tokens.`.replace(/\.\. /, ". ")}>
-        Signs in to your <strong>{runtime.oauth.provider} account</strong> ({URL.parse(runtime.oauth.authorizeUrl)?.hostname})
+        Signs in to your <strong>{runtime.oauth.provider} account</strong> ({runtimeOAuthHost(runtime.oauth)})
       </Line>}
       {runtime.actions && <Line>Responds when someone uses its <strong>widgets’ controls</strong>, such as play or a switch</Line>}
       <Line>Checks for new data every {runtime.refreshSeconds} seconds and stores up to <strong>{bytes(runtime.storageBytes)}</strong> on this server</Line>

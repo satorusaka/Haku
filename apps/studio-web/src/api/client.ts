@@ -29,7 +29,10 @@ import {
   v1IntegrationConnectionSchema,
   v1IntegrationRuntimeSchema,
   v1IntegrationRuntimeLocationSchema,
-  v1IntegrationRuntimeOAuthStartSchema,
+  v1IntegrationAccessSchema,
+  v1IntegrationSignInSchema,
+  v1IntegrationSignInResponseSchema,
+  v1IntegrationSignInStartSchema,
   v1IntegrationRuntimeCertificatePageSchema,
   v1IntegrationSchema,
   v1IntegrationTestSchema,
@@ -76,6 +79,8 @@ export type NotificationFeed = ReturnType<typeof parseNotificationFeed>
 export type Configuration = Draft["configuration"]
 export type Integration = ReturnType<typeof v1IntegrationSchema.parse>
 export type IntegrationRuntime = ReturnType<typeof v1IntegrationRuntimeSchema.parse>
+export type IntegrationSignIn = NonNullable<ReturnType<typeof v1IntegrationSignInSchema.parse>>
+export type IntegrationAccess = ReturnType<typeof v1IntegrationAccessSchema.parse>
 export type IntegrationResource = ReturnType<typeof v1ResourcePageSchema.parse>["items"][number]
 export type SpaceResource = ReturnType<typeof v1SpaceResourcePageSchema.parse>["items"][number]
 export type BackgroundImage = ReturnType<typeof v1BackgroundImageSchema.parse>
@@ -267,13 +272,18 @@ export const studioApi = {
   /** Owner only. Trusts a local device's certificate for this connection, or forgets it with a null fingerprint; it restarts. */
   setIntegrationRuntimeCertificate: (id: string, origin: string, fingerprint: string | null) =>
     apiV1(`${integrationPath(id)}/runtime/certificates`, v1IntegrationRuntimeCertificatePageSchema, { method: "PUT", body: { origin, fingerprint } }),
-  /** Starts an OAuth sign-in for extension code (HAK-212): the provider URL to send the Owner to. */
-  /** Sign in with Home Assistant: the login page on the Owner's Home Assistant, for a new connection or one to sign in again. */
-  startHomeAssistantSignIn: (body: { endpoint: string; name?: string; integrationId?: string; allowDeviceControl?: boolean }) =>
-    apiV1("/integrations/home-assistant/sign-in", v1IntegrationRuntimeOAuthStartSchema, { method: "POST", body }),
-  startIntegrationRuntimeOAuth: (id: string) =>
-    apiV1(`${integrationPath(id)}/runtime/oauth`, v1IntegrationRuntimeOAuthStartSchema, { method: "POST" }),
-  signOutIntegrationRuntimeOAuth: (id: string) => apiNoContent(`${integrationPath(id)}/runtime/oauth`, { method: "DELETE" }),
+  /** Sign in with Home Assistant as a new connection: the login page on the Owner's Home Assistant (HAK-510). */
+  startHomeAssistantSignIn: (body: { endpoint: string; name?: string; allowDeviceControl?: boolean }) =>
+    apiV1("/integrations/sign-in", v1IntegrationSignInStartSchema, { method: "POST", body: { provider: "home-assistant", ...body } }),
+  /** Owner only. How a connection signs in, and a device sign-in's code or outcome; null when it has none (HAK-510). */
+  integrationSignIn: async (id: string, signal?: AbortSignal) =>
+    (await apiV1(`${integrationPath(id)}/sign-in`, v1IntegrationSignInResponseSchema, { signal })).signIn,
+  /** Owner only. Signs a connection in (again): the provider's page to go to, or a code to enter on the provider's site. */
+  startIntegrationSignIn: (id: string, body: { endpoint?: string; name?: string } = {}) =>
+    apiV1(`${integrationPath(id)}/sign-in`, v1IntegrationSignInStartSchema, { method: "POST", body }),
+  revokeIntegrationSignIn: (id: string) => apiNoContent(`${integrationPath(id)}/sign-in`, { method: "DELETE" }),
+  /** Owner only. What the Owner approved for a connection (HAK-511). */
+  integrationAccess: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/access`, v1IntegrationAccessSchema, { signal }),
   setIntegrationRuntimeLocation: (id: string, approximate: boolean) =>
     apiV1(`${integrationPath(id)}/runtime/location`, v1IntegrationRuntimeLocationSchema, { method: "PUT", body: { approximate } }),
   /** Leave out the credential to keep the stored one. A new endpoint needs it again; a name-only change keeps the live connection. */

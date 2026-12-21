@@ -4,6 +4,7 @@ import { V1Problem } from '../../problem.ts'
 import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
 import { stageWidgetVersion } from '../widgets/catalog.ts'
 import type { WidgetPackage } from '../widgets/catalog.ts'
+import { applyGrants } from './grants.ts'
 import { checkWidgetCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused } from './capabilities.ts'
 import type { StagedExtension } from './github.ts'
 
@@ -166,7 +167,7 @@ async function carryModuleStores(db: PoolClient, integrationIds: string[], from:
 }
 
 async function activateRelease(
-  db: PoolClient, extension: Installed, next: string | null, previous: string | null, { holdDisplays = true } = {},
+  db: PoolClient, extension: Installed, next: string | null, previous: string | null, { holdDisplays = true, approved = false } = {},
 ) {
   const id = extension.id
   const release = await getExtensionRelease(db, id, next)
@@ -191,6 +192,8 @@ async function activateRelease(
   await requireCapabilitiesUnused(db, installed.filter(name => !Object.hasOwn(registry, name)))
 
   const runtimeIds = attached.filter(connection => connection.kind === 'extension').map(connection => connection.id)
+  // Each connection's code may do only what the Owner approved for it (HAK-511).
+  if (next) await applyGrants(db, runtimeIds, extension.repository, next, release?.manifest.runtime, approved)
   await carryModuleStores(db, runtimeIds, extension.activeVersion, next, next === extension.previousVersion, id)
   if (attached.length) {
     // Fence old reports in the transaction. Workers restart only after commit.
@@ -251,11 +254,12 @@ export async function installExtension(db: PoolClient, staged: StagedExtension, 
   await lockExtensionWidgets(db, extension.id)
   await knownOrStageRelease(db, extension, staged)
   const version = staged.manifest.version
-  return activateRelease(db, extension, version, version === extension.previousVersion ? null : extension.previousVersion)
+  return activateRelease(db, extension, version, version === extension.previousVersion ? null : extension.previousVersion, { approved: true })
 }
 
+/** `approved` when the Owner allowed this release's permissions; an automatic update has only what they approved before. */
 export async function updateExtension(
-  db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension,
+  db: PoolClient, id: string, expectedVersion: string, staged: StagedExtension, { approved = false } = {},
 ) {
   await lockExtensions(db)
   const extension = await getExtension(db, id)
@@ -270,7 +274,7 @@ export async function updateExtension(
     extension, release: await getExtensionRelease(db, id, next), affectedDisplayIds: [], heldDisplayIds: [], integrationIds: [],
   }
   // Rollback still holds displays: it restores code that ran before, and must work when an update went wrong.
-  return activateRelease(db, extension, next, expectedVersion, { holdDisplays: false })
+  return activateRelease(db, extension, next, expectedVersion, { holdDisplays: false, approved })
 }
 
 export async function rollbackExtension(db: PoolClient, id: string, expectedVersion: string) {

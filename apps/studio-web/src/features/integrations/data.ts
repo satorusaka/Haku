@@ -10,6 +10,8 @@ export const integrationKeys = {
   impact: (id: string) => ["integrations", id, "write-impact"] as const,
   connection: (id: string) => ["integrations", id, "connection"] as const,
   runtime: (id: string) => ["integrations", id, "runtime"] as const,
+  signIn: (id: string) => ["integrations", id, "sign-in"] as const,
+  access: (id: string) => ["integrations", id, "access"] as const,
 }
 
 const integrationListQuery = {

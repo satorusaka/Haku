@@ -41,6 +41,7 @@ import { IntegrationAddressRow, useIntegrationConnection } from "./integration-c
 import { IntegrationSettings } from "./integration-settings"
 import { IntegrationLifecycle } from "./integration-lifecycle"
 import { RuntimeStatusSection } from "./runtime-status"
+import { AccessSection } from "./access-section"
 import { clearHomeAssistantSignInDraft, homeAssistantSignInOutcome, withoutSignInOutcome } from "./home-assistant-sign-in"
 
 export default function IntegrationDetail() {
@@ -100,12 +101,13 @@ function IntegrationContent({ integration, heading, error }: {
   // A list setting makes the resources (a bus stop per item), so an empty catalog points there.
   const listSetting = homeAssistant ? undefined : declared.find(setting => setting.type === "choices")
   // Back from Sign in with Home Assistant: say how it went once, then drop it from the address.
-  const [signInOutcome] = useState(() => homeAssistantSignInOutcome(params))
+  // An extension's sign-in reads its own outcome beside its Sign in button.
+  const [signInOutcome] = useState(() => homeAssistant ? homeAssistantSignInOutcome(params) : null)
   useEffect(() => {
-    if (!params.has("homeAssistant")) return
+    if (!homeAssistant || !params.has("signIn")) return
     clearHomeAssistantSignInDraft()
     setParams(withoutSignInOutcome(params), { replace: true })
-  }, [params, setParams])
+  }, [homeAssistant, params, setParams])
   const cap = [...new Set(catalog.data?.filter(resource => resource.availability !== "retired").flatMap(resource => resource.capabilities) ?? [])]
   const policyAction = integration.allowDeviceControl ? "Turn off device control" : "Review device controls"
   const canChangePolicy = integration.allowDeviceControl || integration.kind === "home-assistant" ||
@@ -185,6 +187,7 @@ function IntegrationContent({ integration, heading, error }: {
           </DetailSection>
           {!homeAssistant && <div className="grid gap-5">
             {deviceControl}
+            {integration.kind === "extension" && <AccessSection integration={integration} compact={phone} />}
             {integration.kind === "extension" && <RuntimeStatusSection integration={integration} compact={phone} />}
           </div>}
         </div>

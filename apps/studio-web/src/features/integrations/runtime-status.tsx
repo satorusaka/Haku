@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { useEffect, useRef, useState, type ReactNode } from "react"
-import { useSearchParams } from "react-router"
+import { useRef, useState, type ReactNode } from "react"
 import { studioApi, type Integration, type IntegrationRuntime } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { Switch } from "@/components/ui/switch"
@@ -11,7 +10,7 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
 import { bytes } from "@/features/extensions/runtime-permissions"
 import { StatusBadge } from "@/shell/status-badge"
-import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
+import { SignInRow } from "./sign-in-row"
 import { integrationKeys } from "./data"
 import { lastContact } from "./integration-state"
 
@@ -37,7 +36,7 @@ export function RuntimeStatusSection({ integration, compact }: { integration: In
   return <DetailSection title="Extension code" compact={compact}>
     {status.data ? <RuntimeRows status={status.data} enabled={integration.enabled}
       location={<>
-        {status.data.oauth && <SignInRow integration={integration} oauth={status.data.oauth} />}
+        <SignInRow integration={integration} />
         <LocationRow integration={integration} location={status.data.location} />
         <CertificateRows integration={integration} status={status.data} />
       </>} /> : <dl><DetailRow label="State">{status.isError ? "Unavailable" : "Loading…"}</DetailRow></dl>}
@@ -101,6 +100,7 @@ function LocationRow({ integration, location }: { integration: Integration; loca
     onSuccess: next => {
       client.setQueryData<IntegrationRuntime>(integrationKeys.runtime(integration.id), current => current && { ...current, location: next })
       void client.invalidateQueries({ queryKey: integrationKeys.runtime(integration.id) })
+      void client.invalidateQueries({ queryKey: integrationKeys.access(integration.id) })
       void client.invalidateQueries({ queryKey: integrationKeys.detail(integration.id) })
     },
   })
@@ -182,74 +182,5 @@ function CertificateRows({ integration, status }: { integration: Integration; st
       <p className="mt-3 text-sm text-haku-secondary">The extension restarts and connects to this device. If the device’s certificate changes later, Haku refuses it again until you trust the new one.</p>
       {change.isError && <p role="alert" className="mt-2 text-sm text-destructive-foreground">{problemMessage(change.error)}</p>}
     </ResponsiveOverlay>}
-  </div>
-}
-
-type SignIn = NonNullable<IntegrationRuntime["oauth"]>
-
-/** What the provider's callback said, from the query Haku returns the Owner with. */
-function signInOutcome(code: string | null, providerError: string | null, provider: string) {
-  const detail = providerError ? ` (${providerError})` : ""
-  switch (code) {
-    case null: return null
-    case "signed-in": return { ok: true, text: `Signed in to ${provider}. The extension restarted with your account.` }
-    case "OAUTH_DENIED": return { ok: false, text: `${provider} didn’t sign you in${detail}. Try again.` }
-    case "OAUTH_EXCHANGE_FAILED": return { ok: false, text: `${provider} refused the sign-in${detail}. Check the client ID and secret in this connection’s settings, and that the redirect URI below is registered in your ${provider} app.` }
-    default: return { ok: false, text: "That sign-in expired or was started elsewhere. Sign in again." }
-  }
-}
-
-/**
- * OAuth sign-in for extension code (HAK-212). Haku runs the sign-in and keeps the tokens; the extension only ever gets
- * the account's data through Haku. Each household registers its own app with the provider, using the redirect URI
- * shown here, and enters its client ID (and secret) in the connection's settings.
- */
-function SignInRow({ integration, oauth }: { integration: Integration; oauth: SignIn }) {
-  const client = useQueryClient()
-  const [params, setParams] = useSearchParams()
-  const [outcome] = useState(() => signInOutcome(params.get("oauth"), params.get("providerError"), oauth.provider))
-  const [copied, setCopied] = useState(false)
-  const input = useRef<HTMLInputElement | null>(null)
-  useEffect(() => {
-    if (!params.has("oauth")) return
-    setParams(current => { current.delete("oauth"); current.delete("providerError"); return current }, { replace: true })
-  }, [params, setParams])
-  const start = useMutation({
-    mutationFn: () => studioApi.startIntegrationRuntimeOAuth(integration.id),
-    onSuccess: ({ authorizeUrl }) => { window.location.assign(authorizeUrl) },
-  })
-  const signOut = useMutation({
-    mutationFn: () => studioApi.signOutIntegrationRuntimeOAuth(integration.id),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: integrationKeys.runtime(integration.id) })
-      void client.invalidateQueries({ queryKey: integrationKeys.detail(integration.id) })
-    },
-  })
-  const busy = start.isPending || start.isSuccess || signOut.isPending
-  return <div className="border-t border-haku-divider-subtle">
-    <dl className="[&>div]:border-b-0"><DetailRow label={`${oauth.provider} account`}>
-      <StatusBadge tone={oauth.signedIn ? "positive" : "warning"}>{oauth.signedIn ? "Signed in" : "Not signed in"}</StatusBadge>
-    </DetailRow></dl>
-    <div className="grid gap-2 px-4 pb-3">
-      {outcome && <p role={outcome.ok ? "status" : "alert"} className={"text-sm " + (outcome.ok ? "text-haku-secondary" : "text-destructive-foreground")}>{outcome.text}</p>}
-      {oauth.problem && <p role="alert" className="text-sm text-warning-foreground">{oauth.problem}</p>}
-      <p className="text-sm text-haku-secondary">{oauth.signedIn
-        ? `The extension uses your ${oauth.provider} account through Haku. It never sees your password or tokens.`
-        : `Sign in so the extension can use your ${oauth.provider} account. Haku keeps the sign-in; the extension never sees your password or tokens.`}
-      {oauth.scopes.length > 0 && <> It asks for: <span className="font-mono text-xs">{oauth.scopes.join(", ")}</span>.</>}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant={oauth.signedIn ? "outline" : "jade"} size="sm" loading={start.isPending || start.isSuccess} disabled={busy} onClick={() => start.mutate()}>
-          {oauth.signedIn ? "Sign in again" : `Sign in to ${oauth.provider}`}
-        </Button>
-        {oauth.signedIn && <Button variant="ghost" size="sm" disabled={busy} onClick={() => signOut.mutate()}>Sign out</Button>}
-      </div>
-      {(start.isError || signOut.isError) && <p role="alert" className="text-sm text-destructive-foreground">{problemMessage(start.error ?? signOut.error)}</p>}
-      <div className="grid gap-1 pt-1">
-        <p className="text-sm text-haku-secondary">Redirect URI to register in your {oauth.provider} app ({oauth.host})</p>
-        <CopyField value={oauth.redirectUri} label="Redirect URI" input={input}
-          onCopy={() => { void copyFieldValue(oauth.redirectUri, input).then(ok => setCopied(ok)) }} />
-        {copied && <p role="status" className="text-xs text-haku-tertiary">Copied</p>}
-      </div>
-    </div>
   </div>
 }

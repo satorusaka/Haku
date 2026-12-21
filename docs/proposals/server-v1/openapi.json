@@ -7304,10 +7304,73 @@
         }
       }
     },
-    "/api/v1/integrations/{integrationId}/runtime/oauth": {
+    "/api/v1/integrations/{integrationId}/sign-in": {
+      "get": {
+        "operationId": "readIntegrationSignIn",
+        "summary": "Read how a connection signs in",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "signIn"
+                  ],
+                  "properties": {
+                    "signIn": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "How a connection signs in (HAK-510): strategy home-assistant, oauth or device; provider, host, scopes, the redirect URI to register (OAuth only), whether it is signed in, whether Revoke applies, and the device sign-in waiting for the Owner or its outcome. Null when the connection has no sign-in; API keys and tokens are secret settings. Owner only."
+      },
       "post": {
-        "operationId": "startIntegrationRuntimeOAuth",
-        "summary": "Start an OAuth sign-in for an integration that runs extension code",
+        "operationId": "startIntegrationSignIn",
+        "summary": "Sign a connection in",
         "tags": [
           "integrations"
         ],
@@ -7369,11 +7432,33 @@
             "$ref": "#/components/responses/Problem409"
           }
         },
-        "description": "Owner only. Returns the provider's authorize URL with PKCE (S256), a single-use state that expires in 10 minutes, the declared scopes and the connection's client ID. Studio sends the Owner there. 404 for connections whose module declares no sign-in; 409 OAUTH_CLIENT_REQUIRED until the client ID setting is filled in."
+        "description": "Starts a sign-in for an existing connection (HAK-510): the provider's page for the Owner's browser ({ authorizeUrl }), or for a device sign-in the short code to enter on the provider's site ({ device }), which Haku polls for in the background. A Home Assistant connection may sign in at a new address by sending endpoint. Owner only.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "endpoint": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        }
       },
       "delete": {
-        "operationId": "signOutIntegrationRuntimeOAuth",
-        "summary": "Forget an integration's OAuth sign-in",
+        "operationId": "revokeIntegrationSignIn",
+        "summary": "Revoke a connection's sign-in",
         "tags": [
           "integrations"
         ],
@@ -7414,19 +7499,118 @@
             "$ref": "#/components/responses/Problem503"
           }
         },
-        "description": "Owner only. Deletes the connection's tokens and restarts its module signed out. 404 for connections whose module declares no sign-in."
+        "description": "Forgets an extension connection's tokens and restarts its module, signed out (HAK-510). Home Assistant has no signed-out state (409 SIGN_IN_NOT_REVOCABLE): removing the connection ends its sign-in. Owner only."
       }
     },
-    "/api/v1/integrations/runtime/oauth/callback": {
+    "/api/v1/integrations/{integrationId}/access": {
       "get": {
-        "operationId": "completeIntegrationRuntimeOAuth",
-        "summary": "Complete an OAuth sign-in for extension code",
+        "operationId": "readIntegrationAccess",
+        "summary": "Read what the Owner approved for a connection",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PathIntegrationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "publisher",
+                    "approvedVersion",
+                    "approvedAt",
+                    "items"
+                  ],
+                  "properties": {
+                    "publisher": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "approvedVersion": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "approvedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "text"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "description": "What the Owner approved for a connection (HAK-511): for extension code, the repository it comes from, the release last approved, and every permission granted (the union of every release the Owner allowed), worded like the consent; for Home Assistant, its address and how it signs in. Owner only."
+      }
+    },
+    "/api/v1/integrations/sign-in/callback": {
+      "get": {
+        "operationId": "completeIntegrationSignIn",
+        "summary": "Complete a sign-in",
         "tags": [
           "integrations"
         ],
         "security": [],
         "x-authorization": "Public",
-        "description": "Where the provider sends the Owner back (HAK-212). Public, because the provider redirects the browser here, but it acts only for the Owner's session that started the sign-in and only with the single-use state Haku issued to them. Haku trades the code for tokens at the module's declared token URL, through the same request checks as the module's own requests, seals them, and restarts the module. Redirects to /studio/integrations/{id}?oauth=signed-in, or with oauth set to OAUTH_STATE_INVALID, OAUTH_DENIED or OAUTH_EXCHANGE_FAILED and providerError set to the provider's error code; without a session, to /studio/?oauth=signed-out. Other query parameters are ignored.",
+        "description": "The one address every provider sends the Owner back to (HAK-510): Sign in with Home Assistant and OAuth for extension code. Public, because the provider redirects the browser here, but it acts only for the Owner's session that started the sign-in and only with the single-use state Haku issued to them. The state says which strategy keeps the result: a Home Assistant connection is added or its credential replaced; extension tokens are traded at the module's declared token URL through the same request checks as the module's own requests, sealed, and the module restarts. Redirects to /studio/integrations/{id}?signIn=signed-in, or with signIn set to OAUTH_STATE_INVALID, OAUTH_DENIED, OAUTH_EXCHANGE_FAILED or a connection error code, providerError set to the provider's error code and testResult for an address Home Assistant couldn't be reached at; a new Home Assistant connection that failed returns to /studio/integrations/new. Without a session, to /studio/?signIn=signed-out. Other query parameters are ignored.",
         "parameters": [
           {
             "name": "code",
@@ -7489,81 +7673,9 @@
         }
       }
     },
-    "/api/v1/integrations/home-assistant/oauth/callback": {
-      "get": {
-        "operationId": "completeHomeAssistantSignIn",
-        "summary": "Complete Sign in with Home Assistant",
-        "tags": [
-          "integrations"
-        ],
-        "security": [],
-        "x-authorization": "Public",
-        "description": "Where Home Assistant sends the Owner back after Sign in with Home Assistant. Public, because Home Assistant redirects the browser here, but it acts only for the Owner's session that started the sign-in and only with the single-use state Haku issued to them. Haku trades the code (with its PKCE verifier and Haku's origin as client ID) for a refresh token at the address the sign-in started on, seals it as the connection's credential, tests the connection, and adds it, or replaces the credential of the connection being signed in again after checking it reaches the same Home Assistant user. A replaced sign-in is revoked in Home Assistant. Redirects to /studio/integrations/{id}?homeAssistant=signed-in, or with homeAssistant set to OAUTH_STATE_INVALID, OAUTH_DENIED, OAUTH_EXCHANGE_FAILED, INTEGRATION_TEST_FAILED or PROVIDER_CHANGED, with providerError (Home Assistant's error code, or unreachable) and testResult where they apply, to the connection's page or /studio/integrations/new; without a session, to /studio/?oauth=signed-out. Other query parameters are ignored.",
-        "parameters": [
-          {
-            "name": "code",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 4096
-            },
-            "description": "OAuth callback code"
-          },
-          {
-            "name": "state",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "description": "OAuth callback state"
-          },
-          {
-            "name": "error",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "description": "OAuth callback error"
-          }
-        ],
-        "responses": {
-          "303": {
-            "description": "Redirect",
-            "headers": {
-              "Location": {
-                "schema": {
-                  "type": "string",
-                  "format": "uri-reference"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      }
-    },
-    "/api/v1/integrations/home-assistant/sign-in": {
+    "/api/v1/integrations/sign-in": {
       "post": {
-        "operationId": "startHomeAssistantSignIn",
+        "operationId": "startNewConnectionSignIn",
         "summary": "Start Sign in with Home Assistant",
         "tags": [
           "integrations"
@@ -7625,7 +7737,7 @@
             "$ref": "#/components/responses/Problem422"
           }
         },
-        "description": "Owner only. Checks the address against the Home Assistant connection policy (422 INTEGRATION_TEST_FAILED with testResult otherwise) and returns Home Assistant's login page on that address: client_id is Haku's origin, redirect_uri is the callback on the same origin, so nothing is registered in Home Assistant, with PKCE (S256) and a single-use state that expires in 10 minutes. Studio sends the Owner's browser there, so the browser must reach the address too. 409 PROVIDER_CHANGED when integrationId isn't a Home Assistant connection; 429 TOO_MANY_SIGN_INS.",
+        "description": "Owner only. Checks the address against the Home Assistant connection policy (422 INTEGRATION_TEST_FAILED with testResult otherwise) and returns Home Assistant's login page on that address: client_id is Haku's origin, redirect_uri is the callback on the same origin, so nothing is registered in Home Assistant, with PKCE (S256) and a single-use state that expires in 10 minutes. Studio sends the Owner's browser there, so the browser must reach the address too. 409 PROVIDER_CHANGED when integrationId isn't a Home Assistant connection; 429 TOO_MANY_SIGN_INS. Signing an existing connection in again uses /api/v1/integrations/{integrationId}/sign-in (HAK-510).",
         "requestBody": {
           "required": true,
           "content": {
@@ -7634,9 +7746,17 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
+                  "provider",
                   "endpoint"
                 ],
                 "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "home-assistant"
+                    ],
+                    "description": "Only Home Assistant signs in before its connection exists."
+                  },
                   "endpoint": {
                     "type": "string",
                     "minLength": 1,
@@ -7648,11 +7768,6 @@
                     "minLength": 1,
                     "maxLength": 120,
                     "description": "A name for a new connection. Left out, it is named after Home Assistant's location."
-                  },
-                  "integrationId": {
-                    "type": "string",
-                    "format": "uuid",
-                    "description": "A Home Assistant connection to sign in again, at this address."
                   },
                   "allowDeviceControl": {
                     "type": "boolean",

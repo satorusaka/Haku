@@ -21,7 +21,7 @@ import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const origin = 'https://haku.test'
 const clientId = 'https://haku.test/'
-const redirectUri = 'https://haku.test/api/v1/integrations/home-assistant/oauth/callback'
+const redirectUri = 'https://haku.test/api/v1/integrations/sign-in/callback'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const address = Object.values(networkInterfaces()).flat().find(item =>
   item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
@@ -110,7 +110,7 @@ test('an Owner signs in with Home Assistant to add a connection, signs in again,
     assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body)
     return response.body ? response.json() : undefined
   }
-  const callback = query => app.inject({ method: 'GET', url: '/api/v1/integrations/home-assistant/oauth/callback?' + new URLSearchParams(query), headers: { cookie: ownerCookie } })
+  const callback = query => app.inject({ method: 'GET', url: '/api/v1/integrations/sign-in/callback?' + new URLSearchParams(query), headers: { cookie: ownerCookie } })
   /** Plays the Owner's browser on Home Assistant's login page: the user signs in and Home Assistant sends them back with a code. */
   const authorize = authorizeUrl => {
     const asked = Object.fromEntries(new URL(authorizeUrl).searchParams)
@@ -118,11 +118,11 @@ test('an Owner signs in with Home Assistant to add a connection, signs in again,
   }
 
   // A blocked address is refused before the Owner leaves Studio.
-  const refused = await owner('POST', '/integrations/home-assistant/sign-in', { endpoint: 'http://93.184.216.34:8123' }, 422)
+  const refused = await owner('POST', '/integrations/sign-in', { provider: 'home-assistant', endpoint: 'http://93.184.216.34:8123' }, 422)
   assert.equal(refused.testResult, 'restrictedEndpoint')
 
   // Studio asks for Home Assistant's login page: Haku's origin as client ID, the callback on the same origin, PKCE.
-  const { authorizeUrl } = await owner('POST', '/integrations/home-assistant/sign-in', { endpoint: fixture.origin })
+  const { authorizeUrl } = await owner('POST', '/integrations/sign-in', { provider: 'home-assistant', endpoint: fixture.origin })
   const page = new URL(authorizeUrl)
   assert.equal(page.origin + page.pathname, fixture.origin + '/auth/authorize')
   const { asked, code } = authorize(authorizeUrl)
@@ -131,12 +131,12 @@ test('an Owner signs in with Home Assistant to add a connection, signs in again,
   })
 
   // The callback needs the Owner's session.
-  const anonymous = await app.inject({ method: 'GET', url: `/api/v1/integrations/home-assistant/oauth/callback?state=${asked.state}&code=${code}` })
-  assert.equal(anonymous.headers.location, '/studio/?oauth=signed-out')
+  const anonymous = await app.inject({ method: 'GET', url: `/api/v1/integrations/sign-in/callback?state=${asked.state}&code=${code}` })
+  assert.equal(anonymous.headers.location, '/studio/?signIn=signed-out')
 
   const back = await callback({ state: asked.state, code })
   assert.equal(back.statusCode, 303, back.body)
-  const [, id] = /^\/studio\/integrations\/([0-9a-f-]{36})\?homeAssistant=signed-in$/.exec(back.headers.location) ?? []
+  const [, id] = /^\/studio\/integrations\/([0-9a-f-]{36})\?signIn=signed-in$/.exec(back.headers.location) ?? []
   assert.ok(id, back.headers.location)
   const exchange = fixture.oauth.requests.find(request => request.form.grant_type === 'authorization_code')
   assert.equal(exchange.form.client_id, clientId)
@@ -149,6 +149,12 @@ test('an Owner signs in with Home Assistant to add a connection, signs in again,
   await waitFor(async () => (await owner('GET', `/integrations/${id}`)).status === 'ready')
   const connection = await owner('GET', `/integrations/${id}/connection`)
   assert.equal(connection.signedIn, true)
+  assert.deepEqual((await owner('GET', `/integrations/${id}/sign-in`)).signIn, {
+    strategy: 'home-assistant', provider: 'Home Assistant', host: new URL(fixture.origin).hostname, scopes: [], redirectUri: null,
+    signedIn: true, problem: null, revocable: false, device: null,
+  })
+  // Home Assistant has no signed-out state: removing the connection ends the sign-in.
+  await owner('DELETE', `/integrations/${id}/sign-in`, undefined, 409)
   const [refreshToken] = fixture.oauth.refreshTokens.keys()
   const { rows: [row] } = await pool.query('SELECT secret_envelope FROM haku_v1.integrations WHERE id = $1', [id])
   assert.ok(!row.secret_envelope.includes(refreshToken), 'the refresh token is sealed at rest')
@@ -156,17 +162,17 @@ test('an Owner signs in with Home Assistant to add a connection, signs in again,
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM haku_v1.audit_history WHERE action = 'integration.oauth-sign-in'")).rows[0].n, 1)
 
   // A state works once; a refusal on Home Assistant's page comes back with its code.
-  assert.equal((await callback({ state: asked.state, code })).headers.location, '/studio/integrations/new?homeAssistant=OAUTH_STATE_INVALID')
-  const denied = authorize((await owner('POST', '/integrations/home-assistant/sign-in', { endpoint: fixture.origin })).authorizeUrl)
+  assert.equal((await callback({ state: asked.state, code })).headers.location, '/studio/integrations/new?signIn=OAUTH_STATE_INVALID')
+  const denied = authorize((await owner('POST', '/integrations/sign-in', { provider: 'home-assistant', endpoint: fixture.origin })).authorizeUrl)
   assert.equal((await callback({ state: denied.asked.state, error: 'access_denied' })).headers.location,
-    '/studio/integrations/new?homeAssistant=OAUTH_DENIED&providerError=access_denied')
+    '/studio/integrations/new?signIn=OAUTH_DENIED&providerError=access_denied')
 
   // A typed token can't pass for a sign-in.
   await owner('PUT', `/integrations/${id}/credential`, { credential: homeAssistantOAuthCredential(clientId, refreshToken) }, 400)
 
   // Signing in again replaces the sign-in and ends the old one in Home Assistant.
-  const again = authorize((await owner('POST', '/integrations/home-assistant/sign-in', { endpoint: fixture.origin, integrationId: id })).authorizeUrl)
-  assert.equal((await callback({ state: again.asked.state, code: again.code })).headers.location, `/studio/integrations/${id}?homeAssistant=signed-in`)
+  const again = authorize((await owner('POST', `/integrations/${id}/sign-in`, { endpoint: fixture.origin })).authorizeUrl)
+  assert.equal((await callback({ state: again.asked.state, code: again.code })).headers.location, `/studio/integrations/${id}?signIn=signed-in`)
   await waitFor(() => fixture.oauth.revoked.includes(refreshToken))
   assert.equal(fixture.oauth.refreshTokens.size, 1)
 
@@ -177,7 +183,7 @@ test('an Owner signs in with Home Assistant to add a connection, signs in again,
   await waitFor(() => fixture.oauth.revoked.includes(second))
 
   // A sign-in revoked in the Home Assistant profile shows as invalid credentials.
-  const third = authorize((await owner('POST', '/integrations/home-assistant/sign-in', { endpoint: fixture.origin, integrationId: id })).authorizeUrl)
+  const third = authorize((await owner('POST', `/integrations/${id}/sign-in`, { endpoint: fixture.origin })).authorizeUrl)
   await callback({ state: third.asked.state, code: third.code })
   fixture.oauth.refreshTokens.clear()
   // The callback reconnects with the new sign-in, and that connection may only open after a single disconnect, with an

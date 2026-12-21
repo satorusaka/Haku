@@ -26,13 +26,17 @@ export function clearHomeAssistantSignInDraft() {
 export function useHomeAssistantSignIn() {
   return useMutation({
     gcTime: 0,
-    mutationFn: (draft: HomeAssistantSignInDraft) => studioApi.startHomeAssistantSignIn({
-      endpoint: draft.endpoint, allowDeviceControl: draft.allowDeviceControl,
-      ...(draft.name.trim() ? { name: draft.name.trim() } : {}), ...(draft.integrationId ? { integrationId: draft.integrationId } : {}),
-    }),
-    onSuccess: ({ authorizeUrl }, draft) => {
+    // One sign-in for every provider (HAK-510): a new connection here, or an existing one signing in again.
+    mutationFn: (draft: HomeAssistantSignInDraft) => {
+      const name = draft.name.trim() ? { name: draft.name.trim() } : {}
+      return draft.integrationId
+        ? studioApi.startIntegrationSignIn(draft.integrationId, { endpoint: draft.endpoint, ...name })
+        : studioApi.startHomeAssistantSignIn({ endpoint: draft.endpoint, allowDeviceControl: draft.allowDeviceControl, ...name })
+    },
+    onSuccess: (started, draft) => {
+      if (!("authorizeUrl" in started)) return
       try { sessionStorage.setItem(draftKey, JSON.stringify(draft)) } catch { /* The form just starts empty if it comes back. */ }
-      window.location.assign(authorizeUrl)
+      window.location.assign(started.authorizeUrl)
     },
   })
 }
@@ -46,7 +50,7 @@ const testFailures = {
 
 /** What Home Assistant's trip back said, from the query Haku returns the Owner with. */
 export function homeAssistantSignInOutcome(params: URLSearchParams): { ok: boolean; text: string } | null {
-  const code = params.get("homeAssistant")
+  const code = params.get("signIn")
   if (!code) return null
   const providerError = params.get("providerError")
   const detail = providerError && providerError !== "unreachable" ? ` (${providerError})` : ""
@@ -66,6 +70,6 @@ export function homeAssistantSignInOutcome(params: URLSearchParams): { ok: boole
 /** Drops the outcome from the address bar once it's been read. */
 export function withoutSignInOutcome(params: URLSearchParams) {
   const next = new URLSearchParams(params)
-  for (const key of ["homeAssistant", "providerError", "testResult"]) next.delete(key)
+  for (const key of ["signIn", "providerError", "testResult"]) next.delete(key)
   return next
 }

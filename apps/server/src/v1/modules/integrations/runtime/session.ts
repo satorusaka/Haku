@@ -50,7 +50,7 @@ export type RuntimeOptions = {
    */
   runtimeEvents?: (integrationId: string) => EventSink
   /** Tests only. */
-  runtimeTesting?: Pick<Parameters<typeof startRunner>[0], 'resolve' | 'ca' | 'route' | 'limits'> & { refreshMs?: number }
+  runtimeTesting?: Pick<Parameters<typeof startRunner>[0], 'resolve' | 'ca' | 'route' | 'limits'> & { refreshMs?: number; devicePollMs?: number }
 }
 type Connection = {
   integrationId: string

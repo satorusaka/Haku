@@ -56,8 +56,6 @@ export function homeAssistantOAuthCredential(clientId: string, refreshToken: str
 
 /** Haku's client ID: its own origin, as IndieAuth asks. Home Assistant shows it on the login page and in the profile. */
 export const homeAssistantClientId = (origin: string) => new URL('/', origin).href
-/** On the client ID's host and port, so Home Assistant accepts it without fetching anything. */
-export const homeAssistantRedirectUri = (origin: string) => new URL('/api/v1/integrations/home-assistant/oauth/callback', origin).href
 
 /** The login page the Owner's browser opens, on the address they typed. */
 export function homeAssistantAuthorizeUrl(endpoint: string, query: Record<string, string>) {

@@ -68,6 +68,7 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
     '-subj', '/CN=api.example.com', '-addext', 'subjectAltName=DNS:api.example.com,DNS:accounts.example.com'], { stdio: 'ignore' })
   const tls = { key: readFileSync(join(directory, 'key.pem'), 'utf8'), cert: readFileSync(join(directory, 'cert.pem'), 'utf8') }
   const seen = []
+  let devicePolls = 0
   const provider = createServer(tls, (req, res) => {
     let body = ''
     req.on('data', chunk => { body += chunk })
@@ -77,6 +78,13 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
       const json = (status, value) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
       if (req.url === '/token' && form.get('grant_type') === 'authorization_code') {
         return form.get('code') === 'good-code' ? json(200, { access_token: 'access-one', refresh_token: 'refresh-one', expires_in: 3600, scope: 'profile' }) : json(400, { error: 'invalid_grant' })
+      }
+      // Device sign-in: one poll before the Owner enters the code, then the tokens.
+      if (req.url === '/device') return json(200, { device_code: 'device-one', user_code: 'WDJB-MJHT', verification_uri: 'https://accounts.example.com/device', expires_in: 600, interval: 5 })
+      if (req.url === '/token' && form.get('grant_type') === 'urn:ietf:params:oauth:grant-type:device_code') {
+        devicePolls++
+        if (form.get('device_code') !== 'device-one') return json(400, { error: 'invalid_grant' })
+        return devicePolls < 2 ? json(400, { error: 'authorization_pending' }) : json(200, { access_token: 'access-one', refresh_token: 'refresh-device', expires_in: 3600 })
       }
       if (req.url === '/me') return req.headers.authorization === 'Bearer access-one' ? json(200, { name: 'Jimmy' }) : json(401, {})
       json(404, {})
@@ -119,9 +127,16 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
       sendTo: ['api.example.com'], purpose: 'Reads your profile',
     },
   })
+  const deviceRuntime = runtimeDeclarationSchema.parse({
+    ...runtime, oauth: { ...runtime.oauth, flow: 'device', authorizeUrl: undefined, deviceUrl: 'https://api.example.com/device', authorizeParams: {} },
+  })
   const options = {
-    runtimeModules: new Map([['profile', { name: 'profile', code, trustedCertificates: {}, runtime }]]),
+    runtimeModules: new Map([
+      ['profile', { name: 'profile', code, trustedCertificates: {}, runtime }],
+      ['profile-device', { name: 'profile-device', code, trustedCertificates: {}, runtime: deviceRuntime }],
+    ]),
     runtimeTesting: {
+      devicePollMs: 20,
       resolve: async host => host === 'api.example.com' ? ['93.184.216.34'] : [], ca: [tls.cert],
       route: host => host === 'api.example.com' ? { address: '127.0.0.1', port: provider.address().port } : undefined,
     },
@@ -160,43 +175,43 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
   assert.equal((await owner('POST', '/integrations/test', config)).result, 'ready')
   const created = await owner('POST', '/integrations', config, 201)
   await waitFor(async () => (await owner('GET', `/integrations/${created.id}`)).status === 'ready')
-  const signedOut = await owner('GET', `/integrations/${created.id}/runtime`)
-  assert.deepEqual(signedOut.oauth, {
-    provider: 'Example', host: 'accounts.example.com', scopes: ['profile', 'offline'],
-    redirectUri: 'https://haku.test/api/v1/integrations/runtime/oauth/callback', signedIn: false, problem: null,
+  const signedOut = await owner('GET', `/integrations/${created.id}/sign-in`)
+  assert.deepEqual(signedOut.signIn, {
+    strategy: 'oauth', provider: 'Example', host: 'accounts.example.com', scopes: ['profile', 'offline'],
+    redirectUri: 'https://haku.test/api/v1/integrations/sign-in/callback', signedIn: false, problem: null, revocable: true, device: null,
   })
 
   // Studio asks for the provider's URL: PKCE, a single-use state, the declared scopes and extra parameters.
-  const { authorizeUrl } = await owner('POST', `/integrations/${created.id}/runtime/oauth`)
+  const { authorizeUrl } = await owner('POST', `/integrations/${created.id}/sign-in`)
   const authorize = new URL(authorizeUrl)
   assert.equal(authorize.origin + authorize.pathname, 'https://accounts.example.com/authorize')
   const asked = Object.fromEntries(authorize.searchParams)
   assert.equal(asked.response_type, 'code')
   assert.equal(asked.client_id, 'client-one')
-  assert.equal(asked.redirect_uri, signedOut.oauth.redirectUri)
+  assert.equal(asked.redirect_uri, signedOut.signIn.redirectUri)
   assert.equal(asked.scope, 'profile offline')
   assert.equal(asked.access_type, 'offline')
   assert.equal(asked.code_challenge_method, 'S256')
   assert.ok(asked.state.length >= 40)
 
   // The callback needs the Owner's session, so a link someone else opens does nothing.
-  const anonymous = await app.inject({ method: 'GET', url: `/api/v1/integrations/runtime/oauth/callback?state=${asked.state}&code=good-code` })
-  assert.equal(anonymous.headers.location, '/studio/?oauth=signed-out')
+  const anonymous = await app.inject({ method: 'GET', url: `/api/v1/integrations/sign-in/callback?state=${asked.state}&code=good-code` })
+  assert.equal(anonymous.headers.location, '/studio/?signIn=signed-out')
 
-  const back = await app.inject({ method: 'GET', url: `/api/v1/integrations/runtime/oauth/callback?state=${asked.state}&code=good-code&scope=profile`, headers: { cookie: ownerCookie } })
+  const back = await app.inject({ method: 'GET', url: `/api/v1/integrations/sign-in/callback?state=${asked.state}&code=good-code&scope=profile`, headers: { cookie: ownerCookie } })
   assert.equal(back.statusCode, 303, back.body)
-  assert.equal(back.headers.location, `/studio/integrations/${created.id}?oauth=signed-in`)
+  assert.equal(back.headers.location, `/studio/integrations/${created.id}?signIn=signed-in`)
   const exchange = seen.find(request => request.url === '/token')
   assert.equal(exchange.form.grant_type, 'authorization_code')
-  assert.equal(exchange.form.redirect_uri, signedOut.oauth.redirectUri)
+  assert.equal(exchange.form.redirect_uri, signedOut.signIn.redirectUri)
   assert.equal(createHash('sha256').update(exchange.form.code_verifier).digest('base64url'), asked.code_challenge, 'the verifier matches the challenge')
   assert.equal(exchange.headers.authorization, 'Basic ' + Buffer.from(`client-one:${clientSecret}`).toString('base64'), 'the client secret goes only to the token URL')
 
   // The module restarts signed in and reaches the API with the access token it never sees.
   await waitFor(async () => (await owner('GET', `/integrations/${created.id}/resources`)).items.some(item => item.label === 'Signed in as Jimmy'))
   assert.equal(seen.find(request => request.url === '/me').headers.authorization, 'Bearer access-one')
-  const signedIn = await owner('GET', `/integrations/${created.id}/runtime`)
-  assert.equal(signedIn.oauth.signedIn, true)
+  const signedIn = await owner('GET', `/integrations/${created.id}/sign-in`)
+  assert.equal(signedIn.signIn.signedIn, true)
   assert.ok(!JSON.stringify(signedIn).includes('access-one') && !JSON.stringify(signedIn).includes('refresh-one'), 'tokens never reach Studio')
   const { rows: [row] } = await pool.query('SELECT runtime_oauth FROM haku_v1.integrations WHERE id = $1', [created.id])
   assert.match(row.runtime_oauth, /^v1\./)
@@ -204,22 +219,41 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM haku_v1.audit_history WHERE action = 'integration.oauth-sign-in'")).rows[0].n, 1)
 
   // A state works once; a provider's refusal comes back to the connection's page with its code.
-  const replay = await app.inject({ method: 'GET', url: `/api/v1/integrations/runtime/oauth/callback?state=${asked.state}&code=good-code`, headers: { cookie: ownerCookie } })
-  assert.equal(replay.headers.location, '/studio/integrations?oauth=OAUTH_STATE_INVALID')
-  const again = new URL((await owner('POST', `/integrations/${created.id}/runtime/oauth`)).authorizeUrl).searchParams.get('state')
-  const denied = await app.inject({ method: 'GET', url: `/api/v1/integrations/runtime/oauth/callback?state=${again}&error=access_denied`, headers: { cookie: ownerCookie } })
-  assert.equal(denied.headers.location, `/studio/integrations/${created.id}?oauth=OAUTH_DENIED&providerError=access_denied`)
-  const third = new URL((await owner('POST', `/integrations/${created.id}/runtime/oauth`)).authorizeUrl).searchParams.get('state')
-  const bad = await app.inject({ method: 'GET', url: `/api/v1/integrations/runtime/oauth/callback?state=${third}&code=bad-code`, headers: { cookie: ownerCookie } })
-  assert.equal(bad.headers.location, `/studio/integrations/${created.id}?oauth=OAUTH_EXCHANGE_FAILED&providerError=invalid_grant`)
-  assert.equal((await owner('GET', `/integrations/${created.id}/runtime`)).oauth.signedIn, true, 'a failed sign-in keeps the one that works')
+  const replay = await app.inject({ method: 'GET', url: `/api/v1/integrations/sign-in/callback?state=${asked.state}&code=good-code`, headers: { cookie: ownerCookie } })
+  assert.equal(replay.headers.location, '/studio/integrations?signIn=OAUTH_STATE_INVALID')
+  const again = new URL((await owner('POST', `/integrations/${created.id}/sign-in`)).authorizeUrl).searchParams.get('state')
+  const denied = await app.inject({ method: 'GET', url: `/api/v1/integrations/sign-in/callback?state=${again}&error=access_denied`, headers: { cookie: ownerCookie } })
+  assert.equal(denied.headers.location, `/studio/integrations/${created.id}?signIn=OAUTH_DENIED&providerError=access_denied`)
+  const third = new URL((await owner('POST', `/integrations/${created.id}/sign-in`)).authorizeUrl).searchParams.get('state')
+  const bad = await app.inject({ method: 'GET', url: `/api/v1/integrations/sign-in/callback?state=${third}&code=bad-code`, headers: { cookie: ownerCookie } })
+  assert.equal(bad.headers.location, `/studio/integrations/${created.id}?signIn=OAUTH_EXCHANGE_FAILED&providerError=invalid_grant`)
+  assert.equal((await owner('GET', `/integrations/${created.id}/sign-in`)).signIn.signedIn, true, 'a failed sign-in keeps the one that works')
 
   // Signing out forgets the tokens and restarts the module signed out.
-  await owner('DELETE', `/integrations/${created.id}/runtime/oauth`, undefined, 204)
+  await owner('DELETE', `/integrations/${created.id}/sign-in`, undefined, 204)
   assert.equal((await pool.query('SELECT runtime_oauth FROM haku_v1.integrations WHERE id = $1', [created.id])).rows[0].runtime_oauth, null)
-  await waitFor(async () => (await owner('GET', `/integrations/${created.id}/runtime`)).oauth?.signedIn === false)
+  await waitFor(async () => (await owner('GET', `/integrations/${created.id}/sign-in`)).signIn?.signedIn === false)
+
+  // Device sign-in: Studio shows a short code, the Owner enters it on the provider's site, and Haku polls until done.
+  const device = await owner('POST', '/integrations', { ...config, name: 'Profile on TV', endpoint: 'haku-runtime://profile-device' }, 201)
+  const before = (await owner('GET', `/integrations/${device.id}/sign-in`)).signIn
+  assert.equal(before.strategy, 'device')
+  assert.equal(before.redirectUri, null, 'nothing to register for a device sign-in')
+  assert.equal(before.host, 'api.example.com')
+  const started = await owner('POST', `/integrations/${device.id}/sign-in`)
+  assert.equal(started.device.userCode, 'WDJB-MJHT')
+  assert.equal(started.device.verificationUri, 'https://accounts.example.com/device')
+  assert.equal(started.device.status, 'waiting')
+  assert.ok(!JSON.stringify(started).includes('device-one'), 'the device code Haku polls with stays on the server')
+  const deviceAsked = seen.find(request => request.url === '/device')
+  assert.equal(deviceAsked.form.scope, 'profile offline')
+  await waitFor(async () => (await owner('GET', `/integrations/${device.id}/sign-in`)).signIn.device.status === 'signed-in')
+  assert.equal(devicePolls, 2)
+  await waitFor(async () => (await owner('GET', `/integrations/${device.id}/sign-in`)).signIn.signedIn)
+  await owner('DELETE', `/integrations/${device.id}/sign-in`, undefined, 204)
+  assert.equal((await owner('GET', `/integrations/${device.id}/sign-in`)).signIn.device, null, 'revoking forgets the finished device sign-in')
 
   // A connection without a sign-in has none to start.
   await owner('DELETE', `/integrations/${created.id}`, undefined, 204)
-  await owner('POST', `/integrations/${created.id}/runtime/oauth`, undefined, 404)
+  await owner('POST', `/integrations/${created.id}/sign-in`, undefined, 404)
 })
