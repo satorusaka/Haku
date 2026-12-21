@@ -17,7 +17,7 @@ import type { ExternalEnrollment, IntegrationConfiguration, IntegrationUpdate } 
 import { integrationCredentialCipher } from './credentials.ts'
 import { connectExternalAdapter } from './external-session.ts'
 import type { RuntimeModuleDefinition } from './runtime/registry.ts'
-import type { AdapterSessionUpdate } from './external-session.ts'
+import type { ProviderEvent } from './provider-events.ts'
 import { connectHomeAssistant } from './home-assistant-session.ts'
 import {
   HomeAssistantSignInRejected, homeAssistantAuthorizeUrl, homeAssistantClientId, homeAssistantOAuthCredential, homeAssistantRedirectUri,
@@ -65,7 +65,7 @@ type Session = Awaited<ReturnType<typeof connectExternalAdapter>> & {
 type SettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string }
 /** Searches one connection runs at once: the Owner types faster than a module answers. */
 const maximumSearches = 2
-type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome'] | 'unavailable'
+type InvocationOutcome = Extract<ProviderEvent, { type: 'result' }>['outcome'] | 'unavailable'
 type Connected = {
   generation: string
   session: Session
@@ -204,7 +204,7 @@ export function createIntegrationLifecycle(
     let status: Status
     const pending: Connected['pending'] = new Map()
     try {
-      const onUpdate = async (update: AdapterSessionUpdate, sessionSignal: AbortSignal) => {
+      const onUpdate = async (update: ProviderEvent, sessionSignal: AbortSignal) => {
         if (signal.aborted || sessionSignal.aborted) throw new Error('Integration was interrupted.')
         let current = true
         let identities: CatalogResourceIdentity[] | null | undefined

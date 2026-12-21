@@ -13,7 +13,7 @@ import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts
 import { readHttpImage } from './bounded-http.ts'
 import { HomeAssistantSignInRejected, homeAssistantAccessTokens, keepAliveMs } from './home-assistant-oauth.ts'
 import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, lightDims, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from './home-assistant-controls.ts'
-import type { AdapterSessionOutcome, AdapterSessionUpdate } from './external-session.ts'
+import type { ProviderEvent, ProviderSessionOutcome } from './provider-events.ts'
 import { coverActs, coverPosition as cover, coverReport, coverService } from './home-assistant-covers.ts'
 import { fanControl, fanControlReport, fanControlService } from './home-assistant-fans.ts'
 import { lightControl, lightControlReport, lightControlService, lightWarms, lightWarmth, lightWarmthReport } from './home-assistant-lights.ts'
@@ -117,8 +117,8 @@ type HomeAssistantResource = {
   state: HomeAssistantState; events?: { value: ReturnType<typeof calendarReport> | ReturnType<typeof weatherReport>; json: string }
   nextNumericAt?: number
 }
-type ChangeEvent = Omit<Extract<AdapterV1FromAdapter, { type: 'event' }>, 'v' | 'generation' | 'seq'>
-type InvocationOutcome = Extract<AdapterSessionUpdate, { type: 'result' }>['outcome']
+type ChangeEvent = Omit<Extract<ProviderEvent, { type: 'event' }>, 'seq'>
+type InvocationOutcome = Extract<ProviderEvent, { type: 'result' }>['outcome']
 
 function capabilityOf(id: string) {
   const domain = id.slice(0, id.indexOf('.'))
@@ -647,7 +647,7 @@ function partObservations(device: AdapterV1Resource, parts: readonly DevicePart[
 
 export async function connectHomeAssistant(
   connection: { generation: string; endpoint: string; credential: string; settings?: Record<string, string> },
-  onUpdate: (update: AdapterSessionUpdate, signal: AbortSignal) => Promise<void>,
+  onUpdate: (update: ProviderEvent, signal: AbortSignal) => Promise<void>,
   socketOptions?: Parameters<typeof dialAdapterSocket>[3],
 ) {
   const { endpoint, credential, generation } = connection
@@ -724,7 +724,7 @@ export async function connectHomeAssistant(
   let haModeIcons: ModeIcons = {}
   let locationName: string | null = null
   let calendarTimer: NodeJS.Timeout | undefined
-  let status: AdapterSessionOutcome | undefined
+  let status: ProviderSessionOutcome | undefined
   let live = false
   let flushing = false
   let refreshingPrecision = false
@@ -752,14 +752,14 @@ export async function connectHomeAssistant(
     clearTimeout(numericTimer)
   }
 
-  function close(outcome: AdapterSessionOutcome) {
+  function close(outcome: ProviderSessionOutcome) {
     if (status) return
     status = outcome
     stopWork()
     channel.close()
   }
 
-  const closed = new Promise<AdapterSessionOutcome>(resolve => {
+  const closed = new Promise<ProviderSessionOutcome>(resolve => {
     channel.onClosed = () => {
       if (!status) {
         status = 'offline'
@@ -768,8 +768,8 @@ export async function connectHomeAssistant(
       resolve(status)
     }
   })
-  const envelope = () => ({ v: 1 as const, generation, seq: ++seq })
-  async function emit(update: AdapterSessionUpdate) {
+  const envelope = () => ({ seq: ++seq })
+  async function emit(update: ProviderEvent) {
     if (status) return
     await onUpdate(update, lifetime.signal)
   }

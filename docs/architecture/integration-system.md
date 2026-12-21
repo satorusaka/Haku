@@ -14,6 +14,12 @@ A proposed first adapter uses Home Assistant's entity updates for initial and ch
 
 For the MVP, the proposed approach is to run the trusted Home Assistant adapter as a module inside the Haku process. Fastify handles browser traffic. Haku's application code checks permissions and calls the adapter through the integration contract. A later community adapter host can use the same contract across an isolation boundary. The host and packaging design remain open.
 
+## Providers (current, P-HAK-19)
+
+Each connection names its **provider kind**: `home-assistant` (native code in the server), `extension` (an installed extension's sandboxed runtime module at `haku-runtime://<module>`, [ADR-041](../decisions/ADR-041-sandboxed-extension-code.md)) or `adapter` (an external WebSocket adapter, being retired). `apps/server/src/v1/modules/integrations/providers.ts` describes each kind once: where it runs, its address and sign-in, its capabilities and settings, what it serves (artwork, history, calendar ranges) and command spacing. Code outside the providers reads that description instead of checking a provider's name.
+
+Every provider session reports in one event model (`provider-events.ts`): ready, catalog, resource changes, observations, baseline complete, change events and command results, plus how the session ended. The adapter protocol's wire envelope stays at the transport, so the lifecycle, catalog and observations read the same events whichever kind produced them.
+
 Jellyfin, Immich, weather and calendar providers, Beszel, and Singapore transit data remain integration candidates.
 
 See [actions and permissions](../sdk/actions-and-permissions.md), [backgrounds](visual-system.md), and [extension packaging](../sdk/extension-packaging.md).
