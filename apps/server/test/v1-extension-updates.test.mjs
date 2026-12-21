@@ -131,12 +131,14 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   let clock = Date.parse('2026-12-20T10:00:00+08:00')
   const at = text => { clock = Date.parse(text) }
   let updates
+  // What the connection's counters say (HAK-515); the real ones come from the integration lifecycle.
+  let counters = { rejectedReports: 0, budgetHits: 0 }
   lifecycle = createIntegrationLifecycle(pool, randomBytes(32), {})
   const setupCode = opaqueToken()
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: randomBytes(32), integrations: lifecycle,
     setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600_000 },
-    extensions: { ...githubExtensions(github.read), updates: { now: () => clock, onReady: handle => { updates = handle } } },
+    extensions: { ...githubExtensions(github.read), updates: { now: () => clock, onReady: handle => { updates = handle }, health: async () => counters } },
   })
   await lifecycle.start()
   const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
@@ -298,4 +300,21 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   assert.deepEqual([found.activeVersion, found.update.skipped, found.update.watchUntil], ['1.0.1', ['1.0.2', '1.0.4', '1.1.2'], null])
   const { rows: actors } = await pool.query("SELECT actor_type, action FROM haku_v1.audit_history WHERE action LIKE 'extension.%' ORDER BY sequence")
   assert.deepEqual(actors.filter(row => row.actor_type === 'system').map(row => row.action), ['extension.update', 'extension.update', 'extension.rollback', 'extension.update'])
+
+  // 1.0.6 still connects, but its module keeps running out of budget: that counts as broken too (HAK-515).
+  github.publish('1.0.6')
+  await waitFor(async () => await status() === 'ready')
+  assert.equal((await owner('POST', path + '/check')).candidate.version, '1.0.6')
+  at('2026-12-30T03:30:00+08:00')
+  await updates.tick()
+  assert.equal((await state()).activeVersion, '1.0.6')
+  await waitFor(async () => await status() === 'ready')
+  at('2026-12-30T03:45:00+08:00')
+  await updates.tick()
+  assert.equal((await state()).activeVersion, '1.0.6', 'A working update with clean counters stays.')
+  counters = { rejectedReports: 0, budgetHits: 5 }
+  at('2026-12-30T03:50:00+08:00')
+  await updates.tick()
+  found = await state()
+  assert.deepEqual([found.activeVersion, found.update.lastEvent.kind, found.update.lastEvent.from], ['1.0.1', 'rolledBack', '1.0.6'])
 })

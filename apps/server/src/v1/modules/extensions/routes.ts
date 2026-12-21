@@ -19,7 +19,7 @@ import {
   listInstalledExtensions, removeExtension, removeExtensionSource, rollbackExtension, updateExtension,
 } from './store.ts'
 import { createExtensionUpdates } from './updates.ts'
-import type { ExtensionUpdates, UpdatePolicy } from './updates.ts'
+import type { ExtensionUpdateOptions, ExtensionUpdates, UpdatePolicy } from './updates.ts'
 import { listUpdateStates, readUpdateState } from './update-state.ts'
 import { noticeStudio } from '../studio/changes.ts'
 
@@ -52,7 +52,11 @@ export type ExtensionOptions = {
   githubClientId?: string
   githubDevice?: GitHubDeviceTransport
   /** Automatic updates (HAK-393). The server passes intervalMs to run the background pass; tests drive it through onReady. */
-  updates?: { intervalMs?: number; autoApply?: boolean; now?: () => number; onReady?: (updates: ExtensionUpdates) => void }
+  updates?: {
+    intervalMs?: number; autoApply?: boolean; now?: () => number; onReady?: (updates: ExtensionUpdates) => void
+    /** Tests only: reads a connection's counters instead of the integration lifecycle. */
+    health?: ExtensionUpdateOptions['health']
+  }
 }
 
 function presentRelease(staged: StagedExtension, curated: boolean, codeNoticeSeen: boolean, widening: V1RuntimeWidening[]) {
@@ -121,7 +125,13 @@ export function registerExtensionRoutes(
     return result
   }
 
-  const updates = createExtensionUpdates({ pool, github, notify, now: options.updates?.now, autoApply: options.updates?.autoApply })
+  const updates = createExtensionUpdates({
+    pool, github, notify, now: options.updates?.now, autoApply: options.updates?.autoApply,
+    health: options.updates?.health ?? (integrations && (async id => {
+      const status = await integrations.runtimeStatus(id)
+      return { rejectedReports: integrations.rejectedReports(id), budgetHits: status?.budgetHits ?? 0 }
+    })),
+  })
   options.updates?.onReady?.(updates)
   if (options.updates?.intervalMs) {
     const stop = updates.start(options.updates.intervalMs, () => app.log.warn('Haku v1 could not check or apply extension updates'))
