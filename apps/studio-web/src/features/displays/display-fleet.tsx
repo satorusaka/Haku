@@ -24,6 +24,7 @@ import { allSpaces, DisplaysToolbar, NewDisplayButton } from "@/routes/displays-
 import { DisplayRowActions } from "./display-row-actions"
 import { NewDisplayDialog } from "./new-display-dialog"
 import { AddDisplayDialog } from "./add-display-dialog"
+import { DisplayGridMock, type GridVariant } from "./display-grid-mock"
 
 const columnLabel = "font-mono text-xs font-normal tracking-[0.1em] text-haku-tertiary uppercase"
 
@@ -129,6 +130,9 @@ export function DisplayFleet() {
         <EmptyState icon={<StudioIcon icon={SearchIcon} />} title="No displays match your filters"
           description="Check the spelling or clear the filters."
           action={<Button variant="outline" onClick={() => setSearchParams({}, { replace: true })}>Clear filters</Button>} />
+      ) : searchParams.get("grid") ? (
+        <DisplayGridMock variant={searchParams.get("grid") as GridVariant} displays={rows} spaceNames={spaceNames}
+          isOwner={isOwner} onPair={openPair} onAdd={openCreate} />
       ) : (
         <>
           <Table aria-label="Displays" render={<div className="hidden md:block" />}
