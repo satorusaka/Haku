@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { v2ActionNameSchema } from './v2-capabilities.ts'
-import { adapterV1CapabilityNameSchema } from './v1-adapter.ts'
+import { providerCapabilityNameSchema } from './v1-provider.ts'
 import { iconNameSchema } from './icons.ts'
 import { calendarColors } from './v3/calendar-range.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
@@ -31,11 +31,11 @@ export const v1DisplayRevisionPageSchema = page(revisionSummary)
 export const v1DisplayRevisionSchema = revisionSummary.extend({ configuration: v1ConfigurationSchema })
 export const v1PairingPageSchema = page(z.object({ id, displayId: id, createdAt: date, revokedAt: date.nullable(), lastSeenAt: date }))
 const resourceSummary = z.object({
-  id, integrationId: id, label: name, allowDeviceControl: z.boolean(), capabilities: z.array(adapterV1CapabilityNameSchema).min(1).max(16),
+  id, integrationId: id, label: name, allowDeviceControl: z.boolean(), capabilities: z.array(providerCapabilityNameSchema).min(1).max(16),
   availability: z.enum(['ready', 'stale', 'unavailable', 'retired']),
   /** The device's resource when this one is a part of it (ADR-036). */
   partOf: id.optional(),
-  /** The resource's place in pickers when its adapter gives one, lowest first; others follow by label. */
+  /** The resource's place in pickers when its provider gives one, lowest first; others follow by label. */
   order: z.int().min(0).max(1999).optional(),
   /**
    * A calendar's colour in every widget (HAK-371): the Owner's choice when colorChosen, else automaticColor (its
@@ -76,7 +76,7 @@ export const v1IntegrationImpactSchema = z.object({
   displayIds: z.array(id).max(500), resourceCount: z.int().nonnegative(),
 })
 export const v1IntegrationSchema = z.object({
-  id, name, kind: z.enum(['home-assistant', 'extension', 'adapter']), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
+  id, name, kind: z.enum(['home-assistant', 'extension']), enabled: z.boolean(), allowDeviceControl: z.boolean(), lastGoodAt: date.nullable(),
   status: z.enum(['connecting', 'ready', 'offline', 'invalidCredentials', 'incompatible', 'disabled']),
   /** The installed extension whose capabilities the connection provides (ADR-031). Older servers omit it. */
   extensionId: id.nullable().optional(),
@@ -86,9 +86,9 @@ export const v1IntegrationSchema = z.object({
   resourcesOmitted: z.int().nonnegative().optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
-/** The editable connection of a Home Assistant, extension or adapter integration. Summaries leave the endpoint out. */
+/** The editable connection of an integration. Summaries leave the endpoint out. */
 export const v1IntegrationConnectionSchema = z.object({
-  id, name, kind: z.enum(['home-assistant', 'extension', 'adapter']), endpoint: z.string().min(1).max(2048),
+  id, name, kind: z.enum(['home-assistant', 'extension']), endpoint: z.string().min(1).max(2048),
   /** The linked extension's adapter settings: a plain one's value, and only whether a secret one is set. */
   settings: z.record(z.string().max(32), z.union([z.object({ set: z.boolean() }), z.object({ value: z.string().max(16384).nullable() })])).optional(),
   /** Home Assistant only: whether it uses Sign in with Home Assistant rather than a long-lived access token. */

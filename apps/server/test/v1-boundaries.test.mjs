@@ -9,7 +9,7 @@ const source = fileURLToPath(new URL('../src/', import.meta.url))
 const v1 = resolve(source, 'v1')
 const modules = resolve(v1, 'modules')
 const integrations = resolve(modules, 'integrations')
-const transports = new Set(['adapter-ingress.ts', 'adapter-socket.ts', 'bounded-http.ts', 'external-session.ts',
+const transports = new Set(['provider-ingress.ts', 'endpoint-policy.ts', 'bounded-http.ts', 'external-session.ts',
   // The provider event model every session reports in (HAK-509): types and a pure envelope strip.
   'provider-events.ts'])
 // Home Assistant's own code (HAK-507): its session, sign-in and pure mapping. It stays as independent as a sandboxed

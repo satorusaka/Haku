@@ -4,8 +4,8 @@ import { createServer } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import { test } from 'node:test'
 import { WebSocketServer } from 'ws'
-import { adapterV1Subprotocol } from '@haku/contracts'
-import { dialAdapterSocket, resolveAdapterEndpoint } from '../src/v1/modules/integrations/adapter-socket.ts'
+import { providerSubprotocol } from '@haku/contracts'
+import { dialHomeAssistantSocket, resolveHomeAssistantSocket } from '../src/v1/modules/integrations/endpoint-policy.ts'
 
 const privateDockerHosts = new Set(['adapter.test'])
 const resolves = (...addresses) => async () => addresses.map(address => ({ address, family: address.includes(':') ? 6 : 4 }))
@@ -13,33 +13,33 @@ const resolves = (...addresses) => async () => addresses.map(address => ({ addre
 test('v1 adapter endpoint policy checks schemes and every address before dialing', async () => {
   const invalid = { reason: 'invalidEndpoint' }
   const restricted = { reason: 'restrictedEndpoint' }
-  const https = await resolveAdapterEndpoint('home-assistant', 'https://ha.test/base', { lookupAll: resolves('192.168.1.12') })
+  const https = await resolveHomeAssistantSocket('https://ha.test/base', { lookupAll: resolves('192.168.1.12') })
   assert.equal(https.url.href, 'wss://ha.test/base/api/websocket')
   assert.equal(https.address.address, '192.168.1.12')
-  const http = await resolveAdapterEndpoint('home-assistant', 'http://10.0.0.2:8123/base/')
+  const http = await resolveHomeAssistantSocket('http://10.0.0.2:8123/base/')
   assert.equal(http.url.href, 'ws://10.0.0.2:8123/base/api/websocket')
-  assert.equal((await resolveAdapterEndpoint('home-assistant', 'http://[fd00::4]:8123')).address.family, 6)
-  await assert.rejects(resolveAdapterEndpoint('home-assistant', 'http://203.0.113.1'), restricted)
-  await assert.rejects(resolveAdapterEndpoint('home-assistant', 'https://169.254.169.254'), restricted)
-  await assert.rejects(resolveAdapterEndpoint('home-assistant', 'http://2130706433'), restricted)
-  await assert.rejects(resolveAdapterEndpoint('home-assistant', 'https://[::ffff:127.0.0.1]'), restricted)
-  await assert.rejects(resolveAdapterEndpoint('home-assistant', 'https://[fe80::1]'), restricted)
-  await assert.rejects(resolveAdapterEndpoint('adapter', 'wss://ha.test/ws?secret=secret'), invalid)
-  await assert.rejects(resolveAdapterEndpoint('adapter', 'wss://foo:bar@ha.test/ws'), invalid)
-  await assert.rejects(resolveAdapterEndpoint('adapter', 'https://ha.test/ws'), invalid)
-  await assert.rejects(resolveAdapterEndpoint('adapter', 'ws+unix:///local.sock'), invalid)
-  await assert.rejects(resolveAdapterEndpoint('adapter', 'ws://adapter.test', { lookupAll: resolves('10.0.0.10') }), restricted)
-  await assert.rejects(resolveAdapterEndpoint('adapter', 'ws://10.0.0.10', { privateDockerHosts }), restricted)
-  await assert.rejects(resolveAdapterEndpoint('adapter', 'ws://adapter.test', {
+  assert.equal((await resolveHomeAssistantSocket('http://[fd00::4]:8123')).address.family, 6)
+  await assert.rejects(resolveHomeAssistantSocket('http://203.0.113.1'), restricted)
+  await assert.rejects(resolveHomeAssistantSocket('https://169.254.169.254'), restricted)
+  await assert.rejects(resolveHomeAssistantSocket('http://2130706433'), restricted)
+  await assert.rejects(resolveHomeAssistantSocket('https://[::ffff:127.0.0.1]'), restricted)
+  await assert.rejects(resolveHomeAssistantSocket('https://[fe80::1]'), restricted)
+  await assert.rejects(resolveHomeAssistantSocket('adapter', 'wss://ha.test/ws?secret=secret'), invalid)
+  await assert.rejects(resolveHomeAssistantSocket('adapter', 'wss://foo:bar@ha.test/ws'), invalid)
+  await assert.rejects(resolveHomeAssistantSocket('adapter', 'https://ha.test/ws'), invalid)
+  await assert.rejects(resolveHomeAssistantSocket('adapter', 'ws+unix:///local.sock'), invalid)
+  await assert.rejects(resolveHomeAssistantSocket('adapter', 'ws://adapter.test', { lookupAll: resolves('10.0.0.10') }), restricted)
+  await assert.rejects(resolveHomeAssistantSocket('adapter', 'ws://10.0.0.10', { privateDockerHosts }), restricted)
+  await assert.rejects(resolveHomeAssistantSocket('adapter', 'ws://adapter.test', {
     privateDockerHosts, lookupAll: resolves('192.168.1.50', '203.0.113.1'),
   }), restricted)
-  await assert.rejects(resolveAdapterEndpoint('adapter', 'wss://adapter.test', {
+  await assert.rejects(resolveHomeAssistantSocket('adapter', 'wss://adapter.test', {
     lookupAll: resolves('192.168.1.50', '127.0.0.1'),
   }), restricted)
-  await assert.rejects(resolveAdapterEndpoint('adapter', 'wss://adapter.test', {
+  await assert.rejects(resolveHomeAssistantSocket('adapter', 'wss://adapter.test', {
     lookupAll: async () => { throw new Error('sensitive resolver message') },
   }), { reason: 'unreachable', message: 'Adapter endpoint could not be reached.' })
-  const endpoint = await resolveAdapterEndpoint('adapter', 'ws://adapter.test/path', {
+  const endpoint = await resolveHomeAssistantSocket('adapter', 'ws://adapter.test/path', {
     privateDockerHosts, lookupAll: resolves('172.17.0.3', '192.168.1.40'),
   })
   assert.deepEqual(endpoint.address, { address: '172.17.0.3', family: 4 })
@@ -88,22 +88,22 @@ test('v1 external adapter uses its pinned socket address and never follows redir
       return [{ address: privateAddress, family: 4 }]
     },
   }
-  const connected = await dialAdapterSocket('adapter', endpoint + '/fixture', key, options)
+  const connected = await dialHomeAssistantSocket('adapter', endpoint + '/fixture', key, options)
   const [frame] = await once(connected, 'message')
-  assert.equal(connected.protocol, adapterV1Subprotocol)
+  assert.equal(connected.protocol, providerSubprotocol)
   assert.equal(frame.toString(), 'fixture frame')
   connected.terminate()
-  const redirected = await dialAdapterSocket('adapter', endpoint + '/redirect', key, options)
+  const redirected = await dialHomeAssistantSocket('adapter', endpoint + '/redirect', key, options)
   const [error] = await once(redirected, 'error')
   assert.match(error.message, /302/)
-  const stalled = await dialAdapterSocket('adapter', endpoint + '/stall', key, options)
+  const stalled = await dialHomeAssistantSocket('adapter', endpoint + '/stall', key, options)
   const [timeout] = await once(stalled, 'error')
   assert.match(timeout.message, /timed out|closed before/i)
   assert.ok(!timeout.message.includes(key))
   assert.deepEqual(requests, [
-    ['/fixture', host + ':' + port, 'Bearer ' + key, adapterV1Subprotocol],
-    ['/redirect', host + ':' + port, 'Bearer ' + key, adapterV1Subprotocol],
-    ['/stall', host + ':' + port, 'Bearer ' + key, adapterV1Subprotocol],
+    ['/fixture', host + ':' + port, 'Bearer ' + key, providerSubprotocol],
+    ['/redirect', host + ':' + port, 'Bearer ' + key, providerSubprotocol],
+    ['/stall', host + ':' + port, 'Bearer ' + key, providerSubprotocol],
   ])
   assert.equal(lookups, 3)
 })

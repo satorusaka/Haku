@@ -1,6 +1,6 @@
-import type { AdapterV1FromAdapter, V1RuntimeInputState } from '@haku/contracts'
+import type { ProviderFrame, V1RuntimeInputState } from '@haku/contracts'
 
-export type ProviderObservation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
+export type ProviderObservation = Extract<ProviderFrame, { type: 'observations' }>['observations'][number]
 export type CatalogResourceIdentity = { id: string; key: string; capabilities: string[] }
 type Report = { value: ProviderObservation['value']; generation: string; sourceTime: string; receivedAt: string; acceptedAt: number; version: number }
 type Source = { generation: string; connected: boolean; byKey: Map<string, CatalogResourceIdentity>; reports: Map<string, Map<string, Report>> }

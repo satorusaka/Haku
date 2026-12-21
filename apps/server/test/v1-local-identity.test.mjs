@@ -694,7 +694,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
             if (active.get(integrationId)?.socket === socket) active.delete(integrationId)
           })
           const announce = () => {
-            send({ type: 'ready', major: 1, adapterName: 'Fixture sensor', adapterVersion: '1.0', providerInstanceId: announcedProviderId,
+            send({ type: 'ready', adapterName: 'Fixture sensor', adapterVersion: '1.0', providerInstanceId: announcedProviderId,
               capabilities: sensor.capabilities })
             const observedSensor = announcedProviderId === providerInstanceId ? sensor : { ...sensor, label: 'Replacement provider' }
             send({ type: 'catalog', snapshotId, batch: 0, final: true, resources: [observedSensor] })

@@ -94,7 +94,7 @@ async function fakeAdapter(t) {
         generation = frame.generation
         const snapshotId = randomUUID()
         const at = new Date().toISOString()
-        send({ type: 'ready', major: 1, adapterName: 'Contributions', adapterVersion: '1.0', providerInstanceId: token,
+        send({ type: 'ready', adapterName: 'Contributions', adapterVersion: '1.0', providerInstanceId: token,
           capabilities: [graph.name, 'example.other.feed.v1', 'sensor.number.v1'] })
         send({ type: 'catalog', snapshotId, batch: 0, final: true, resources: [
           { key: 'octocat', label: 'octocat', capabilities: [graph.name, 'sensor.number.v1'] },

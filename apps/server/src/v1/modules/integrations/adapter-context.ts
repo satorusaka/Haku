@@ -1,14 +1,18 @@
 import { isProviderKind, providerOf } from './providers.ts'
 import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue } from '@haku/contracts'
-import type { FieldIssue, V1ExtensionManifest } from '@haku/contracts'
+import type { FieldIssue, V1ExtensionManifest, providerHouseholdSchema } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
-import type { AdapterContext } from './external-session.ts'
+import type { z } from 'zod'
 import { V1Problem } from '../../problem.ts'
 import { isRuntimeEndpoint, runtimeDeclarationFromManifest } from './runtime/registry.ts'
 import type { RuntimeModuleDefinition } from './runtime/registry.ts'
 
-export type { AdapterContext }
-/** An extension's adapter declaration. An adapter without a linked extension, or whose extension asks for neither, gets neither. */
+/**
+ * What a module gets from Haku: the household location when its extension asks for it, and the Owner's values for the
+ * settings it declares.
+ */
+export type AdapterContext = { household?: z.infer<typeof providerHouseholdSchema>; settings?: Record<string, string> }
+/** An extension's `adapter` declaration: the settings and household location its module asks for. */
 export type AdapterDeclaration = NonNullable<V1ExtensionManifest['adapter']>
 
 /** The manifest of an installed extension's active release, if any. */
@@ -59,8 +63,8 @@ export async function readRuntimeModule(db: Pool | PoolClient, endpoint: string,
   return runtime && { name: row.key, code: row.code, runtime, trustedCertificates: {} }
 }
 
-/** The household's location for adapters, or null while the Owner hasn't set one. */
-export async function readHouseholdForAdapters(db: Pool | PoolClient) {
+/** The household's location for modules, or null while the Owner hasn't set one. */
+export async function readHouseholdLocation(db: Pool | PoolClient) {
   const { rows: [row] } = await db.query<{ latitude: number | null; longitude: number | null; time_zone: string | null }>(
     'SELECT latitude, longitude, time_zone FROM haku_v1.household_settings WHERE singleton')
   return row?.latitude != null && row.longitude != null && row.time_zone
@@ -99,7 +103,7 @@ export function resolveAdapterSettings(declaration: AdapterDeclaration | undefin
 
 export async function adapterContext(db: Pool | PoolClient, declaration: AdapterDeclaration | undefined, settings: Record<string, string> | undefined): Promise<AdapterContext> {
   const context: AdapterContext = {}
-  if (declaration?.household) context.household = await readHouseholdForAdapters(db)
+  if (declaration?.household) context.household = await readHouseholdLocation(db)
   if (declaration?.settings?.length) context.settings = settings ?? {}
   return context
 }

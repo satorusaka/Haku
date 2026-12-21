@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema, adapterV1ResourceSchema, v2StandardCapabilities } from '@haku/contracts'
-import { AdapterProtocolError, createAdapterIngress } from '../src/v1/modules/integrations/adapter-ingress.ts'
+import { providerFrameBytes, providerFrameSchema, providerFromHakuSchema, providerResourceSchema, v2StandardCapabilities } from '@haku/contracts'
+import { ProviderProtocolError, createProviderIngress } from '../src/v1/modules/integrations/provider-ingress.ts'
 
 const generation = randomUUID()
 const snapshotId = randomUUID()
 const light = { key: 'light.kitchen', label: 'Kitchen light', capabilities: ['light.power.v1'] }
 const sensor = { key: 'sensor.kitchen', label: 'Kitchen temperature', capabilities: ['sensor.number.v1'] }
 const reportedAt = '2026-01-01T12:00:00Z'
-const ready = { type: 'ready', major: 1, adapterName: 'Example', adapterVersion: '1.0', providerInstanceId: randomUUID(),
+const ready = { type: 'ready', adapterName: 'Example', adapterVersion: '1.0', providerInstanceId: randomUUID(),
   capabilities: [...light.capabilities, ...sensor.capabilities] }
 const catalog = { type: 'catalog', snapshotId, batch: 0, final: true, resources: [light, sensor] }
 const observation = { key: light.key, capability: 'light.power.v1', reportedAt, availability: 'ready', value: { isOn: true } }
@@ -20,39 +20,39 @@ const encode = (seq, body) => Buffer.from(JSON.stringify(envelope(seq, body)))
 
 test('v1 adapter schemas validate directions, capability names and bounded values', () => {
   const hello = envelope(1, { type: 'hello', integrationId: randomUUID(), supportedMajors: [1] })
-  assert.equal(adapterV1FromHakuSchema.safeParse(hello).success, true)
-  assert.equal(adapterV1FromAdapterSchema.safeParse(hello).success, false)
-  assert.equal(adapterV1FromHakuSchema.safeParse(envelope(1, ready)).success, false)
-  assert.equal(adapterV1FromAdapterSchema.safeParse(envelope(1, { ...ready, providerInstanceId: undefined })).success, false)
-  assert.equal(adapterV1FromAdapterSchema.safeParse(envelope(1, { ...ready, capabilities: ['sensor.number.v2'] })).success, true)
-  assert.equal(adapterV1ResourceSchema.safeParse({ ...light, icon: 'lightbulb' }).success, true, 'an icon from the Haku set')
-  assert.equal(adapterV1ResourceSchema.safeParse({ ...light, icon: 'mdi:lightbulb' }).success, false)
+  assert.equal(providerFromHakuSchema.safeParse(hello).success, true)
+  assert.equal(providerFrameSchema.safeParse(hello).success, false)
+  assert.equal(providerFromHakuSchema.safeParse(envelope(1, ready)).success, false)
+  assert.equal(providerFrameSchema.safeParse(envelope(1, { ...ready, providerInstanceId: undefined })).success, false)
+  assert.equal(providerFrameSchema.safeParse(envelope(1, { ...ready, capabilities: ['sensor.number.v2'] })).success, true)
+  assert.equal(providerResourceSchema.safeParse({ ...light, icon: 'lightbulb' }).success, true, 'an icon from the Haku set')
+  assert.equal(providerResourceSchema.safeParse({ ...light, icon: 'mdi:lightbulb' }).success, false)
   // A part of a device names the device's key (ADR-036), never its own.
   const part = { key: 'climate.bedroom#fan_mode', label: 'Bedroom AC · Fan mode', capabilities: ['control.mode.v1'], partOf: 'climate.bedroom' }
-  assert.equal(adapterV1ResourceSchema.safeParse(part).success, true, 'a device part')
-  assert.equal(adapterV1ResourceSchema.safeParse({ ...part, partOf: part.key }).success, false, 'not a part of itself')
-  assert.equal(adapterV1ResourceSchema.safeParse({ ...part, partOf: '' }).success, false)
+  assert.equal(providerResourceSchema.safeParse(part).success, true, 'a device part')
+  assert.equal(providerResourceSchema.safeParse({ ...part, partOf: part.key }).success, false, 'not a part of itself')
+  assert.equal(providerResourceSchema.safeParse({ ...part, partOf: '' }).success, false)
   const invoke = envelope(2, { type: 'invoke', invocationId: randomUUID(), key: light.key, capability: 'light.power.v1',
     action: 'setPower', args: { isOn: false }, expiresAt: reportedAt })
-  assert.equal(adapterV1FromHakuSchema.safeParse(invoke).success, true)
+  assert.equal(providerFromHakuSchema.safeParse(invoke).success, true)
   // The wire carries any capability action with scalar arguments; the server checks them against the capability.
-  assert.equal(adapterV1FromHakuSchema.safeParse({ ...invoke, capability: 'example.github.contributions.v1', action: 'refresh', args: {} }).success, true)
-  assert.equal(adapterV1FromHakuSchema.safeParse({ ...invoke, args: { isOn: { nested: true } } }).success, false)
-  assert.equal(adapterV1FromHakuSchema.safeParse({ ...invoke, action: 'Set-Power' }).success, false)
-  assert.equal(adapterV1FromHakuSchema.safeParse({ ...invoke, capability: 'Light' }).success, false)
-  const accepts = report => adapterV1FromAdapterSchema.safeParse(envelope(3, { type: 'observations', observations: [report] })).success
+  assert.equal(providerFromHakuSchema.safeParse({ ...invoke, capability: 'example.github.contributions.v1', action: 'refresh', args: {} }).success, true)
+  assert.equal(providerFromHakuSchema.safeParse({ ...invoke, args: { isOn: { nested: true } } }).success, false)
+  assert.equal(providerFromHakuSchema.safeParse({ ...invoke, action: 'Set-Power' }).success, false)
+  assert.equal(providerFromHakuSchema.safeParse({ ...invoke, capability: 'Light' }).success, false)
+  const accepts = report => providerFrameSchema.safeParse(envelope(3, { type: 'observations', observations: [report] })).success
   assert.equal(accepts(observation), true)
   assert.equal(accepts({ ...observation, value: null }), false)
   assert.equal(accepts({ ...observation, availability: 'unavailable', value: null }), true)
   assert.equal(accepts({ ...observation, availability: 'unavailable' }), false)
   assert.equal(accepts({ ...observation, value: 'on' }), false, 'a report is an object')
   assert.equal(accepts({ ...observation, capability: 'sensor.number.v1', value: { value: 23.5, unit: '°C' } }), true)
-  assert.equal(adapterV1FromAdapterSchema.safeParse(envelope(8, event)).success, true)
-  assert.equal(adapterV1FromAdapterSchema.safeParse(envelope(8, { ...event, name: 'unknown' })).success, false)
+  assert.equal(providerFrameSchema.safeParse(envelope(8, event)).success, true)
+  assert.equal(providerFrameSchema.safeParse(envelope(8, { ...event, name: 'unknown' })).success, false)
 })
 
 test('v1 adapter ingress assembles a complete catalog before baseline and live events', () => {
-  const { accept } = createAdapterIngress(generation)
+  const { accept } = createProviderIngress(generation)
   assert.equal(accept(encode(1, ready)).type, 'ready')
   assert.equal(accept(encode(80, { ...catalog, generation: randomUUID() })), null)
   assert.equal(accept(encode(2, { ...catalog, final: false, resources: [light] })), null)
@@ -77,7 +77,7 @@ test('v1 adapter ingress checks reports against the capability schema and leaves
   const other = { key: 'other', label: 'Other', capabilities: ['example.other.feed.v1', 'sensor.number.v1'] }
   const unserved = { key: 'unserved', label: 'Unserved', capabilities: ['example.other.feed.v1'] }
   let rejected = 0
-  const { accept } = createAdapterIngress(generation, { ...v2StandardCapabilities, 'example.github.contributions.v1': contributions },
+  const { accept } = createProviderIngress(generation, { ...v2StandardCapabilities, 'example.github.contributions.v1': contributions },
     count => { rejected += count })
   const advertised = ['light.power.v1', 'sensor.number.v1', 'sensor.number.v9', 'example.github.contributions.v1', 'example.other.feed.v1']
   assert.deepEqual(accept(encode(1, { ...ready, capabilities: advertised })).capabilities,
@@ -107,14 +107,14 @@ test('v1 adapter ingress checks reports against the capability schema and leaves
 
 test('v1 adapter ingress rejects incomplete, malformed, oversized and out-of-order traffic', () => {
   const ingress = (...steps) => {
-    const { accept } = createAdapterIngress(generation)
+    const { accept } = createProviderIngress(generation)
     for (const [seq, body] of steps) accept(encode(seq, body))
     return accept
   }
   const bad = (accept, seq, body, message) => assert.throws(() => accept(encode(seq, body)), message)
-  assert.throws(() => ingress()(Buffer.alloc(adapterV1FrameBytes + 1)), { closeCode: 1009 })
-  assert.throws(() => ingress()(Buffer.from([0xC3, 0x28])), AdapterProtocolError)
-  assert.throws(() => ingress()(Buffer.from('{')), AdapterProtocolError)
+  assert.throws(() => ingress()(Buffer.alloc(providerFrameBytes + 1)), { closeCode: 1009 })
+  assert.throws(() => ingress()(Buffer.from([0xC3, 0x28])), ProviderProtocolError)
+  assert.throws(() => ingress()(Buffer.from('{')), ProviderProtocolError)
   bad(ingress(), 1, catalog, /first adapter frame/)
   bad(ingress(), 2, ready, /sequence has a gap/)
   bad(ingress([1, ready]), 2, { ...catalog, batch: 1 }, /ordered snapshot/)

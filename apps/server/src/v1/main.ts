@@ -127,13 +127,12 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
     pool.on('error', () => app?.log.warn('An idle Haku v1 database connection closed'))
     await seedV3Builtins(pool)
-    const privateDockerHosts = new Set(env.HAKU_V1_PRIVATE_ADAPTER_HOSTS?.split(',').map(name => name.trim().toLowerCase()).filter(Boolean))
     // Modules' ctx.events go to the display events engine, which starts once the integrations' reports exist.
     const runtimeEvents = (integrationId: string) => ({
       raise: (event: RaisedEvent) => displayEvents ? displayEvents.sink(integrationId).raise(event) : 'Displays aren’t ready for events yet.',
       resolve: (id: string) => displayEvents?.sink(integrationId).resolve(id),
     })
-    integrations = createIntegrationLifecycle(pool, secret, { privateDockerHosts, runtimeEvents, ...runtimeOptions(env, connection, origin) },
+    integrations = createIntegrationLifecycle(pool, secret, { runtimeEvents, ...runtimeOptions(env, connection, origin) },
       () => app?.log.warn('An integration worker could not update its state'))
     displayEvents = createDisplayEvents(pool, integrations.observations, {
       reportFailure: () => app?.log.warn('Display events could not read the displays they move'),

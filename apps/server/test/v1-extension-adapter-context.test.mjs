@@ -103,7 +103,7 @@ async function fakeAdapter(t) {
         hellos.push(frame)
         generation = frame.generation
         const snapshotId = randomUUID()
-        send({ type: 'ready', major: 1, adapterName: 'Buses', adapterVersion: '1.0', providerInstanceId: token, capabilities: [arrivals.name] })
+        send({ type: 'ready', adapterName: 'Buses', adapterVersion: '1.0', providerInstanceId: token, capabilities: [arrivals.name] })
         send({ type: 'catalog', snapshotId, batch: 0, final: true, resources: [
           { key: '59073', label: 'A stop far away', capabilities: [arrivals.name], order: 1 },
           { key: '59009', label: 'Z stop next door', capabilities: [arrivals.name], order: 0 },

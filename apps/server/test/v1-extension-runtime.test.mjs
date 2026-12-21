@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { build } from 'esbuild'
 import { runtimeModuleBuildOptions } from '@haku/sdk/runtime'
-import { adapterV1MaxResources, v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
+import { providerMaxResources, v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
 import { testDeviceAddress } from '../src/v1/modules/integrations/runtime/address-test.ts'
 import { createBroker } from '../src/v1/modules/integrations/runtime/broker.ts'
 import { startRunner } from '../src/v1/modules/integrations/runtime/host.ts'
@@ -383,7 +383,7 @@ test('a runtime module becomes a connection: catalog, reports, actions and the s
 
 test('a large module lists the most resources a connection may have and reports them all inside its budgets (HAK-235)', async () => {
   // The scale an HTTP JSON connector capped at 100 values, now from extension code: 2,000 resources, each refreshed.
-  const count = adapterV1MaxResources
+  const count = providerMaxResources
   const code = `globalThis.__module = {
     catalog: async () => Array.from({ length: ${count} }, (_, index) => ({
       key: 'sensor-' + index, label: 'Sensor ' + index, capabilities: ['sensor.number.v1'], order: index,

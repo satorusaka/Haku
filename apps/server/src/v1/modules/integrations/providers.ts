@@ -1,12 +1,12 @@
 // Provider-neutral integrations (P-HAK-19, HAK-507). Every connection is made by a provider kind, and everything that
 // used to check for Home Assistant by name reads the kind's description here instead: what it serves, how its address
 // is checked, how it signs in, which capabilities and settings it has and how often a display may command it.
-// Execution (native code in the server, a sandboxed runtime module, a remote adapter) is the server's concern; Studio,
+// Execution (native code in the server or a sandboxed runtime module) is the server's concern; Studio,
 // publication and displays only see features and capabilities.
 import { homeAssistantSettings } from '@haku/contracts'
 import type { V1ExtensionAdapterSetting } from '@haku/contracts'
 
-export const providerKinds = ['home-assistant', 'extension', 'adapter'] as const
+export const providerKinds = ['home-assistant', 'extension'] as const
 export type ProviderKind = typeof providerKinds[number]
 
 export type ProviderDescriptor = {
@@ -14,7 +14,7 @@ export type ProviderDescriptor = {
   /** The name Haku gives a connection the Owner left unnamed, before the provider's own name. */
   title: string
   /** Where its code runs. Native code ships in the server image; sandboxed code in an extension release. */
-  execution: 'native' | 'sandbox' | 'remote'
+  execution: 'native' | 'sandbox'
   /** The address the Owner types, or null when the connection has none (an extension names its module). */
   address: { protocols: readonly string[]; label: string } | null
   /** Sign-in strategies the provider accepts, in Studio's order. */
@@ -57,13 +57,6 @@ const providers: Record<ProviderKind, ProviderDescriptor> = {
     kind: 'extension', title: 'Extension', execution: 'sandbox', address: null,
     signIn: ['module'], capabilities: 'extension', settings: 'extension',
     features: { artwork: true, history: 'module', calendarRanges: 'derived', slowFirstStart: true },
-    commandIntervals: {},
-  },
-  adapter: {
-    kind: 'adapter', title: 'Adapter', execution: 'remote',
-    address: { protocols: ['ws:', 'wss:'], label: 'Adapter endpoint' },
-    signIn: ['token'], capabilities: 'extension', settings: 'extension',
-    features: { artwork: false, history: false, calendarRanges: 'derived', slowFirstStart: false },
     commandIntervals: {},
   },
 }
