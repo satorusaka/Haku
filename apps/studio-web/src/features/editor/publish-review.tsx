@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Alert } from "@/components/ui/alert"
 import { controlInputs, footprintsFor, presentedInput, type WidgetCatalog } from "./catalog"
-import { orientationLabel } from "./model"
+import { orientationLabel, type EditorDraft } from "./model"
 import { findPlacement } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 
@@ -22,8 +22,25 @@ function canonical(value: unknown) {
   })
 }
 
+/** Moving a widget puts it last in its page's lists. Their order shows nowhere, so it isn't a difference. */
+function unordered(configuration: V1Configuration) {
+  const byId = <T,>(items: T[], id: (item: T) => string) => [...items].sort((a, b) => id(a) < id(b) ? -1 : 1)
+  return { ...configuration, pages: configuration.pages.map(page => ({
+    ...page, widgets: byId(page.widgets, item => item.id),
+    layouts: Object.fromEntries(Object.entries(page.layouts).map(([orientation, layout]) =>
+      [orientation, layout && { ...layout, placements: byId(layout.placements, item => item.instanceId) }])),
+  })) }
+}
+
 export function sameConfiguration(a: V1Configuration, b: V1Configuration) {
-  return canonical(a) === canonical(b)
+  return a === b || canonical(unordered(a)) === canonical(unordered(b))
+}
+
+/** Whether two drafts hold the same thing, so edits that were put back don't count as unsaved. */
+export function sameDraft(a: EditorDraft, b: EditorDraft) {
+  if (a === b) return true
+  const parked = (draft: EditorDraft) => draft.parking.map(canonical).sort()
+  return canonical(parked(a)) === canonical(parked(b)) && sameConfiguration(a.configuration, b.configuration)
 }
 
 const orientations = ["landscape", "portrait"] as const
