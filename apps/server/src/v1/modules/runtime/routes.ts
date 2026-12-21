@@ -13,7 +13,7 @@ import type { CalendarColor } from '@haku/contracts/v3'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { DisplayEvents } from '../display-events/engine.ts'
 import { checkManualNavigation } from '../display-events/manual.ts'
-import { artworkVersion, createArtworkCache } from './artwork.ts'
+import { artworkVersion, createArtworkCache, servesArtworkSql } from './artwork.ts'
 import { readHousehold } from '../displays/settings.ts'
 import { createHistoryCache, historyQuery } from './history.ts'
 import type { HistorySource } from './history.ts'
@@ -74,13 +74,13 @@ export function registerRuntimeRoutes(
     return reply.header('Cache-Control', 'private, max-age=86400, immutable').type('image/webp').send(data)
   }
 
-  /** An enabled Home Assistant media resource, as Studio's previews list it (spaces/resources.ts). */
+  /** An enabled media resource of a connection that serves artwork, as Studio's previews list it (spaces/resources.ts). */
   const studioMediaSource = `
     SELECT resource.external_key AS key, integration.id AS "integrationId", integration.connection_generation AS generation,
       integration.status = 'ready' AS connected
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
-      AND integration.retired_at IS NULL AND integration.enabled AND integration.kind = 'home-assistant'
+      AND integration.retired_at IS NULL AND integration.enabled AND ${servesArtworkSql}
     WHERE resource.id = $1 AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL
       AND 'media.playback.v1' = ANY(resource.capabilities)
   `
@@ -119,7 +119,7 @@ export function registerRuntimeRoutes(
       JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id
         AND resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL AND 'media.playback.v1' = ANY(resource.capabilities)
       JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
-        AND integration.retired_at IS NULL AND integration.enabled AND integration.kind = 'home-assistant'
+        AND integration.retired_at IS NULL AND integration.enabled AND ${servesArtworkSql}
       WHERE binding.display_id = $1 AND binding.revision_id = $2 AND binding.resource_id = $3
       LIMIT 1
     `, [session.displayId, session.activeRevisionId, resourceId])

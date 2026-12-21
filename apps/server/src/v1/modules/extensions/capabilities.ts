@@ -47,7 +47,7 @@ const capabilityIssue = (name: string, code: string, message: string): FieldIssu
 
 /**
  * Records the capabilities a release defines. A name belongs to the extension that first installed it, even after a
- * later release drops it. The extension may change the schema unless a widget from elsewhere reads it. Callers hold
+ * later release drops it, and keeps its schema: a changed schema needs a new name (HAK-505). Callers hold
  * the extension lock.
  */
 export async function registerCapabilities(db: PoolClient, extensionId: string, definitions: V2CapabilityDefinition[]) {
@@ -62,21 +62,10 @@ export async function registerCapabilities(db: PoolClient, extensionId: string, 
       })
     }
     if (known && known.digest !== digest) {
-      // The extension may change its own capability: its widgets are republished with the release and its connections
-      // reconnect. A widget from outside the extension that reads the capability keeps the old schema, so that refuses.
-      const { rows: [outside] } = await db.query<{ key: string }>(`
-        SELECT definition.key FROM haku_v1.widget_definitions AS definition
-        JOIN haku_v1.widget_versions AS version ON version.definition_id = definition.id AND version.id = definition.active_version_id
-        WHERE NOT definition.retired AND definition.extension_id IS DISTINCT FROM $2
-          AND EXISTS (SELECT 1 FROM jsonb_each(version.artifact -> 'inputs') AS input WHERE input.value ->> 'capability' = $1)
-        ORDER BY definition.key LIMIT 1
-      `, [definition.name, extensionId])
-      if (outside) {
-        throw new V1Problem(409, 'EXTENSION_CAPABILITY_CHANGED', 'Conflict', undefined, {
-          issues: [capabilityIssue(definition.name, 'EXTENSION_CAPABILITY_CHANGED', `${outside.key} reads this capability. Give a changed schema a new version, such as .v2.`)],
-        })
-      }
-      await db.query('UPDATE haku_v1.extension_capabilities SET schema_digest = $2 WHERE name = $1', [definition.name, digest])
+      // A name means one schema for good (HAK-505): held displays, cached widgets, rollback and other readers rely on it.
+      throw new V1Problem(409, 'EXTENSION_CAPABILITY_CHANGED', 'Conflict', undefined, {
+        issues: [capabilityIssue(definition.name, 'EXTENSION_CAPABILITY_CHANGED', 'This changes the schema of an existing capability. Give a changed schema a new name, such as .v2.')],
+      })
     }
     if (!known) {
       await db.query(`

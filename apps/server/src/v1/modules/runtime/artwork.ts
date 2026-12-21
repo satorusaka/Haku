@@ -24,6 +24,13 @@ export const spaceArtworkRoute = (spaceId: string): ArtworkRoute => (resourceId,
 /** The path the Owner's Overview loads artwork from. */
 export const ownerArtworkRoute: ArtworkRoute = (resourceId, version) => `/api/v1/owner/media-artwork/${resourceId}?v=${version}`
 
+/**
+ * Whether a connection (`integration`, a haku_v1.integrations row) can serve media artwork: Home Assistant and
+ * extension runtime modules fetch it through their session. One rule for snapshots, Studio's resources and the
+ * artwork routes, so a report never names artwork its route then refuses (HAK-504).
+ */
+export const servesArtworkSql = `(integration.kind = 'home-assistant' OR integration.endpoint LIKE 'haku-runtime://%')`
+
 /** The path a display loads a media resource's artwork from. */
 export const artworkPath = (resourceId: string, reference: string, route: ArtworkRoute = displayArtworkRoute) =>
   route(resourceId, artworkVersion(reference))

@@ -2,7 +2,7 @@ import { refreshHouseholdFollowersLater } from '../displays/household-followers.
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
-import { displayReport, spaceArtworkRoute, type ArtworkRoute } from '../runtime/artwork.ts'
+import { displayReport, servesArtworkSql, spaceArtworkRoute, type ArtworkRoute } from '../runtime/artwork.ts'
 import { convertReport, readHouseholdUnits } from '../runtime/units.ts'
 import type { V1HouseholdFormats } from '@haku/contracts'
 import type { CalendarColor } from '@haku/contracts/v3'
@@ -33,7 +33,7 @@ export const calendarColor = `CASE WHEN 'calendar.range.v1' = ANY(resource.capab
   THEN COALESCE(resource.color, resource.reported_color, resource.auto_color) END`
 
 const resourceSummary = `resource.id, resource.integration_id AS "integrationId",
-  (integration.kind = 'home-assistant' OR integration.endpoint LIKE 'haku-runtime://%') AS "servesArtwork", resource.label, resource.capabilities,
+  ${servesArtworkSql} AS "servesArtwork", resource.label, resource.capabilities,
   integration.write_policy_id IS NOT NULL AS "allowDeviceControl",
   resource.retired_at IS NOT NULL AS retired, integration.enabled, resource.enablement_id IS NOT NULL AS "resourceEnabled",
   integration.status = 'ready' AS connected, integration.connection_generation AS generation,

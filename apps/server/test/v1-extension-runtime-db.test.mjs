@@ -224,6 +224,35 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   for (const row of stored) assert.match(row.envelope, /^v1\./)
   assert.equal(stored.some(row => row.envelope.includes('cached-session-token')), false)
 
+  if (!installed) {
+    // A runtime module's media artwork loads through the same routes as Home Assistant's (HAK-504).
+    const cover = 'https://covers.example.net/album.png'
+    runtimeModules.set('player', { name: 'player', trustedCertificates: {}, runtime: runtimeDeclarationSchema.parse({ refreshSeconds: 15 }),
+      code: `globalThis.__module = {
+        catalog: async () => [{ key: 'kitchen', label: 'Kitchen', capabilities: ['media.playback.v1'] }],
+        refresh: async (ctx, keys) => keys.map(key => ({ key, capability: 'media.playback.v1', value: { state: 'playing', title: 'Song', artwork: '${cover}',
+          supports: { play: true, pause: true, next: true, previous: true, setVolume: false } } })),
+      }` })
+    const player = await owner('POST', '/integrations', { name: 'Player', kind: 'external', endpoint: 'haku-runtime://player' }, 201)
+    await waitFor(async () => (await owner('GET', `/integrations/${player.id}`)).status === 'ready')
+    const [speaker] = (await owner('GET', `/integrations/${player.id}/resources`)).items
+    await owner('PUT', `/integrations/${player.id}/resources/${speaker.id}/enabled`, { enabled: true })
+    const { rows: [{ generation }] } = await pool.query('SELECT connection_generation AS generation FROM haku_v1.integrations WHERE id = $1', [player.id])
+    await waitFor(async () => lifecycle.observations.read(player.id, generation, speaker.id, 'media.playback.v1', true).value)
+    const fetched = []
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64')
+    const realArtwork = lifecycle.artwork
+    lifecycle.artwork = async (id, at, key, reference) => { fetched.push([id, key, reference]); return png }
+    const { artworkVersion } = await import('../src/v1/modules/runtime/artwork.ts')
+    const response = await inject('GET', `/owner/media-artwork/${speaker.id}?v=${artworkVersion(cover)}`, undefined, ownerCookie)
+    lifecycle.artwork = realArtwork
+    assert.equal(response.statusCode, 200, response.body)
+    assert.equal(response.headers['content-type'], 'image/webp')
+    assert.deepEqual(fetched, [[player.id, 'kitchen', cover]])
+    await owner('DELETE', `/integrations/${player.id}`, undefined, 204)
+    runtimeModules.delete('player')
+  }
+
   // A server restart keeps the store.
   const before = (await waitFor(async () => { const state = await report(); return state.value?.starts && state })).value.starts
   await lifecycle.close()

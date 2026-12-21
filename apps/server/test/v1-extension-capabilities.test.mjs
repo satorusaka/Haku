@@ -187,7 +187,7 @@ test('extensions register capabilities that imported widgets can use, and names 
   assert.ok(v1WidgetVersionSchema.safeParse(stored).success, 'clients accept widget versions that use extension capabilities')
   await call('PUT', `/widgets/${stored.definitionId}/active`, { versionId: stored.id, expectedActiveVersionId: null })
 
-  // Another extension cannot take the name, and a schema change needs a new version.
+  // Another extension cannot take the name, and a schema change needs a new name.
   const taken = await install(clash, '1.0.0', 409)
   assert.equal(taken.code, 'EXTENSION_CAPABILITY_CONFLICT')
   assert.deepEqual(taken.issues.map(issue => issue.path), ['/capabilities/' + feed.name])
@@ -200,17 +200,17 @@ test('extensions register capabilities that imported widgets can use, and names 
   assert.equal((await call('DELETE', '/extensions/installed/' + contribution.id, undefined, 409)).code, 'EXTENSION_CAPABILITY_IN_USE')
   await call('DELETE', '/widgets/' + stored.definitionId, undefined, 204)
 
-  // With no widget from elsewhere reading it, the extension may change its own capability (HAK-389 follow-up).
-  const reshaped = await update(contribution, '1.1.0')
-  assert.equal(reshaped.extension.activeVersion, '1.1.0')
-  assert.equal((await call('GET', '/capabilities')).items.find(item => item.name === graph.name).report.properties.total.maximum, 1000)
+  // A name keeps its schema for good, even with nothing else reading it: a changed schema needs a new name (HAK-505).
+  assert.equal((await update(contribution, '1.1.0', 409)).code, 'EXTENSION_CAPABILITY_CHANGED')
+  assert.equal((await call('GET', '/capabilities')).items.find(item => item.name === graph.name).report.properties.total.maximum,
+    graph.report.properties.total.maximum)
 
-  const updated = await update(reshaped.extension, '1.2.0')
+  const updated = await update(contribution, '1.2.0')
   assert.equal(updated.extension.activeVersion, '1.2.0')
   const { rows } = await pool.query('SELECT name FROM haku_v1.extension_capabilities ORDER BY name')
   assert.deepEqual(rows.map(row => row.name), [feed.name, graph.name], 'a dropped name stays reserved')
   const rolledBack = await call('POST', `/extensions/installed/${contribution.id}/rollback`, { expectedVersion: '1.2.0' })
-  assert.equal(rolledBack.extension.activeVersion, '1.1.0')
+  assert.equal(rolledBack.extension.activeVersion, '1.0.0')
 
   // An update that changes a setting's kind drops placed values the new version refuses; the widget uses its default.
   const counter = (await install(listed, '1.0.0')).extension
