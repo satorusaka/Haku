@@ -3,7 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useSearchParams } from "react-router"
 import type { CalendarColor } from "@haku/contracts/v3"
 import { SessionProvider } from "@/session/session"
-import type { BindableLight } from "@/features/editor/widget-inspector"
+import { WidgetInspector, type BindableLight } from "@/features/editor/widget-inspector"
+import { useState } from "react"
+import { referenceProfile } from "@haku/contracts"
+import type { WidgetCatalog } from "@/features/editor/catalog"
+import type { DraftWidget, EditorPage } from "@/features/editor/model"
 import { Button } from "@/components/ui/button"
 import { EditorWorkspace } from "@/features/editor/workspace"
 import { editorSample, sampleCatalog, sampleComplications, sampleLightId, sampleResources } from "@/features/editor/sample"
@@ -11,6 +15,9 @@ import { ComplicationCatalogContext, StudioSpaceContext } from "@/features/edito
 import { addCoverPage, addFullPage } from "@/features/editor/model"
 import { removeOrientation } from "@/features/editor/screen"
 import { PublishReview, reviewIssues } from "@/features/editor/publish-review"
+import { catalogOf } from "@/features/editor/catalog"
+import type { V3Manifest } from "@haku/contracts/v3"
+import listWidgets from "@/features/editor/sample-list-widgets.json"
 
 /** The Space's resources from the query cache, as the live editor has them, so a colour set from a chip shows at once. */
 function CachedResources({ initial, children }: { initial: BindableLight[]; children: (resources: BindableLight[]) => ReactNode }) {
@@ -68,6 +75,53 @@ export default function EditorFixture() {
           {cached => <EditorWorkspace name="Kitchen panel" initial={initial} catalog={sampleCatalog} resources={cached} />}
         </CachedResources>
       </StudioSpaceContext.Provider>
+    </SessionProvider>
+  }
+  if (params.has("lists")) {
+    // HAK-483: inputs that take several resources share one picker. Switches over four lights, Batteries over four
+    // batteries (one renamed and recoloured), Power over a solar meter and a temperature (units that can't share a scale)
+    // and Month over calendars, which keep their own colour.
+    const id = (n: number) => `00000000-0000-4000-8000-0000000006${String(n).padStart(2, "0")}`
+    // examples/widget-v3/switch-grid.ts, and two list readouts (each entry's name and reading over a strip in its colour),
+    // built with the SDK into sample-list-widgets.json.
+    const [switchGrid, batteriesList, powerList] = listWidgets as unknown as V3Manifest[]
+    const byKey = (key: string) => [...sampleCatalog.values()].find(entry => entry.key === key)!
+    const month = byKey("haku.month")
+    const catalog = new Map([...sampleCatalog, ...catalogOf([
+      { id: id(80), key: "examples.switch-grid", title: "Switches", manifest: switchGrid!, extension: { title: "Examples", version: "1.0.0" } },
+      { id: id(81), key: "fixture.batteries", title: "Batteries", manifest: batteriesList!, extension: { title: "Examples", version: "1.0.0" } },
+      { id: id(82), key: "fixture.power", title: "Power", manifest: powerList!, extension: { title: "Examples", version: "1.0.0" } },
+    ])])
+    const light = (n: number, label: string, isOn: boolean) => ({ id: id(n), label, integrationName: "Home Assistant", availability: "ready",
+      allowDeviceControl: true, capabilities: ["light.power.v1"], values: { "light.power.v1": { isOn } } })
+    const sensor = (n: number, label: string, reading: number, unit: string) => ({ id: id(n), label, integrationName: "Home Assistant",
+      availability: "ready", allowDeviceControl: false, capabilities: ["sensor.number.v1"], values: { "sensor.number.v1": { value: reading, unit } } })
+    const calendar = (n: number, label: string, integrationName: string, color: CalendarColor) => ({ id: id(n), label, integrationName,
+      integrationId: id(integrationName === "Home Assistant" ? 70 : 71), availability: "ready", allowDeviceControl: false,
+      capabilities: ["calendar.events.v1", "calendar.range.v1"], color, automaticColor: color, colorChosen: false })
+    const resources: BindableLight[] = [
+      light(10, "Kitchen", true), light(11, "Hall", false), light(12, "Porch", true), light(13, "Study", false), light(14, "Garden", false),
+      sensor(20, "Phone", 80, "%"), sensor(21, "Car battery", 54, "%"), sensor(22, "Bike", 12, "%"), sensor(23, "Drill", 3, "%"),
+      sensor(24, "Solar", 2.4, "kW"), sensor(25, "Indoor", 21.5, "°C"),
+      calendar(30, "Family", "Home Assistant", "blue"), calendar(31, "Work", "Home Assistant", "red"), calendar(32, "School", "Google Calendar", "green"),
+    ]
+    const widgets: (DraftWidget & { at: { col: number; row: number; cols: number; rows: number } })[] = [
+      { id: id(1), definitionId: id(81), bindings: { readings: [id(20), id(21), id(22), id(23)] }, settings: {},
+        inputEntries: { readings: { [id(21)]: { name: "EV", color: "teal" as const } } }, at: { col: 0, row: 0, cols: 4, rows: 2 } },
+      { id: id(2), definitionId: id(80), bindings: { lights: [id(10), id(11), id(12), id(13)] }, settings: {}, at: { col: 4, row: 0, cols: 4, rows: 2 } },
+      { id: id(3), definitionId: id(82), bindings: { readings: [id(24), id(25)] }, settings: {}, at: { col: 0, row: 2, cols: 4, rows: 2 } },
+      { id: id(4), definitionId: month.id, bindings: { calendar: [id(30), id(31), id(32)] }, settings: {}, at: { col: 4, row: 2, cols: 4, rows: 4 } },
+    ]
+    const home = initial.configuration.pages[0]!
+    home.widgets = widgets.map(({ at: _at, ...widget }) => widget)
+    home.layouts.landscape!.placements = widgets.map(({ id, at }) => ({ instanceId: id, ...at }))
+    home.layouts.portrait!.placements = []
+    // `inspector=<n>`: that widget's inspector alone, at any width. The editor shows inspectors from 1024 px; this checks
+    // the picker at phone widths too.
+    const alone = params.get("inspector")
+    return <SessionProvider value={{ account: { id: id(99), username: "kai", role: "owner" }, signOut: () => {} }}>
+      {alone ? <InspectorAlone page={home} widgetId={id(Number(alone))} catalog={catalog} resources={resources} />
+        : <EditorWorkspace name="Kitchen panel" initial={initial} catalog={catalog} resources={resources} />}
     </SessionProvider>
   }
   if (params.has("ranges")) {
@@ -140,4 +194,17 @@ export default function EditorFixture() {
   } })
   const resources = [...sampleResources, { ...sampleResources[0], id: "long-resource", label: "LongResourceName".repeat(6) }]
   return <EditorWorkspace name="Kitchen panel" initial={initial} catalog={catalog} resources={resources} />
+}
+
+function InspectorAlone({ page, widgetId, catalog, resources }: {
+  page: EditorPage; widgetId: string; catalog: WidgetCatalog; resources: readonly BindableLight[]
+}) {
+  const [widget, setWidget] = useState(() => page.widgets.find(item => item.id === widgetId)!)
+  const placement = page.layouts.landscape!.placements.find(item => item.instanceId === widgetId)
+  return <main className="min-h-dvh bg-haku-canvas p-4 text-haku-primary">
+    <aside aria-label="Widget inspector" className="mx-auto max-w-sm">
+      <WidgetInspector widget={widget} page={{ ...page, widgets: page.widgets.map(item => item.id === widgetId ? widget : item) }} placement={placement}
+        profile={referenceProfile} resources={resources} entry={catalog.get(widget.definitionId)} selectedCount={1} onEdit={setWidget} onMove={() => {}} />
+    </aside>
+  </main>
 }

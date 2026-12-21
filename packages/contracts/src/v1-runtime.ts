@@ -26,7 +26,18 @@ const members = z.record(id, z.json()).refine(entries => Object.keys(entries).le
 const widgetState = z.strictObject({
   instanceId: id,
   inputs: z.record(key, inputState).refine(inputs => Object.keys(inputs).length <= 32),
-  availableActions: z.array(z.strictObject({ inputKey: key, action: v2ActionNameSchema })).max(16),
+  /**
+   * The actions the display may send. For a list input (HAK-481) each entry's resource is granted on its own and names
+   * it in `resourceId`; the command then names the same resource (HAK-482).
+   */
+  availableActions: z.array(z.strictObject({ inputKey: key, action: v2ActionNameSchema, resourceId: id.optional() })).max(256),
+  /**
+   * The entries of list inputs that the display reads on request (history, HAK-481): each bound resource's key, name,
+   * icon, colour and place, with the Owner's overrides applied. The display fills each entry with its own history.
+   */
+  entries: z.record(key, z.array(z.strictObject({ key: id, name: z.string().max(120), icon: z.string().max(64).optional(),
+    color: z.enum(['amber', 'blue', 'red', 'green', 'purple', 'teal', 'pink', 'grey']), index: z.int().min(0).max(63) })).max(32))
+    .refine(entries => Object.keys(entries).length <= 32).optional(),
   /**
    * The least time between two commands to each controllable input's device, in ms (HAK-349): set by the integration
    * and capability, and enforced on the command route. Absent when no input takes commands.
@@ -94,6 +105,8 @@ export const v1CommandRequestSchema = z.strictObject({
   instanceId: id.toLowerCase(),
   inputKey: key,
   action: v2ActionNameSchema,
+  /** For a list input (HAK-482): the bound resource of the entry whose control sent it. */
+  resourceId: id.toLowerCase().optional(),
   // Checked against the bound capability's argument schema by the server.
   args: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/), z.union([z.string().max(4096), z.number(), z.boolean(), z.null()]))
     .refine(args => Object.keys(args).length <= 8, 'An action takes at most 8 arguments.'),

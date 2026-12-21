@@ -23,8 +23,9 @@ export function builtin(key: string): V3Manifest {
 }
 
 /** A read-only sensor widget, standing in for any extension package in the fixture and visual tests. */
+const { presets: _readoutPresets, ...readoutPackage } = builtin("haku.readout")
 const temperaturePackage: V3Manifest = {
-  ...builtin("haku.readout"), key: "fixture.temperature", release: "1", title: "Temperature",
+  ...readoutPackage, key: "fixture.temperature", release: "1", title: "Temperature",
   inputs: { sensor: { capability: "sensor.number.v1" } },
 }
 export const sampleTemperatureId = "00000000-0000-4000-8000-000000000014"

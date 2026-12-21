@@ -115,7 +115,7 @@ test('built-in Media and Calendar widgets show Home Assistant players and calend
   assert.deepEqual(player.capabilities, ['media.playback.v1'])
   assert.deepEqual(family.capabilities, ['calendar.events.v1', 'calendar.range.v1'])
 
-  const widgets = (await owner('GET', '/widgets')).items
+  const widgets = (await owner('GET', '/widgets?limit=100')).items
   const media = widgets.find(item => item.key === 'haku.media')
   const calendar = widgets.find(item => item.key === 'haku.up-next')
   assert.ok(media && calendar, 'both built-ins are installed')

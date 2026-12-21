@@ -66,7 +66,7 @@ export function checkScene(
           return
         }
         kind = 'number'; break
-      case '$scene.width': case '$scene.height': case '$scene.unit': kind = 'number'; break
+      case '$scene.width': case '$scene.height': kind = 'number'; break
       case '$index': kind = 'integer'; break
     }
     if (!kind) fail('FIELD_MISSING',at,expected.join(' or '),ref.ref,'Select a supported clock field, scene size or repeat binding.')
@@ -142,13 +142,15 @@ export function checkScene(
         if (!charge('expandedSegments',8,times,at)) return
         point(shape.at,'at')
         field(shape.size,'size',Number.MIN_VALUE)
+        if (shape.maxWidth !== undefined) field(shape.maxWidth,'maxWidth',Number.MIN_VALUE)
         if (typeof shape.text === 'object' && 'ref' in shape.text) {
           if (!charge('expressionSteps',1,times,at+'/text')) return
           read(shape.text,at+'/text',['string',...numbers],indexed)
         } else if (typeof shape.text !== 'string') number(shape.text,at+'/text',times,indexed)
         checkFont(shape,at,fail)
-        if (shape.digits !== undefined && typeof shape.text === 'string')
-          fail('INVALID_SHAPE',at+'/digits','numeric text','literal text','Use digits only with a number.')
+        if ((shape.digits !== undefined || shape.suffix !== undefined) && typeof shape.text === 'string')
+          fail('INVALID_SHAPE',at+(shape.suffix !== undefined ? '/suffix' : '/digits'),'numeric text','literal text','Use digits and a suffix only with a number.')
+        if (typeof shape.digits === 'object') read(shape.digits,at+'/digits',['integer'],indexed)
         break
       case 'line':
         if (!charge('expandedSegments',1,times,at)) return

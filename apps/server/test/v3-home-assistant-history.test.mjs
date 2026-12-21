@@ -16,7 +16,11 @@ test('every numeric sensor, meter and binary sensor offers history automatically
   assert.deepEqual(historyCapabilitiesOf(energy, ['sensor.number.v1']), ['history.sample.v1', 'history.envelope.v1', 'history.delta.v1'])
   assert.deepEqual(historyCapabilitiesOf(door, ['sensor.binary.v1']), ['history.state.v1'])
   assert.deepEqual(historyCapabilitiesOf({ entity_id: 'sensor.status', state: 'ok', attributes: {} }, ['sensor.text.v1']), [])
-  assert.deepEqual(historyCapabilitiesOf({ entity_id: 'light.kitchen', state: 'on', attributes: {} }, ['light.v1']), [])
+  // On/off devices draw on a Timeline too (Jimmy, 21 Dec 2026), once Haku offers the entity at all.
+  for (const id of ['light.kitchen', 'switch.front', 'fan.bedroom', 'input_boolean.guest_mode']) {
+    assert.deepEqual(historyCapabilitiesOf({ entity_id: id, state: 'on', attributes: {} }, ['x.v1']), ['history.state.v1'], id)
+  }
+  assert.deepEqual(historyCapabilitiesOf({ entity_id: 'switch.unsupported', state: 'on', attributes: {} }, []), [])
 })
 
 test('samples keep breaks, stay inside the window and thin out past the cap', () => {

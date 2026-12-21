@@ -35,6 +35,38 @@ holds only while the report is fresh.
 `negotiateHistory(request, offer)` picks the effective profile. A different kind, an unsupported window or resolution, or
 a cap smaller than the request fails explicitly.
 
+## The previous period
+
+A history request with `compare: 'previous'` (HAK-485) also reads the same profile one period earlier, up to the same
+point: an elapsed window (6h, 24h, 7d) is compared with the window that ends where it starts, and `localDay` with the
+day before until the same time of day (`historyPreviousPeriod`). The host reads it from the provider with the window as
+it stood at that instant (a `HistorySource` takes `at`), cuts it with `historyPreviousOf` (a delta bucket across the cut
+counts for the part before it) and adds it to the served report as `previous: { window, latest, min, max, total }`. A
+provider never sends it; `checkHistory` refuses one that doesn't end before the window or holds anything but numbers
+and nulls. A previous period that can't be read leaves the comparison null and never fails the report.
+
+The summary then states the value against it (`historyChange`): the headline is the known total for delta history and the
+latest reading for samples and envelopes. `summary.previous` is that headline then, `summary.change` now minus then and
+`summary.changePercent` the change as a percentage of then; each is null without a previous period, where either headline
+is unknown, and the percentage also when the previous headline is zero. Reading them from an input that doesn't compare
+fails validation with `HISTORY_COMPARE`, since they would always be null. The second read costs the provider one more
+request per report refresh, so only ask for it where the widget shows it.
+
+## Windows
+
+`6h`, `24h` and `7d` end now. The local windows follow the household zone's calendar (HAK-488), midnight to midnight:
+`localDay` is today, `local7d` and `local14d` the last 7 or 14 days with today, and `localMonth` this month from its 1st.
+Day buckets of a local window line up with the days, so day bars fill their slots, and the previous period of one is
+the same span before it up to the same time into it (the same days of last month, never past its end).
+
+An input's request may differ by tile size (`historyByFootprint`), and its window may be a choice setting so the Owner
+picks the period (see [charts](charts.md#owner-settings)). Hosts read the placed request with `historyRequestFor`.
+
+The summary also carries the latest bucket's own values (HAK-488): `summary.lastTotal` (a delta bucket's total, today so
+far on day buckets) and `summary.lastMin` and `summary.lastMax` (an envelope bucket's low and high, today's range);
+`summary.mean`, the average known reading or bucket; and for state history `summary.openings`, `summary.ongoing` and
+`summary.since` (P-HAK-18). Each is null where the kind has none.
+
 ## Caps
 
 Each kind fits the capability schema limits of 400 items and a 64 KiB worst-case report: samples 400, envelope buckets

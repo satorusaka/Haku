@@ -5,6 +5,7 @@ import { checkComplication } from './complication.ts'
 import { checkBindings } from './semantics.ts'
 import { checkDrawer } from './drawer.ts'
 import { checkPreview } from './preview.ts'
+import { checkPresets } from './presets.ts'
 import { historyCapabilities } from './history.ts'
 import { calendarRangeCapability, calendarRangeContract } from './calendar-range.ts'
 
@@ -13,7 +14,8 @@ export { v3AspectRatio } from './aspect.ts'
 export type * from './scene-types.ts'
 export type * from './chart-types.ts'
 export { chartDevelopmentEnvelope } from './chart-wire.ts'
-export { chartsIn, measureChartCost } from './chart-semantics.ts'
+export { chartsIn, isChartStat, measureChartCost } from './chart-semantics.ts'
+export { chartWithSettings, isChartSetting } from './chart-settings.ts'
 export { guidelineHints, namedInsets, typeRamp } from './guideline.ts'
 export { fontRoundness, fontWeight, fontWidth, v3FontFamilies, v3FontRoundness, v3FontWeights, v3FontWidths } from './fonts.ts'
 export { measureSceneCost, sceneWithinBudget, scenesIn, tileClip, type SceneCost } from './scene-semantics.ts'
@@ -24,6 +26,7 @@ export { sunAt, sunField, v3SunFields, type V3HostSun, type V3SunDay, type V3Sun
 export { clockField, isoWeek, v3ClockFields, v3ClockWeekDay, type V3ClockField, type V3ClockFieldName, type V3ClockFieldType } from './clock.ts'
 export * from './calendar.ts'
 export * from './calendar-range.ts'
+export * from './list-input.ts'
 export { evaluateSceneNumber, sceneBlurLimit, sceneCoordinateLimit, sceneDevelopmentEnvelope, sceneSystemPaints } from './scene-expression.ts'
 // Extend the isolated registry only. Old providers can omit location entirely.
 export const standardRegistry = structuredClone(v2StandardCapabilities)
@@ -33,11 +36,12 @@ if (events?.type === 'array' && events.items.type === 'object') {
 }
 Object.assign(standardRegistry, historyCapabilities, { [calendarRangeCapability]: calendarRangeContract })
 export { developmentEnvelope }
-export { v3ChoiceBudgets, v3DrawerBudgets, v3TextSetting } from './wire.ts'
+export { v3ChoiceBudgets, v3DrawerBudgets, v3PresetBudgets, v3PresetKeyPattern, v3TextSetting } from './wire.ts'
+export { checkPresets, findPreset, presetManifest, presetSuggestion, suggestionMatches, type V3SuggestionCandidate } from './presets.ts'
 export { drawerControls, drawerRowControl, drawerTogglesShown, drawerTrackLimit } from './drawer.ts'
 export { canonicalJson } from './wire.ts'
 export { validateSettings, validateListFields } from './semantics.ts'
-export { checkPreview, checkSampleReport, generatedReport, previewData, previewDefaults, previewHints, previewInstant, type V3PreviewData } from './preview.ts'
+export { checkPreview, checkPreviewSample, checkSampleReport, generatedReport, previewData, previewDefaults, previewHints, previewInstant, type V3PreviewData } from './preview.ts'
 export {
   complicationClockFields, complicationLimits, resolveComplication, sunFields, worstCaseComplication,
   type ComplicationFormat, type ResolvedComplication,
@@ -63,7 +67,7 @@ export function validateManifest(raw: unknown, registry: V3Registry = standardRe
   }
   const result = kind === 'widget' ? manifestSchema.safeParse(raw) : complicationSchema.safeParse(raw)
   const issues = result.success
-    ? (isWidget(result.data) ? [...checkBindings(result.data,registry),...checkDrawer(result.data,registry,checkBindings),...checkPreview(result.data,registry)] : checkComplication(result.data,registry))
+    ? (isWidget(result.data) ? [...checkBindings(result.data,registry),...checkDrawer(result.data,registry,checkBindings),...checkPreview(result.data,registry),...checkPresets(result.data,registry)] : checkComplication(result.data,registry))
     : result.error.issues.map(problem => {
     const path = problem.path.map(key => '/' + pointerPart(key)).join('')
     const index = problem.path[0] === 'layouts' ? problem.path[1] : undefined

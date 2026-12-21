@@ -63,7 +63,7 @@ const charts = {
     plot.area('a', 'at', 'value', { paint: 'wash', baseline: 'plotMin', gaps: 'break' }), plot.line('a', 'at', 'value', { paint: 'accent', gaps: 'break' }),
     plot.point('a', 'at', 'value', { paint: 'primary' }), plot.rule(22, 'secondary', '22 °C'))), worst.sample],
   delta168: [chartTile('delta168', deltaIn, chart({ sources: { a: deltaIn.series }, scales: { x: windowTime(), y: zeroBased('kWh') }, axes: ['x', 'y'], summary: 'sum' },
-    plot.bar('a', { x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'levelStrong', currentPaint: 'accent' }))), worst.delta],
+    plot.bar('a', { x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'accent', emphasis: 'current' }))), worst.delta],
   state200: [chartTile('state200', stateIn, chart({ sources: { a: stateIn.series }, scales: { x: windowTime() }, axes: ['x'], summary: 'transitions' },
     plot.interval('a', { x: 'start', x2: 'end', where: { field: 'state', equals: 'open' }, openEnd: 'asOf', paint: 'accent' }))), worst.state],
 }

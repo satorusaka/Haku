@@ -51,7 +51,8 @@ type Session = Awaited<ReturnType<typeof connectExternalAdapter>> & {
   /** Live diagnostics for an extension runtime module (HAK-207). */
   status?: () => Promise<RuntimeStatus>
   /** Bounded provider history from an extension runtime module (HAK-211). */
-  history?: (key: string, request: HistoryRequest, zone: string) => Promise<RuntimeHistoryOutcome>
+  /** `at`: read the window as it stood at that instant, for the previous period (HAK-485); now when left out. */
+  history?: (key: string, request: HistoryRequest, zone: string, at?: number) => Promise<RuntimeHistoryOutcome>
   /** Calendar events for exact civil dates, as calendar.range.v1 (HAK-322; Home Assistant in HAK-327). */
   calendarRange?: (key: string, range: CivilRange, maxItems: number, zone: string) => Promise<CalendarRangeOutcome>
   /** An extension runtime module's own words for why it stopped (HAK-363). */
@@ -468,10 +469,10 @@ export function createIntegrationLifecycle(
      * A resource's bounded history from its connection (HAK-211). Undefined when the connection isn't live at this
      * generation or can't report history.
      */
-    async history(id: string, generation: string, key: string, request: HistoryRequest, zone: string) {
+    async history(id: string, generation: string, key: string, request: HistoryRequest, zone: string, at?: number) {
       const connection = connected.get(id)
       if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
-      return connection.session.history?.(key, request, zone)
+      return connection.session.history?.(key, request, zone, at)
     },
     /** A calendar resource's events for exact civil dates (HAK-322). Undefined when the connection can't answer. */
     async calendarRange(id: string, generation: string, key: string, range: CivilRange, maxItems: number, zone: string) {

@@ -50,6 +50,23 @@ export const builtinSources = {
   'haku.this-week': 'examples/widget-v3/this-week.ts',
   'haku.serif-date': 'examples/widget-v3/serif-date.ts',
   'haku.year': 'examples/widget-v3/year.ts',
+  // Chart Widgets (P-HAK-18): number history, several histories, a day of a level against a limit, a change against
+  // the previous period, today's on and off lanes and a week by hour.
+  'haku.sensor-graph': 'examples/widget-v3/sensor-graph.ts',
+  'haku.compare': 'examples/widget-v3/compare-lines.ts',
+  'haku.needle-bars': 'examples/widget-v3/needle-bars.ts',
+  'haku.delta-stat': 'examples/widget-v3/delta-stat.ts',
+  'haku.timeline': 'examples/widget-v3/timeline.ts',
+  'haku.heatmap': 'examples/widget-v3/heatmap.ts',
+  // Chart Widgets (P-HAK-18, HAK-488): bars by data shape, for any meter or envelope history.
+  'haku.usage-bars': 'examples/widget-v3/usage-bars.ts',
+  'haku.track-bars': 'examples/widget-v3/track-bars.ts',
+  'haku.range-bars': 'examples/widget-v3/range-bars.ts',
+  // Chart widgets (P-HAK-18, HAK-490): one number on a gauge, and lists of numbers as parts, rows and columns.
+  'haku.gauge': 'examples/widget-v3/gauge.ts',
+  'haku.parts': 'examples/widget-v3/parts.ts',
+  'haku.category-bars': 'examples/widget-v3/category-bars.ts',
+  'haku.columns': 'examples/widget-v3/columns.ts',
   // Milestone 6 Full Page references (doc 29). They seed now so the catalog is complete; placing a Full Page widget
   // in production comes with the Full Page part of the cutover.
   'haku.weather-1': 'examples/widget-v3/weather-1.ts',

@@ -22,7 +22,7 @@ type ResourceRow = Omit<ResourceSummary, 'availability'> & {
   servesArtwork: boolean; partOf: string | null; order: number | null; retired: boolean; enabled: boolean; resourceEnabled: boolean; connected: boolean; generation: string | null
 }
 type CatalogRow = ResourceRow & { key: string; disabledAt: Date | null; publishedWidgetCount: number }
-type AvailableRow = ResourceRow & { integrationName: string; icon: string | null; requestedIcon: string | null }
+type AvailableRow = ResourceRow & { integrationName: string; icon: string | null; requestedIcon: string | null; deviceClass: string | null }
 export type ResourceFilter = { q?: string; capability?: string; values?: boolean }
 
 /**
@@ -101,7 +101,8 @@ export async function listSpaceResources(
 ) {
   await requireSpaceAccess(db, accountId, spaceId)
   const { rows } = await db.query<AvailableRow>(`
-    SELECT ${resourceSummary}, integration.name AS "integrationName", resource.icon, resource.requested_icon AS "requestedIcon"
+    SELECT ${resourceSummary}, integration.name AS "integrationName", resource.icon, resource.requested_icon AS "requestedIcon",
+      to_jsonb(resource) ->> 'device_class' AS "deviceClass"
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id
       AND integration.enabled AND integration.retired_at IS NULL
@@ -114,8 +115,10 @@ export async function listSpaceResources(
   // Studio's previews show values in the household's Units, as displays do (ADR-040).
   const units = filter.values ? await readHouseholdUnits(db) : 'auto'
   // requestedIcon is sent only when the integration asked for an icon Haku can't draw (HAK-305).
-  return rows.map(({ requestedIcon, ...row }) => ({
+  // deviceClass is sent when the provider gave one (HAK-491).
+  return rows.map(({ requestedIcon, deviceClass, ...row }) => ({
     ...presentResource(row, observations, filter.values, units, spaceArtworkRoute(spaceId)), ...(requestedIcon ? { requestedIcon } : {}),
+    ...(deviceClass ? { deviceClass } : {}),
   }))
 }
 

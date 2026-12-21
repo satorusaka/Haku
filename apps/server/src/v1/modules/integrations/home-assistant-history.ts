@@ -1,6 +1,6 @@
 // Bounded history from the Home Assistant recorder (HAK-328, Widget Framework doc 16). Every numeric sensor offers
-// sample and envelope history, a meter (state_class total or total_increasing) also delta history, and binary sensors
-// and covers state history (Jimmy, 17 Dec 2026: automatically, no opt-in). Samples, envelopes and states come from the
+// sample and envelope history, a meter (state_class total or total_increasing) also delta history, and binary sensors,
+// covers and on/off devices (switches, lights, fans, helpers) state history (Jimmy, 17 Dec 2026: automatically, no opt-in). Samples, envelopes and states come from the
 // recorder's own state rows (history/history_during_period); deltas from its long-term statistics
 // (recorder/statistics_during_period), which handle meter resets. Reports go through the same shapeHistory check as
 // extension history, so nothing is guessed.
@@ -16,11 +16,14 @@ export const historyState = 'history.state.v1'
 const kindOf = { [historySample]: 'sample', [historyEnvelope]: 'envelope', [historyDelta]: 'delta', [historyState]: 'state' } as const
 
 type Entity = { entity_id: string; state: string; attributes: Record<string, unknown> }
+const onOffDomains = ['cover', 'switch', 'light', 'fan', 'input_boolean']
 const numeric = (state: string) => state.trim() !== '' && Number.isFinite(Number(state))
 
 /** The history capabilities an entity offers besides its own. */
 export function historyCapabilitiesOf(entity: Entity, own: readonly string[]): string[] {
-  if (entity.entity_id.startsWith('binary_sensor.') || (entity.entity_id.startsWith('cover.') && own.length)) return [historyState]
+  if (entity.entity_id.startsWith('binary_sensor.')) return [historyState]
+  // On/off devices Haku already offers: their on spans draw like open ones (intervalsFrom maps on to open).
+  if (own.length && onOffDomains.some(domain => entity.entity_id.startsWith(domain + '.'))) return [historyState]
   if (!own.includes('sensor.number.v1')) return []
   const meter = entity.attributes.state_class === 'total' || entity.attributes.state_class === 'total_increasing'
   return [historySample, historyEnvelope, ...(meter ? [historyDelta] : [])]
@@ -28,10 +31,10 @@ export function historyCapabilitiesOf(entity: Entity, own: readonly string[]): s
 
 /** What Home Assistant can answer per kind: every window, the resolutions its rows and statistics have. */
 const offers: Record<HistoryKind, { kind: HistoryKind; windows: readonly string[]; resolutions: readonly string[]; maxItems: number }> = {
-  sample: { kind: 'sample', windows: ['6h', '24h', '7d', 'localDay'], resolutions: ['raw', 'minute'], maxItems: historyCaps.sample },
-  envelope: { kind: 'envelope', windows: ['6h', '24h', '7d', 'localDay'], resolutions: ['minute', 'hour', 'day'], maxItems: historyCaps.envelope },
-  delta: { kind: 'delta', windows: ['6h', '24h', '7d', 'localDay'], resolutions: ['minute', 'hour', 'day'], maxItems: historyCaps.delta },
-  state: { kind: 'state', windows: ['6h', '24h', '7d', 'localDay'], resolutions: ['raw'], maxItems: historyCaps.state },
+  sample: { kind: 'sample', windows: ['6h', '24h', '7d', 'localDay', 'local7d', 'local14d', 'localMonth'], resolutions: ['raw', 'minute'], maxItems: historyCaps.sample },
+  envelope: { kind: 'envelope', windows: ['6h', '24h', '7d', 'localDay', 'local7d', 'local14d', 'localMonth'], resolutions: ['minute', 'hour', 'day'], maxItems: historyCaps.envelope },
+  delta: { kind: 'delta', windows: ['6h', '24h', '7d', 'localDay', 'local7d', 'local14d', 'localMonth'], resolutions: ['minute', 'hour', 'day'], maxItems: historyCaps.delta },
+  state: { kind: 'state', windows: ['6h', '24h', '7d', 'localDay', 'local7d', 'local14d', 'localMonth'], resolutions: ['raw'], maxItems: historyCaps.state },
 }
 const minuteMs = 60_000
 const resolutionMs = { raw: 0, minute: 5 * minuteMs, hour: 60 * minuteMs, day: 24 * 60 * minuteMs } as const

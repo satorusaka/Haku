@@ -280,7 +280,7 @@ test('extensions verify GitHub releases and retain published bindings through up
   await call('GET', path + '/release', undefined, 400)
   const fromOther = await preview(customRepository, '1.0.0')
   assert.equal((await body('POST', installed, approval(fromOther), 409)).code, 'EXTENSION_SOURCE_CONFLICT')
-  const bundleWidget = (await body('GET', '/widgets', undefined, 200, editor)).items.find(item => item.key === 'example.metrics.storage')
+  const bundleWidget = (await body('GET', '/widgets?limit=100', undefined, 200, editor)).items.find(item => item.key === 'example.metrics.storage')
   assert.ok(bundleWidget)
   await call('DELETE', '/widgets/' + bundleWidget.id, undefined, 409)
   await call('DELETE', prefix + '/sources/' + custom.id, undefined, 204)

@@ -11,8 +11,8 @@ const base = widget('examples.compare', '1.0.0', 'Inside and outside', [inside, 
   '4x2': chart({
     sources: { inside: inside.series, outside: outside.series }, scales: { x: windowTime(), y: fit('°C') },
     axes: ['x', 'y'], legend: 'latest', summary: 'compare',
-  }, plot.line('inside', 'at', 'value', { paint: 'accent', gaps: 'break' }),
-     plot.line('outside', 'at', 'value', { paint: 'secondary', pattern: 'dash', gaps: 'break' })),
+  }, plot.line('inside', 'at', 'value', { paint: 'accent', gaps: 'break', endDot: true }),
+     plot.line('outside', 'at', 'value', { paint: 'secondary', pattern: 'dash', gaps: 'break', endDot: true })),
 })
 
 // Made-up sample data for the catalog and the loading skeleton (doc 30).

@@ -4,6 +4,7 @@ import { displayZoomSchema, gridProfileSchema, overlaps } from './display.ts'
 import { pageProfile, pageZoomAvailable } from './page-grid.ts'
 import type { FieldIssue } from './messages.ts'
 import { v3EventKindNames, v3EventKinds, type V3EventKind } from './v3/events.ts'
+import { v3PresetKeyPattern } from './v3/wire.ts'
 
 const orientation = z.enum(['landscape', 'portrait'])
 const uuid = z.uuid()
@@ -93,6 +94,17 @@ const bindings = z.record(mapKey, z.union([id, v1BindingListSchema, z.literal(v1
 const settings = z.record(mapKey, setting).refine(value => Object.keys(value).length <= 32)
 /** The complication chosen for one slot of a Full Page widget (doc 29), with its own settings and bindings. */
 const complication = z.strictObject({ id, definitionId: id, settings, bindings })
+const entryName = z.string().max(120).refine(value => value.trim().length > 0 && !/[\p{Cc}\p{Cs}]/u.test(value), 'Use a visible name.')
+/**
+ * The Owner's name and colour for entries of a list input (HAK-481), by input key and then bound resource id. `color` is
+ * one of the categorical entry colours (amber, blue, red, green, purple, teal, pink, grey). Absent values keep the
+ * resource's name and the colour of its place in the list.
+ */
+export const v1InputEntriesSchema = z.record(mapKey, z.record(id, z.strictObject({
+  name: entryName.optional(),
+  color: z.enum(['amber', 'blue', 'red', 'green', 'purple', 'teal', 'pink', 'grey']).optional(),
+})).refine(value => Object.keys(value).length <= 32)).refine(value => Object.keys(value).length <= 32)
+export type V1InputEntries = z.infer<typeof v1InputEntriesSchema>
 
 const widget = z.strictObject({
   id,
@@ -103,6 +115,13 @@ const widget = z.strictObject({
    */
   bindings,
   settings,
+  /** Per-entry names and colours of the widget's list inputs (HAK-481), by input key and resource id. */
+  inputEntries: v1InputEntriesSchema.optional(),
+  /**
+   * The preset the widget was added from (HAK-491), by its key in the widget's package, so Studio keeps listing the
+   * resources that suit it first. Only Studio reads it; a key the package no longer offers just loses those hints.
+   */
+  preset: z.string().regex(v3PresetKeyPattern).optional(),
   /** A Full Page widget's complications, by slot (doc 29). Only a Full Page page's widget has them. */
   complications: z.record(mapKey, complication).refine(value => Object.keys(value).length <= 8).optional(),
 })

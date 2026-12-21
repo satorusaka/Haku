@@ -112,7 +112,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
   z.strictObject({ ...common, type: z.literal('strip'), index: expr, tinted: z.literal('keep').optional() }),
   z.strictObject({
     ...common, transition, paint: name.optional(), typography:typography.optional(), type: z.literal('value'), level: z.enum(['primary','secondary','tertiary']).optional(), scale: z.enum(['s','m','l']).optional(), value: expr, fallback: z.string().optional(), digits: expr.optional(),
-    unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(),
+    unitStyle:z.literal('compact').optional(),unitTypography:typography.optional(), fallbackDigits:expr.optional(), magnitude:z.boolean().optional(),
     words:z.strictObject({on:z.string().optional(),off:z.string().optional(),zero:z.string().optional()}).optional(),
     format: z.enum(['number','day','time','relativeDay','relativeTime','elapsed','hour','hourOfDay','weekday','minutes']).optional(), allDay: expr.optional(), unit: expr.optional(),
     pad: z.literal(2).optional(),
@@ -153,6 +153,7 @@ const node: z.ZodType<V3Node> = z.lazy(() => z.discriminatedUnion('type', [
     gap: z.number().min(0).max(40).optional(), justify: z.enum(['start','end','between']).optional(), fill: z.boolean().optional(),
     fit: z.boolean().optional(), separator: node.optional(), ahead: z.boolean().optional(), scale: z.strictObject({ low: name, high: name }).optional(), item: node,
     leading: node.optional(), empty: node.optional(),
+    sort: z.strictObject({ by: name, order: z.union([z.enum(['ascending','descending']), ref]) }).optional(), count: conditions.optional(), sum: name.optional(), columns: z.int().min(2).max(4).optional(),
   }),
   z.strictObject({ ...common, type: z.literal('span'), from: ref, to: ref, min: ref, max: ref }),
   z.strictObject({
@@ -204,6 +205,8 @@ const setting = z.discriminatedUnion('kind', [
     .refine(s => new Set(s.options.map(o => typeof o.value)).size === 1 && new Set(s.options.map(o => o.value)).size === s.options.length,
       'Use distinct option values of one type.'),
   z.strictObject({ kind: z.literal('icon'), label: title, default: iconNameSchema }),
+  // P-HAK-18: the widget's colour, the household key or a categorical colour.
+  z.strictObject({ kind: z.literal('color'), label: title, default: z.enum(['key','amber','blue','red','green','purple','teal','pink','grey']) }),
   // HAK-352: the Owner's options and their order, from an input's list or fixed options the device may offer.
   z.strictObject({ kind: z.literal('list'), label: title, default: z.array(optionValue).max(v3ChoiceBudgets.maxOptions).nullable(),
     max: z.int().min(1).max(v3ChoiceBudgets.maxOptions),
@@ -217,10 +220,14 @@ const setting = z.discriminatedUnion('kind', [
 ])
 const packageKey = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/)
 const release = z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/)
+const historyRequest = z.strictObject({ window: z.union([z.enum(['6h','24h','7d','localDay','local7d','local14d','localMonth']),
+  // P-HAK-18: a choice setting of windows, so the Owner picks the period.
+  z.strictObject({ ref: z.string().regex(/^\$settings\.[A-Za-z]\w{0,63}$/) })]), resolution: z.enum(['raw','minute','hour','day']),
+  maxItems: z.int().min(1).max(developmentEnvelope.items), compare: z.literal('previous').optional() })
 const inputs = z.record(name, z.strictObject({ capability: v2CapabilityNameSchema, optional: z.boolean().optional(),
   multiple: z.strictObject({ max: z.int().min(2).optional() }).optional(),
-  history: z.strictObject({ window: z.enum(['6h','24h','7d','localDay']), resolution: z.enum(['raw','minute','hour','day']),
-    maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional(),
+  history: historyRequest.optional(),
+  historyByFootprint: z.record(z.string().max(16).regex(/^\d{1,2}x\d{1,2}$/), historyRequest).refine(sizes => Object.keys(sizes).length <= 16, 'Give at most 16 sizes.').optional(),
   range: z.strictObject({ span: z.enum(['upcoming','days3','week','month','twoMonths']),
     maxItems: z.int().min(1).max(developmentEnvelope.items) }).optional() }))
 // Preview samples (doc 30): reports are checked against their capability semantically, so authors get the report codes.
@@ -230,6 +237,23 @@ const preview = z.strictObject({
   ...previewSample, at: z.string().max(19).optional(), zone: z.string().max(64).optional(),
   footprints: z.record(z.string().max(12), z.strictObject(previewSample)).optional(),
 })
+/** Presets (HAK-491): how many a package may offer, and how many hints of each kind one may give. */
+export const v3PresetBudgets = { maxPresets: 16, maxHints: 12 } as const
+const hints = (item: z.ZodString) => z.array(item).min(1).max(v3PresetBudgets.maxHints).optional()
+/** A preset's key, kept on a placed widget: letters, digits, `-` and `_`. */
+export const v3PresetKeyPattern = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
+const preset = z.strictObject({
+  key: z.string().regex(v3PresetKeyPattern), title, settings: z.record(name, settingValue).optional(),
+  suggest: z.strictObject({
+    input: name.optional(),
+    deviceClass: hints(z.string().regex(/^[a-z0-9_]{1,32}$/)),
+    unit: hints(z.string().min(1).max(32)),
+    words: hints(z.string().min(1).max(32)),
+  }).optional(),
+  preview: z.strictObject(previewSample).optional(),
+})
+const presets = z.array(preset).min(1).max(v3PresetBudgets.maxPresets)
+  .refine(list => new Set(list.map(item => item.key)).size === list.length, 'Give each preset its own key.')
 export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   formatVersion: z.literal(3), kind: z.literal('widget'), key: packageKey, release,
   title, inputs, settings: z.record(name, setting), palette: z.record(name, token).optional(), drawer: drawer.optional(),
@@ -239,6 +263,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
   })).optional(),
   presents: z.array(z.strictObject({ event: z.string().min(1).max(64), input: name })).min(1).max(8).optional(),
   preview: preview.optional(),
+  presets: presets.optional(),
   layouts: z.array(z.strictObject({
     footprint: z.string().regex(v3FootprintPattern).refine(key => {
       // A range runs from its smaller corner to a larger one (doc 36).

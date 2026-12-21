@@ -214,7 +214,7 @@ test('extensions register capabilities that imported widgets can use, and names 
 
   // An update that changes a setting's kind drops placed values the new version refuses; the widget uses its default.
   const counter = (await install(listed, '1.0.0')).extension
-  const definition = (await call('GET', '/widgets')).items.find(item => item.key === 'example.listed.count')
+  const definition = (await call('GET', '/widgets?limit=100')).items.find(item => item.key === 'example.listed.count')
   const spaceId = (await call('GET', '/spaces')).items[0].id
   const display = await call('POST', '/spaces/' + spaceId + '/displays', { screen: { widthCssPx: 800, heightCssPx: 480 }, name: 'Bus' }, 201)
   const draft = await call('GET', '/displays/' + display.id + '/draft')

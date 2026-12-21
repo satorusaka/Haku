@@ -205,11 +205,11 @@ test('several calendars combine into one input (HAK-353)', () => {
   assert.ok(errors(manifest({ multiple: { max: 1 } })).length > 0)
   assert.ok(errors(manifest({ multiple: { max: 1 } })).length > 0)
   assert.ok(errors(manifest({ multiple: { max: 2, mode: 'combine' } })).length > 0)
-  // Only calendar ranges combine, and a combined input has no controls.
+  // Only calendar ranges combine; any other capability is a list, whose controls act on one entry each (HAK-482).
   const light = { formatVersion: 3, kind: 'widget', key: 'demo.light', release: '1.0.0', title: 'Light', settings: {},
     inputs: { light: { capability: 'light.power.v1', multiple: { max: 2 } } },
     layouts: [{ footprint: '2x2', root: { type: 'toggle', value: { ref: 'light.isOn' }, action: { input: 'light', name: 'setPower' }, arg: 'isOn', label: 'Power' } }] }
-  assert.deepEqual(errors(light), ['MULTIPLE_INPUT'])
+  assert.deepEqual(errors(light), ['ENTRY_CONTROL'])
 })
 
 test('combined calendars keep each calendar\'s place, share coverage and cap events', () => {

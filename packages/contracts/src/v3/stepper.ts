@@ -6,7 +6,7 @@ export function stepDomain(node:Stepper, report:Record<string,unknown> | null) {
   function field(ref:V3Ref | number) {
     if (typeof ref === 'number') return ref
     const [alias,key,...rest] = ref.ref.split('.')
-    return alias === node.action.input && key && !rest.length && report && Object.hasOwn(report,key) ? report[key] : undefined
+    return (alias === node.action.input || alias === '$item') && key && !rest.length && report && Object.hasOwn(report,key) ? report[key] : undefined
   }
   const domain = node.domain
   if ('choices' in domain) {

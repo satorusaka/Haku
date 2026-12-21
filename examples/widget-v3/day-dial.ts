@@ -33,15 +33,15 @@ const time = (size: number, weight: number): V3Node => stack({ axis: 'horizontal
   value(clock.minutes, { typography: { size, weight, trim: 'cap' } }))
 
 /**
- * A drawing as wide as its box and `height` units tall at its foot: a fill scene, scaled back to layout units so ticks,
+ * A drawing as wide as its box and `height` units tall at its foot: a fill scene, which draws in layout units so ticks,
  * the sun and labels keep their size at every zoom while the width follows the tile (the narrowest tiles are a few
  * units under the old fixed widths, the widest a few over). It takes the column's remaining height and draws at the
  * bottom of it, as the fixed scene did under `justify: 'between'`. Marks read the width in units as `drawnWidth`.
  */
-const drawnWidth = div(sceneSize.width, sceneSize.unit)
+const drawnWidth = sceneSize.width
 function fillScene(height: number, marks: V3SceneMark[], options: Omit<Parameters<typeof scene>[2], 'equivalent'> = {}): V3Node {
-  const foot = sub(div(sceneSize.height, sceneSize.unit), height)
-  return scene('fill', [group(marks, { transforms: [transform('translate', 0, foot), scale(sceneSize.unit)] })],
+  const foot = sub(sceneSize.height, height)
+  return scene('fill', [group(marks, { transforms: [transform('translate', 0, foot)] })],
     { equivalent: clock.shortTime, cadence: 'minute', ...options })
 }
 

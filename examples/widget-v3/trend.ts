@@ -8,7 +8,7 @@ const plotted = (axes: ('x' | 'y')[]) => chart({
   sources: { a: room.series }, scales: { x: windowTime(), y: fit('°C', { resolution: 0.1 }) },
   paints: { wash: verticalFade('accent', 0.45, 0) }, summary: 'extrema', ...(axes.length ? { axes } : {}),
 }, plot.area('a', 'at', 'value', { paint: 'wash', baseline: 'plotMin', gaps: 'break' }),
-   plot.line('a', 'at', 'value', { paint: 'accent', gaps: 'break' }),
+   plot.line('a', 'at', 'value', { paint: 'accent', gaps: 'break', endDot: true }),
    plot.rule(24, 'secondary', '24 °C'))
 
 const base = widget('examples.trend', '1.0.0', 'Temperature trend', [room], {

@@ -37,12 +37,11 @@ export function clockWeekDay(index: 0 | 1 | 2 | 3 | 4 | 5 | 6): Readonly<Record<
   return Object.freeze(Object.fromEntries(Object.keys(v3ClockWeekDay).map(name => [name, ref(`$clock.week.${index}.${name}`)]))) as Record<keyof typeof v3ClockWeekDay, V3Ref>
 }
 /**
- * The scene's resolved coordinate size: the logical size of a fixed scene, or the CSS pixels a 'fill' scene receives.
+ * The scene's resolved coordinate size: the logical size of a fixed scene, or the layout units a 'fill' scene receives
+ * (its CSS pixels over the page zoom, so marks scale with the zoom).
  * Use it to place marks against the real edges, for example a line at `sub(sceneSize.height, 1)`.
  */
-export const sceneSize = Object.freeze({ width: ref('$scene.width'), height: ref('$scene.height'),
-  /** CSS pixels per layout unit in a fill scene (zoom / 100), 1 in a fixed scene. Multiply by it for zoom-true sizes. */
-  unit: ref('$scene.unit') })
+export const sceneSize = Object.freeze({ width: ref('$scene.width'), height: ref('$scene.height') })
 /** Repeat body lexical index, available only within repeat(). */
 export const index: V3Ref = ref('$index')
 
@@ -87,7 +86,7 @@ export const circle = (center:Point,radius:V3SceneNumber,fill:string):V3SceneMar
  * curated `family`, a `weight` and `width` by name or number, and `numerals` when the default is wrong.
  */
 export const sceneText = (at:Point,text:string|V3SceneNumber,size:V3SceneNumber,paint='primary',
-  options:V3Font&{anchor?:'start'|'middle'|'end';digits?:number;grouping?:false;case?:'upper'}={}):V3SceneMark =>
+  options:V3Font&{anchor?:'start'|'middle'|'end';digits?:number|V3Ref;suffix?:string;grouping?:false;case?:'upper';maxWidth?:V3SceneNumber}={}):V3SceneMark =>
   record({type:'text',at:[...at],text,size,paint,...options}) as V3SceneMark
 export const path = (commands:Extract<V3SceneMark,{type:'path'}>['commands'], options:Partial<Omit<Extract<V3SceneMark,{type:'path'}>,'type'|'commands'>>={}):V3SceneMark =>
   record({type:'path',commands:[...commands],...options}) as V3SceneMark

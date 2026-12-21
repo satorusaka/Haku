@@ -41,7 +41,7 @@ const title = stack({ axis: 'vertical', align: 'stretch', gap: 0 },
 
 const blindTrack = (() => {
   const height = sceneSize.height
-  const pitch = mul(8, sceneSize.unit)
+  const pitch = 8
   return range(position, cover.action('setPosition'), {
     label: 'Open percentage', arg: 'position', min: 0, max: 100, step: 1,
     axis: 'vertical', drag: 'absolute', track: 'none',
@@ -49,19 +49,18 @@ const blindTrack = (() => {
       const closedHeight = mapClamp(control.actual, 0, 100, height, 0)
       const targetY = mapClamp(control.target, 0, 100, height, 0)
       const aimY = mapClamp(control.draft, 0, 100, height, 0)
-      const unit = sceneSize.unit
       const drawing = scene('fill', [
         group([
           // v2 slats: a faint closed area with strong slats at an 8-unit pitch (6 slat, 2 gap).
           rect(0, 0, sceneSize.width, height, 'levelFaint'),
           repeat({ count: add(div(height, pitch), 1), max: 120 },
-            i => rect(0, mul(i, pitch), sceneSize.width, mul(6, unit), 'levelStrong')),
-          rect(0, sub(closedHeight, mul(2, unit)), sceneSize.width, mul(2, unit), 'level', unit),
+            i => rect(0, mul(i, pitch), sceneSize.width, 6, 'levelStrong')),
+          rect(0, sub(closedHeight, 2), sceneSize.width, 2, 'level', 1),
         ], { clip: 'closed' }),
         // Where the blind is headed after release: dashed and dimmer. Under the finger: solid and bright.
         // Neither glides: on release the target lands under the line the finger left, which is already where the eye is.
-        group([line(0, targetY, sceneSize.width, targetY, mul(2, unit), 'level', { cap: 'butt', dash: [mul(4, unit), mul(4, unit)] })], { opacity: .6 }),
-        line(0, aimY, sceneSize.width, aimY, mul(2, unit), 'level', { cap: 'butt' }),
+        group([line(0, targetY, sceneSize.width, targetY, 2, 'level', { cap: 'butt', dash: [4, 4] })], { opacity: .6 }),
+        line(0, aimY, sceneSize.width, aimY, 2, 'level', { cap: 'butt' }),
       ], {
         equivalent: control.actual, unit: '%', fallback: 'Position unavailable',
         clips: { closed: { type: 'rect', x: 0, y: 0, width: sceneSize.width, height: closedHeight } },

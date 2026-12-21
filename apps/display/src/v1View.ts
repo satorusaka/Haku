@@ -11,7 +11,8 @@ export type V1DisplayView = {
   allowedActions: Map<string, Set<string>>
 }
 
-export const actionKey = (inputKey: string, action: string) => `${inputKey}/${action}`
+/** A granted action; a list input's entry names its resource (HAK-482). */
+export const actionKey = (inputKey: string, action: string, resourceId?: string) => `${inputKey}/${action}` + (resourceId ? '@' + resourceId : '')
 /** The server grants actions per published binding (ADR-025); the display only sends those on a fresh report. */
 export function v1DisplayView(displayId: string, snapshot: V1RuntimeSnapshot): V1DisplayView {
   const { homePageId, pages } = snapshot.configuration
@@ -29,7 +30,7 @@ export function v1DisplayView(displayId: string, snapshot: V1RuntimeSnapshot): V
     const bindings = placed.get(state.instanceId)
     const actions = new Set(state.availableActions
       .filter(grant => bindings?.[grant.inputKey] && state.inputs[grant.inputKey]?.availability === 'ready')
-      .map(grant => actionKey(grant.inputKey, grant.action)))
+      .map(grant => actionKey(grant.inputKey, grant.action, grant.resourceId)))
     if (actions.size) allowedActions.set(state.instanceId, actions)
   }
   return { displayId, revisionId: snapshot.revisionId, homePageId, pageIds: pages.map(page => page.id), allowedActions }

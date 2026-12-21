@@ -8,7 +8,12 @@ export type HistoryGap = HistorySpan & { reason: 'outage' | 'truncated' | 'unkno
 export type HistoryPoint = { at: HistoryInstant; value: number }
 export const historyKinds = ['sample', 'envelope', 'delta', 'state'] as const
 export type HistoryKind = typeof historyKinds[number]
-export const historyWindows = ['6h', '24h', '7d', 'localDay'] as const
+/**
+ * Elapsed windows (6h, 24h, 7d) end now. Local windows follow the zone's calendar (HAK-488): `localDay` is today,
+ * `local7d` and `local14d` the last 7 or 14 days with today, midnight to midnight, and `localMonth` this month.
+ */
+export const historyWindows = ['6h', '24h', '7d', 'localDay', 'local7d', 'local14d', 'localMonth'] as const
+const localWindow = (window: string) => window.startsWith('local')
 export const historyResolutions = ['raw', 'minute', 'hour', 'day'] as const
 type Common = {
   metric: string; unit: string; window: HistorySpan; zone: string
@@ -16,7 +21,13 @@ type Common = {
   coverage: HistorySpan[]; gaps: HistoryGap[]
   asOf: HistoryInstant; generatedAt: HistoryInstant; freshUntil: HistoryInstant; revision: string
 }
-export type HistoryReport = Common & (
+/**
+ * The same profile's previous period, summarised by the host (HAK-485): the window before this one, read only up to the
+ * same point (yesterday until this time of day, for today). Values are its latest, low, high and known total, null
+ * where the kind has none. A provider never sends it.
+ */
+export type HistoryPrevious = { window: HistorySpan; latest: number | null; min: number | null; max: number | null; total: number | null }
+export type HistoryReport = Common & { previous?: HistoryPrevious } & (
   | { kind: 'sample'; samples: { at: HistoryInstant; value: number | null }[] }
   | { kind: 'envelope'; buckets: (HistorySpan & { first: HistoryPoint; last: HistoryPoint; min: HistoryPoint; max: HistoryPoint; count: number; mean?: number })[] }
   | { kind: 'delta'; buckets: (HistorySpan & { delta: number | null; partial: boolean; reset: boolean })[] }
@@ -49,8 +60,16 @@ const common = (kind: HistoryKind): V2ObjectSchema['properties'] => ({
   gaps: { type: 'array', maxItems: historyCaps.spans, items: span({ reason: { type: 'string', maxLength: 10, enum: ['outage', 'truncated', 'unknown', 'reset'] } }) },
   asOf: instant, generatedAt: instant, freshUntil: instant, revision: { type: 'string', maxLength: 32 },
   // Filled in by the host from the checked report (historyDerived), so text can show them; a provider never sends them.
-  summary: { type: 'object', properties: { latest: derivedNumber, min: derivedNumber, max: derivedNumber, total: derivedNumber },
-    required: ['latest', 'min', 'max', 'total'] },
+  summary: { type: 'object', properties: { latest: derivedNumber, min: derivedNumber, max: derivedNumber, total: derivedNumber,
+    previous: derivedNumber, change: derivedNumber, changePercent: derivedNumber,
+    // The latest bucket's own values: a delta bucket's total, an envelope bucket's low and high (P-HAK-18).
+    lastTotal: derivedNumber, lastMin: derivedNumber, lastMax: derivedNumber,
+    // State history (P-HAK-18): confirmed openings, whether the last state is still open, and since when.
+    mean: derivedNumber, openings: derivedNumber, ongoing: { type: 'boolean', nullable: true }, since: { ...instant, nullable: true } },
+    required: ['latest', 'min', 'max', 'total', 'previous', 'change', 'changePercent', 'lastTotal', 'lastMin', 'lastMax', 'mean', 'openings', 'ongoing', 'since'] },
+  // The previous period, when the input asks to compare (HAK-485). Filled in by the host.
+  previous: { type: 'object', properties: { window: span(), latest: derivedNumber, min: derivedNumber, max: derivedNumber, total: derivedNumber },
+    required: ['window', 'latest', 'min', 'max', 'total'] },
 })
 const derivedNumber: V2ValueSchema = { type: 'number', nullable: true }
 const required = ['kind', 'metric', 'unit', 'zone', 'window', 'resolution', 'maxItems', 'coverage', 'gaps', 'asOf', 'generatedAt', 'freshUntil', 'revision']
@@ -71,6 +90,33 @@ export const historyCapabilityKind: Record<keyof typeof historyCapabilities, His
   'history.sample.v1': 'sample', 'history.envelope.v1': 'envelope', 'history.delta.v1': 'delta', 'history.state.v1': 'state',
 }
 // The envelope's mean is optional and the shared schema cannot express that per item, so it is accepted only from the check below.
+
+export type HistoryWindow = typeof historyWindows[number]
+type Requests<R> = { history?: R; historyByFootprint?: Record<string, R> }
+/**
+ * The history request an input declares at a tile footprint (HAK-488): its request for that size, such as a week at 2×2
+ * and a month at 4×4, else its default. Its window may still name a setting; validation checks each layout against it.
+ */
+export function historyRequestAt<R>(input: Requests<R>, footprint?: string): R | undefined {
+  const sized = footprint !== undefined && input.historyByFootprint && Object.hasOwn(input.historyByFootprint, footprint) ? input.historyByFootprint[footprint] : undefined
+  return sized ?? input.history
+}
+/**
+ * The request a placed input reads (P-HAK-18): its request at the footprint, with a window that names a choice setting
+ * read from the Owner's `settings`, else that setting's `declared` default. Hosts read with it. A window that can't be
+ * read falls back to 6h, which validation never lets through.
+ */
+export function historyRequestFor<R extends { window: HistoryWindow | { ref: string } }>(input: Requests<R>,
+  placed: { footprint?: string; settings?: Readonly<Record<string, unknown>>; declared?: Readonly<Record<string, { default?: unknown }>> } = {},
+): (Omit<R, 'window'> & { window: HistoryWindow }) | undefined {
+  const request = historyRequestAt(input, placed.footprint)
+  if (!request) return undefined
+  if (typeof request.window === 'string') return request as Omit<R, 'window'> & { window: HistoryWindow }
+  const key = request.window.ref.slice('$settings.'.length)
+  const { settings = {}, declared = {} } = placed
+  const value = Object.hasOwn(settings, key) ? settings[key] : Object.hasOwn(declared, key) ? declared[key]!.default : undefined
+  return { ...request, window: (historyWindows as readonly unknown[]).includes(value) ? value as HistoryWindow : '6h' }
+}
 
 // ---- Request negotiation ----
 export type HistoryRequest = { kind: HistoryKind; window: typeof historyWindows[number]; resolution: typeof historyResolutions[number]; maxItems: number }
@@ -214,6 +260,14 @@ export function checkHistory(raw: HistoryReport): { report?: HistoryReport; issu
   const known = [...coverage, ...declared.map(({ span }) => span)]
   for (const [start, end] of complement(window[0], observed, known)) extraGaps.push({ start: iso(start), end: iso(end), reason: 'unknown' })
   const gaps = [...declared.map(({ item }) => item as HistoryGap), ...extraGaps].sort((a, b) => historyTime(a.start)! - historyTime(b.start)!)
+  // A previous period must end where this window starts or before, and hold only numbers or nulls.
+  if (raw.previous !== undefined) {
+    const previous = raw.previous, span = spanOf(previous?.window)
+    if (!span || span[1] > window[0]) fail('HISTORY_RANGE', '/previous/window', 'The previous period ends before this window starts.')
+    for (const key of ['latest', 'min', 'max', 'total'] as const)
+      if (!(previous?.[key] === null || Number.isFinite(previous?.[key]))) fail('HISTORY_VALUE', '/previous/' + key, 'Use a finite number or null.')
+    if (issues.length) return { issues }
+  }
   const report = { ...raw, coverage: coverage.map(([start, end]) => ({ start: iso(start), end: iso(end) })), gaps, [listKey]: items } as HistoryReport
   return { report, issues }
 }
@@ -267,10 +321,68 @@ export const historyFresh = (report: HistoryReport, now: number) => now < histor
 /**
  * Values a widget's text may show from a history input, derived by the host from the checked report: the latest
  * reading, the low and high (sample and envelope), and the known subtotal (delta). Null where the kind has none.
+ * The latest bucket's own values (HAK-488): `lastTotal` a delta bucket's delta and `lastMin` and `lastMax` an envelope
+ * bucket's low and high, such as today's use and today's range on day buckets. `mean` is the average known reading or
+ * bucket; state history adds `openings`, `ongoing` and `since` (P-HAK-18).
  */
 export function historyDerived(report: HistoryReport, now: number) {
   const summary = summarizeHistory(report, now)
-  return { latest: summary.latest?.value ?? null, min: summary.min?.value ?? null, max: summary.max?.value ?? null, total: summary.knownTotal ?? null }
+  const derived = { latest: summary.latest?.value ?? null, min: summary.min?.value ?? null, max: summary.max?.value ?? null, total: summary.knownTotal ?? null }
+  // State history: confirmed openings, whether the last state is still open (while fresh) and when that span began.
+  const lastSpan = report.kind === 'state' ? report.intervals.at(-1) : undefined
+  const state = report.kind === 'state'
+    ? { openings: summary.openings ?? 0, ongoing: summary.ongoing ?? false, since: summary.ongoing && lastSpan ? lastSpan.start : null }
+    : { openings: null, ongoing: null, since: null }
+  // The average of the known readings (samples) or buckets (delta), as a chart's mean rule draws it (P-HAK-18).
+  const known = report.kind === 'sample' ? report.samples.flatMap(s => s.value === null ? [] : [s.value])
+    : report.kind === 'delta' ? report.buckets.flatMap(b => b.delta === null ? [] : [b.delta]) : []
+  const mean = known.length ? Number((known.reduce((sum, v) => sum + v, 0) / known.length).toPrecision(12)) : null
+  // The latest bucket's own values: today's total, or today's low and high, on day buckets.
+  const last = report.kind === 'envelope' ? report.buckets.at(-1) : undefined
+  const lastTotal = report.kind === 'delta' ? report.buckets.at(-1)?.delta ?? null : null
+  return { ...derived, ...historyChange(report, derived), lastTotal, lastMin: last?.min.value ?? null, lastMax: last?.max.value ?? null, mean, ...state }
+}
+
+/**
+ * The value against the previous period (HAK-485), for a delta chip: the headline is the known total for a delta report
+ * and the latest reading for samples and envelopes. `previous` is that headline for the previous period, `change` this
+ * one's minus it and `changePercent` the change as a percentage of it. All null without a previous period, where either
+ * headline is unknown, and the percentage also when the previous headline is zero.
+ */
+export function historyChange(report: HistoryReport, derived: { latest: number | null; total: number | null }) {
+  const key = report.kind === 'delta' ? 'total' : report.kind === 'state' ? undefined : 'latest'
+  const now = key ? derived[key] : null, before = key ? report.previous?.[key] ?? null : null
+  if (now === null || before === null) return { previous: before, change: null, changePercent: null }
+  const round = (value: number) => Number(value.toPrecision(12))
+  const change = round(now - before)
+  return { previous: before, change, changePercent: before === 0 ? null : round(change / Math.abs(before) * 100) }
+}
+
+/**
+ * The previous period of a window (HAK-485): the window of the same profile just before it, and the instant it is read
+ * up to, so both cover the same span. An elapsed window (6h, 24h, 7d) is the one ending where this starts; a local
+ * window is the one before, up to the same time into it (the same days of last month, never past its end).
+ */
+export function historyPreviousPeriod(window: typeof historyWindows[number], current: HistorySpan, asOf: HistoryInstant, zone: string) {
+  const start = historyTime(current.start)!, observed = Math.min(historyTime(asOf)!, historyTime(current.end)!)
+  const span = historyWindowSpan(window, localWindow(window) ? start - 1 : start, zone)
+  return { window: span, at: Math.min(historyTime(span.end)!, historyTime(span.start)! + (observed - start)) }
+}
+
+/** A previous period's summary as a report carries it: its window and its derived values, cut at the comparable instant. */
+export function historyPreviousOf(report: HistoryReport, at: number, now: number): HistoryPrevious {
+  const cut = (time: unknown) => typeof time === 'string' && historyTime(time)! < at
+  // A delta bucket across the cut counts for the part of it before the cut, as if it had run evenly.
+  const share = <B extends { start: string; end: string; delta: number | null }>(bucket: B): B => {
+    const from = historyTime(bucket.start)!, to = historyTime(bucket.end)!
+    return to <= at || bucket.delta === null ? bucket : { ...bucket, delta: bucket.delta * (at - from) / (to - from) }
+  }
+  const trimmed = report.kind === 'sample' ? { ...report, samples: report.samples.filter(item => cut(item.at)) }
+    : report.kind === 'state' ? report
+    : report.kind === 'delta' ? { ...report, buckets: report.buckets.filter(item => cut(item.start)).map(share) }
+    : { ...report, buckets: report.buckets.filter(item => cut(item.start)) }
+  const { latest, min, max, total } = historyDerived({ ...trimmed, previous: undefined }, now)
+  return { window: report.window, latest, min, max, total }
 }
 
 // ---- Windows ----
@@ -296,16 +408,21 @@ function zonedMidnight(date: number, zone: string) {
   return high
 }
 /**
- * The span a window profile covers at `now`. Elapsed windows end at `now`; localDay runs from the zone's midnight to the
- * next one (23 or 25 hours across a DST change). Half-open like every span.
+ * The span a window profile covers at `now`. Elapsed windows end at `now`. Local windows run from a midnight in the zone
+ * to the one after today (a day is 23 or 25 hours across a DST change): today, the last 7 or 14 days with today, or the
+ * month from its 1st. Half-open like every span.
  */
 export function historyWindowSpan(window: typeof historyWindows[number], now: number, zone: string): HistorySpan {
   const iso = (time: number) => new Date(time).toISOString().replace('.000Z', 'Z')
-  if (window !== 'localDay') {
+  if (!localWindow(window)) {
     const end = Math.floor(now / 1000) * 1000
-    return { start: iso(end - { '6h': 6, '24h': 24, '7d': 168 }[window] * hourMs), end: iso(end) }
+    return { start: iso(end - ({ '6h': 6, '24h': 24, '7d': 168 } as Record<string, number>)[window]! * hourMs), end: iso(end) }
   }
   const today = zonedDate(now, zone)
-  const next = new Date(Date.UTC(Math.floor(today / 10_000), Math.floor(today / 100) % 100 - 1, today % 100 + 1))
-  return { start: iso(zonedMidnight(today, zone)), end: iso(zonedMidnight(next.getUTCFullYear() * 10_000 + (next.getUTCMonth() + 1) * 100 + next.getUTCDate(), zone)) }
+  const [year, month, day] = [Math.floor(today / 10_000), Math.floor(today / 100) % 100, today % 100]
+  const civil = (date: Date) => date.getUTCFullYear() * 10_000 + (date.getUTCMonth() + 1) * 100 + date.getUTCDate()
+  const back = window === 'local7d' ? 6 : window === 'local14d' ? 13 : 0
+  const first = window === 'localMonth' ? civil(new Date(Date.UTC(year, month - 1, 1))) : civil(new Date(Date.UTC(year, month - 1, day - back)))
+  const next = window === 'localMonth' ? new Date(Date.UTC(year, month, 1)) : new Date(Date.UTC(year, month - 1, day + 1))
+  return { start: iso(zonedMidnight(first, zone)), end: iso(zonedMidnight(civil(next), zone)) }
 }

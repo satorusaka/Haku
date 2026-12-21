@@ -217,7 +217,7 @@ test('clock hands sweep only on their own clock angle, and seconds only sweep', 
 })
 
 test('dashed strokes and level paints validate', () => {
-  const dashed = {...line,paint:'level',dash:[4,op('mul',2,ref('$scene.unit'))]}
+  const dashed = {...line,paint:'level',dash:[4,op('mul',2,ref('$scene.width'))]}
   assert.deepEqual(validateManifest(manifest(oneMark(dashed))),[])
   assert.deepEqual(validateManifest(manifest(oneMark({type:'rect',x:0,y:0,width:10,height:10,fill:'levelStrong'}))),[])
   const produce = mark => validateManifest(manifest(oneMark(mark)))[0]
@@ -240,6 +240,10 @@ test('scene text takes literals, bound fields and number expressions, and is cha
   assert.equal(code(text({text:'x'.repeat(33)}), '/text'), 'INVALID_SHAPE')
   assert.equal(code(text({size:0}), '/size'), 'DOMAIN_MISMATCH')
   assert.equal(code(text({digits:2}), '/digits'), 'INVALID_SHAPE')
+  // HAK-490: a number takes a suffix and bound decimals; literal text takes neither.
+  assert.equal(code(text({suffix:'°'}), '/suffix'), 'INVALID_SHAPE')
+  assert.deepEqual(validateManifest(manifest(oneMark(text({text:op('add',1,2),suffix:'°',digits:ref('$clock.hour')})))).map(d => d.code), [])
+  assert.equal(code(text({text:op('add',1,2),digits:ref('$clock.shortTime')}), '/digits'), 'FIELD_TYPE')
   assert.equal(code(text({weight:'extra'}), '/weight'), 'INVALID_SHAPE')
   assert.equal(code(text({text:ref('$index')}), '/text'), 'SCOPE_INVALID')
   assert.equal(code(text({paint:'nope'}), '/paint'), 'DEFINITION_MISSING')

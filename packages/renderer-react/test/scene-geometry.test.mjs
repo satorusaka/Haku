@@ -64,6 +64,8 @@ test('scene viewports contain fixed sizes and fill measured boxes', async ()=>{
   assert.equal(sceneViewport('fill',undefined),undefined)
   assert.equal(sceneViewport('fill',{width:0,height:20}),undefined)
   assert.deepEqual(sceneViewport('fill',{width:151.996,height:88.004}),{width:152,height:88,preserve:'none'})
+  // A fill scene is in layout units: at 150% zoom a 228 × 132 px box is 152 × 88 units, so its marks scale with the page.
+  assert.deepEqual(sceneViewport('fill',{width:228,height:132},undefined,1.5),{width:152,height:88,preserve:'none'})
 })
 
 test('expression repeat counts floor, clamp to max and suppress invalid input', async ()=>{
@@ -80,9 +82,9 @@ test('expression repeat counts floor, clamp to max and suppress invalid input', 
 
 test('dash patterns resolve expressions and fall back to solid on invalid lengths', async ()=>{
   const { dashArray }=await import('../src/v3/scene-geometry.ts')
-  const unit=ref=>ref==='$scene.unit'?0.75:undefined
+  const unit=ref=>ref==='$scene.width'?0.75:undefined
   assert.equal(dashArray(undefined,unit),undefined)
-  assert.equal(dashArray([4,{op:'mul',args:[4,{ref:'$scene.unit'}]}],unit),'4 3')
+  assert.equal(dashArray([4,{op:'mul',args:[4,{ref:'$scene.width'}]}],unit),'4 3')
   assert.equal(dashArray([{ref:'$missing.value'}],unit),undefined)
   assert.equal(dashArray([{op:'sub',args:[0,2]}],unit),undefined)
 })

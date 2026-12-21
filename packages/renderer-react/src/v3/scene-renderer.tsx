@@ -15,7 +15,7 @@ export type SceneRendererProps = {
   paints?: Record<string,string>
   className?: string
   decorative?: boolean
-  /** CSS pixels per layout unit (zoom / 100). Fill scenes expose it as `$scene.unit`. */
+  /** CSS pixels per layout unit (zoom / 100). A fill scene draws in layout units, so it scales with the page zoom. */
   unit?: number
   /** The scene's JSON pointer in its manifest, exposed as data-path for measurement. */
   path?: string
@@ -27,7 +27,8 @@ export type SceneRendererProps = {
   sweep?: { angles?: SweepAngles; quiet: boolean }
 }
 
-export const defaultPaints:Record<string,string>={primary:'var(--hv3-color, currentColor)',secondary:'var(--hv3-secondary, var(--hv3-color, currentColor))',accent:'var(--hv3-color, currentColor)',accentSecondary:'color-mix(in oklch, var(--hv3-color, currentColor) 62%, var(--hv3-secondary, currentColor))',track:'var(--hv3-track, currentColor)',surface:'var(--hv3-surface, transparent)',accentWash:'var(--hv3-accent-wash, var(--hv3-color, currentColor))',level:'var(--hv3-color, currentColor)',levelStrong:'var(--hv3-level-strong, currentColor)',levelFaint:'var(--hv3-level-faint, transparent)'}
+/** `accent` follows the nearest `tone` modifier, so an Owner's colour (a calendar colour setting) paints scenes and charts. */
+export const defaultPaints:Record<string,string>={primary:'var(--hv3-color, currentColor)',secondary:'var(--hv3-secondary, var(--hv3-color, currentColor))',accent:'var(--hv3-tone, var(--hv3-color, currentColor))',accentSecondary:'color-mix(in oklch, var(--hv3-color, currentColor) 62%, var(--hv3-secondary, currentColor))',track:'var(--hv3-track, currentColor)',surface:'var(--hv3-surface, transparent)',accentWash:'var(--hv3-accent-wash, var(--hv3-color, currentColor))',level:'var(--hv3-color, currentColor)',levelStrong:'var(--hv3-level-strong, currentColor)',levelFaint:'var(--hv3-level-faint, transparent)'}
 export function resolvedPaint(name:string,paints:Record<string,string>) { return paints[name] ?? ((sceneSystemPaints as readonly string[]).includes(name) ? defaultPaints[name] ?? 'currentColor' : 'none') }
 let sceneInstances=0
 function idPart(value:string) { return value.replace(/[^a-zA-Z0-9_-]/g,'_') }
@@ -101,9 +102,20 @@ function SceneTextView({mark,resolve,fill}:{mark:V3SceneText;resolve:SceneResolv
   const scale=useContext(SceneTextScale)
   const element=useRef<SVGTextElement>(null)
   const loading=useFaceLoading(element)
-  const [x,y]=point(mark.at,resolve) ?? [],size=sceneNumber(mark.size,resolve)
-  if (x===undefined||y===undefined||size===undefined||size<=0) return null
+  const [x,y]=point(mark.at,resolve) ?? [],authored=sceneNumber(mark.size,resolve)
   const text=sceneText(mark,resolve)
+  // A text with a widest width is set smaller until it fits, never larger than its size: measured at the authored size.
+  const maxWidth=mark.maxWidth===undefined ? undefined : sceneNumber(mark.maxWidth,resolve)
+  const [natural,setNatural]=useState<number>()
+  useLayoutEffect(()=>{
+    const node=element.current
+    if (maxWidth===undefined||!node||!authored||typeof node.getComputedTextLength!=='function') { setNatural(undefined); return }
+    const drawn=Number(node.getAttribute('font-size'))||authored
+    const length=node.getComputedTextLength()*authored/drawn
+    setNatural(previous=>previous!==undefined&&Math.abs(previous-length)<0.5 ? previous : length)
+  },[text,authored,maxWidth,loading,mark.family,mark.weight,mark.width])
+  const size=authored!==undefined&&maxWidth!==undefined&&natural!==undefined&&natural>maxWidth&&maxWidth>0 ? authored*maxWidth/natural : authored
+  if (x===undefined||y===undefined||size===undefined||size<=0) return null
   // Bound and computed text changes in place, so it gets tabular figures; a literal keeps proportional ones.
   const numerals=mark.numerals ?? (typeof mark.text==='string' ? 'proportional' : 'tabular')
   const variations=fontVariations(mark.family,scale===undefined ? undefined : size*scale,mark.roundness)
@@ -116,9 +128,11 @@ function SceneTextView({mark,resolve,fill}:{mark:V3SceneText;resolve:SceneResolv
 export function sceneText(mark: V3SceneText, resolve: SceneResolver): string | undefined {
   const format = (value: number) => {
     const locale = resolve('$env.locale')
-    const digits = mark.digits ?? 0
-    try { return new Intl.NumberFormat(typeof locale === 'string' ? locale : undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits, ...(mark.grouping === false ? { useGrouping: false } : {}) }).format(value) }
-    catch { return value.toFixed(digits) }
+    const bound = typeof mark.digits === 'object' ? resolve(mark.digits.ref) : mark.digits
+    const digits = typeof bound === 'number' && Number.isInteger(bound) ? Math.min(3, Math.max(0, bound)) : 0
+    const suffix = mark.suffix ?? ''
+    try { return new Intl.NumberFormat(typeof locale === 'string' ? locale : undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits, ...(mark.grouping === false ? { useGrouping: false } : {}) }).format(value) + suffix }
+    catch { return value.toFixed(digits) + suffix }
   }
   let text: string | undefined
   if (typeof mark.text === 'string') text = mark.text
@@ -264,7 +278,8 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   const affordable=useMemo(()=>sceneWithinBudget(scene),[scene])
   if (!affordable) return <span data-render-failed="true" data-path={path} hidden/>
   if (![width,height].every(Number.isFinite)||width<=0||height<=0) return null
-  const viewport=sceneViewport(scene.size,measured,scene.align)
+  const zoom=fill&&Number.isFinite(unit)&&unit>0?unit:1
+  const viewport=sceneViewport(scene.size,measured,scene.align,zoom)
   // A fill scene draws nothing until its box is measured, so marks never resolve against a guessed size.
   if (!viewport) return fill ? <svg ref={svgRef} className={className} width="100%" height="100%" aria-hidden data-scene="true" data-path={path} data-fit="fill"/> : null
   const {width:logicalWidth,height:logicalHeight}=viewport
@@ -278,11 +293,11 @@ export function SceneRenderer({scene,width,height,scope={},paints:providedPaints
   blurValues.forEach((blur,index)=>{ clipIds[blurKey(blur)]=`${prefix}-blur-${index}` })
   // The host's soft shadow, sized from the scene's shorter side so it scales with the scene.
   const shade=Math.min(logicalWidth,logicalHeight)
-  // A fill scene draws one unit per CSS px; a fixed scene is scaled to fit its measured box.
-  const textScale=fill ? 1 : measured&&measured.width>0&&measured.height>0 ? Math.min(measured.width/logicalWidth,measured.height/logicalHeight) : undefined
+  // A fill scene draws one layout unit per zoom/100 CSS px; a fixed scene is scaled to fit its measured box.
+  const textScale=fill ? zoom : measured&&measured.width>0&&measured.height>0 ? Math.min(measured.width/logicalWidth,measured.height/logicalHeight) : undefined
   const viewportId=`${prefix}-viewport`
   const paints={...defaultPaints,...providedPaints,...Object.fromEntries(Object.entries(paintIds).map(([name,id])=>[name,`url(#${id})`]))}
-  const sceneScope={...scope,$scene:{width:logicalWidth,height:logicalHeight,unit:fill&&Number.isFinite(unit)&&unit>0?unit:1}}
+  const sceneScope={...scope,$scene:{width:logicalWidth,height:logicalHeight}}
   const resolver:SceneResolver=(ref)=> {
     let value:unknown=sceneScope
     for (const key of ref.split('.')) {

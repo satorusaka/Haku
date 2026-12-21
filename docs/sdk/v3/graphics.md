@@ -44,19 +44,19 @@ Either way, `sceneSize.width` and `sceneSize.height` (`$scene.width`, `$scene.he
 
 ### Repeats that follow the size
 
-`repeat(count, body)` takes a literal count. `repeat({ count, max }, body)` takes an expression count, floored and clamped to 0…max, where `max` is a literal that validation charges against the cost budget before anything expands. `sceneSize.unit` is the CSS pixels per layout unit of a fill scene (zoom ÷ 100; 1 in a fixed scene), so a fixed pitch stays true at every zoom. The Blind's slats keep v2's 8-unit pitch this way:
+`repeat(count, body)` takes a literal count. `repeat({ count, max }, body)` takes an expression count, floored and clamped to 0…max, where `max` is a literal that validation charges against the cost budget before anything expands. A fill scene draws in layout units: `sceneSize` is its box in CSS pixels over the page zoom, and the host scales the drawing by the zoom, so marks, text and pitches keep their size relative to the rest of the tile at every zoom. The Blind's slats keep v2's 8-unit pitch this way:
 
 ```ts
-const pitch = mul(8, sceneSize.unit)
+const pitch = 8
 repeat({ count: add(div(sceneSize.height, pitch), 1), max: 120 },
-  i => rect(0, mul(i, pitch), sceneSize.width, mul(6, sceneSize.unit), 'levelStrong'))
+  i => rect(0, mul(i, pitch), sceneSize.width, 6, 'levelStrong'))
 ```
 
 ### Dashes and control paints
 
-Lines, arcs and stroked paths accept `dash`: up to eight alternating drawn and gap lengths, each a scene number, so `[mul(4, sceneSize.unit), mul(4, sceneSize.unit)]` stays true at every zoom. A missing or negative length draws the stroke solid.
+Lines, arcs and stroked paths accept `dash`: up to eight alternating drawn and gap lengths, each a scene number, so `[4, 4]` in a fill scene scales with the zoom like everything else in it. A missing or negative length draws the stroke solid.
 
-System paints include `level`, `levelStrong` and `levelFaint`: the lit edge and the strong and faint tints of a filled amount, matching v2 level controls in dark, light and tinted modes. Use them for drawn controls instead of `accent` with opacity.
+Inside a `tone(…)` modifier the `accent` paint of scenes and charts is the tone's colour (HAK-490), as it is for accent text, so part of a widget can take an entry's colour (`tone(item['entry.color'])`). The Owner's colour for the whole widget is its colour setting (`colorSetting`, [charts](charts.md#owner-settings)), which paints the widget's accent. System paints include `level`, `levelStrong` and `levelFaint`: the lit edge and the strong and faint tints of a filled amount, matching v2 level controls in dark, light and tinted modes. Use them for drawn controls instead of `accent` with opacity.
 
 ## Serialized shape
 
@@ -102,12 +102,12 @@ const at = i => [add(50, mul(36, sinDeg(mul(add(i, 1), 30)))), sub(50, mul(36, c
 repeat(12, i => sceneText(at(i), add(i, 1), 9, 'primary', { weight: 'medium' }))
 ```
 
-* The `text` argument can be a literal of up to 32 characters, a bound string or number field such as `clock.shortTime`, or a number expression. Numbers are formatted in the display's locale with `digits` decimals (default 0). `digits` is rejected on literal text. `grouping: false` drops the thousands separator, for a year (2026, not 2,026).
+* The `text` argument can be a literal of up to 32 characters, a bound string or number field such as `clock.shortTime`, or a number expression. Numbers are formatted in the display's locale with `digits` decimals (default 0). `digits` may also be a bound integer, such as a list entry's own `digits` (0 while it is unknown), and `suffix` (up to 8 characters) follows the number, such as a degree sign (HAK-490); both are rejected on literal text. `grouping: false` drops the thousands separator, for a year (2026, not 2,026).
 * `size` is in scene units, so text scales with the scene. The host sets optical size from the drawn pixel size, so a numeral drawn large gets the display cut.
 * `family`, `weight`, `width` and `numerals` work as they do on text nodes (see [Type](README.md#type)). The default family is the tile's.
 * Bound and computed text uses tabular figures, so a changing number does not shift; literal text uses proportional ones. Text is centred vertically on `at`, and `anchor` (start, middle or end) sets the horizontal edge.
 * Each text run costs eight segments, so the repeat limit of 400 runs fits within the 6400-segment budget. The stress proof draws 400 numerals in about 6 ms in the lab.
-* For large numerals on a face or gauge, use a heavy weight and a wide width, for example `{ weight: 'heavy', width: 151 }`. `case: 'upper'` upper-cases the text in the display's locale.
+* For large numerals on a face or gauge, use a heavy weight and a wide width, for example `{ weight: 'heavy', width: 151 }`. `case: 'upper'` upper-cases the text in the display's locale. `maxWidth` (scene units, a number or expression) sets the widest the text may be drawn: a longer text, such as a big reading over a narrow bar, is set smaller to fit and never larger than `size`.
 * The clock also binds `clock.weekday`, a short weekday name such as Tue in the display's locale, and `clock.day`, the day of the month. Both use the display's time zone, so a face shows the local date.
 * Bound strings are cut to 32 characters when drawn. Text glides with `glide()` like any other mark, so a number expression counts towards its new value.
 

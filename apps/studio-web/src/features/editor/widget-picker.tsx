@@ -10,13 +10,15 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
-import { defaultFootprint, footprintKey, footprintsFor, isFullPageWidget, isTimeWidget, lightKey, placementSizes, sizeChoicesFor, tileEnvironment, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { defaultFootprint, footprintKey, footprintsFor, isFullPageWidget, isTimeWidget, lightKey, placementSizes, sizeChoicesFor, tileEnvironment, withPresets, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import type { Footprint } from "./placement"
 import { useWidgetRegistry } from "./registry"
 
 /** One widget at one tile size, as the picker offers it. Full Page pages and covers come from the page picker (doc 35). */
 export type WidgetChoice = { entry: CatalogEntry; size: Footprint }
-const choiceId = (entry: CatalogEntry, size: Footprint) => `${entry.id}:${size.cols}x${size.rows}`
+/** A catalog entry's own id in the picker: a preset (HAK-491) shares its widget's definition id. */
+const entryId = (entry: CatalogEntry) => entry.preset ? `${entry.id}:${entry.preset.key}` : entry.id
+const choiceId = (entry: CatalogEntry, size: Footprint) => `${entryId(entry)}:${size.cols}x${size.rows}`
 
 export type Category = { id: string; label: string; icon: IconSvgElement }
 export const categories: Category[] = [
@@ -118,11 +120,12 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   const [category, setCategory] = useState<string>("all")
   const [chosen, setChosen] = useState<string[]>([])
   // The Light widget is retired once the basic controls are installed (ADR-033); placed Lights still render. Widgets
-  // with only a Full Page layout are in the page picker instead (doc 35).
+  // with only a Full Page layout are in the page picker instead (doc 35). Each preset (HAK-491) is an entry of its own,
+  // in its widget's category.
   const entries = useMemo(() => {
     const all = [...catalog.values()].filter(entry => !isFullPageWidget(entry))
     const retired = all.some(entry => entry.key === "haku.slider") ? new Set([lightKey]) : new Set<string>()
-    return all.filter(entry => !retired.has(entry.key)).sort((a, b) => a.title.localeCompare(b.title))
+    return all.filter(entry => !retired.has(entry.key)).flatMap(withPresets).sort((a, b) => a.title.localeCompare(b.title))
   }, [catalog])
   const extensionCategories: (Category & { section: string })[] = [...new Map(entries.flatMap(entry => entry.extension ? [[extensionCategory(entry)!, {
     id: extensionCategory(entry)!, label: entry.extension.title, icon: PuzzleIcon,
@@ -132,7 +135,7 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
   const counts = new Map(allCategories.map(item => [item.id, entries.filter(entry => categoryOf(entry) === item.id).length]))
   const term = query.trim().toLowerCase()
   const visible = entries.filter(entry => (category === "all" || categoryOf(entry) === category)
-    && (!term || `${entry.title} ${entry.extension?.title ?? ""}`.toLowerCase().includes(term) || entry.key.includes(term)))
+    && (!term || `${entry.title} ${entry.preset?.widget ?? ""} ${entry.extension?.title ?? ""}`.toLowerCase().includes(term) || entry.key.includes(term)))
   // Extension widgets come first, one section per extension (K20); built-in widgets follow by category.
   const sections = [
     ...extensionCategories.map(item => ({ id: item.id, label: item.section, entries: visible.filter(entry => categoryOf(entry) === item.id) })),
@@ -182,8 +185,9 @@ export function WidgetPicker({ open, onOpenChange, catalog, pageName, onAdd }: {
               <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
               {/* One row per widget: its name, then every size it offers, default first (E1). */}
               <div className="grid gap-5">
-                {section.entries.map(entry => <div key={entry.id} role="group" aria-label={entry.title} className="grid gap-2">
-                  <h4 className="text-sm">{entry.title}</h4>
+                {section.entries.map(entry => <div key={entryId(entry)} role="group" aria-label={entry.title} className="grid gap-2">
+                  {/* A preset names the widget it starts, so it reads as a ready-made use, not another widget. */}
+                  <h4 className="text-sm">{entry.title}{entry.preset && <span className="ms-2 text-haku-secondary">{entry.preset.widget}</span>}</h4>
                   <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
                     {choices(entry).map(({ size, id, label }) => {
                       const picked = chosen.includes(id)

@@ -55,9 +55,12 @@ export const v1ResourcePageSchema = page(resourceSummary.extend({
 // With values=true each row carries its capabilities' current reports, for the editor's live preview.
 // icon is the integration's suggestion; an icon this Studio doesn't know reads as none. requestedIcon is the provider's
 // own icon when Haku has no Material Symbol for it (HAK-301, HAK-305), such as Home Assistant's mdi:ray-vertex.
+// deviceClass is the provider's kind of device (HAK-491), for preset suggestions.
 export const v1SpaceResourcePageSchema = page(resourceSummary.extend({
   integrationName: name.optional(), icon: iconNameSchema.nullable().optional().catch(null),
-  requestedIcon: z.string().max(128).nullable().optional().catch(null), values: z.record(z.string().max(128), z.unknown()).optional(),
+  requestedIcon: z.string().max(128).nullable().optional().catch(null),
+  /** The provider's kind of device, such as Home Assistant's `battery` device class (HAK-491); older servers omit it. */
+  deviceClass: z.string().max(32).nullable().optional().catch(null), values: z.record(z.string().max(128), z.unknown()).optional(),
 }))
 export const v1ResourceEnablementSchema = z.object({ id, enabled: z.boolean() })
 export const v1InstalledWidgetPageSchema = page(z.object({

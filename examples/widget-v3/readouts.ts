@@ -20,6 +20,6 @@ export const readoutLayouts = (name: V3Ref, glyph: V3Ref, reading: (size: 'small
   // from 2 to 4 wide share it (doc 36).
   '2x1..4x1': stack({ axis: 'vertical', align: 'stretch', justify: spread ? 'between' : 'center', gap: 3, fill: true }, heading(name, glyph, 1, filled), reading('small')),
   '2x2': stack({ axis: 'vertical', align: 'stretch', justify: 'between', fill: true }, heading(name, glyph, 2, filled), reading('large')),
-  // Bigger tiles (3×2 to 6×4): the reading grows to fill what's under the caption, from its 2×2 size.
+  // Bigger tiles (3×2 to 6×4): the reading keeps its 2×2 size and only shrinks when it doesn't fit.
   '3x2..6x4': stack({ axis: 'vertical', align: 'stretch', justify: 'between', gap: 4, fill: true }, heading(name, glyph, 2, filled), reading('fill')),
 })

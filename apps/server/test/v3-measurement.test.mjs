@@ -62,9 +62,11 @@ test('measurement evidence charges each chart at its negotiated items plus the h
     assert.deepEqual(total, chart.cost)
     marks[name + footprint] = [chart.cost.expandedMarks, chart.cost.expandedSegments]
   }
-  // Trend: area and line at 72 items (the area closes each run, so 144 segments), a labelled rule (2), 48 unknown spans,
-  // and 48 axis marks at 4x2. Door: 12 intervals, 50 lane and cutoff marks, 48 unknown spans and 16 time labels.
-  assert.deepEqual(marks, { trend4x2: [100, 216], trend2x2: [52, 216], compare4x2: [102, 144], energy4x2: [122, 0], door4x1: [126, 0], contributions4x2: [371, 0] })
+  // Trend: area and line at 72 items (the area closes each run, so 144 segments), a labelled rule (2), the line's end dot
+  // and halo (2, HAK-485), 48 unknown spans, and 48 axis marks at 4x2; Compare has an end dot on each of its two lines.
+  // Energy (HAK-485): 25 capsule bars and 25 future dots, a mean rule and a current-hour pill on an x axis only.
+  // Door: 12 intervals, 50 lane and cutoff marks, 48 unknown spans and 16 time labels.
+  assert.deepEqual(marks, { trend4x2: [102, 216], trend2x2: [54, 216], compare4x2: [106, 144], energy4x2: [117, 0], door4x1: [126, 0], contributions4x2: [371, 0] })
 })
 
 test('a page layout is measured at the smallest shapes of each class it shows, and slot choices pin the evidence', () => {

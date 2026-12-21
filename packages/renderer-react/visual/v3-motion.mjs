@@ -222,7 +222,7 @@ try {
     const meter = historyInput('meter', 'history.delta.v1', { window: '24h', resolution: 'hour', maxItems: 26 })
     const indoor = historyInput('indoor', 'history.sample.v1', { window: '6h', resolution: 'raw', maxItems: 72 })
     const energy = widget('proof.energy', '1.0.0', 'Energy', [meter], { '4x2': chart({ sources: { e: meter.series }, scales: { x: windowTime(), y: zeroBased('kWh') }, summary: 'sum' },
-      plot.bar('e', { x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'secondary', currentPaint: 'accent' })) })
+      plot.bar('e', { x: 'start', x2: 'end', y: 'delta', baseline: 0, paint: 'accent', emphasis: 'current' })) })
     const temperature = widget('proof.temperature', '1.0.0', 'Temperature', [indoor], { '4x2': { ...chart({ sources: { indoor: indoor.series }, scales: { x: windowTime(), y: fit('°C') },
       legend: 'latest', summary: 'extrema' }, plot.line('indoor', 'at', 'value', { paint: 'accent', gaps: 'break' })), reveal: true } })
     assert.deepEqual(validateManifest(energy, fixtureRegistry), [])

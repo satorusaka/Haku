@@ -1,5 +1,6 @@
 import { ChartRenderer } from './chart-renderer.tsx'
-import { v3AspectRatio, calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived } from '@haku/contracts/v3'
+import { chartResources } from './chart-scope.ts'
+import { v3AspectRatio, calendarRangeCapability, checkCalendarRange, civilDateOf, rangeCoverage, spanRange, type CalendarRangeReport, checkHistory, conditionMatches, historyCapabilityKind, historyDerived, historyRequestAt } from '@haku/contracts/v3'
 import { Grid, Modified, useFitting } from './layout-react.tsx'
 import { drawsModifiers, offerAttributes } from './offered.ts'
 import { UnitRun } from './unit-run.tsx'
@@ -15,6 +16,8 @@ import { mappedIcon, mappedTint, standardRegistry, v3FootprintCorners, v3IsFootp
 import { clampBackground } from '../display/style.ts'
 import { Columns } from './columns.tsx'
 import { Repeat, Span } from './repeat.tsx'
+import { entriesInput, entryIntent, entryResource } from './list-entries.ts'
+import { isListInput } from '@haku/contracts/v3'
 import { iconData, iconsVersion, subscribeIcons, transportIconViewBoxes } from '../display/icons.ts'
 import { NamedIconSvg } from '../display/haku-icon.tsx'
 import { DisplayBackground } from '../display/background.tsx'
@@ -374,8 +377,9 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         paints={context.scenePaints} scope={scope} sweep={context.sweep} className={!readsInputs(context.redaction,node) ? 'hv3-scene' : node.size === 'fill' ? 'hv3-scene hv3-redact-hide' : 'hv3-scene hv3-redact-block'} decorative={'$control' in scope || (context.hasClockCaption &&
           typeof node.equivalent==='object' && 'ref' in node.equivalent && node.equivalent.ref==='$clock.shortTime')}/>
     case 'chart':
-      return <ChartRenderer key={key} chart={node} resources={context.resources} redacted={readsInputs(context.redaction,node)} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}
-        limits={Object.fromEntries(Object.entries(context.manifest.inputs).flatMap(([alias, input]) => input.history ? [[alias, input.history.maxItems]] : []))}/>
+      // The Owner's settings are read by the chart (P-HAK-18); a repeated entry's own history is a resource of its own.
+      return <ChartRenderer key={key} chart={node} settings={scope.$settings as Record<string, unknown> | undefined} resources={chartResources(node, context.manifest, scope, context.resources)} redacted={readsInputs(context.redaction,node)} now={context.env.now} env={context.env} paints={context.scenePaints} path={path}
+        limits={Object.fromEntries(Object.entries(context.manifest.inputs).flatMap(([alias, input]) => { const history = historyRequestAt(input, context.footprint); return history ? [[alias, history.maxItems]] : [] }))}/>
     case 'dateGrid':
       return <DateGrid key={key} {...{node,scope,path}} env={context.env}
         render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
@@ -387,7 +391,7 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
     case 'repeat':
       return <Repeat key={key} {...{node,scope,path}} env={context.env}
-        render={(item,itemScope,itemPath)=>render(item,itemScope,rows(node.source,context),itemPath,itemPath)}/>
+        render={(item,itemScope,itemPath)=>render(item,itemScope,entryContext(node.source,itemScope,rows(node.source,context)),itemPath,itemPath)}/>
     case 'span':
       return <Span key={key} node={node} scope={scope} common={common}/>
     case 'fitList': {
@@ -461,6 +465,19 @@ function ChoiceChips({node,scope,context,path}:{node:Extract<V3Node,{type:'choic
     : node.selected && !conditionMatches(node.selected,scope) ? null : command.shown
   const chips = choiceChips(node,scope,context.redaction?.inputs.has(node.action.input) ? undefined : current)
   return render(chips,scope,{...context,onIntent:onIntent ? routed : undefined},0,path)
+}
+
+/**
+ * A cell of a repeat over a list input's entries (HAK-482): the input reads as that entry alone, so a control in the cell
+ * acts on the entry's resource, with its own grants and state, and its intents name the entry.
+ */
+function entryContext(source: {ref:string}, scope: Scope, context: Context): Context {
+  const alias = entriesInput(context.manifest, source.ref)
+  const list = alias ? context.resources[alias] : undefined
+  const resource = list && entryResource(list, scope.$item)
+  if (!alias || !resource) return context
+  return {...context, resources:{...context.resources,[alias]:resource},
+    onIntent:context.onIntent ? entryIntent(alias,resource.id,context.onIntent) : undefined}
 }
 
 /** The scope with the inputs' own reports, for a control to read what the device says (HAK-376). */
@@ -695,9 +712,18 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
     }
     scope[alias] = resource?.availability === 'unavailable' ? undefined : resource?.report
     // History inputs also offer their latest, low, high and known total to text, from the checked report.
+    // A list of histories (HAK-481) checks each entry's: an entry whose report fails reads as unavailable.
+    const history = (report: unknown) => {
+      const checked = checkHistory(report as never)
+      return checked.report ? {...checked.report, summary: historyDerived(checked.report, env.now)} : undefined
+    }
     if (scope[alias] && Object.hasOwn(historyCapabilityKind,input.capability)) {
-      const checked = checkHistory(scope[alias] as never)
-      scope[alias] = checked.report ? {...checked.report, summary: historyDerived(checked.report, env.now)} : undefined
+      const report = scope[alias] as Record<string, unknown>
+      scope[alias] = isListInput(input) ? {...report, entries: Array.isArray(report.entries) ? report.entries.map((item: Record<string, unknown>) => {
+        const { entry, ...own } = item
+        const checked = Object.keys(own).length ? history(own) : undefined
+        return checked ? {...checked, entry} : {entry: {...entry as object, availability: 'unavailable'}}
+      }) : []} : history(report)
     }
     // Calendar ranges are checked and normalised once; a report that needs guessing reads as unavailable.
     if (scope[alias] && input.capability === calendarRangeCapability) scope[alias] = checkCalendarRange(scope[alias] as never).report
@@ -725,6 +751,10 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   canOpen.current = sections.length > 0 && !!env.active && variant !== 'ambient'
   const drawer = sections.length ? { title:titles.title, ...(canOpen.current ? { open:() => setDrawerOpen(true) } : {}) } : undefined
   const accent = manifest.palette?.accent
+  // P-HAK-18: the Owner's colour for this widget, a categorical colour, paints its accent; `key` keeps the household's.
+  const colorSetting = Object.entries(manifest.settings).find(([, setting]) => setting.kind === 'color')
+  const chosenColor = colorSetting ? (scope.$settings as Record<string, unknown> | undefined)?.[colorSetting[0]] : undefined
+  const ownColor = typeof chosenColor === 'string' && chosenColor !== 'key' ? chosenColor : undefined
   const style = {
     '--hv3-corner-scale': env.cornerScale ?? 1,
     // A number is an explicit inset; a name (or nothing, meaning regular) comes from the stylesheet with the capsule allowance.
@@ -733,7 +763,8 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
     ...(typeof layout.padding==='object' ? { '--hv3-inset-block':'calc('+layout.padding.vertical+' * var(--hv3-unit))',
       '--hv3-inset-end':'calc('+layout.padding.end+' * var(--hv3-unit))' } : {}),
     width: env.width, height: env.height, '--hv3-unit': env.zoom / 100 + 'px',
-    '--hv3-color': skeleton ? 'var(--hv3-skeleton)' : env.tinted && accent?.tinted === 'key' ? env.keyColor : accent?.[env.theme] ?? env.keyColor,
+    '--hv3-color': skeleton ? 'var(--hv3-skeleton)' : env.tinted && accent?.tinted === 'key' ? env.keyColor
+      : ownColor ? itemTone(ownColor,env) : accent?.[env.theme] ?? env.keyColor,
     '--hv3-digits': Math.max(10, Math.min(24*env.zoom/100,env.width/5.1)) + 'px',
   } as CSSProperties
   const root = layout[variant ?? 'interactive'] ?? layout.root

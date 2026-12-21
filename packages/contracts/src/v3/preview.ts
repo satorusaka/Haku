@@ -5,9 +5,10 @@ import { v2ReportValidator, v2SampleValue } from '../v2-capabilities.ts'
 import type { V3Diagnostic, V3Manifest, V3Preview, V3PreviewSample, V3Registry } from './types.ts'
 import { validSetting } from './semantics.ts'
 import { error, pointerPart } from './wire.ts'
-import { checkHistory, historyCapabilityKind, type HistoryReport } from './history.ts'
+import { checkHistory, historyCapabilityKind, historyRequestFor, type HistoryReport } from './history.ts'
 import { addDays, civilDateOf } from './calendar.ts'
 import { calendarRangeCapability, checkCalendarRange, type CalendarRangeReport } from './calendar-range.ts'
+import { isListInput, listEntrySchema, listInputLimit, listReport } from './list-input.ts'
 
 /** The moment a preview shows unless it pins its own: 10:09:30 on Saturday 12 December 2026, in UTC. */
 export const previewDefaults = { at: '2026-12-12T10:09:30', zone: 'UTC' } as const
@@ -44,20 +45,29 @@ export function previewInstant(at: string = previewDefaults.at, zone: string = p
 }
 
 const iso = (time: number) => new Date(time).toISOString().replace('.000Z', 'Z')
-const hours = { '6h': 6, '24h': 24, '7d': 168, localDay: 24 } as const
+const hours = { '6h': 6, '24h': 24, '7d': 168, localDay: 24, local7d: 168, local14d: 336, localMonth: 744 } as const
 
 /**
  * A sample generated from an input's report contract, for widgets that give none. History and calendar inputs get an
  * empty but valid report at the preview moment, since a guessed series would read as real data.
  */
-export function generatedReport(input: V3Manifest['inputs'][string], alias: string, registry: V3Registry, now: number, zone: string): Record<string, unknown> | null {
+/** `placed`: where the widget is placed, for the history request it reads there (`historyRequestFor`). */
+export function generatedReport(input: V3Manifest['inputs'][string], alias: string, registry: V3Registry, now: number, zone: string,
+  placed: Parameters<typeof historyRequestFor>[1] = {}): Record<string, unknown> | null {
+  // A list input (HAK-481) draws two made-up entries of the capability's sample.
+  if (isListInput(input)) {
+    const one = generatedReport({ ...input, multiple: undefined }, alias, registry, now, zone, placed)
+    if (!one) return null
+    return listReport([1, 2].map(n => ({ key: 'preview.' + n, name: alias + ' ' + n, report: one, availability: 'ready' as const })))
+  }
   const contract = Object.hasOwn(registry, input.capability) ? registry[input.capability] : undefined
   if (!contract) return null
   if (Object.hasOwn(historyCapabilityKind, input.capability)) {
     const kind = historyCapabilityKind[input.capability as keyof typeof historyCapabilityKind]
-    const window = { start: iso(now - hours[input.history?.window ?? '6h'] * 3_600_000), end: iso(now) }
+    const history = historyRequestFor(input, placed)
+    const window = { start: iso(now - hours[history?.window ?? '6h'] * 3_600_000), end: iso(now) }
     return { kind, metric: alias, unit: '', zone, window, asOf: iso(now), generatedAt: iso(now), freshUntil: iso(now + 300_000), revision: 'preview',
-      resolution: input.history?.resolution ?? 'raw', maxItems: input.history?.maxItems ?? 1, coverage: [window], gaps: [],
+      resolution: history?.resolution ?? 'raw', maxItems: history?.maxItems ?? 1, coverage: [window], gaps: [],
       [kind === 'sample' ? 'samples' : kind === 'state' ? 'intervals' : 'buckets']: [] }
   }
   if (input.capability === calendarRangeCapability) {
@@ -89,12 +99,13 @@ export function previewData(manifest: V3Manifest, footprint: string, registry: V
   const now = previewInstant(preview.at, timeZone)
   const authored = { ...preview.reports, ...own?.reports }
   const generated: string[] = []
+  const settings = { ...preview.settings, ...own?.settings }
   const reports = Object.fromEntries(Object.entries(manifest.inputs).map(([alias, input]) => {
     if (Object.hasOwn(authored, alias)) return [alias, authored[alias]!]
     generated.push(alias)
-    return [alias, generatedReport(input, alias, registry, now, timeZone)]
+    return [alias, generatedReport(input, alias, registry, now, timeZone, { footprint, settings, declared: manifest.settings })]
   }))
-  return { now, timeZone, reports, generated, settings: { ...preview.settings, ...own?.settings } }
+  return { now, timeZone, reports, generated, settings }
 }
 
 function issue(code: string, path: string, expected: string, actual: string, hint: string): V3Diagnostic {
@@ -115,6 +126,45 @@ export function checkSampleReport(capability: string, report: unknown, registry:
 }
 
 /**
+ * A list input's sample (HAK-481): `{ entries }`, at most the input's limit, each entry an `entry` record and, unless it
+ * is unavailable, a valid report of the capability.
+ */
+function checkListSample(input: V3Manifest['inputs'][string], report: unknown, registry: V3Registry, path: string): V3Diagnostic[] {
+  const entries = report && typeof report === 'object' ? (report as { entries?: unknown }).entries : undefined
+  if (!Array.isArray(entries) || entries.length > listInputLimit(input))
+    return [issue('REPORT_INVALID', path + '/entries', `a list of up to ${listInputLimit(input)} entries`, Array.isArray(entries) ? String(entries.length) : typeof entries,
+      'Give a list input\'s sample as { entries: [...] }, one entry per resource.')]
+  const meta = v2ReportValidator({ report: { type: 'object', properties: { entry: listEntrySchema(listInputLimit(input)) }, required: ['entry'] }, actions: {} })
+  return entries.flatMap((item, index) => {
+    const at = path + '/entries/' + index
+    const { entry, ...own } = item && typeof item === 'object' ? item as Record<string, unknown> : {}
+    const parsed = meta.safeParse({ entry })
+    if (!parsed.success) return parsed.error.issues.slice(0, 2).map(problem =>
+      issue('REPORT_INVALID', at + problem.path.map(key => '/' + pointerPart(key as PropertyKey)).join(''), 'list entry', problem.code, problem.message))
+    return (entry as { availability?: string }).availability === 'unavailable' && !Object.keys(own).length ? [] : checkSampleReport(input.capability, own, registry, at)
+  })
+}
+
+/** One preview sample's reports and settings, each for a declared input or setting and valid for it. */
+export function checkPreviewSample(manifest: V3Manifest, part: V3PreviewSample, base: string, registry: V3Registry): V3Diagnostic[] {
+  const issues: V3Diagnostic[] = []
+  for (const [alias, report] of Object.entries(part.reports ?? {})) {
+    const path = base + '/reports/' + pointerPart(alias)
+    const input = Object.hasOwn(manifest.inputs, alias) ? manifest.inputs[alias] : undefined
+    if (!input) issues.push(issue('PREVIEW_UNKNOWN_INPUT', path, 'declared input', alias, 'Give samples only for the widget’s inputs.'))
+    else if (isListInput(input)) issues.push(...checkListSample(input, report, registry, path))
+    else issues.push(...checkSampleReport(input.capability, report, registry, path))
+  }
+  for (const [key, value] of Object.entries(part.settings ?? {})) {
+    const path = base + '/settings/' + pointerPart(key)
+    const declared = Object.hasOwn(manifest.settings, key) ? manifest.settings[key] : undefined
+    if (!declared || !validSetting(declared, value)) issues.push(issue('PREVIEW_SETTING', path,
+      declared?.kind ?? 'declared setting', typeof value, 'Use a declared setting and one of its allowed values.'))
+  }
+  return issues
+}
+
+/**
  * Structural and semantic checks on a widget's preview: samples only for declared inputs, settings and footprints, each
  * report valid for its capability and each setting in range. An invalid preview fails like an invalid report would.
  */
@@ -128,20 +178,7 @@ export function checkPreview(manifest: V3Manifest, registry: V3Registry): V3Diag
   if (preview.zone !== undefined && !validZone(preview.zone)) {
     issues.push(issue('PREVIEW_CLOCK', '/preview/zone', 'IANA time zone', preview.zone, 'Use a time zone such as Asia/Singapore.'))
   }
-  const sample = (part: V3PreviewSample, base: string) => {
-    for (const [alias, report] of Object.entries(part.reports ?? {})) {
-      const path = base + '/reports/' + pointerPart(alias)
-      const input = Object.hasOwn(manifest.inputs, alias) ? manifest.inputs[alias] : undefined
-      if (!input) issues.push(issue('PREVIEW_UNKNOWN_INPUT', path, 'declared input', alias, 'Give samples only for the widget’s inputs.'))
-      else issues.push(...checkSampleReport(input.capability, report, registry, path))
-    }
-    for (const [key, value] of Object.entries(part.settings ?? {})) {
-      const path = base + '/settings/' + pointerPart(key)
-      const declared = Object.hasOwn(manifest.settings, key) ? manifest.settings[key] : undefined
-      if (!declared || !validSetting(declared, value)) issues.push(issue('PREVIEW_SETTING', path,
-        declared?.kind ?? 'declared setting', typeof value, 'Use a declared setting and one of its allowed values.'))
-    }
-  }
+  const sample = (part: V3PreviewSample, base: string) => issues.push(...checkPreviewSample(manifest, part, base, registry))
   sample(preview, '/preview')
   for (const [footprint, part] of Object.entries(preview.footprints ?? {})) {
     const path = '/preview/footprints/' + pointerPart(footprint)

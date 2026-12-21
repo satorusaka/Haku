@@ -1,7 +1,7 @@
 // Chart binding and cost checks (HAK-228). Fields are checked against the bound list's item schema even when the list is
 // empty, so a typo or a meter bound as a series fails at build time rather than drawing nothing.
 import type { V2ValueSchema as Schema } from '../v2-capabilities.ts'
-import type { V3Chart, V3ChartMark } from './chart-types.ts'
+import type { V3Chart, V3ChartMark, V3ChartNumber, V3ChartStat } from './chart-types.ts'
 import { historyCapabilityKind, historyCaps, type HistoryKind } from './history.ts'
 import { sceneSystemPaints, sceneDevelopmentEnvelope as envelope } from './scene-expression.ts'
 import { sceneCost, type SceneCost } from './scene-semantics.ts'
@@ -9,14 +9,21 @@ import type { V3HistoryRequest, V3Ref } from './types.ts'
 
 type ReportIssue = (code: string, path: string, expected: string, actual: string, hint: string) => void
 /** A list source as the binding check resolved it: its schema and, for history, the kind and the requested window. */
-export type ChartSource = { list: Schema; history?: { kind: HistoryKind; request?: V3HistoryRequest } }
-export type ResolveSource = (ref: V3Ref, path: string) => ChartSource | undefined
+/** `repeat`: a source with `each` draws one series per entry, up to this many (HAK-481). */
+export type ChartSource = { list: Schema; history?: { kind: HistoryKind; request?: V3HistoryRequest }; repeat?: number }
+export type ResolveSource = (ref: V3Ref & { each?: string }, path: string) => ChartSource | undefined
+/** Resolves a setting the chart reads (P-HAK-18) to its schema, failing if it isn't one of `expected` types. */
+export type ResolveRef = (ref: V3Ref, path: string, expected: string[]) => Schema | undefined
+/** The paint of a mark that draws a source with `each`: each copy takes its entry's colour. */
+export const entryPaint = 'entry'
 
 const budget = { expandedMarks: envelope.expandedMarks, expandedSegments: envelope.expandedSegments, definitions: envelope.definitions }
 const systemPaints = new Set<string>(sceneSystemPaints)
 const numeric = ['number', 'integer']
 /** Item fields that hold instants in history lists; forecast lists add time (HAK-296). Other strings are never time. */
 const instantNames = new Set(['at', 'start', 'end'])
+/** A rule's value read from a series (min, max or mean), as opposed to a number or a number setting. */
+export const isChartStat = (value: V3ChartNumber | V3ChartStat): value is V3ChartStat => typeof value === 'object' && 'stat' in value
 export const isHistoryCapability = (name: string): name is keyof typeof historyCapabilityKind => Object.hasOwn(historyCapabilityKind, name)
 
 /** The bound items a chart may draw from one source: the negotiated request where there is one, else the schema bound. */
@@ -28,12 +35,16 @@ export function chartSourceItems(source: ChartSource) {
 
 export function checkChart(
   chart: V3Chart, path: string, copies: number, cost: SceneCost, palette: readonly string[],
-  fail: ReportIssue, costFailure: ReportIssue, resolveSource: ResolveSource,
+  fail: ReportIssue, costFailure: ReportIssue, resolveSource: ResolveSource, resolveRef: ResolveRef = () => undefined,
 ): void {
+  /** A chart number may read a number setting (P-HAK-18). */
+  const number = (value: V3ChartNumber | V3ChartStat | undefined, at: string) => {
+    if (value && typeof value === 'object' && 'ref' in value) resolveRef(value, at, numeric)
+  }
   const sources = new Map<string, ChartSource>()
-  for (const [name, { ref }] of Object.entries(chart.sources)) {
+  for (const [name, declared] of Object.entries(chart.sources)) {
     const at = path + '/sources/' + name
-    const source = resolveSource({ ref }, at + '/ref')
+    const source = resolveSource(declared, at + '/ref')
     if (!source) continue
     if (source.list.type !== 'array' || source.list.items.type !== 'object') {
       fail('LIST_REQUIRED', at + '/ref', 'list of objects', source.list.type, 'Bind a bounded list of records.')
@@ -43,13 +54,15 @@ export function checkChart(
   }
   const paints = chart.paints ?? {}
   const paletteNames = new Set(palette)
-  const paint = (name: string, at: string) => {
+  const paint = (name: string, at: string, each = false) => {
+    if (each && name === entryPaint) return
     if (!systemPaints.has(name) && !paletteNames.has(name) && !Object.hasOwn(paints, name))
       fail('DEFINITION_MISSING', at, 'declared paint', name, 'Use a system paint, palette color or chart gradient.')
   }
 
   let exceeded = false
-  const charge = (dimension: keyof typeof budget, units: number, at: string) => {
+  const charge = (dimension: keyof typeof budget, units: number, at: string) => chargeAll(dimension, units, at)
+  function chargeAll(dimension: keyof typeof budget, units: number, at: string) {
     if (exceeded) return
     const next = cost[dimension] + units * copies
     if (!Number.isSafeInteger(next) || next > budget[dimension]) {
@@ -80,7 +93,7 @@ export function checkChart(
     for (const [name, source] of sources) {
       if (!source.history) continue
       if (!source.history.request) fail('HISTORY_REQUEST', path + '/sources/' + name, 'input with a history request', 'none', 'Declare the window, resolution and maxItems on the input.')
-      else windows.add(source.history.request.window)
+      else windows.add(typeof source.history.request.window === 'object' ? source.history.request.window.ref : source.history.request.window)
     }
     if (windows.size > 1) fail('WINDOW_MISMATCH', path + '/sources', 'one requested window', [...windows].join(', '), 'Bind every series on a shared time axis to the same window.')
   }
@@ -127,6 +140,14 @@ export function checkChart(
           return fail('FIELD_TYPE', at, 'instant', schema.type + ' ' + leaf, 'Plot time from an instant field: time, at, start or end.')
       } else if (!source.history || schema.type !== 'string' || !instantNames.has(leaf))
         return fail('FIELD_TYPE', at, 'history instant', schema.type, 'Plot time from a history list: at, start or end.')
+    } else if (scale.kind === 'category') {
+      if (!['string', ...numeric].includes(schema.type)) return fail('FIELD_TYPE', at, 'string or number', schema.type, 'Name each category by a text or number field.')
+      if (scale.field !== name) return fail('SCALE_FIELD', at, scale.field, name, 'Place marks by the category scale\'s own field.')
+    } else if (scale.kind === 'band' && scale.of) {
+      // A folded band reads an instant on the household's clock (P-HAK-18).
+      const leaf = name.split('.').at(-1)!
+      if (schema.type !== 'string' || !(instantNames.has(leaf) || leaf === 'time')) return fail('FIELD_TYPE', at, 'instant', schema.type, 'Fold an instant field: at, start, end or time.')
+      if (scale.field !== name) return fail('SCALE_FIELD', at, scale.field, name, 'Place marks by the band scale\'s own field.')
     } else if (scale.kind === 'band') {
       if (schema.type !== 'integer') return fail('FIELD_TYPE', at, 'integer', schema.type, 'Band positions are zero-based integers.')
       if (scale.field !== name) return fail('SCALE_FIELD', at, scale.field, name, 'Place marks by the band scale\'s own field.')
@@ -139,29 +160,75 @@ export function checkChart(
 
   chart.marks.forEach((mark: V3ChartMark, i) => {
     const at = path + '/marks/' + i
-    if ('paint' in mark && mark.paint) paint(mark.paint, at + '/paint')
+    // A mark on a source with `each` is drawn once per entry: it costs that many times.
+    const repeat = 'source' in mark ? sources.get(mark.source)?.repeat ?? 1 : 1
+    // `entry` paints a copy per list entry, or each part of a whole in its entry's colour.
+    if ('paint' in mark && mark.paint) paint(mark.paint, at + '/paint', repeat > 1 || mark.type === 'parts' || !!('source' in mark && chart.sources[mark.source]?.each))
+    const charge = (dimension: keyof typeof budget, units: number, where: string) => chargeAll(dimension, units * repeat, where)
     switch (mark.type) {
-      case 'line': case 'area': case 'point': case 'bar': {
+      case 'line': case 'area': case 'point': {
         const source = item(mark.source, at + '/source')
         linearY(at + '/y')
-        if (mark.type === 'bar' && mark.currentPaint) paint(mark.currentPaint, at + '/currentPaint')
         if (!source) return
         const items = chartSourceItems(source)
-        const breaks = mark.type === 'bar' || mark.type === 'point' || mark.gaps === 'break'
+        const breaks = mark.type === 'point' || mark.gaps === 'break'
+        if (chart.scales.x?.kind === 'category') fail('SCALE_KIND', at + '/x', 'time x scale', 'category', 'Draw lines, areas and points on time; use bars for categories.')
         axisField(source, mark.x, 'x', at + '/x', false)
-        if (mark.type === 'bar') axisField(source, mark.x2, 'x', at + '/x2', false)
         axisField(source, mark.y, 'y', at + '/y', breaks)
         if (mark.type === 'line' || mark.type === 'area') {
-          // A stepped curve draws two segments per item; an area closes each run back to its baseline.
-          charge('expandedMarks', 1, at)
+          // A stepped curve draws two segments per item; an area closes each run back to its baseline. An end dot is a dot and its halo.
+          charge('expandedMarks', 1 + (mark.type === 'line' && mark.endDot ? 2 : 0), at)
           charge('expandedSegments', items * (mark.curve === 'stepAfter' ? 2 : 1) + (mark.type === 'area' ? items : 0), at)
         } else charge('expandedMarks', items, at)
+        return
+      }
+      case 'bar': {
+        const source = item(mark.source, at + '/source')
+        linearY(at + '/y')
+        const scale = chart.scales.x
+        // A time bar spans its bucket from x to x2; a category bar fills its band, so it has no end (HAK-484).
+        if (scale?.kind === 'time' && mark.x2 === undefined)
+          fail('BAR_EXTENT', at + '/x2', 'bucket end on a time scale', 'none', 'Give a time bar its bucket end, such as end.')
+        else if (scale?.kind === 'category' && mark.x2 !== undefined)
+          fail('BAR_EXTENT', at + '/x2', 'no end on a category scale', mark.x2, 'Drop x2: a category bar fills its band.')
+        else if (scale && scale.kind !== 'time' && scale.kind !== 'category')
+          fail('SCALE_KIND', at + '/x', 'time or category x scale', scale.kind, 'Draw bars on a time or category scale.')
+        if (mark.y2 !== undefined && mark.baseline !== undefined)
+          fail('BAR_EXTENT', at + '/baseline', 'a range or a baseline', 'both', 'A range bar runs from y to y2: drop the baseline.')
+        // Emphasis mixes the paint toward grey, which a gradient can't take.
+        if (mark.emphasis !== undefined && Object.hasOwn(paints, mark.paint))
+          fail('INVALID_PAINT', at + '/paint', 'solid paint', mark.paint, 'Emphasis mutes a solid paint: use a system or palette paint.')
+        if (typeof mark.emphasis === 'object') number(mark.emphasis.atLeast, at + '/emphasis/atLeast')
+        if (mark.future && !(scale?.kind === 'time' && scale.domain === 'window'))
+          fail('SCALE_KIND', at + '/future', 'window time scale', scale?.kind ?? 'none', 'Show buckets still to come on a history window.')
+        const cut = typeof mark.track === 'object'
+        if (typeof mark.track === 'object') number(mark.track.cut, at + '/track/cut')
+        if (!source) return
+        axisField(source, mark.x, 'x', at + '/x', false)
+        if (mark.x2 !== undefined && scale?.kind === 'time') axisField(source, mark.x2, 'x', at + '/x2', false)
+        axisField(source, mark.y, 'y', at + '/y', true)
+        if (mark.y2 !== undefined) axisField(source, mark.y2, 'y', at + '/y2', true)
+        if (mark.currentDot !== undefined) axisField(source, mark.currentDot, 'y', at + '/currentDot', true)
+        // Each bar may add its track (and its cut), a divider and, for a bucket still to come, a placeholder dot; the
+        // current bar one dot more.
+        charge('expandedMarks', chartSourceItems(source) * (1 + (mark.track ? 1 : 0) + (cut ? 1 : 0) + (mark.dividers ? 1 : 0) + (mark.future ? 1 : 0))
+          + (mark.currentDot !== undefined ? 1 : 0), at)
+        return
+      }
+      case 'parts': {
+        const source = item(mark.source, at + '/source')
+        if (!source) return
+        const value = field(source, mark.value, at + '/value')
+        if (value && !numeric.includes(value.type)) fail('FIELD_TYPE', at + '/value', 'number', value.type, 'Size each part by a numeric field.')
+        charge('expandedMarks', chartSourceItems(source) + (mark.center ? 1 : 0), at)
         return
       }
       case 'interval': {
         const source = item(mark.source, at + '/source')
         if (!source) return
         if (source.history && source.history.kind !== 'state') fail('HISTORY_KIND', at + '/source', 'state history', source.history.kind, 'Draw intervals from a state timeline.')
+        if (mark.emphasis && Object.hasOwn(paints, mark.paint))
+          fail('INVALID_PAINT', at + '/paint', 'solid paint', mark.paint, 'Emphasis mutes a solid paint: use a system or palette paint.')
         axisField(source, mark.x, 'x', at + '/x', false)
         axisField(source, mark.x2, 'x', at + '/x2', mark.openEnd === 'asOf')
         if (mark.where) {
@@ -191,7 +258,8 @@ export function checkChart(
       case 'rule': {
         linearY(at + '/axis')
         if (!y) fail('SCALE_MISSING', at + '/axis', 'y scale', 'none', 'Declare the scale a rule marks.')
-        if (typeof mark.value === 'object') {
+        number(mark.value, at + '/value')
+        if (isChartStat(mark.value)) {
           const source = item(mark.value.source, at + '/value/source')
           if (source) axisField(source, mark.value.field, 'y', at + '/value/field', true)
         }
@@ -211,11 +279,22 @@ export function checkChart(
   for (const [axis, scale] of Object.entries(chart.scales)) {
     if (scale.kind === 'linear' && Array.isArray(scale.domain) && !(scale.domain[0] < scale.domain[1]))
       fail('DOMAIN_MISMATCH', path + '/scales/' + axis + '/domain', 'increasing domain', scale.domain.join(', '), 'List the lower bound first.')
+    // The Owner's fixed scale (P-HAK-18): a toggle, and a number or number setting at each end.
+    if (scale.kind === 'linear' && scale.fixed) {
+      const at = path + '/scales/' + axis + '/fixed'
+      resolveRef(scale.fixed.when, at + '/when', ['boolean'])
+      number(scale.fixed.min, at + '/min'); number(scale.fixed.max, at + '/max')
+      if (typeof scale.fixed.min === 'number' && typeof scale.fixed.max === 'number' && !(scale.fixed.min < scale.fixed.max))
+        fail('DOMAIN_MISMATCH', at, 'increasing domain', scale.fixed.min + ', ' + scale.fixed.max, 'List the lower bound first.')
+    }
     if (scale.kind === 'steps') scale.paints.forEach((name, i) => paint(name, path + '/scales/color/paints/' + i))
     // Half-step padding centres items in their columns; a history window is already the span the plot shows (HAK-458).
     if (scale.kind === 'time' && scale.padding && scale.domain !== 'items')
       fail('SCALE_PADDING', path + '/scales/' + axis + '/padding', 'items time scale', scale.domain, 'Pad an items time scale, or drop the padding.')
   }
+  // The pill sits on an x label, so the chart draws that axis (HAK-485).
+  if (chart.currentLabel && !(chart.axes?.includes('x') && (x?.kind === 'time' || x?.kind === 'category')))
+    fail('AXIS_MISSING', path + '/currentLabel', 'a time or category x axis', chart.axes?.includes('x') ? x?.kind ?? 'none' : 'no x axis', 'Show the x axis, on a time or category scale.')
   if (sources.size && !chart.marks.some(mark => 'source' in mark))
     fail('SOURCE_UNUSED', path + '/marks', 'a mark that draws a source', 'none', 'Draw at least one bound series.')
 
@@ -226,8 +305,8 @@ export function checkChart(
     if (mark.type === 'interval') charge('expandedMarks', historyCaps.spans + 2, path + '/marks/' + index)
   })
   if (chart.axes?.includes('y')) charge('expandedMarks', chartChrome.ticks * 2, path + '/axes')
-  if (chart.axes?.includes('x')) charge('expandedMarks', chartChrome.ticks, path + '/axes')
-  if (chart.legend) charge('expandedMarks', 2 * chart.marks.filter(mark => mark.type === 'line').length, path + '/legend')
+  if (chart.axes?.includes('x')) charge('expandedMarks', chartChrome.ticks + (chart.currentLabel ? 2 : 0), path + '/axes')
+  if (chart.legend) charge('expandedMarks', 2 * chart.marks.reduce((sum, mark) => sum + (mark.type === 'line' ? sources.get(mark.source)?.repeat ?? 1 : 0), 0), path + '/legend')
 }
 
 /** Host-drawn chrome limits: unknown spans and state lanes follow the history span cap; each axis shows at most 16 ticks. */

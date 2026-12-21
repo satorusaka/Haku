@@ -1,10 +1,10 @@
 // The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
 import type {
-  V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3MultipleInput, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Scalar, V3Setting,
+  V3Action, V3Aspect, V3ColorSetting, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3MultipleInput, V3Node, V3Policy, V3Predicate, V3Preset, V3PresetSuggestion, V3Preview, V3Ref, V3Scalar, V3Setting,
   V3SettingOption, V3ShaderColors,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-export type { V3Action, V3Aspect, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preview, V3Ref, V3Setting, V3SettingOption, V3ShaderColors }
+export type { V3Action, V3Aspect, V3ColorSetting, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preset, V3PresetSuggestion, V3Preview, V3Ref, V3Setting, V3SettingOption, V3ShaderColors }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
@@ -20,14 +20,19 @@ type Names<C extends string, K extends 'fields' | 'actions'> = C extends keyof S
 const reference = <T extends string>(ref: T) => record({ ref })
 /**
  * An input of `capability`. `optional`: the widget works unbound, so Studio doesn't ask for a resource. Pass
- * `{ optional, multiple: { max } }` to let the Owner bind several resources, read as one combined report (calendar
- * ranges only; a combined input has no actions).
+ * `{ optional, multiple: { max } }` to let the Owner bind several resources (HAK-481). Calendar ranges combine them into
+ * one report; any other capability reads them as a list, `entries`, one entry per resource in the Owner's order: the
+ * capability's fields plus `entry` (`key`, `name`, `icon`, `color`, `index`, `availability`). Repeat over `entries`
+ * (`repeatList(lights.entries, { item: light => toggle(light.isOn, lights.action('setPower'), ...) })`); a control in
+ * the repeated cell acts on that cell's resource (HAK-482).
  */
 export function input<const Alias extends string, const C extends string>(alias: Alias, capability: C,
   options: boolean | { optional?: boolean; multiple?: V3MultipleInput } = false) {
   const { optional = false, multiple } = typeof options === 'boolean' ? { optional: options } : options
   return {
     alias, capability, optional, ...(multiple ? { multiple: record({ ...multiple }) } : {}),
+    /** A list input's entries, one per bound resource (HAK-481). */
+    entries: reference(`${alias}.entries` as const),
     field: <K extends Names<C, 'fields'>>(name: K) => reference(`${alias}.${name}` as const),
     action: (name: Names<C, 'actions'>) => record({ input: alias, name }),
   }
@@ -64,6 +69,12 @@ export const numberSetting = (label: string, initial: number, min: number, max: 
 export const toggleSetting = (label: string, initial: boolean) => record({ kind: 'toggle' as const, label, default: initial })
 /** Any Material Symbols Rounded name the Owner picks (HAK-305). Draw it with `icon(setting(settings, key))`. */
 export const iconSetting = (label: string, initial: Extract<NodeOf<'icon'>['name'], string>) => record({ kind: 'icon' as const, label, default: initial })
+/**
+ * The widget's colour (P-HAK-18): `key` follows the household's key colour, or a categorical colour such as `teal`. The
+ * host paints the widget's accent with it, so every `accent` paint, chart, pill and accent text follows; no layout reads
+ * it. Studio offers Household and the eight colours. At most one per package.
+ */
+export const colorSetting = (label = 'Colour', initial: V3ColorSetting = 'key') => record({ kind: 'color' as const, label, default: initial })
 /**
  * The options the Owner shows, in their order (HAK-352), for a choice's `owner.order`: Studio draws Shown and Hidden lists
  * to drag between. `options` is an input's list of strings, such as `control.field('modes')`, or fixed options, which
@@ -132,7 +143,8 @@ type Orientation = 'landscape' | 'portrait'
 type Footprint = `${number}x${number}` | `${number}x${number}..${number}x${number}` | 'page' | `page/${Orientation}` | `page/${PageSize}` | `page/${PageSize}/${Orientation}`
 export function widget(
   key: string, release: string, title: string,
-  inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { multiple?: V3MultipleInput; history?: V3Manifest['inputs'][string]['history']; range?: V3Manifest['inputs'][string]['range'] })[],
+  inputs: readonly (Pick<ReturnType<typeof input>, 'alias' | 'capability' | 'optional'> & { multiple?: V3MultipleInput; history?: V3Manifest['inputs'][string]['history']
+    historyByFootprint?: V3Manifest['inputs'][string]['historyByFootprint']; range?: V3Manifest['inputs'][string]['range'] })[],
   layouts: Partial<Record<Footprint, V3Node | Variant>>,
   settings: V3Manifest['settings'] = {}, palette?: V3Manifest['palette'],
   /** The More drawer, shared by every layout (see `drawer()`). */
@@ -142,8 +154,9 @@ export function widget(
   /** Event kinds this Full Page widget presents as a cover, with the input each fills (doc 29). See `presents()`. */
   presents?: V3Manifest['presents'],
 ): V3Manifest {
-  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, multiple, history, range }) =>
-    [alias, { capability, ...(optional ? { optional } : {}), ...(multiple ? { multiple } : {}), ...(history ? { history } : {}), ...(range ? { range } : {}) }]))
+  const declarations = Object.fromEntries(inputs.map(({ alias, capability, optional, multiple, history, historyByFootprint, range }) =>
+    [alias, { capability, ...(optional ? { optional } : {}), ...(multiple ? { multiple } : {}), ...(history ? { history } : {}),
+      ...(historyByFootprint ? { historyByFootprint } : {}), ...(range ? { range } : {}) }]))
   if (Object.keys(declarations).length !== inputs.length) throw new Error('Duplicate input alias')
   return record({
     formatVersion: 3 as const, kind: 'widget' as const, key, release, title, inputs: declarations, settings,
@@ -168,6 +181,16 @@ export function widget(
  * household's real data here. Without a preview the host generates one from the report schema, with a warning.
  */
 export const preview = (manifest: V3Manifest, sample: V3Preview): V3Manifest => record({ ...manifest, preview: sample })
+
+/**
+ * Give a widget presets (HAK-491): ready-made uses that Studio's Add widget panel lists as entries of their own, such as
+ * Batteries for a bar chart. Each sets setting values over the declared defaults, may hint at the resources that suit it
+ * (`suggest`: device classes, units or name words; the resource picker lists matches first) and may give its card its own
+ * sample (`preview`). Any resource with the input's capability can still be bound. Call it on the finished widget,
+ * after `preview()`: `presets(preview(base, sample), [{ key: 'batteries', title: 'Batteries', settings: { icon: 'battery_full' } }])`.
+ */
+export const presets = (manifest: V3Manifest, list: readonly V3Preset[]): V3Manifest =>
+  record({ ...manifest, presets: [...(manifest.presets ?? []), ...list] })
 
 type NodeOf<T extends V3Node['type']> = Extract<V3Node, { type: T }>
 /** The More button: the host draws its glyph and opens the widget's drawer with it. Holding the tile opens it too. */
@@ -370,16 +393,28 @@ export function columns(source: V3Ref, options: { limit: number; minWidth: numbe
  * spreading them edge to edge. `ahead` keeps only the days after today; `scale` names the items' low and high fields, and
  * `list.low` and `list.high` are the lowest low and highest high of the items shown, for a `span` bar.
  */
+type ListSummary = { count: V3Ref; total: V3Ref; mean: V3Ref }
 /**
  * The first `limit` items of a list down a column, or across a row (HAK-313). `fill` takes the parent's room and gives
  * each item an equal share of it; `separator` (such as `rule()`) sits between items only, never before the first or after
  * the last; `fit` shows as many whole items as fit the room, up to `limit`, like SwiftUI's ViewThatFits (HAK-454).
+ * `sort` orders the items by a numeric field before the limit, in a fixed order or the order a choice setting names
+ * (`'ascending'`, `'descending'`, any other value keeps the list's order); `count` makes `$list.count` (the `count` the
+ * item and `leading` callbacks get) the number of items that match its conditions, such as "1 low"; `sum` names a
+ * numeric field whose `total` and `mean` over the list they read, such as "avg 24.4°" (HAK-490). Counts and sums cover the
+ * whole list, not only the first `limit`. `columns` lays a vertical list out in equal columns, row by row.
  */
 export function repeatList(source: V3Ref, options: { limit: number; axis?: 'vertical' | 'horizontal'; gap?: number; justify?: 'start' | 'end' | 'between'
-  fill?: boolean; fit?: boolean; separator?: V3Node; ahead?: boolean; scale?: { low: string; high: string }; leading?: V3Node; empty?: V3Node; item: (item: Fields, list: { low: V3Ref; high: V3Ref; today: V3Ref }) => V3Node }): V3Node {
+  fill?: boolean; fit?: boolean; separator?: V3Node; ahead?: boolean; scale?: { low: string; high: string }; empty?: V3Node
+  sort?: { by: string; order: 'ascending' | 'descending' | V3Ref }; count?: (item: Fields) => V3Predicate[]; sum?: string; columns?: number
+  leading?: V3Node | ((list: ListSummary) => V3Node)
+  item: (item: Fields, list: { low: V3Ref; high: V3Ref; today: V3Ref } & ListSummary) => V3Node }): V3Node {
   const item = new Proxy<Fields>({}, { get: (_, name) => reference(`$item.${String(name)}`) })
-  const { item: draw, ...rest } = options
-  return record({ type: 'repeat', source, ...rest, item: draw(item, { low: reference('$list.low'), high: reference('$list.high'), today: reference('$list.today') }) })
+  const { item: draw, count, leading, ...rest } = options
+  const list = { low: reference('$list.low'), high: reference('$list.high'), today: reference('$list.today'),
+    count: reference('$list.count'), total: reference('$list.total'), mean: reference('$list.mean') }
+  return record({ type: 'repeat', source, ...rest, ...(count ? { count: count(item) } : {}),
+    ...(leading ? { leading: typeof leading === 'function' ? leading(list) : leading } : {}), item: draw(item, list) })
 }
 /** A bar from `from` to `to` on a track from `min` to `max`, as v2's forecast bars (HAK-313). */
 export const span = (from: V3Ref, to: V3Ref, min: V3Ref, max: V3Ref): V3Node => record({ type: 'span', from, to, min, max })
@@ -389,6 +424,7 @@ export const weatherTint = (layout: V3Node | Variant, condition: V3Ref): Variant
 export * from './layout.ts'
 export * from './scene.ts'
 export * from './chart.ts'
+export * from './gauge.ts'
 export * from './calendar.ts'
 export * from './complication.ts'
 

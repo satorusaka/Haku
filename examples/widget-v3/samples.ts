@@ -90,6 +90,44 @@ export function energy(at = clock): Report {
   })
 }
 
+/**
+ * Energy so far today, hour by hour (HAK-484): the household's local day from midnight, the current hour partial and the
+ * rest of the day still to come. 11.0 kWh by 10:09.
+ */
+export function energyToday(at = clock): Report {
+  const end = Date.parse(at), hour = 60 * minute
+  const start = Date.parse(at.slice(0, 10) + 'T16:00:00Z') - (Date.parse(at) < Date.parse(at.slice(0, 10) + 'T16:00:00Z') ? 24 * hour : 0)
+  const profile = [0.62, 0.55, 0.5, 0.48, 0.52, 0.71, 1.18, 2.05, 2.36, 1.92, 0.74]
+  const buckets = []
+  for (let t = start, i = 0; t < end; t += hour, i++) {
+    const to = Math.min(t + hour, end)
+    buckets.push({ start: iso(t), end: iso(t + hour), delta: Math.round(profile[i % profile.length]! * (to - t) / hour * 1000) / 1000, partial: to < t + hour, reset: false })
+  }
+  const window = { start: iso(start), end: iso(start + 24 * hour) }
+  return {
+    kind: 'delta', metric: 'energy', unit: 'kWh', zone: moment.zone, window, asOf: iso(end), generatedAt: iso(end + 1000),
+    freshUntil: iso(end + 5 * minute), revision: 'r1', resolution: 'hour', maxItems: 25, buckets,
+    coverage: [{ start: iso(start), end: iso(end) }], gaps: [],
+    // Yesterday up to the same time (HAK-485), as the host adds it for an input that compares: 12.0 kWh, so today is 8% lower.
+    previous: { window: { start: iso(start - 24 * hour), end: iso(start) }, latest: null, min: null, max: null, total: 12 },
+  }
+}
+
+/** A bedroom's low and high for each of the last seven days (HAK-484), as day envelopes; today so far is the last. */
+export function bedroomWeek(at = clock): Report {
+  const ranges = [[20.6, 26.1], [21.2, 26.8], [19.4, 25.2], [20.1, 25.9], [21.8, 27.4], [20.9, 26.6], [19.8, 24.1]]
+  return history('envelope', 'bedroom', '°C', at, 168, (start, end) => {
+    const day = 24 * 60 * minute
+    const buckets = ranges.map(([low, high], i) => {
+      const from = start + i * day, to = Math.min(from + day, end)
+      const point = (offset: number, value: number) => ({ at: iso(from + Math.min(offset, to - from - minute)), value })
+      return { start: iso(from), end: iso(from + day), first: point(0, low! + 1.2), min: point(5 * 60 * minute, low!),
+        max: point(14 * 60 * minute, high!), last: point(23 * 60 * minute, i === ranges.length - 1 ? 24.1 : low! + 2), count: 288 }
+    })
+    return { resolution: 'day', maxItems: 7, buckets, coverage: [{ start: iso(start), end: iso(end) }], gaps: [] }
+  })
+}
+
 /** A door for 6 hours: open carried in, one unknown hour, one confirmed opening that is still open. */
 export function door(at = clock): Report {
   return history('state', 'door', 'state', at, 6, (start, end) => {
@@ -200,4 +238,56 @@ export const nowPlaying: Report = {
   state: 'playing', isOn: true, title: 'Night Drive', artist: 'Analog Coast', artwork: null, duration: 248, position: 100,
   positionAt: '2026-12-12T02:08:30Z', shuffle: false, repeat: 'off', repeatModes: ['off', 'all', 'one'],
   supports: { play: true, pause: true, next: true, previous: true, setVolume: false, shuffle: true, repeat: true, seek: true },
+}
+
+// ---- Bars (HAK-488): local-day windows, midnight to midnight in the household zone, today so far the last bucket. ----
+const dayMs = 24 * 60 * minute
+/** The zone's midnight that starts the preview day (Saturday 12 December in Singapore). */
+const previewMidnight = (at: string) => Date.parse(at.slice(0, 10) + 'T16:00:00Z') - (Date.parse(at) < Date.parse(at.slice(0, 10) + 'T16:00:00Z') ? dayMs : 0)
+/** Day buckets of a meter from `days` midnights back to today; today is partial. `end` is the window's end. */
+function dailyDeltas(at: string, metric: string, unit: string, values: number[], window: { start: number; end: number }, extra: Report = {}): Report {
+  const now = Date.parse(at), today = previewMidnight(at), first = today - (values.length - 1) * dayMs
+  const buckets = values.map((delta, i) => ({ start: iso(first + i * dayMs), end: iso(first + (i + 1) * dayMs), delta, partial: i === values.length - 1, reset: false }))
+  return {
+    kind: 'delta', metric, unit, zone: moment.zone, window: { start: iso(window.start), end: iso(window.end) }, asOf: iso(now), generatedAt: iso(now + 1000),
+    freshUntil: iso(now + 5 * minute), revision: 'r1', resolution: 'day', maxItems: 31, buckets,
+    coverage: [{ start: iso(window.start), end: iso(now) }], gaps: [], ...extra,
+  }
+}
+/** Energy for the last seven days (local7d), today so far the last: 11.0 kWh, as energyToday. 101.6 kWh in all. */
+export function energyWeek(at = clock): Report {
+  const today = previewMidnight(at)
+  return { ...dailyDeltas(at, 'energy', 'kWh', [14.2, 16.8, 12.4, 18.3, 15.1, 13.8, 11.0], { start: today - 6 * dayMs, end: today + dayMs }), maxItems: 7 }
+}
+/**
+ * Energy this month by the day (localMonth): 1 to 12 December, today so far the last, 19 days still to come. 178.9 kWh;
+ * November to the same point was 203.3 kWh, so this month is 12% lower.
+ */
+export function energyMonth(at = clock): Report {
+  const today = previewMidnight(at), first = today - 11 * dayMs
+  return dailyDeltas(at, 'energy', 'kWh', [15.4, 13.9, 17.2, 16.0, 14.8, 14.2, 16.8, 12.4, 18.3, 15.1, 13.8, 11.0], { start: first, end: first + 31 * dayMs }, {
+    previous: { window: { start: iso(first - 30 * dayMs), end: iso(first) }, latest: null, min: null, max: null, total: 203.3 },
+  })
+}
+/** Water for the last 14 days (local14d) against a 250 L goal: nine days reached it; today so far 182 L. */
+export function waterTwoWeeks(at = clock): Report {
+  const today = previewMidnight(at)
+  return { ...dailyDeltas(at, 'water', 'L', [212, 268, 241, 255, 190, 276, 262, 230, 251, 284, 199, 258, 263, 182], { start: today - 13 * dayMs, end: today + dayMs }), maxItems: 14 }
+}
+/** A bedroom's low and high for each of the last seven local days (local7d), as day envelopes; today so far 19.8 to 24.6, now 24.1. */
+export function bedroomDays(at = clock): Report {
+  const ranges = [[20.6, 26.1], [21.2, 26.8], [19.4, 25.2], [20.1, 25.9], [21.8, 27.4], [20.9, 26.6], [19.8, 24.6]]
+  const now = Date.parse(at), today = previewMidnight(at), first = today - 6 * dayMs
+  const buckets = ranges.map(([low, high], i) => {
+    const from = first + i * dayMs, to = Math.min(from + dayMs, now)
+    const point = (offset: number, value: number) => ({ at: iso(from + Math.min(offset, to - from - minute)), value })
+    const last = i === ranges.length - 1
+    return { start: iso(from), end: iso(from + dayMs), first: point(0, low! + 1.2), min: point(5 * 60 * minute, low!),
+      max: point(last ? 9 * 60 * minute : 14 * 60 * minute, high!), last: point(23 * 60 * minute, last ? 24.1 : low! + 2), count: last ? 122 : 288 }
+  })
+  return {
+    kind: 'envelope', metric: 'bedroom', unit: '°C', zone: moment.zone, window: { start: iso(first), end: iso(today + dayMs) }, asOf: iso(now),
+    generatedAt: iso(now + 1000), freshUntil: iso(now + 5 * minute), revision: 'r1', resolution: 'day', maxItems: 7, buckets,
+    coverage: [{ start: iso(first), end: iso(now) }], gaps: [],
+  }
 }

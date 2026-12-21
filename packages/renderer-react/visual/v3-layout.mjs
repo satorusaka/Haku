@@ -149,10 +149,10 @@ try {
     await mount(modify(scene([100,100],[line(0,0,sceneSize.width,sceneSize.height,1,'accent')],{equivalent:'Contain proof'}),frame({width,height})),{width:316,height:316})
     assert.deepEqual(await page.locator('svg[data-scene]').evaluate(e=>[e.viewBox.baseVal.width,e.getAttribute('preserveAspectRatio'),+e.querySelector('line').getAttribute('x2')]),[100,'xMidYMid meet',100])
   }
-  // Size-derived repeats keep a fixed pitch: a taller box draws more slats, and frames and pitch both scale with zoom, so 75% draws the same count.
+  // Size-derived repeats keep a fixed pitch: a taller box draws more slats, and a fill scene draws in layout units, so 75% draws the same count.
   for (const [height,zoom,expected] of [[80,100,10],[160,100,20],[160,75,20]]) {
-    const pitch = mul(8,sceneSize.unit)
-    const slats = scene('fill',[repeat({count:div(sceneSize.height,pitch),max:60},i=>rect(0,mul(i,pitch),sceneSize.width,mul(6,sceneSize.unit),'accent'))],{equivalent:'Slats'})
+    const pitch = 8
+    const slats = scene('fill',[repeat({count:div(sceneSize.height,pitch),max:60},i=>rect(0,mul(i,pitch),sceneSize.width,6,'accent'))],{equivalent:'Slats'})
     await mount(modify(slats,frame({width:100,height})),{width:316,height:316,zoom})
     assert.equal(await page.locator('svg[data-fit="fill"] g rect').count(),expected,`slats at ${height}px, ${zoom}%`)
   }

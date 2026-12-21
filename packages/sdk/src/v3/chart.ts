@@ -1,7 +1,7 @@
 // Chart builders (HAK-228, Widget Framework doc 17). They only construct JSON; scales, layout and drawing belong to the
 // host. Marks live under `plot` so they never clash with scene marks such as line or rect.
 import type {
-  V3Chart, V3ChartLinear, V3ChartMark, V3ChartScales, V3ChartStat, V3HistoryRequest, V3Node, V3Ref, V3ScenePaint, V3SceneStopOpacity,
+  V3Chart, V3ChartLinear, V3ChartMark, V3ChartNumber, V3ChartScales, V3ChartStat, V3HistoryRequest, V3Node, V3Ref, V3ScenePaint, V3SceneStopOpacity,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
 
@@ -12,15 +12,36 @@ const lists = { 'history.sample.v1': 'samples', 'history.envelope.v1': 'buckets'
 /**
  * A history input: the capability says which kind of evidence it is, the request says which window, resolution and how
  * many items the widget needs. `series` is the bound list to hand to a chart.
+ *
+ * With `{ multiple }` (HAK-481) the Owner binds several resources and the input reads as a list, one entry per resource,
+ * each with its own bounded history. `series` then draws one series per entry (`{ ref: 'temps.entries', each: 'samples' }`):
+ * a mark on it repeats once per entry, `paint: 'entry'` in the entry's colour. `entries` is the list itself, for a repeat.
+ *
+ * With `{ footprints }` (HAK-488) the input reads another request at those sizes, such as today by the hour at 4×2 and
+ * the month by the day at 4×4: one binding, the period each size shows.
  */
-export function historyInput<const Alias extends string, const C extends HistoryCapability>(alias: Alias, capability: C, history: V3HistoryRequest) {
+export function historyInput<const Alias extends string, const C extends HistoryCapability>(alias: Alias, capability: C, history: V3HistoryRequest,
+  options: { multiple?: { max?: number }; footprints?: Partial<Record<`${number}x${number}`, V3HistoryRequest>> } = {}) {
   const ref = (path: string) => record({ ref: `${alias}.${path}` }) as V3Ref
+  const list = options.multiple ? { multiple: record({ ...options.multiple }), entries: ref('entries') } : {}
+  const sized = options.footprints ? { historyByFootprint: record({ ...options.footprints }) as Record<string, V3HistoryRequest> } : {}
   return {
-    alias, capability, optional: false as const, history, series: ref(lists[capability]),
+    alias, capability, optional: false as const, history, ...list, ...sized,
+    series: options.multiple ? record({ ref: `${alias}.entries`, each: lists[capability] }) as V3Ref : ref(lists[capability]),
     /** Report fields such as `unit` or `metric`. */
     field: (name: 'unit' | 'metric' | 'asOf') => ref(name),
-    /** The host's summary of the checked report: latest reading, low, high and known total, each null where absent. */
-    summary: { latest: ref('summary.latest'), min: ref('summary.min'), max: ref('summary.max'), total: ref('summary.total') },
+    /**
+     * The host's summary of the checked report: latest reading, low, high and known total, each null where absent. With
+     * `compare: 'previous'` in the request (HAK-485), also the value against the previous period up to the same point:
+     * `previous` (its total for delta history, its latest reading otherwise), `change` and `changePercent`, for a delta chip.
+     * `mean` is the average known reading (samples) or bucket (delta), as `plot.mean` draws it. State history also gives `openings` (confirmed openings), `ongoing` (the last state is still open) and `since` (when
+     * that span began), each null for other kinds (P-HAK-18).
+     */
+    summary: { latest: ref('summary.latest'), min: ref('summary.min'), max: ref('summary.max'), total: ref('summary.total'),
+      previous: ref('summary.previous'), change: ref('summary.change'), changePercent: ref('summary.changePercent'),
+      mean: ref('summary.mean'), openings: ref('summary.openings'), ongoing: ref('summary.ongoing'), since: ref('summary.since'),
+      /** The latest bucket's own values (HAK-488): a delta bucket's total, an envelope bucket's low and high, such as today's on day buckets. */
+      lastTotal: ref('summary.lastTotal'), lastMin: ref('summary.lastMin'), lastMax: ref('summary.lastMax') },
   }
 }
 
@@ -34,16 +55,35 @@ export const windowTime = (): NonNullable<V3ChartScales['x']> => record({ kind: 
  */
 export const itemsTime = (options: { padding?: 'halfStep' } = {}): NonNullable<V3ChartScales['x']> =>
   record({ kind: 'time', domain: 'items', ...options })
-/** Fit observed values and rules, padded outward to a 1, 2 or 5 step. No implicit zero. */
-export const fit = (unit?: string, options: Pick<V3ChartLinear, 'resolution' | 'padding' | 'minSpan'> = {}): V3ChartLinear =>
+/**
+ * Fit observed values and rules, padded outward to a 1, 2 or 5 step. No implicit zero. `fixed` (P-HAK-18) lets the Owner
+ * fix the scale: `{ fixed: { when: setting(settings, 'fixedScale'), min: setting(settings, 'scaleMin'), max: 40 } }`.
+ */
+export const fit = (unit?: string, options: Pick<V3ChartLinear, 'resolution' | 'padding' | 'minSpan' | 'fixed'> = {}): V3ChartLinear =>
   record({ kind: 'linear', domain: 'fit', ...(unit ? { unit } : {}), padding: 'auto', ...options })
-/** Fit that always reaches zero, for bars and signed values. */
-export const zeroBased = (unit?: string): V3ChartLinear => record({ kind: 'linear', domain: 'includeZero', ...(unit ? { unit } : {}) })
+/**
+ * Fit that always reaches zero, for bars and signed values. `fixed` (P-HAK-18) lets the Owner fix the scale, as on `fit`:
+ * while a toggle setting is on, the domain is its min and max, numbers or number settings.
+ */
+export const zeroBased = (unit?: string, options: Pick<V3ChartLinear, 'fixed'> = {}): V3ChartLinear =>
+  record({ kind: 'linear', domain: 'includeZero', ...(unit ? { unit } : {}), ...options })
 export const fixedDomain = (min: number, max: number, unit?: string): V3ChartLinear => record({ kind: 'linear', domain: [min, max], ...(unit ? { unit } : {}) })
 export const band = (field: string, count: number) => record({ kind: 'band' as const, field, count })
+/**
+ * Folds an instant field onto the household's clock (P-HAK-18): `hourOfDay('start')` is 24 cells, one per local hour,
+ * `weekday('start')` 7 rows from Monday. Pair them with `plot.rect` for an hour × weekday heatmap.
+ */
+export const hourOfDay = (field: string) => record({ kind: 'band' as const, field, count: 24, of: 'hour' as const })
+export const weekday = (field: string) => record({ kind: 'band' as const, field, count: 7, of: 'weekday' as const })
+/**
+ * One band per item, in list order, named by a field (HAK-484), like a string-valued x in Swift Charts: rooms by
+ * `entry.name`, days by a label. Bars fill 0.6 of their band unless they set a width.
+ */
+export const categories = (field: string): NonNullable<V3ChartScales['x']> => record({ kind: 'category', field })
 /** Color bins with inclusive lower edges: values below thresholds[0] take paints[0]. */
-export const steps = (field: string, thresholds: number[], paints: string[]): NonNullable<V3ChartScales['color']> =>
-  record({ kind: 'steps', field, thresholds, paints })
+/** With `{ of: 'max' }` the thresholds are shares (0–1] of the largest value drawn, for levels relative to the data. */
+export const steps = (field: string, thresholds: number[], paints: string[], options: { of?: 'max' } = {}): NonNullable<V3ChartScales['color']> =>
+  record({ kind: 'steps', field, thresholds, paints, ...options })
 /** A vertical gradient across the plot, from `top` opacity to `bottom` opacity of one paint. */
 /** A top-to-bottom fade of one paint. Each opacity is a literal or a `{ light, dark }` pair that follows the theme. */
 export const verticalFade = (paint: string, top: V3SceneStopOpacity, bottom: V3SceneStopOpacity): V3ScenePaint =>
@@ -59,17 +99,30 @@ export const plot = Object.freeze({
   bar: (source: string, options: Options<'bar', never>): V3ChartMark => record({ type: 'bar', source, ...options }),
   interval: (source: string, options: Options<'interval', never>): V3ChartMark => record({ type: 'interval', source, ...options }),
   rect: (source: string, options: Options<'rect', never>): V3ChartMark => record({ type: 'rect', source, ...options }),
-  rule: (value: number | V3ChartStat, paint: string, label?: string): V3ChartMark => record({ type: 'rule', axis: 'y', value, paint, ...(label ? { label } : {}) }),
+  /**
+   * A reference line. `{value}` in the label shows the rule's value: `plot.rule(plot.mean('e', 'kWh'), 'secondary', '{value} AVG', { align: 'start' })`.
+   * The value may be a number setting, `setting(settings, 'limit')`, for a limit or goal the Owner sets (P-HAK-18).
+   */
+  rule: (value: V3ChartNumber | V3ChartStat, paint: string, label?: string, options: { align?: 'start' | 'end' } = {}): V3ChartMark =>
+    record({ type: 'rule', axis: 'y', value, paint, ...(label ? { label } : {}), ...(options.align ? { labelAlign: options.align } : {}) }),
   label: (source: string, stat: Of<'label'>['stat'], field: string, paint?: string): V3ChartMark =>
     record({ type: 'label', source, stat, field, ...(paint ? { paint } : {}) }),
   max: (source: string, field: string): V3ChartStat => record({ stat: 'max', source, field }),
   min: (source: string, field: string): V3ChartStat => record({ stat: 'min', source, field }),
+  /** The average of a field's known values, for a rule (HAK-485). */
+  mean: (source: string, field: string): V3ChartStat => record({ stat: 'mean', source, field }),
+  /**
+   * Parts of a whole from a list (HAK-486), each item's `value` one part with even gaps: `shape: 'bar'` is one split bar,
+   * `'ring'` a donut with round caps and, with `center: { total: true, unit }`, the total in the middle. `paint: 'entry'`
+   * paints each part in its list entry's colour. Like Swift Charts' SectorMark, or a stacked BarMark.
+   */
+  parts: (source: string, options: Options<'parts', never>): V3ChartMark => record({ type: 'parts', source, ...options }),
 })
 
 // ---- Charts ----
-export type ChartOptions = Omit<V3Chart, 'type' | 'marks' | 'sources'> & { sources: Record<string, V3Ref> }
+export type ChartOptions = Omit<V3Chart, 'type' | 'marks' | 'sources'> & { sources: Record<string, V3Ref & { each?: string }> }
 export function chart({ sources, ...options }: ChartOptions, ...marks: V3ChartMark[]): V3Node {
-  return record({ type: 'chart', sources: Object.fromEntries(Object.entries(sources).map(([key, { ref }]) => [key, { ref }])), ...options, marks })
+  return record({ type: 'chart', sources: Object.fromEntries(Object.entries(sources).map(([key, { ref, each }]) => [key, each === undefined ? { ref } : { ref, each }])), ...options, marks })
 }
 type Shorthand = { x: string; y: string; unit?: string; domain?: [number, number]; curve?: 'linear' | 'stepAfter' | 'monotone'; paint?: string }
 const shorthand = (series: V3Ref, { x, y, unit, domain, curve, paint = 'accent' }: Shorthand, axes: ('x' | 'y')[]) => chart({

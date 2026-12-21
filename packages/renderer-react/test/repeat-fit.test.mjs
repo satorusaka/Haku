@@ -27,3 +27,20 @@ test('equal rows each need the largest shown row', () => {
   assert.equal(repeatFitCount([20, 30, 20], 80, 0, undefined, true), 2)
   assert.equal(repeatFitCount([20, 30, 20], 90, 0, undefined, true), 3)
 })
+
+test('a repeat sorts by a field before its limit, and counts and sums the whole list (HAK-490)', async () => {
+  const { repeatedItems } = await import('../src/v3/repeat-model.ts')
+  const { environment } = await import('../src/v3/model.ts')
+  const env = environment('4x2', { timeZone: 'UTC', locale: 'en-GB', hourCycle: 'h23', now: 0 })
+  const entries = [{ value: 82 }, { value: 12 }, {}, { value: 41 }]
+  const scope = { levels: { entries }, $settings: { order: 'ascending' } }
+  const node = order => ({ type: 'repeat', source: { ref: 'levels.entries' }, limit: 2, sort: { by: 'value', order }, sum: 'value',
+    count: [{ field: { ref: '$item.value' }, below: 50 }], item: { type: 'rule', axis: 'horizontal' } })
+  const lowest = repeatedItems(node({ ref: '$settings.order' }), scope, env)
+  assert.deepEqual(lowest.items, [{ value: 12 }, { value: 41 }])
+  assert.deepEqual([lowest.list.count, lowest.list.total, lowest.list.mean], [2, 135, 45])
+  assert.deepEqual(repeatedItems(node('descending'), scope, env).items, [{ value: 82 }, { value: 41 }])
+  // Any other order keeps the list's; items without a number go last when sorting.
+  assert.deepEqual(repeatedItems(node({ ref: '$settings.none' }), scope, env).items, [{ value: 82 }, { value: 12 }])
+  assert.deepEqual(repeatedItems({ ...node('ascending'), limit: 4 }, scope, env).items.at(-1), {})
+})
