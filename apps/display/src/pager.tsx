@@ -63,33 +63,46 @@ export const Pager = forwardRef<PagerHandle, {
   const departure = useRef<{ landed: boolean; ended: boolean } | null>(null)
   const offset = () => track.current ? new DOMMatrixReadOnly(getComputedStyle(track.current).transform).m41 + shift.current : 0
   const width = () => track.current?.getBoundingClientRect().width || window.innerWidth
-  /** Puts each page background where the track at `px` puts it. */
-  const follow = useRef((px: number) => {
+  /**
+   * Puts each page background where the track at `px` puts it. With `timing` (the track's own transition) and the
+   * view the track is heading for, the backgrounds head there on the compositor alongside the track instead of
+   * following it frame by frame, so a busy main thread doesn't stall the fade.
+   */
+  const follow = useRef((px: number, timing?: string, toward?: string) => {
     const layers = stack.current?.children
     if (!layers) return
     const page = width()
     const placed = (Array.from(layers) as HTMLElement[]).map(layer => {
       const slot = slots.current.get(layer.dataset.view!)
-      return { layer, opacity: slot === null || slot === undefined ? 0 : fade({ offsetPx: slot * page + px, width: page }) }
+      const opacity = timing !== undefined ? (layer.dataset.view === toward ? 1 : 0)
+        : slot === null || slot === undefined ? 0 : fade({ offsetPx: slot * page + px, width: page })
+      // Mid-fade, what shows now (a finger catching a slide reads it once, not every frame).
+      const now = timing === undefined ? 0 : Number(getComputedStyle(layer).opacity)
+      return { layer, opacity, now, opaque: !layer.dataset.seeThrough }
     })
-    placed.forEach(({ layer, opacity }, index) => {
+    placed.forEach(({ layer, opacity, now }, index) => {
       // Two pages' own backgrounds crossfade: the lower stays opaque while the upper fades over it, so what is beneath
       // never shows through between them. A background beside a page without one, or beside a see-through scrim, fades
       // over what is beneath.
-      const covered = placed.slice(index + 1).some(above => above.opacity > 0 && !above.layer.dataset.seeThrough)
-      layer.style.opacity = String(opacity > 0 && covered ? 1 : opacity)
+      const above = placed.slice(index + 1).filter(item => item.opaque)
+      const covered = above.some(item => item.opacity > 0 || (timing !== undefined && item.now > 0))
+      if (timing === undefined) { layer.style.transition = 'none'; layer.style.opacity = String(opacity > 0 && covered ? 1 : opacity); return }
+      if (covered) {
+        // Under a background that fades: show at once if it stays, hold until rest if it goes.
+        layer.style.transition = 'none'
+        if (opacity > 0) layer.style.opacity = '1'
+        return
+      }
+      layer.style.transition = `opacity ${timing}`
+      layer.style.opacity = String(opacity)
     })
   })
-  // While the track eases (a snap or a slide) the backgrounds follow it frame by frame.
-  const frame = useRef(0)
-  const ease = () => {
-    cancelAnimationFrame(frame.current)
-    if (!stack.current) return
-    const tick = () => {
-      follow.current(offset())
-      if (track.current?.dataset.motion) frame.current = requestAnimationFrame(tick)
-    }
-    frame.current = requestAnimationFrame(tick)
+  // The view the track is heading for while it eases (a snap or a slide); null when it rests or follows a finger.
+  const heading = useRef<string | null>(null)
+  const viewAt = (slot: number) => [...slots.current].find(([, at]) => at === slot)?.[0] ?? null
+  const timing = () => {
+    const style = getComputedStyle(track.current!)
+    return `${style.transitionDuration} ${style.transitionTimingFunction}`
   }
   useImperativeHandle(ref, () => {
     const element = () => track.current!
@@ -100,8 +113,8 @@ export const Pager = forwardRef<PagerHandle, {
       shift.current = 0
       node.style.translate = ''
       node.style.transform = `translateX(${px}px)`
-      follow.current(motion ? offset() : px)
-      if (motion) ease()
+      heading.current = motion ? viewAt(Math.round(-px / width())) : null
+      follow.current(px, motion ? timing() : undefined, heading.current ?? undefined)
     }
     return {
       drag(px) { departure.current = null; place(px) },
@@ -123,7 +136,7 @@ export const Pager = forwardRef<PagerHandle, {
         leaving.landed = true
         shift.current = step * width()
         element().style.translate = `${shift.current}px`
-        follow.current(offset())
+        follow.current(offset(), timing(), heading.current ?? undefined)
       },
       jump() { departure.current = null; place(0); settled.current() },
       grab() {
@@ -136,8 +149,10 @@ export const Pager = forwardRef<PagerHandle, {
     }
   }, [])
   // The window moved (a new current page, a page arriving or leaving): place the backgrounds for it.
-  useLayoutEffect(() => { follow.current(offset()) })
-  useLayoutEffect(() => () => cancelAnimationFrame(frame.current), [])
+  useLayoutEffect(() => {
+    if (heading.current !== null && track.current?.dataset.motion) follow.current(offset(), timing(), heading.current)
+    else follow.current(offset())
+  })
   // A slide that ends, or whose transition is cancelled (reduced motion turned on mid-slide), leaves the track at rest.
   const rest = useRef((event: globalThis.TransitionEvent) => {
     const node = track.current
@@ -151,6 +166,7 @@ export const Pager = forwardRef<PagerHandle, {
     const leaving = departure.current
     if (leaving && !leaving.landed) { leaving.ended = true; return }
     departure.current = null
+    heading.current = null
     // The track rests: the transform and translate that together put it there reset to zero, which doesn't move it.
     if (shift.current) {
       shift.current = 0
