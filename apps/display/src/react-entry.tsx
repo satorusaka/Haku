@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DisplayBackground, DisplayGrid, DisplaySurface, defaultDisplayStyle, displayFirstWeekday, householdFormats, referenceCellPitch, coverSize } from '@haku/renderer-react'
 import { complicationPackagesOf, packagesOf, registryOf, widgetResources, type SlotFill } from '@haku/browser/v3-runtime'
@@ -19,12 +19,13 @@ import { V3Tile, type TileHost } from './v3-tile.tsx'
 import { useInUse, useResting } from './resting.ts'
 import { CoverLayer, CoverPill } from './cover-layer.tsx'
 import { EventCover, useEventCovers } from './event-covers.tsx'
-import { Pager, usePaging } from './pager.tsx'
+import { Pager, useMoving, usePaging, type Motion } from './pager.tsx'
 import { DisplayToolbar } from './toolbar.tsx'
 import { useToolbar } from './toolbar-state.ts'
 import { blends } from './background-fade.ts'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
-const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: module.SettingsPage })))
+// Memoised: a page change re-renders the app, and the Settings page beside it shouldn't redraw for that.
+const SettingsPage = lazy(() => import('./settings-page.tsx').then(module => ({ default: memo(module.SettingsPage) })))
 import './react-runtime.css'
 
 declare const __HAKU_BUILD_VERSION__: string
@@ -71,7 +72,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   // Settings live on the server (ADR-030); the display shows its saved copy until it reads them again.
   const { settings, runtime, saving, error: settingsError } = useSyncExternalStore(store.subscribe, store.getSnapshot)
-  const save = (change: Partial<V1DisplaySettings>) => void store.save(change)
+  const save = useCallback((change: Partial<V1DisplaySettings>) => void store.save(change), [store])
   const night = useNight(runtime?.schedule, settings.appearance)
   // Times, dates and the clock follow the household (ADR-040); settings cached before it keep the device's own.
   const formats = useMemo(() => householdFormats(runtime?.household), [runtime?.household])
@@ -137,6 +138,8 @@ function ReactDisplay({ displayId, onUnpaired }: {
   const views = [...order, settingsView]
   const paging = usePaging({
     order: views, position, home: config?.homePageId ?? undefined, live, reducedMotion,
+    // A drag shows the dots too.
+    onDrag: () => toolbar.dots(),
     navigate(target) {
       if (target === order.length) { setOnSettings(true); return }
       const next = order[target]
@@ -152,7 +155,6 @@ function ReactDisplay({ displayId, onUnpaired }: {
     shownPosition.current = position
     toolbar.dots()
   }, [position])
-  useEffect(() => { if (paging.dragging) toolbar.dots() }, [paging.dragging])
   function move(step: number) {
     return paging.goTo(position + step)
   }
@@ -206,13 +208,15 @@ function ReactDisplay({ displayId, onUnpaired }: {
     if (state.mode === 'live' || state.mode === 'waiting') store.reportViewport(bounds.width, bounds.height)
   }, [state.mode, bounds.width, bounds.height, store])
 
-  async function unpair() {
+  // The same functions every render, so the memoised Settings page skips renders that don't change it.
+  const unpair = useCallback(async () => {
     await displayV1.unpair()
     store.clear()
     await clearV1Display().catch(() => undefined)
     if ('caches' in window) await caches.delete('haku-display-images').catch(() => undefined)
     location.reload()
-  }
+  }, [store])
+  const calibrate = useCallback(() => setCalibrating(true), [])
 
   // Full-screen states (Haku Flows R6, R7, R16, R17, R19, F8–F10): eyebrow, title, one sentence, and a quiet footnote.
   const address = location.host
@@ -338,8 +342,8 @@ function ReactDisplay({ displayId, onUnpaired }: {
     return <DisplaySurface style={paneStyle(shown)}>
       <Viewport profile={shownProfile} bounds={bounds} mismatch={false}>
         <div style={{ position: 'relative', overflow: 'hidden', width: shownProfile.widthCssPx, height: shownProfile.heightCssPx, background: 'var(--hd-canvas)' }}>
-          <DisplayBackground background={shown.background} screenCssPx={{ width: shownProfile.widthCssPx, height: shownProfile.heightCssPx }}
-            imageUrl={displayV1.imageUrl} paused={!current || paging.moving} />
+          <HeldBackground motion={paging.motion} background={shown.background} screenCssPx={{ width: shownProfile.widthCssPx, height: shownProfile.heightCssPx }}
+            imageUrl={displayV1.imageUrl} paused={!current} />
         </div>
       </Viewport>
     </DisplaySurface>
@@ -351,14 +355,14 @@ function ReactDisplay({ displayId, onUnpaired }: {
    */
   function viewContent(view: string, current: boolean) {
     const shown = config?.pages.find(item => item.id === view)
-    return <DisplaySurface style={paneStyle(shown)}>{viewBody(view, shown, current && !paging.moving)}</DisplaySurface>
+    return <DisplaySurface style={paneStyle(shown)}>{viewBody(view, shown, current)}</DisplaySurface>
   }
   function viewBody(view: string, shown: typeof page, animated: boolean) {
     if (view === settingsView) return <Suspense fallback={<section className="react-display-settings-page" aria-label="Display settings" />}><SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
           displayName={state.displayName ?? 'Haku display'}
           revision={state.snapshot ? state.snapshot.revisionId.slice(0, 7) : null} live={state.mode === 'live'} server={location.host} appearance={style.appearance}
           bounds={bounds} profile={profile}
-          banners={banners} onBanners={setBanners} onCalibrate={() => setCalibrating(true)} onUnpair={unpair} /></Suspense>
+          banners={banners} onBanners={setBanners} onCalibrate={calibrate} onUnpair={unpair} /></Suspense>
     const shownLayout = shown?.layouts[orientation]
     if (!shown || !shownLayout) return null
     // Only a solid-colour page background is drawn in the pane, sliding with it. Everything else is behind the pages:
@@ -393,8 +397,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
       {live && fixedBackground && <div className="react-display-fixed-background" aria-hidden>
         <Viewport profile={profile!} bounds={bounds} mismatch={false}>
           <div style={{ position: 'relative', width: profile!.widthCssPx, height: profile!.heightCssPx }}>
-            <DisplayBackground background={settings.background} screenCssPx={{ width: profile!.widthCssPx, height: profile!.heightCssPx }} imageUrl={displayV1.imageUrl}
-              paused={paging.moving} />
+            <HeldBackground motion={paging.motion} background={settings.background} screenCssPx={{ width: profile!.widthCssPx, height: profile!.heightCssPx }} imageUrl={displayV1.imageUrl} />
           </div>
         </Viewport>
       </div>}
@@ -441,6 +444,15 @@ function useRotationLabel(active: boolean, pageId: string | undefined, signal: u
 
 function rotationLabel(signal: 'mediaPlaying' | 'calendarEvent' | undefined) {
   return signal === 'mediaPlaying' ? 'Smart rotate · Media playing' : signal === 'calendarEvent' ? 'Smart rotate · Event starting' : 'Smart rotate'
+}
+
+/**
+ * A background whose shader holds its frame while the pages move. It reads the motion itself, so a swipe starting or
+ * ending redraws only the backgrounds, not every page.
+ */
+function HeldBackground({ motion, paused, ...props }: ComponentProps<typeof DisplayBackground> & { motion: Motion }) {
+  const moving = useMoving(motion)
+  return <DisplayBackground {...props} paused={paused || moving} />
 }
 
 function Viewport({ profile, bounds, mismatch, children }: {

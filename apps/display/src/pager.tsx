@@ -9,7 +9,7 @@
 // When the new window lands, the track's `translate` shifts by one page so nothing on screen moves, and both reset
 // together once the slide ends.
 import { flushSync } from 'react-dom'
-import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react'
 import { releaseTarget, releaseVelocity } from './pager-gesture.ts'
 import { paneWindow, type Outgoing, type PaneSlot } from './pager-layout.ts'
 import { fade } from './background-fade.ts'
@@ -207,6 +207,34 @@ export const Pager = forwardRef<PagerHandle, {
   </div>
 })
 
+/**
+ * Whether the pages are moving (a drag or a slide), kept outside React state so a swipe starting or ending doesn't
+ * re-render every page: only what reads it with `useMoving` (shaders holding their frame) updates.
+ */
+export type Motion = { get(): boolean; set(moving: boolean): void; subscribe(listener: () => void): () => void }
+
+function createMotion(): Motion {
+  let moving = false
+  const listeners = new Set<() => void>()
+  return {
+    get: () => moving,
+    set(next) {
+      if (next === moving) return
+      moving = next
+      listeners.forEach(listener => listener())
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+}
+
+/** True while the pages move. */
+export function useMoving(motion: Motion) {
+  return useSyncExternalStore(motion.subscribe, motion.get)
+}
+
 type Swipe = { x: number; y: number; id: number; base: number; horizontal?: boolean; samples: { x: number; t: number }[] }
 
 /** A drag is horizontal once it has moved 10 px, mostly sideways. */
@@ -231,13 +259,15 @@ function isPagePointer(event: PointerEvent<HTMLElement>) {
  * `order[target]` current; a change of position that didn't come from here (Smart rotate, idle return, a republish)
  * shows at once and ends any drag in progress. Two-finger trackpad swipes page the same way.
  */
-export function usePaging({ order, position, home, live, reducedMotion, navigate }: {
+export function usePaging({ order, position, home, live, reducedMotion, navigate, onDrag }: {
   order: string[]
   position: number
   home?: string
   live: boolean
   reducedMotion: boolean
   navigate: (target: number) => void
+  /** A drag or trackpad swipe started moving the pages. */
+  onDrag?: () => void
 }) {
   const pager = useRef<PagerHandle>(null)
   const swipe = useRef<Swipe | null>(null)
@@ -246,9 +276,14 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
   // Pages still sliding out. A second page change before the first settles moves the track one more page, so the
   // pages already leaving move one slot further along and stay on screen until they have gone.
   const [outgoing, setOutgoing] = useState<Outgoing[]>([])
-  // True from the start of a drag or slide until the track rests: shaders hold their frame meanwhile.
-  const [moving, setMoving] = useState(false)
-  const [dragging, setDragging] = useState(false)
+  // The pages in `outgoing` have all gone, though it still lists them (see `settled`).
+  const gone = useRef(false)
+  // From the start of a drag or slide until the track rests: shaders hold their frame meanwhile.
+  const motion = useRef<Motion>(null)
+  motion.current ??= createMotion()
+  const moving = motion.current
+  const dragStarted = useRef(onDrag)
+  dragStarted.current = onDrag
   // A page change from here whose slide has departed: it lands once the new page is in place.
   const arrival = useRef<{ target: number; step: -1 | 1 } | null>(null)
   // State changes held back a frame so a slide or snap starts before React re-renders for them (see the top of file).
@@ -270,7 +305,6 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     swipe.current = null
     wheelBase.current = null
     wheelPaging.current?.cancel()
-    setDragging(false)
     pager.current?.jump()
   }, [position, reducedMotion])
 
@@ -306,20 +340,20 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     return true
   }
 
-  /** `after` runs with the page change, such as the end of the drag that asked for it. */
-  function goTo(target: number, offsetPx = 0, after?: () => void) {
+  /** `gesture` for the release of a drag, which may page while an earlier change is still being applied. */
+  function goTo(target: number, offsetPx = 0, gesture = false) {
     // A page change still being applied has the page this was asked from out of date.
-    if (pending.current && !after) return false
+    if (pending.current && !gesture) return false
     if (target < 0 || target >= order.length || target === position) return false
     const from = order[position]
     const step = target > position ? 1 : -1
     const slides = from !== undefined && !reducedMotion && pager.current
     const change = () => {
-      after?.()
       if (slides) {
-        setOutgoing(leaving => [...leaving.map(page => ({ ...page, slot: page.slot - step })), { view: from, slot: -step }]
+        setOutgoing(leaving => [...(gone.current ? [] : leaving).map(page => ({ ...page, slot: page.slot - step })), { view: from, slot: -step }]
           .filter(page => page.view !== order[target] && Math.abs(page.slot) <= 2))
-        setMoving(true)
+        gone.current = false
+        moving.set(true)
         arrival.current = { target, step }
       }
       navigate(target)
@@ -332,8 +366,11 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
   }
 
   function settled() {
-    setOutgoing([])
-    setMoving(false)
+    // After a single swipe the page that slid out is the new page's neighbour anyway: forgetting it changes nothing on
+    // screen, so it is only marked gone instead of re-rendering every page for it.
+    if (outgoing.some(page => Math.abs(page.slot) !== 1 || order[position + page.slot] !== page.view)) setOutgoing([])
+    else gone.current = true
+    moving.set(false)
   }
 
   function start(event: PointerEvent<HTMLElement>) {
@@ -341,10 +378,10 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     if ((event.target as HTMLElement).closest('select, input, textarea, dialog, .react-display-toolbar, [data-slot="slider-control"], [role="slider"]')) return
     dragged.current = false
     // A swipe that starts while a page still slides carries on from where the page is.
-    const caught = flush() || moving
+    const caught = flush() || moving.get()
     const base = caught && pager.current ? pager.current.grab() : 0
     swipe.current = { x: event.clientX, y: event.clientY, id: event.pointerId, base, samples: [{ x: event.clientX, t: event.timeStamp }] }
-    if (base !== 0) { setMoving(true); setDragging(true) }
+    if (base !== 0) { moving.set(true); dragStarted.current?.() }
   }
   function move(event: PointerEvent<HTMLElement>) {
     if (!isPagePointer(event)) return
@@ -361,8 +398,8 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
       // Keep following a mouse that leaves the window mid-drag.
       if (first.horizontal) {
         event.currentTarget.setPointerCapture?.(event.pointerId)
-        setMoving(true)
-        setDragging(true)
+        moving.set(true)
+        dragStarted.current?.()
       }
     }
     if (!first.horizontal) return
@@ -390,29 +427,27 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
       if (first.horizontal !== undefined) dragged.current = true
     }
     const paging = first.horizontal || first.base !== 0
-    if (!paging) { setDragging(false); return }
+    if (!paging) return
     release(first.base, first.horizontal ? x : 0, first.horizontal ? releaseVelocity(first.samples, event.timeStamp) : 0)
   }
-  /** Where the track lets go: the page the release rule picks, or back to rest. The drag ends with it. */
+  /** Where the track lets go: the page the release rule picks, or back to rest. */
   function release(base: number, fingerDx: number, velocity: number) {
     const total = resist(base + fingerDx)
-    const ended = () => setDragging(false)
     // From rest the release rule judges the finger's own distance; mid-slide, where the track is (never past a page).
     const target = releaseTarget({ position, total: base === 0 ? fingerDx : total, fingerDx, velocity, width: pager.current?.width() ?? window.innerWidth })
-    if (target !== position && goTo(target, total, ended)) return
-    if (reducedMotion) { pager.current?.jump(); ended(); return }
+    if (target !== position && goTo(target, total, true)) return
+    if (reducedMotion) { pager.current?.jump(); return }
     pager.current?.snap()
-    defer(ended)
   }
   // The trackpad callbacks run from timers and native listeners, so they reach this render's state through a ref.
   const wheelCallbacks = useRef({ drag(_px: number) {}, release(_dx: number, _velocity: number) {} })
   wheelCallbacks.current = {
     drag(px) {
       if (wheelBase.current === null) {
-        const caught = flush() || moving
+        const caught = flush() || moving.get()
         wheelBase.current = caught && pager.current ? pager.current.grab() : 0
-        setMoving(true)
-        setDragging(true)
+        moving.set(true)
+        dragStarted.current?.()
       }
       pager.current?.drag(resist(wheelBase.current + px))
     },
@@ -447,13 +482,12 @@ export function usePaging({ order, position, home, live, reducedMotion, navigate
     flush()
     swipe.current = null
     dragged.current = false
-    setDragging(false)
     pager.current?.snap()
   }
 
   return {
-    pager, dragging, moving,
-    panes: paneWindow({ order, position, outgoing, home }),
+    pager, motion: moving,
+    panes: paneWindow({ order, position, outgoing: gone.current ? [] : outgoing, home }),
     goTo, settled,
     handlers: {
       ref: wheelTarget,
