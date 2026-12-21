@@ -1,4 +1,4 @@
-import type { Configuration } from "@/api/client"
+import type { Configuration, Display } from "@/api/client"
 
 const label = { landscape: "Landscape", portrait: "Portrait" } as const
 
@@ -26,3 +26,8 @@ export function lastSeenLabel(timestamp: string | null) {
   const date = new Date(timestamp)
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date)
 }
+
+/** Same window the server uses: a display that hasn't reported for two minutes is offline. */
+export const onlineWindowMs = 2 * 60_000
+export const isOnline = (display: Pick<Display, "lastSeenAt">) =>
+  Boolean(display.lastSeenAt && Date.now() - Date.parse(display.lastSeenAt) < onlineWindowMs)

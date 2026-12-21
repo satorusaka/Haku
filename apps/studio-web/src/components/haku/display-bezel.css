@@ -1,0 +1,29 @@
+.display-bezel {
+  --bezel-top: #2a2c31;
+  --bezel-bottom: #141518;
+  position: absolute;
+  inset: calc(-1 * var(--bezel));
+  pointer-events: none;
+  border: 1.8px solid transparent;
+  border-radius: calc(2 * var(--bezel));
+  /* The rim follows the fill's gradient a step lighter, so it reads evenly around the bezel instead of as a
+     dark line along the top and a bright one along the bottom. */
+  background:
+    linear-gradient(180deg, var(--bezel-top), var(--bezel-bottom)) padding-box,
+    linear-gradient(180deg, color-mix(in srgb, var(--bezel-top), #fff 9%), color-mix(in srgb, var(--bezel-bottom), #fff 9%)) border-box;
+  box-shadow: 0 9px 20px #0004;
+}
+.display-bezel[data-selected="true"] {
+  background:
+    linear-gradient(180deg, var(--bezel-top), var(--bezel-bottom)) padding-box,
+    linear-gradient(180deg, color-mix(in srgb, var(--bezel-top), #fff 16%), color-mix(in srgb, var(--bezel-bottom), #fff 16%)) border-box;
+}
+.display-bezel-screen {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--bezel);
+  /* A shader's WebGL canvas gets its own compositing layer, which Safari doesn't clip to a rounded overflow box
+     inside the transformed canvas, so it painted over the bezel. A clip path clips composited layers too. */
+  clip-path: inset(0 round var(--bezel));
+}

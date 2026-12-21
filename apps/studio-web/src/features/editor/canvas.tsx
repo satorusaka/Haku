@@ -16,6 +16,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
 import { backgroundImageUrl } from "@/api/client"
+import { DisplayBezel } from "@/components/haku/display-bezel"
 import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, pageOrigins, pageStyle, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
@@ -208,7 +209,7 @@ function PageName({ page, index, rename, editName, select }: { page: EditorPage;
 function PageFrame({ data }: NodeProps<PageNode>) {
   const { page, profile } = data
   return <NodeMenu label={`Actions for ${page.name}`} entries={data.menu} onOpen={data.select}
-    trigger={<div className="relative" style={{ "--editor-bezel": `${PAGE_BEZEL_SIZE}px` } as CSSProperties} />}>
+    trigger={<div className="relative" />}>
     <div className="editor-page-label absolute inset-s-0 top-0 flex h-7 items-center gap-2">
       {data.rename ? <PageName page={page} index={data.index} rename={data.rename} editName={data.editName} select={data.select} />
         : <Button className="nodrag nopan h-7 min-w-0 justify-start px-0 font-normal hover:bg-transparent" variant="ghost" onClick={data.select}>
@@ -220,22 +221,19 @@ function PageFrame({ data }: NodeProps<PageNode>) {
       {page.cover && <StatusBadge tone="info">Cover</StatusBadge>}
       <div className="editor-page-actions nodrag nopan ms-auto">{data.actions}</div>
     </div>
-    <div className="relative" style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_BEZEL_SIZE }}>
-      <div aria-hidden className="editor-bezel" data-selected={data.selected} />
-      <div className="editor-display-screen">
-        <DisplaySurface style={data.style}><DisplayGrid page={page} layout={undefined} profile={profile} background={data.background}
-          imageUrl={backgroundImageUrl} blurInBrowser renderWidget={() => null}
-          // Only the page being worked on runs its shader: one moving full-screen shader per page is too much at once.
-          backgroundPaused={!data.selected} /></DisplaySurface>
-        {data.showGrid && <GridGuides profile={profile} />}
-        {data.empty && <div className="pointer-events-none absolute inset-0 grid place-content-center gap-2 text-center text-white [text-shadow:0_1px_4px_#000]">
-          <p className="text-2xl font-medium">Empty page</p>
-          {data.addWidget && <p className="text-[23px] text-white/75">Drag a widget here, or add one.</p>}
-          {data.addWidget && <Button variant="outline" size="lg" className="nodrag nopan pointer-events-auto mx-auto mt-2 min-h-12 gap-3 [text-shadow:none] sm:px-5 sm:text-[22px]"
-            aria-label={`Add widget to ${page.name}`} onClick={data.addWidget}><StudioIcon icon={Add01Icon} className="size-6" />Add widget</Button>}
-        </div>}
-      </div>
-    </div>
+    <DisplayBezel size={PAGE_BEZEL_SIZE} selected={data.selected} style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_BEZEL_SIZE }}>
+      <DisplaySurface style={data.style}><DisplayGrid page={page} layout={undefined} profile={profile} background={data.background}
+        imageUrl={backgroundImageUrl} blurInBrowser renderWidget={() => null}
+        // Only the page being worked on runs its shader: one moving full-screen shader per page is too much at once.
+        backgroundPaused={!data.selected} /></DisplaySurface>
+      {data.showGrid && <GridGuides profile={profile} />}
+      {data.empty && <div className="pointer-events-none absolute inset-0 grid place-content-center gap-2 text-center text-white [text-shadow:0_1px_4px_#000]">
+        <p className="text-2xl font-medium">Empty page</p>
+        {data.addWidget && <p className="text-[23px] text-white/75">Drag a widget here, or add one.</p>}
+        {data.addWidget && <Button variant="outline" size="lg" className="nodrag nopan pointer-events-auto mx-auto mt-2 min-h-12 gap-3 [text-shadow:none] sm:px-5 sm:text-[22px]"
+          aria-label={`Add widget to ${page.name}`} onClick={data.addWidget}><StudioIcon icon={Add01Icon} className="size-6" />Add widget</Button>}
+      </div>}
+    </DisplayBezel>
   </NodeMenu>
 }
 
