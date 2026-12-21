@@ -10,7 +10,7 @@ export function ExtensionUsage({ extensionId }: { extensionId: string }) {
   const statuses = useQueries({ queries: connections.map(({ id }) => runtimeQuery(id)) })
   if (!connections.length) return null
   const running = statuses.flatMap(({ data }) => data?.running && data.usage ? [data.usage] : [])
-  const summary = (usage: { rss: number; cpuPercent: number }) => `${bytes(usage.rss)} · ${cpu(usage.cpuPercent)}`
+  const summary = (usage: { rss: number; cpuPercent: number }) => `${bytes(usage.rss)} RAM · ${cpu(usage.cpuPercent)} CPU`
   return <DetailSection title="Usage">
     <dl>
       {connections.map(({ id, name }, index) => {

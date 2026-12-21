@@ -74,8 +74,8 @@ function RuntimeRows({ status, enabled, location }: { status: IntegrationRuntime
         {refused.slice(0, 6).map(([host, count]) => `${host} (${count})`).join(", ")}{refused.length > 6 ? `, ${refused.length - 6} more` : ""}
       </DetailRow>}
       {status.openConnections > 0 && <DetailRow label="Live connections">{status.openConnections}</DetailRow>}
-      <DetailRow label="Memory">{status.usage ? bytes(status.usage.rss) : "Unavailable"}</DetailRow>
-      <DetailRow label="CPU">{status.usage ? cpu(status.usage.cpuPercent) : "Unavailable"}</DetailRow>
+      <DetailRow label="RAM">{status.usage ? bytes(status.usage.rss) : "Unavailable"}</DetailRow>
+      <DetailRow label="CPU">{status.usage ? `${cpu(status.usage.cpuPercent)} of a core` : "Unavailable"}</DetailRow>
       <RestartsRow count={status.restarts} />
     </dl>
     {location}
