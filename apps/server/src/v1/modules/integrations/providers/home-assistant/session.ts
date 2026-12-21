@@ -44,6 +44,9 @@ const maximumHomeAssistantEntries = 10000
 const maximumInvocations = 8
 const maximumPendingEvents = 256
 const requestDeadlineMs = 4000
+// How long an entity Home Assistant removed may stay away, as it does while its integration reloads, before the catalog is
+// read again and the entity's resource retired (HAK-528).
+const reloadGraceMs = 2 * 60 * 1000
 const preDispatchRejections = new Set(['unauthorized', 'not_found', 'invalid_format'])
 const haId = z.string().regex(/^[0-9a-fA-F]{32}$/).toLowerCase()
 const providerUser = z.object({ id: haId.transform(id => `${id.slice(0, 8)}-${id.slice(8, 12)}-${id.slice(12, 16)}-${id.slice(16, 20)}-${id.slice(20)}`).pipe(z.uuid()) })
@@ -670,6 +673,9 @@ export async function connectHomeAssistant(
   }, keepAliveMs) : undefined
   keepAlive?.unref()
   const known = new Map<string, HomeAssistantResource>()
+  // Entities Home Assistant removed while connected, each with the deadline for coming back (HAK-528).
+  const away = new Map<string, NodeJS.Timeout>()
+  const removing = new Set<string>()
   const readable = new Set<string>()
   const pending = new Map<string, QueuedState>()
   const startingSensors = new Map<string, QueuedState>()
@@ -743,6 +749,9 @@ export async function connectHomeAssistant(
     startingSensors.clear()
     numericReports.clear()
     registryUpdates.clear()
+    for (const timer of away.values()) clearTimeout(timer)
+    away.clear()
+    removing.clear()
     stateTransitions.length = 0
     pendingEvents.length = 0
     clearTimeout(startupTimer)
@@ -960,8 +969,27 @@ export async function connectHomeAssistant(
     const { entity_id: entity, old_state: previous, new_state: next } = event.data.data
     if (!mapped(entity) || (next && next.entity_id !== entity)) return
     if (live && !next && known.has(entity)) {
-      close('offline')
+      // Reloading an integration removes its entities and adds them back. Reading the catalog again now would retire
+      // them, and they would come back under new resource ids with every widget on them unavailable. While the entity is
+      // still registered, its resource stays and reads as unavailable; only one that stays away is reconciled, and
+      // retired then. A renamed, deleted or disabled entity is reconciled at once.
+      if (away.has(entity) || removing.has(entity)) return
+      removing.add(entity)
+      const removed = known.get(entity)!
+      void channel.request({ type: 'config/entity_registry/get', entity_id: entity }).then(entry => {
+        if (status || !removing.delete(entity) || known.get(entity) !== removed) return
+        const registered = z.object({ entity_id: z.literal(entity), disabled_by: z.unknown() }).safeParse(entry)
+        if (!registered.success || registered.data.disabled_by != null) { close('offline'); return }
+        away.set(entity, setTimeout(() => close('offline'), reloadGraceMs))
+        queueState(entity, { ...removed.state, state: 'unavailable', last_updated: new Date().toISOString() })
+        if (!flushing) void flushStates()
+      }, () => close('offline'))
       return
+    }
+    if (next) removing.delete(entity)
+    if (next && away.has(entity)) {
+      clearTimeout(away.get(entity))
+      away.delete(entity)
     }
     const resource = known.get(entity)
     if (live && next && resource?.capability === sensorState && sensorCapabilities(next)[0] === sensorState &&
@@ -1052,11 +1080,17 @@ export async function connectHomeAssistant(
     try {
       const entities = statesSchema.parse(await channel.request({ type: 'get_states' })).filter(item => mapped(item.entity_id))
       if (status) return
-      if (entities.length !== readable.size || entities.some(item => !readable.has(item.entity_id))) {
+      // An entity that is away may or may not be listed again yet; any other change in membership is reconciled.
+      const listed = new Set(entities.map(item => item.entity_id))
+      if (entities.some(item => !readable.has(item.entity_id)) || [...readable].some(entity => !listed.has(entity) && !away.has(entity) && !removing.has(entity))) {
         close('offline')
         return
       }
       for (const item of entities) {
+        if (away.has(item.entity_id)) {
+          clearTimeout(away.get(item.entity_id))
+          away.delete(item.entity_id)
+        }
         if (known.has(item.entity_id)) queueState(item.entity_id, item, true)
         if (status) return
       }
