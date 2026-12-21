@@ -43,7 +43,7 @@ async function mockIntegrations(page: Page) {
     untrustedCertificates: [{ origin: "https://192.168.1.40:5001", fingerprint: nasFingerprint, at: "2026-12-15T00:40:02Z" }], startedAt: "2026-12-15T00:05:12Z", lastRefreshAt: "2026-12-15T00:41:30Z",
     calls: { catalog: 1, refresh: 146, invoke: 0, message: 0 }, failedCalls: 2, budgetHits: 0, requests: 149, refused: 3,
     refusedBy: { "tracker.example.net": 3 }, bytesIn: 1_843_200, openConnections: 0, droppedMessages: 0,
-    memory: { rss: 61_865_984, engineBytes: 4_194_304 },
+    usage: { rss: 61_865_984, engineBytes: 4_194_304, cpuPercent: 0.4 }, restarts: 2,
     logs: [
       { at: "2026-12-15T00:05:13Z", level: "info", message: "Listed 20 stops near home" },
       { at: "2026-12-15T00:21:04Z", level: "warn", message: "Analytics beacon refused: tracker.example.net is not a declared host" },
@@ -439,7 +439,7 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await expect(section.getByText("Device certificates")).toHaveCount(0)
 
   // Not running: the connection is offline or the runtime is turned off.
-  state.runtime = { running: false, location: { asked: "coarse", approximate: false }, trustedCertificates: [], oauth: null }
+  state.runtime = { running: false, restarts: 0, location: { asked: "coarse", approximate: false }, trustedCertificates: [], oauth: null }
   await page.reload()
   await expect(section.getByText("Not running", { exact: true })).toBeVisible()
   await expect(section.getByRole("list", { name: "Recent log, newest first" })).toHaveCount(0)

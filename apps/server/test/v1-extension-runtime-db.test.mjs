@@ -200,7 +200,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
   assert.equal(status.failedCalls, 0)
   assert.ok(status.lastRefreshAt)
   assert.deepEqual(status.logs.map(line => [line.level, line.message]), [['info', 'listed 1 stop']])
-  assert.ok(status.memory === null || status.memory.rss > 0)
+  assert.ok(status.usage === null || status.usage.rss > 0)
 
   // The Owner can give a module that asks for a precise location an approximate one; it restarts with it.
   assert.deepEqual(status.location, { asked: 'precise', approximate: false })

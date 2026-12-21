@@ -11777,10 +11777,10 @@
             "minimum": 0,
             "description": "Reports and events dropped since the server started because they didn't match their capability's schema. Present on reads and diagnostics."
           },
-          "sensorsOmitted": {
+          "resourcesOmitted": {
             "type": "integer",
             "minimum": 0,
-            "description": "Eligible Home Assistant sensors omitted at the 2,000-resource limit. Present on integration details after discovery."
+            "description": "Resources left out at the 2,000-resource limit, such as Home Assistant sensors. Present on integration details after discovery."
           }
         },
         "required": [
@@ -15741,9 +15741,9 @@
             "additionalProperties": false,
             "required": [
               "running",
+              "restarts",
               "location",
-              "trustedCertificates",
-              "oauth"
+              "trustedCertificates"
             ],
             "properties": {
               "running": {
@@ -15759,8 +15759,9 @@
                   "$ref": "#/components/schemas/IntegrationRuntimeCertificate"
                 }
               },
-              "oauth": {
-                "$ref": "#/components/schemas/IntegrationRuntimeOAuth"
+              "restarts": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           },
@@ -15781,16 +15782,21 @@
               "bytesIn",
               "openConnections",
               "droppedMessages",
-              "memory",
+              "usage",
+              "restarts",
               "logs",
               "location",
               "trustedCertificates",
-              "untrustedCertificates",
-              "oauth"
+              "untrustedCertificates"
             ],
             "properties": {
               "running": {
                 "const": true
+              },
+              "restarts": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Times the connection stopped by itself and was started again, since the server started."
               },
               "module": {
                 "type": "string",
@@ -15875,14 +15881,15 @@
                 "type": "integer",
                 "minimum": 0
               },
-              "memory": {
+              "usage": {
                 "oneOf": [
                   {
                     "type": "object",
                     "additionalProperties": false,
                     "required": [
                       "rss",
-                      "engineBytes"
+                      "engineBytes",
+                      "cpuPercent"
                     ],
                     "properties": {
                       "rss": {
@@ -15892,6 +15899,11 @@
                       "engineBytes": {
                         "type": "integer",
                         "minimum": 0
+                      },
+                      "cpuPercent": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "Share of one CPU core over the last 10 to 20 seconds."
                       }
                     }
                   },
@@ -15963,68 +15975,8 @@
                     }
                   }
                 }
-              },
-              "oauth": {
-                "$ref": "#/components/schemas/IntegrationRuntimeOAuth"
               }
             }
-          }
-        ]
-      },
-      "IntegrationRuntimeOAuth": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "provider",
-              "host",
-              "scopes",
-              "redirectUri",
-              "signedIn",
-              "problem"
-            ],
-            "properties": {
-              "provider": {
-                "type": "string",
-                "maxLength": 40
-              },
-              "host": {
-                "type": "string",
-                "maxLength": 253
-              },
-              "scopes": {
-                "type": "array",
-                "maxItems": 32,
-                "items": {
-                  "type": "string",
-                  "maxLength": 200
-                }
-              },
-              "redirectUri": {
-                "type": "string",
-                "format": "uri",
-                "maxLength": 500
-              },
-              "signedIn": {
-                "type": "boolean"
-              },
-              "problem": {
-                "oneOf": [
-                  {
-                    "type": "string",
-                    "maxLength": 200
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            },
-            "description": "The OAuth 2 sign-in the connection's module declares (HAK-212). redirectUri is what the Owner registers with the provider. Tokens never appear here."
-          },
-          {
-            "type": "null"
           }
         ]
       },

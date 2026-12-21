@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   deltasFrom, envelopeFrom, historyCapabilitiesOf, homeAssistantHistory, intervalsFrom, samplesFrom,
-} from '../src/v1/modules/integrations/home-assistant-history.ts'
+} from '../src/v1/modules/integrations/providers/home-assistant/history.ts'
 
 const zone = 'Asia/Singapore'
 const now = Date.parse('2026-12-17T04:00:00Z')

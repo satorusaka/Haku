@@ -13,11 +13,11 @@ export type ProviderReady = Omit<Frame<'ready'>, WireOnly>
 /** The provider's whole catalog, replacing what Haku held for the connection. */
 export type ProviderCatalog = {
   type: 'catalog.complete'; seq: number; snapshotId: string; resources: AdapterV1Resource[]
-  /** Home Assistant only: eligible sensors left out to stay within the resource limit. */
-  sensorsOmitted?: number
+  /** Resources left out to stay within the resource limit, such as Home Assistant sensors. */
+  resourcesOmitted?: number
 }
 /** Resources added, changed or retired since the catalog. */
-export type ProviderResourceChanges = Omit<Frame<'resources.changed'>, WireOnly> & { sensorsOmitted?: number }
+export type ProviderResourceChanges = Omit<Frame<'resources.changed'>, WireOnly> & { resourcesOmitted?: number }
 /** A batch of current values; `baseline` while the provider is still reporting its first values. */
 export type ProviderObservations = Omit<Frame<'observations'>, WireOnly> & { baseline: boolean }
 /** Every first value is in: the connection is ready. */

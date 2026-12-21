@@ -1,7 +1,7 @@
 // Home Assistant lights as light.control.v1 (ADR-033 amendment, lights): power, brightness, warmth (colour temperature)
 // and effects. Pure functions over an entity's state, so the session and its tests share them. Lights also keep
 // light.power.v1 and the generic controls, so Light widgets, Switches and Sliders placed before this keep working.
-import { lightDims } from './home-assistant-controls.ts'
+import { lightDims } from './controls.ts'
 
 export const lightControl = 'light.control.v1'
 /** Only lights with a colour temperature list it, so the Warmth widget binds only to those. */

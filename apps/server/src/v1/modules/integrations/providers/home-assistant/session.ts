@@ -5,20 +5,20 @@ import { eventDays, overlaps } from '@haku/contracts/v3'
 import type { CalendarIssue, CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
 import { z, ZodError } from 'zod'
 import type { HistoryRequest } from '@haku/contracts/v3'
-import { historyCapabilitiesOf, historyDelta, historyEnvelope, historySample, historyState, homeAssistantHistory } from './home-assistant-history.ts'
-import type { RuntimeHistoryOutcome } from './runtime/history.ts'
-import { HaRejected, HaSocket } from '../../../platform/home-assistant-socket.ts'
-import { AdapterProtocolError } from './adapter-ingress.ts'
-import { dialAdapterSocket, resolveHomeAssistantHttp } from './adapter-socket.ts'
-import { readHttpImage } from './bounded-http.ts'
-import { HomeAssistantSignInRejected, homeAssistantAccessTokens, keepAliveMs } from './home-assistant-oauth.ts'
-import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, lightDims, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from './home-assistant-controls.ts'
-import type { ProviderEvent, ProviderSessionOutcome } from './provider-events.ts'
-import { coverActs, coverPosition as cover, coverReport, coverService } from './home-assistant-covers.ts'
-import { fanControl, fanControlReport, fanControlService } from './home-assistant-fans.ts'
-import { lightControl, lightControlReport, lightControlService, lightWarms, lightWarmth, lightWarmthReport } from './home-assistant-lights.ts'
-import { deviceParts, modeIcons, partReport, partService, type ClimateTarget, type DevicePart, type ModeIcons } from './home-assistant-parts.ts'
-import { isSensor, isSensorCapability, sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from './home-assistant-sensors.ts'
+import { historyCapabilitiesOf, historyDelta, historyEnvelope, historySample, historyState, homeAssistantHistory } from './history.ts'
+import type { RuntimeHistoryOutcome } from '../../runtime/history.ts'
+import { HaRejected, HaSocket } from '../../../../../platform/home-assistant-socket.ts'
+import { AdapterProtocolError } from '../../adapter-ingress.ts'
+import { dialAdapterSocket, resolveHomeAssistantHttp } from '../../adapter-socket.ts'
+import { readHttpImage } from '../../bounded-http.ts'
+import { HomeAssistantSignInRejected, homeAssistantAccessTokens, keepAliveMs } from './oauth.ts'
+import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, lightDims, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from './controls.ts'
+import type { ProviderEvent, ProviderSessionOutcome } from '../../provider-events.ts'
+import { coverActs, coverPosition as cover, coverReport, coverService } from './covers.ts'
+import { fanControl, fanControlReport, fanControlService } from './fans.ts'
+import { lightControl, lightControlReport, lightControlService, lightWarms, lightWarmth, lightWarmthReport } from './lights.ts'
+import { deviceParts, modeIcons, partReport, partService, type ClimateTarget, type DevicePart, type ModeIcons } from './parts.ts'
+import { isSensor, isSensorCapability, sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from './sensors.ts'
 
 /** The same shape as the runtime's CalendarRangeOutcome; a transport doesn't import the runtime. */
 type CalendarRangeOutcome = { report: CalendarRangeReport; issue?: undefined } | { report?: undefined; issue: CalendarIssue }
@@ -730,7 +730,7 @@ export async function connectHomeAssistant(
   let refreshingPrecision = false
   let registryMembershipChanged = false
   let resourceCount = 0
-  let sensorsOmitted = 0
+  let resourcesOmitted = 0
   let seq = 0
   let refreshTimer: NodeJS.Timeout | undefined
   let numericTimer: NodeJS.Timeout | undefined
@@ -871,7 +871,7 @@ export async function connectHomeAssistant(
             sensorPrecisions.delete(entity)
             numericReports.delete(entity)
             evicted.add(resource.descriptor.key)
-            sensorsOmitted += 1
+            resourcesOmitted += 1
             if (--resourceCount <= adapterV1MaxResources) break
           }
           if (resourceCount > adapterV1MaxResources) { close('overloaded'); return }
@@ -881,7 +881,7 @@ export async function connectHomeAssistant(
         for (let start = 0; start < retiredKeys.length && !status; start += adapterV1BatchSize) {
           await emit({
             ...envelope(), type: 'resources.changed', upserts: [], retiredKeys: retiredKeys.slice(start, start + adapterV1BatchSize),
-            ...(evicted.size ? { sensorsOmitted } : {}),
+            ...(evicted.size ? { resourcesOmitted } : {}),
           })
         }
         const upserts = [...updates.values()]
@@ -1215,7 +1215,7 @@ export async function connectHomeAssistant(
             if (entry.entity_category != null && !options.diagnostic && !(entry.entity_category === 'diagnostic' && battery)) continue
           }
         }
-        if (isSensorCapability(capability) && resourceKeys.size >= adapterV1MaxResources) { sensorsOmitted += 1; continue }
+        if (isSensorCapability(capability) && resourceKeys.size >= adapterV1MaxResources) { resourcesOmitted += 1; continue }
         if (options.names === 'area' && area && areaNames.has(area)) areaLabels.set(item.entity_id, areaNames.get(area)!)
         const key = entry.id
         if (resourceKeys.has(key) || resourceKeys.size >= adapterV1MaxResources) {
@@ -1267,7 +1267,7 @@ export async function connectHomeAssistant(
       await emit({
         type: 'catalog.complete', snapshotId, seq: ++seq,
         resources: [...known.values()].flatMap(resource => [resource.descriptor, ...resource.parts.map(part => describePart(resource.descriptor, part))]),
-        sensorsOmitted,
+        resourcesOmitted,
       })
       const firstNumericUpdateAt = performance.now() + numericReportIntervalMs
       for (const resource of known.values()) if (resource.capability === sensorNumber) resource.nextNumericAt = firstNumericUpdateAt

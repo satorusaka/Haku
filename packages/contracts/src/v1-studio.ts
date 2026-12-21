@@ -83,7 +83,7 @@ export const v1IntegrationSchema = z.object({
   /** Reports and events dropped since the server started for not matching their capability's schema. */
   rejectedReports: z.int().nonnegative().optional(),
   /** Eligible Home Assistant sensors omitted to stay within the resource limit. */
-  sensorsOmitted: z.int().nonnegative().optional(),
+  resourcesOmitted: z.int().nonnegative().optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
 /** The editable connection of a Home Assistant, extension or adapter integration. Summaries leave the endpoint out. */
@@ -156,15 +156,15 @@ export const v1IntegrationAddressTestSchema = z.discriminatedUnion('result', [
 ])
 export type V1IntegrationAddressTest = z.infer<typeof v1IntegrationAddressTestSchema>
 export const v1IntegrationRuntimeSchema = z.union([
-  z.object({ running: z.literal(false), location: v1IntegrationRuntimeLocationSchema, trustedCertificates }),
+  z.object({ running: z.literal(false), restarts: count, location: v1IntegrationRuntimeLocationSchema, trustedCertificates }),
   z.object({
-    running: z.literal(true), location: v1IntegrationRuntimeLocationSchema, trustedCertificates,
+    running: z.literal(true), restarts: count, location: v1IntegrationRuntimeLocationSchema, trustedCertificates,
     /** Certificates devices presented that Haku refused because the Owner hasn't trusted them. */
     untrustedCertificates: z.array(v1IntegrationRuntimeCertificateSchema.extend({ at: date })).max(8), module: z.string().max(256), startedAt: date, lastRefreshAt: date.nullable(),
     calls: z.object({ catalog: count, refresh: count, invoke: count, message: count }),
     failedCalls: count, budgetHits: count, requests: count, refused: count,
     refusedBy: z.record(z.string().max(253), count), bytesIn: count, openConnections: count, droppedMessages: count,
-    memory: z.object({ rss: count, engineBytes: count }).nullable(),
+    usage: z.object({ rss: count, engineBytes: count, cpuPercent: z.number().nonnegative() }).nullable(),
     logs: z.array(z.object({ at: date, level: z.string().max(16), message: z.string().max(600) })).max(50),
   }),
 ])

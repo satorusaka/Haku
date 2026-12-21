@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
+import { connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>

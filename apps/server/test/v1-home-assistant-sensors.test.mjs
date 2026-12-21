@@ -4,8 +4,8 @@ import { networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import test from 'node:test'
 import { adapterV1MaxResources, iconNames, v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
-import { connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
-import { sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from '../src/v1/modules/integrations/home-assistant-sensors.ts'
+import { connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from '../src/v1/modules/integrations/providers/home-assistant/sensors.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const entity = (entity_id, state, attributes = {}, last_updated = '2026-01-01T01:02:03Z') => ({ entity_id, state, attributes, last_updated })
@@ -196,7 +196,7 @@ test('a full Home Assistant catalog drops sensors first and keeps accepting cont
   fixture.registry.push(fanEntry, ...registry)
   const { catalog, updates, session, reports } = await open(t, fixture)
   assert.equal(catalog.resources.length, adapterV1MaxResources)
-  assert.equal(catalog.sensorsOmitted, 4)
+  assert.equal(catalog.resourcesOmitted, 4)
   assert.ok(catalog.resources.some(resource => resource.key === fixture.registryId))
   assert.ok(catalog.resources.some(resource => resource.key === fanEntry.id))
   assert.equal(catalog.resources.some(resource => resource.key === registry.at(-1).id), false)
@@ -209,7 +209,7 @@ test('a full Home Assistant catalog drops sensors first and keeps accepting cont
   assert.equal(reports(registry.at(-1).id).length, 0)
   const deltas = updates.filter(update => update.type === 'resources.changed')
   assert.deepEqual(deltas[0].retiredKeys, [registry[adapterV1MaxResources - 3].id])
-  assert.equal(deltas[0].sensorsOmitted, 5)
+  assert.equal(deltas[0].resourcesOmitted, 5)
   assert.equal(deltas[1].upserts[0].key, partKey)
   session.close()
   assert.equal(await session.closed, 'stopped')
