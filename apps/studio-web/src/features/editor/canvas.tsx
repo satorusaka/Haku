@@ -20,7 +20,7 @@ import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, pageOrigins, pageStyle, type DraftWidge
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 import { showsBackground } from "@haku/renderer-react/v3"
-import { defaultFootprint, footprintsFor, needsSetup, presentedInput, unplacedSize, unplacedSpots, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { defaultFootprint, footprintsFor, needsSetup, presentedInput, unplacedSize, unplacedSpots, useOwnResources, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
 
 const pageLabelSpace = 36
@@ -396,11 +396,13 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
   const style = data.style && { ...data.style, backdrop: tone }
   const bare = !!data.entry && !showsBackground(data.entry.manifest, data.widget.settings)
   const showSelection = selected && !data.ghost && !data.dragging
+  // Only this widget's own devices: a live value for another device leaves its tile alone.
+  const own = useOwnResources(data.widget, data.resources)
 
   return <NodeMenu label={`Actions for ${widgetName(data.widget, data.entry)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
     trigger={<div className="editor-widget" data-full-page={data.fullPage || undefined} data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
-    <WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={data.resources} profile={data.profile} />
+    <WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} />
     {data.resize && showSelection && <ResizeHandle resize={data.resize} offset={data.ringOffset ?? 4} corner={corner} />}
     {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}
   </NodeMenu>
