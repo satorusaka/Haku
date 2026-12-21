@@ -11,7 +11,7 @@ import { unavailableObservation } from '../integrations/observations.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
 import type { DisplayEvents } from '../display-events/engine.ts'
 import type { WidgetVersion } from '../widgets/catalog.ts'
-import { displayReport, ownerArtworkRoute, type ArtworkRoute } from './artwork.ts'
+import { displayReport, ownerArtworkRoute, servesArtworkSql, type ArtworkRoute } from './artwork.ts'
 import { combineInputs } from './combine.ts'
 import { coverGrants, presentedResources, presentingInput } from './covers.ts'
 import { convertReport, readHouseholdUnits } from './units.ts'
@@ -54,7 +54,7 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
       (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
       binding.capability, binding.actions, integration.write_policy_id IS NOT NULL AS "allowsControl",
-      (integration.kind = 'home-assistant' OR integration.endpoint LIKE 'haku-runtime://%') AS "servesArtwork", integration.kind AS "integrationKind"
+      ${servesArtworkSql} AS "servesArtwork", integration.kind AS "integrationKind"
     FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
@@ -78,7 +78,7 @@ async function readPresentedBinding(db: PoolClient, instanceId: string, inputKey
       (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
       $4::text AS capability, $5::text[] AS actions, integration.write_policy_id IS NOT NULL AS "allowsControl",
-      (integration.kind = 'home-assistant' OR integration.endpoint LIKE 'haku-runtime://%') AS "servesArtwork", integration.kind AS "integrationKind"
+      ${servesArtworkSql} AS "servesArtwork", integration.kind AS "integrationKind"
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
     WHERE resource.id = $1 AND resource.retired_at IS NULL
