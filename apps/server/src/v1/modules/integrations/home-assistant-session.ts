@@ -1146,6 +1146,10 @@ export async function connectHomeAssistant(
         channel.request({ type: 'get_config' }),
       ])
       const account = providerUser.parse(userResult)
+      // While Home Assistant starts, its integrations are still loading and it lists only some of its entities. A catalog
+      // taken then would retire the rest, so the connection waits and tries again once Home Assistant is running.
+      const running = z.object({ state: z.string() }).safeParse(configResult)
+      if (running.success && running.data.state !== 'RUNNING') { close('offline'); return }
       const place = z.object({ location_name: z.string().trim().min(1).max(80) }).safeParse(configResult)
       locationName = place.success ? place.data.location_name : null
       await emit({
