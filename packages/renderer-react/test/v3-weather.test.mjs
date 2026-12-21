@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { environment, formatValue } from '../src/v3/model.ts'
+import { environment, formatValue, tilePaint } from '../src/v3/model.ts'
 import { repeatedItems } from '../src/v3/repeat-model.ts'
 
 const ref = name => ({ ref: name })
@@ -28,4 +28,14 @@ test('a repeat keeps the days ahead and scales to the items shown', () => {
   assert.equal(shown.list.high, 33)
   assert.equal(repeatedItems({ type: 'repeat', source: ref('weather.daily'), limit: 9, item: { type: 'rule' } }, scope, env).items.length, 6)
   assert.equal(repeatedItems({ type: 'repeat', source: ref('weather.missing'), limit: 9, item: { type: 'rule' } }, scope, env), undefined)
+})
+
+test('tinted appearance keeps a condition-tinted tile on the theme surface, so its ink follows the theme', () => {
+  // Brand paint turns rain chances and range bars white; on a light tinted tile that was white on white.
+  assert.equal(tilePaint({ conditionTint: '#3f4b58', tinted: false }), 'brand')
+  assert.equal(tilePaint({ conditionTint: '#3f4b58', tinted: true }), undefined)
+  assert.equal(tilePaint({ surface: 'brand', tinted: true }), undefined)
+  assert.equal(tilePaint({ artwork: {}, tinted: false }), 'brand')
+  assert.equal(tilePaint({ artwork: { image: 'a.jpg' }, tinted: true }), 'artwork')
+  assert.equal(tilePaint({ tinted: false }), undefined)
 })
