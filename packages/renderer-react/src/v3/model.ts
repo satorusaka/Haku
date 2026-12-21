@@ -147,6 +147,17 @@ export type V3MotionLevel = 'full' | 'reduced' | 'off'
 export const motionLevel = (env: Pick<V3Environment,'lowPower'|'reducedMotion'>): V3MotionLevel =>
   env.lowPower ? 'off' : env.reducedMotion ? 'reduced' : 'full'
 
+/**
+ * What the tile is painted with: the artwork, the brand colour (an artwork's colour, a condition tint, a brand layout), or
+ * the theme surface. Tinted appearance keeps every tile on the theme surface washed with the key, so brand there is the
+ * surface: brand paint means white ink, which on a light tinted tile was white on white (Forecast's rain chance and bars).
+ */
+export function tilePaint(options: { artwork?: { image?: unknown }; conditionTint?: string; surface?: 'brand'; tinted: boolean }): 'artwork' | 'brand' | undefined {
+  if (options.artwork?.image) return 'artwork'
+  const brand = options.artwork || options.conditionTint || options.surface === 'brand'
+  return brand && !options.tinted ? 'brand' : undefined
+}
+
 /** The page a host draws when it gives no size: the iPad's 1180 × 820 at 100% (doc 32). */
 export const defaultPage = v3DefaultPage
 

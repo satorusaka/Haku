@@ -44,7 +44,7 @@ test("Rotate reactions show the Music and Agenda pages while the fixture plays a
   const family = resources.find(item => item.label === "Family")!
   const widgets = (await (await page.request.get(api("/widgets"))).json()).items as Array<{ id: string; key: string }>
   const media = widgets.find(item => item.key === "haku.media")!
-  const calendar = widgets.find(item => item.key === "haku.calendar")!
+  const calendar = widgets.find(item => item.key === "haku.up-next")!
 
   // A display with Home, Music and Agenda pages: placing a widget is how a page opts in.
   const spaces = await (await page.request.get(api("/spaces"))).json()
@@ -65,7 +65,7 @@ test("Rotate reactions show the Music and Agenda pages while the fixture plays a
       layouts: { landscape: { type: "grid" as const, placements: [{ instanceId, col: 0, row: 0, cols: 4, rows: 4 }] } },
     }
   }
-  draft.configuration.pages.push(page4x4("music", "Music", media.id, "media", speaker.id), page4x4("agenda", "Agenda", calendar.id, "calendar", family.id))
+  draft.configuration.pages.push(page4x4("music", "Music", media.id, "player", speaker.id), page4x4("agenda", "Agenda", calendar.id, "schedule", family.id))
   draft.configuration.pageOrder.push("music", "agenda")
   const saved = await page.request.put(display("/draft"), { headers, data: { expectedVersion: draft.version, configuration: draft.configuration } })
   expect(saved.status(), await saved.text()).toBe(200)
@@ -76,7 +76,7 @@ test("Rotate reactions show the Music and Agenda pages while the fixture plays a
 
   // Studio's Reactions rows: media playing shows a cover by default; this display rotates instead.
   await page.goto(`displays/${id}`)
-  await page.getByRole("button", { name: "Display settings" }).click()
+  await page.getByRole("button", { name: "Settings", exact: true }).click()
   const sheet = page.getByRole("dialog", { name: "Display settings" })
   const mediaRow = sheet.getByRole("radiogroup", { name: "Media playing" })
   await expect(mediaRow.getByRole("radio", { name: "Cover" })).toBeChecked()

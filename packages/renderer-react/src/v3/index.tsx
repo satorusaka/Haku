@@ -38,7 +38,7 @@ import { FittedList } from './fitted-list.tsx'
 import { DateGrid, DayColumns } from './calendar-views.tsx'
 import { itemTone } from './tones.ts'
 import { Marquee, MarqueeGroup, MarqueeProvider, Progress, artworkSurface, artworkUrl, useArtworkColor } from './media.tsx'
-import { countdownText, environment, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, widgetHourCycle, type Scope, type V3Environment, type V3Intent, type V3WidgetProps } from './model.ts'
+import { countdownText, environment, tilePaint, layoutFor, motionLevel, formatValue, read, valueOf, sceneClockCaption, sceneClockDemand, scenePaletteColors, showsBackground, tileStatus, widgetHourCycle, type Scope, type V3Environment, type V3Intent, type V3WidgetProps } from './model.ts'
 import { SceneRenderer } from './scene-renderer.tsx'
 import { chosenBy, isLine, drawsOwnLoading, readsInputs, redacts, useLoadingPhase, type Redaction } from './skeleton.ts'
 import { previewData } from '@haku/contracts/v3'
@@ -784,7 +784,7 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   // v2's condition tint (HAK-313): the host's colour for the value, such as the weather now, else the map's slate.
   const tinted = layout.tint ? clampBackground(mappedTint(layout.tint.map, read(layout.tint.value, scope))) : undefined
   if (tinted && !art) (style as Record<string,string>)['--hv3-brand'] = tinted
-  const paint = art ? art.image ? 'artwork' : 'brand' : tinted ? 'brand' : layout.surface
+  const paint = tilePaint({ artwork:art, conditionTint:tinted, surface:layout.surface, tinted:env.tinted })
   return <HoldContext.Provider value={hold}>
   {/* The clip would cut the tile's shadow and focus ring, so this pill under the tile draws them (ADR-032). */}
   {continuous && <span className="hv3-capsule-shadow" aria-hidden="true" data-theme={env.theme} data-surface={env.surface ?? 'solid'}

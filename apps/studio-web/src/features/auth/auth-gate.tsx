@@ -5,7 +5,7 @@ import { Navigate, Outlet, useLocation, useNavigate } from "react-router"
 import { studioApi } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { useAuthState } from "@/api/queries"
-import { onSessionEnded } from "@/api/query-client"
+import { expectSessionEnd, onSessionEnded } from "@/api/query-client"
 import { useStudioStream } from "@/api/studio-stream"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -29,13 +29,16 @@ export function AuthGate() {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
 
+  // A signed-in Studio starts here: a session ended on purpose before this one is over.
+  useEffect(() => expectSessionEnd(false), [])
   useEffect(() => onSessionEnded(() => {
     queryClient.clear()
     navigate("/sign-in?ended=1", { replace: true, state: { from: pathname + search } })
   }), [queryClient, navigate, pathname, search])
 
   const signOut = useMutation({
-    mutationFn: studioApi.signOut,
+    mutationFn: () => { expectSessionEnd(); return studioApi.signOut() },
+    onError: () => expectSessionEnd(false),
     onSuccess: () => {
       queryClient.clear()
       navigate("/sign-in", { replace: true })

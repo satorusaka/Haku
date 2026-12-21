@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import Fastify from 'fastify'
 import { z } from 'zod'
 import { v2ReportValidator, v2ValueValidator } from '@haku/contracts'
-import { conditionMatches, drawerControls, rangeLimits, readBinding, stepDomain, canonicalJson, guidelineHints, effectiveReaction, isEventKind, isWidget, reactionChangeIssue, v3Reactions, parseManifest, previewHints, v3EventKinds, validateManifest, validateSettings } from '@haku/contracts/v3'
+import { conditionMatches, drawerControls, rangeLimits, v3FootprintCovers, readBinding, stepDomain, canonicalJson, guidelineHints, effectiveReaction, isEventKind, isWidget, reactionChangeIssue, v3Reactions, parseManifest, previewHints, v3EventKinds, validateManifest, validateSettings } from '@haku/contracts/v3'
 import { measure } from './measurement.mjs'
 import { clock, fixtures, labDisplays, registry, spaceOf, spaces, sun, zone } from './fixtures.mjs'
 import { readFileSync } from 'node:fs'
@@ -172,8 +172,9 @@ function resolve(instance, artifact, catalog, registryDigest, packages = new Map
   // Doc 29: a complication has no layouts. It reaches a page only through a Full Page widget's slot.
   if (!isWidget(manifest)) throw new Problem(422, 'NOT_A_WIDGET', 'Place a widget. Complications are chosen for a Full Page widget’s slots.')
   validate(validateSettings(manifest, instance.settings))
-  // A page may have one layout per orientation; the controls of every layout for the footprint are eligible.
-  const layouts = manifest.layouts.filter(layout => layout.footprint === instance.footprint)
+  // A page may have one layout per orientation; the controls of every layout for the footprint are eligible. A placed
+  // tile has one exact size, shown by the layout whose size or range covers it (doc 36).
+  const layouts = manifest.layouts.filter(layout => v3FootprintCovers(layout.footprint, instance.footprint))
   if (!layouts.length) throw new Problem(422, 'UNSUPPORTED_LAYOUT', 'Choose a declared footprint.')
   // The drawer opens from every layout (by long-press if not by its button), so its rows count as the layout's controls.
   const controls = [...layouts.flatMap(layout => actionsOf(layout.interactive ?? layout.root)), ...drawerControls(manifest.drawer)]
@@ -401,7 +402,7 @@ export function createServer(pool, catalog = fixtures, checkPresentation = measu
         throw new Problem(403, 'ACTION_DENIED', 'This action is unavailable or no longer authorised.')
       const schema = registry[resource.capability].actions[body.action].args
       const args = parse(v2ValueValidator(schema), body.args)
-      const layouts = current.manifest.layouts.filter(layout => layout.footprint === current.footprint)
+      const layouts = current.manifest.layouts.filter(layout => v3FootprintCovers(layout.footprint, current.footprint))
       const scope = Object.fromEntries(Object.entries(current.resources).map(([key,resource])=>[key,resource.report]))
       scope.$settings = {...Object.fromEntries(Object.entries(current.manifest.settings).map(([key,setting])=>[key,setting.default])),...current.settings}
       const allowed = [...layouts.flatMap(layout => actionsOf(layout.interactive ?? layout.root,scope)), ...drawerControls(current.manifest.drawer,scope)].some(control => {

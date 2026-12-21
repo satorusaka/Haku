@@ -39,6 +39,9 @@ test("Home Assistant sensor tiles stay live on the paired display at every footp
     const response = await page.request.put(`${origin}/__rehearsal/sensors`, { data: { entity, state } })
     expect(response.status()).toBe(204)
   }
+  // The sensor fixture is shared, and the live connection scenario moves its temperature: start from the seeded states.
+  await state("sensor.temperature", "22.83")
+  await state("binary_sensor.front_door", "off")
 
   const { id: integration } = await request("POST", "/integrations", 201,
     { name: "Sensor fixture", kind: "home-assistant", endpoint, credential, allowDeviceControl: false })

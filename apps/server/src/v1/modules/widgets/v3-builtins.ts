@@ -4,6 +4,7 @@ import { v1ConfigurationSchema, v1DraftParkingSchema, withoutRemovedWidgets } fr
 import { validateManifest } from '@haku/contracts/v3'
 import type { V3Manifest } from '@haku/contracts/v3'
 import { inV1Transaction } from '../../database.ts'
+import { republishOutdatedDisplays } from './activation.ts'
 import { stageWidgetVersion } from './catalog.ts'
 import { readV3Registry } from './format.ts'
 
@@ -11,8 +12,9 @@ const builtinsFile = new URL('v3-builtins.json', import.meta.url)
 
 /**
  * Seeds the v3 built-in widgets when a format 3 server starts (HAK-295). Each built-in release is content-addressed
- * (dev/v3/build-builtins.mjs), so a changed widget stages a new version and becomes active; revisions that pinned
- * the old version keep it until they are published again.
+ * (dev/v3/build-builtins.mjs), so a changed widget stages a new version and becomes active. Displays whose published
+ * revision pins an older version of any widget, built-in or from an extension, are then republished with the active
+ * one, so a Haku update reaches them without a publish from Studio; one that can't take it is held (HAK-463).
  *
  * A built-in Haku no longer ships is retired: it leaves the catalog and every display draft, and the next publish of a
  * display that still shows it drops it there too. A retired built-in that ships again comes back.
@@ -38,7 +40,8 @@ export async function seedV3Builtins(pool: Pool, packages?: V3Manifest[]) {
       seeded.push({ key: manifest.key, definitionId: version.definitionId, versionId: version.id })
     }
     const retired = await retireUnshippedBuiltins(db, builtins.map(manifest => manifest.key))
-    return { seeded, retired }
+    const republished = await republishOutdatedDisplays(db)
+    return { seeded, retired, ...republished }
   })
 }
 

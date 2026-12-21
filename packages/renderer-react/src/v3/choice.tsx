@@ -112,7 +112,12 @@ function SegmentLabel({ text }: { text: string }) {
     // The segment's width comes from the tile, not its label, so fitting never feeds back into what it watches.
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : undefined
     observer?.observe(segment)
-    return () => observer?.disconnect()
+    // A label fitted in a fallback face fits again once the web font arrives, which can be after the first layout.
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined
+    let live = true
+    void fonts?.ready.then(() => { if (live) fit() })
+    fonts?.addEventListener('loadingdone', fit)
+    return () => { live = false; observer?.disconnect(); fonts?.removeEventListener('loadingdone', fit) }
   }, [text])
   return <span ref={ref} className="hv3-segment-label">{text}</span>
 }

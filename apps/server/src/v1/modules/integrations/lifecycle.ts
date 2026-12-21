@@ -40,6 +40,7 @@ import {
 } from './lifecycle-store.ts'
 import type { Status } from './lifecycle-store.ts'
 import { createObservationCache } from './observations.ts'
+import { calendarEvents, rangeFromEvents, withCalendarRange } from './calendar-events-range.ts'
 import { setIntegrationWritePolicy } from './write-policy.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
 
@@ -210,10 +211,13 @@ export function createIntegrationLifecycle(
             throw new AdapterProtocolError('Adapter identity or capabilities do not match this integration.')
           }
         } else if (update.type === 'catalog.complete') {
+          const resources = stored.kind === 'external' ? update.resources.map(withCalendarRange) : update.resources
           identities = await inV1Transaction(pool, async db =>
-            (await replaceResourceCatalog(db, id, generation, update.seq, update.resources)) ? activeCatalogIdentities(db, id) : null)
+            (await replaceResourceCatalog(db, id, generation, update.seq, resources)) ? activeCatalogIdentities(db, id) : null)
         } else if (update.type === 'resources.changed') {
-          const { upserts, retiredKeys } = update
+          // An adapter's calendar reports its events; Haku answers its date ranges from them for v3 calendar widgets.
+          const upserts = stored.kind === 'external' ? update.upserts.map(withCalendarRange) : update.upserts
+          const { retiredKeys } = update
           identities = await inV1Transaction(pool, async db =>
             (await applyResourceChanges(db, id, generation, update.seq, { upserts, retiredKeys })) ? activeCatalogIdentities(db, id) : null)
         } else if (update.type === 'observations') {
@@ -474,7 +478,13 @@ export function createIntegrationLifecycle(
     async calendarRange(id: string, generation: string, key: string, range: CivilRange, maxItems: number, zone: string) {
       const connection = connected.get(id)
       if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
-      return connection.session.calendarRange?.(key, range, maxItems, zone)
+      if (connection.session.calendarRange) return connection.session.calendarRange(key, range, maxItems, zone)
+      // An adapter or extension calendar: its latest events report, by date.
+      const events = observations.latest(id, generation, key, calendarEvents)
+      if (events === undefined) return { issue: { code: 'CALENDAR_UNAVAILABLE', path: '', message: 'The calendar is not connected.' } }
+      const { rows: [resource] } = await pool.query<{ label: string }>(
+        'SELECT label FROM haku_v1.resources WHERE integration_id = $1 AND external_key = $2 AND retired_at IS NULL', [id, key])
+      return { report: rangeFromEvents(events, resource?.label ?? 'Calendar', range, maxItems, zone) }
     },
     /**
      * The location a runtime connection's module asks for and whether the Owner lowered it to approximate (HAK-207).

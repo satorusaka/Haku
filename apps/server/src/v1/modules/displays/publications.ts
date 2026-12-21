@@ -92,7 +92,7 @@ export async function publishDisplay(
 }
 
 /** A retired widget, such as a built-in Haku no longer ships, leaves the display when it is next published. */
-async function withoutRetiredWidgets(pool: Pool, configuration: V1Configuration) {
+export async function withoutRetiredWidgets(pool: Pool | PoolClient, configuration: V1Configuration) {
   const referenced = [...new Set(configuration.pages.flatMap(page => page.widgets.flatMap(widget =>
     [widget.definitionId, ...Object.values(widget.complications ?? {}).map(item => item.definitionId)])))]
   if (!referenced.length) return configuration
