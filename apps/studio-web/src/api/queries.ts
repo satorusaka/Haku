@@ -102,6 +102,17 @@ export const useNotifications = () =>
 export const useDisplayScreen = (displayId: string, enabled: boolean) =>
   useQuery({ enabled, queryKey: keys.screen(displayId), queryFn: ({ signal }) => studioApi.displayScreen(displayId, signal), refetchInterval: fallbackPollMs })
 
+/**
+ * Owner only. A published display's revision with its live values, for previews. Pushed values for its Space refresh it
+ * while the caller watches that Space (api/studio-stream.ts); the slow poll covers a dropped connection.
+ */
+export const useDisplayLive = (display: Display | undefined, enabled = true) =>
+  useQuery({
+    queryKey: ["overview", "live", display?.id, display?.activeRevisionId], enabled: enabled && Boolean(display?.activeRevisionId),
+    meta: { spaceId: display?.spaceId }, refetchInterval: fallbackPollMs,
+    queryFn: ({ signal }) => studioApi.ownerDisplayLive(display!.id, signal),
+  })
+
 /** Asked only while the live connection is down, to tell a server that is offline from a connection that dropped. */
 export const useServerReady = (enabled: boolean) =>
   useQuery({ enabled, queryKey: keys.health, queryFn: ({ signal }) => serverReady(signal), refetchInterval: 30_000, staleTime: 0, retry: false })
