@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { AdapterV1Invocation, V2CapabilityRegistry } from '@haku/contracts'
+import { runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
+import type { AdapterV1Invocation, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V2CapabilityRegistry } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
@@ -8,6 +9,7 @@ import { auditedChange, recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
+import { readGrant, recordGrant } from '../extensions/grants.ts'
 import { adapterContext, readActiveManifest, readAdapterDeclaration, readHouseholdForAdapters, readRuntimeModule, readSettingsDeclaration, resolveAdapterSettings } from './adapter-context.ts'
 import type { AdapterContext } from './external-session.ts'
 import { AdapterProtocolError } from './adapter-ingress.ts'
@@ -20,10 +22,11 @@ import type { RuntimeModuleDefinition } from './runtime/registry.ts'
 import type { ProviderEvent } from './provider-events.ts'
 import { connectHomeAssistant } from './home-assistant-session.ts'
 import {
-  HomeAssistantSignInRejected, homeAssistantAuthorizeUrl, homeAssistantClientId, homeAssistantOAuthCredential, homeAssistantRedirectUri,
+  HomeAssistantSignInRejected, homeAssistantAuthorizeUrl, homeAssistantClientId, homeAssistantOAuthCredential,
   readHomeAssistantCredential, requestHomeAssistantTokens, revokeHomeAssistantSignIn,
 } from './home-assistant-oauth.ts'
 import { providerOf } from './providers.ts'
+import { createSignInCoordinator, providerCode, signInRedirectUri } from './sign-in.ts'
 import { connectRuntimeModule, moduleProblem } from './runtime/session.ts'
 import type { RuntimeHistoryOutcome, RuntimeOptions, RuntimeStatus } from './runtime/session.ts'
 import { standardRegistry } from '@haku/contracts/v3'
@@ -136,13 +139,10 @@ export function createIntegrationLifecycle(
   const omittedSensors = new Map<string, number>()
   // The household location adapters last heard about, to reconnect them only when it changes.
   let lastHousehold: string | undefined
-  // OAuth sign-ins started in Studio and not yet finished, by state (HAK-212). In memory: a restart just means signing in again.
-  const signIns = new Map<string, { integrationId: string; ownerId: string; verifier: string; redirectUri: string; expiresAt: number }>()
-  const signInMs = 10 * 60_000
+  // Sign-ins started in Studio and not yet finished (HAK-510). In memory: a restart just means signing in again.
+  const signIns = createSignInCoordinator({ signal: closing.signal, devicePollMs: socketOptions?.runtimeTesting?.devicePollMs })
   // Setting searches running per connection (doc 12).
   const searches = new Map<string, number>()
-  // Sign in with Home Assistant, started in Studio and not yet back: the address and what to do with the sign-in.
-  const homeAssistantSignIns = new Map<string, HomeAssistantSignIn & { ownerId: string; verifier: string; expiresAt: number }>()
 
   /** A runtime connection's module definition and the Owner's settings for it, or undefined for any other connection. */
   async function runtimeConnection(id: string) {
@@ -158,7 +158,15 @@ export function createIntegrationLifecycle(
     return { definition, values, certificates: row.certificates ?? {} }
   }
 
-  const oauthRedirectUri = (origin: string) => new URL('/api/v1/integrations/runtime/oauth/callback', origin).href
+  /** A broker for a runtime connection's sign-in requests, under the same checks as the module's own requests. */
+  function signInBroker(found: NonNullable<Awaited<ReturnType<typeof runtimeConnection>>>) {
+    return createBroker({
+      runtime: found.definition.runtime, values: found.values, trustedCertificates: { ...found.definition.trustedCertificates, ...found.certificates },
+      nonce: randomBytes(12).toString('hex'), limits: socketOptions?.runtimeTesting?.limits ?? defaultRunnerLimits,
+      reservedHosts: socketOptions?.runtimeReservedHosts, resolve: socketOptions?.runtimeTesting?.resolve,
+      ca: socketOptions?.runtimeTesting?.ca, route: socketOptions?.runtimeTesting?.route,
+    })
+  }
 
   /** Restarts a connection so its module runs again with what just changed. */
   async function restart(id: string) {
@@ -443,11 +451,13 @@ export function createIntegrationLifecycle(
     const { providerInstanceId, providerName, settings } = await requireTestedProvider({ ...input, name: input.name ?? '' })
     const name = input.name || await defaultConnectionName(input, providerName)
     const created = await inV1Transaction(pool, async db => {
-      if (input.extensionId) {
-        await lockExtensions(db)
-        await getExtension(db, input.extensionId)
-      }
+      const extension = input.extensionId ? (await lockExtensions(db), await getExtension(db, input.extensionId)) : undefined
       const integration = await createIntegration(db, cipher, { ...input, name, settings }, providerInstanceId)
+      // Adding a connection that runs code approves what its release asks for (HAK-511).
+      if (extension?.activeVersion && input.kind === 'extension') {
+        const runtime = (await getExtensionRelease(db, extension.id, extension.activeVersion))?.manifest.runtime
+        if (runtime) await recordGrant(db, integration.id, extension.repository, extension.activeVersion, v1ExtensionRuntimeSchema.parse(runtime))
+      }
       await recordAudit(db, audit, 'integration.create', input.extensionId ? [integration.id, input.extensionId] : [integration.id])
       if (!allowDeviceControl) return integration
       const writable = await setIntegrationWritePolicy(db, integration.id, true)
@@ -540,85 +550,98 @@ export function createIntegrationLifecycle(
         wake(id)
       }
     },
-    /** Lowers, or restores, the location a runtime connection's module gets, and restarts it so the change applies. */
-    /** Where the provider sends the Owner back to after signing in. The Owner registers it with their app. */
-    oauthRedirectUri,
-    /** The sign-in a runtime connection's module declares, for Studio, or undefined when it has none (HAK-212). */
-    async runtimeOAuth(id: string, origin: string) {
-      const found = await runtimeConnection(id)
+    /** What the Owner approved for a connection (HAK-511), worded for Studio's Access list. */
+    async access(id: string): Promise<V1IntegrationAccess> {
+      const current = await readIntegrationConfiguration(pool, id)
+      if (current.kind !== 'extension') {
+        const host = URL.parse(current.endpoint)?.host ?? current.endpoint
+        const items: V1IntegrationAccess['items'] = [{ kind: 'host', text: `Connects to ${host}` }]
+        if (current.kind === 'home-assistant') {
+          items.push({ kind: 'signin', text: this.homeAssistantSignedIn(id, current.secretEnvelope) ? 'Signed in to Home Assistant' : 'Uses a long-lived access token' })
+        }
+        return { publisher: null, approvedVersion: null, approvedAt: null, items }
+      }
+      const grant = await readGrant(pool, id)
+      if (!grant) return { publisher: null, approvedVersion: null, approvedAt: null, items: [] }
+      const release = current.extensionId ? await getExtensionRelease(pool, current.extensionId, grant.approvedVersion) : undefined
+      const labels = Object.fromEntries((release?.manifest.adapter?.settings ?? []).map(setting => [setting.key, setting.label]))
+      // Everything the grant allows, as the consent worded it: what it adds over code that may do nothing.
+      const nothing = { ...v1ExtensionRuntimeSchema.parse({ module: grant.runtime.module }), storageBytes: 0 }
+      const approximate = (await this.runtimeLocation(id))?.approximate
+      const items = runtimeWidening(nothing, grant.runtime, labels).map(item =>
+        item.kind === 'location' && approximate ? { ...item, text: 'Uses the household’s approximate location' } : item)
+      return { publisher: grant.publisher, approvedVersion: grant.approvedVersion, approvedAt: grant.approvedAt, items }
+    },
+    /**
+     * How a connection signs in (HAK-510): Home Assistant at its address, or the OAuth sign-in its extension's code
+     * declares. Null when it has none; API keys and tokens are secret settings instead.
+     */
+    async signIn(id: string, origin: string): Promise<V1IntegrationSignIn> {
+      const current = await readIntegrationConfiguration(pool, id)
+      if (current.kind === 'home-assistant') {
+        return {
+          strategy: 'home-assistant', provider: 'Home Assistant', host: URL.parse(current.endpoint)?.hostname ?? '', scopes: [],
+          redirectUri: null, signedIn: this.homeAssistantSignedIn(id, current.secretEnvelope), problem: null, revocable: false, device: null,
+        }
+      }
+      const found = current.kind === 'extension' ? await runtimeConnection(id) : undefined
       const oauth = found?.definition.runtime.oauth
-      if (!oauth) return undefined
+      if (!oauth) return null
+      const running = (await connected.get(id)?.session.status?.())?.oauth
       return {
-        provider: oauth.provider, host: URL.parse(oauth.authorizeUrl)?.hostname ?? '', scopes: oauth.scopes,
-        redirectUri: oauthRedirectUri(origin), signedIn: (await runtimeStore.loadOAuth(id)) !== null,
+        strategy: oauth.flow === 'device' ? 'device' : 'oauth', provider: oauth.provider, host: runtimeOAuthHost(oauth), scopes: oauth.scopes,
+        redirectUri: oauth.flow === 'device' ? null : signInRedirectUri(origin),
+        // The running module knows whether the provider ended the sign-in; the database knows when it isn't running.
+        signedIn: running?.signedIn ?? (await runtimeStore.loadOAuth(id)) !== null, problem: running?.problem ?? null,
+        revocable: true, device: oauth.flow === 'device' ? signIns.deviceStatus(id) : null,
       }
     },
-    /** Starts an OAuth sign-in: the URL the Owner's browser goes to, with PKCE and a single-use state. */
-    async startRuntimeOAuth(id: string, ownerId: string, origin: string) {
-      const found = await runtimeConnection(id)
+    /**
+     * Signs a connection in again: the provider's page for the Owner's browser, or the code to show them for a device
+     * sign-in. A Home Assistant connection may sign in at a new address.
+     */
+    async startSignIn(id: string, input: { endpoint?: string; name?: string }, ownerId: string, origin: string, audit: AuditActor): Promise<{ authorizeUrl: string } | { device: V1IntegrationDeviceSignIn }> {
+      const current = await readIntegrationConfiguration(pool, id)
+      if (current.kind === 'home-assistant') {
+        return this.startHomeAssistantSignIn({ endpoint: input.endpoint ?? current.endpoint, name: input.name, integrationId: id, allowDeviceControl: true }, ownerId, origin)
+      }
+      const found = current.kind === 'extension' ? await runtimeConnection(id) : undefined
       const oauth = found?.definition.runtime.oauth
       if (!found || !oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       const clientId = found.values[oauth.clientId]
       if (!clientId) throw new V1Problem(409, 'OAUTH_CLIENT_REQUIRED', 'Conflict')
-      const now = Date.now()
-      for (const [key, pending] of signIns) if (pending.expiresAt < now) signIns.delete(key)
-      if (signIns.size >= 32) throw new V1Problem(429, 'TOO_MANY_SIGN_INS', 'Too Many Requests')
-      const state = randomBytes(32).toString('base64url')
-      const verifier = randomBytes(48).toString('base64url')
-      const redirectUri = oauthRedirectUri(origin)
-      signIns.set(state, { integrationId: id, ownerId, verifier, redirectUri, expiresAt: now + signInMs })
-      const url = new URL(oauth.authorizeUrl)
+      if (oauth.flow === 'device') {
+        const broker = signInBroker(found)
+        try {
+          return {
+            device: await signIns.device(id, {
+              start: () => broker.startDevice(), poll: code => broker.pollDevice(code),
+              keep: async tokens => {
+                await runtimeStore.saveOAuth(id, tokens)
+                await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-in', [id]))
+                await restart(id)
+              },
+            }),
+          }
+        } catch (error) {
+          if (error instanceof V1Problem) throw error
+          throw new V1Problem(502, 'OAUTH_EXCHANGE_FAILED', 'Bad Gateway', undefined, {
+            providerError: providerCode((error as { oauthError?: string }).oauthError) ?? 'unreachable',
+          })
+        }
+      }
+      const redirectUri = signInRedirectUri(origin)
+      const { state, challenge } = signIns.begin(ownerId, { strategy: 'oauth', integrationId: id, redirectUri })
+      const url = new URL(oauth.authorizeUrl!)
       for (const [name, value] of Object.entries(oauth.authorizeParams)) url.searchParams.set(name, value)
       url.searchParams.set('response_type', 'code')
       url.searchParams.set('client_id', clientId)
       url.searchParams.set('redirect_uri', redirectUri)
       if (oauth.scopes.length) url.searchParams.set('scope', oauth.scopes.join(' '))
       url.searchParams.set('state', state)
-      url.searchParams.set('code_challenge', createHash('sha256').update(verifier).digest('base64url'))
+      url.searchParams.set('code_challenge', challenge)
       url.searchParams.set('code_challenge_method', 'S256')
       return { authorizeUrl: url.href }
-    },
-    /**
-     * Finishes a sign-in when the provider sends the Owner back: trades the code for tokens through the same request
-     * checker the module uses, saves them sealed, and restarts the module. Returns the connection's id.
-     */
-    async finishRuntimeOAuth(state: string, code: string | null, providerError: string | null, ownerId: string, audit: AuditActor) {
-      const pending = signIns.get(state)
-      if (!pending || pending.expiresAt < Date.now() || pending.ownerId !== ownerId) {
-        throw new V1Problem(400, 'OAUTH_STATE_INVALID', 'Bad Request')
-      }
-      signIns.delete(state)
-      const id = pending.integrationId
-      if (providerError || !code) {
-        throw Object.assign(new V1Problem(400, 'OAUTH_DENIED', 'Bad Request'), { integrationId: id, providerError: providerError && /^[\w.-]{1,64}$/.test(providerError) ? providerError : undefined })
-      }
-      const found = await runtimeConnection(id)
-      if (!found?.definition.runtime.oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-      const broker = createBroker({
-        runtime: found.definition.runtime, values: found.values, trustedCertificates: { ...found.definition.trustedCertificates, ...found.certificates },
-        nonce: randomBytes(12).toString('hex'), limits: socketOptions?.runtimeTesting?.limits ?? defaultRunnerLimits,
-        reservedHosts: socketOptions?.runtimeReservedHosts, resolve: socketOptions?.runtimeTesting?.resolve,
-        ca: socketOptions?.runtimeTesting?.ca, route: socketOptions?.runtimeTesting?.route,
-      })
-      let tokens
-      try { tokens = await broker.exchangeCode(code, pending.verifier, pending.redirectUri) }
-      catch (error) {
-        // The provider's own error code, such as invalid_client or redirect_uri_mismatch, tells the Owner what to fix.
-        const providerCode = (error as { oauthError?: string }).oauthError
-        throw Object.assign(new V1Problem(502, 'OAUTH_EXCHANGE_FAILED', 'Bad Gateway'), { integrationId: id, providerError: providerCode && /^[\w.-]{1,64}$/.test(providerCode) ? providerCode : undefined })
-      }
-      await runtimeStore.saveOAuth(id, tokens)
-      await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-in', [id]))
-      await restart(id)
-      return id
-    },
-    /** Forgets a connection's sign-in and restarts its module, signed out. */
-    async signOutRuntimeOAuth(id: string, audit: AuditActor) {
-      const found = await runtimeConnection(id)
-      if (!found?.definition.runtime.oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-      await runtimeStore.saveOAuth(id, null)
-      await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-out', [id]))
-      await restart(id)
     },
     /**
      * Starts Sign in with Home Assistant: checks the address against the connection policy and returns Home Assistant's
@@ -634,33 +657,41 @@ export function createIntegrationLifecycle(
         const current = await readIntegrationConfiguration(pool, input.integrationId)
         if (current.kind !== 'home-assistant' || !current.providerInstanceId) throw new V1Problem(409, 'PROVIDER_CHANGED', 'Conflict')
       }
-      const now = Date.now()
-      for (const [key, pending] of homeAssistantSignIns) if (pending.expiresAt < now) homeAssistantSignIns.delete(key)
-      if (homeAssistantSignIns.size >= 32) throw new V1Problem(429, 'TOO_MANY_SIGN_INS', 'Too Many Requests')
-      const state = randomBytes(32).toString('base64url')
-      const verifier = randomBytes(48).toString('base64url')
-      homeAssistantSignIns.set(state, { ...input, ownerId, verifier, expiresAt: now + signInMs })
+      const { state, challenge } = signIns.begin(ownerId, { strategy: 'home-assistant', ...input })
       return {
         authorizeUrl: homeAssistantAuthorizeUrl(input.endpoint, {
-          response_type: 'code', client_id: homeAssistantClientId(origin), redirect_uri: homeAssistantRedirectUri(origin), state,
-          code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
+          response_type: 'code', client_id: homeAssistantClientId(origin), redirect_uri: signInRedirectUri(origin), state,
+          code_challenge: challenge, code_challenge_method: 'S256',
         }),
       }
     },
     /**
-     * Finishes Sign in with Home Assistant when it sends the Owner back: trades the code for a refresh token at the
-     * address the sign-in started on, then adds the connection, or replaces a connection's credential after checking
-     * it reaches the same Home Assistant user. Returns the connection's id.
+     * Finishes a redirect sign-in when the provider sends the Owner back to the one callback. The state says which
+     * strategy keeps the result. Returns the connection's id; a failure carries it too, so Studio returns there.
      */
-    async finishHomeAssistantSignIn(state: string, code: string | null, providerError: string | null, ownerId: string, origin: string, audit: AuditActor) {
-      const pending = homeAssistantSignIns.get(state)
-      if (!pending || pending.expiresAt < Date.now() || pending.ownerId !== ownerId) throw new V1Problem(400, 'OAUTH_STATE_INVALID', 'Bad Request')
-      homeAssistantSignIns.delete(state)
-      const context = { integrationId: pending.integrationId }
-      const providerCode = (value: string | null | undefined) => value && /^[\w.-]{1,64}$/.test(value) ? value : undefined
+    async finishSignIn(state: string, code: string | null, providerError: string | null, ownerId: string, origin: string, audit: AuditActor) {
+      const pending = signIns.take(state, ownerId)
+      const context = { integrationId: pending.integrationId, strategy: pending.strategy }
       if (providerError || !code) {
         throw Object.assign(new V1Problem(400, 'OAUTH_DENIED', 'Bad Request'), { ...context, providerError: providerCode(providerError) })
       }
+      if (pending.strategy === 'oauth') {
+        const id = pending.integrationId
+        const found = await runtimeConnection(id)
+        if (!found?.definition.runtime.oauth) throw Object.assign(new V1Problem(404, 'NOT_FOUND', 'Not Found'), context)
+        let tokens
+        try { tokens = await signInBroker(found).exchangeCode(code, pending.verifier, pending.redirectUri) }
+        catch (error) {
+          // The provider's own error code, such as invalid_client or redirect_uri_mismatch, tells the Owner what to fix.
+          throw Object.assign(new V1Problem(502, 'OAUTH_EXCHANGE_FAILED', 'Bad Gateway'), { ...context, providerError: providerCode((error as { oauthError?: string }).oauthError) })
+        }
+        await runtimeStore.saveOAuth(id, tokens)
+        await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-in', [id]))
+        await restart(id)
+        return { id, strategy: pending.strategy }
+      }
+      // Home Assistant: trade the code for a refresh token at the address the sign-in started on, then add the
+      // connection, or replace a connection's credential after checking it reaches the same Home Assistant user.
       const clientId = homeAssistantClientId(origin)
       let tokens
       try {
@@ -687,13 +718,25 @@ export function createIntegrationLifecycle(
             audit, pending.allowDeviceControl)).id
         }
         await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-in', [id]))
-        return id
+        return { id, strategy: pending.strategy }
       } catch (error) {
         // The sign-in isn't kept, so it shouldn't stay in the Home Assistant user's profile either.
         void revokeHomeAssistantSignIn(pending.endpoint, credential, socketOptions)
         if (error instanceof V1Problem) Object.assign(error, context)
         throw error
       }
+    },
+    /** Revokes a connection's sign-in: forgets its tokens and restarts its module, signed out. */
+    async revokeSignIn(id: string, audit: AuditActor) {
+      const current = await readIntegrationConfiguration(pool, id)
+      // Home Assistant has no signed-out state: removing the connection ends its sign-in there.
+      if (current.kind === 'home-assistant') throw new V1Problem(409, 'SIGN_IN_NOT_REVOCABLE', 'Conflict')
+      const found = current.kind === 'extension' ? await runtimeConnection(id) : undefined
+      if (!found?.definition.runtime.oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      signIns.forget(id)
+      await runtimeStore.saveOAuth(id, null)
+      await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-out', [id]))
+      await restart(id)
     },
     /** Whether a Home Assistant connection signed in, rather than using a long-lived token. */
     homeAssistantSignedIn(id: string, envelope: string | null) {
@@ -913,6 +956,7 @@ export function createIntegrationLifecycle(
       const current = await readIntegrationConfiguration(pool, id).catch(() => undefined)
       await auditedChange(pool, audit, 'integration.retire', [id], db => retireIntegration(db, id))
       observations.forget(id)
+      signIns.forget(id)
       rejected.delete(id)
       omittedSensors.delete(id)
       if (current) revokeReplaced(current.kind, id, current.endpoint, current.secretEnvelope)

@@ -67,7 +67,7 @@ test('an update asks again only for what it adds (HAK-213)', () => {
     'Connects to cdn.example.com',
     'Uses wss with your NAS address device',
     'Uses port 8443 on your NAS address device',
-    'Uses your exact location',
+    'Uses the household’s exact location',
     'Sends your API key to your NAS address device',
     'Responds when someone uses its widgets’ controls, such as play or a switch',
     'Stores up to 2048 KB',
@@ -95,4 +95,14 @@ test('an OAuth sign-in names declared hosts and the client settings, and adding 
   const more = v1ExtensionRuntimeSchema.parse({ module: { path: 'm.js', sha256: digest }, network, oauth: { ...oauth, scopes: [...oauth.scopes, 'user-modify-playback-state'] } })
   assert.deepEqual(runtimeWidening(after, more), [{ kind: 'signin', text: 'Asks Spotify for more access: user-modify-playback-state' }])
   assert.deepEqual(runtimeWidening(more, after), [], 'fewer scopes apply without asking')
+
+  // Device sign-in (HAK-510): a code the Owner enters on the provider's site, from a declared host.
+  const device = { ...oauth, flow: 'device', authorizeUrl: undefined, deviceUrl: 'https://accounts.spotify.com/api/device' }
+  assert.deepEqual(issues(withClient({ network, oauth: device })), [])
+  assert.deepEqual(issues(withClient({ network, oauth: { ...device, deviceUrl: 'https://login.example.com/device' } })),
+    ['runtime/oauth/deviceUrl: Declare login.example.com in network: Haku calls it for the sign-in code.'])
+  assert.ok(issues(withClient({ network, oauth: { ...device, authorizeUrl: oauth.authorizeUrl } })).length, 'one flow at a time')
+  assert.ok(issues(withClient({ network, oauth: { ...oauth, flow: 'device' } })).length, 'the device flow needs deviceUrl')
+  const onDevice = v1ExtensionRuntimeSchema.parse({ module: { path: 'm.js', sha256: digest }, network, oauth: device })
+  assert.deepEqual(runtimeWidening(after, onDevice), [{ kind: 'signin', text: 'Signs in to Spotify at accounts.spotify.com' }])
 })

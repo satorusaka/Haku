@@ -46,10 +46,14 @@ function githubFixture(repository, installed) {
   const files = new Map()
   const bytes = jsonBytes(arrivals)
   const moduleBytes = Buffer.from(code)
-  // 1.0.1 asks for nothing new; 1.1.0 adds a host and device control, so updating to it asks again (HAK-213).
+  // 1.0.1 asks for nothing new; 1.1.0 adds a host and device control, so updating to it asks again (HAK-213). 1.2.0
+  // would send the account key somewhere new, which no release may do to a secret the Owner already entered (HAK-511).
+  const base = { network: [{ host: 'api.example.com', purpose: 'Arrivals' }], sendTo: { accountKey: ['api.example.com'] } }
+  const transit = { host: 'api.example-transit.net', purpose: 'Service alerts' }
   const runtimes = {
-    '1.0.0': {}, '1.0.1': {},
-    '1.1.0': { network: [{ host: 'api.example-transit.net', purpose: 'Service alerts' }], actions: true },
+    '1.0.0': base, '1.0.1': base,
+    '1.1.0': { ...base, network: [...base.network, transit], actions: true },
+    '1.2.0': { ...base, network: [...base.network, transit], actions: true, sendTo: { accountKey: ['api.example.com', transit.host] } },
   }
   for (const [version, extra] of Object.entries(installed ? runtimes : { '1.0.0': {} })) {
     const sha = randomBytes(20).toString('hex')
@@ -275,6 +279,24 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
     assert.equal((await owner('GET', `/extensions/installed/${extension.id}`)).extension.activeVersion, '1.0.1')
     await owner('PUT', `/extensions/installed/${extension.id}/release`, { ...pinOf(wider), expectedVersion: '1.0.1', allowRuntime: true })
     assert.equal((await owner('GET', `/extensions/installed/${extension.id}`)).extension.activeVersion, '1.1.0')
+
+    // The connection keeps what the Owner approved (HAK-511), worded like the consent.
+    const access = await owner('GET', `/integrations/${created.id}/access`)
+    assert.deepEqual([access.publisher, access.approvedVersion], ['example-public/buses', '1.1.0'])
+    assert.deepEqual(access.items.map(item => item.text), [
+      'Connects to api.example.com', 'Connects to api.example-transit.net', 'Uses the household’s approximate location',
+      'Sends your Account key to api.example.com', 'Responds when someone uses its widgets’ controls, such as play or a switch', 'Stores up to 1024 KB',
+    ])
+    // Rolling back to code the Owner approved needs nothing new, and going forward again doesn't ask twice.
+    await owner('POST', `/extensions/installed/${extension.id}/rollback`, { expectedVersion: '1.1.0' })
+    assert.deepEqual((await owner('GET', `/extensions/installed/${extension.id}/release?version=1.1.0`)).runtimeWidening, [])
+    assert.equal((await owner('GET', `/integrations/${created.id}/access`)).items.length, 6, 'a rollback keeps the approval')
+    // A release can't send a secret the Owner entered somewhere new, even with their allowance.
+    const redefining = await owner('GET', `/extensions/installed/${extension.id}/release?version=1.2.0`)
+    assert.deepEqual(redefining.runtimeWidening.map(item => item.text), ['Sends your Account key to api.example-transit.net'])
+    const refused = await inject('PUT', `/extensions/installed/${extension.id}/release`, { ...pinOf(redefining), expectedVersion: '1.0.1', allowRuntime: true }, ownerCookie)
+    assert.equal(refused.json().code, 'EXTENSION_SECRET_REDEFINED', refused.body)
+    assert.equal((await owner('GET', `/extensions/installed/${extension.id}`)).extension.activeVersion, '1.0.1')
   }
 
   // Retiring the connection deletes its store.

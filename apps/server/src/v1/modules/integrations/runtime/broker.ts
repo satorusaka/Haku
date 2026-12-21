@@ -153,10 +153,10 @@ export function createBroker(options: BrokerOptions) {
     })
   }
 
-  /** Posts a form to the provider's token URL, which passed the same checks as the module's own requests. */
-  async function tokenRequest(form: Record<string, string>) {
+  /** Posts a form to one of the provider's sign-in URLs, which passed the same checks as the module's own requests. */
+  async function signInRequest(at: string, form: Record<string, string>) {
     if (!signIn) throw new Refused('This extension has no sign-in.')
-    const url = new URL(signIn.tokenUrl)
+    const url = new URL(at)
     const clientId = values[signIn.clientId] ?? ''
     const clientSecret = signIn.clientSecret ? values[signIn.clientSecret] : undefined
     if (!clientId) throw new Refused(`Enter the ${signIn.provider} client ID in the connection's settings.`)
@@ -171,10 +171,16 @@ export function createBroker(options: BrokerOptions) {
     const to = await devices.check(url)
     const response = await send(url, to, 'POST', url.pathname + url.search, headers, new URLSearchParams(fields).toString())
     let body: Record<string, unknown> = {}
-    try { body = JSON.parse(response.body.toString('utf8')) as Record<string, unknown> } catch { /* reported below */ }
-    if (response.status < 200 || response.status >= 300 || typeof body.access_token !== 'string') {
-      const error = typeof body.error === 'string' ? body.error.slice(0, 64) : `status ${response.status}`
-      throw Object.assign(new Refused(`${signIn.provider} refused the sign-in (${error}).`), { oauthError: error })
+    try { body = JSON.parse(response.body.toString('utf8')) as Record<string, unknown> } catch { /* reported by the caller */ }
+    return { status: response.status, body }
+  }
+
+  /** Posts a form to the provider's token URL and reads the tokens it answers with. */
+  async function tokenRequest(form: Record<string, string>) {
+    const { status, body } = await signInRequest(signIn!.tokenUrl, form)
+    if (status < 200 || status >= 300 || typeof body.access_token !== 'string') {
+      const error = typeof body.error === 'string' ? body.error.slice(0, 64) : `status ${status}`
+      throw Object.assign(new Refused(`${signIn!.provider} refused the sign-in (${error}).`), { oauthError: error })
     }
     const expiresIn = typeof body.expires_in === 'number' && body.expires_in > 0 ? body.expires_in : 3600
     return {
@@ -182,6 +188,11 @@ export function createBroker(options: BrokerOptions) {
       refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : undefined,
       scope: typeof body.scope === 'string' ? body.scope.slice(0, 2000) : undefined,
     }
+  }
+
+  const keptSignIn = (tokens: Awaited<ReturnType<typeof tokenRequest>>): OAuthState => {
+    if (!tokens.refreshToken) throw new Refused(`${signIn!.provider} gave no refresh token, so Haku couldn't stay signed in.`)
+    return { refreshToken: tokens.refreshToken, accessToken: tokens.accessToken, expiresAt: tokens.expiresAt, scope: tokens.scope, signedInAt: new Date().toISOString() }
   }
 
   /** A current access token, refreshed once at a time when it is about to expire. */
@@ -231,9 +242,40 @@ export function createBroker(options: BrokerOptions) {
     oauth: () => signIn ? { signedIn: oauthState !== null, signedInAt: oauthState?.signedInAt ?? null, problem: oauthProblem } : null,
     /** Trades an authorization code for tokens: the end of the Owner's sign-in in Studio. */
     async exchangeCode(code: string, verifier: string, redirectUri: string): Promise<OAuthState> {
-      const tokens = await tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier })
-      if (!tokens.refreshToken) throw new Refused(`${signIn!.provider} gave no refresh token, so Haku couldn't stay signed in.`)
-      return { refreshToken: tokens.refreshToken, accessToken: tokens.accessToken, expiresAt: tokens.expiresAt, scope: tokens.scope, signedInAt: new Date().toISOString() }
+      return keptSignIn(await tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier }))
+    },
+    /** Asks the provider for a device sign-in (RFC 8628): the code the Owner enters, and the one Haku polls with. */
+    async startDevice() {
+      const { status, body } = await signInRequest(signIn!.deviceUrl!, signIn!.scopes.length ? { scope: signIn!.scopes.join(' ') } : {})
+      const text = (value: unknown, max: number) => typeof value === 'string' && value.length > 0 && value.length <= max ? value : undefined
+      const deviceCode = text(body.device_code, 2000)
+      const userCode = text(body.user_code, 64)
+      // Some providers say verification_url, as drafts of the RFC did.
+      const verificationUri = text(body.verification_uri ?? body.verification_url, 500)
+      if (status < 200 || status >= 300 || !deviceCode || !userCode || !verificationUri || URL.parse(verificationUri)?.protocol !== 'https:') {
+        const error = typeof body.error === 'string' ? body.error.slice(0, 64) : `status ${status}`
+        throw Object.assign(new Refused(`${signIn!.provider} refused the sign-in (${error}).`), { oauthError: error })
+      }
+      const complete = text(body.verification_uri_complete, 1000)
+      const expiresIn = typeof body.expires_in === 'number' && body.expires_in > 0 ? Math.min(body.expires_in, 1800) : 600
+      const interval = typeof body.interval === 'number' && body.interval > 0 ? Math.min(body.interval, 60) : 5
+      return {
+        deviceCode, userCode, verificationUri, verificationUriComplete: complete && URL.parse(complete)?.protocol === 'https:' ? complete : null,
+        expiresAt: Date.now() + expiresIn * 1000, intervalMs: interval * 1000,
+      }
+    },
+    /**
+     * Asks once whether the Owner finished a device sign-in: the tokens to keep, or `pending` / `slow-down` while they
+     * haven't. Anything else the provider says, such as access_denied or expired_token, is thrown with its code.
+     */
+    async pollDevice(deviceCode: string): Promise<OAuthState | 'pending' | 'slow-down'> {
+      try { return keptSignIn(await tokenRequest({ grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: deviceCode })) }
+      catch (error) {
+        const code = (error as { oauthError?: string }).oauthError
+        if (code === 'authorization_pending') return 'pending'
+        if (code === 'slow_down') return 'slow-down'
+        throw error
+      }
     },
     take,
     substitute,

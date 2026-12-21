@@ -59,7 +59,7 @@ export default function AddIntegration() {
     return outcome && !outcome.ok ? { outcome: outcome.text, draft: draft?.integrationId ? null : draft } : null
   })
   useEffect(() => {
-    if (!params.has("homeAssistant")) return
+    if (!params.has("signIn")) return
     if (returned) { setKind("home-assistant"); setOpen(true) }
     clearHomeAssistantSignInDraft()
     setParams(withoutSignInOutcome(params), { replace: true })

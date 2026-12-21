@@ -30,12 +30,21 @@ export function DetailSection({ title, compact, children, footer }: {
   )
 }
 
-export function DetailRow({ label, children, meta, mono }: {
+/** A label and its value. `stack` is for a value with several parts (a status, a note, buttons): they stack in the
+ *  value column under the label, and on a phone under the label itself. */
+export function DetailRow({ label, children, meta, mono, stack }: {
   label: string
   children: ReactNode
   meta?: string
   mono?: boolean
+  stack?: boolean
 }) {
+  if (stack) return (
+    <div className="grid min-h-11 gap-x-3 gap-y-2 border-b border-haku-divider-subtle px-4 py-3 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)] sm:last:border-b-0">
+      <dt className="text-xs text-haku-secondary sm:pt-1">{label}</dt>
+      <dd className="grid min-w-0 justify-items-start gap-2">{children}</dd>
+    </div>
+  )
   return (
     <div className="grid min-h-11 grid-cols-[min(9rem,44%)_minmax(0,1fr)] items-center gap-x-3 border-b border-haku-divider-subtle px-4 py-2 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)] sm:last:border-b-0">
       <dt className="text-xs text-haku-secondary">{label}</dt>

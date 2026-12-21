@@ -324,7 +324,7 @@ export function registerExtensionRoutes(
     return notify(await auditedChange(pool, humanAudit(owner, request.id), 'extension.update', [packageId],
       async db => {
         await recordCodeNotice(db, staged)
-        const updated = await updateExtension(db, packageId, input.expectedVersion, staged)
+        const updated = await updateExtension(db, packageId, input.expectedVersion, staged, { approved: true })
         await updates.afterOwnerChange(db, packageId, staged.manifest.version)
         noticeStudio(db, { topic: 'notifications', ids: [], audience: 'owner' })
         return updated

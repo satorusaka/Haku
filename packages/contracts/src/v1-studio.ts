@@ -108,11 +108,45 @@ const fingerprint = z.string().regex(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/)
 export const v1IntegrationRuntimeCertificateSchema = z.object({ origin: z.string().max(300), fingerprint })
 const trustedCertificates = z.array(v1IntegrationRuntimeCertificateSchema).max(16)
 export const v1IntegrationRuntimeCertificatePageSchema = z.object({ items: trustedCertificates })
-/** The OAuth sign-in a runtime module declares (HAK-212): who with, and where the provider sends the Owner back. */
-export const v1IntegrationRuntimeOAuthSchema = z.object({
+/**
+ * How a connection signs in to its provider (HAK-510), from the one sign-in coordinator: Sign in with Home Assistant
+ * at the Owner's address, OAuth with the provider's page (`oauth`) or a short code entered on the provider's site
+ * (`device`). API keys and tokens are secret settings instead. Null when the connection has no sign-in.
+ */
+export const v1IntegrationDeviceSignInSchema = z.object({
+  userCode: z.string().max(64), verificationUri: z.string().max(500), verificationUriComplete: z.string().max(1000).nullable(),
+  expiresAt: date, status: z.enum(['waiting', 'signed-in', 'denied', 'expired', 'failed']), problem: z.string().max(200).nullable(),
+})
+export type V1IntegrationDeviceSignIn = z.infer<typeof v1IntegrationDeviceSignInSchema>
+export const v1IntegrationSignInSchema = z.object({
+  strategy: z.enum(['home-assistant', 'oauth', 'device']),
   provider: z.string().max(40), host: z.string().max(253), scopes: z.array(z.string().max(200)).max(32),
-  redirectUri: z.string().max(500), signedIn: z.boolean(), problem: z.string().max(200).nullable(),
+  /** Where the provider sends the Owner back, which they register with their app. Null when nothing is registered. */
+  redirectUri: z.string().max(500).nullable(),
+  signedIn: z.boolean(), problem: z.string().max(200).nullable(),
+  /** Whether Revoke applies: Home Assistant signs out by removing the connection. */
+  revocable: z.boolean(),
+  /** The device sign-in waiting for the Owner, or the last one's outcome. */
+  device: v1IntegrationDeviceSignInSchema.nullable(),
 }).nullable()
+export type V1IntegrationSignIn = z.infer<typeof v1IntegrationSignInSchema>
+export const v1IntegrationSignInResponseSchema = z.object({ signIn: v1IntegrationSignInSchema })
+/** Where Studio sends the Owner to sign in, or the code to show them for a device sign-in. */
+export const v1IntegrationSignInStartSchema = z.union([
+  z.object({ authorizeUrl: z.string().max(4000) }),
+  z.object({ device: v1IntegrationDeviceSignInSchema }),
+])
+/**
+ * What the Owner approved for a connection (HAK-511): the extension's repository and every permission its code may
+ * use, worded like the consent they gave. A Home Assistant connection lists its address and how it signs in.
+ */
+export const v1IntegrationAccessSchema = z.object({
+  publisher: z.string().max(200).nullable(), approvedVersion: z.string().max(64).nullable(), approvedAt: date.nullable(),
+  items: z.array(z.object({
+    kind: z.enum(['code', 'host', 'device', 'location', 'secret', 'actions', 'storage', 'signin', 'events']), text: z.string().max(400),
+  })).max(96),
+})
+export type V1IntegrationAccess = z.infer<typeof v1IntegrationAccessSchema>
 /** What the Test button beside an address setting found (HAK-233). */
 export const v1IntegrationAddressTestSchema = z.discriminatedUnion('result', [
   z.object({ result: z.literal('reachable'), address: z.string(), detail: z.string().optional() }),
@@ -121,11 +155,10 @@ export const v1IntegrationAddressTestSchema = z.discriminatedUnion('result', [
   z.object({ result: z.literal('untrustedCertificate'), address: z.string(), fingerprint: z.string() }),
 ])
 export type V1IntegrationAddressTest = z.infer<typeof v1IntegrationAddressTestSchema>
-export const v1IntegrationRuntimeOAuthStartSchema = z.object({ authorizeUrl: z.string().max(4000) })
 export const v1IntegrationRuntimeSchema = z.union([
-  z.object({ running: z.literal(false), location: v1IntegrationRuntimeLocationSchema, trustedCertificates, oauth: v1IntegrationRuntimeOAuthSchema }),
+  z.object({ running: z.literal(false), location: v1IntegrationRuntimeLocationSchema, trustedCertificates }),
   z.object({
-    running: z.literal(true), location: v1IntegrationRuntimeLocationSchema, trustedCertificates, oauth: v1IntegrationRuntimeOAuthSchema,
+    running: z.literal(true), location: v1IntegrationRuntimeLocationSchema, trustedCertificates,
     /** Certificates devices presented that Haku refused because the Owner hasn't trusted them. */
     untrustedCertificates: z.array(v1IntegrationRuntimeCertificateSchema.extend({ at: date })).max(8), module: z.string().max(256), startedAt: date, lastRefreshAt: date.nullable(),
     calls: z.object({ catalog: count, refresh: count, invoke: count, message: count }),

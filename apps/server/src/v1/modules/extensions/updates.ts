@@ -1,4 +1,5 @@
 import { runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
+import { grantsWidening, readGrants } from './grants.ts'
 import type { V1ExtensionManifest } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
@@ -120,8 +121,18 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     return found
   }
 
-  /** What the staged release's code may do beyond the installed release's (ADR-041, HAK-213). */
+  /**
+   * What the staged release's code may do beyond what the Owner approved (ADR-041, HAK-213): beyond each connection's
+   * grant when the extension has connections that run code (HAK-511), otherwise beyond the installed release.
+   */
   async function wideningFor(staged: StagedExtension, installed?: { id: string; activeVersion: string | null }) {
+    if (installed) {
+      const { rows } = await pool.query<{ id: string }>(`
+        SELECT id FROM haku_v1.integrations WHERE extension_id = $1 AND kind = 'extension' AND retired_at IS NULL
+      `, [installed.id])
+      const grants = await readGrants(pool, rows.map(row => row.id))
+      if (grants.length) return grantsWidening(grants, staged.manifest.runtime, labelsOf(staged.manifest))
+    }
     const current = installed ? await getExtensionRelease(pool, installed.id, installed.activeVersion) : undefined
     // A stored manifest is read back as JSON, so fill its defaults before comparing.
     const before = current?.manifest.runtime ? v1ExtensionRuntimeSchema.parse(current.manifest.runtime) : undefined

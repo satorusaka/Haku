@@ -126,6 +126,10 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This release changes an existing capability. The publisher must give a changed capability a new name, such as .v2."
     case "EXTENSION_LINK_UNSUPPORTED":
       return "This kind of connection can’t provide an extension’s capabilities."
+    case "EXTENSION_SECRET_REDEFINED":
+      return "This release would send a secret you entered somewhere new. Haku won’t update it; the publisher must ask for a new setting instead."
+    case "SIGN_IN_NOT_REVOCABLE":
+      return "Home Assistant can’t be signed out. Remove the connection to end its sign-in."
     case "EXTENSION_UPDATE_BLOCKED":
       return "Some published displays can’t take this release’s widgets, and it changes the extension’s code. Fix and publish those displays, then update."
     case "EXTENSION_CAPABILITY_IN_USE":

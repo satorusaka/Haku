@@ -52,7 +52,8 @@ async function mockIntegrations(page: Page) {
       { at: "2026-12-15T00:41:30Z", level: "info", message: "Stop 59009: 6 services" },
     ],
   }
-  const state = { unavailable: false, runtime: runtime as Record<string, unknown>, installed: [] as unknown[], tests: [] as Record<string, unknown>[], addressTests: [] as Record<string, unknown>[], testRequests: 0, addRequests: 0, parts: false, updates: [] as Record<string, unknown>[], signIns: [] as Record<string, unknown>[] }
+  const state = { unavailable: false, runtime: runtime as Record<string, unknown>, installed: [] as unknown[], tests: [] as Record<string, unknown>[], addressTests: [] as Record<string, unknown>[], testRequests: 0, addRequests: 0, parts: false, updates: [] as Record<string, unknown>[], signIns: [] as Record<string, unknown>[],
+    signIn: null as Record<string, unknown> | null, access: null as Record<string, unknown> | null, deviceStarts: 0 }
   // Cabin signed in with Home Assistant; Home uses a long-lived access token.
   const signedIn: Record<string, boolean> = { [incumbent]: false, [cabin]: true }
   const endpoints: Record<string, string> = { [incumbent]: "http://192.168.1.20:8123", [cabin]: "https://cabin.example", [weather]: "wss://weather.example/haku",
@@ -84,12 +85,16 @@ async function mockIntegrations(page: Page) {
         : body.kind === "home-assistant" ? { result: "reachable", address: new URL(body.endpoint).host, detail: "Home Assistant 2026.12.1" }
           : { result: "reachable", address: new URL(body.endpoint).host })
     }
-    if (path === "/integrations/home-assistant/sign-in") {
-      const body = route.request().postDataJSON()
-      state.signIns.push(body)
-      const login = new URL("/auth/authorize", body.endpoint)
-      login.search = new URLSearchParams({ response_type: "code", client_id: "https://haku.example/", redirect_uri: "https://haku.example/api/v1/integrations/home-assistant/oauth/callback", state: "s" }).toString()
+    const homeAssistantLogin = (endpoint: string) => {
+      const login = new URL("/auth/authorize", endpoint)
+      login.search = new URLSearchParams({ response_type: "code", client_id: "https://haku.example/", redirect_uri: "https://haku.example/api/v1/integrations/sign-in/callback", state: "s" }).toString()
       return ok({ authorizeUrl: login.href })
+    }
+    if (path === "/integrations/sign-in") {
+      const { provider, ...body } = route.request().postDataJSON()
+      expect(provider).toBe("home-assistant")
+      state.signIns.push(body)
+      return homeAssistantLogin(body.endpoint)
     }
     if (path === "/integrations" && method === "POST") {
       const body = route.request().postDataJSON()
@@ -126,13 +131,28 @@ async function mockIntegrations(page: Page) {
       state.runtime = { ...current, trustedCertificates: trusted, untrustedCertificates: current.untrustedCertificates.filter(entry => entry.origin !== origin) }
       return ok({ items: trusted })
     }
-    if (path.endsWith("/runtime/oauth")) {
-      if (route.request().method() === "DELETE") {
-        state.runtime = { ...state.runtime, oauth: { ...(state.runtime.oauth as object), signedIn: false } }
+    if (path.endsWith("/sign-in")) {
+      if (item.kind === "home-assistant") {
+        if (method === "GET") return ok({ signIn: { strategy: "home-assistant", provider: "Home Assistant", host: "cabin.example", scopes: [], redirectUri: null, signedIn: signedIn[item.id] ?? false, problem: null, revocable: false, device: null } })
+        const body = route.request().postDataJSON()
+        state.signIns.push({ ...body, integrationId: item.id, allowDeviceControl: item.allowDeviceControl })
+        return homeAssistantLogin(body.endpoint)
+      }
+      if (method === "GET") return ok({ signIn: state.signIn })
+      if (method === "DELETE") {
+        state.signIn = { ...state.signIn, signedIn: false, device: null }
         return route.fulfill({ status: 204 })
+      }
+      if (state.signIn?.strategy === "device") {
+        state.deviceStarts++
+        const device = { userCode: state.deviceStarts === 1 ? "WDJB-MJHT" : "KQPL-RTZV", verificationUri: "https://www.google.com/device", verificationUriComplete: null,
+          expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(), status: "waiting", problem: null }
+        state.signIn = { ...state.signIn, device }
+        return ok({ device })
       }
       return ok({ authorizeUrl: "https://provider.invalid/authorize?response_type=code&client_id=client-one&state=s" })
     }
+    if (path.endsWith("/access")) return state.access ? ok(state.access) : ok({ publisher: null, approvedVersion: null, approvedAt: null, items: [] })
     if (path.endsWith("/runtime/location")) {
       const location = { asked: "precise", approximate: route.request().postDataJSON().approximate }
       state.runtime = { ...state.runtime, location }
@@ -341,7 +361,7 @@ test("Home Assistant signs in on its own login page by default, with a long-live
   expect(new URL(logins[0] ?? "").searchParams.get("client_id")).toBe("https://haku.example/")
 
   // Back without a connection: the form reopens as it was, saying what happened.
-  await page.goto("integrations/new?homeAssistant=OAUTH_DENIED&providerError=access_denied")
+  await page.goto("integrations/new?signIn=OAUTH_DENIED&providerError=access_denied")
   const back = page.getByRole("dialog", { name: "Connect Home Assistant" })
   await expect(back.getByRole("alert")).toContainText("Home Assistant didn’t sign you in (access_denied). Try again.")
   await expect(back.getByRole("textbox", { name: "Base URL" })).toHaveValue("https://homeassistant.local:8123")
@@ -353,7 +373,7 @@ test("Home Assistant signs in on its own login page by default, with a long-live
 test("a signed-in Home Assistant connection says so, and signs in again instead of rotating a token", async ({ page }, info) => {
   const state = await mockIntegrations(page)
   await page.route(/^https:\/\/cabin\.example(:8123)?\/auth\//, route => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Login</title>" }))
-  await page.goto(`integrations/${cabin}?homeAssistant=signed-in`)
+  await page.goto(`integrations/${cabin}?signIn=signed-in`)
   await expect(page.getByText("Signed in with Home Assistant. Haku keeps the sign-in until you revoke it in your Home Assistant profile.")).toBeVisible()
   await expect(page.getByText("Signed in with Home Assistant", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Rotate token" })).toHaveCount(0)
@@ -448,17 +468,18 @@ const busExtension = {
   },
 }
 
-test("an extension that uses an account signs in with OAuth on its connection page (HAK-212)", async ({ page }, info) => {
+test("an extension that uses an account signs in with OAuth on its connection page (HAK-212, HAK-510)", async ({ page }, info) => {
   const state = await mockIntegrations(page)
-  const oauth = {
-    provider: "Spotify", host: "accounts.spotify.com", scopes: ["user-read-playback-state", "user-read-currently-playing"],
-    redirectUri: "https://haku.local.example/api/v1/integrations/runtime/oauth/callback", signedIn: false, problem: null,
+  const signIn = {
+    strategy: "oauth", provider: "Spotify", host: "accounts.spotify.com", scopes: ["user-read-playback-state", "user-read-currently-playing"],
+    redirectUri: "https://haku.local.example/api/v1/integrations/sign-in/callback", signedIn: false, problem: null, revocable: true, device: null,
   }
-  state.runtime = { ...state.runtime, oauth, untrustedCertificates: [] }
+  state.signIn = signIn
+  state.runtime = { ...state.runtime, untrustedCertificates: [] }
   await page.goto(`integrations/${buses}`)
   const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Extension code" }) })
   await expect(section.getByText("Not signed in", { exact: true })).toBeVisible()
-  await expect(section.getByRole("textbox", { name: "Redirect URI" })).toHaveValue(oauth.redirectUri)
+  await expect(section.getByRole("textbox", { name: "Redirect URI" })).toHaveValue(signIn.redirectUri)
   await capture(page, info, "K11a-oauth-signed-out")
 
   // Sign in sends the Owner to the provider; Haku has the sign-in when they come back.
@@ -468,18 +489,71 @@ test("an extension that uses an account signs in with OAuth on its connection pa
   await page.goBack()
 
   // The provider refused: the page says what to check, and the query is cleared.
-  await page.goto(`integrations/${buses}?oauth=OAUTH_EXCHANGE_FAILED&providerError=invalid_client`)
+  await page.goto(`integrations/${buses}?signIn=OAUTH_EXCHANGE_FAILED&providerError=invalid_client`)
   await expect(section.getByRole("alert")).toContainText("Spotify refused the sign-in (invalid_client). Check the client ID and secret")
-  await expect(page).not.toHaveURL(/oauth=/)
+  await expect(page).not.toHaveURL(/signIn=/)
   await capture(page, info, "K11b-oauth-refused")
 
-  state.runtime = { ...state.runtime, oauth: { ...oauth, signedIn: true } }
-  await page.goto(`integrations/${buses}?oauth=signed-in`)
+  state.signIn = { ...signIn, signedIn: true }
+  await page.goto(`integrations/${buses}?signIn=signed-in`)
   await expect(section.getByText("Signed in", { exact: true })).toBeVisible()
   await expect(section.getByRole("status").filter({ hasText: "Signed in to Spotify" })).toBeVisible()
   await capture(page, info, "K11c-oauth-signed-in")
-  await section.getByRole("button", { name: "Sign out" }).click()
+  await section.getByRole("button", { name: "Revoke" }).click()
   await expect(section.getByText("Not signed in", { exact: true })).toBeVisible()
+})
+
+test("a device sign-in shows the code to enter on the provider's site (HAK-510)", async ({ page }, info) => {
+  const state = await mockIntegrations(page)
+  state.signIn = {
+    strategy: "device", provider: "Google", host: "oauth2.googleapis.com", scopes: ["calendar.readonly"],
+    redirectUri: null, signedIn: false, problem: null, revocable: true, device: null,
+  }
+  state.runtime = { ...state.runtime, untrustedCertificates: [] }
+  await page.goto(`integrations/${buses}`)
+  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Extension code" }) })
+  await expect(section.getByRole("textbox", { name: "Redirect URI" })).toHaveCount(0)
+  await section.getByRole("button", { name: "Sign in to Google" }).click()
+  const dialog = page.getByRole("dialog", { name: "Sign in to Google" })
+  await expect(dialog.getByLabel("Google code")).toHaveText("WDJB-MJHT")
+  await expect(dialog.getByRole("link", { name: "Open Google" })).toHaveAttribute("href", "https://www.google.com/device")
+  await capture(page, info, "K11d-device-code")
+
+  // The code expires: a new one is a click away.
+  state.signIn = { ...state.signIn, device: { ...(state.signIn!.device as object), status: "expired" } }
+  await expect(dialog.getByText("The code expired")).toBeVisible()
+  await capture(page, info, "K11e-device-code-expired")
+  await dialog.getByRole("button", { name: "Get a new code" }).click()
+  await expect(dialog.getByLabel("Google code")).toHaveText("KQPL-RTZV")
+
+  // Haku keeps the sign-in once the Owner finishes on Google.
+  state.signIn = { ...state.signIn, signedIn: true, device: { ...(state.signIn!.device as object), status: "signed-in" } }
+  await expect(dialog.getByText("Signed in. The extension restarted with your Google account.")).toBeVisible()
+  await capture(page, info, "K11f-device-code-signed-in")
+  await dialog.getByRole("button", { name: "Done" }).click()
+  await expect(section.getByText("Signed in", { exact: true })).toBeVisible()
+})
+
+test("a connection lists what the Owner approved for its code (HAK-511)", async ({ page }, info) => {
+  const state = await mockIntegrations(page)
+  state.runtime = { ...state.runtime, untrustedCertificates: [] }
+  state.access = {
+    publisher: "satorusaka/haku-sg-bus-arrivals", approvedVersion: "2.4.2", approvedAt: "2026-12-21T09:00:00.000Z",
+    items: [
+      { kind: "host", text: "Connects to datamall2.mytransport.sg" },
+      { kind: "location", text: "Uses the household’s exact location" },
+      { kind: "secret", text: "Sends your LTA account key to datamall2.mytransport.sg" },
+      { kind: "storage", text: "Stores up to 4096 KB" },
+    ],
+  }
+  await page.goto(`integrations/${buses}`)
+  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Access" }) })
+  await expect(section.getByText("Sends your LTA account key to datamall2.mytransport.sg")).toBeVisible()
+  await expect(section.getByText("satorusaka/haku-sg-bus-arrivals")).toBeVisible()
+  // Device control is a setting, there only when the connection has something to control (HAK-390).
+  await expect(page.getByRole("heading", { name: "Device control" })).toHaveCount(0)
+  await expect(page.getByRole("tab", { name: "Settings" })).toHaveCount(0)
+  await capture(page, info, "K11g-access")
 })
 
 test("an extension that runs on the server is added from Add integration, with no address or token", async ({ page }, info) => {

@@ -51,14 +51,21 @@ const oauthUrlSchema = z.string().max(500).refine(value => {
 /** Authorize parameters Haku sets itself. */
 export const runtimeOAuthReservedParams = ['response_type', 'client_id', 'redirect_uri', 'scope', 'state', 'code_challenge', 'code_challenge_method'] as const
 /**
- * OAuth 2 sign-in (HAK-212): Haku runs the authorization code flow with PKCE in Studio, keeps the refresh token, and
- * puts a current access token in place of `ctx.secret('oauth')` on requests to `sendTo` hosts. The module never sees
- * either token. The client ID and secret are settings, because each household registers its own app with the provider.
+ * OAuth 2 sign-in (HAK-212, HAK-510): Haku signs the Owner in, keeps the refresh token, and puts a current access token
+ * in place of `ctx.secret('oauth')` on requests to `sendTo` hosts. The module never sees either token. The client ID
+ * and secret are settings, because each household registers its own app with the provider.
+ *
+ * `flow` picks how the Owner signs in: `code` sends them to the provider's page and back (authorization code with
+ * PKCE, needs `authorizeUrl`); `device` shows a short code they enter on the provider's site from any device (RFC 8628,
+ * needs `deviceUrl`), for providers that can't send them back to a local address.
  */
 export const runtimeOAuthSchema = z.strictObject({
   /** Who the Owner signs in with, as Studio names it: "Spotify". */
   provider: z.string().min(1).max(40),
-  authorizeUrl: oauthUrlSchema,
+  flow: z.enum(['code', 'device']).default('code'),
+  authorizeUrl: oauthUrlSchema.optional(),
+  /** The device authorization endpoint, for the device flow. Haku calls it, so its host must be a declared host. */
+  deviceUrl: oauthUrlSchema.optional(),
   /** Haku itself calls this, so its host must be a declared `network` host. */
   tokenUrl: oauthUrlSchema,
   scopes: z.array(z.string().min(1).max(200).regex(/^[\x21\x23-\x5B\x5D-\x7E]+$/)).max(32).default([]),
@@ -75,8 +82,14 @@ export const runtimeOAuthSchema = z.strictObject({
   /** Declared `network` hosts that may receive the access token. */
   sendTo: z.array(runtimeHostSchema).min(1).max(8),
   purpose,
-})
+}).refine(oauth => oauth.flow === 'code' ? Boolean(oauth.authorizeUrl) && !oauth.deviceUrl : Boolean(oauth.deviceUrl) && !oauth.authorizeUrl,
+  'The code flow needs authorizeUrl and the device flow needs deviceUrl, not both.')
 export type RuntimeOAuth = z.infer<typeof runtimeOAuthSchema>
+
+/** Where the Owner signs in, as Studio names it: the authorize page's host, or the token host for the device flow. */
+export function runtimeOAuthHost(oauth: Pick<RuntimeOAuth, 'authorizeUrl' | 'deviceUrl' | 'tokenUrl' | 'provider'>) {
+  return URL.parse(oauth.authorizeUrl ?? oauth.deviceUrl ?? oauth.tokenUrl)?.hostname ?? oauth.provider
+}
 
 /** The checks both shapes share for sign-in: hosts are declared, and the client settings exist and are the right kind. */
 export function runtimeOAuthIssues(oauth: RuntimeOAuth | undefined, network: { host: string }[], settings: { key: string; secret?: boolean; sendTo?: string[] }[]) {
@@ -86,6 +99,8 @@ export function runtimeOAuthIssues(oauth: RuntimeOAuth | undefined, network: { h
   if (!oauth) return issues
   const tokenHost = URL.parse(oauth.tokenUrl)?.hostname ?? ''
   if (!hosts.has(tokenHost)) issues.push({ path: ['oauth', 'tokenUrl'], message: `Declare ${tokenHost} in network: Haku calls it for tokens.` })
+  const deviceHost = oauth.deviceUrl ? URL.parse(oauth.deviceUrl)?.hostname ?? '' : undefined
+  if (deviceHost !== undefined && !hosts.has(deviceHost)) issues.push({ path: ['oauth', 'deviceUrl'], message: `Declare ${deviceHost} in network: Haku calls it for the sign-in code.` })
   oauth.sendTo.forEach((host, index) => {
     if (!hosts.has(host)) issues.push({ path: ['oauth', 'sendTo', index], message: `${host} is not a declared host.` })
   })
@@ -182,21 +197,21 @@ export function runtimeWidening(
   }
   const rank = { none: 0, coarse: 1, precise: 2 } as const
   if (rank[after.location?.precision ?? 'none'] > rank[before.location?.precision ?? 'none']) {
-    out.push({ kind: 'location', text: after.location!.precision === 'precise' ? 'Uses your exact location' : 'Uses your approximate location' })
+    out.push({ kind: 'location', text: after.location!.precision === 'precise' ? 'Uses the household’s exact location' : 'Uses the household’s approximate location' })
   }
   for (const [key, destinations] of Object.entries(after.sendTo)) {
     const added = destinations.filter(destination => !(before.sendTo[key] ?? []).includes(destination))
     if (added.length) out.push({ kind: 'secret', text: `Sends your ${named(key)} to ${added.map(item => item.startsWith('local:') ? `your ${named(item.slice(6))} device` : item).join(', ')}` })
   }
   if (after.oauth) {
-    const host = URL.parse(after.oauth.authorizeUrl)?.hostname ?? after.oauth.provider
+    const host = runtimeOAuthHost(after.oauth)
     if (!before.oauth) out.push({ kind: 'signin', text: `Signs in to your ${after.oauth.provider} account (${host})` })
     else {
       const scopes = after.oauth.scopes.filter(scope => !before.oauth!.scopes.includes(scope))
       if (scopes.length) out.push({ kind: 'signin', text: `Asks ${after.oauth.provider} for more access: ${scopes.join(', ')}` })
       const sendTo = after.oauth.sendTo.filter(item => !before.oauth!.sendTo.includes(item))
       if (sendTo.length) out.push({ kind: 'signin', text: `Uses your ${after.oauth.provider} sign-in with ${sendTo.join(', ')}` })
-      if (after.oauth.authorizeUrl !== before.oauth.authorizeUrl || after.oauth.tokenUrl !== before.oauth.tokenUrl) {
+      if (after.oauth.authorizeUrl !== before.oauth.authorizeUrl || after.oauth.deviceUrl !== before.oauth.deviceUrl || after.oauth.tokenUrl !== before.oauth.tokenUrl) {
         out.push({ kind: 'signin', text: `Signs in to ${after.oauth.provider} at ${host}` })
       }
     }

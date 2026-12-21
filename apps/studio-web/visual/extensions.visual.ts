@@ -255,7 +255,7 @@ test("an extension that runs code shows the one-time notice, then what it can re
   const dialog = page.getByRole("dialog", { name: "Install Bus arrivals 1.1.0?" })
   const permissions = dialog.getByRole("region", { name: "Runs on your Haku server" })
   await expect(permissions).toContainText("Contacts datamall2.mytransport.sg")
-  await expect(permissions).toContainText("Uses your exact location")
+  await expect(permissions).toContainText("Uses the household’s exact location")
   await expect(permissions).toContainText("Sends your LTA account key only to datamall2.mytransport.sg")
   await expect(permissions).toContainText("stores up to 4 MB on this server")
   await expect(permissions.getByText("Internet", { exact: true })).toBeVisible()

@@ -168,12 +168,20 @@ For a service that signs people in with OAuth 2, such as Spotify or Google Calen
 }
 ```
 
-- Each household registers its own app with the provider and enters the client ID (and secret, if the provider needs one) as the connection's settings. Studio shows the redirect URI to register: `https://<your Haku address>/api/v1/integrations/runtime/oauth/callback`.
+- Each household registers its own app with the provider and enters the client ID (and secret, if the provider needs one) as the connection's settings. Studio shows the redirect URI to register: `https://<your Haku address>/api/v1/integrations/sign-in/callback`, the one callback every provider uses, Home Assistant included (HAK-510).
 - `tokenUrl`'s host must be a declared `network` host: Haku calls it through the same request checks as the module. `clientSecret` is a secret setting with no `sendTo`, because only Haku sends it, and only to the token URL. `clientAuth` is `basic` (HTTP Basic, the default) or `body` (in the form). `authorizeParams` adds provider parameters, such as Google's `{ "access_type": "offline", "prompt": "consent" }`, which Google needs to issue a refresh token.
-- On the connection's page in Studio, the Owner chooses **Sign in to Spotify**. Haku sends them to the provider with PKCE (S256) and a single-use state that lasts 10 minutes, trades the returned code for tokens, keeps them sealed in the database, and restarts the module. **Sign out** forgets them.
+- On the connection's page in Studio, the Owner chooses **Sign in to Spotify**. Haku sends them to the provider with PKCE (S256) and a single-use state that lasts 10 minutes, trades the returned code for tokens, keeps them sealed in the database, and restarts the module. **Revoke** forgets them.
 - In the module, `ctx.oauth.signedIn` says whether there is a sign-in. Until there is, return an empty catalog: the connection still saves, and the module restarts once the Owner signs in. Put `ctx.secret('oauth')` where the token goes, usually `Authorization: 'Bearer ' + ctx.secret('oauth')`. Haku puts a current access token there, refreshing it shortly before it expires and keeping a rotated refresh token, but only on requests to `oauth.sendTo` hosts.
 - If the provider revokes the sign-in (`invalid_grant`), Haku forgets it and the connection's page asks the Owner to sign in again. Google keeps refresh tokens for apps in Testing for only 7 days, so publish the Google app for a sign-in that lasts.
-- An update that adds a sign-in, more scopes, a new `sendTo` host or a different authorize or token URL asks the Owner again.
+- An update that adds a sign-in, more scopes, a new `sendTo` host or a different authorize, device or token URL asks the Owner again.
+
+#### Device sign-in
+
+For a provider that can't send the Owner back to a local address, or signs in TVs and other devices with a short code, set `"flow": "device"` and give `deviceUrl` (the device authorization endpoint, RFC 8628) instead of `authorizeUrl`. Its host must be a declared `network` host too. Studio shows the code and the provider's address; the Owner enters the code there from any phone or computer, and Haku polls the token URL in the background until they finish, refuse or let the code expire. Nothing is registered as a redirect URI.
+
+### What the Owner approved
+
+Haku keeps, for each connection, what the Owner approved for its code (HAK-511): the hosts and local devices, where each secret may go, location precision, the sign-in, controls, events, storage and the repository. Studio lists it under **Access** on the connection's page. It is the union of every release the Owner allowed, so a rollback to code they approved before asks nothing, while an automatic update or a rollback that needs more stops for them. A release can't send a secret setting the Owner already entered to a new destination, even with their allowance: declare a new setting instead, which the Owner fills in knowingly. API keys and bearer tokens need no sign-in flow: they are secret settings with `sendTo`, and the module only holds handles to them.
 
 ### Cover art and other pictures
 

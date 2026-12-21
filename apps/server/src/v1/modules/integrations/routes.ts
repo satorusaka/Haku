@@ -42,12 +42,17 @@ const addressTestInput = z.union([
   }),
   z.strictObject({ kind: z.enum(['home-assistant', 'adapter']), endpoint: z.string().min(1).max(2048) }),
 ])
-// Sign in with Home Assistant: a new connection at this address, or a connection to sign in again (at a new address too).
-const homeAssistantSignInInput = z.strictObject({
+// Sign in with Home Assistant as a new connection at this address. Other providers sign in once their connection exists.
+const newSignInInput = z.strictObject({
+  provider: z.literal('home-assistant'),
   endpoint: z.string().min(1).max(2048),
   name: integrationConfigurationFields.shape.name.optional(),
-  integrationId: z.uuid().toLowerCase().optional(),
   allowDeviceControl: z.boolean().default(true),
+})
+// Signing a connection in again; Home Assistant may move to a new address while doing so.
+const signInAgainInput = z.strictObject({
+  endpoint: z.string().min(1).max(2048).optional(),
+  name: integrationConfigurationFields.shape.name.optional(),
 })
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
 // An extension or adapter connection provides the capabilities of one installed extension, fixed for its life (ADR-031).
@@ -137,64 +142,57 @@ export function registerIntegrationRoutes(
     const [status, location] = await Promise.all([lifecycle.runtimeStatus(integrationId), lifecycle.runtimeLocation(integrationId)])
     if (!location) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
     const trusted = Object.entries(await lifecycle.runtimeCertificates(integrationId)).map(([at, fingerprint]) => ({ origin: at, fingerprint }))
-    const declared = await lifecycle.runtimeOAuth(integrationId, origin)
-    // The running module knows whether the provider ended the sign-in; the database knows when it isn't running.
-    const oauth = declared ? { ...declared, signedIn: status?.oauth?.signedIn ?? declared.signedIn, problem: status?.oauth?.problem ?? null } : null
-    return status
-      ? { running: true, ...status, location, trustedCertificates: trusted, oauth }
-      : { running: false, location, trustedCertificates: trusted, oauth }
+    return status ? { running: true, ...status, location, trustedCertificates: trusted } : { running: false, location, trustedCertificates: trusted }
   })
 
-  // OAuth sign-in for extension code (HAK-212). Studio asks for the provider's URL and sends the Owner there; the
-  // provider sends them back to the callback, which saves the tokens and returns them to the connection's page.
-  app.post('/api/v1/integrations/:integrationId/runtime/oauth', async request => {
-    const owner = await requireOwner(pool, request)
+  // What the Owner approved for a connection (HAK-511).
+  app.get('/api/v1/integrations/:integrationId/access', async request => {
+    await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
-    return lifecycle.startRuntimeOAuth(integrationId, owner.id, origin)
-  })
-  app.delete('/api/v1/integrations/:integrationId/runtime/oauth', async (request, reply) => {
-    const owner = await requireOwner(pool, request)
-    const { integrationId } = validate(params, request.params)
-    await lifecycle.signOutRuntimeOAuth(integrationId, humanAudit(owner, request.id))
-    return reply.code(204).send()
-  })
-  app.get('/api/v1/integrations/runtime/oauth/callback', async (request, reply) => {
-    const query = validate(oauthCallbackQuery, request.query)
-    let owner
-    try { owner = await requireOwner(pool, request) }
-    catch { return reply.redirect('/studio/?oauth=signed-out', 303) }
-    try {
-      const id = await lifecycle.finishRuntimeOAuth(query.state, query.code ?? null, query.error ?? null, owner.id, humanAudit(owner, request.id))
-      return reply.redirect(`/studio/integrations/${id}?oauth=signed-in`, 303)
-    } catch (error) {
-      if (!(error instanceof V1Problem)) throw error
-      const { integrationId: id, providerError } = error as { integrationId?: string; providerError?: string }
-      const query = new URLSearchParams({ oauth: error.code, ...(providerError ? { providerError } : {}) })
-      return reply.redirect(id ? `/studio/integrations/${id}?${query}` : `/studio/integrations?${query}`, 303)
-    }
+    return lifecycle.access(integrationId)
   })
 
-  // Sign in with Home Assistant. Studio asks for the login page on the Owner's Home Assistant and sends them there; Home
-  // Assistant sends them back to the callback, which keeps the sign-in and returns them to the connection's page.
-  app.post('/api/v1/integrations/home-assistant/sign-in', { bodyLimit: 8192 }, async request => {
+  // The one sign-in for every provider (HAK-510). Studio reads how a connection signs in, starts a sign-in (the
+  // provider's page, or a code to enter on the provider's site), and revokes it. Providers send the Owner back to
+  // the one callback, which keeps the result and returns them to the connection's page.
+  app.post('/api/v1/integrations/sign-in', { bodyLimit: 8192 }, async request => {
     const owner = await requireOwner(pool, request)
-    const input = validate(homeAssistantSignInInput, request.body)
+    const input = validate(newSignInInput, request.body)
     return lifecycle.startHomeAssistantSignIn({ ...input, endpoint: input.endpoint.trim() }, owner.id, origin)
   })
-  app.get('/api/v1/integrations/home-assistant/oauth/callback', async (request, reply) => {
+  app.get('/api/v1/integrations/:integrationId/sign-in', async request => {
+    await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    return { signIn: await lifecycle.signIn(integrationId, origin) }
+  })
+  app.post('/api/v1/integrations/:integrationId/sign-in', { bodyLimit: 8192 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    const input = validate(signInAgainInput, request.body ?? {})
+    return lifecycle.startSignIn(integrationId, { ...input, endpoint: input.endpoint?.trim() }, owner.id, origin, humanAudit(owner, request.id))
+  })
+  app.delete('/api/v1/integrations/:integrationId/sign-in', async (request, reply) => {
+    const owner = await requireOwner(pool, request)
+    const { integrationId } = validate(params, request.params)
+    await lifecycle.revokeSignIn(integrationId, humanAudit(owner, request.id))
+    return reply.code(204).send()
+  })
+  app.get('/api/v1/integrations/sign-in/callback', async (request, reply) => {
     const query = validate(oauthCallbackQuery, request.query)
     let owner
     try { owner = await requireOwner(pool, request) }
-    catch { return reply.redirect('/studio/?oauth=signed-out', 303) }
+    catch { return reply.redirect('/studio/?signIn=signed-out', 303) }
     try {
-      const id = await lifecycle.finishHomeAssistantSignIn(query.state, query.code ?? null, query.error ?? null, owner.id, origin, humanAudit(owner, request.id))
-      return reply.redirect(`/studio/integrations/${id}?homeAssistant=signed-in`, 303)
+      const { id } = await lifecycle.finishSignIn(query.state, query.code ?? null, query.error ?? null, owner.id, origin, humanAudit(owner, request.id))
+      return reply.redirect(`/studio/integrations/${id}?signIn=signed-in`, 303)
     } catch (error) {
       if (!(error instanceof V1Problem)) throw error
-      const { integrationId: id, providerError } = error as { integrationId?: string; providerError?: string }
+      const { integrationId: id, providerError, strategy } = error as { integrationId?: string; providerError?: string; strategy?: string }
       const testResult = error.details?.testResult
-      const outcome = new URLSearchParams({ homeAssistant: error.code, ...providerError ? { providerError } : {}, ...testResult ? { testResult } : {} })
-      return reply.redirect(id ? `/studio/integrations/${id}?${outcome}` : `/studio/integrations/new?${outcome}`, 303)
+      const outcome = new URLSearchParams({ signIn: error.code, ...providerError ? { providerError } : {}, ...testResult ? { testResult } : {} })
+      // A new Home Assistant connection that didn't sign in goes back to adding one, with the address kept in Studio.
+      const to = id ? `/studio/integrations/${id}` : strategy === 'home-assistant' ? '/studio/integrations/new' : '/studio/integrations'
+      return reply.redirect(`${to}?${outcome}`, 303)
     }
   })
 

@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { useEffect, useRef, useState, type ReactNode } from "react"
-import { useSearchParams } from "react-router"
+import { useRef, useState, type ReactNode } from "react"
 import { studioApi, type Integration, type IntegrationRuntime } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { Switch } from "@/components/ui/switch"
@@ -11,7 +10,7 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
 import { bytes } from "@/features/extensions/runtime-permissions"
 import { StatusBadge } from "@/shell/status-badge"
-import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
+import { SignInRow } from "./sign-in-row"
 import { integrationKeys } from "./data"
 import { lastContact } from "./integration-state"
 
@@ -37,12 +36,12 @@ export function RuntimeStatusSection({ integration, compact }: { integration: In
   return <DetailSection title="Extension code" compact={compact}>
     {status.data ? <RuntimeRows status={status.data} enabled={integration.enabled}
       location={<>
-        {status.data.oauth && <SignInRow integration={integration} oauth={status.data.oauth} />}
+        <SignInRow integration={integration} />
         <LocationRow integration={integration} location={status.data.location} />
         <CertificateRows integration={integration} status={status.data} />
       </>} /> : <dl><DetailRow label="State">{status.isError ? "Unavailable" : "Loading…"}</DetailRow></dl>}
     <p className="px-4 py-3 text-sm text-haku-secondary">
-      This connection runs its extension’s code on your Haku server, inside a sandbox. To stop it, disable the connection.
+      Runs in a sandbox on your Haku server. Disable the connection to stop it.
     </p>
   </DetailSection>
 }
@@ -78,7 +77,7 @@ function RuntimeRows({ status, enabled, location }: { status: IntegrationRuntime
     </dl>
     {location}
     <div className="border-t border-haku-divider-subtle px-4 pt-3">
-      <h3 className="text-sm text-haku-primary">Recent log</h3>
+      <h3 className="text-xs text-haku-secondary">Recent log</h3>
       {logs.length ? <ol aria-label="Recent log, newest first" className="mt-2 max-h-64 overflow-y-auto font-mono text-xs leading-5">
         {logs.map((line, index) => <li key={`${line.at}-${index}`} className="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2 py-0.5">
           <time dateTime={line.at} className="text-haku-tertiary">{time.format(new Date(line.at))}</time>
@@ -101,24 +100,22 @@ function LocationRow({ integration, location }: { integration: Integration; loca
     onSuccess: next => {
       client.setQueryData<IntegrationRuntime>(integrationKeys.runtime(integration.id), current => current && { ...current, location: next })
       void client.invalidateQueries({ queryKey: integrationKeys.runtime(integration.id) })
+      void client.invalidateQueries({ queryKey: integrationKeys.access(integration.id) })
       void client.invalidateQueries({ queryKey: integrationKeys.detail(integration.id) })
     },
   })
   const label = { none: "Not used", coarse: "Approximate, about 1 km", precise: location.approximate ? "Approximate, about 1 km" : "Precise" }[location.asked]
   return <div className="border-t border-haku-divider-subtle">
-    <dl className="[&>div]:border-b-0"><DetailRow label="Location">{label}</DetailRow></dl>
-    {location.asked === "precise" && <div className="px-4 py-3">
-      <Field>
+    <dl className="[&>div]:border-b-0"><DetailRow label="Location" stack>
+      <span>{label}</span>
+      {location.asked === "precise" && <Field className="w-full">
         <FieldLabel className="flex w-full items-center justify-between gap-3 font-normal text-haku-primary">
-          Use approximate location
+          <span className="grid gap-0.5">Use approximate location<span className="text-xs text-haku-secondary">Rounds it to about 1 km. Restarts the extension.</span></span>
           <Switch checked={location.approximate} disabled={change.isPending} onCheckedChange={checked => change.mutate(checked)} />
         </FieldLabel>
-      </Field>
-      <p className="mt-1 text-sm text-haku-secondary">{location.approximate
-        ? "The extension gets your home’s location rounded to about 1 km. Turn this off to give it the exact location it asks for."
-        : "The extension asked for your home’s exact location. Turn this on to give it one rounded to about 1 km. It restarts to apply the change."}</p>
-      {change.isError && <p role="alert" className="mt-1 text-sm text-destructive-foreground">{problemMessage(change.error)}</p>}
-    </div>}
+      </Field>}
+      {change.isError && <p role="alert" className="text-sm text-destructive-foreground">{problemMessage(change.error)}</p>}
+    </DetailRow></dl>
   </div>
 }
 
@@ -148,7 +145,7 @@ function CertificateRows({ integration, status }: { integration: Integration; st
   const untrusted = status.running ? status.untrustedCertificates : []
   if (!untrusted.length && !status.trustedCertificates.length) return null
   return <div className="border-t border-haku-divider-subtle px-4 py-3">
-    <h3 className="text-sm text-haku-primary">Device certificates</h3>
+    <h3 className="text-xs text-haku-secondary">Device certificates</h3>
     <ul className="mt-2 grid gap-3">
       {untrusted.map(entry => <li key={entry.origin} className="grid gap-1">
         <p className="text-sm text-haku-secondary"><span className="font-mono text-haku-primary">{hostOf(entry.origin)}</span> uses a certificate Haku can’t verify, so the extension can’t reach it.</p>
@@ -182,74 +179,5 @@ function CertificateRows({ integration, status }: { integration: Integration; st
       <p className="mt-3 text-sm text-haku-secondary">The extension restarts and connects to this device. If the device’s certificate changes later, Haku refuses it again until you trust the new one.</p>
       {change.isError && <p role="alert" className="mt-2 text-sm text-destructive-foreground">{problemMessage(change.error)}</p>}
     </ResponsiveOverlay>}
-  </div>
-}
-
-type SignIn = NonNullable<IntegrationRuntime["oauth"]>
-
-/** What the provider's callback said, from the query Haku returns the Owner with. */
-function signInOutcome(code: string | null, providerError: string | null, provider: string) {
-  const detail = providerError ? ` (${providerError})` : ""
-  switch (code) {
-    case null: return null
-    case "signed-in": return { ok: true, text: `Signed in to ${provider}. The extension restarted with your account.` }
-    case "OAUTH_DENIED": return { ok: false, text: `${provider} didn’t sign you in${detail}. Try again.` }
-    case "OAUTH_EXCHANGE_FAILED": return { ok: false, text: `${provider} refused the sign-in${detail}. Check the client ID and secret in this connection’s settings, and that the redirect URI below is registered in your ${provider} app.` }
-    default: return { ok: false, text: "That sign-in expired or was started elsewhere. Sign in again." }
-  }
-}
-
-/**
- * OAuth sign-in for extension code (HAK-212). Haku runs the sign-in and keeps the tokens; the extension only ever gets
- * the account's data through Haku. Each household registers its own app with the provider, using the redirect URI
- * shown here, and enters its client ID (and secret) in the connection's settings.
- */
-function SignInRow({ integration, oauth }: { integration: Integration; oauth: SignIn }) {
-  const client = useQueryClient()
-  const [params, setParams] = useSearchParams()
-  const [outcome] = useState(() => signInOutcome(params.get("oauth"), params.get("providerError"), oauth.provider))
-  const [copied, setCopied] = useState(false)
-  const input = useRef<HTMLInputElement | null>(null)
-  useEffect(() => {
-    if (!params.has("oauth")) return
-    setParams(current => { current.delete("oauth"); current.delete("providerError"); return current }, { replace: true })
-  }, [params, setParams])
-  const start = useMutation({
-    mutationFn: () => studioApi.startIntegrationRuntimeOAuth(integration.id),
-    onSuccess: ({ authorizeUrl }) => { window.location.assign(authorizeUrl) },
-  })
-  const signOut = useMutation({
-    mutationFn: () => studioApi.signOutIntegrationRuntimeOAuth(integration.id),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: integrationKeys.runtime(integration.id) })
-      void client.invalidateQueries({ queryKey: integrationKeys.detail(integration.id) })
-    },
-  })
-  const busy = start.isPending || start.isSuccess || signOut.isPending
-  return <div className="border-t border-haku-divider-subtle">
-    <dl className="[&>div]:border-b-0"><DetailRow label={`${oauth.provider} account`}>
-      <StatusBadge tone={oauth.signedIn ? "positive" : "warning"}>{oauth.signedIn ? "Signed in" : "Not signed in"}</StatusBadge>
-    </DetailRow></dl>
-    <div className="grid gap-2 px-4 pb-3">
-      {outcome && <p role={outcome.ok ? "status" : "alert"} className={"text-sm " + (outcome.ok ? "text-haku-secondary" : "text-destructive-foreground")}>{outcome.text}</p>}
-      {oauth.problem && <p role="alert" className="text-sm text-warning-foreground">{oauth.problem}</p>}
-      <p className="text-sm text-haku-secondary">{oauth.signedIn
-        ? `The extension uses your ${oauth.provider} account through Haku. It never sees your password or tokens.`
-        : `Sign in so the extension can use your ${oauth.provider} account. Haku keeps the sign-in; the extension never sees your password or tokens.`}
-      {oauth.scopes.length > 0 && <> It asks for: <span className="font-mono text-xs">{oauth.scopes.join(", ")}</span>.</>}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant={oauth.signedIn ? "outline" : "jade"} size="sm" loading={start.isPending || start.isSuccess} disabled={busy} onClick={() => start.mutate()}>
-          {oauth.signedIn ? "Sign in again" : `Sign in to ${oauth.provider}`}
-        </Button>
-        {oauth.signedIn && <Button variant="ghost" size="sm" disabled={busy} onClick={() => signOut.mutate()}>Sign out</Button>}
-      </div>
-      {(start.isError || signOut.isError) && <p role="alert" className="text-sm text-destructive-foreground">{problemMessage(start.error ?? signOut.error)}</p>}
-      <div className="grid gap-1 pt-1">
-        <p className="text-sm text-haku-secondary">Redirect URI to register in your {oauth.provider} app ({oauth.host})</p>
-        <CopyField value={oauth.redirectUri} label="Redirect URI" input={input}
-          onCopy={() => { void copyFieldValue(oauth.redirectUri, input).then(ok => setCopied(ok)) }} />
-        {copied && <p role="status" className="text-xs text-haku-tertiary">Copied</p>}
-      </div>
-    </div>
   </div>
 }
