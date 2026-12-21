@@ -9,7 +9,7 @@ import { Dialog, DialogClose, DialogPopup } from "@/components/ui/dialog"
 import { RadioGroup, RadioPrimitive } from "@/components/ui/radio-group"
 import { cn } from "@/lib/utils"
 import { fullPageFootprint, type CatalogEntry, type WidgetCatalog } from "./catalog"
-import { categories, categoryOf, PickerHeader, WidgetThumbnail } from "./widget-picker"
+import { categories, categoryOf, PickerHeader, useCardsReady, WidgetThumbnail } from "./widget-picker"
 
 /** What the page picker adds (doc 35): an empty grid page, a Full Page page for a widget, or the cover for an event. */
 export type PageChoice = { type: "grid" } | { type: "full"; entry: CatalogEntry } | { type: "cover"; entry: CatalogEntry; kind: V3EventKind }
@@ -32,6 +32,17 @@ export function PagePicker({ open, onOpenChange, catalog, covers, onAdd }: {
   covers: ReadonlySet<string>
   onAdd: (choice: PageChoice) => void
 }) {
+  // Built only while open, as the widget picker's contents are.
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogPopup showCloseButton={false} className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
+      <PickerContents catalog={catalog} covers={covers} add={choice => { onAdd(choice); onOpenChange(false) }} />
+    </DialogPopup>
+  </Dialog>
+}
+
+/** Everything inside the open picker; its search, category and choice start afresh each time the picker opens. */
+function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; covers: ReadonlySet<string>; add: (choice: PageChoice) => void }) {
+  const ready = useCardsReady()
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState("all")
   const [chosen, setChosen] = useState<string>()
@@ -56,68 +67,55 @@ export function PagePicker({ open, onOpenChange, catalog, covers, onAdd }: {
     .filter(section => section.choices.length)
   const picked = all.flatMap(section => section.choices).find(choice => choiceId(choice) === chosen)
 
-  function close(next: boolean) {
-    if (!next) { setChosen(undefined); setQuery(""); setCategory("all") }
-    onOpenChange(next)
-  }
-  function add(choice: PageChoice) {
-    onAdd(choice)
-    close(false)
-  }
-
-  return <Dialog open={open} onOpenChange={close}>
-    <DialogPopup showCloseButton={false} className="max-w-[min(960px,calc(100vw-2rem))] gap-0 overflow-hidden p-0 sm:max-w-[min(960px,calc(100vw-2rem))]">
-      <div className="grid h-[min(1100px,calc(100dvh-4rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-        <nav aria-label="Page kinds" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
-          <SearchField label="Search pages" value={query} onSearch={setQuery} className="mb-2" />
-          {[{ id: "all", label: "All pages", icon: Layers01Icon, choices: all.flatMap(section => section.choices) }, ...all].map(item =>
-            <Button key={item.id} variant={category === item.id ? "secondary" : "ghost"} aria-pressed={category === item.id}
-              className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal aria-pressed:text-active-tool" onClick={() => setCategory(item.id)}>
-              <StudioIcon icon={item.icon} className={category === item.id ? "text-active-tool" : "text-haku-secondary"} />
-              <span className="min-w-0 truncate" title={item.label}>{item.label}</span>
-              <span className="ms-auto font-mono text-xs text-haku-secondary">{item.choices.length}</span>
-            </Button>)}
-        </nav>
-        <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
-          <PickerHeader title="Add page" description="Choose a grid page, a Full Page widget, or a cover." />
-          <RadioGroup aria-label="Pages" value={chosen ?? ""} onValueChange={id => setChosen(id as string)} className="block min-h-0 overflow-y-auto px-7 py-4">
-            {sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
-              <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
-              <div className="flex flex-wrap items-start gap-x-5 gap-y-4">
-                {section.choices.map(choice => {
-                  const id = choiceId(choice)
-                  const on = chosen === id
-                  const replaces = choice.type === "cover" && covers.has(choice.kind)
-                  return <RadioPrimitive.Root key={id} value={id} nativeButton render={<button type="button" />} onDoubleClick={() => add(choice)}
-                    className="group/page grid cursor-pointer justify-items-start gap-2 text-start outline-none">
-                    <span className={cn("block rounded-[14px] p-1 outline-2 transition-[outline-color] group-focus-visible/page:ring-2 group-focus-visible/page:ring-ring",
-                      on ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
-                      <ScreenCard choice={choice} />
-                    </span>
-                    <span className="grid gap-0.5">
-                      <span className="text-sm">{choice.type === "cover" ? v3EventKinds[choice.kind].title : label(choice)}</span>
-                      <span className="font-mono text-xs text-haku-secondary">{choice.type === "grid" ? "Empty · add widgets to it"
-                        : choice.type === "cover" ? replaces ? `${choice.entry.title} · Replaces your current cover` : `${choice.entry.title} · Shows while it lasts`
-                          : "Full Page"}</span>
-                    </span>
-                  </RadioPrimitive.Root>
-                })}
-              </div>
-            </section>) : <p className="py-10 text-center text-haku-secondary">No pages match “{query}”.</p>}
-          </RadioGroup>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
-            <p role="status" className="text-sm text-haku-secondary">{!picked ? "Choose a page."
-              : picked.type === "cover" ? `Shows above your pages while ${v3EventKinds[picked.kind].title.toLowerCase()} lasts.`
-                : "Goes after the selected page."}</p>
-            <div className="flex gap-2">
-              <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-              <Button variant="jade" disabled={!picked} onClick={() => picked && add(picked)}>{picked?.type === "cover" ? "Add cover" : "Add page"}</Button>
-            </div>
+  return <div className="grid h-[min(1100px,calc(100dvh-4rem))] grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+    <nav aria-label="Page kinds" className="grid min-h-0 content-start gap-1 overflow-x-hidden overflow-y-auto border-e border-haku-divider-subtle bg-shell p-3">
+      <SearchField label="Search pages" value={query} onSearch={setQuery} className="mb-2" />
+      {[{ id: "all", label: "All pages", icon: Layers01Icon, choices: all.flatMap(section => section.choices) }, ...all].map(item =>
+        <Button key={item.id} variant={category === item.id ? "secondary" : "ghost"} aria-pressed={category === item.id}
+          className="w-full min-w-0 justify-start gap-2.5 px-2 font-normal aria-pressed:text-active-tool" onClick={() => setCategory(item.id)}>
+          <StudioIcon icon={item.icon} className={category === item.id ? "text-active-tool" : "text-haku-secondary"} />
+          <span className="min-w-0 truncate" title={item.label}>{item.label}</span>
+          <span className="ms-auto font-mono text-xs text-haku-secondary">{item.choices.length}</span>
+        </Button>)}
+    </nav>
+    <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
+      <PickerHeader title="Add page" description="Choose a grid page, a Full Page widget, or a cover." />
+      <RadioGroup aria-label="Pages" value={chosen ?? ""} onValueChange={id => setChosen(id as string)} className="block min-h-0 overflow-y-auto px-7 py-4">
+        {!ready ? null : sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
+          <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
+          <div className="flex flex-wrap items-start gap-x-5 gap-y-4">
+            {section.choices.map(choice => {
+              const id = choiceId(choice)
+              const on = chosen === id
+              const replaces = choice.type === "cover" && covers.has(choice.kind)
+              return <RadioPrimitive.Root key={id} value={id} nativeButton render={<button type="button" />} onDoubleClick={() => add(choice)}
+                className="group/page grid cursor-pointer justify-items-start gap-2 text-start outline-none">
+                <span className={cn("block rounded-[14px] p-1 outline-2 transition-[outline-color] group-focus-visible/page:ring-2 group-focus-visible/page:ring-ring",
+                  on ? "outline outline-[var(--editor-placement-accent,#4cd2ab)]" : "outline outline-transparent hover:outline-haku-divider")}>
+                  <ScreenCard choice={choice} />
+                </span>
+                <span className="grid gap-0.5">
+                  <span className="text-sm">{choice.type === "cover" ? v3EventKinds[choice.kind].title : label(choice)}</span>
+                  <span className="font-mono text-xs text-haku-secondary">{choice.type === "grid" ? "Empty · add widgets to it"
+                    : choice.type === "cover" ? replaces ? `${choice.entry.title} · Replaces your current cover` : `${choice.entry.title} · Shows while it lasts`
+                      : "Full Page"}</span>
+                </span>
+              </RadioPrimitive.Root>
+            })}
           </div>
+        </section>) : <p className="py-10 text-center text-haku-secondary">No pages match “{query}”.</p>}
+      </RadioGroup>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
+        <p role="status" className="text-sm text-haku-secondary">{!picked ? "Choose a page."
+          : picked.type === "cover" ? `Shows above your pages while ${v3EventKinds[picked.kind].title.toLowerCase()} lasts.`
+            : "Goes after the selected page."}</p>
+        <div className="flex gap-2">
+          <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+          <Button variant="jade" disabled={!picked} onClick={() => picked && add(picked)}>{picked?.type === "cover" ? "Add cover" : "Add page"}</Button>
         </div>
       </div>
-    </DialogPopup>
-  </Dialog>
+    </div>
+  </div>
 }
 
 /** A screen-shaped card: the widget's Full Page preview, or an empty grid. */
