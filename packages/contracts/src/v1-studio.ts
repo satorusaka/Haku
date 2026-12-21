@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { v2ActionNameSchema } from './v2-capabilities.ts'
 import { providerCapabilityNameSchema } from './v1-provider.ts'
+import { adapterSettingsMax, v1ExtensionAdapterSettingSchema } from './v1-extensions.ts'
 import { iconNameSchema } from './icons.ts'
 import { calendarColors } from './v3/calendar-range.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
@@ -86,12 +87,72 @@ export const v1IntegrationSchema = z.object({
   resourcesOmitted: z.int().nonnegative().optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
+/**
+ * What the Owner can connect (HAK-517): the built-in providers and every installed extension that runs code. Studio draws
+ * the Add integration card, the connect form and the connection's pages from this, and knows no provider by name.
+ */
+export const v1IntegrationProviderSchema = z.object({
+  /** The provider kind of a built-in one, or the installed extension's id. */
+  id: z.string().min(1).max(64), kind: z.enum(['home-assistant', 'extension']), extensionId: id.nullable(),
+  title: name, description: z.string().max(200).nullable(), icon: iconNameSchema.nullable().catch(null),
+  builtIn: z.boolean(), connections: z.int().nonnegative(),
+  /** The address of a provider that runs on the Haku server, and so asks for none. */
+  endpoint: z.string().max(2048).nullable(),
+  /** The address the Owner types otherwise, with what it looks like. */
+  address: z.object({ placeholder: z.string().max(200) }).nullable(),
+  /** Whether the Owner signs in on the provider's own page at that address. */
+  signsInAtAddress: z.boolean(),
+  /** A token the provider takes, instead of that sign-in when it has one. */
+  token: z.object({ label: name, help: z.string().max(200) }).nullable(),
+  /** The connection's settings. The connect form asks for the required ones. */
+  settings: z.array(v1ExtensionAdapterSettingSchema()).max(adapterSettingsMax),
+  /** The address settings Haku can test before they are saved, by key. */
+  testableSettings: z.array(z.string().max(32)).max(adapterSettingsMax),
+  /** Whether its resources can be controlled, and so whether device control applies. */
+  controls: z.boolean(),
+  /** Whether it reads the household location. */
+  household: z.boolean(),
+})
+export type V1IntegrationProvider = z.infer<typeof v1IntegrationProviderSchema>
+export const v1IntegrationProviderListSchema = z.object({ items: z.array(v1IntegrationProviderSchema).max(500) })
+/**
+ * What replacing a connection would touch (HAK-518): each of its resources that displays, drafts or the household's
+ * defaults use, with the capabilities they need and, once a replacement is chosen, its best match and every candidate.
+ */
+export const v1IntegrationReplacementPlanSchema = z.object({
+  resources: z.array(z.object({
+    id, label: name, needs: z.array(providerCapabilityNameSchema), widgetCount: count,
+    /** One of the household's defaults, which widgets can follow without naming it. */
+    householdDefault: z.boolean(),
+    /** `doubt` says why to check it: another name, another kind of sensor, or several resources with that name. */
+    match: z.object({ resourceId: id, doubt: z.enum(['name', 'kind', 'several']).nullable() }).nullable(),
+  })).max(2000),
+  candidates: z.array(z.object({ id, label: name, capabilities: z.array(providerCapabilityNameSchema) })).max(2000),
+  displays: z.array(z.object({
+    id, name, published: z.boolean(), unpublishedEdits: z.boolean(),
+    /** Each widget that uses the connection, as the ids of the resources it uses. */
+    widgets: z.array(z.array(id)),
+  })),
+})
+export type V1IntegrationReplacementPlan = z.infer<typeof v1IntegrationReplacementPlanSchema>
+const keptDisplays = z.array(z.object({ id, name }))
+export const v1IntegrationReplacementSchema = z.object({
+  /** Undoes this replacement while it can be. */
+  id,
+  displays: z.array(z.object({ id, name, widgetCount: count })),
+  /** Displays that couldn't be published with the new resources, and so weren't changed. */
+  keptDisplays,
+  householdDefaults: z.boolean(),
+})
+export type V1IntegrationReplacement = z.infer<typeof v1IntegrationReplacementSchema>
+/** Displays that changed since the replacement, and so weren't put back. */
+export const v1IntegrationReplacementUndoSchema = z.object({ keptDisplays })
 /** The editable connection of an integration. Summaries leave the endpoint out. */
 export const v1IntegrationConnectionSchema = z.object({
   id, name, kind: z.enum(['home-assistant', 'extension']), endpoint: z.string().min(1).max(2048),
   /** The linked extension's settings: a plain one's value, and only whether a secret one is set. */
   settings: z.record(z.string().max(32), z.union([z.object({ set: z.boolean() }), z.object({ value: z.string().max(16384).nullable() })])).optional(),
-  /** Home Assistant only: whether it uses Sign in with Home Assistant rather than a long-lived access token. */
+  /** A provider that signs in at its address only: whether this connection did, rather than using a token. */
   signedIn: z.boolean().optional(),
 })
 /** A runtime module's search results for a list setting (doc 12): at most 50, with an optional group heading. */

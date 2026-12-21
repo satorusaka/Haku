@@ -11,9 +11,9 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { integrationKeys, refreshIntegrations } from "./data"
+import { integrationKeys, refreshIntegrations, useProvider } from "./data"
 import { EditIntegrationConnection, useIntegrationConnection } from "./integration-connection"
-import { useHomeAssistantSignIn } from "./home-assistant-sign-in"
+import { useAddressSignIn } from "./address-sign-in"
 
 const actions = {
   enable: { label: "Enable connection", description: "Haku reconnects to the provider. Its resources are available again when fresh data arrives." },
@@ -38,9 +38,10 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
   const trigger = useRef<HTMLButtonElement | null>(null)
   const navigate = useNavigate()
   const client = useQueryClient()
-  // A Home Assistant connection that signed in signs in again on Home Assistant's page, rather than rotating a token.
-  const signIn = useHomeAssistantSignIn()
-  const signedIn = integration.kind === "home-assistant" && connection.data?.signedIn === true
+  const provider = useProvider(integration)
+  // A connection that signed in on its provider's page does so again, rather than rotating a token.
+  const signIn = useAddressSignIn()
+  const signedIn = provider?.signsInAtAddress === true && connection.data?.signedIn === true
 
   function show(next: Action, button: HTMLButtonElement) {
     if (next === "retire") void client.invalidateQueries({ queryKey: keys.spaces })
@@ -52,7 +53,7 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
 
   const toggle = integration.enabled ? "disable" : "enable"
   return <div className="flex w-full flex-wrap items-center gap-2">
-    <Button variant="outline" disabled={!connection.data} onClick={event => {
+    <Button variant="outline" disabled={!connection.data || !provider} onClick={event => {
       trigger.current = event.currentTarget
       setNotice("")
       setEditing(true)
@@ -64,11 +65,11 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
       <StudioIcon icon={PowerIcon} />{actions[toggle].label}
     </Button>
     {signedIn && connection.data && <Button variant="outline" loading={signIn.isPending || signIn.isSuccess} onClick={() => signIn.mutate({
-      endpoint: connection.data.endpoint, name: integration.name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl,
+      kind: integration.kind, endpoint: connection.data.endpoint, name: integration.name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl,
     })}>
       <StudioIcon icon={Key01Icon} />Sign in again
     </Button>}
-    {!signedIn && integration.kind !== "extension" && <Button variant="outline" onClick={event => show("rotate", event.currentTarget)}>
+    {!signedIn && provider?.token && <Button variant="outline" onClick={event => show("rotate", event.currentTarget)}>
       <StudioIcon icon={Key01Icon} />Rotate token
     </Button>}
     <Button variant="destructive-outline" onClick={event => show("retire", event.currentTarget)}>
@@ -87,7 +88,7 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
       }}
       onDismissed={() => setAction(null)}
       finalFocus={() => trigger.current ?? fallbackFocus.current} />}
-    {editing && connection.data && <EditIntegrationConnection integration={integration}
+    {editing && connection.data && provider && <EditIntegrationConnection integration={integration} provider={provider}
       endpoint={connection.data.endpoint} phone={phone} open={editOpen} onOpenChange={setEditOpen}
       onDone={message => { setNotice(message); setEditOpen(false) }} onDismissed={() => setEditing(false)}
       finalFocus={() => trigger.current ?? fallbackFocus.current} />}

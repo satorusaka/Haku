@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query"
 import { useId } from "react"
 import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue } from "@haku/contracts"
-import type { V1ExtensionAdapterSetting, V1ExtensionAdapterSettingType, V1ExtensionManifest, V1IntegrationAddressTest } from "@haku/contracts"
-import { studioApi } from "@/api/client"
+import type { V1ExtensionAdapterSetting, V1ExtensionAdapterSettingType, V1IntegrationAddressTest } from "@haku/contracts"
+import { studioApi, type IntegrationProvider } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
@@ -38,25 +38,25 @@ export function adapterSettingsInput(declared: readonly AdapterSetting[], values
   return entries.length ? Object.fromEntries(entries) : undefined
 }
 
-/** Whether the extension's own code reaches this setting's address as a device, so Haku can test it. */
-const testable = (setting: AdapterSetting, manifest: V1ExtensionManifest | undefined) =>
-  adapterSettingType(setting) === "address" && Boolean(manifest?.runtime?.local.some(device => device.setting === setting.key))
+/** The extension to test this setting's address with, when its own code reaches it as a device. */
+export const testableBy = (provider: Pick<IntegrationProvider, "extensionId" | "testableSettings"> | undefined, setting: AdapterSetting) =>
+  adapterSettingType(setting) === "address" && provider?.testableSettings.includes(setting.key) ? provider.extensionId ?? undefined : undefined
 
 /** The fields an extension declares for its connection (HAK-233), such as a service's API key. */
-export function AdapterSettingsFields({ declared, values, onChange, submitted, disabled, extension }: {
+export function AdapterSettingsFields({ declared, values, onChange, submitted, disabled, provider }: {
   declared: readonly AdapterSetting[]
   values: Record<string, string>
   onChange: (key: string, value: string) => void
   submitted: boolean
   disabled: boolean
-  /** The linked extension, so an address its code reaches can be tested. */
-  extension?: { id: string; manifest: V1ExtensionManifest }
+  /** The provider, so an address its code reaches can be tested. */
+  provider: Pick<IntegrationProvider, "extensionId" | "testableSettings">
 }) {
   const invalid = submitted ? invalidAdapterSetting(declared, values) : undefined
   return declared.map(setting => <SettingField key={setting.key} setting={setting} value={shown(setting, values)}
     onChange={value => onChange(setting.key, value)} disabled={disabled}
     problem={invalid?.key === setting.key ? settingIssue(setting, values) : undefined}
-    extensionId={extension && testable(setting, extension.manifest) ? extension.id : undefined} />)
+    extensionId={testableBy(provider, setting)} />)
 }
 
 export function SettingField({ setting, value, onChange, disabled, problem, extensionId }: {

@@ -80,6 +80,7 @@ export const actionLabels: Record<string, string> = {
   "integration.oauth-sign-out": "Extension account signed out",
   "integration.reconnect": "Integration reconnect requested",
   "integration.retire": "Integration retired",
+  "integration.replace": "Integration replaced",
   "integration.write.enable": "Device control enabled",
   "integration.write.disable": "Device control disabled",
   "extension.source.add": "Extension source added",

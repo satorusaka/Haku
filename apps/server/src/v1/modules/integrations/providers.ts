@@ -4,7 +4,7 @@
 // Execution (native code in the server or a sandboxed runtime module) is the server's concern; Studio,
 // publication and displays only see features and capabilities.
 import { homeAssistantSettings } from '@haku/contracts'
-import type { V1ExtensionAdapterSetting } from '@haku/contracts'
+import type { IconName, V1ExtensionAdapterSetting } from '@haku/contracts'
 
 export const providerKinds = ['home-assistant', 'extension'] as const
 export type ProviderKind = typeof providerKinds[number]
@@ -13,12 +13,17 @@ export type ProviderDescriptor = {
   kind: ProviderKind
   /** The name Haku gives a connection the Owner left unnamed, before the provider's own name. */
   title: string
+  /** Its Add integration card's line and icon; an extension's come from its manifest. */
+  description: string | null
+  icon: IconName | null
   /** Where its code runs. Native code ships in the server image; sandboxed code in an extension release. */
   execution: 'native' | 'sandbox'
   /** The address the Owner types, or null when the connection has none (an extension names its module). */
-  address: { protocols: readonly string[]; label: string } | null
+  address: { protocols: readonly string[]; placeholder: string } | null
   /** Sign-in strategies the provider accepts, in Studio's order. */
   signIn: readonly ('token' | 'oauth-at-address' | 'module')[]
+  /** How Studio asks for a token, when the provider takes one. */
+  token: { label: string; help: string } | null
   /** Capabilities: Haku's standard set, or the linked extension's declared ones on top. */
   capabilities: 'standard' | 'extension'
   /** Settings for the connection's Settings tab: built in, or the linked extension's `adapter.settings`. */
@@ -43,8 +48,11 @@ export const defaultCommandIntervalMs = 500
 const providers: Record<ProviderKind, ProviderDescriptor> = {
   'home-assistant': {
     kind: 'home-assistant', title: 'Home Assistant', execution: 'native',
-    address: { protocols: ['http:', 'https:'], label: 'Base URL' },
-    signIn: ['oauth-at-address', 'token'], capabilities: 'standard', settings: homeAssistantSettings,
+    description: 'Lights, climate, media, sensors and calendars from your Home Assistant server.', icon: 'home',
+    address: { protocols: ['http:', 'https:'], placeholder: 'http://192.168.1.20:8123' },
+    signIn: ['oauth-at-address', 'token'],
+    token: { label: 'Long-lived access token', help: 'Create one under Security in your Home Assistant profile.' },
+    capabilities: 'standard', settings: homeAssistantSettings,
     features: { artwork: true, history: 'capability', calendarRanges: 'native', slowFirstStart: false },
     // Home Assistant's own calls are cheap and its lights, players and switches answer fast; covers, climate and fans are slow.
     commandIntervals: {
@@ -54,8 +62,8 @@ const providers: Record<ProviderKind, ProviderDescriptor> = {
     },
   },
   extension: {
-    kind: 'extension', title: 'Extension', execution: 'sandbox', address: null,
-    signIn: ['module'], capabilities: 'extension', settings: 'extension',
+    kind: 'extension', title: 'Extension', execution: 'sandbox', description: null, icon: null, address: null,
+    signIn: ['module'], token: null, capabilities: 'extension', settings: 'extension',
     features: { artwork: true, history: 'module', calendarRanges: 'derived', slowFirstStart: true },
     commandIntervals: {},
   },

@@ -8,11 +8,11 @@ import {
   Alert02Icon as TriangleAlertIcon,
   ArrowLeft02Icon as ArrowLeftIcon,
   TouchInteraction01Icon,
+  ArrowDataTransferHorizontalIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
-import { homeAssistantSettings } from "@haku/contracts"
 import { useEffect, useRef, useState } from "react"
-import { Link, useParams, useSearchParams } from "react-router"
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
 import { studioApi, type Integration, type IntegrationResource } from "@/api/client"
 import { isNotFound, problemMessage } from "@/api/errors"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
@@ -31,7 +31,7 @@ import { LiveShell } from "@/features/live-shell"
 import { useInstalledExtensions } from "@/features/extensions/data"
 import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { integrationKeys, refreshIntegrations, supportsControl, useIntegration, useIntegrationResources, useReconnectIntegration, useSetResourceColor, useSetResourceEnabled } from "./data"
+import { integrationKeys, refreshIntegrations, supportsControl, useIntegration, useIntegrationReplacement, useProvider, useIntegrationResources, useReconnectIntegration, useSetResourceColor, useSetResourceEnabled } from "./data"
 import { CalendarColorMenu } from "./calendar-color"
 import {
   columnLabel, ConnectionStatus, withParts, IntegrationToolbar, useKindLabel, lastContact, resourceCount, ResourceStatus,
@@ -42,7 +42,9 @@ import { IntegrationSettings } from "./integration-settings"
 import { IntegrationLifecycle } from "./integration-lifecycle"
 import { RuntimeStatusSection } from "./runtime-status"
 import { AccessSection } from "./access-section"
-import { clearHomeAssistantSignInDraft, homeAssistantSignInOutcome, withoutSignInOutcome } from "./home-assistant-sign-in"
+import { clearSignInDraft, readSignInReturn, signInOutcome, withoutSignInReturn } from "./address-sign-in"
+import { ReplacedNotice, type Replaced } from "./replaced-notice"
+import { usedBy } from "./replacement-choices"
 
 export default function IntegrationDetail() {
   const { integrationId = "" } = useParams()
@@ -87,29 +89,37 @@ function IntegrationContent({ integration, heading, error }: {
   const [policyTarget, setPolicyTarget] = useState<boolean | null>(null)
   const policySwitch = useRef<HTMLElement>(null)
   const reconnect = useReconnectIntegration(integration.id)
-  // The linked extension's settings get their own tab (doc 12).
-  const linked = useInstalledExtensions().data?.find(item => item.id === integration.extensionId)
-  // Home Assistant declares its own (HAK-390), and its device control moves there.
-  const homeAssistant = integration.kind === "home-assistant"
-  const declared = homeAssistant ? homeAssistantSettings : linked?.manifest.adapter?.settings ?? []
+  // What the provider declares gets its own tab (doc 12, HAK-390).
+  const provider = useProvider(integration)
+  const declared = provider?.settings ?? []
+  const usage = useIntegrationReplacement(integration.id, null)
+  // Landing here from Replace: say what moved once, then drop it from the history entry.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [replaced] = useState(() => (location.state as { replaced?: Replaced } | null)?.replaced)
+  useEffect(() => {
+    if ((location.state as { replaced?: Replaced } | null)?.replaced) navigate(location.pathname + location.search, { replace: true, state: null })
+  }, [location, navigate])
   const connection = useIntegrationConnection(integration)
   // Device control is a setting like any other (HAK-390): there whenever the connection has something to control.
-  const controllable = homeAssistant || integration.allowDeviceControl || Boolean(linked?.manifest.runtime?.actions) ||
+  const controllable = provider?.controls || integration.allowDeviceControl ||
     Boolean(catalog.data?.some(supportsControl))
   const tabs = ["overview", ...declared.length || controllable ? ["settings"] : [], "resources"]
   const requested = params.get("tab") ?? "overview"
   const active = tabs.includes(requested) ? requested : "overview"
   const openTab = (value: string) => setParams(value === "overview" ? {} : { tab: value }, { replace: true })
   // A list setting makes the resources (a bus stop per item), so an empty catalog points there.
-  const listSetting = homeAssistant ? undefined : declared.find(setting => setting.type === "choices")
-  // Back from Sign in with Home Assistant: say how it went once, then drop it from the address.
+  const listSetting = provider?.builtIn ? undefined : declared.find(setting => setting.type === "choices")
+  // Back from signing in at the provider's address: say how it went once, then drop it from the page's address.
   // An extension's sign-in reads its own outcome beside its Sign in button.
-  const [signInOutcome] = useState(() => homeAssistant ? homeAssistantSignInOutcome(params) : null)
+  const signsInHere = integration.kind !== "extension"
+  const [returned] = useState(() => signsInHere ? readSignInReturn(params) : null)
+  const signedIn = returned && signInOutcome(returned, provider?.title ?? "the provider")
   useEffect(() => {
-    if (!homeAssistant || !params.has("signIn")) return
-    clearHomeAssistantSignInDraft()
-    setParams(withoutSignInOutcome(params), { replace: true })
-  }, [homeAssistant, params, setParams])
+    if (!signsInHere || !params.has("signIn")) return
+    clearSignInDraft()
+    setParams(withoutSignInReturn(params), { replace: true })
+  }, [signsInHere, params, setParams])
   const cap = [...new Set(catalog.data?.filter(resource => resource.availability !== "retired").flatMap(resource => resource.capabilities) ?? [])]
   // On the Settings tab, device control is one more settings row (HAK-390). The switch still asks first.
   const deviceControlSetting = <SettingsSection title="Device control">
@@ -127,13 +137,17 @@ function IntegrationContent({ integration, heading, error }: {
           <h1 ref={heading} tabIndex={-1} className="wrap-anywhere text-2xl leading-8 font-normal outline-none">{integration.name}</h1>
           <p className="mt-2 text-sm text-haku-secondary">{kindOf(integration)}</p>
         </div>
-        {integration.enabled && <ActionMenu label="Integration actions">
-          <MenuItem closeOnClick disabled={reconnect.isPending} onClick={() => reconnect.mutate()}>
+        <ActionMenu label="Integration actions">
+          {integration.enabled && <MenuItem closeOnClick disabled={reconnect.isPending} onClick={() => reconnect.mutate()}>
             <StudioIcon icon={RefreshIcon} aria-hidden />Reconnect
+          </MenuItem>}
+          <MenuItem render={<Link to={`/integrations/${integration.id}/replace`} />}>
+            <StudioIcon icon={ArrowDataTransferHorizontalIcon} aria-hidden />Replace with another…
           </MenuItem>
-        </ActionMenu>}
+        </ActionMenu>
       </div>
-      {signInOutcome && <Alert variant={signInOutcome.ok ? "success" : "error"} className="mt-3" role={signInOutcome.ok ? "status" : "alert"}>{signInOutcome.text}</Alert>}
+      {replaced && <ReplacedNotice replaced={replaced} />}
+      {signedIn && <Alert variant={signedIn.ok ? "success" : "error"} className="mt-3" role={signedIn.ok ? "status" : "alert"}>{signedIn.text}</Alert>}
       {error && <Alert variant="error" className="mt-3">Couldn’t refresh connection status.</Alert>}
       {reconnect.isError && <Alert variant="error" className="mt-3">{problemMessage(reconnect.error)}</Alert>}
       {reconnect.isSuccess && <p className="mt-2 text-sm text-haku-secondary" role="status">Reconnect requested. Status updates when the provider responds.</p>}
@@ -156,13 +170,14 @@ function IntegrationContent({ integration, heading, error }: {
             <dl>
               <DetailRow label="Status"><ConnectionStatus status={integration.status} /></DetailRow>
               <DetailRow label="Last contact">{lastContact(integration.lastGoodAt)}</DetailRow>
-              <IntegrationAddressRow integration={integration} />
+              <IntegrationAddressRow integration={integration} provider={provider} />
               <DetailRow label="Resources">{catalog.isError ? "Unavailable" : catalog.isPending ? "Loading…" : resourceCount(catalog.data)}</DetailRow>
+              <DetailRow label="Used by">{usage.data ? usedBy(usage.data) ?? "Nothing yet" : usage.isError ? "Unavailable" : "Loading…"}</DetailRow>
               {integration.resourcesOmitted ? <DetailRow label="Left out">
                 {`${integration.resourcesOmitted} over the 2,000-resource limit`}
               </DetailRow> : null}
               {cap.length > 0 && <DetailRow label="Capabilities" mono>{cap.join(", ")}</DetailRow>}
-              {integration.kind !== "home-assistant" && integration.extensionId && <LinkedExtension id={integration.extensionId} />}
+              {integration.extensionId && <LinkedExtension id={integration.extensionId} />}
               {integration.rejectedReports ? <DetailRow label="Rejected reports">
                 {`${integration.rejectedReports} since the server started. The extension sent data that doesn’t match its capability.`}
               </DetailRow> : null}
@@ -181,12 +196,12 @@ function IntegrationContent({ integration, heading, error }: {
       {!declared.length && controllable && <TabsPanel value="settings">
         <div className="grid max-w-3xl gap-6 px-4 pt-4 pb-8 sm:px-6 lg:px-10">{deviceControlSetting}</div>
       </TabsPanel>}
-      {declared.length > 0 && (linked || homeAssistant) && <TabsPanel value="settings">
+      {declared.length > 0 && provider && <TabsPanel value="settings">
         {connection.isPending ? <p role="status" className="flex items-center gap-2 px-4 py-6 sm:px-6 lg:px-10"><Spinner />Loading settings…</p>
           : connection.isError ? <EmptyState icon={<StudioIcon icon={PlugIcon} />} title="Couldn’t load settings" description={problemMessage(connection.error)}
             action={<Button variant="outline" onClick={() => void connection.refetch()}><StudioIcon icon={RefreshIcon} />Try again</Button>} />
-          : <IntegrationSettings integration={integration} declared={declared} title={linked?.manifest.title ?? integration.name}
-            extension={linked} saved={connection.data?.settings} resources={catalog.data} phone={phone}>
+          : <IntegrationSettings integration={integration} declared={declared} title={provider.builtIn ? integration.name : provider.title}
+            provider={provider} saved={connection.data?.settings} resources={catalog.data} phone={phone}>
             {controllable && deviceControlSetting}
           </IntegrationSettings>}
       </TabsPanel>}
