@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { once } from 'node:events'
-import { networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 import pg from 'pg'
-import { WebSocketServer } from 'ws'
 import { v1ExtensionManifestSchema } from '@haku/contracts'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
@@ -21,14 +18,12 @@ import { githubExtensions } from '../test-support/fake-github-extensions.mjs'
 const origin = 'https://haku.test'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const password = 'test-only-adapter-context-password'
-const adapterAddress = Object.values(networkInterfaces()).flat().find(item =>
-  item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
 const jsonBytes = value => Buffer.from(JSON.stringify(value))
 const fromFile = bytes => ({ type: 'file', size: bytes.length, encoding: 'base64', content: bytes.toString('base64') })
 
 const arrivals = {
   name: 'example.buses.arrivals.v1',
-  report: { type: 'object', required: ['stop'], properties: { stop: { type: 'string', maxLength: 64 } } },
+  report: { type: 'object', required: ['stop'], properties: { stop: { type: 'string', maxLength: 64 }, context: { type: 'string', maxLength: 1000 } } },
   actions: {},
 }
 const adapter = {
@@ -39,7 +34,7 @@ const adapter = {
   ],
 }
 
-test('manifests declare adapter settings with distinct keys', () => {
+test('manifests declare settings with distinct keys', () => {
   const base = { formatVersion: 1, id: 'example.buses', title: 'Buses', repository: 'example/buses', version: '1.0.0',
     compatibility: { serverMajor: 1 }, widgets: [] }
   const parsed = v1ExtensionManifestSchema.parse({ ...base, adapter })
@@ -64,6 +59,18 @@ test('typed settings take their defaults, are checked and stored as text', () =>
   assert.throws(() => resolveAdapterSettings(declaration, {}), { code: 'INVALID_ADAPTER_SETTINGS' }, 'a number without a default is required')
 })
 
+/** Lists three stops, the nearer one first by order, and reports what Haku gave it. */
+const code = `const started = Math.random()
+globalThis.__module = {
+  catalog: async () => [
+    { key: '59073', label: 'A stop far away', capabilities: ['${arrivals.name}'], order: 1 },
+    { key: '59009', label: 'Z stop next door', capabilities: ['${arrivals.name}'], order: 0 },
+    { key: 'extra', label: 'Unordered', capabilities: ['${arrivals.name}'] },
+  ],
+  refresh: async (ctx, keys) => keys.map(key => ({ key, capability: '${arrivals.name}',
+    value: { stop: key, context: JSON.stringify({ started, settings: ctx.settings, household: ctx.household ?? null }) } })),
+}`
+
 function githubFixture(repository) {
   const sha = randomBytes(20).toString('hex')
   const files = new Map()
@@ -71,7 +78,10 @@ function githubFixture(repository) {
   const manifest = {
     formatVersion: 1, id: 'example.buses', title: 'Buses', repository, version: '1.0.0', compatibility: { serverMajor: 1 },
     widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }], adapter,
+    runtime: { module: { path: 'runtime/module.js', sha256: sha256(Buffer.from(code)) }, refreshSeconds: 15,
+      location: { precision: 'precise', purpose: 'Finds the bus stops near home.' } },
   }
+  files.set(`/repos/${repository}/contents/runtime/module.js?ref=${sha}`, fromFile(Buffer.from(code)))
   files.set(`/repos/${repository}/contents/capabilities/0.json?ref=${sha}`, fromFile(bytes))
   files.set(`/repos/${repository}/contents/haku-extension.json?ref=${sha}`, fromFile(jsonBytes(manifest)))
   files.set(`/repos/${repository}/git/ref/tags/v1.0.0`, { ref: 'refs/tags/v1.0.0', object: { type: 'commit', sha } })
@@ -83,42 +93,7 @@ function githubFixture(repository) {
   }
 }
 
-/** An adapter that records each hello and lists two stops, the nearer one first by order. */
-async function fakeAdapter(t) {
-  const hellos = []
-  const peer = new WebSocketServer({ host: adapterAddress, port: 0 })
-  t.after(async () => {
-    for (const socket of peer.clients) socket.terminate()
-    await new Promise(resolve => peer.close(resolve))
-  })
-  await once(peer, 'listening')
-  peer.on('connection', (socket, incoming) => {
-    const token = incoming.headers.authorization?.slice(7)
-    let seq = 0
-    let generation
-    const send = body => socket.send(JSON.stringify({ ...body, v: 1, generation, seq: ++seq }))
-    socket.on('message', data => {
-      const frame = JSON.parse(data.toString())
-      if (frame.type === 'hello') {
-        hellos.push(frame)
-        generation = frame.generation
-        const snapshotId = randomUUID()
-        send({ type: 'ready', adapterName: 'Buses', adapterVersion: '1.0', providerInstanceId: token, capabilities: [arrivals.name] })
-        send({ type: 'catalog', snapshotId, batch: 0, final: true, resources: [
-          { key: '59073', label: 'A stop far away', capabilities: [arrivals.name], order: 1 },
-          { key: '59009', label: 'Z stop next door', capabilities: [arrivals.name], order: 0 },
-          { key: 'extra', label: 'Unordered', capabilities: [arrivals.name] },
-        ] })
-        send({ type: 'baseline.end', snapshotId })
-      } else if (frame.type === 'ping') {
-        send({ type: 'pong', nonce: frame.nonce })
-      }
-    })
-  })
-  return { hellos, port: peer.address().port }
-}
-
-test('linked adapters get the household location and the Owner’s adapter settings', { skip: !database || !adapterAddress, timeout: 30000 }, async t => {
+test('modules get the household location and the Owner’s plain settings, and secrets stay sealed', { skip: !database, timeout: 30000 }, async t => {
   const suffix = randomBytes(8).toString('hex')
   const name = 'haku_adapter_context_' + suffix
   const role = 'haku_adapter_context_' + suffix
@@ -145,23 +120,17 @@ test('linked adapters get the household location and the Owner’s adapter setti
   url.password = rolePassword
   pool = new pg.Pool({ connectionString: url.href })
 
-  const fake = await fakeAdapter(t)
-  const hostname = 'buses-adapter.test'
-  const socketOptions = { privateDockerHosts: new Set([hostname]), lookupAll: async host => {
-    if (host !== hostname) throw new Error('Unknown fixture hostname')
-    return [{ address: adapterAddress, family: 4 }]
-  } }
   const repository = 'example-public/buses'
   const key = randomBytes(32)
-  lifecycle = createIntegrationLifecycle(pool, key, socketOptions)
-  const code = opaqueToken()
+  lifecycle = createIntegrationLifecycle(pool, key)
+  const setupCode = opaqueToken()
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: randomBytes(32), integrations: lifecycle,
-    setup: { digest: digestToken(code), expiresAt: Date.now() + 600_000 }, extensions: githubExtensions(githubFixture(repository)),
+    setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600_000 }, extensions: githubExtensions(githubFixture(repository)),
   })
   await lifecycle.start()
   const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
-  const login = await inject('POST', '/auth/bootstrap', { code, username: 'Owner', password })
+  const login = await inject('POST', '/auth/bootstrap', { code: setupCode, username: 'Owner', password })
   const ownerCookie = login.headers['set-cookie'].split(';')[0]
   async function owner(method, path, payload, status = 200) {
     const response = await inject(method, path, payload, ownerCookie)
@@ -180,10 +149,9 @@ test('linked adapters get the household location and the Owner’s adapter setti
   await owner('POST', '/extensions/sources', { url: 'https://github.com/' + repository }, 201)
   const preview = await owner('GET', '/extensions/catalog/release?repository=' + repository + '&version=1.0.0')
   const { version, manifestDigest, githubId, commit } = preview
-  const extension = (await owner('POST', '/extensions/installed', { repository, version, manifestDigest, githubId, commit }, 201)).extension
+  const extension = (await owner('POST', '/extensions/installed', { repository, version, manifestDigest, githubId, commit, allowRuntime: true }, 201)).extension
 
-  const endpoint = 'ws://' + hostname + ':' + fake.port
-  const config = { name: 'Buses', kind: 'adapter', endpoint, credential: randomUUID(), extensionId: extension.id }
+  const config = { name: 'Buses', kind: 'extension', endpoint: 'haku-runtime://example.buses', extensionId: extension.id }
 
   // A required setting must be filled in, and only declared settings are taken.
   const missing = await owner('POST', '/integrations/test', config, 422)
@@ -191,20 +159,20 @@ test('linked adapters get the household location and the Owner’s adapter setti
   assert.deepEqual(missing.issues.map(issue => issue.path), ['/settings/accountKey'])
   const unknown = await owner('POST', '/integrations/test', { ...config, settings: { accountKey: 'test-account-key-k1', other: 'x' } }, 422)
   assert.deepEqual(unknown.issues.map(issue => issue.path), ['/settings/other'])
-  // An unlinked adapter gets neither the household nor settings.
-  const { extensionId: _unused, ...unlinked } = config
-  // It can't serve the extension's capability, so it tests incompatible, but it was still greeted.
-  assert.equal((await owner('POST', '/integrations/test', unlinked)).result, 'incompatible')
-  assert.equal('household' in fake.hellos.at(-1), false)
-  assert.equal('settings' in fake.hellos.at(-1), false)
-
   assert.equal((await owner('POST', '/integrations/test', { ...config, settings: { accountKey: ' test-account-key-k1 ' } })).result, 'ready')
-  assert.deepEqual(fake.hellos.at(-1).settings, { accountKey: 'test-account-key-k1' })
-  assert.equal(fake.hellos.at(-1).household, null)
 
   const created = await owner('POST', '/integrations', { ...config, settings: { accountKey: 'test-account-key-k1', radius: '20' } }, 201)
-  await waitFor(async () => (await owner('GET', `/integrations/${created.id}`)).status === 'ready')
-  assert.deepEqual(fake.hellos.at(-1).settings, { accountKey: 'test-account-key-k1', radius: '20' })
+  const seen = async () => {
+    const { rows: [row] } = await pool.query(`
+      SELECT integration.connection_generation AS generation, resource.id AS resource FROM haku_v1.integrations AS integration
+      JOIN haku_v1.resources AS resource ON resource.integration_id = integration.id
+      WHERE integration.id = $1 AND resource.external_key = '59009'`, [created.id])
+    if (!row) return undefined
+    const { value } = lifecycle.observations.read(created.id, row.generation, row.resource, arrivals.name, true)
+    return value && JSON.parse(value.context)
+  }
+  const first = await waitFor(seen)
+  assert.deepEqual([first.settings, first.household], [{ radius: '20' }, null], 'the module never sees the secret itself')
 
   // The secret never comes back; plain settings do.
   const connection = await owner('GET', `/integrations/${created.id}/connection`)
@@ -214,29 +182,24 @@ test('linked adapters get the household location and the Owner’s adapter setti
   // A long value: a short one could turn up in random ciphertext by chance.
   assert.equal(stored.settings_envelope.includes('test-account-key-k1'), false)
 
-  // Pickers follow the adapter's order, then label.
+  // Pickers follow the module's order, then label.
   const resources = await owner('GET', `/integrations/${created.id}/resources`)
   assert.deepEqual(Object.fromEntries(resources.items.map(item => [item.label, item.order])),
     { 'A stop far away': 1, 'Z stop next door': 0, Unordered: undefined })
 
-  // Setting the household location reconnects the adapter with it.
-  const before = fake.hellos.length
+  // Setting the household location restarts the module with it.
   await owner('PUT', '/household/location', { label: 'Home', latitude: 1.43, longitude: 103.84, timeZone: 'Asia/Singapore' })
-  await waitFor(() => fake.hellos.length > before && fake.hellos.at(-1).household)
-  assert.deepEqual(fake.hellos.at(-1).household, { latitude: 1.43, longitude: 103.84, timeZone: 'Asia/Singapore' })
-  assert.deepEqual(fake.hellos.at(-1).settings, { accountKey: 'test-account-key-k1', radius: '20' })
-  // Formats don't change what adapters get, so they stay connected.
-  const settled = fake.hellos.length
+  const placed = await waitFor(async () => { const now = await seen(); return now?.household && now })
+  assert.deepEqual(placed.household, { latitude: 1.43, longitude: 103.84, timeZone: 'Asia/Singapore' })
+  assert.deepEqual(placed.settings, { radius: '20' })
+  assert.notEqual(placed.started, first.started)
+  // Formats don't change what modules get, so they keep running.
   await owner('PUT', '/household/formats', { locale: null, hourCycle: 'auto', units: 'auto' })
   await sleep(200)
-  assert.equal(fake.hellos.length, settled)
+  assert.equal((await waitFor(seen)).started, placed.started)
 
-  // A new key at the same endpoint reconnects with the stored token; left-out settings keep their values.
-  await owner('PUT', `/integrations/${created.id}`, { name: 'Buses', kind: 'adapter', endpoint, settings: { accountKey: 'k2' } })
-  await waitFor(() => fake.hellos.at(-1).settings?.accountKey === 'k2')
-  assert.deepEqual(fake.hellos.at(-1).settings, { accountKey: 'k2', radius: '20' })
-  // Rotating the token keeps the settings.
-  await owner('PUT', `/integrations/${created.id}/credential`, { credential: config.credential })
-  await waitFor(async () => (await owner('GET', `/integrations/${created.id}`)).status === 'ready')
-  assert.deepEqual(fake.hellos.at(-1).settings, { accountKey: 'k2', radius: '20' })
+  // New settings reach the module; left-out ones, secrets included, keep their values.
+  await owner('PUT', `/integrations/${created.id}`, { ...config, extensionId: undefined, settings: { radius: '5' } })
+  await waitFor(async () => (await seen())?.settings.radius === '5')
+  assert.deepEqual((await owner('GET', `/integrations/${created.id}/connection`)).settings, { accountKey: { set: true }, radius: { value: '5' } })
 })

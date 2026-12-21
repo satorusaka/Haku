@@ -51,7 +51,7 @@ export function resourceGroups(items: readonly BindableLight[], suggested?: (ite
   return [...lead, ...[...byIntegration].sort(([first], [second]) => first.localeCompare(second))
     .map(([value, members]): ResourceGroup => ({ value, items: [...members].sort(byCatalogOrder) }))]
 }
-/** The adapter's order first, when it gives one, then by label. */
+/** The provider's order first, when it gives one, then by label. */
 function byCatalogOrder(a: BindableLight, b: BindableLight) {
   return (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || a.label.localeCompare(b.label)
 }

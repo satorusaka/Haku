@@ -9,7 +9,7 @@ import { networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 import pg from 'pg'
-import { WebSocket, WebSocketServer } from 'ws'
+import { WebSocket } from 'ws'
 import { createV1App } from '../src/v1/app.ts'
 import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
 import { acquireV1Database, inV1Transaction } from '../src/v1/database.ts'
@@ -33,7 +33,7 @@ import { pairDisplay } from '../test-support/pairing.mjs'
 const database = process.env.HAKU_V1_TEST_DATABASE_URL
 const origin = 'https://haku.test'
 const password = 'test-local-owner-password'
-const testAdapterAddress = Object.values(networkInterfaces()).flat().find(item =>
+const lanAddress = Object.values(networkInterfaces()).flat().find(item =>
   item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
 
 test('v1 owner setup and local sessions enforce origin, scope and expiry', { skip: !database }, async (t) => {
@@ -582,7 +582,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('PUT', member, { session: ownerSession })).statusCode, 204)
       const cipher = integrationCredentialCipher(randomBytes(32))
       const integration = await inV1Transaction(pool, db => registerIntegration(db, cipher, {
-        name: 'Fixture adapter', kind: 'adapter', endpoint: 'wss://adapter.test/ws', credential: 'test-only-provider-key',
+        name: 'Fixture provider', kind: 'home-assistant', endpoint: 'https://ha.test', credential: 'test-only-provider-key',
       }))
       const { generation } = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, integration.id))
       const sensor = { key: 'temperature', label: 'Temperature', capabilities: ['sensor.number.v1'] }
@@ -597,7 +597,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         availability: 'unavailable', allowDeviceControl: false, enabled: true, disabledAt: null, publishedWidgetCount: 0, key: sensor.key,
       })
       const summary = { id: resource.id, integrationId: integration.id, label: sensor.label, capabilities: sensor.capabilities,
-        availability: 'unavailable', allowDeviceControl: false, integrationName: 'Fixture adapter', icon: null }
+        availability: 'unavailable', allowDeviceControl: false, integrationName: 'Fixture provider', icon: null }
       assert.equal((await request('GET', catalogPath, { session: editorCookie })).statusCode, 403)
       assert.equal((await request('GET', otherList, { session: editorCookie })).statusCode, 404)
       const list = async (query = '') => { const r = await request('GET', available + query, { session: editorCookie }); assert.equal(r.statusCode, 200, r.body); return r.json().items
@@ -605,7 +605,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.deepEqual((await list()).map(item => item.label).sort(), ['Light', 'Temperature'])
       assert.deepEqual(await list('?capability=sensor.number.v1'), [summary])
       assert.deepEqual(await list('?q=temp'), [summary])
-      assert.deepEqual(await list('?q=fixture%20ad&capability=light.power.v1'), [(await list()).find(item => item.label === 'Light')])
+      assert.deepEqual(await list('?q=fixture%20pro&capability=light.power.v1'), [(await list()).find(item => item.label === 'Light')])
       assert.deepEqual(await list('?q=%25'), [])
       assert.equal((await list()).find(item => item.label === 'Light').icon, 'lightbulb', 'the icon the integration suggests')
       // The Owner sees the same resources from any Space.
@@ -661,69 +661,39 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await request('GET', available, { session: ownerSession })).statusCode, 404)
     })
 
-    await t.test('the Owner enrolls an external integration and its catalog survives disable, reconnect and restart', {
-      skip: !testAdapterAddress, timeout: 10000,
+    await t.test('the Owner enrolls an integration and its catalog survives disable, reconnect and restart', {
+      skip: !lanAddress, timeout: 30000,
     }, async t => {
-      const hostname = 'external-fixture.test'
-      const credential = 'disposable-enrollment-key'
+      const fixture = await fakeHomeAssistant(t, lanAddress)
+      const { credential, accountId } = fixture
       const rotatedCredential = 'disposable-rotated-key'
-      const concurrentCredentials = new Set(['disposable-competing-key-a', 'disposable-competing-key-b'])
-      const acceptedCredentials = new Set([credential, rotatedCredential, ...concurrentCredentials])
-      const providerInstanceId = randomUUID()
-      let announcedProviderId = providerInstanceId
-      const pendingProbes = []
-      const sensor = { key: 'temperature', label: 'Indoor temperature', capabilities: ['sensor.number.v1'] }
-      const peer = new WebSocketServer({ host: testAdapterAddress, port: 0,
-        verifyClient: ({ req }, done) => done(acceptedCredentials.has(req.headers.authorization?.slice(7)), 401) })
-      t.after(async () => {
-        for (const socket of peer.clients) socket.terminate()
-        await new Promise(resolve => peer.close(resolve))
-      })
-      await once(peer, 'listening')
-      const active = new Map()
-      peer.on('connection', (socket, incoming) => {
-        socket.once('message', data => {
-          const { generation, integrationId, type } = JSON.parse(data.toString())
-          assert.equal(type, 'hello')
-          const snapshotId = randomUUID()
-          let seq = 0
-          const send = body => socket.send(JSON.stringify({ ...body, v: 1, generation, seq: ++seq }))
-          const token = incoming.headers.authorization.slice(7)
-          active.set(integrationId, { generation, send, socket, token })
-          socket.once('close', () => {
-            if (active.get(integrationId)?.socket === socket) active.delete(integrationId)
-          })
-          const announce = () => {
-            send({ type: 'ready', adapterName: 'Fixture sensor', adapterVersion: '1.0', providerInstanceId: announcedProviderId,
-              capabilities: sensor.capabilities })
-            const observedSensor = announcedProviderId === providerInstanceId ? sensor : { ...sensor, label: 'Replacement provider' }
-            send({ type: 'catalog', snapshotId, batch: 0, final: true, resources: [observedSensor] })
-            send({ type: 'observations', observations: [{
-              key: sensor.key, capability: 'sensor.number.v1', reportedAt: '2026-01-01T00:00:00Z',
-              availability: 'ready', value: { value: 21.5, unit: '°C' },
-            }] })
-            send({ type: 'baseline.end', snapshotId })
-          }
-          if (concurrentCredentials.has(token)) {
-            pendingProbes.push(announce)
-            if (pendingProbes.length !== 2) return
-            concurrentCredentials.clear()
-            for (const queued of pendingProbes) queued()
-          } else {
-            announce()
-          }
-        })
-      })
+      const competing = ['disposable-competing-key-a', 'disposable-competing-key-b']
+      const accepted = new Set([credential, rotatedCredential, ...competing])
+      fixture.accepts = token => accepted.has(token)
+      let usedToken
+      // The two competing rotations test their tokens at once: neither is answered before both have asked.
+      let asked = 0
+      let bothAsked
+      const together = new Promise(resolve => { bothAsked = resolve })
+      fixture.beforeAuth = async token => {
+        usedToken = token
+        if (!competing.includes(token)) return
+        if (++asked === 2) bothAsked()
+        await together
+      }
+      const label = 'Fixture front light'
+      const [reported] = fixture.states
+      // Another account at the same address: Haku must not take its resources for this connection's.
+      const announce = other => {
+        fixture.accountId = other ?? accountId
+        fixture.states = [{ ...reported, attributes: { friendly_name: other ? 'Replacement provider' : 'Updated light' } }]
+      }
       const fixtureKey = randomBytes(32)
-      const options = { privateDockerHosts: new Set([hostname]), lookupAll: async name => {
-        if (name !== hostname) throw new Error('Unknown fixture hostname')
-        return [{ address: testAdapterAddress, family: 4 }]
-      } }
-      let lifecycle = createIntegrationLifecycle(pool, fixtureKey, options)
+      let lifecycle = createIntegrationLifecycle(pool, fixtureKey)
       let server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
       try {
-        const endpoint = 'ws://' + hostname + ':' + peer.address().port
-        const config = { name: 'Household sensor', kind: 'adapter', credential, endpoint }
+        const endpoint = fixture.origin
+        const config = { name: 'Household lights', kind: 'home-assistant', credential, endpoint }
         const integrations = '/integrations'
         const owner = (method, path, payload) => request(method, path, { server, session: ownerSession, payload })
         const count = async () => (await setupDb.query('SELECT count(*)::int AS count FROM haku_v1.integrations')).rows[0].count
@@ -731,7 +701,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal((await request('POST', integrations + '/test', { server, session: editorCookie, payload: config })).statusCode, 403)
         const tested = await owner('POST', integrations + '/test', config)
         assert.equal(tested.statusCode, 200, tested.body)
-        assert.deepEqual(tested.json(), { result: 'ready', capabilities: sensor.capabilities })
+        assert.equal(tested.json().result, 'ready')
+        assert.ok(tested.json().capabilities.includes('light.power.v1'))
         assert.equal(await count(), before)
         const wrong = { ...config, credential: 'wrong fixture credential' }
         assert.deepEqual((await owner('POST', integrations + '/test', wrong)).json(), { result: 'invalidCredentials', capabilities: [] })
@@ -750,11 +721,13 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         await assert.rejects(pool.query('UPDATE haku_v1.integrations SET provider_instance_id = $1 WHERE id = $2',
           [randomUUID(), integration.id]), { code: '42501' })
         const path = integrations + '/' + integration.id
+        const currentGeneration = async () => (await setupDb.query(
+          'SELECT connection_generation AS generation FROM haku_v1.integrations WHERE id = $1', [integration.id])).rows[0].generation
         const ready = async (previousGeneration = null) => {
-          for (let tick = 0; tick < 100; tick++) {
+          for (let tick = 0; tick < 200; tick++) {
             const report = (await owner('GET', path)).json()
-            const connection = active.get(integration.id)
-            if (report.status === 'ready' && connection && connection.generation !== previousGeneration) return connection
+            const generation = await currentGeneration()
+            if (report.status === 'ready' && generation && generation !== previousGeneration) return generation
             await sleep(20)
           }
           assert.fail('Integration did not reach a new baseline.')
@@ -762,11 +735,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         const first = await ready()
         const resources = async () => (await owner('GET', path + '/resources')).json().items
         const [resource] = await resources()
-        assert.equal(resource.label, sensor.label)
+        assert.equal(resource.label, label)
         assert.equal(resource.availability, 'ready')
-        first.send({ type: 'resources.changed', upserts: [{ ...sensor, label: 'Updated temperature' }], retiredKeys: [] })
-        for (let tick = 0; tick < 100 && (await resources())[0].label === sensor.label; tick++) await sleep(10)
-        assert.equal((await resources())[0].label, 'Updated temperature')
+        announce()
+        fixture.stateChange(fixture.entityId, { ...fixture.states[0], last_updated: '2026-01-01T01:02:03.000002+00:00' })
+        for (let tick = 0; tick < 100 && (await resources())[0].label === label; tick++) await sleep(10)
+        assert.equal((await resources())[0].label, 'Updated light')
         const report = (await owner('GET', path)).json()
         assert.ok(report.lastGoodAt)
         assert.ok(!JSON.stringify(report).includes(credential))
@@ -776,73 +750,74 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
         assert.equal(disabled.statusCode, 200, disabled.body)
         assert.equal(disabled.json().status, 'disabled')
         assert.equal((await resources())[0].availability, 'unavailable')
-        assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, first.generation, 999, {
-          upserts: [], retiredKeys: [sensor.key],
+        assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, first, 999, {
+          upserts: [], retiredKeys: [fixture.registryId],
         })), false)
         assert.equal((await resources())[0].id, resource.id)
         assert.equal((await owner('PUT', path + '/enabled', { enabled: true })).statusCode, 200)
-        const second = await ready(first.generation)
+        const second = await ready(first)
         assert.equal((await resources())[0].id, resource.id)
-        second.socket.terminate()
-        const retried = await ready(second.generation)
+        fixture.disconnect()
+        const retried = await ready(second)
         assert.equal((await resources())[0].id, resource.id)
 
         const credentialPath = path + '/credential'
         assert.equal((await request('PUT', credentialPath, { server, session: editorCookie, payload: { credential: rotatedCredential } })).statusCode, 403)
         assert.equal((await owner('PUT', credentialPath, { credential: wrong.credential })).statusCode, 422)
-        const replacementId = randomUUID()
-        announcedProviderId = replacementId
+        const replacementId = randomUUID().replaceAll('-', '')
+        announce(replacementId)
         const different = await owner('PUT', credentialPath, { credential: rotatedCredential })
         assert.equal(different.statusCode, 409, different.body)
         assert.equal(different.json().code, 'PROVIDER_CHANGED')
-        assert.equal(active.get(integration.id).generation, retried.generation)
-        announcedProviderId = providerInstanceId
+        assert.equal(await currentGeneration(), retried)
+        announce()
         assert.equal((await owner('PUT', credentialPath, { credential: rotatedCredential })).statusCode, 200)
-        const rotated = await ready(retried.generation)
-        assert.equal(rotated.token, rotatedCredential)
+        const rotated = await ready(retried)
+        assert.equal(usedToken, rotatedCredential)
         assert.equal((await resources())[0].id, resource.id)
-        assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, retried.generation, 999, {
-          upserts: [], retiredKeys: [sensor.key],
+        assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, retried, 999, {
+          upserts: [], retiredKeys: [fixture.registryId],
         })), false)
 
-        const competing = await Promise.all([...concurrentCredentials].map(candidate =>
+        const rotations = await Promise.all(competing.map(candidate =>
           owner('PUT', credentialPath, { credential: candidate })))
-        assert.deepEqual(competing.map(response => response.statusCode).sort(), [200, 409])
-        assert.equal(competing.find(response => response.statusCode === 409).json().code, 'INTEGRATION_CHANGED')
-        const competed = await ready(rotated.generation)
-        assert.notEqual(competed.token, rotatedCredential)
-        assert.equal((await owner('PUT', path, { ...config, name: 'Renamed sensor', credential: competed.token })).json().name, 'Renamed sensor')
-        const renamed = await ready(competed.generation)
+        assert.deepEqual(rotations.map(response => response.statusCode).sort(), [200, 409])
+        assert.equal(rotations.find(response => response.statusCode === 409).json().code, 'INTEGRATION_CHANGED')
+        const competed = await ready(rotated)
+        assert.notEqual(usedToken, rotatedCredential)
+        assert.equal((await owner('PUT', path, { ...config, name: 'Renamed lights', credential: usedToken })).json().name, 'Renamed lights')
+        const renamed = await ready(competed)
         const connectionPath = path + '/connection'
         assert.equal((await request('GET', connectionPath, { server, session: editorCookie })).statusCode, 403)
-        assert.deepEqual((await owner('GET', connectionPath)).json(), { id: integration.id, name: 'Renamed sensor', kind: 'adapter', endpoint })
+        const { settings: _settings, ...connection } = (await owner('GET', connectionPath)).json()
+        assert.deepEqual(connection, { id: integration.id, name: 'Renamed lights', kind: 'home-assistant', endpoint, signedIn: false })
         const { credential: _kept, ...withoutCredential } = config
-        const nameOnly = await owner('PUT', path, { ...withoutCredential, name: 'Kitchen sensor' })
+        const nameOnly = await owner('PUT', path, { ...withoutCredential, name: 'Kitchen lights' })
         assert.equal(nameOnly.statusCode, 200, nameOnly.body)
-        assert.equal(nameOnly.json().name, 'Kitchen sensor')
+        assert.equal(nameOnly.json().name, 'Kitchen lights')
         // A rename keeps the stored credential and the live session.
-        assert.equal(active.get(integration.id).generation, renamed.generation)
-        assert.equal((await owner('GET', connectionPath)).json().name, 'Kitchen sensor')
-        const moved = await owner('PUT', path, { ...withoutCredential, name: 'Kitchen sensor', endpoint: 'ws://' + hostname + ':1/elsewhere' })
+        assert.equal(await currentGeneration(), renamed)
+        assert.equal((await owner('GET', connectionPath)).json().name, 'Kitchen lights')
+        const moved = await owner('PUT', path, { ...withoutCredential, name: 'Kitchen lights', endpoint: 'http://' + lanAddress + ':1/elsewhere' })
         assert.equal(moved.statusCode, 409, moved.body)
         assert.equal(moved.json().code, 'INTEGRATION_CREDENTIAL_REQUIRED')
         assert.equal((await owner('GET', connectionPath)).json().endpoint, endpoint)
 
-        announcedProviderId = replacementId
+        announce(replacementId)
         assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
-        for (let tick = 0; tick < 100 && (await owner('GET', path)).json().status !== 'incompatible'; tick++) await sleep(10)
+        for (let tick = 0; tick < 100 && (await owner('GET', path)).json().status !== 'incompatible'; tick++) await sleep(20)
         assert.equal((await owner('GET', path)).json().status, 'incompatible')
         assert.deepEqual((await resources())[0], { ...resource, availability: 'stale' })
-        announcedProviderId = providerInstanceId
+        announce()
         assert.equal((await owner('POST', path + '/reconnect')).statusCode, 202)
-        const restored = await ready(renamed.generation)
+        const restored = await ready(renamed)
 
         await lifecycle.close()
         await server.close()
-        lifecycle = createIntegrationLifecycle(pool, fixtureKey, options)
+        lifecycle = createIntegrationLifecycle(pool, fixtureKey)
         server = createV1App(() => true, false, { pool, origin, cursorKey, integrations: lifecycle })
         await lifecycle.start()
-        await ready(restored.generation)
+        await ready(restored)
         assert.equal((await resources())[0].id, resource.id)
         assert.ok((await owner('GET', integrations)).json().items.some(item => item.id === integration.id && item.enabled))
       } finally {
@@ -852,9 +827,9 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     })
 
     await t.test('Home Assistant enrollment and reports are scoped to the authenticated account and registered lights', {
-      skip: !testAdapterAddress, timeout: 30000,
+      skip: !lanAddress, timeout: 30000,
     }, async t => {
-      const fixture = await fakeHomeAssistant(t, testAdapterAddress)
+      const fixture = await fakeHomeAssistant(t, lanAddress)
       const waitFor = async (poll, attempts = 150) => {
         for (let tick = 0; tick < attempts; tick++) {
           const result = await poll()
@@ -1463,7 +1438,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
 
       const cipher = integrationCredentialCipher(randomBytes(32))
       const integration = await inV1Transaction(pool, db => registerIntegration(db, cipher, {
-        name: 'Binding fixture', kind: 'adapter', endpoint: 'wss://fixture.test/ws', credential: 'test-only-provider-key',
+        name: 'Binding fixture', kind: 'home-assistant', endpoint: 'https://fixture.test', credential: 'test-only-provider-key',
       }))
       const { generation } = await inV1Transaction(pool, db => beginCatalogConnection(db, cipher, integration.id))
       const lifecycle = createIntegrationLifecycle(pool, randomBytes(32))

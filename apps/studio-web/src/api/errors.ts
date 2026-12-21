@@ -66,7 +66,7 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "INTEGRATION_IN_USE":
       return "Remove this connection’s widgets from published displays before retiring it."
     case "INVALID_ADAPTER_SETTINGS":
-      return "Check the extension’s settings. A secret needs entering again when the address changes."
+      return "Check the extension’s settings."
     case "INTEGRATION_CREDENTIAL_REQUIRED":
       return "Enter the token again to use a new address. Haku never sends a saved token to a different address."
     case "INTEGRATION_CHANGED":

@@ -164,7 +164,7 @@ function SettingRow({ setting, value, edited, stored, extension, phone, onChange
     value={value || null} items={[...setting.required ? [] : [{ value: "", label: "None" }], ...setting.options ?? []]} onChange={onChange} />
   // Text, numbers and addresses keep the add dialog's field, with its address test.
   return <SettingsBlock>
-    <SettingField setting={setting} value={value} onChange={onChange} disabled={false} kept={false}
+    <SettingField setting={setting} value={value} onChange={onChange} disabled={false}
       problem={value.trim() ? adapterSettingValueIssue(setting, value.trim()) : undefined}
       extensionId={type === "address" && extension?.manifest.runtime?.local.some(device => device.setting === setting.key) ? extension.id : undefined} />
   </SettingsBlock>

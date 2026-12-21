@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { integrationKeys, refreshIntegrations } from "./data"
-import { EditIntegrationConnection, editableConnection, useIntegrationConnection } from "./integration-connection"
+import { EditIntegrationConnection, useIntegrationConnection } from "./integration-connection"
 import { useHomeAssistantSignIn } from "./home-assistant-sign-in"
 
 const actions = {
@@ -52,14 +52,14 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
 
   const toggle = integration.enabled ? "disable" : "enable"
   return <div className="flex w-full flex-wrap items-center gap-2">
-    {editableConnection(integration) && <Button variant="outline" disabled={!connection.data} onClick={event => {
+    <Button variant="outline" disabled={!connection.data} onClick={event => {
       trigger.current = event.currentTarget
       setNotice("")
       setEditing(true)
       setEditOpen(true)
     }}>
       <StudioIcon icon={PencilEdit02Icon} />Edit connection
-    </Button>}
+    </Button>
     <Button variant="outline" onClick={event => show(toggle, event.currentTarget)}>
       <StudioIcon icon={PowerIcon} />{actions[toggle].label}
     </Button>
@@ -87,7 +87,7 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
       }}
       onDismissed={() => setAction(null)}
       finalFocus={() => trigger.current ?? fallbackFocus.current} />}
-    {editing && editableConnection(integration) && connection.data && <EditIntegrationConnection integration={integration}
+    {editing && connection.data && <EditIntegrationConnection integration={integration}
       endpoint={connection.data.endpoint} phone={phone} open={editOpen} onOpenChange={setEditOpen}
       onDone={message => { setNotice(message); setEditOpen(false) }} onDismissed={() => setEditing(false)}
       finalFocus={() => trigger.current ?? fallbackFocus.current} />}

@@ -7,7 +7,6 @@ import {
   Home01Icon as HomeIcon,
   InformationCircleIcon,
   PuzzleIcon as PackageIcon,
-  Plug01Icon as PlugIcon,
 } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
@@ -22,7 +21,6 @@ import { Button } from "@/components/ui/button"
 import { Card, CardFooter, CardHeader, CardDescription, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { LiveShell } from "@/features/live-shell"
 import { useInstalledExtensions, type InstalledExtension } from "@/features/extensions/data"
@@ -38,7 +36,6 @@ import {
 
 const providers = [
   { kind: "home-assistant", title: "Home Assistant", detail: "Connect lights from a Home Assistant server.", icon: HomeIcon },
-  { kind: "adapter", title: "External adapter", detail: "Connect an adapter you run using the Haku adapter protocol.", icon: PlugIcon },
 ] as const
 
 export default function AddIntegration() {
@@ -127,11 +124,10 @@ export default function AddIntegration() {
   </LiveShell>
 }
 
-export function validEndpoint(endpoint: string, homeAssistant: boolean) {
+export function validBaseUrl(endpoint: string) {
   try {
     const url = new URL(endpoint)
-    const protocols = homeAssistant ? ["http:", "https:"] : ["ws:", "wss:"]
-    return Boolean(url.hostname) && protocols.includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
+    return Boolean(url.hostname) && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
   } catch {
     return false
   }
@@ -154,9 +150,6 @@ function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocu
 }) {
   const homeAssistant = kind === "home-assistant"
   const formId = useId()
-  const extensionLabel = useId()
-  // An adapter can provide one installed extension's capabilities. The link is fixed once the connection is added.
-  const providers = (useInstalledExtensions().data ?? []).filter(item => item.manifest.capabilities?.length)
   const name = useRef<HTMLInputElement>(null)
   const endpoint = useRef<HTMLInputElement>(null)
   const credential = useRef<HTMLInputElement>(null)
@@ -172,11 +165,10 @@ function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocu
   const signingIn = homeAssistant && method === "sign-in"
   const signIn = useHomeAssistantSignIn()
   const [returnedOutcome, setReturnedOutcome] = useState(returned?.outcome)
-  // The linked extension's adapter settings, such as a service's API key.
+  // The extension's settings, such as a service's API key.
   const [settings, setSettings] = useState<Record<string, string>>({})
-  const linked = runtime ?? providers.find(item => item.id === config.extensionId)
   // Adding asks only for required settings; the rest are on the Settings tab (doc 12).
-  const declared = (linked?.manifest.adapter?.settings ?? []).filter(setting => setting.required)
+  const declared = (runtime?.manifest.adapter?.settings ?? []).filter(setting => setting.required)
   // ADR-025: writable connections start with device control on. The Owner can turn it off before saving.
   // A module that declares no actions has no controls, so its connection starts with device control off and doesn't ask.
   const controls = !runtime || runtime.manifest.runtime?.actions !== false
@@ -193,11 +185,11 @@ function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocu
     },
   })
   const normalized = {
-    ...config, name: config.name.trim() || undefined, endpoint: config.endpoint.trim(), extensionId: config.extensionId || undefined,
+    ...config, name: config.name.trim() || undefined, endpoint: config.endpoint.trim(),
     settings: adapterSettingsInput(declared, settings),
   }
   const validName = !/[\p{Cc}\p{Cs}]/u.test(config.name)
-  const validUrl = Boolean(runtime) || validEndpoint(normalized.endpoint, homeAssistant)
+  const validUrl = Boolean(runtime) || validBaseUrl(normalized.endpoint)
   const validCredential = Boolean(runtime) || signingIn || (Boolean(config.credential?.trim()) && !/[\p{Cc}\p{Cs}]/u.test(config.credential ?? ""))
   // Leaving for Home Assistant's login page keeps the form busy until the browser goes.
   const busy = create.isPending || signIn.isPending || signIn.isSuccess
@@ -215,11 +207,11 @@ function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocu
   const testMessage = testResult && failure instanceof RequestError ? failure.problem.testMessage : undefined
   // A connection whose extension reads the household location can't work until the Owner sets one (HAK-363).
   const household = useHousehold()
-  const needsLocation = Boolean(linked?.manifest.adapter?.household) && household.isSuccess && !household.data.location
+  const needsLocation = Boolean(runtime?.manifest.adapter?.household) && household.isSuccess && !household.data.location
 
   useEffect(() => { if (added) close.current?.focus() }, [added])
 
-  function change(field: "name" | "endpoint" | "credential" | "extensionId", value: string) {
+  function change(field: "name" | "endpoint" | "credential", value: string) {
     setConfig(current => ({ ...current, [field]: value }))
     create.reset()
     signIn.reset()
@@ -247,12 +239,12 @@ function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocu
     }
   }
 
-  const title = runtime ? `Connect ${runtime.manifest.title}` : homeAssistant ? "Connect Home Assistant" : "Connect external adapter"
+  const title = runtime ? `Connect ${runtime.manifest.title}` : "Connect Home Assistant"
   return <ResponsiveOverlay phone={phone} open={open} onOpenChange={next => { if (!pending.current) onOpenChange(next) }}
     onOpenChangeComplete={next => { if (!next) onDismissed() }} title={added ? "Integration added" : title}
     description={added ? `${added.name} is available in Integrations.` :
       runtime ? `Haku runs the ${runtime.manifest.title} extension on your server and reads the resources it reports.`
-      : homeAssistant ? "Each Home Assistant server is its own integration." : "Haku connects to your adapter and reads the resources it reports."}
+      : "Each Home Assistant server is its own integration."}
     initialFocus={phone ? undefined : name} finalFocus={finalFocus} showCloseButton={!added}
     footer={added ? <>
       <Button ref={close} variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>
@@ -267,22 +259,22 @@ function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocu
       <Field invalid={submitted && !validName}>
         <FieldLabel>Name <span className="text-haku-secondary">(optional)</span></FieldLabel>
         <Input ref={name} value={config.name} onChange={event => change("name", event.target.value)}
-          maxLength={120} placeholder={runtime ? runtime.manifest.title : homeAssistant ? "Home Assistant · Home" : "Weather station"} disabled={busy} />
+          maxLength={120} placeholder={runtime ? runtime.manifest.title : "Home Assistant · Home"} disabled={busy} />
         {submitted && !validName ? <FieldError match>Use a name without control characters.</FieldError>
           : <FieldDescription>{runtime ? `Leave this empty to call it ${runtime.manifest.title}.`
-            : homeAssistant ? "Leave this empty to use your Home Assistant’s location name." : "Leave this empty to use the name the adapter gives."}</FieldDescription>}
+            : "Leave this empty to use your Home Assistant’s location name."}</FieldDescription>}
       </Field>
       {!runtime && <>
       <Field invalid={submitted && !validUrl}>
-        <FieldLabel>{homeAssistant ? "Base URL" : "Adapter endpoint"}</FieldLabel>
-        <TestableAddress label={homeAssistant ? "Base URL" : "Adapter endpoint"} value={config.endpoint} disabled={busy}
-          run={typed => studioApi.testIntegrationAddress({ kind: homeAssistant ? "home-assistant" : "adapter", endpoint: typed })}>
+        <FieldLabel>Base URL</FieldLabel>
+        <TestableAddress label="Base URL" value={config.endpoint} disabled={busy}
+          run={typed => studioApi.testIntegrationAddress({ kind: "home-assistant", endpoint: typed })}>
           <Input ref={endpoint} type="url" value={config.endpoint} onChange={event => change("endpoint", event.target.value)}
-            placeholder={homeAssistant ? "https://home-assistant.example" : "wss://adapter.example/haku"}
+            placeholder="https://home-assistant.example"
             maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={busy} required />
         </TestableAddress>
-        {submitted && !validUrl ? <FieldError match>{homeAssistant ? "Enter an HTTP or HTTPS base URL." : "Enter a WS or WSS endpoint."}</FieldError>
-          : <FieldDescription>{homeAssistant ? "Plain HTTP is allowed only on your private network." : "Use WSS unless the server allows this private adapter host."}</FieldDescription>}
+        {submitted && !validUrl ? <FieldError match>Enter an HTTP or HTTPS base URL.</FieldError>
+          : <FieldDescription>Plain HTTP is allowed only on your private network.</FieldDescription>}
       </Field>
       {signingIn ? <Field>
         <FieldLabel>Sign-in</FieldLabel>
@@ -290,30 +282,16 @@ function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocu
         <Button type="button" variant="link" size="sm" className="h-auto justify-self-start px-0" disabled={busy}
           onClick={() => { setMethod("token"); signIn.reset(); setReturnedOutcome(undefined) }}>Use a long-lived access token instead</Button>
       </Field> : <Field invalid={submitted && !validCredential}>
-        <FieldLabel>{homeAssistant ? "Long-lived access token" : "Adapter token"}</FieldLabel>
+        <FieldLabel>Long-lived access token</FieldLabel>
         <Input ref={credential} type="password" value={config.credential ?? ""} onChange={event => change("credential", event.target.value)}
           autoComplete="off" maxLength={4096} disabled={busy} required />
         {submitted && !validCredential ? <FieldError match>Enter a valid token.</FieldError>
-          : <FieldDescription>{homeAssistant
-            ? "Create one under Security in your Home Assistant profile. Haku stores it encrypted on the server."
-            : "Haku stores this token encrypted on the server."}</FieldDescription>}
-        {homeAssistant && <Button type="button" variant="link" size="sm" className="h-auto justify-self-start px-0" disabled={busy}
-          onClick={() => { setMethod("sign-in"); create.reset() }}>Sign in with Home Assistant instead</Button>}
-      </Field>}
-      {!homeAssistant && providers.length > 0 && <Field>
-        <FieldLabel id={extensionLabel}>Extension</FieldLabel>
-        <Select items={[{ value: "", label: "None" }, ...providers.map(item => ({ value: item.id, label: item.manifest.title }))]}
-          value={config.extensionId ?? ""} onValueChange={value => change("extensionId", value ?? "")} disabled={busy}>
-          <SelectTrigger aria-labelledby={extensionLabel}><SelectValue /></SelectTrigger>
-          <SelectPopup alignItemWithTrigger={false}>
-            <SelectItem value="">None</SelectItem>
-            {providers.map(item => <SelectItem key={item.id} value={item.id}>{item.manifest.title}</SelectItem>)}
-          </SelectPopup>
-        </Select>
-        <FieldDescription>Choose the extension this adapter serves to use its capabilities. You can’t change this later.</FieldDescription>
+          : <FieldDescription>Create one under Security in your Home Assistant profile. Haku stores it encrypted on the server.</FieldDescription>}
+        <Button type="button" variant="link" size="sm" className="h-auto justify-self-start px-0" disabled={busy}
+          onClick={() => { setMethod("sign-in"); create.reset() }}>Sign in with Home Assistant instead</Button>
       </Field>}
       </>}
-      {!homeAssistant && <AdapterSettingsFields declared={declared} values={settings} submitted={submitted} disabled={busy} extension={linked}
+      {runtime && <AdapterSettingsFields declared={declared} values={settings} submitted={submitted} disabled={busy} extension={runtime}
         onChange={(key, value) => { setSettings(current => ({ ...current, [key]: value })); create.reset() }} />}
       {controls && <Field>
         <FieldLabel className="flex justify-between gap-3">
@@ -326,7 +304,7 @@ function Connect({ kind, runtime, returned, phone, open, onOpenChange, finalFocu
       </Field>}
       {needsLocation && <Alert variant="warning">
         <StudioIcon icon={CircleAlertIcon} aria-hidden /><AlertTitle>Set the household location first</AlertTitle>
-        <AlertDescription>{linked!.manifest.title} uses the household location, and it isn’t set yet.</AlertDescription>
+        <AlertDescription>{runtime!.manifest.title} uses the household location, and it isn’t set yet.</AlertDescription>
         <AlertAction><Button variant="outline" size="sm" render={<Link to="/settings" />}>Set location</Button></AlertAction>
       </Alert>}
       {(failure || testFailure || returnedOutcome) && <Alert variant="error" role="alert">

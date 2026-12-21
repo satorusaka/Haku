@@ -4,7 +4,8 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 
-export async function fakeHomeAssistant(t, address) {
+/** A Home Assistant server at `address`, for as long as `t` runs. `port` defaults to a free one. */
+export async function fakeHomeAssistant(t, address, port = 0) {
   const http = createServer((request, response) => {
     const url = new URL(request.url, 'http://fake')
     if (request.method === 'POST' && (url.pathname === '/auth/token' || url.pathname === '/auth/revoke')) {
@@ -24,7 +25,7 @@ export async function fakeHomeAssistant(t, address) {
     await new Promise(resolve => server.close(resolve))
     await new Promise(resolve => http.close(resolve))
   })
-  http.listen(0, address)
+  http.listen(port, address)
   await once(http, 'listening')
   const credential = 'disposable-home-assistant-key'
   const accountId = randomUUID().replaceAll('-', '')
@@ -50,6 +51,9 @@ export async function fakeHomeAssistant(t, address) {
     bulkRegistry: true,
     beforeRegistryReply: async () => {},
     serviceReply: () => ({ success: true, result: {} }),
+    /** Whether a token signs in, and what to wait for before answering it. */
+    accepts: token => token === fixture.credential,
+    beforeAuth: async () => {},
   }
   // Home Assistant's own sign-in (auth API): codes from /auth/authorize, refresh tokens traded for access tokens that
   // the WebSocket accepts, and revocation. A code is single-use and checked against its client ID and PKCE challenge.
@@ -97,7 +101,9 @@ export async function fakeHomeAssistant(t, address) {
       const message = JSON.parse(raw.toString())
       if (!authenticated) {
         assert.equal(message.type, 'auth')
-        authenticated = message.access_token === fixture.credential
+        await fixture.beforeAuth(message.access_token)
+        if (socket.readyState !== socket.OPEN) return
+        authenticated = fixture.accepts(message.access_token)
         send({ type: authenticated ? 'auth_ok' : 'auth_invalid', ha_version: '2026.10.0' })
         return
       }

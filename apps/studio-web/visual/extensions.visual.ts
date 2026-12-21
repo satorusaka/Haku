@@ -36,7 +36,7 @@ const installed = {
   activeVersion: "1.0.0", previousVersion: null, manifest: manifest("1.0.0"), commit: pin.commit, manifestDigest: pin.manifestDigest,
   update: updateState(),
 }
-const integration = { id: uuid("31"), name: "Living room thermometer", kind: "adapter", status: "ready", enabled: true,
+const integration = { id: uuid("31"), name: "Living room thermometer", kind: "extension", status: "ready", enabled: true,
   allowDeviceControl: false, lastGoodAt: date }
 const display = { id: uuid("21"), spaceId: uuid("11"), name: "Climate panel", archived: false, lastSeenAt: date,
   activeRevisionId: uuid("22"), publishedAt: date, publishedControlCount: 0,

@@ -29,7 +29,7 @@ import { pickerLimit, prunedEntries, resourceGroups, ResourceList, type EntryOve
 
 export type BindableLight = {
   id: string; label: string; availability: string; allowDeviceControl: boolean; capabilities: readonly string[]; integrationName?: string
-  /** Where the adapter places it, lowest first, such as bus stops nearest first. Unordered ones follow by label. */
+  /** Where the provider places it, lowest first, such as bus stops nearest first. Unordered ones follow by label. */
   order?: number
   /** The icon the integration suggests, from the Haku icon set. Icon settings start with it. */
   icon?: string | null
