@@ -17,9 +17,9 @@ async function mockIntegrations(page: Page) {
   const list = [
     active,
     { ...active, id: cabin, name: "Home Assistant · Cabin", status: "offline" },
-    { ...active, id: weather, name: "Weather station", kind: "adapter" },
-    { ...active, id: garage, name: "Garage sensors", kind: "adapter", status: "incompatible" },
-    { ...active, id: storage, name: "Storage metrics", kind: "adapter", enabled: false, status: "disabled" },
+    { ...active, id: weather, name: "Weather station", kind: "extension" },
+    { ...active, id: garage, name: "Garage sensors", kind: "extension", status: "incompatible" },
+    { ...active, id: storage, name: "Storage metrics", kind: "extension", enabled: false, status: "disabled" },
   ]
   // Reachable by its address only, so the list baselines stay as they are.
   const hidden = [{ ...active, id: buses, name: "Bus arrivals", kind: "extension" }]
@@ -56,8 +56,8 @@ async function mockIntegrations(page: Page) {
     signIn: null as Record<string, unknown> | null, access: null as Record<string, unknown> | null, deviceStarts: 0 }
   // Cabin signed in with Home Assistant; Home uses a long-lived access token.
   const signedIn: Record<string, boolean> = { [incumbent]: false, [cabin]: true }
-  const endpoints: Record<string, string> = { [incumbent]: "http://192.168.1.20:8123", [cabin]: "https://cabin.example", [weather]: "wss://weather.example/haku",
-    [garage]: "wss://garage.example/haku", [storage]: "haku-runtime://example.metrics",
+  const endpoints: Record<string, string> = { [incumbent]: "http://192.168.1.20:8123", [cabin]: "https://cabin.example", [weather]: "haku-runtime://example.weather",
+    [garage]: "haku-runtime://example.garage", [storage]: "haku-runtime://example.metrics",
     [buses]: "haku-runtime://satorusaka.sgbus" }
   const paged = (items: unknown[]) => ({ items, nextCursor: null })
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
@@ -99,12 +99,12 @@ async function mockIntegrations(page: Page) {
     if (path === "/integrations" && method === "POST") {
       const body = route.request().postDataJSON()
       state.tests.push(body)
-      // Adding tests first: the first adapter added is unreachable, the next one passes.
+      // Adding tests first: the first Home Assistant added is unreachable, the next one passes.
       if (!String(body.endpoint).startsWith("haku-runtime://") && ++state.addRequests === 1) {
         return route.fulfill({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Unprocessable Content",
           status: 422, code: "INTEGRATION_TEST_FAILED", testResult: "unreachable", requestId: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e99" }) })
       }
-      const added = { ...active, id: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15", name: body.name ?? "Weather station adapter", kind: body.kind }
+      const added = { ...active, id: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15", name: body.name ?? "Home Assistant · Lake", kind: body.kind }
       list.push(added)
       return ok(added, 201)
     }
@@ -218,7 +218,7 @@ test("device parts sit under their device by their own name (ADR-036)", async ({
   const catalog = page.getByRole(info.project.name === "phone-390" ? "list" : "table", { name: "Resources", exact: true })
   const rows = catalog.getByRole(info.project.name === "phone-390" ? "listitem" : "row")
   await expect(rows.filter({ hasText: "Fan mode" })).toHaveAttribute("data-part", "true")
-  const names = await rows.evaluateAll(items => items.map(item => item.querySelector("td, p")?.textContent ?? ""))
+  const names = await rows.evaluateAll(items => items.map(item => item.querySelector("td, div > div")?.textContent ?? ""))
   expect(names.filter(Boolean)).toEqual(["Bedroom AC", "Fan mode", "Target temperature", "Front light", "Porch light"])
   await expect(catalog.getByRole("switch", { name: "Enable Bedroom AC · Fan mode" })).toBeChecked()
   await expect(page).toHaveScreenshot("I7-parts.png", { scale: "css" })
@@ -245,31 +245,32 @@ test("integration filters use the URL and list errors can retry", async ({ page 
   await expect(list.getByText("Home Assistant · Home", { exact: true })).toBeVisible()
 })
 
-test("adding an external adapter tests it in one step and only stops when the test fails", async ({ page }, info) => {
+test("adding Home Assistant with a token tests it in one step and only stops when the test fails", async ({ page }, info) => {
   const state = await mockIntegrations(page)
   await page.goto("integrations/new")
-  await page.getByRole("button", { name: "Add External adapter" }).click()
-  const dialog = page.getByRole("dialog", { name: "Connect external adapter" })
-  const endpoint = dialog.getByRole("textbox", { name: "Adapter endpoint" })
-  await endpoint.fill("https://adapter.example/haku")
-  await dialog.getByLabel("Adapter token").fill("fixture-credential")
+  await page.getByRole("button", { name: "Add Home Assistant" }).click()
+  const dialog = page.getByRole("dialog", { name: "Connect Home Assistant" })
+  const endpoint = dialog.getByRole("textbox", { name: "Base URL" })
+  await endpoint.fill("wss://lake.example")
+  await dialog.getByRole("button", { name: "Use a long-lived access token instead" }).click()
+  await dialog.getByLabel("Long-lived access token").fill("fixture-credential")
   const add = dialog.getByRole("button", { name: "Add integration" })
   await add.click()
-  await expect(dialog.getByText("Enter a WS or WSS endpoint.")).toBeVisible()
+  await expect(dialog.getByText("Enter an HTTP or HTTPS base URL.")).toBeVisible()
   expect(state.addRequests).toBe(0)
-  await endpoint.fill("wss://adapter.example/haku")
-  await dialog.getByRole("button", { name: "Test Adapter endpoint" }).click()
-  await expect(dialog.getByText("Haku reached adapter.example.")).toBeVisible()
+  await endpoint.fill("https://lake.example")
+  await dialog.getByRole("button", { name: "Test Base URL" }).click()
+  await expect(dialog.getByText("Haku reached Home Assistant 2026.12.1 at lake.example.")).toBeVisible()
   await add.click()
   await expect(dialog.getByRole("alert")).toContainText("Couldn’t reach the provider")
   await add.click()
   const success = page.getByRole("dialog", { name: "Integration added" })
-  await expect(success.getByText("Weather station adapter is available in Integrations.")).toBeVisible()
+  await expect(success.getByText("Home Assistant · Lake is available in Integrations.")).toBeVisible()
   await expect(success.getByRole("link", { name: "Open integration" })).toHaveAttribute("href", /integrations\/0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e15$/)
   await capture(page, info, "K13b-integration-added")
   await expect(success.getByRole("button", { name: "Close", exact: true })).toBeFocused()
   await success.getByRole("button", { name: "Close", exact: true }).click()
-  await expect(page.getByRole("button", { name: "Add External adapter" })).toBeFocused()
+  await expect(page.getByRole("button", { name: "Add Home Assistant" })).toBeFocused()
   expect(state.addRequests).toBe(2)
   expect(state.tests.at(-1)).not.toHaveProperty("name")
 })
@@ -445,8 +446,8 @@ test("a connection that runs extension code shows its status and recent log (HAK
   await expect(section.getByRole("list", { name: "Recent log, newest first" })).toHaveCount(0)
 
   // Connections that don't run code here have no such section.
-  await page.goto(`integrations/${weather}`)
-  await expect(page.getByText("wss://weather.example/haku")).toBeVisible()
+  await page.goto(`integrations/${incumbent}`)
+  await expect(page.getByRole("heading", { name: "Home Assistant · Home" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Extension code" })).toHaveCount(0)
 })
 
@@ -454,6 +455,7 @@ test("a connection that runs extension code shows its status and recent log (HAK
 const busExtension = {
   id: "61e0b3a2-5c1d-4f7e-8a90-000000000061", packageKey: "example.bus", repository: "example-public/haku-bus-arrivals", curated: false,
   githubId: "9002", activeVersion: "1.0.1", previousVersion: null, commit: "a".repeat(40), manifestDigest: "9".repeat(64),
+  update: { policy: "automatic", override: null, checkedAt: lastGoodAt, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null },
   manifest: {
     formatVersion: 1, id: "example.bus", title: "Bus arrivals", repository: "example-public/haku-bus-arrivals", version: "1.0.1",
     compatibility: { serverMajor: 1 }, widgets: [{ path: "arrivals.widget.json", sha256: "c".repeat(64) }],
@@ -566,8 +568,8 @@ test("an extension that runs on the server is added from Add integration, with n
   await kinds.getByRole("button", { name: "Add Bus arrivals" }).click()
   const dialog = page.getByRole("dialog", { name: "Connect Bus arrivals" })
   await expect(dialog.getByRole("textbox", { name: "Name (optional)" })).toHaveAttribute("placeholder", "Bus arrivals")
-  await expect(dialog.getByLabel("Adapter endpoint")).toHaveCount(0)
-  await expect(dialog.getByLabel("Adapter token")).toHaveCount(0)
+  await expect(dialog.getByLabel("Base URL")).toHaveCount(0)
+  await expect(dialog.getByLabel("Long-lived access token")).toHaveCount(0)
   await expect(dialog.getByText("Allow device control")).toHaveCount(0)
   await dialog.getByLabel("LTA account key").fill("fixture-account-key")
   await capture(page, info, "K10b-connect-runtime-extension")
@@ -593,8 +595,8 @@ test("a runtime connection reads as its extension and edits only its name and se
   const dialog = page.getByRole("dialog", { name: "Edit connection" })
   await expect(dialog.getByText("Rename this connection.")).toBeVisible()
   await expect(dialog.getByLabel("LTA account key")).toHaveCount(0)
-  await expect(dialog.getByLabel("Adapter endpoint")).toHaveCount(0)
-  await expect(dialog.getByLabel(/Adapter token/)).toHaveCount(0)
+  await expect(dialog.getByLabel("Base URL")).toHaveCount(0)
+  await expect(dialog.getByLabel(/access token/)).toHaveCount(0)
 })
 
 test("extension settings ask for a choice, a number, a toggle and a testable address (HAK-233)", async ({ page }, info) => {

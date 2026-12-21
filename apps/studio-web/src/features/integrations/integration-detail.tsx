@@ -91,7 +91,7 @@ function IntegrationContent({ integration, heading, error }: {
   const linked = useInstalledExtensions().data?.find(item => item.id === integration.extensionId)
   // Home Assistant declares its own (HAK-390), and its device control moves there.
   const homeAssistant = integration.kind === "home-assistant"
-  const declared = homeAssistant ? homeAssistantSettings : integration.kind !== "home-assistant" ? linked?.manifest.adapter?.settings ?? [] : []
+  const declared = homeAssistant ? homeAssistantSettings : linked?.manifest.adapter?.settings ?? []
   const connection = useIntegrationConnection(integration)
   // Device control is a setting like any other (HAK-390): there whenever the connection has something to control.
   const controllable = homeAssistant || integration.allowDeviceControl || Boolean(linked?.manifest.runtime?.actions) ||
@@ -164,7 +164,7 @@ function IntegrationContent({ integration, heading, error }: {
               {cap.length > 0 && <DetailRow label="Capabilities" mono>{cap.join(", ")}</DetailRow>}
               {integration.kind !== "home-assistant" && integration.extensionId && <LinkedExtension id={integration.extensionId} />}
               {integration.rejectedReports ? <DetailRow label="Rejected reports">
-                {`${integration.rejectedReports} since the server started. The adapter sent data that doesn’t match its capability.`}
+                {`${integration.rejectedReports} since the server started. The extension sent data that doesn’t match its capability.`}
               </DetailRow> : null}
               <DetailRow label="Available to">Every Space</DetailRow>
             </dl>
@@ -418,7 +418,7 @@ function PolicyDialog({ integration, enabled, phone, open, onOpenChange, afterCl
   </ResponsiveOverlay>
 }
 
-/** The installed extension whose capabilities an external adapter provides (ADR-031). */
+/** The installed extension a connection runs. */
 function LinkedExtension({ id }: { id: string }) {
   const extension = useInstalledExtensions().data?.find(item => item.id === id)
   return <DetailRow label="Extension">{extension

@@ -40,7 +40,7 @@ const addressTestInput = z.union([
     key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/),
     value: z.string().min(1).max(512),
   }),
-  z.strictObject({ kind: z.enum(['home-assistant', 'adapter']), endpoint: z.string().min(1).max(2048) }),
+  z.strictObject({ kind: z.literal('home-assistant'), endpoint: z.string().min(1).max(2048) }),
 ])
 // Sign in with Home Assistant as a new connection at this address. Other providers sign in once their connection exists.
 const newSignInInput = z.strictObject({
@@ -55,7 +55,7 @@ const signInAgainInput = z.strictObject({
   name: integrationConfigurationFields.shape.name.optional(),
 })
 const credentialInput = z.strictObject({ credential: integrationCredentialSchema })
-// An extension or adapter connection provides the capabilities of one installed extension, fixed for its life (ADR-031).
+// An extension connection provides the capabilities of one installed extension, fixed for its life (ADR-031).
 const testFields = integrationConfigurationFields.extend({
   extensionId: z.uuid().toLowerCase().nullable().optional(), settings: adapterSettingsInputSchema.optional(),
 })
@@ -85,7 +85,7 @@ export function registerIntegrationRoutes(
   app.post('/api/v1/integrations/address-test', { bodyLimit: 4096 }, async request => {
     await requireOwner(pool, request)
     const input = validate(addressTestInput, request.body)
-    return 'kind' in input ? lifecycle.testEndpoint(input.kind, input.endpoint) : lifecycle.testAddress(input.extensionId, input.key, input.value)
+    return 'kind' in input ? lifecycle.testEndpoint(input.endpoint) : lifecycle.testAddress(input.extensionId, input.key, input.value)
   })
 
   app.get('/api/v1/integrations', async request => {
@@ -123,7 +123,7 @@ export function registerIntegrationRoutes(
     await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
     const current = await readIntegrationConfiguration(pool, integrationId)
-    // The linked extension's adapter settings: plain values to edit, and only whether each secret one is set.
+    // The linked extension's settings: plain values to edit, and only whether each secret one is set.
     const declared = (await readSettingsDeclaration(pool, current.kind, current.extensionId))?.settings ?? []
     const stored: Record<string, string> = current.settingsEnvelope ? lifecycle.openSettings(integrationId, current.settingsEnvelope) : {}
     const settings = declared.length ? Object.fromEntries(declared.map(setting =>

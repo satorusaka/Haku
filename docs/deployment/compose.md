@@ -55,7 +55,7 @@ A fresh v1 install uses the project-scoped `v1_pg_data` volume at the PostgreSQL
 
 PostgreSQL creates `haku_migrator` and `haku_app` during first initialization. The migrator owns the database and schema. The app login is restricted to the operations required to serve v1. The DB service alone has the PostgreSQL bootstrap password. Changing a secret file for an existing volume also requires changing that PostgreSQL role's password. Keep the role names when rotating passwords.
 
-Haku reaches Home Assistant and the optional identity provider over the Compose-managed outbound network. Use provider addresses reachable from the container. For an external adapter that needs cleartext WebSockets over a dedicated private Docker network, attach Haku and the adapter to that network and allow the adapter's service name with `HAKU_V1_PRIVATE_ADAPTER_HOSTS`. Prefer WSS for adapters reached outside that private network.
+Haku reaches Home Assistant and the optional identity provider over the Compose-managed outbound network. Use provider addresses reachable from the container. An extension reaches a service on your network at the address you type for it in Studio, so publish that service on a LAN address the container can reach.
 
 ## Proxy
 

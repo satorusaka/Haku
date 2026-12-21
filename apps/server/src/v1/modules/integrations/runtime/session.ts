@@ -1,17 +1,16 @@
-// A runtime module as a connection (ADR-041, HAK-205). It produces the same adapter frames an external adapter sends
-// and passes them through the same ingress, so catalog limits, capability checks and report schemas apply unchanged.
+// A runtime module as a connection (ADR-041, HAK-205). What the module returns goes
+// through the provider ingress, so catalog limits, capability checks and report schemas apply before Haku keeps it.
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { adapterV1BatchSize, v2StandardCapabilities } from '@haku/contracts'
+import { providerBatchSize, v2StandardCapabilities } from '@haku/contracts'
 import { historyWindowSpan, negotiateHistory } from '@haku/contracts/v3'
 import type { HistoryRequest } from '@haku/contracts/v3'
 import { shapeHistory } from './history.ts'
 import type { RuntimeHistoryOutcome } from './history.ts'
-import type { AdapterV1FromAdapter, AdapterV1Invocation, V2CapabilityRegistry } from '@haku/contracts'
-import { AdapterProtocolError, createAdapterIngress } from '../adapter-ingress.ts'
-import { AdapterEndpointError } from '../adapter-socket.ts'
-import type { AdapterContext } from '../external-session.ts'
-import { providerEvent } from '../provider-events.ts'
+import type { ProviderFrame, ProviderInvocation, V2CapabilityRegistry } from '@haku/contracts'
+import { ProviderProtocolError, createProviderIngress } from '../provider-ingress.ts'
+import { EndpointError } from '../endpoint-policy.ts'
+import type { AdapterContext } from '../adapter-context.ts'
 import type { ProviderEvent, ProviderSessionOutcome } from '../provider-events.ts'
 import type { OAuthState } from './broker.ts'
 import { startRunner } from './host.ts'
@@ -28,7 +27,7 @@ const keysPerCall = 20
 const eventsPerCall = 50
 const eventQueue = 500
 const frameKinds = new Set(['catalog', 'resources.changed', 'observations', 'baseline.end', 'result', 'ready'])
-/** The most capabilities an adapter's ready frame advertises. */
+/** The most capabilities a module's ready frame advertises. */
 const adapterReadyCapabilities = 16
 /** The most search results a module's `options` handler returns (doc 12). */
 const optionsMax = 50
@@ -92,7 +91,7 @@ export type RuntimeStatus = {
 }
 const logLines = 50
 
-type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
+type Observation = Extract<ProviderFrame, { type: 'observations' }>['observations'][number]
 
 
 export class RuntimeModuleError extends Error {}
@@ -144,12 +143,10 @@ export async function connectRuntimeModule(
   const definition = options.runtimeDisabled ? undefined
     : connection.runtimeModule?.name === name ? connection.runtimeModule : options.runtimeModules?.get(name)
   // Off, or not registered: the connection can't work until the Owner fixes it, so don't retry quickly.
-  if (!definition) throw new AdapterEndpointError('restrictedEndpoint')
-  const { generation } = connection
-  const ingress = createAdapterIngress(generation, connection.capabilities, connection.onRejected)
+  if (!definition) throw new EndpointError('restrictedEndpoint')
+  const ingress = createProviderIngress(connection.capabilities, connection.onRejected)
   const lifetime = new AbortController()
   const signal = lifetime.signal
-  let seq = 0
   let baseline = false
   let runner: Runner | undefined
   const saved = connection.persistent ? options.runtimeStore : undefined
@@ -187,9 +184,9 @@ export async function connectRuntimeModule(
   function emit(frame: Record<string, unknown>) {
     const next = emitting.then(async () => {
       signal.throwIfAborted()
-      if (!frameKinds.has(String(frame.type))) throw new AdapterProtocolError('Unknown frame.')
-      const update = ingress.accept(Buffer.from(JSON.stringify({ v: 1, generation, seq: ++seq, ...frame })))
-      if (update && !('nonce' in update)) await onUpdate(providerEvent(update), signal)
+      if (!frameKinds.has(String(frame.type))) throw new ProviderProtocolError('Unknown frame.')
+      const update = ingress.accept(frame)
+      if (update) await onUpdate(update, signal)
     })
     emitting = next.catch(() => {})
     return next
@@ -198,8 +195,8 @@ export async function connectRuntimeModule(
   async function report(value: unknown) {
     if (value == null) return
     const items = observations(value)
-    for (let index = 0; index < items.length; index += adapterV1BatchSize) {
-      await emit({ type: 'observations', observations: items.slice(index, index + adapterV1BatchSize) })
+    for (let index = 0; index < items.length; index += providerBatchSize) {
+      await emit({ type: 'observations', observations: items.slice(index, index + providerBatchSize) })
     }
   }
 
@@ -305,13 +302,12 @@ export async function connectRuntimeModule(
       const own = offered.filter(name => !Object.hasOwn(v2StandardCapabilities, name))
       const capabilities = [...new Set([...own, ...named, ...offered])].filter(name => typeof name === 'string').slice(0, adapterReadyCapabilities)
       await emit({
-        type: 'ready', major: 1, adapterName: `Haku runtime · ${definition.name}`, adapterVersion: '1',
-        providerInstanceId: providerInstanceFor(definition.name), capabilities,
+        type: 'ready', providerInstanceId: providerInstanceFor(definition.name), capabilities,
       })
       const snapshotId = randomUUID()
-      for (let batch = 0; batch === 0 || batch * adapterV1BatchSize < resources.length; batch++) {
-        const slice = resources.slice(batch * adapterV1BatchSize, (batch + 1) * adapterV1BatchSize)
-        await emit({ type: 'catalog', snapshotId, batch, final: (batch + 1) * adapterV1BatchSize >= resources.length, resources: slice })
+      for (let batch = 0; batch === 0 || batch * providerBatchSize < resources.length; batch++) {
+        const slice = resources.slice(batch * providerBatchSize, (batch + 1) * providerBatchSize)
+        await emit({ type: 'catalog', snapshotId, batch, final: (batch + 1) * providerBatchSize >= resources.length, resources: slice })
       }
       keys = resources.map(resource => resource.key)
       await refresh(keys)
@@ -330,7 +326,7 @@ export async function connectRuntimeModule(
       return 'stopped'
     } catch (error) {
       if (signal.aborted) return 'stopped'
-      if (error instanceof AdapterProtocolError) return 'incompatible'
+      if (error instanceof ProviderProtocolError) return 'incompatible'
       problem = moduleProblem(error)
       return 'offline'
     } finally {
@@ -343,7 +339,7 @@ export async function connectRuntimeModule(
     closed,
     /** The module's own message for why it stopped, such as a setting it needs (HAK-363). */
     problem: () => problem,
-    invoke(invocation: AdapterV1Invocation) {
+    invoke(invocation: ProviderInvocation) {
       if (!baseline || signal.aborted || !definition.runtime.actions || Date.parse(invocation.expiresAt) <= Date.now()) return false
       void (async () => {
         const result = await call('invoke', [{ key: invocation.key, capability: invocation.capability, action: invocation.action, args: invocation.args }])
@@ -379,8 +375,8 @@ export async function connectRuntimeModule(
       const next = resources.map(resource => resource.key)
       const retiredKeys = keys.filter(key => !next.includes(key))
       try {
-        for (let start = 0; start === 0 || start < resources.length; start += adapterV1BatchSize) {
-          const upserts = resources.slice(start, start + adapterV1BatchSize)
+        for (let start = 0; start === 0 || start < resources.length; start += providerBatchSize) {
+          const upserts = resources.slice(start, start + providerBatchSize)
           await emit({ type: 'resources.changed', upserts, retiredKeys: start === 0 ? retiredKeys : [] })
         }
       } catch { return false }

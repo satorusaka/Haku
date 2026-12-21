@@ -17,26 +17,19 @@ export type AdapterSetting = Omit<V1ExtensionAdapterSetting, "type"> & { type?: 
 /** What the server says is stored for each setting: a plain value, or only whether a secret one is set. */
 export type SavedAdapterSettings = Record<string, { set: boolean } | { value: string | null }>
 
-/** The stored value or secret this field can keep when left empty. Secrets are only kept at the same address. */
-function keeps(setting: AdapterSetting, saved: SavedAdapterSettings | undefined, moved: boolean) {
-  const stored = saved?.[setting.key]
-  if (!stored || moved) return false
-  return "set" in stored ? stored.set : Boolean(stored.value)
-}
-
 /** What the field shows: what the Owner typed, or the manifest's default for a choice, number or toggle. */
 const shown = (setting: AdapterSetting, values: Record<string, string>) => values[setting.key] ?? adapterSettingDefault(setting)
 
 /** Why the setting's value can't be sent, or undefined when it can. */
-function settingIssue(setting: AdapterSetting, values: Record<string, string>, saved: SavedAdapterSettings | undefined, moved: boolean) {
+function settingIssue(setting: AdapterSetting, values: Record<string, string>) {
   const value = shown(setting, values).trim()
-  if (!value) return setting.required && !keeps(setting, saved, moved) ? `Enter ${setting.label}.` : undefined
+  if (!value) return setting.required ? `Enter ${setting.label}.` : undefined
   return adapterSettingValueIssue(setting, value)
 }
 
 /** The first setting the Owner still has to fix, or undefined when every value can be sent. */
-export function invalidAdapterSetting(declared: readonly AdapterSetting[], values: Record<string, string>, saved?: SavedAdapterSettings, moved = false) {
-  return declared.find(setting => settingIssue(setting, values, saved, moved))
+export function invalidAdapterSetting(declared: readonly AdapterSetting[], values: Record<string, string>) {
+  return declared.find(setting => settingIssue(setting, values))
 }
 
 /** Only the values the Owner typed: the server keeps stored ones, or the defaults, for the rest. */
@@ -45,49 +38,41 @@ export function adapterSettingsInput(declared: readonly AdapterSetting[], values
   return entries.length ? Object.fromEntries(entries) : undefined
 }
 
-/** Starting values for an edit form: plain settings show what's stored, secrets start empty. */
-export function savedAdapterValues(saved: SavedAdapterSettings | undefined) {
-  return Object.fromEntries(Object.entries(saved ?? {}).flatMap(([key, stored]) => "value" in stored && stored.value ? [[key, stored.value]] : []))
-}
-
 /** Whether the extension's own code reaches this setting's address as a device, so Haku can test it. */
 const testable = (setting: AdapterSetting, manifest: V1ExtensionManifest | undefined) =>
   adapterSettingType(setting) === "address" && Boolean(manifest?.runtime?.local.some(device => device.setting === setting.key))
 
-/** The fields an extension declares for its adapter (ADR-016 amendment, HAK-233), such as a service's API key. */
-export function AdapterSettingsFields({ declared, values, onChange, submitted, disabled, saved, moved = false, extension }: {
+/** The fields an extension declares for its connection (HAK-233), such as a service's API key. */
+export function AdapterSettingsFields({ declared, values, onChange, submitted, disabled, extension }: {
   declared: readonly AdapterSetting[]
   values: Record<string, string>
   onChange: (key: string, value: string) => void
   submitted: boolean
   disabled: boolean
-  saved?: SavedAdapterSettings
-  moved?: boolean
   /** The linked extension, so an address its code reaches can be tested. */
   extension?: { id: string; manifest: V1ExtensionManifest }
 }) {
-  const invalid = submitted ? invalidAdapterSetting(declared, values, saved, moved) : undefined
+  const invalid = submitted ? invalidAdapterSetting(declared, values) : undefined
   return declared.map(setting => <SettingField key={setting.key} setting={setting} value={shown(setting, values)}
-    onChange={value => onChange(setting.key, value)} disabled={disabled} kept={keeps(setting, saved, moved)}
-    problem={invalid?.key === setting.key ? settingIssue(setting, values, saved, moved) : undefined}
+    onChange={value => onChange(setting.key, value)} disabled={disabled}
+    problem={invalid?.key === setting.key ? settingIssue(setting, values) : undefined}
     extensionId={extension && testable(setting, extension.manifest) ? extension.id : undefined} />)
 }
 
-export function SettingField({ setting, value, onChange, disabled, kept, problem, extensionId }: {
+export function SettingField({ setting, value, onChange, disabled, problem, extensionId }: {
   setting: AdapterSetting
   value: string
   onChange: (value: string) => void
   disabled: boolean
-  kept: boolean
   problem: string | undefined
   extensionId: string | undefined
 }) {
   const labelId = useId()
   const type = adapterSettingType(setting)
-  const optional = !setting.required || kept
+  const optional = !setting.required
   const name = `adapter-setting-${setting.key}`
   const label = <FieldLabel id={labelId}>{setting.label}{optional && type !== "toggle" && <span className="text-haku-secondary"> (optional)</span>}</FieldLabel>
-  const note = setting.secret ? kept ? "Leave this empty to keep the saved one." : "Haku stores this encrypted on the server." : undefined
+  const note = setting.secret ? "Haku stores this encrypted on the server." : undefined
   const description = [setting.help, note].filter(Boolean).join(" ")
   const footer = problem ? <FieldError match>{problem}</FieldError> : description && <FieldDescription>{description}</FieldDescription>
 

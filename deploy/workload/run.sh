@@ -16,7 +16,6 @@ proxy_pid=
 export HAKU_IMAGE="haku-workload:$suffix"
 export HAKU_POSTGRES_IMAGE="haku-workload-postgres:$suffix"
 export HAKU_ORIGIN=https://haku-workload.invalid HAKU_BIND_ADDRESS=127.0.0.1 HAKU_HOST_PORT=0 HAKU_TRUSTED_PROXIES=
-export HAKU_V1_PRIVATE_ADAPTER_HOSTS=workload-provider
 HAKU_WORKLOAD_TOKEN=$(openssl rand -hex 32)
 export HAKU_WORKLOAD_TOKEN
 
@@ -92,8 +91,9 @@ printf '%s\n' "${app_address##*:}" > "$workspace/upstream-port"
 docker network create --internal "$network" >/dev/null
 docker network connect "$network" "$app"
 docker run -d --name "$provider" -p 127.0.0.1::8080 \
-  --env HAKU_WORKLOAD_TOKEN --mount "type=bind,src=$PWD/deploy/workload,dst=/app/workload,readonly" \
-  --entrypoint node "$HAKU_IMAGE" /app/workload/provider.mjs >/dev/null
+  --env HAKU_WORKLOAD_TOKEN --mount "type=bind,src=$PWD/deploy/workload,dst=/app/deploy/workload,readonly" \
+  --mount "type=bind,src=$PWD/apps/server/test-support/fake-ha-v1.mjs,dst=/app/apps/server/test-support/fake-ha-v1.mjs,readonly" \
+  --entrypoint node "$HAKU_IMAGE" /app/deploy/workload/provider.mjs >/dev/null
 docker network connect --alias workload-provider "$network" "$provider"
 provider_address=$(docker port "$provider" 8080/tcp)
 [[ $provider_address =~ ^127\.0\.0\.1:[1-9][0-9]*$ ]]

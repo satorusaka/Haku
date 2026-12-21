@@ -8,10 +8,10 @@ export type { FieldIssue } from './messages.ts'
 export { builtInCoverId, isBuiltInCover, withBuiltInCovers, withoutBuiltInCovers, withoutRemovedWidgets, v1BackgroundSchema, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1ImageBlurSigma, v1ConfigurationSchema, v1DraftParkingSchema, v1InputEntriesSchema, v1PublicationIssues, v1ShaderPresets } from './v1-publication.ts'
 export type { V1Background, V1Binding, V1Configuration, V1DraftParking, V1InputEntries } from './v1-publication.ts'
 export {
-  adapterV1ArgumentsSchema, adapterV1BatchSize, adapterV1CapabilityNameSchema, adapterV1CapabilitySchema, adapterV1EventSchema, adapterV1FrameBytes, adapterV1FromAdapterSchema, adapterV1FromHakuSchema,
-  adapterV1HouseholdSchema, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceKeySchema, adapterV1ResourceSchema, adapterV1Subprotocol,
-} from './v1-adapter.ts'
-export type { AdapterV1FromAdapter, AdapterV1FromHaku, AdapterV1Invocation, AdapterV1Resource } from './v1-adapter.ts'
+  providerArgumentsSchema, providerBatchSize, providerCapabilityNameSchema, providerCapabilitySchema, providerEventSchema, providerFrameBytes, providerFrameSchema,
+  providerHouseholdSchema, providerInvocationSchema, providerMaxResources, providerResourceKeySchema, providerResourceSchema,
+} from './v1-provider.ts'
+export type { ProviderFrame, ProviderInvocation, ProviderResource } from './v1-provider.ts'
 export { v2SettingDeclaration, v2SettingDefaults, v2SettingValueIssue } from './v2-settings.ts'
 export type { V2Choices, V2FixedChoice, V2SettingDeclaration, V2SettingValue } from './v2-settings.ts'
 export { iconNames, iconNameSchema, isIconName } from './icons.ts'

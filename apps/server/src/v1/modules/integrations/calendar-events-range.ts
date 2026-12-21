@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { civilDateOf, eventDays, overlaps } from '@haku/contracts/v3'
 import type { CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
 
-/** The capabilities a calendar from an external adapter or extension serves: its events, and those events by date. */
+/** The capabilities a calendar from an extension serves: its events, and those events by date. */
 export const calendarEvents = 'calendar.events.v1'
 export const calendarRange = 'calendar.range.v1'
 /** calendar.events.v1 carries at most this many events. */
@@ -11,7 +11,7 @@ const eventsCap = 40
 type ReportedEvent = { title?: unknown; start?: unknown; end?: unknown; allDay?: unknown; location?: unknown }
 
 /**
- * Adds calendar.range.v1 to a calendar that reports calendar.events.v1, so v3 calendar widgets can show it. Adapters
+ * Adds calendar.range.v1 to a calendar that reports calendar.events.v1, so v3 calendar widgets can show it. Extensions
  * speak only calendar.events.v1; Home Assistant answers ranges itself.
  */
 export function withCalendarRange<T extends { capabilities: string[] }>(resource: T): T {

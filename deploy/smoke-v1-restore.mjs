@@ -76,7 +76,7 @@ if (mode === 'prepare') {
   const snapshot = await expect(await request('/runtime/snapshot?revisionId=' + revisionId, 'GET', undefined, cookieFrom(newPairing)), 200)
   assert.equal(snapshot.revisionId, revisionId)
 
-  const { HAKU_SMOKE_ADAPTER_ID: integrationId, HAKU_SMOKE_RESOURCE_ID: resourceId, HAKU_SMOKE_ADAPTER_TOKEN: credential } = process.env
+  const { HAKU_SMOKE_PROVIDER_ID: integrationId, HAKU_SMOKE_RESOURCE_ID: resourceId, HAKU_SMOKE_PROVIDER_TOKEN: credential } = process.env
   const integration = '/integrations/' + integrationId
   assert.equal((await expect(await owner(integration), 200)).status, 'disabled')
   const failed = await expect(await owner(integration + '/enabled', 'PUT', { enabled: true }), 409)

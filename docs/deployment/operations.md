@@ -132,7 +132,7 @@ haku_compose up -d --wait haku
 
 ## Deployment acceptance
 
-Use Docker Compose, Node.js 24 and OpenSSL. The Compose check builds the reference image and tests fresh setup, the published HTTPS port, database restrictions, failed and successful migration, external adapter reconnect, Owner password recovery, and backup and restore. The client check uses an installed Chromium browser to verify Studio and the kiosk against disposable services.
+Use Docker Compose, Node.js 24 and OpenSSL. The Compose check builds the reference image and tests fresh setup, the published HTTPS port, database restrictions, failed and successful migration, a stand-in Home Assistant reconnecting, Owner password recovery, and backup and restore. The client check uses an installed Chromium browser to verify Studio and the kiosk against disposable services.
 
 ```sh
 npm ci

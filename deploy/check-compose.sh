@@ -6,12 +6,11 @@ workspace=$(mktemp -d)
 suffix=$(openssl rand -hex 6)
 project="haku-smoke-$suffix"
 restored="$project-restore"
-adapter_container="$project-adapter"
-adapter_network="$project-adapters"
-adapter_image="haku-example-sensor:$suffix"
+provider_container="$project-provider"
+provider_network="$project-providers"
 proxy_pid=
 export HAKU_ORIGIN=https://haku-smoke.invalid HAKU_TRUSTED_PROXIES=
-export HAKU_BIND_ADDRESS=127.0.0.1 HAKU_HOST_PORT=0 HAKU_V1_PRIVATE_ADAPTER_HOSTS=sample-sensor
+export HAKU_BIND_ADDRESS=127.0.0.1 HAKU_HOST_PORT=0
 export HAKU_IMAGE="haku-compose-smoke:$suffix"
 original_image=$HAKU_IMAGE
 export HAKU_POSTGRES_IMAGE="haku-postgres-smoke:$suffix"
@@ -39,12 +38,12 @@ cleanup() {
     kill "$proxy_pid" 2>/dev/null || true
     wait "$proxy_pid" 2>/dev/null || true
   fi
-  docker rm -f "$adapter_container" >/dev/null 2>&1 || true
+  docker rm -f "$provider_container" >/dev/null 2>&1 || true
   compose down -v >/dev/null 2>&1 || true
   restore_compose down -v >/dev/null 2>&1 || true
-  docker network rm "$adapter_network" >/dev/null 2>&1 || true
+  docker network rm "$provider_network" >/dev/null 2>&1 || true
   docker volume rm "${project}_pg_data" >/dev/null 2>&1 || true
-  docker image rm "$bad_image" "$upgrade_image" "$original_image" "$adapter_image" "$HAKU_POSTGRES_IMAGE" >/dev/null 2>&1 || true
+  docker image rm "$bad_image" "$upgrade_image" "$original_image" "$HAKU_POSTGRES_IMAGE" >/dev/null 2>&1 || true
   rm -rf -- "$workspace"
 }
 trap cleanup EXIT
@@ -202,18 +201,19 @@ assert.deepEqual([frame.v, frame.seq, frame.type], [1, 1, 'sync'])
 socket.close()
 NODE
 
-echo 'Enroll the separate example sensor on an isolated Docker network and verify reconnect.'
-adapter_token=$(openssl rand -hex 32)
-adapter_provider_id=$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')
-docker build --tag "$adapter_image" examples/external-sensor
-docker network create --internal "$adapter_network" >/dev/null
-docker network connect "$adapter_network" "$app_id"
-docker run -d --name "$adapter_container" --network "$adapter_network" --network-alias sample-sensor \
-  -e HAKU_SAMPLE_TOKEN="$adapter_token" -e HAKU_SAMPLE_PROVIDER_ID="$adapter_provider_id" "$adapter_image" >/dev/null
+echo 'Enroll a stand-in Home Assistant on an isolated Docker network and verify reconnect.'
+provider_token=$(openssl rand -hex 32)
+docker network create --internal "$provider_network" >/dev/null
+docker network connect "$provider_network" "$app_id"
+docker run -d --name "$provider_container" --network "$provider_network" --network-alias smoke-provider \
+  -e HAKU_SMOKE_PROVIDER_TOKEN="$provider_token" \
+  --mount "type=bind,src=$PWD/deploy/smoke-provider.mjs,dst=/app/deploy/smoke-provider.mjs,readonly" \
+  --mount "type=bind,src=$PWD/apps/server/test-support/fake-ha-v1.mjs,dst=/app/apps/server/test-support/fake-ha-v1.mjs,readonly" \
+  --entrypoint node "$original_image" /app/deploy/smoke-provider.mjs >/dev/null
 
-adapter_check() {
-  compose exec -T -e HAKU_SMOKE_OWNER_COOKIE="$v1_cookie" -e HAKU_SMOKE_ADAPTER_TOKEN="$adapter_token" \
-    -e HAKU_SMOKE_ADAPTER_ID="${1:-}" -e HAKU_SMOKE_RESOURCE_ID="${2:-}" haku node --input-type=module - <<'NODE'
+provider_check() {
+  compose exec -T -e HAKU_SMOKE_OWNER_COOKIE="$v1_cookie" -e HAKU_SMOKE_PROVIDER_TOKEN="$provider_token" \
+    -e HAKU_SMOKE_PROVIDER_ID="${1:-}" -e HAKU_SMOKE_RESOURCE_ID="${2:-}" haku node --input-type=module - <<'NODE'
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -223,14 +223,14 @@ async function waitFor(check) {
     if (result) return result
     await sleep(150)
   }
-  throw new Error('The disposable adapter did not reach its expected state.')
+  throw new Error('The disposable provider did not reach its expected state.')
 }
 
-const { HAKU_ORIGIN: origin, HAKU_SMOKE_OWNER_COOKIE: cookie, HAKU_SMOKE_ADAPTER_TOKEN: credential } = process.env
-const endpoint = 'ws://sample-sensor:8080/adapter'
+const { HAKU_ORIGIN: origin, HAKU_SMOKE_OWNER_COOKIE: cookie, HAKU_SMOKE_PROVIDER_TOKEN: credential } = process.env
+const endpoint = 'http://smoke-provider:8123'
 await waitFor(async () => {
   try {
-    return (await fetch('http://sample-sensor:8080/ready', { signal: AbortSignal.timeout(500) })).status === 404
+    return (await fetch('http://smoke-provider:8123/ready', { signal: AbortSignal.timeout(500) })).status === 404
   } catch {
     return false
   }
@@ -239,12 +239,12 @@ const request = (path, method = 'GET', input) => fetch('http://127.0.0.1:8080/ap
   method, headers: { cookie, origin, 'x-haku-widget-format': '3', ...(input ? { 'content-type': 'application/json' } : {}) },
   body: input ? JSON.stringify(input) : undefined, signal: AbortSignal.timeout(10000),
 })
-let id = process.env.HAKU_SMOKE_ADAPTER_ID
+let id = process.env.HAKU_SMOKE_PROVIDER_ID
 if (!id) {
-  const input = { name: 'Compose sample sensor', kind: 'adapter', endpoint, credential }
+  const input = { name: 'Compose provider', kind: 'home-assistant', endpoint, credential }
   const probe = await request('/integrations/test', 'POST', input)
   assert.equal(probe.status, 200)
-  assert.deepEqual(await probe.json(), { result: 'ready', capabilities: ['sensor.number.v1'] })
+  assert.equal((await probe.json()).result, 'ready')
   const created = await request('/integrations', 'POST', input)
   assert.equal(created.status, 201, await created.clone().text())
   id = (await created.json()).id
@@ -256,8 +256,8 @@ const catalog = await request('/integrations/' + id + '/resources')
 assert.equal(catalog.status, 200)
 const { items } = await catalog.json()
 assert.equal(items.length, 1)
-assert.equal(items[0].label, 'Example temperature')
-assert.deepEqual(items[0].capabilities, ['sensor.number.v1'])
+assert.equal(items[0].label, 'Fixture front light')
+assert.ok(items[0].capabilities.includes('light.power.v1'))
 assert.equal(items[0].availability, 'ready')
 const previous = process.env.HAKU_SMOKE_RESOURCE_ID
 if (previous) assert.equal(items[0].id, previous)
@@ -265,10 +265,10 @@ console.log(id, items[0].id)
 NODE
 }
 
-adapter_ids=$(adapter_check)
-read -r enrolled_adapter_id enrolled_resource_id <<< "$adapter_ids"
-docker restart "$adapter_container" >/dev/null
-adapter_check "$enrolled_adapter_id" "$enrolled_resource_id" >/dev/null
+provider_ids=$(provider_check)
+read -r enrolled_provider_id enrolled_resource_id <<< "$provider_ids"
+docker restart "$provider_container" >/dev/null
+provider_check "$enrolled_provider_id" "$enrolled_resource_id" >/dev/null
 
 echo 'Verify the serving lock protects migrations and restored-access invalidation.'
 for action in migrate-v1 invalidate-restored-access-v1; do
@@ -308,7 +308,7 @@ compose exec -T db bash -ceu '
 ' > "$workspace/v1.dump"
 compose logs --no-color haku db migrate > "$workspace/source.log"
 compose exec -T db pg_restore --no-owner --data-only --file=- < "$workspace/v1.dump" > "$workspace/archive.sql"
-for sentinel in "$adapter_token" "$HAKU_SMOKE_OWNER_PASSWORD" "${v1_cookie#*=}"; do
+for sentinel in "$provider_token" "$HAKU_SMOKE_OWNER_PASSWORD" "${v1_cookie#*=}"; do
   if grep -Fq -- "$sentinel" "$workspace/source.log" "$workspace/archive.sql"; then
     echo 'A plaintext credential appeared in a log or the database archive.' >&2
     exit 1
@@ -362,10 +362,10 @@ restore_compose run --rm --no-deps -T migrate invalidate-restored-access-v1
 restore_compose up -d --wait --wait-timeout 90 haku
 restore_address=$(restore_compose port haku 8080)
 [[ $restore_address =~ ^127\.0\.0\.1:[1-9][0-9]*$ && $restore_address != "$app_address" ]]
-docker network connect "$adapter_network" "$(restore_compose ps -q haku)"
-HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" HAKU_SMOKE_ADAPTER_ID="$enrolled_adapter_id" \
-  HAKU_SMOKE_RESOURCE_ID="$enrolled_resource_id" HAKU_SMOKE_ADAPTER_TOKEN="$adapter_token" \
-  restore_compose exec -T -e HAKU_SMOKE_OWNER_PASSWORD -e HAKU_SMOKE_RESTORE_FIXTURE -e HAKU_SMOKE_ADAPTER_ID \
-  -e HAKU_SMOKE_RESOURCE_ID -e HAKU_SMOKE_ADAPTER_TOKEN haku node --input-type=module - verify < deploy/smoke-v1-restore.mjs
+docker network connect "$provider_network" "$(restore_compose ps -q haku)"
+HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" HAKU_SMOKE_PROVIDER_ID="$enrolled_provider_id" \
+  HAKU_SMOKE_RESOURCE_ID="$enrolled_resource_id" HAKU_SMOKE_PROVIDER_TOKEN="$provider_token" \
+  restore_compose exec -T -e HAKU_SMOKE_OWNER_PASSWORD -e HAKU_SMOKE_RESTORE_FIXTURE -e HAKU_SMOKE_PROVIDER_ID \
+  -e HAKU_SMOKE_RESOURCE_ID -e HAKU_SMOKE_PROVIDER_TOKEN haku node --input-type=module - verify < deploy/smoke-v1-restore.mjs
 test "$(docker volume inspect -f '{{index .Labels "haku.smoke"}}' "${project}_pg_data")" = preview
 echo 'V1 Compose install, upgrade, and isolated restoration passed.'

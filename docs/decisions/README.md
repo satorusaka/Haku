@@ -17,7 +17,7 @@
 | [ADR-013 · MVP widget format and identity](ADR-013-mvp-widget-format-and-identity.md) | Accepted. Widget format superseded by ADR-031. |
 | [ADR-014 · V1 modular server and deployment](ADR-014-v1-server-architecture.md) | Accepted |
 | [ADR-015 · Owner, Editor and device authority](ADR-015-v1-household-authority.md) | Accepted. Per-widget control grants superseded by ADR-018. Resource sharing superseded by ADR-025. Context rules superseded by ADR-026. |
-| [ADR-016 · External adapter and custom widget contracts](ADR-016-v1-extensions.md) | Accepted. Amendment proposed on 14 December 2026 (adapter settings, household location, catalog order). |
+| [ADR-016 · External adapter and custom widget contracts](ADR-016-v1-extensions.md) | Accepted. Amendment proposed on 14 December 2026 (adapter settings, household location, catalog order). External adapters removed on 21 December 2026 (HAK-522). |
 | [ADR-017 · Production frontend stack](ADR-017-production-frontend.md) | Accepted. Studio component and theme direction superseded by ADR-022. |
 | [ADR-018 · Integration-level write permission for published widgets](ADR-018-integration-write-policy.md) | Superseded by ADR-025. |
 | [ADR-019 · Display-level orientation](ADR-019-display-level-orientation.md) | Accepted on 23 November 2026. Implemented. |
@@ -41,7 +41,7 @@
 | [ADR-038 · Inline sliders: groove and bar](ADR-038-inline-sliders-groove-and-bar.md) | Accepted on 5 December 2026. Amends sliders inside tiles and the touch-target rule (ADR-032); adds seek to `media.playback.v1`. |
 | [ADR-039 · More drawer: system-drawn rows](ADR-039-more-drawer-system-drawn-rows.md) | Accepted on 5 December 2026. Supersedes ADR-032's More drawer plan and its `detail` layout. Amended on 6 December 2026 (drawer refinements). Level and toggles rows and the drawer switch accepted on 7 December 2026. |
 | [ADR-040 · Household time zone, formats and units](ADR-040-household-formats.md) | Proposed on 12 December 2026. Amends ADR-023 (Clock's hour cycle), ADR-027 (household location) and ADR-030 (runtime settings). |
-| [ADR-041 · Sandboxed extension code](ADR-041-sandboxed-extension-code.md) | Accepted on 14 December 2026. Implemented 15 December 2026; amended 22 December 2026 (one runner per runtime connection). Lets an extension ship a sandboxed runtime module instead of an external adapter; amends ADR-016. Amended on 15 December 2026 (HTTP JSON connector retired, HAK-235). |
+| [ADR-041 · Sandboxed extension code](ADR-041-sandboxed-extension-code.md) | Accepted on 14 December 2026. Implemented 15 December 2026; amended 22 December 2026 (one runner per runtime connection). Lets an extension ship a sandboxed runtime module; amends ADR-016. Amended on 15 December 2026 (HTTP JSON connector retired, HAK-235). |
 | [ADR-042 · One public widget contract for SDK v3](ADR-042-widget-sdk-v3.md) | Accepted on 14 December 2026. Format 3 only: supersedes ADR-031's package and primitive definitions for v3 and amends ADR-012, 016, 023, 030, 032, 033, 035 and 038. |
 
 **Proposed** awaits a decision. **Accepted** records a decision approved by the project owner. **Superseded** remains as history and links to its replacement. **Rejected** records a considered decision that was declined.

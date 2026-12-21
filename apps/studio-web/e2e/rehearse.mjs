@@ -7,7 +7,6 @@ import { readFile, stat } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { createServer } from 'node:https'
 import { connect } from 'node:net'
-import { lookup } from 'node:dns/promises'
 import { networkInterfaces } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,7 +23,6 @@ import { seedV3Builtins } from '../../../apps/server/src/v1/modules/widgets/v3-b
 import { fakeGitHubDevice, fakeGitHubExtensions, githubRawFromContents } from '../../../apps/server/test-support/fake-github-extensions.mjs'
 import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.mjs'
 import { createTemperatureFixture } from '../../../examples/sample-temperature/provider.mjs'
-import { startAdapter as startMediaFixture } from '../../../examples/media-calendar/adapter.mjs'
 
 const root = process.env.HAKU_REHEARSAL_DIR
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -37,7 +35,7 @@ const accounts = {
 const database = new URL(process.env.HAKU_REHEARSAL_DATABASE)
 const admin = new pg.Client({ connectionString: database.href })
 const rolePassword = randomBytes(18).toString('hex')
-let pool, app, front, issuerServer, commands, integrations, smartRotate, mediaFixture, closeHomeAssistant, closeMediaHomeAssistant, sensorHomeAssistant, closeSensorHomeAssistant, thermometer, github, displayEvents
+let pool, app, front, issuerServer, commands, integrations, smartRotate, rotateHomeAssistant, closeRotateHomeAssistant, closeHomeAssistant, closeMediaHomeAssistant, sensorHomeAssistant, closeSensorHomeAssistant, thermometer, github, displayEvents
 try {
   await admin.connect()
   await admin.query("CREATE ROLE v1_rehearsal_serve LOGIN PASSWORD '" + rolePassword + "'")
@@ -96,6 +94,12 @@ try {
       sensorHomeAssistant.states[index] = next
       sensorHomeAssistant.stateChange(entity, next, prior)
       return res.writeHead(204).end()
+    }
+    if (/^\/__rehearsal\/(media|calendar)\//.test(url.pathname) && req.method === 'PUT' && rotateHomeAssistant) {
+      // Lets a test or a person play music and start an event for the Rotate reactions.
+      const action = rotateHomeAssistant.actions[url.pathname.slice('/__rehearsal/'.length)]
+      action?.(url.searchParams)
+      return res.writeHead(action ? 204 : 404).end()
     }
     if (url.pathname === '/studio' || url.pathname.startsWith('/studio/')) {
       // The React build, with the SPA fallback for client routes.
@@ -180,19 +184,10 @@ try {
   ], { catalog: { repository: 'example-public/haku-catalog', entries: [
     { repository: 'example-public/haku-sample-temperature', title: 'Sample temperature readout', version: '1.0.0' },
   ] } })
-  // The Home Assistant connector and external adapters permit cleartext only to private addresses.
+  // The Home Assistant connector permits cleartext only to private addresses.
   const fixtureAddress = Object.values(networkInterfaces()).flat().find(item =>
     item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
-  // The media and calendar fixture (examples/media-calendar) for Smart rotate, reached as if it were a Docker service.
-  const mediaHost = 'media-fixture.rehearsal'
-  const mediaToken = randomBytes(24).toString('hex')
-  if (fixtureAddress) {
-    mediaFixture = await startMediaFixture({ token: mediaToken, providerInstanceId: randomUUID(), port: 0, host: fixtureAddress, controls: true })
-  }
-  integrations = createIntegrationLifecycle(pool, randomBytes(32), {
-    privateDockerHosts: new Set([mediaHost]),
-    lookupAll: async name => name === mediaHost && fixtureAddress ? [{ address: fixtureAddress, family: 4 }] : lookup(name, { all: true }),
-  })
+  integrations = createIntegrationLifecycle(pool, randomBytes(32))
   displayEvents = createDisplayEvents(pool, integrations.observations)
   commands = createRuntimeCommands(pool, integrations)
   const code = opaqueToken()
@@ -280,6 +275,45 @@ try {
       <rect width="900" height="900" fill="url(#g)"/><circle cx="450" cy="450" r="260" fill="#fde68a"/></svg>`)
     mediaHomeAssistant.images.set(picture, { type: 'image/png', body: await sharp(cover).png().toBuffer() })
   }
+  // A speaker and a calendar for the Rotate reactions (smart-rotate.e2e.ts), driven through /__rehearsal/.
+  rotateHomeAssistant = fixtureAddress
+    ? await fakeHomeAssistant({ after: cleanup => { closeRotateHomeAssistant = cleanup } }, fixtureAddress)
+    : undefined
+  if (rotateHomeAssistant) {
+    const speaker = 'media_player.living_room'
+    const family = 'calendar.family'
+    let events = []
+    rotateHomeAssistant.credential = randomBytes(24).toString('hex')
+    rotateHomeAssistant.states = [
+      { entity_id: speaker, state: 'idle', attributes: { friendly_name: 'Living room speaker', supported_features: 1 | 16 | 32 | 16384 } },
+      { entity_id: family, state: 'off', attributes: { friendly_name: 'Family' } },
+    ].map(state => ({ ...state, last_updated: new Date().toISOString() }))
+    rotateHomeAssistant.registry = rotateHomeAssistant.states.map(({ entity_id }) =>
+      ({ id: randomUUID().replaceAll('-', ''), entity_id, disabled_by: null }))
+    rotateHomeAssistant.serviceReply = call => ({ success: true,
+      result: call.domain === 'calendar' ? { context: {}, response: { [family]: { events } } } : {} })
+    const set = (entity, state, attributes = {}) => {
+      const index = rotateHomeAssistant.states.findIndex(item => item.entity_id === entity)
+      const prior = rotateHomeAssistant.states[index]
+      const { friendly_name, supported_features } = prior.attributes
+      const next = { ...prior, state, attributes: { friendly_name, supported_features, ...attributes },
+        last_updated: new Date(Math.max(Date.now(), Date.parse(prior.last_updated) + 1)).toISOString() }
+      rotateHomeAssistant.states[index] = next
+      rotateHomeAssistant.stateChange(entity, next, prior)
+    }
+    rotateHomeAssistant.actions = {
+      'media/play': () => set(speaker, 'playing', { media_title: 'Morning Light', media_artist: 'The Fixtures', media_duration: 214,
+        media_position: 0, media_position_updated_at: new Date().toISOString() }),
+      'media/stop': () => set(speaker, 'idle'),
+      'calendar/event': query => {
+        const start = Date.now() + Number(query.get('inSeconds') ?? 0) * 1000
+        events = [{ summary: query.get('title') ?? 'Fixture event', start: new Date(start).toISOString(),
+          end: new Date(start + Number(query.get('minutes') ?? 30) * 60_000).toISOString() }]
+        set(family, 'on')
+      },
+      'calendar/clear': () => { events = []; set(family, 'off') },
+    }
+  }
   if (fixtureAddress) {
     thermometer = createTemperatureFixture()
     thermometer.server.listen(0, fixtureAddress)
@@ -311,8 +345,8 @@ Disposable Haku is running. Everything is deleted when you press Ctrl+C.
   Editor (Home)     ${accounts.editor.username} / ${accounts.editor.password}
   Spaces            Home (with Hallway clock), Studio flat (with Office portrait)
   Extensions        Sample temperature readout in the curated catalog (1.0.1 fails its checks, 2.0.0 is incompatible)
-  Media fixture     ${mediaFixture ? `ws://${mediaHost}:${mediaFixture.port}/adapter, token ${mediaToken}
-                    Play: curl -X PUT -H 'authorization: Bearer ${mediaToken}' http://${fixtureAddress}:${mediaFixture.port}/fixture/media/play` : 'needs a private IPv4 interface'}
+  Speaker, calendar ${rotateHomeAssistant ? `Home Assistant at ${rotateHomeAssistant.origin}, token ${rotateHomeAssistant.credential}
+                    Play: curl -k -X PUT ${origin}/__rehearsal/media/play` : 'needs a private IPv4 interface'}
   Paging speaker    ${mediaHomeAssistant ? `Home Assistant at ${mediaHomeAssistant.origin}, token ${mediaHomeAssistant.credential} (a playing speaker with a cover)` : 'needs a private IPv4 interface'}
   Thermometer       ${thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature` : 'needs a private IPv4 interface'}
 
@@ -346,9 +380,8 @@ window or another browser profile) and enter the code it shows in Studio.
           HAKU_E2E_MEDIA_HOME_ASSISTANT_TOKEN: mediaHomeAssistant?.credential ?? '',
           HAKU_E2E_SENSOR_HOME_ASSISTANT_ORIGIN: sensorHomeAssistant?.origin ?? '',
           HAKU_E2E_SENSOR_HOME_ASSISTANT_TOKEN: sensorHomeAssistant?.credential ?? '',
-          HAKU_E2E_MEDIA_FIXTURE_ENDPOINT: mediaFixture ? `ws://${mediaHost}:${mediaFixture.port}/adapter` : '',
-          HAKU_E2E_MEDIA_FIXTURE_CONTROLS: mediaFixture ? `http://${fixtureAddress}:${mediaFixture.port}/fixture` : '',
-          HAKU_E2E_MEDIA_FIXTURE_TOKEN: mediaFixture ? mediaToken : '',
+          HAKU_E2E_ROTATE_HOME_ASSISTANT_ORIGIN: rotateHomeAssistant?.origin ?? '',
+          HAKU_E2E_ROTATE_HOME_ASSISTANT_TOKEN: rotateHomeAssistant?.credential ?? '',
           HAKU_E2E_TEMPERATURE_ENDPOINT: thermometer ? `http://${fixtureAddress}:${thermometer.server.address().port}/temperature` : '',
         },
       })
@@ -360,7 +393,7 @@ window or another browser profile) and enter the code it shows in Studio.
   await displayEvents?.close()
   await commands?.close?.()
   await integrations?.close()
-  await mediaFixture?.close()
+  await closeRotateHomeAssistant?.()
   await closeHomeAssistant?.()
   await closeMediaHomeAssistant?.()
   await closeSensorHomeAssistant?.()

@@ -1,6 +1,6 @@
 # ADR-016 · External adapter and custom widget contracts
 
-**Status** · Accepted on 20 November 2026. For widget format 3, widget artifact validation is amended by [ADR-042](ADR-042-widget-sdk-v3.md).
+**Status** · Accepted on 20 November 2026. For widget format 3, widget artifact validation is amended by [ADR-042](ADR-042-widget-sdk-v3.md). The external adapter protocol was removed on 21 December 2026 ([HAK-522](https://linear.app/haku-displays/issue/HAK-522)): see the last amendment.
 
 Expose a versioned external adapter protocol for resource catalogs, reported values, events and typed actions. Ship Home Assistant with the same application-facing interface and a small independently runnable adapter example. The Owner registers and revokes external connections. The Owner imports bounded declarative widget packages against supported capabilities. Stage, validate, activate or roll back widget versions across published uses atomically. Preserve the shared definition semantics described in ADR-008. MCP is deferred beyond v1.
 
@@ -21,4 +21,16 @@ An extension's adapter often needs a per-household secret (a transit API key) or
 
 These are adapter-protocol and Studio changes only: widget package format 2 is unchanged apart from the optional `round`, and the planned widget SDK v3 keeps the adapter protocol.
 
-[Extension adapter settings](../sdk/extensions.md#adapter-settings-and-the-household-location) · [Adapter protocol](../proposals/server-v1/realtime.md#external-adapters)
+[Extension adapter settings](../sdk/extensions.md#settings-and-the-household-location)
+
+## Amendment · External adapters removed (21 December 2026)
+
+**Status** · Accepted by the project owner on 21 December 2026
+
+Haku no longer dials external WebSocket adapters. The `haku.adapter.v1` protocol, its connection form in Studio, `HAKU_V1_PRIVATE_ADAPTER_HOSTS` and the sample adapters are gone. Migration 0118 retires existing adapter connections and deletes their credentials; displays that used them show the widget as unavailable until it is bound to another resource.
+
+- [Sandboxed runtime modules](ADR-041-sandboxed-extension-code.md) cover what the protocol was for, without a container per integration, and no known extension still needs it.
+- Two ways to do the same job meant two sign-in, settings and consent paths to keep right.
+- For hardware or a service with no network API, run a small agent that serves HTTP, WebSocket or MQTT on the LAN and read it from a module ([integration system](../architecture/integration-system.md#hardware-and-services-without-an-api)).
+
+The manifest key for an extension's settings is still `adapter`, because published extensions use it.

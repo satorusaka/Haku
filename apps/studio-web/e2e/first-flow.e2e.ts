@@ -688,7 +688,7 @@ test("Owner tests and adds an integration, inspects resources, and reviews devic
   const { items: spaces } = await send("GET", "/spaces", 200)
   const home = spaces.find((space: { name: string }) => space.name === "Home")
   expect(home).toBeDefined()
-  const { items: widgets } = await send("GET", "/widgets", 200)
+  const { items: widgets } = await send("GET", "/widgets?limit=100", 200)
   const light = widgets.find((widget: { key: string }) => widget.key === "haku.light")
   const display = await send("POST", `/spaces/${home.id}/displays`, 201, { name: "Control rehearsal", screen: { widthCssPx: 800, heightCssPx: 480 } })
   const displayPath = `/displays/${display.id}`

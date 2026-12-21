@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { adapterV1BatchSize, adapterV1InvocationSchema, adapterV1MaxResources, adapterV1ResourceSchema, homeAssistantKindOf, materialForMdi, readHomeAssistantSettings, v2WeatherConditions } from '@haku/contracts'
-import type { AdapterV1FromAdapter, AdapterV1Invocation, AdapterV1Resource } from '@haku/contracts'
+import { providerBatchSize, providerInvocationSchema, providerMaxResources, providerResourceSchema, homeAssistantKindOf, materialForMdi, readHomeAssistantSettings, v2WeatherConditions } from '@haku/contracts'
+import type { ProviderFrame, ProviderInvocation, ProviderResource } from '@haku/contracts'
 import { eventDays, overlaps } from '@haku/contracts/v3'
 import type { CalendarIssue, CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
 import { z, ZodError } from 'zod'
@@ -8,8 +8,8 @@ import type { HistoryRequest } from '@haku/contracts/v3'
 import { historyCapabilitiesOf, historyDelta, historyEnvelope, historySample, historyState, homeAssistantHistory } from './history.ts'
 import type { RuntimeHistoryOutcome } from '../../runtime/history.ts'
 import { HaRejected, HaSocket } from '../../../../../platform/home-assistant-socket.ts'
-import { AdapterProtocolError } from '../../adapter-ingress.ts'
-import { dialAdapterSocket, resolveHomeAssistantHttp } from '../../adapter-socket.ts'
+import { ProviderProtocolError } from '../../provider-ingress.ts'
+import { dialHomeAssistantSocket, resolveHomeAssistantHttp } from '../../endpoint-policy.ts'
 import { readHttpImage } from '../../bounded-http.ts'
 import { HomeAssistantSignInRejected, homeAssistantAccessTokens, keepAliveMs } from './oauth.ts'
 import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, lightDims, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from './controls.ts'
@@ -109,9 +109,9 @@ const stateEvent = z.object({
 })
 type HomeAssistantState = z.infer<typeof state>
 type QueuedState = { state: HomeAssistantState | null; refreshed: boolean }
-type Observation = Extract<AdapterV1FromAdapter, { type: 'observations' }>['observations'][number]
+type Observation = Extract<ProviderFrame, { type: 'observations' }>['observations'][number]
 type HomeAssistantResource = {
-  descriptor: AdapterV1Resource; capability: string; observedAt: string; eventAt: string; available: boolean
+  descriptor: ProviderResource; capability: string; observedAt: string; eventAt: string; available: boolean
   /** The parts the entity offers, each a resource of its own (ADR-036). Kept while the entity is unavailable. */
   parts: DevicePart[]
   state: HomeAssistantState; events?: { value: ReturnType<typeof calendarReport> | ReturnType<typeof weatherReport>; json: string }
@@ -587,7 +587,7 @@ function changeEvent(previous: HomeAssistantState | null | undefined, next: Home
 }
 
 function entityLabel(item: HomeAssistantState, area?: string) {
-  const label = adapterV1ResourceSchema.shape.label.safeParse(item.attributes.friendly_name)
+  const label = providerResourceSchema.shape.label.safeParse(item.attributes.friendly_name)
   const name = label.success ? label.data : item.entity_id.slice(0, 120)
   if (!area || name.toLowerCase().startsWith(area.toLowerCase())) return name
   // "Area · name" (HAK-390), cut so the whole fits a label.
@@ -599,16 +599,16 @@ function entityLabel(item: HomeAssistantState, area?: string) {
  * (its `icon` attribute, set by the Owner or the integration) wins when it translates to Material Symbols (HAK-301);
  * otherwise Haku suggests one from the domain and device class and keeps the requested one for Studio to name.
  */
-function describe(key: string, item: HomeAssistantState, capabilities: string[], area?: string): AdapterV1Resource {
+function describe(key: string, item: HomeAssistantState, capabilities: string[], area?: string): ProviderResource {
   const capability = capabilities[0]
   const requested = item.attributes.icon
   const translated = materialForMdi(requested)
-  const icon = adapterV1ResourceSchema.shape.icon.safeParse(
+  const icon = providerResourceSchema.shape.icon.safeParse(
     translated ?? (isSensorCapability(capability) ? sensorIcon(item, capability) : controlIcon(item)),
   )
-  const untranslated = translated ? undefined : adapterV1ResourceSchema.shape.requestedIcon.safeParse(requested)
+  const untranslated = translated ? undefined : providerResourceSchema.shape.requestedIcon.safeParse(requested)
   // Home Assistant's device class (HAK-491), such as battery or energy, so Studio can suggest the entity for a preset.
-  const deviceClass = adapterV1ResourceSchema.shape.deviceClass.safeParse(item.attributes.device_class)
+  const deviceClass = providerResourceSchema.shape.deviceClass.safeParse(item.attributes.device_class)
   return {
     key, label: entityLabel(item, area), capabilities, ...(icon.success && icon.data ? { icon: icon.data } : {}),
     ...(untranslated?.success && untranslated.data ? { requestedIcon: untranslated.data } : {}),
@@ -617,7 +617,7 @@ function describe(key: string, item: HomeAssistantState, capabilities: string[],
 }
 
 /** A part's resource: the device's name and the part's, cut so the whole fits a label. */
-function describePart(device: AdapterV1Resource, part: DevicePart): AdapterV1Resource {
+function describePart(device: ProviderResource, part: DevicePart): ProviderResource {
   const suffix = ' · ' + part.label
   const name = [...device.label].slice(0, 120 - suffix.length).join('').trimEnd()
   return {
@@ -634,7 +634,7 @@ function climateTarget(value: HomeAssistantState, unit?: string): ClimateTarget 
 }
 
 /** Each part's observation. A part is unavailable with its device, or when the device's state doesn't give its report. */
-function partObservations(device: AdapterV1Resource, parts: readonly DevicePart[], value: HomeAssistantState, unit?: string, icons?: ModeIcons): Observation[] {
+function partObservations(device: ProviderResource, parts: readonly DevicePart[], value: HomeAssistantState, unit?: string, icons?: ModeIcons): Observation[] {
   const reportedAt = reportedTime(value.last_updated)
   const target = climateTarget(value, unit)
   return parts.map(part => {
@@ -648,7 +648,7 @@ function partObservations(device: AdapterV1Resource, parts: readonly DevicePart[
 export async function connectHomeAssistant(
   connection: { generation: string; endpoint: string; credential: string; settings?: Record<string, string> },
   onUpdate: (update: ProviderEvent, signal: AbortSignal) => Promise<void>,
-  socketOptions?: Parameters<typeof dialAdapterSocket>[3],
+  socketOptions?: Parameters<typeof dialHomeAssistantSocket>[1],
 ) {
   const { endpoint, credential, generation } = connection
   // The Owner's choices from the Settings tab (HAK-390): what to bring in, names, and how far calendars read ahead.
@@ -661,7 +661,7 @@ export async function connectHomeAssistant(
   // HomeAssistantSignInRejected, which the caller reports as invalid credentials.
   const tokens = homeAssistantAccessTokens(endpoint, credential, socketOptions)
   const accessToken = await tokens.current(undefined, true)
-  const channel = new HaSocket(await dialAdapterSocket('home-assistant', endpoint, accessToken, socketOptions), accessToken)
+  const channel = new HaSocket(await dialHomeAssistantSocket(endpoint, socketOptions), accessToken)
   const lifetime = new AbortController()
   // Home Assistant drops a refresh token unused for 90 days, and the WebSocket doesn't count as use, so a session that
   // stays up renews now and then. A revoked sign-in ends the session as invalid credentials.
@@ -775,8 +775,8 @@ export async function connectHomeAssistant(
   }
 
   async function emitObservations(reports: Observation[], baseline: boolean) {
-    for (let start = 0; start < reports.length && !status; start += adapterV1BatchSize) {
-      await emit({ ...envelope(), type: 'observations', baseline, observations: reports.slice(start, start + adapterV1BatchSize) })
+    for (let start = 0; start < reports.length && !status; start += providerBatchSize) {
+      await emit({ ...envelope(), type: 'observations', baseline, observations: reports.slice(start, start + providerBatchSize) })
     }
   }
 
@@ -787,7 +787,7 @@ export async function connectHomeAssistant(
         const batch = [...stateTransitions.splice(0), ...pending]
         pending.clear()
         const reports: Observation[] = []
-        const updates = new Map<string, AdapterV1Resource>()
+        const updates = new Map<string, ProviderResource>()
         const retiredKeys: string[] = []
         const events = pendingEvents.splice(0)
         // Groups whose members changed in this batch, with the latest member time, reported again after it.
@@ -864,7 +864,7 @@ export async function connectHomeAssistant(
         }
         // A newly offered device part has the same priority over sensors as it does in the startup catalog.
         const evicted = new Set<string>()
-        if (resourceCount > adapterV1MaxResources) {
+        if (resourceCount > providerMaxResources) {
           for (const [entity, resource] of [...known].reverse()) {
             if (!isSensor(entity)) continue
             known.delete(entity)
@@ -872,21 +872,21 @@ export async function connectHomeAssistant(
             numericReports.delete(entity)
             evicted.add(resource.descriptor.key)
             resourcesOmitted += 1
-            if (--resourceCount <= adapterV1MaxResources) break
+            if (--resourceCount <= providerMaxResources) break
           }
-          if (resourceCount > adapterV1MaxResources) { close('overloaded'); return }
+          if (resourceCount > providerMaxResources) { close('overloaded'); return }
           retiredKeys.push(...evicted)
           for (const key of evicted) updates.delete(key)
         }
-        for (let start = 0; start < retiredKeys.length && !status; start += adapterV1BatchSize) {
+        for (let start = 0; start < retiredKeys.length && !status; start += providerBatchSize) {
           await emit({
-            ...envelope(), type: 'resources.changed', upserts: [], retiredKeys: retiredKeys.slice(start, start + adapterV1BatchSize),
+            ...envelope(), type: 'resources.changed', upserts: [], retiredKeys: retiredKeys.slice(start, start + providerBatchSize),
             ...(evicted.size ? { resourcesOmitted } : {}),
           })
         }
         const upserts = [...updates.values()]
-        for (let start = 0; start < upserts.length && !status; start += adapterV1BatchSize) {
-          await emit({ ...envelope(), type: 'resources.changed', upserts: upserts.slice(start, start + adapterV1BatchSize), retiredKeys: [] })
+        for (let start = 0; start < upserts.length && !status; start += providerBatchSize) {
+          await emit({ ...envelope(), type: 'resources.changed', upserts: upserts.slice(start, start + providerBatchSize), retiredKeys: [] })
         }
         await emitObservations(evicted.size ? reports.filter(report => !evicted.has(report.key)) : reports, false)
         for (const event of events) await emit({ ...event, ...envelope() })
@@ -941,7 +941,7 @@ export async function connectHomeAssistant(
       return
     }
     numericReports.delete(entity)
-    if (!pending.has(entity) && pending.size >= adapterV1MaxResources) {
+    if (!pending.has(entity) && pending.size >= providerMaxResources) {
       close('overloaded')
       return
     }
@@ -1080,8 +1080,8 @@ export async function connectHomeAssistant(
       for (const { ei, dp } of compact.data.entities) if (dp !== undefined && requested.has(ei)) sensorPrecisions.set(ei, dp)
     }
     const missing = entities.filter(entity => !sensorPrecisions.has(entity))
-    for (let start = 0; start < missing.length && performance.now() < deadline && !status; start += adapterV1BatchSize) {
-      const ids = missing.slice(start, start + adapterV1BatchSize)
+    for (let start = 0; start < missing.length && performance.now() < deadline && !status; start += providerBatchSize) {
+      const ids = missing.slice(start, start + providerBatchSize)
       const entries = await request({ type: 'config/entity_registry/get_entries', entity_ids: ids })
       if (!entries || typeof entries !== 'object' || Array.isArray(entries)) {
         // Older servers can serve individual entries. Keep startup time and concurrent requests bounded.
@@ -1153,7 +1153,7 @@ export async function connectHomeAssistant(
       const place = z.object({ location_name: z.string().trim().min(1).max(80) }).safeParse(configResult)
       locationName = place.success ? place.data.location_name : null
       await emit({
-        ...envelope(), type: 'ready', major: 1, adapterName: 'Home Assistant', adapterVersion: '1',
+        ...envelope(), type: 'ready',
         providerInstanceId: account.id, ...locationName ? { providerName: locationName } : {},
         capabilities: [historySample, historyEnvelope, historyDelta, historyState,
           light, lightControl, lightWarmth, fanControl, media, calendar, calendarRange, climate, weather, cover, controlPower, controlLevel, controlNumber, controlPress, controlMode, sensorNumber, sensorState],
@@ -1190,7 +1190,7 @@ export async function connectHomeAssistant(
       const states = statesSchema.parse(stateResult).filter(item => mapped(item.entity_id))
       const sensors = states.filter(item => isSensor(item.entity_id)).sort((a, b) => a.entity_id.localeCompare(b.entity_id))
       for (const item of [...states.filter(item => !isSensor(item.entity_id)), ...sensors]) {
-        if (readable.has(item.entity_id)) throw new AdapterProtocolError('Home Assistant state contains duplicate entities.')
+        if (readable.has(item.entity_id)) throw new ProviderProtocolError('Home Assistant state contains duplicate entities.')
         readable.add(item.entity_id)
         const capabilities = capabilitiesOf(item)
         const capability = capabilities[0]
@@ -1215,17 +1215,17 @@ export async function connectHomeAssistant(
             if (entry.entity_category != null && !options.diagnostic && !(entry.entity_category === 'diagnostic' && battery)) continue
           }
         }
-        if (isSensorCapability(capability) && resourceKeys.size >= adapterV1MaxResources) { resourcesOmitted += 1; continue }
+        if (isSensorCapability(capability) && resourceKeys.size >= providerMaxResources) { resourcesOmitted += 1; continue }
         if (options.names === 'area' && area && areaNames.has(area)) areaLabels.set(item.entity_id, areaNames.get(area)!)
         const key = entry.id
-        if (resourceKeys.has(key) || resourceKeys.size >= adapterV1MaxResources) {
-          throw new AdapterProtocolError('Home Assistant entity catalog is invalid.')
+        if (resourceKeys.has(key) || resourceKeys.size >= providerMaxResources) {
+          throw new ProviderProtocolError('Home Assistant entity catalog is invalid.')
         }
         resourceKeys.add(key)
         const descriptor = describe(key, item, capabilities, areaLabels.get(item.entity_id))
         const parts = deviceParts(item)
         for (const part of parts) {
-          if (resourceKeys.size >= adapterV1MaxResources) throw new AdapterProtocolError('Home Assistant entity catalog is invalid.')
+          if (resourceKeys.size >= providerMaxResources) throw new ProviderProtocolError('Home Assistant entity catalog is invalid.')
           resourceKeys.add(key + '#' + part.name)
         }
         const at = reportedTime(item.last_updated)
@@ -1286,7 +1286,7 @@ export async function connectHomeAssistant(
       }, calendarIntervalMs)
       await flushStates()
     } catch (error) {
-      close(error instanceof AdapterProtocolError || error instanceof ZodError || error instanceof HaRejected ? 'incompatible' : 'offline')
+      close(error instanceof ProviderProtocolError || error instanceof ZodError || error instanceof HaRejected ? 'incompatible' : 'offline')
     }
   }
 
@@ -1296,7 +1296,7 @@ export async function connectHomeAssistant(
   }
 
   /** The Home Assistant service call for an action, or undefined when the entity doesn't offer it. */
-  function serviceFor(invocation: AdapterV1Invocation, resource: HomeAssistantResource) {
+  function serviceFor(invocation: ProviderInvocation, resource: HomeAssistantResource) {
     const { action, args } = invocation
     if (invocation.capability.startsWith('control.')) return controlService(invocation.capability, action, args, resource.state)
     if (invocation.capability === cover) return coverService(action, args, resource.state)
@@ -1339,7 +1339,7 @@ export async function connectHomeAssistant(
   }
 
   /** climate.control.v1 actions as Home Assistant climate services; a mode, fan or swing must be one the entity lists. */
-  function climateService(action: string, args: AdapterV1Invocation['args'], current: HomeAssistantState, lastMode?: string) {
+  function climateService(action: string, args: ProviderInvocation['args'], current: HomeAssistantState, lastMode?: string) {
     const keys = Object.keys(args)
     if (keys.length !== 1) return undefined
     const value = args[keys[0]!]
@@ -1360,7 +1360,7 @@ export async function connectHomeAssistant(
   }
 
   async function callService(
-    invocation: AdapterV1Invocation, entity: string, resource: HomeAssistantResource, call: NonNullable<ReturnType<typeof serviceFor>>,
+    invocation: ProviderInvocation, entity: string, resource: HomeAssistantResource, call: NonNullable<ReturnType<typeof serviceFor>>,
   ): Promise<InvocationOutcome> {
     const deviceKey = resource.descriptor.key
     const remaining = () => Math.min(requestDeadlineMs, Date.parse(invocation.expiresAt) - Date.now())
@@ -1386,7 +1386,7 @@ export async function connectHomeAssistant(
    * Switches one member of a group (ADR-033 amendment, groups): the member must be listed by this group, mapped and
    * enabled, and switchable. The member's own service is called, under the group's command.
    */
-  function invokeMember(invocation: AdapterV1Invocation, entity: string, resource: HomeAssistantResource) {
+  function invokeMember(invocation: ProviderInvocation, entity: string, resource: HomeAssistantResource) {
     const { member, isOn } = invocation.args
     if (!memberCapabilities.has(invocation.capability) || !resource.descriptor.capabilities.includes(invocation.capability)) return false
     if (Object.keys(invocation.args).length !== 2 || typeof member !== 'string' || typeof isOn !== 'boolean') return false
@@ -1403,9 +1403,9 @@ export async function connectHomeAssistant(
     return true
   }
 
-  function invoke(input: AdapterV1Invocation) {
+  function invoke(input: ProviderInvocation) {
     if (!live || status || invoking.size >= maximumInvocations) return false
-    const parsed = adapterV1InvocationSchema.safeParse(input)
+    const parsed = providerInvocationSchema.safeParse(input)
     if (!parsed.success) return false
     const invocation = parsed.data
     if (invoking.has(invocation.key) || Date.parse(invocation.expiresAt) <= Date.now()) return false

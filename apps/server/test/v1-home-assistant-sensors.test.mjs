@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import test from 'node:test'
-import { adapterV1MaxResources, iconNames, v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
+import { providerMaxResources, iconNames, v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
 import { connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
 import { sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from '../src/v1/modules/integrations/providers/home-assistant/sensors.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
@@ -189,13 +189,13 @@ test('a full Home Assistant catalog drops sensors first and keeps accepting cont
   const fixture = await fakeHomeAssistant(t, address)
   const fan = entity('fan.indoor', 'on')
   const fanEntry = entry(fan)
-  const sensors = Array.from({ length: adapterV1MaxResources + 2 }, (_, index) => entity('sensor.sample_' + String(index).padStart(4, '0'), '25'))
+  const sensors = Array.from({ length: providerMaxResources + 2 }, (_, index) => entity('sensor.sample_' + String(index).padStart(4, '0'), '25'))
   const registry = sensors.map(item => entry(item))
   fixture.displayRegistry = { entities: sensors.map(({ entity_id }) => ({ ei: entity_id, dp: 0 })) }
   fixture.states = [...sensors, fan, ...fixture.states]
   fixture.registry.push(fanEntry, ...registry)
   const { catalog, updates, session, reports } = await open(t, fixture)
-  assert.equal(catalog.resources.length, adapterV1MaxResources)
+  assert.equal(catalog.resources.length, providerMaxResources)
   assert.equal(catalog.resourcesOmitted, 4)
   assert.ok(catalog.resources.some(resource => resource.key === fixture.registryId))
   assert.ok(catalog.resources.some(resource => resource.key === fanEntry.id))
@@ -208,7 +208,7 @@ test('a full Home Assistant catalog drops sensors first and keeps accepting cont
   await waitFor(() => reports(partKey).length)
   assert.equal(reports(registry.at(-1).id).length, 0)
   const deltas = updates.filter(update => update.type === 'resources.changed')
-  assert.deepEqual(deltas[0].retiredKeys, [registry[adapterV1MaxResources - 3].id])
+  assert.deepEqual(deltas[0].retiredKeys, [registry[providerMaxResources - 3].id])
   assert.equal(deltas[0].resourcesOmitted, 5)
   assert.equal(deltas[1].upserts[0].key, partKey)
   session.close()

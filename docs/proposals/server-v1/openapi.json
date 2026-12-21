@@ -3,7 +3,7 @@
   "info": {
     "title": "Haku production server",
     "version": "1.0.0-draft.1",
-    "description": "Proposed household server contract for architecture review. Same-origin HTTPS. All state-changing browser operations and the WebSocket handshake require the configured Origin. Explicit revocation uses 410 for recognized device credentials. API body responses are no-store. Error responses use RFC 9457. Lists use opaque cursors scoped by actor and query. Check realtime.md for the WebSocket and external adapter contracts."
+    "description": "Proposed household server contract for architecture review. Same-origin HTTPS. All state-changing browser operations and the WebSocket handshake require the configured Origin. Explicit revocation uses 410 for recognized device credentials. API body responses are no-store. Error responses use RFC 9457. Lists use opaque cursors scoped by actor and query. Check realtime.md for the WebSocket and provider contracts."
   },
   "servers": [
     {
@@ -2284,7 +2284,7 @@
             "$ref": "#/components/responses/Problem422"
           }
         },
-        "description": "Owner only. Nothing is saved. With extensionId, key and value: checks an address typed for an address setting that the extension’s runtime module reaches as a local device, under the same rules as the module’s requests, then opens a connection to it (422 ADDRESS_NOT_TESTABLE for any other setting). With kind and endpoint: checks a Home Assistant or external adapter address under the connection policy and opens its WebSocket without a token; Home Assistant reports its version in detail.",
+        "description": "Owner only. Nothing is saved. With extensionId, key and value: checks an address typed for an address setting that the extension’s runtime module reaches as a local device, under the same rules as the module’s requests, then opens a connection to it (422 ADDRESS_NOT_TESTABLE for any other setting). With kind and endpoint: checks a Home Assistant address under the connection policy and opens its WebSocket without a token; detail carries its version.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2325,8 +2325,7 @@
                     "properties": {
                       "kind": {
                         "enum": [
-                          "home-assistant",
-                          "adapter"
+                          "home-assistant"
                         ]
                       },
                       "endpoint": {
@@ -2459,7 +2458,7 @@
             "$ref": "#/components/responses/Problem503"
           }
         },
-        "description": "Owner-only. Home Assistant and external adapter connections start with Allow device control on unless allowDeviceControl is false (ADR-025). Creating with writes on records integration.write.enable."
+        "description": "Owner-only. New connections start with Allow device control on unless allowDeviceControl is false (ADR-025). Creating with writes on records integration.write.enable."
       }
     },
     "/api/v1/integrations/{integrationId}": {
@@ -2639,7 +2638,7 @@
     "/api/v1/integrations/{integrationId}/connection": {
       "get": {
         "operationId": "getIntegrationConnection",
-        "summary": "Read the editable connection details of a Home Assistant or external adapter integration",
+        "summary": "Read an integration's editable connection details",
         "tags": [
           "integrations"
         ],
@@ -8729,7 +8728,7 @@
                       "type": "string",
                       "maxLength": 16384
                     },
-                    "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
+                    "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
                   }
                 }
               }
@@ -8836,7 +8835,7 @@
                       "type": "string",
                       "maxLength": 16384
                     },
-                    "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
+                    "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
                   }
                 }
               }
@@ -10665,7 +10664,7 @@
           },
           "allowDeviceControl": {
             "type": "boolean",
-            "description": "The Owner has allowed device control for this integration. On by default for new Home Assistant and external adapter connections; off after restore."
+            "description": "The Owner has allowed device control for this integration. On by default for new connections; off after restore."
           },
           "integrationName": {
             "type": "string",
@@ -10722,7 +10721,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1999,
-            "description": "The resource's place in pickers when its adapter gives one, lowest first. Resources without one follow by label."
+            "description": "The resource's place in pickers when its provider gives one, lowest first. Resources without one follow by label."
           },
           "color": {
             "$ref": "#/components/schemas/CalendarColor",
@@ -11595,8 +11594,7 @@
               },
               "kind": {
                 "enum": [
-                  "extension",
-                  "adapter"
+                  "extension"
                 ]
               },
               "endpoint": {
@@ -11608,7 +11606,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 4096,
-                "description": "The adapter token. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
+                "description": "The token Home Assistant asks for. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
               },
               "extensionId": {
                 "anyOf": [
@@ -11620,7 +11618,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Link the adapter to an installed extension so it can provide that extension's capabilities. Fixed for the connection's life."
+                "description": "The installed extension this connection runs, whose capabilities it can provide. Fixed for the connection's life."
               },
               "settings": {
                 "type": "object",
@@ -11632,7 +11630,7 @@
                   "type": "string",
                   "maxLength": 16384
                 },
-                "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
+                "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
               }
             },
             "required": [
@@ -11686,8 +11684,7 @@
               },
               "kind": {
                 "enum": [
-                  "extension",
-                  "adapter"
+                  "extension"
                 ]
               },
               "endpoint": {
@@ -11727,8 +11724,7 @@
             "type": "string",
             "enum": [
               "home-assistant",
-              "extension",
-              "adapter"
+              "extension"
             ]
           },
           "enabled": {
@@ -11770,7 +11766,7 @@
                 "type": "null"
               }
             ],
-            "description": "The installed extension whose capabilities an external adapter provides (ADR-031). Null when not linked."
+            "description": "The installed extension this connection runs (ADR-031). Null for Home Assistant."
           },
           "rejectedReports": {
             "type": "integer",
@@ -13085,7 +13081,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 120,
-                "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the adapter’s providerName, or the linked extension’s title."
+                "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the name an extension’s module gives, or the extension’s title."
               },
               "kind": {
                 "const": "home-assistant"
@@ -13120,12 +13116,11 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 120,
-                "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the adapter’s providerName, or the linked extension’s title."
+                "description": "Optional. Left out, the connection is named after its provider: \"Home Assistant · <location name>\", the name an extension’s module gives, or the extension’s title."
               },
               "kind": {
                 "enum": [
-                  "extension",
-                  "adapter"
+                  "extension"
                 ]
               },
               "endpoint": {
@@ -13137,7 +13132,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 4096,
-                "description": "The adapter token. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
+                "description": "The token Home Assistant asks for. Leave it out for a haku-runtime:// endpoint, which runs an installed extension's code on the server and has no token (ADR-041)."
               },
               "allowDeviceControl": {
                 "type": "boolean",
@@ -13154,7 +13149,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Link the adapter to an installed extension so it can provide that extension's capabilities. Fixed for the connection's life."
+                "description": "The installed extension this connection runs, whose capabilities it can provide. Fixed for the connection's life."
               },
               "settings": {
                 "type": "object",
@@ -13166,7 +13161,7 @@
                   "type": "string",
                   "maxLength": 16384
                 },
-                "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
+                "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
               }
             },
             "required": [
@@ -15586,8 +15581,7 @@
               },
               "kind": {
                 "enum": [
-                  "extension",
-                  "adapter"
+                  "extension"
                 ]
               },
               "endpoint": {
@@ -15611,7 +15605,7 @@
                   "type": "string",
                   "maxLength": 16384
                 },
-                "description": "Values for the adapter settings the linked extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted and sends them to the adapter in hello. On update, a setting left out keeps its stored value while the endpoint stays the same."
+                "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
               }
             },
             "required": [
@@ -15639,8 +15633,7 @@
           "kind": {
             "enum": [
               "home-assistant",
-              "extension",
-              "adapter"
+              "extension"
             ]
           },
           "endpoint": {
@@ -15650,7 +15643,7 @@
           },
           "settings": {
             "type": "object",
-            "description": "The linked extension's adapter settings: a plain setting's stored value, and only whether a secret one is set. Absent when the extension declares none.",
+            "description": "The extension's settings: a plain setting's stored value, and only whether a secret one is set. Absent when the extension declares none.",
             "additionalProperties": {
               "oneOf": [
                 {
