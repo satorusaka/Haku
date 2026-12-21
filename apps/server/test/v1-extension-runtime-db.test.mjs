@@ -284,7 +284,7 @@ test(`a runtime module ${installed ? 'shipped in an installed release' : 'from t
     const access = await owner('GET', `/integrations/${created.id}/access`)
     assert.deepEqual([access.publisher, access.approvedVersion], ['example-public/buses', '1.1.0'])
     assert.deepEqual(access.items.map(item => item.text), [
-      'Connects to api.example.com', 'Connects to api.example-transit.net', 'Uses your approximate location',
+      'Connects to api.example.com', 'Connects to api.example-transit.net', 'Uses the household’s approximate location',
       'Sends your Account key to api.example.com', 'Responds when someone uses its widgets’ controls, such as play or a switch', 'Stores up to 1024 KB',
     ])
     // Rolling back to code the Owner approved needs nothing new, and going forward again doesn't ask twice.

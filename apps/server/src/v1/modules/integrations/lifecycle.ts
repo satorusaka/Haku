@@ -569,7 +569,7 @@ export function createIntegrationLifecycle(
       const nothing = { ...v1ExtensionRuntimeSchema.parse({ module: grant.runtime.module }), storageBytes: 0 }
       const approximate = (await this.runtimeLocation(id))?.approximate
       const items = runtimeWidening(nothing, grant.runtime, labels).map(item =>
-        item.kind === 'location' && approximate ? { ...item, text: 'Uses your approximate location' } : item)
+        item.kind === 'location' && approximate ? { ...item, text: 'Uses the household’s approximate location' } : item)
       return { publisher: grant.publisher, approvedVersion: grant.approvedVersion, approvedAt: grant.approvedAt, items }
     },
     /**

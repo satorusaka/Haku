@@ -67,7 +67,7 @@ test('an update asks again only for what it adds (HAK-213)', () => {
     'Connects to cdn.example.com',
     'Uses wss with your NAS address device',
     'Uses port 8443 on your NAS address device',
-    'Uses your exact location',
+    'Uses the household’s exact location',
     'Sends your API key to your NAS address device',
     'Responds when someone uses its widgets’ controls, such as play or a switch',
     'Stores up to 2048 KB',

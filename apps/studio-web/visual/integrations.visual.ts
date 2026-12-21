@@ -541,7 +541,7 @@ test("a connection lists what the Owner approved for its code (HAK-511)", async 
     publisher: "satorusaka/haku-sg-bus-arrivals", approvedVersion: "2.4.2", approvedAt: "2026-12-21T09:00:00.000Z",
     items: [
       { kind: "host", text: "Connects to datamall2.mytransport.sg" },
-      { kind: "location", text: "Uses your exact location" },
+      { kind: "location", text: "Uses the household’s exact location" },
       { kind: "secret", text: "Sends your LTA account key to datamall2.mytransport.sg" },
       { kind: "storage", text: "Stores up to 4096 KB" },
     ],

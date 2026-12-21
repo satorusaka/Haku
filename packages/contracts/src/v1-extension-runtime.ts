@@ -197,7 +197,7 @@ export function runtimeWidening(
   }
   const rank = { none: 0, coarse: 1, precise: 2 } as const
   if (rank[after.location?.precision ?? 'none'] > rank[before.location?.precision ?? 'none']) {
-    out.push({ kind: 'location', text: after.location!.precision === 'precise' ? 'Uses your exact location' : 'Uses your approximate location' })
+    out.push({ kind: 'location', text: after.location!.precision === 'precise' ? 'Uses the household’s exact location' : 'Uses the household’s approximate location' })
   }
   for (const [key, destinations] of Object.entries(after.sendTo)) {
     const added = destinations.filter(destination => !(before.sendTo[key] ?? []).includes(destination))
