@@ -150,7 +150,8 @@ function IntegrationContent({ integration, heading, error }: {
         </TabsList>
       </div>
       <TabsPanel value="overview">
-        <div className="grid max-w-3xl items-start gap-5 px-4 pt-3 pb-8 sm:px-6 lg:px-10">
+        {/* Access sits beside the two cards on a wide screen, and between them on a narrow one. */}
+        <div className="grid max-w-3xl items-start gap-5 px-4 pt-3 pb-8 sm:px-6 lg:px-10 xl:max-w-none xl:grid-cols-[minmax(0,43rem)_minmax(0,22rem)] xl:grid-rows-[auto_1fr]">
           <DetailSection title="Connection" compact={phone} footer={<IntegrationLifecycle integration={integration} phone={phone} fallbackFocus={heading} />}>
             <dl>
               <DetailRow label="Status"><ConnectionStatus status={integration.status} /></DetailRow>
@@ -171,10 +172,10 @@ function IntegrationContent({ integration, heading, error }: {
               <Button variant="outline" onClick={() => void catalog.refetch()}><StudioIcon icon={RefreshIcon} />Retry resource details</Button>
             </div>}
           </DetailSection>
-          {integration.kind === "extension" && <div className="grid gap-5">
+          {integration.kind === "extension" && <>
             <AccessSection integration={integration} compact={phone} />
             <RuntimeStatusSection integration={integration} compact={phone} />
-          </div>}
+          </>}
         </div>
       </TabsPanel>
       {!declared.length && controllable && <TabsPanel value="settings">

@@ -16,7 +16,7 @@ export function AccessSection({ integration, compact }: { integration: Integrati
   })
   if (!access.data?.publisher) return null
   const { items, publisher, approvedVersion, approvedAt } = access.data
-  return <DetailSection title="Access" compact={compact}>
+  return <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1"><DetailSection title="Access" compact={compact}>
     <ul>
       {items.map(item => <li key={item.text} className="border-b border-haku-divider-subtle px-4 py-2.5 text-sm text-haku-primary last:border-b-0">{item.text}</li>)}
       {!items.length && <li className="px-4 py-2.5 text-sm text-haku-secondary">Runs code with no extra access.</li>}
@@ -25,5 +25,5 @@ export function AccessSection({ integration, compact }: { integration: Integrati
       You approved this for <span className="font-mono text-xs">{publisher}</span>{approvedVersion ? ` ${approvedVersion}` : ""}
       {approvedAt ? ` on ${date.format(new Date(approvedAt))}` : ""}. Updates that need more ask first.
     </p>
-  </DetailSection>
+  </DetailSection></div>
 }
