@@ -4,8 +4,8 @@ import { networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import test from 'node:test'
 import { adapterV1MaxResources, iconNames, v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
-import { connectHomeAssistant } from '../src/v1/modules/integrations/home-assistant-session.ts'
-import { sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from '../src/v1/modules/integrations/home-assistant-sensors.ts'
+import { connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from '../src/v1/modules/integrations/providers/home-assistant/sensors.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const entity = (entity_id, state, attributes = {}, last_updated = '2026-01-01T01:02:03Z') => ({ entity_id, state, attributes, last_updated })

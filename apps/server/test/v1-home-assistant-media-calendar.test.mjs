@@ -5,7 +5,7 @@ import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
 import { checkCalendarRange } from '@haku/contracts/v3'
-import { calendarRangeReport, calendarReport, connectHomeAssistant, mediaOptionService, mediaReport, reportText } from '../src/v1/modules/integrations/home-assistant-session.ts'
+import { calendarRangeReport, calendarReport, connectHomeAssistant, mediaOptionService, mediaReport, reportText } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>

@@ -4,8 +4,8 @@
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { z } from 'zod'
-import { AdapterEndpointError, resolveHomeAssistantHttp } from './adapter-socket.ts'
-import type { SocketOptions } from './adapter-socket.ts'
+import { AdapterEndpointError, resolveHomeAssistantHttp } from '../../adapter-socket.ts'
+import type { SocketOptions } from '../../adapter-socket.ts'
 
 const credentialPrefix = 'haku-ha-oauth.v1:'
 const responseLimitBytes = 16 * 1024

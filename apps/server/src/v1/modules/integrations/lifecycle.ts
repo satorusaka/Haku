@@ -20,11 +20,11 @@ import { integrationCredentialCipher } from './credentials.ts'
 import { connectExternalAdapter } from './external-session.ts'
 import type { RuntimeModuleDefinition } from './runtime/registry.ts'
 import type { ProviderEvent } from './provider-events.ts'
-import { connectHomeAssistant } from './home-assistant-session.ts'
+import { connectHomeAssistant } from './providers/home-assistant/session.ts'
 import {
   HomeAssistantSignInRejected, homeAssistantAuthorizeUrl, homeAssistantClientId, homeAssistantOAuthCredential,
   readHomeAssistantCredential, requestHomeAssistantTokens, revokeHomeAssistantSignIn,
-} from './home-assistant-oauth.ts'
+} from './providers/home-assistant/oauth.ts'
 import { providerOf } from './providers.ts'
 import { createSignInCoordinator, providerCode, signInRedirectUri } from './sign-in.ts'
 import { connectRuntimeModule, moduleProblem } from './runtime/session.ts'
