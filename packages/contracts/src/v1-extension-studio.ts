@@ -90,7 +90,7 @@ const storedRelease = releasePin.omit({ githubId: true }).extend({
 })
 
 /** Why an update waits for the Owner instead of applying on its own (HAK-393). */
-export const v1ExtensionUpdateWaitingSchema = z.enum(['major', 'permissions', 'settings', 'releaseChanged', 'releaseRemoved', 'refused'])
+export const v1ExtensionUpdateWaitingSchema = z.enum(['major', 'minor', 'permissions', 'settings', 'releaseChanged', 'releaseRemoved', 'refused'])
 export const v1ExtensionUpdatePolicySchema = z.enum(['automatic', 'notify'])
 
 /**

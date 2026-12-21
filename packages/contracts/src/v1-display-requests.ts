@@ -164,7 +164,7 @@ export const v1NotificationSchema = z.discriminatedUnion('kind', [
    * it's applied or skipped. Owners only.
    */
   z.object({ ...notificationBase, kind: z.literal('extensionUpdateAvailable'), extension: z.object({ id: z.string().min(1).max(200), label: name, repository: z.string().max(200) }), version: z.string().max(64),
-    reason: z.enum(['major', 'permissions', 'settings', 'releaseChanged', 'releaseRemoved', 'refused']).nullable() }),
+    reason: z.enum(['major', 'minor', 'permissions', 'settings', 'releaseChanged', 'releaseRemoved', 'refused']).nullable() }),
   z.object({ ...notificationBase, kind: z.literal('integrationDisconnected'), integration: z.object({ id, name }) }),
   /**
    * Derived: a display that couldn't take a widget's new version and kept the one it was published with (HAK-463),

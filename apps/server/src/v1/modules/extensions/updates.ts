@@ -14,9 +14,11 @@ import { getExtension, getExtensionRelease, lockExtensions, rollbackExtension, u
 // when it's safe: same major version, nothing new asked for, settings unchanged, the same commit and digest seen for a
 // day, and activation's own checks pass. Anything else waits for the Owner, who hears about it in the tray. For an
 // hour afterwards Haku watches the extension's connections and rolls back if the update broke them.
+// Policy by source (HAK-514, decided 22 Dec 2026): catalog extensions follow the household's rule; extensions from the
+// Owner's own repositories default to Notify me. Unattended updates take patch releases only, for now.
 
 export type UpdatePolicy = 'automatic' | 'notify'
-export type UpdateWaiting = 'major' | 'permissions' | 'settings' | 'releaseChanged' | 'releaseRemoved' | 'refused'
+export type UpdateWaiting = 'major' | 'minor' | 'permissions' | 'settings' | 'releaseChanged' | 'releaseRemoved' | 'refused'
 
 export const coolingOffMs = 24 * 60 * 60_000
 export const checkEveryMs = 24 * 60 * 60_000
@@ -38,8 +40,11 @@ type UpdateRow = {
   candidateWaiting: UpdateWaiting | null; watchUntil: Date | null; watchFromVersion: string | null; watchHealthy: string[]
 }
 
+/** SQL: an extension's own rule, else the household's for catalog extensions, else Notify me for the Owner's repositories. */
+export const effectivePolicySql = `COALESCE(extension.update_policy,
+  CASE WHEN extension.curated THEN COALESCE(household.extension_update_policy, 'automatic') ELSE 'notify' END)`
 const updateFields = `extension.id, extension.active_version AS "activeVersion",
-  COALESCE(extension.update_policy, household.extension_update_policy, 'automatic') AS policy,
+  ${effectivePolicySql} AS policy,
   extension.skipped_versions AS skipped, extension.candidate_version AS "candidateVersion",
   extension.candidate_commit AS "candidateCommit", extension.candidate_digest AS "candidateDigest",
   extension.candidate_seen_at AS "candidateSeenAt", extension.candidate_waiting AS "candidateWaiting",
@@ -50,6 +55,12 @@ const updateFrom = `haku_v1.extensions AS extension LEFT JOIN haku_v1.household_
 export function majorChange(from: string, to: string) {
   const [a, b] = [from, to].map(version => version.split(/[.-]/).slice(0, 2).map(Number))
   return a[0] !== b[0] || (a[0] === 0 && a[1] !== b[1])
+}
+
+/** A feature release: the same major version but a new minor. Only patch releases apply on their own (HAK-514). */
+export function minorChange(from: string, to: string) {
+  const [a, b] = [from, to].map(version => version.split(/[.-]/).slice(0, 2).map(Number))
+  return a[0] === b[0] && a[1] !== b[1]
 }
 
 /** Settings the Owner would have to look at: a new required one, or one removed or of another type. */
@@ -85,10 +96,21 @@ export type ExtensionUpdateOptions = {
   now?: () => number
   /** False keeps checking and notifying but never applies on its own (HAKU_V1_EXTENSION_AUTO_UPDATES=off). */
   autoApply?: boolean
+  /** A running connection's counters, for judging an update (HAK-515). Undefined when it isn't running. */
+  health?: (integrationId: string) => Promise<ConnectionHealth | undefined>
 }
 
-export function createExtensionUpdates({ pool, github, notify, now = Date.now, autoApply = true }: ExtensionUpdateOptions) {
+/** Reports dropped for not matching their capability since the server started, and this session's budget hits. */
+export type ConnectionHealth = { rejectedReports: number; budgetHits: number }
+/** More reports dropped than this since an update means the new code reports what its capabilities don't allow. */
+export const rejectedReportLimit = 10
+/** A module that keeps running out of its CPU or time budget after an update is broken, even if it still connects. */
+export const budgetHitLimit = 5
+
+export function createExtensionUpdates({ pool, github, notify, now = Date.now, autoApply = true, health }: ExtensionUpdateOptions) {
   let running: Promise<void> | undefined
+  // Each watched connection's dropped-report count when its update applied. Lost on restart, like the counts themselves.
+  const rejectedAtUpdate = new Map<string, number>()
 
   const changed = (id: string) => noticeStudio(null,
     { topic: 'extensions', ids: [id], audience: 'owner' }, { topic: 'notifications', ids: [], audience: 'owner' })
@@ -126,6 +148,8 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     if ((await wideningFor(staged, extension)).length) return 'permissions'
     const current = await getExtensionRelease(pool, extension.id, extension.activeVersion)
     if (current && settingsChange(current.manifest, staged.manifest)) return 'settings'
+    // Checked last, so the Owner hears the more specific reason first.
+    if (minorChange(extension.activeVersion!, staged.manifest.version)) return 'minor'
     return null
   }
 
@@ -213,6 +237,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     const waiting = await gate(extension, staged)
     if (waiting) return wait(waiting)
     const healthy = await healthyConnections(id)
+    for (const integrationId of healthy) rejectedAtUpdate.set(integrationId, (await health?.(integrationId))?.rejectedReports ?? 0)
     const from = extension.activeVersion!
     const audit = systemAudit()
     let result
@@ -241,24 +266,46 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
   }
 
   /**
-   * An automatic update is watched for an hour. If every connection that worked before it stops working after the
-   * grace period, while the household's other connections still work (so it isn't the network), Haku rolls back
-   * and skips that version. An extension with no working connection before the update has nothing to judge by.
+   * An automatic update is watched for an hour (HAK-398, HAK-515). After the grace period Haku judges each connection
+   * that worked before it. It rolls back, and skips that version, when either:
+   * - every one of them stopped working while the household's other connections still work (so it isn't the network), or
+   * - any of them shows the new code is wrong while connected: a resource a published display binds disappeared, it
+   *   keeps dropping reports that don't match its capabilities, or its module keeps running out of budget.
+   * An extension with no working connection before the update has nothing to judge by.
    */
   async function watch(state: UpdateRow) {
     const at = now()
-    const clear = () => pool.query('UPDATE haku_v1.extensions SET watch_until = NULL, watch_from_version = NULL, watch_healthy = $2 WHERE id = $1', [state.id, []])
+    const clear = () => {
+      for (const id of state.watchHealthy) rejectedAtUpdate.delete(id)
+      return pool.query('UPDATE haku_v1.extensions SET watch_until = NULL, watch_from_version = NULL, watch_healthy = $2 WHERE id = $1', [state.id, []])
+    }
     if (state.watchUntil!.getTime() <= at || !state.watchHealthy.length) return void await clear()
-    if (at < state.watchUntil!.getTime() - watchMs + watchGraceMs) return
-    const { rows } = await pool.query<{ id: string; status: string; ours: boolean }>(`
-      SELECT id, status, extension_id IS NOT DISTINCT FROM $1 AS ours FROM haku_v1.integrations
-      WHERE enabled AND retired_at IS NULL AND (extension_id IS DISTINCT FROM $1 OR id = ANY($2::uuid[]))
-    `, [state.id, state.watchHealthy])
+    const updatedAt = state.watchUntil!.getTime() - watchMs
+    if (at < updatedAt + watchGraceMs) return
+    const { rows } = await pool.query<{ id: string; status: string; ours: boolean; lostBindings: number }>(`
+      SELECT integration.id, integration.status, integration.extension_id IS NOT DISTINCT FROM $1 AS ours,
+        (SELECT count(*)::int FROM haku_v1.resources AS resource
+          JOIN haku_v1.display_revision_bindings AS binding ON binding.resource_id = resource.id
+          JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id AND NOT display.archived
+          WHERE resource.integration_id = integration.id AND resource.retired_at >= $3) AS "lostBindings"
+      FROM haku_v1.integrations AS integration
+      WHERE integration.enabled AND integration.retired_at IS NULL
+        AND (integration.extension_id IS DISTINCT FROM $1 OR integration.id = ANY($2::uuid[]))
+    `, [state.id, state.watchHealthy, new Date(updatedAt)])
     const broken = (status: string) => status === 'offline' || status === 'incompatible' || status === 'invalidCredentials'
     const ours = rows.filter(item => item.ours)
     const others = rows.filter(item => !item.ours)
-    if (!ours.length || !ours.every(item => broken(item.status))) return
-    if (others.length && !others.some(item => item.status === 'ready')) return
+    if (!ours.length) return
+    const allDown = ours.every(item => broken(item.status)) && (!others.length || others.some(item => item.status === 'ready'))
+    let misbehaving = false
+    for (const item of ours) {
+      if (item.lostBindings > 0) misbehaving = true
+      const counters = await health?.(item.id)
+      if (!counters) continue
+      if (counters.rejectedReports - (rejectedAtUpdate.get(item.id) ?? 0) > rejectedReportLimit) misbehaving = true
+      if (counters.budgetHits >= budgetHitLimit) misbehaving = true
+    }
+    if (!allDown && !misbehaving) return
     const audit = systemAudit()
     const result = await inV1Transaction(pool, async db => {
       const rolled = await rollbackExtension(db, state.id, state.activeVersion)
@@ -272,6 +319,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
       await recordAudit(db, audit, 'extension.rollback', [state.id])
       return rolled
     })
+    for (const id of state.watchHealthy) rejectedAtUpdate.delete(id)
     notify(result)
     changed(state.id)
   }
@@ -295,7 +343,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
         SELECT extension.id FROM ${updateFrom}
         WHERE extension.active_version IS NOT NULL AND extension.candidate_version IS NOT NULL AND extension.candidate_waiting IS NULL
           AND extension.watch_until IS NULL AND extension.candidate_seen_at <= $1
-          AND COALESCE(extension.update_policy, household.extension_update_policy, 'automatic') = 'automatic'
+          AND ${effectivePolicySql} = 'automatic'
           AND NOT extension.candidate_version = ANY(extension.skipped_versions)
         ORDER BY extension.candidate_seen_at LIMIT 1
       `, [new Date(at.getTime() - coolingOffMs)])

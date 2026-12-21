@@ -121,6 +121,7 @@ const extensionsPage = (extension: { repository: string }) => `/extensions/${ext
 export function updateReason(reason: Extract<V1Notification, { kind: "extensionUpdateAvailable" }>["reason"]) {
   switch (reason) {
     case "major": return "A new major version can change how it works, so it waits for you."
+    case "minor": return "Only fixes update on their own. This one adds features, so it waits for you."
     case "permissions": return "It asks for more access, so it waits for you to allow it."
     case "settings": return "It changes the connection’s settings, so it waits for you."
     case "releaseChanged": return "The release changed on GitHub after Haku first saw it. Check it before updating."

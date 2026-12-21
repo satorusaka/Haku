@@ -24,6 +24,7 @@ type Waiting = NonNullable<UpdateState["candidate"]>["waiting"]
 export function waitingNote(waiting: Waiting) {
   switch (waiting) {
     case "major": return "New major version"
+    case "minor": return "Adds features"
     case "permissions": return "Asks for more access"
     case "settings": return "Changes settings"
     case "releaseChanged": return "Release changed on GitHub"
@@ -186,7 +187,9 @@ export function ExtensionUpdates({ extension, onDone }: { extension: InstalledEx
   const skip = useSkipVersion(extension.id)
   const check = useCheckForUpdates()
   const { candidate } = update
-  const householdLabel = household.data ? `Default (${policyLabels[household.data]})` : "Default"
+  // Catalog extensions follow the household's rule; ones from the Owner's own repositories notify (HAK-514).
+  const fallback = extension.curated ? household.data : "notify"
+  const householdLabel = fallback ? `Default (${policyLabels[fallback]})` : "Default"
   const error = setPolicy.error ?? skip.error ?? null
   const last = recent(update)
   return <SettingsSection title="Updates">

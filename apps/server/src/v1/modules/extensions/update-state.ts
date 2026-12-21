@@ -1,19 +1,19 @@
 import type { V1ExtensionUpdateState } from '@haku/contracts'
 import type { Pool } from 'pg'
-import { coolingOffMs } from './updates.ts'
+import { coolingOffMs, effectivePolicySql } from './updates.ts'
 import type { UpdatePolicy, UpdateWaiting } from './updates.ts'
 
 // What Studio shows about an installed extension's updates (HAK-399): its policy, the update waiting and why,
 // skipped versions, and the last thing Haku did on its own.
 
 type Row = {
-  id: string; override: UpdatePolicy | null; household: UpdatePolicy; checkedAt: Date | null; problem: string | null
+  id: string; override: UpdatePolicy | null; policy: UpdatePolicy; checkedAt: Date | null; problem: string | null
   skipped: string[]; candidateVersion: string | null; candidateSeenAt: Date | null; candidateWaiting: UpdateWaiting | null
   watchUntil: Date | null; eventKind: 'updated' | 'rolledBack' | null; eventFrom: string | null; eventTo: string | null; eventAt: Date | null
 }
 
 const query = `
-  SELECT extension.id, extension.update_policy AS override, COALESCE(household.extension_update_policy, 'automatic') AS household,
+  SELECT extension.id, extension.update_policy AS override, ${effectivePolicySql} AS policy,
     extension.checked_at AS "checkedAt", extension.check_problem AS problem, extension.skipped_versions AS skipped,
     extension.candidate_version AS "candidateVersion", extension.candidate_seen_at AS "candidateSeenAt",
     extension.candidate_waiting AS "candidateWaiting", extension.watch_until AS "watchUntil",
@@ -27,7 +27,7 @@ const query = `
   WHERE extension.active_version IS NOT NULL`
 
 function present(row: Row): V1ExtensionUpdateState {
-  const policy = row.override ?? row.household
+  const { policy } = row
   return {
     policy, override: row.override,
     checkedAt: row.checkedAt?.toISOString() ?? null, problem: row.problem, skipped: row.skipped,

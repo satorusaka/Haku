@@ -125,7 +125,9 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "EXTENSION_CAPABILITY_CHANGED":
       return "This release changes an existing capability. The publisher must give a changed capability a new name, such as .v2."
     case "EXTENSION_LINK_UNSUPPORTED":
-      return "Only an external adapter can provide an extension’s capabilities."
+      return "This kind of connection can’t provide an extension’s capabilities."
+    case "EXTENSION_UPDATE_BLOCKED":
+      return "Some published displays can’t take this release’s widgets, and it changes the extension’s code. Fix and publish those displays, then update."
     case "EXTENSION_CAPABILITY_IN_USE":
       return "Widgets still use a capability this would remove. Remove those widgets first, or keep a release that defines it."
     case "EXTENSION_ALREADY_INSTALLED":

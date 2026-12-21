@@ -17350,6 +17350,7 @@
                           "type": "string",
                           "enum": [
                             "major",
+                            "minor",
                             "permissions",
                             "settings",
                             "releaseChanged",
@@ -17700,6 +17701,7 @@
                         "type": "string",
                         "enum": [
                           "major",
+                          "minor",
                           "permissions",
                           "settings",
                           "releaseChanged",

@@ -99,6 +99,9 @@ async function githubFixture() {
   release(sampleRepository, '1.1.0', JSON.parse(await sampleFile('releases/1.1.0/storage.widget.json')),
     await sampleFile('releases/1.1.0/runtime.js'))
   release(sampleRepository, '2.0.0', { ...sourceWidget, release: '2.0.0', layouts: [{ ...sourceWidget.layouts[0], footprint: '3x2' }] }, sourceModule)
+  // 2.0.1: 2.0.0's widget with changed code, which a held display must not be left reading (HAK-512).
+  release(sampleRepository, '2.0.1', { ...sourceWidget, release: '2.0.1', layouts: [{ ...sourceWidget.layouts[0], footprint: '3x2' }] },
+    Buffer.concat([sourceModule, Buffer.from('\n// 2.0.1\n')]))
   release(sampleRepository, '2.1.0', sourceWidget, sourceModule)
   release(sampleRepository, '3.0.0', sourceWidget, sourceModule, { invalidDigest: true })
   release(sampleRepository, '3.1.0-rc.1', sourceWidget, sourceModule, { prerelease: true })
@@ -229,7 +232,7 @@ test('extensions verify GitHub releases and retain published bindings through up
   const listedReleases = await body('GET', releases(sampleRepository))
   assert.deepEqual(listedReleases.items.map(item => [item.version, item.compatibility, item.prerelease, item.serverMajor]), [
     ['4.0.0', 'incompatible', false, 2], ['3.1.0-rc.1', 'compatible', true, 1], ['3.0.0', 'compatible', false, 1],
-    ['2.1.0', 'compatible', false, 1], ['2.0.0', 'compatible', false, 1], ['1.1.0', 'compatible', false, 1],
+    ['2.1.0', 'compatible', false, 1], ['2.0.1', 'compatible', false, 1], ['2.0.0', 'compatible', false, 1], ['1.1.0', 'compatible', false, 1],
     ['1.0.0', 'compatible', false, 1], ['0.9.0', 'invalid', false, null],
   ])
   assert.equal(listedReleases.latestCompatible, '3.0.0')
@@ -371,7 +374,11 @@ test('extensions verify GitHub releases and retain published bindings through up
     const { repository: _, ...approved } = approval(staged)
     return body('PUT', path + '/release', { ...approved, expectedVersion: '1.0.0' }, expectStatus)
   }
-  // 2.0.0 drops the placed size. The update still applies; the display keeps its revision on 1.0.0 (HAK-463).
+  // 2.0.1 drops the placed size and changes the code: the display couldn't stay on the old code, so it's refused (HAK-512).
+  const blocked = await update('2.0.1', 409)
+  assert.deepEqual([blocked.code, blocked.affectedDisplayIds], ['EXTENSION_UPDATE_BLOCKED', [display.id]])
+  assert.equal((await body('GET', installed)).items[0].activeVersion, '1.0.0')
+  // 2.0.0 drops the placed size with the same code. The update still applies; the display keeps its revision on 1.0.0 (HAK-463).
   const partial = await update('2.0.0')
   assert.deepEqual(partial.heldDisplayIds, [display.id])
   assert.deepEqual(partial.affectedDisplayIds, [])

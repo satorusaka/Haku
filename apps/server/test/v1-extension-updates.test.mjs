@@ -9,7 +9,7 @@ import pg from 'pg'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { sha256 } from '../src/v1/modules/extensions/release.ts'
-import { hourIn, inQuietWindow, majorChange, settingsChange } from '../src/v1/modules/extensions/updates.ts'
+import { hourIn, inQuietWindow, majorChange, minorChange, settingsChange } from '../src/v1/modules/extensions/updates.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
@@ -28,12 +28,16 @@ const arrivals = {
   report: { type: 'object', required: ['stop'], properties: { stop: { type: 'string', maxLength: 64 } } },
   actions: {},
 }
+// The working release keeps a value in its store the first time; the broken one overwrites it (HAK-513).
 const working = `globalThis.__module = {
-  catalog: async () => [{ key: '59009', label: 'Stop next door', capabilities: ['example.buses.arrivals.v1'], order: 0 }],
+  catalog: async ctx => {
+    if (!(await ctx.store.get('format'))) await ctx.store.set('format', 'old');
+    return [{ key: '59009', label: 'Stop next door', capabilities: ['example.buses.arrivals.v1'], order: 0 }];
+  },
   refresh: async (ctx, keys) => keys.map(key => ({ key, capability: 'example.buses.arrivals.v1', value: { stop: key } })),
 }`
 const broken = `globalThis.__module = {
-  catalog: async () => { throw new Error('This release is broken.') },
+  catalog: async ctx => { await ctx.store.set('format', 'new'); throw new Error('This release is broken.') },
   refresh: async () => [],
 }`
 const settings = [{ key: 'accountKey', label: 'Account key', secret: true }]
@@ -43,6 +47,9 @@ test('versions, settings and the quiet window decide what may update on its own'
   assert.equal(majorChange('1.4.0', '1.9.3'), false)
   assert.equal(majorChange('0.3.1', '0.4.0'), true, 'For 0.x versions a minor bump is the major one.')
   assert.equal(majorChange('0.3.1', '0.3.9'), false)
+  assert.equal(minorChange('1.4.0', '1.5.0'), true, 'A feature release waits; only fixes apply on their own (HAK-514).')
+  assert.equal(minorChange('1.4.0', '1.4.7'), false)
+  assert.equal(minorChange('1.4.0', '2.0.0'), false)
   const manifest = list => ({ adapter: { settings: list } })
   assert.equal(settingsChange(manifest(settings), manifest(settings)), false)
   assert.equal(settingsChange(manifest(settings), manifest([...settings, { key: 'stop', label: 'Stop' }])), true, 'a new required setting')
@@ -124,12 +131,14 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   let clock = Date.parse('2026-12-20T10:00:00+08:00')
   const at = text => { clock = Date.parse(text) }
   let updates
+  // What the connection's counters say (HAK-515); the real ones come from the integration lifecycle.
+  let counters = { rejectedReports: 0, budgetHits: 0 }
   lifecycle = createIntegrationLifecycle(pool, randomBytes(32), {})
   const setupCode = opaqueToken()
   app = createV1App(() => true, false, {
     pool, origin, cursorKey: randomBytes(32), integrations: lifecycle,
     setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600_000 },
-    extensions: { ...githubExtensions(github.read), updates: { now: () => clock, onReady: handle => { updates = handle } } },
+    extensions: { ...githubExtensions(github.read), updates: { now: () => clock, onReady: handle => { updates = handle }, health: async () => counters } },
   })
   await lifecycle.start()
   const inject = (method, path, payload, cookie) => app.inject({ method, url: '/api/v1' + path, payload, headers: { origin, ...(cookie ? { cookie } : {}) } })
@@ -161,8 +170,10 @@ test('extensions update on their own when it is safe, wait for the Owner when no
 
   const state = async () => (await owner('GET', '/extensions/installed')).items[0]
   const tray = async () => (await owner('GET', '/notifications')).items.filter(item => item.kind.startsWith('extension'))
-  assert.deepEqual((await state()).update, { policy: 'automatic', override: null, checkedAt: null, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null })
+  // From the Owner's own repository, so it notifies by default whatever the household's rule (HAK-514).
+  assert.deepEqual((await state()).update, { policy: 'notify', override: null, checkedAt: null, problem: null, skipped: [], candidate: null, watchUntil: null, lastEvent: null })
   assert.deepEqual(await owner('GET', '/extensions/update-policy'), { policy: 'automatic' })
+  assert.deepEqual(Object.values(await owner('PUT', path + '/update-policy', { policy: 'automatic' })).slice(0, 2), ['automatic', 'automatic'])
 
   // 1.0.1 asks for nothing new. The daily check finds it; it applies only after a day, in the 3–5 AM window.
   github.publish('1.0.1')
@@ -197,12 +208,17 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   assert.equal((await state()).update.watchUntil, null)
 
   // 1.0.2 breaks the connection. Haku rolls back once the grace period is over, and skips that version.
+  const stored = async () => (await pool.query("SELECT envelope FROM haku_v1.runtime_module_store WHERE key = 'format'")).rows.map(row => row.envelope)
+  const before = await stored()
+  assert.equal(before.length, 1)
   github.publish('1.0.2', { code: broken })
   const checked = await owner('POST', path + '/check'); assert.equal(checked.candidate?.version, '1.0.2', JSON.stringify(checked))
   at('2026-12-23T04:35:00+08:00')
   await updates.tick()
   assert.equal((await state()).activeVersion, '1.0.2')
   await waitFor(async () => await status() === 'offline')
+  assert.notDeepEqual(await stored(), before, 'The new code wrote to the store.')
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM haku_v1.runtime_module_store_snapshots')).rows[0].n, 1)
   at('2026-12-23T04:40:00+08:00')
   await updates.tick()
   assert.equal((await state()).activeVersion, '1.0.2', 'Not judged before the grace period ends.')
@@ -213,6 +229,8 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   assert.deepEqual(found.update.skipped, ['1.0.2'])
   assert.deepEqual([found.update.lastEvent.kind, found.update.lastEvent.from, found.update.lastEvent.to], ['rolledBack', '1.0.2', '1.0.1'])
   assert.equal((await tray())[0].kind, 'extensionRolledBack')
+  assert.deepEqual(await stored(), before, 'Rolling back restores what the older code had stored.')
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM haku_v1.runtime_module_store_snapshots')).rows[0].n, 0)
   await waitFor(async () => await status() === 'ready')
   assert.equal((await owner('POST', path + '/check')).candidate, null, 'A skipped version isn\'t offered again.')
   assert.deepEqual((await owner('GET', path + '/update')).update, null)
@@ -247,31 +265,56 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   assert.deepEqual([found.candidate.version, found.candidate.waiting], ['1.1.0', 'releaseRemoved'], 'An older release doesn\'t hide that.')
   github.publish('1.1.1')
   found = await owner('POST', path + '/check')
-  assert.deepEqual([found.candidate.version, found.candidate.waiting], ['1.1.1', null], 'A newer release replaces it.')
+  assert.deepEqual([found.candidate.version, found.candidate.waiting], ['1.1.1', 'minor'], 'A newer release replaces it; it adds features, so it waits.')
+  assert.deepEqual((await tray()).filter(item => item.kind === 'extensionUpdateAvailable').map(item => [item.version, item.reason]), [['1.1.1', 'minor']])
 
   // A new required setting waits for the Owner.
   github.publish('1.1.2', { adapterSettings: [...settings, { key: 'stop', label: 'Stop code' }] })
   assert.equal((await owner('POST', path + '/check')).candidate.waiting, 'settings')
 
-  // "Notify me": the household's rule, which an extension can override. Under it any update waits.
-  github.publish('1.1.3')
-  assert.deepEqual(Object.values((await owner('POST', path + '/check')).candidate).slice(0, 1), ['1.1.3'])
-  assert.deepEqual(await owner('PUT', '/extensions/update-policy', { policy: 'notify' }), { policy: 'notify' })
-  found = await state()
-  assert.deepEqual([found.update.policy, found.update.override, found.update.candidate.appliesAfter], ['notify', null, null])
-  assert.deepEqual((await tray()).filter(item => item.kind === 'extensionUpdateAvailable').map(item => [item.version, item.reason]), [['1.1.3', null]])
+  // The 1.1 line is withdrawn; the Owner dismisses it, and a patch release is found.
+  github.remove('1.1.1')
+  github.remove('1.1.2')
+  github.publish('1.0.4')
+  assert.equal((await owner('POST', path + '/check')).candidate.waiting, 'releaseRemoved')
+  await owner('POST', path + '/skips', { version: '1.1.2' })
+  found = (await owner('POST', path + '/check')).candidate
+  assert.deepEqual([found.version, found.waiting], ['1.0.4', null])
+
+  // "Notify me": the default for the Owner's own repositories, whatever the household's rule. Under it any update waits.
+  assert.deepEqual(await owner('PUT', '/extensions/update-policy', { policy: 'automatic' }), { policy: 'automatic' })
+  found = await owner('PUT', path + '/update-policy', { policy: null })
+  assert.deepEqual([found.policy, found.override, found.candidate.appliesAfter], ['notify', null, null])
+  assert.deepEqual((await tray()).filter(item => item.kind === 'extensionUpdateAvailable').map(item => [item.version, item.reason]), [['1.0.4', null]])
   at('2026-12-28T03:40:00+08:00')
   await updates.tick()
   assert.equal((await state()).activeVersion, '1.0.1')
   found = await owner('PUT', path + '/update-policy', { policy: 'automatic' })
   assert.deepEqual([found.policy, found.override], ['automatic', 'automatic'])
   await updates.tick()
-  assert.equal((await state()).activeVersion, '1.1.3', 'The extension\'s own rule wins over the household\'s.')
+  assert.equal((await state()).activeVersion, '1.0.4', 'The extension\'s own rule wins.')
 
   // The Owner rolling back skips the version rolled back from, like Haku does.
-  await owner('POST', path + '/rollback', { expectedVersion: '1.1.3' })
+  await owner('POST', path + '/rollback', { expectedVersion: '1.0.4' })
   found = await state()
-  assert.deepEqual([found.activeVersion, found.update.skipped, found.update.watchUntil], ['1.0.1', ['1.0.2', '1.1.3'], null])
+  assert.deepEqual([found.activeVersion, found.update.skipped, found.update.watchUntil], ['1.0.1', ['1.0.2', '1.0.4', '1.1.2'], null])
   const { rows: actors } = await pool.query("SELECT actor_type, action FROM haku_v1.audit_history WHERE action LIKE 'extension.%' ORDER BY sequence")
   assert.deepEqual(actors.filter(row => row.actor_type === 'system').map(row => row.action), ['extension.update', 'extension.update', 'extension.rollback', 'extension.update'])
+
+  // 1.0.6 still connects, but its module keeps running out of budget: that counts as broken too (HAK-515).
+  github.publish('1.0.6')
+  await waitFor(async () => await status() === 'ready')
+  assert.equal((await owner('POST', path + '/check')).candidate.version, '1.0.6')
+  at('2026-12-30T03:30:00+08:00')
+  await updates.tick()
+  assert.equal((await state()).activeVersion, '1.0.6')
+  await waitFor(async () => await status() === 'ready')
+  at('2026-12-30T03:45:00+08:00')
+  await updates.tick()
+  assert.equal((await state()).activeVersion, '1.0.6', 'A working update with clean counters stays.')
+  counters = { rejectedReports: 0, budgetHits: 5 }
+  at('2026-12-30T03:50:00+08:00')
+  await updates.tick()
+  found = await state()
+  assert.deepEqual([found.activeVersion, found.update.lastEvent.kind, found.update.lastEvent.from], ['1.0.1', 'rolledBack', '1.0.6'])
 })
