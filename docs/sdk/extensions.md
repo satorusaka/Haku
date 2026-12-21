@@ -89,17 +89,17 @@ The package lifecycle validates all artifacts before staging. Activation republi
 
 ## Automatic updates
 
-Haku checks each installed extension for updates once a day, about a day apart for each, and once soon after it starts. The update it looks for is the same one `GET /installed/{packageId}/update` offers. `GET /installed` returns each extension's `update` state: the rule in effect, when it last checked, the update it found and whether it waits, skipped versions, and the last automatic change. The household's rule applies to every extension without its own. [Plan: Linear doc 13](https://linear.app/haku-displays/document/13-automatic-extension-updates-direction-8386cb148162)
+Haku checks each installed extension for updates once a day, about a day apart for each, and once soon after it starts. The update it looks for is the same one `GET /installed/{packageId}/update` offers. `GET /installed` returns each extension's `update` state: the rule in effect, when it last checked, the update it found and whether it waits, skipped versions, and the last automatic change. The rule in effect is the extension's own, else, for an extension from the curated catalog, the household's; an extension from one of the Owner's own repositories defaults to **Notify me** (HAK-514, decided 22 December 2026). [Plan: Linear doc 13](https://linear.app/haku-displays/document/13-automatic-extension-updates-direction-8386cb148162)
 
 Under **Update automatically**, an update applies on its own only when all of these hold:
 
-- It's the same major version (for a `0.x` version, the same minor version).
+- It's a patch release: the same major and minor version (for a `0.x` version, a new third number). Feature releases wait for now (HAK-514).
 - It asks for nothing new: no runtime permission widening (see [extension code](runtime-modules.md)).
 - It doesn't add a required adapter setting, or remove or retype one.
 - Its tag still points at the commit, and its manifest has the digest, that Haku saw when it found the update; for a curated extension, they also match the catalog's pin.
 - Haku found it at least 24 hours ago, and it isn't a skipped version.
 
-It applies between 3 and 5 AM in the household's time zone (the server's when none is set), one extension at a time; a server that was off then waits for the next night. An update that misses any rule waits for the Owner with a reason (`major`, `permissions`, `settings`, `releaseChanged`, `releaseRemoved` for a release deleted after Haku found it, or `refused` when activation itself failed), and Studio's notifications say why. Under **Notify me**, every update waits.
+It applies between 3 and 5 AM in the household's time zone (the server's when none is set), one extension at a time; a server that was off then waits for the next night. An update that misses any rule waits for the Owner with a reason (`major`, `minor` for a feature release, `permissions`, `settings`, `releaseChanged`, `releaseRemoved` for a release deleted after Haku found it, or `refused` when activation itself failed), and Studio's notifications say why. Under **Notify me**, every update waits.
 
 For an hour after an automatic update, Haku watches the extension's connections. If every connection of the extension that worked before is offline, incompatible or rejecting its credentials 10 minutes after the switch, while the server's other integrations still work (so it isn't the network), Haku rolls back, skips that version and tells the Owner. Rolling back by hand skips the version rolled back from as well; allow it again from the extension's page. Each automatic change is in Activity under the System actor. `HAKU_V1_EXTENSION_AUTO_UPDATES=off` stops every automatic update while checks and notifications go on.
 

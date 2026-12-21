@@ -7,6 +7,7 @@ import { validate } from '../../http.ts'
 import { requireSession } from '../identity/http.ts'
 import { listDisplayRequests } from '../displays/display-requests.ts'
 import { noticeStudio } from '../studio/changes.ts'
+import { effectivePolicySql } from '../extensions/updates.ts'
 
 // Studio's notification tray (HAK-408, doc 01 in P-HAK-13). The server sends facts and Studio writes the words.
 // Display requests come first, then recent events from the audit log and displays that went quiet, newest first.
@@ -91,7 +92,7 @@ export async function readNotificationFeed(pool: Pool, account: { id: string; ro
     LEFT JOIN haku_v1.household_settings AS household ON household.singleton
     JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
     WHERE extension.candidate_version IS NOT NULL AND (extension.candidate_waiting IS NOT NULL
-      OR COALESCE(extension.update_policy, household.extension_update_policy, 'automatic') = 'notify')
+      OR ${effectivePolicySql} = 'notify')
     ORDER BY extension.candidate_seen_at DESC LIMIT ${feedLimit}
   `) : { rows: [] }
 

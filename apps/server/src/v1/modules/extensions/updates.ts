@@ -14,9 +14,11 @@ import { getExtension, getExtensionRelease, lockExtensions, rollbackExtension, u
 // when it's safe: same major version, nothing new asked for, settings unchanged, the same commit and digest seen for a
 // day, and activation's own checks pass. Anything else waits for the Owner, who hears about it in the tray. For an
 // hour afterwards Haku watches the extension's connections and rolls back if the update broke them.
+// Policy by source (HAK-514, decided 22 Dec 2026): catalog extensions follow the household's rule; extensions from the
+// Owner's own repositories default to Notify me. Unattended updates take patch releases only, for now.
 
 export type UpdatePolicy = 'automatic' | 'notify'
-export type UpdateWaiting = 'major' | 'permissions' | 'settings' | 'releaseChanged' | 'releaseRemoved' | 'refused'
+export type UpdateWaiting = 'major' | 'minor' | 'permissions' | 'settings' | 'releaseChanged' | 'releaseRemoved' | 'refused'
 
 export const coolingOffMs = 24 * 60 * 60_000
 export const checkEveryMs = 24 * 60 * 60_000
@@ -38,8 +40,11 @@ type UpdateRow = {
   candidateWaiting: UpdateWaiting | null; watchUntil: Date | null; watchFromVersion: string | null; watchHealthy: string[]
 }
 
+/** SQL: an extension's own rule, else the household's for catalog extensions, else Notify me for the Owner's repositories. */
+export const effectivePolicySql = `COALESCE(extension.update_policy,
+  CASE WHEN extension.curated THEN COALESCE(household.extension_update_policy, 'automatic') ELSE 'notify' END)`
 const updateFields = `extension.id, extension.active_version AS "activeVersion",
-  COALESCE(extension.update_policy, household.extension_update_policy, 'automatic') AS policy,
+  ${effectivePolicySql} AS policy,
   extension.skipped_versions AS skipped, extension.candidate_version AS "candidateVersion",
   extension.candidate_commit AS "candidateCommit", extension.candidate_digest AS "candidateDigest",
   extension.candidate_seen_at AS "candidateSeenAt", extension.candidate_waiting AS "candidateWaiting",
@@ -50,6 +55,12 @@ const updateFrom = `haku_v1.extensions AS extension LEFT JOIN haku_v1.household_
 export function majorChange(from: string, to: string) {
   const [a, b] = [from, to].map(version => version.split(/[.-]/).slice(0, 2).map(Number))
   return a[0] !== b[0] || (a[0] === 0 && a[1] !== b[1])
+}
+
+/** A feature release: the same major version but a new minor. Only patch releases apply on their own (HAK-514). */
+export function minorChange(from: string, to: string) {
+  const [a, b] = [from, to].map(version => version.split(/[.-]/).slice(0, 2).map(Number))
+  return a[0] === b[0] && a[1] !== b[1]
 }
 
 /** Settings the Owner would have to look at: a new required one, or one removed or of another type. */
@@ -126,6 +137,8 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
     if ((await wideningFor(staged, extension)).length) return 'permissions'
     const current = await getExtensionRelease(pool, extension.id, extension.activeVersion)
     if (current && settingsChange(current.manifest, staged.manifest)) return 'settings'
+    // Checked last, so the Owner hears the more specific reason first.
+    if (minorChange(extension.activeVersion!, staged.manifest.version)) return 'minor'
     return null
   }
 
@@ -295,7 +308,7 @@ export function createExtensionUpdates({ pool, github, notify, now = Date.now, a
         SELECT extension.id FROM ${updateFrom}
         WHERE extension.active_version IS NOT NULL AND extension.candidate_version IS NOT NULL AND extension.candidate_waiting IS NULL
           AND extension.watch_until IS NULL AND extension.candidate_seen_at <= $1
-          AND COALESCE(extension.update_policy, household.extension_update_policy, 'automatic') = 'automatic'
+          AND ${effectivePolicySql} = 'automatic'
           AND NOT extension.candidate_version = ANY(extension.skipped_versions)
         ORDER BY extension.candidate_seen_at LIMIT 1
       `, [new Date(at.getTime() - coolingOffMs)])

@@ -155,7 +155,7 @@ function ExtensionsSection() {
   const setPolicy = useSetUpdatePolicy()
   return <>
     <SettingsSection title="Extensions">
-      <SettingsSelectRow icon={Rocket01Icon} label="Install updates" note="3–5 AM. Major versions and new access wait." disabled={!policy.data || setPolicy.isPending}
+      <SettingsSelectRow icon={Rocket01Icon} label="Install updates" note="3–5 AM, fixes only. Your own repositories notify you." disabled={!policy.data || setPolicy.isPending}
         value={policy.data ?? null} placeholder="Loading…" items={updatePolicies} onChange={next => setPolicy.mutate(next)} />
     </SettingsSection>
     {setPolicy.isError && <Alert variant="error" role="alert">{problemMessage(setPolicy.error)}</Alert>}
