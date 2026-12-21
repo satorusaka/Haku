@@ -128,6 +128,43 @@ async function executableChange(db: PoolClient, id: string, from: string | null,
   return row?.changed ?? false
 }
 
+/**
+ * Module storage across an update (HAK-513). Going forward, each runtime connection's store is copied as it stands;
+ * going back to the release it was copied from, the copy comes back, unless both releases declare the same
+ * `runtime.storageVersion`, which says the newer data still suits the older code. Runs before connections restart.
+ */
+async function carryModuleStores(db: PoolClient, integrationIds: string[], from: string | null, to: string | null, rollback: boolean, id: string) {
+  if (!integrationIds.length || !from || !to) return
+  if (!rollback) {
+    await db.query('DELETE FROM haku_v1.runtime_module_store_snapshots WHERE integration_id = ANY($1::uuid[])', [integrationIds])
+    await db.query(`
+      INSERT INTO haku_v1.runtime_module_store_snapshots (integration_id, from_version, key, envelope, bytes)
+      SELECT integration_id, $2, key, envelope, bytes FROM haku_v1.runtime_module_store WHERE integration_id = ANY($1::uuid[])
+    `, [integrationIds, from])
+    return
+  }
+  const { rows: [versions] } = await db.query<{ before: number | null; after: number | null }>(`
+    SELECT (a.manifest -> 'runtime' ->> 'storageVersion')::int AS before, (b.manifest -> 'runtime' ->> 'storageVersion')::int AS after
+    FROM haku_v1.extension_releases AS a JOIN haku_v1.extension_releases AS b ON b.extension_id = a.extension_id
+    WHERE a.extension_id = $1 AND a.version = $2 AND b.version = $3
+  `, [id, from, to])
+  const sameFormat = versions?.before != null && versions.before === versions.after
+  // Only connections whose copy was taken from the release being restored; a connection added since keeps its data.
+  const { rows } = await db.query<{ integrationId: string }>(`
+    SELECT DISTINCT integration_id AS "integrationId" FROM haku_v1.runtime_module_store_snapshots
+    WHERE integration_id = ANY($1::uuid[]) AND from_version = $2
+  `, [integrationIds, to])
+  const restored = rows.map(row => row.integrationId)
+  if (!sameFormat && restored.length) {
+    await db.query('DELETE FROM haku_v1.runtime_module_store WHERE integration_id = ANY($1::uuid[])', [restored])
+    await db.query(`
+      INSERT INTO haku_v1.runtime_module_store (integration_id, key, envelope, bytes)
+      SELECT integration_id, key, envelope, bytes FROM haku_v1.runtime_module_store_snapshots WHERE integration_id = ANY($1::uuid[])
+    `, [restored])
+  }
+  await db.query('DELETE FROM haku_v1.runtime_module_store_snapshots WHERE integration_id = ANY($1::uuid[])', [integrationIds])
+}
+
 async function activateRelease(
   db: PoolClient, extension: Installed, next: string | null, previous: string | null, { holdDisplays = true } = {},
 ) {
@@ -153,6 +190,8 @@ async function activateRelease(
   }
   await requireCapabilitiesUnused(db, installed.filter(name => !Object.hasOwn(registry, name)))
 
+  const runtimeIds = attached.filter(connection => connection.kind === 'extension').map(connection => connection.id)
+  await carryModuleStores(db, runtimeIds, extension.activeVersion, next, next === extension.previousVersion, id)
   if (attached.length) {
     // Fence old reports in the transaction. Workers restart only after commit.
     await db.query(`

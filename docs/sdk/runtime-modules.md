@@ -94,6 +94,7 @@ The registry's `runtime` block is the server's own shape: `household` holds the 
 | `household` | `none`, `coarse` (rounded to about 1 km) or `precise`. |
 | `settings` | The extension's adapter settings the module receives. A `secret` setting reaches the module only as a handle, and `sendTo` lists the hosts, or `local:<setting>` devices, that may receive its value. |
 | `storageBytes` | The quota for `ctx.store` in bytes of JSON, at most 16 MiB (default 1 MiB). |
+| `storageVersion` | Optional whole number naming the format of what the module keeps in `ctx.store`. Before an update Haku copies each connection's store; rolling back restores that copy unless both releases declare the same `storageVersion` (HAK-513). Raise it when the new code stores things the older code can't read. |
 | `actions` | Whether Haku calls `invoke` for display commands. |
 | `history` | Bounded history the module can fetch from its provider: one offer per kind, `{ "kind", "windows", "resolutions", "maxItems" }`. See [History from the provider](#history-from-the-provider). |
 | `events` | Host event kinds the module may raise: `{ "kind", "suggests", "ends", "timeoutMs" }`. See [Events](#events). |

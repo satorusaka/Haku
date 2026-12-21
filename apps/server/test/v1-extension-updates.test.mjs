@@ -28,12 +28,16 @@ const arrivals = {
   report: { type: 'object', required: ['stop'], properties: { stop: { type: 'string', maxLength: 64 } } },
   actions: {},
 }
+// The working release keeps a value in its store the first time; the broken one overwrites it (HAK-513).
 const working = `globalThis.__module = {
-  catalog: async () => [{ key: '59009', label: 'Stop next door', capabilities: ['example.buses.arrivals.v1'], order: 0 }],
+  catalog: async ctx => {
+    if (!(await ctx.store.get('format'))) await ctx.store.set('format', 'old');
+    return [{ key: '59009', label: 'Stop next door', capabilities: ['example.buses.arrivals.v1'], order: 0 }];
+  },
   refresh: async (ctx, keys) => keys.map(key => ({ key, capability: 'example.buses.arrivals.v1', value: { stop: key } })),
 }`
 const broken = `globalThis.__module = {
-  catalog: async () => { throw new Error('This release is broken.') },
+  catalog: async ctx => { await ctx.store.set('format', 'new'); throw new Error('This release is broken.') },
   refresh: async () => [],
 }`
 const settings = [{ key: 'accountKey', label: 'Account key', secret: true }]
@@ -202,12 +206,17 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   assert.equal((await state()).update.watchUntil, null)
 
   // 1.0.2 breaks the connection. Haku rolls back once the grace period is over, and skips that version.
+  const stored = async () => (await pool.query("SELECT envelope FROM haku_v1.runtime_module_store WHERE key = 'format'")).rows.map(row => row.envelope)
+  const before = await stored()
+  assert.equal(before.length, 1)
   github.publish('1.0.2', { code: broken })
   const checked = await owner('POST', path + '/check'); assert.equal(checked.candidate?.version, '1.0.2', JSON.stringify(checked))
   at('2026-12-23T04:35:00+08:00')
   await updates.tick()
   assert.equal((await state()).activeVersion, '1.0.2')
   await waitFor(async () => await status() === 'offline')
+  assert.notDeepEqual(await stored(), before, 'The new code wrote to the store.')
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM haku_v1.runtime_module_store_snapshots')).rows[0].n, 1)
   at('2026-12-23T04:40:00+08:00')
   await updates.tick()
   assert.equal((await state()).activeVersion, '1.0.2', 'Not judged before the grace period ends.')
@@ -218,6 +227,8 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   assert.deepEqual(found.update.skipped, ['1.0.2'])
   assert.deepEqual([found.update.lastEvent.kind, found.update.lastEvent.from, found.update.lastEvent.to], ['rolledBack', '1.0.2', '1.0.1'])
   assert.equal((await tray())[0].kind, 'extensionRolledBack')
+  assert.deepEqual(await stored(), before, 'Rolling back restores what the older code had stored.')
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM haku_v1.runtime_module_store_snapshots')).rows[0].n, 0)
   await waitFor(async () => await status() === 'ready')
   assert.equal((await owner('POST', path + '/check')).candidate, null, 'A skipped version isn\'t offered again.')
   assert.deepEqual((await owner('GET', path + '/update')).update, null)

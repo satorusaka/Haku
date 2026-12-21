@@ -138,6 +138,11 @@ export const v1ExtensionRuntimeSchema = z.strictObject({
   location: z.strictObject({ precision: z.enum(['coarse', 'precise']), purpose }).optional(),
   sendTo: z.record(runtimeSettingKeySchema, z.array(z.string().min(1).max(253)).max(8)).default({}),
   storageBytes: runtimeStorageBytesSchema.default(1024 * 1024),
+  /**
+   * The format of what the module keeps in storage. A rollback between two releases that declare the same one keeps
+   * the current data; otherwise it restores what the older release had before the update (HAK-513).
+   */
+  storageVersion: z.int().min(1).max(1_000_000).optional(),
   actions: z.boolean().default(false),
   oauth: runtimeOAuthSchema.optional(),
   history: runtimeHistorySchema.default([]),
