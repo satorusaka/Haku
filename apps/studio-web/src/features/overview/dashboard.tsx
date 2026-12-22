@@ -64,13 +64,15 @@ export function tick(range: Range) {
 }
 
 /** MOCK: draws panels as flat ruled cells. */
-export const Flat = createContext<{ cell: string; rows: number } | null>(null)
+export const Flat = createContext<{ cell: string; rows: number; to?: string } | null>(null)
 
 export function Panel({ title, action, children, className }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   const flat = useContext(Flat)
   if (flat) return <section aria-label={title} className={`flex min-w-0 flex-col ${flat.cell} ${className ?? ""}`}>
-    <header className="flex min-h-8 items-center justify-between gap-3"><h2 className="text-sm font-medium">{title}</h2>{action}</header>
-    <div className="min-w-0 flex-1 pt-4">{children}</div>
+    <header className={`flex items-center justify-between gap-3 ${flat.to ? "" : "min-h-8"}`}><h2 className="text-sm font-medium">{flat.to
+      ? <Link to={flat.to} className="outline-none after:absolute after:inset-0 after:z-10 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">{title}</Link> : title}</h2>
+      {flat.to ? <StudioIcon icon={ArrowRight01Icon} aria-hidden className="size-4 text-haku-tertiary transition-colors group-hover:text-foreground" /> : action}</header>
+    <div className={flat.to ? "min-w-0 flex-1 pt-2" : "min-w-0 flex-1 pt-4"}>{children}</div>
   </section>
   return <Card render={<section aria-label={title} />} className={className}>
     <header className="flex min-h-12 items-center justify-between gap-3 border-b border-haku-divider-subtle px-4 py-2">

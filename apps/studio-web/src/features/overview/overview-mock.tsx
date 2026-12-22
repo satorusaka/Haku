@@ -292,7 +292,7 @@ function Bands(props: LayoutProps) {
     <Band title="Changes" value={published!.value} detail={`Publications over ${rangeLabels[range]}`} flush>
       <div className="grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className={cn("p-4 max-lg:border-b sm:p-6 lg:border-e", rule)}><ActivityChart data={data} height="h-44" /></div>
-        <div className="p-4 sm:px-6 sm:py-5 lg:pe-10"><RecentActivity /></div>
+        <div className="group relative isolate p-4 transition-colors hover:bg-haku-raised sm:p-6 lg:pe-10"><Flat value={{ cell: "", rows: 5, to: "/activity" }}><RecentActivity /></Flat></div>
       </div>
     </Band>
     <div aria-hidden className={cn("w-60 flex-1 border-e max-md:hidden", rule)} />
