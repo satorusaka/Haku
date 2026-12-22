@@ -18,7 +18,6 @@ const document: V1DisplaySettingsDocument = {
     background: { type: "shader", preset: "meshGradient", colors: null, speed: 1 },
     reactions: { "media.playing": "rotate" },
   },
-  pinSet: false,
   viewport: { widthCssPx: 1133, heightCssPx: 488, reportedAt: "2026-11-24T14:22:00Z" },
   schedule: { source: "custom", timeZone: "Asia/Singapore", days: [] },
 }
@@ -35,7 +34,7 @@ async function mockStudio(page: Page) {
     if (path === "/accounts") return ok(list([owner]))
     if (path === `/spaces/${space.id}/displays`) return ok(list([display]))
     if (path === `/displays/${display.id}/settings`) return ok(document)
-    if (path === "/household") return ok({ version: 1, location: null, timeZone: "Asia/Singapore", timeZoneSet: true, formats: { locale: null, hourCycle: "auto", units: "auto", weekStart: "auto" } })
+    if (path === "/household") return ok({ version: 1, location: null, timeZone: "Asia/Singapore", timeZoneSet: true, formats: { locale: null, hourCycle: "auto", units: "auto", weekStart: "auto" }, pinSet: false })
     return route.fulfill({
       status: 404, contentType: "application/problem+json",
       body: JSON.stringify({ type: "about:blank", title: "Not found", status: 404, code: "NOT_FOUND" }),
@@ -54,14 +53,14 @@ for (const theme of ["dark", "light"] as const) {
     await page.getByRole("menuitem", { name: "Display settings" }).click()
     const sheet = page.getByRole("dialog", { name: "Display settings" })
     await expect(sheet.getByRole("region", { name: "Appearance" })).toBeVisible()
-    for (const name of ["Background", "Screen", "Behaviour", "Security"]) await expect(sheet.getByRole("region", { name })).toBeVisible()
+    for (const name of ["Background", "Screen", "Behaviour"]) await expect(sheet.getByRole("region", { name })).toBeVisible()
     // On a phone, short choices are picker rows; wider, they're segmented controls.
     if (info.project.name === "phone-390") await expect(sheet.getByRole("combobox", { name: "Theme" })).toHaveText(/Auto/)
     else await expect(sheet.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "Auto" })).toBeChecked()
     await expect(sheet.getByLabel("Light from")).toHaveValue("07:00")
     await expect(sheet.getByText("1133 × 488")).toBeVisible()
     await expect(sheet).toHaveScreenshot(`display-settings-${theme}.png`, { scale: "css" })
-    await sheet.getByRole("region", { name: "Security" }).scrollIntoViewIfNeeded()
+    await sheet.getByRole("region", { name: "Behaviour" }).getByText("Low power").scrollIntoViewIfNeeded()
     await expect(sheet).toHaveScreenshot(`display-settings-end-${theme}.png`, { scale: "css" })
   })
 }
