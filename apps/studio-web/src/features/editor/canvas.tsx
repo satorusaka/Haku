@@ -17,29 +17,17 @@ import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
 import { backgroundImageUrl } from "@/api/client"
 import { DisplayBezel } from "@/components/haku/display-bezel"
-import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, pageOrigins, pageStyle, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
+import { defaultViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins, pageStyle, pageTop, pageTopInset, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 import { showsBackground } from "@haku/renderer-react/v3"
 import { defaultFootprint, footprintsFor, needsSetup, presentedInput, unplacedSize, unplacedSpots, useOwnResources, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
 
-const pageLabelSpace = 36
 /** Viewport animation lengths, as in the editor spike: quick for zoom steps, longer when travelling to a page or widget. */
 const zoomDuration = 150
 const fitDuration = 200
 const revealDuration = 300
-const pageTop = PAGE_ORIGIN_Y - PAGE_BEZEL_SIZE
-
-/** Canvas space above the first bezel: the floating editor controls (`chrome`) plus room for page labels. */
-function pageTopInset(chrome: number) {
-  return chrome + pageLabelSpace + 16
-}
-
-/** Opens at 100%, one display pixel per CSS pixel, with the first bezel 32 px in and below the controls. */
-function defaultViewport(chrome: number): Viewport {
-  return { x: 32 + PAGE_BEZEL_SIZE, y: pageTopInset(chrome) - pageTop, zoom: 1 }
-}
 
 function fitPadding(chrome: number) {
   return { top: `${pageTopInset(chrome)}px`, left: "9%", right: "9%", bottom: "78px" } as const

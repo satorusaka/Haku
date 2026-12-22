@@ -14,6 +14,20 @@ const referenceZoom = 0.55
 export const PAGE_BEZEL_SIZE = 8 / referenceZoom
 const pageGap = 40 / referenceZoom + 2 * PAGE_BEZEL_SIZE
 
+/** Canvas space kept above a bezel for its page's label. */
+export const pageLabelSpace = 36
+export const pageTop = PAGE_ORIGIN_Y - PAGE_BEZEL_SIZE
+
+/** Canvas space above the first bezel: the floating editor controls (`chrome`) plus room for page labels. */
+export function pageTopInset(chrome: number) {
+  return chrome + pageLabelSpace + 16
+}
+
+/** Opens at 100%, one display pixel per CSS pixel, with the first bezel 32 px in and below the controls. */
+export function defaultViewport(chrome: number) {
+  return { x: 32 + PAGE_BEZEL_SIZE, y: pageTopInset(chrome) - pageTop, zoom: 1 }
+}
+
 export const orientationLabel = { landscape: "Landscape", portrait: "Portrait" } as const
 
 export function pageOrigins(configuration: V1Configuration, profile: GridProfile) {

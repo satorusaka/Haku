@@ -1,15 +1,13 @@
 import type { DisplayStyle } from "@haku/renderer-react"
 import { ParentCrumb } from "@/components/haku/parent-crumb"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
-import { Fragment, useCallback, useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
+import { Fragment, useEffect, useState, type KeyboardEvent, type FormEvent, type ReactNode } from "react"
 import { ReactFlowProvider } from "@xyflow/react"
 import { pageProfile, type Orientation, type V1Configuration } from "@haku/contracts"
 import { useStore } from "zustand"
 import { loadIconCatalog } from "./settings/icon-catalog"
-import { Link } from "react-router"
 import { Add01Icon, ArrowLeft02Icon, ArrowMoveUpRightIcon, ArrowRight02Icon, ClipboardPasteIcon, Copy01Icon, Copy02Icon, DashboardSquareRemoveIcon, DashboardSquareAddIcon, Delete02Icon, Home01Icon, Layers01Icon, MagicWand01Icon, PencilEdit02Icon, Redo02Icon, Settings02Icon, Undo02Icon } from "@hugeicons/core-free-icons"
 import { Alert } from "@/components/ui/alert"
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { ActionMenu } from "@/components/haku/action-menu"
 import { StudioIcon } from "@/components/haku/icon"
 import { Group, GroupSeparator } from "@/components/ui/group"
@@ -21,9 +19,9 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/c
 import { ToastProvider, toastManager } from "@/components/ui/toast"
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "@/components/ui/toolbar"
 import { orderedPages } from "@/features/displays/page-order"
-import { Brand, ShellBrand, ShellHeader, ShellHeaderActions } from "@/shell/app-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
+import { EditorHeader, useElementHeight } from "./editor-chrome"
 import { EditorCanvas, EditorZoom, shortcutKeys, shortcutLabel, type EditorMenuEntry } from "./canvas"
 import { copyWidgets, pasteWidgets, setCopiedWidgets, useCopiedWidgets } from "./clipboard"
 import { arrangeUnplaced, nextPageName, type ArrangeLeft } from "./arrange"
@@ -490,25 +488,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   if (!wide && narrowShell) return narrowShell(narrowContent)
 
   return <ToastProvider position="bottom-left"><main onKeyDown={shortcut} className={`editor-workspace flex min-h-dvh flex-col bg-haku-canvas text-haku-primary${wide ? " studio-shell-type" : ""}`}>
-    <ShellHeader>
-      <ShellBrand><Link to="/overview" aria-label="Haku, go to Overview" className="inline-flex rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"><Brand label="Haku" /></Link></ShellBrand>
-      {wide && pagesLink ? <Breadcrumb aria-label="Breadcrumb" className="min-w-0 px-4">
-        <BreadcrumbList className="flex-nowrap text-[13px] sm:gap-2">
-          <BreadcrumbItem>
-            <BreadcrumbLink render={<Link to={pagesLink} />} className="inline-flex items-center gap-1.5 text-haku-secondary"
-              aria-label="Back to the display" title="Back to the display">
-              <StudioIcon icon={ArrowLeft02Icon} className="size-4" aria-hidden />Displays
-            </BreadcrumbLink>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator className="text-haku-tertiary">/</BreadcrumbSeparator>
-          <BreadcrumbItem className="min-w-0">
-            <h1 className="min-w-0 truncate font-normal"><BreadcrumbPage className="text-haku-primary">{name}</BreadcrumbPage></h1>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb> : <h1 className="min-w-0 truncate px-4 text-[13px] font-normal">{name}</h1>}
-      {saveState}
-      <ShellHeaderActions>{header}</ShellHeaderActions>
-    </ShellHeader>
+    <EditorHeader name={name} pagesLink={wide ? pagesLink : undefined} saveState={saveState}>{header}</EditorHeader>
     {wide ? <div className="flex h-[max(36rem,calc(100dvh-3.5rem))] min-h-0">
       <section aria-label="Editor workspace" className="editor-canvas-column relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <div ref={chromeRef} data-editor-chrome className="pointer-events-none absolute inset-x-0 top-0 z-10 grid gap-y-0.5 pb-2 *:*:pointer-events-auto">
@@ -643,18 +623,4 @@ function OrientationSwitch({ value, available, onChange }: {
   if (available.length < 2) return <span className="px-2 py-1 text-sm text-haku-secondary">{orientationLabel[value]}</span>
   return <ChoiceSegments aria-label="Orientation" className="editor-orientation" itemClassName="text-haku-secondary data-checked:text-foreground"
     value={value} onChange={onChange} options={available.map(item => ({ value: item, label: orientationLabel[item] }))} />
-}
-
-/** Tracks an element's rendered height, so the canvas can keep pages clear of the controls floating over it. */
-function useElementHeight<T extends HTMLElement>() {
-  const [height, setHeight] = useState(0)
-  const ref = useCallback((element: T | null) => {
-    if (!element) return
-    const update = () => setHeight(Math.ceil(element.getBoundingClientRect().height))
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-  return [ref, height] as const
 }

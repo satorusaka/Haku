@@ -159,3 +159,12 @@
 .editor-resize:hover .editor-resize-stroke { stroke: #fff; }
 .editor-resize:focus-visible .editor-resize-stroke { stroke: var(--editor-placement-accent); }
 .editor-unsupported { width: 100%; height: 100%; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; padding: 6px; border-radius: var(--hd2-corner, calc(16px * var(--hd2-corner-boost, 1))); corner-shape: squircle; border: 1px dashed var(--hd-edge); background: var(--hd-chassis); color: var(--hd-label); text-align: center; }
+
+/* The loading state fades its placeholders in late, so an editor that opens at once never flashes them. */
+.editor-loading-late { animation: editor-loading-in .2s .15s ease-out both; }
+[data-frame-only] .editor-loading-late { visibility: hidden; }
+@keyframes editor-loading-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .editor-loading-late { animation-duration: 1ms; }
+  .editor-loading-late [data-slot="skeleton"] { animation: none; }
+}
