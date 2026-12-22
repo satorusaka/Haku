@@ -34,6 +34,12 @@ test('the server reads every bundled extension it ships', async () => {
   assert.ok(releases.every(({ runtimeModule }) => runtimeModule))
 })
 
+test('the Home Assistant extension stays out until this server is told to try it (HAK-568)', async () => {
+  const ids = async env => (await readBundledExtensions(env)).map(({ manifest }) => manifest.id)
+  assert.equal((await ids({ HAKU_HOME_ASSISTANT_EXTENSION: 'off' })).includes('haku.home-assistant'), false)
+  assert.equal((await ids({ HAKU_HOME_ASSISTANT_EXTENSION: 'on' })).includes('haku.home-assistant'), true)
+})
+
 const readWeather = async () => (await readBundledExtensions()).find(({ manifest }) => manifest.id === 'haku.open-meteo')
 
 async function setup(t) {

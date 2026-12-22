@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities, v2ValueValidator } from '@haku/contracts'
 import { confirmationFor, dispatchConfirmationFor } from '../src/v1/modules/displays/control-contract.ts'
 import { coverActs, coverReport, coverService, coverSupports } from '../../../extensions/home-assistant/src/covers.ts'
-import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
+import { firstChange, connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const cover = (state, attributes = {}, last_changed = '2026-12-06T08:00:00.000000+00:00') =>
@@ -132,15 +132,15 @@ test('Home Assistant covers report cover.position.v1 first, keep their generic c
 
   // Opening and getting there are events Smart rotate can use.
   fixture.stateChange('cover.garage', garage('opening', '2026-12-06T08:01:00.000000+00:00'), garage('closed'))
-  const opening = await waitFor(() => updates.find(update => update.type === 'event' && update.key === garageId))
+  const opening = await waitFor(() => firstChange(updates, garageId, 'cover.position.v1'))
   assert.equal(opening.capability, 'cover.position.v1')
   assert.equal(opening.value.state, 'opening')
 
   const invocation = (key, action, args = {}) => ({
     invocationId: randomUUID(), key, capability: 'cover.position.v1', action, args, expiresAt: new Date(Date.now() + 2000).toISOString(),
   })
-  assert.equal(session.invoke(invocation(garageId, 'stop')), false, 'a garage without STOP refuses stop')
-  assert.equal(session.invoke(invocation(garageId, 'setPosition', { position: 20 })), false)
+  assert.equal(await session.declines(invocation(garageId, 'stop')), true, 'a garage without STOP refuses stop')
+  assert.equal(await session.declines(invocation(garageId, 'setPosition', { position: 20 })), true)
   const sent = invocation(blindId, 'setPosition', { position: 20 })
   assert.equal(session.invoke(sent), true)
   await waitFor(() => updates.find(update => update.type === 'result' && update.invocationId === sent.invocationId))

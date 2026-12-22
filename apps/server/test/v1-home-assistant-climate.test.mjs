@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
 import { confirmationFor } from '../src/v1/modules/displays/control-contract.ts'
 import { climatePower, climateReport } from '../../../extensions/home-assistant/src/climate.ts'
-import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
+import { firstChange, connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>
@@ -87,9 +87,9 @@ test('Home Assistant serves climate entities and calls only offered climate serv
   assert.equal(reported.capability, 'climate.control.v1')
   assert.equal(reported.value.unit, '°F', 'the household unit comes from Home Assistant')
 
-  // Turning off is an event, like a light switching.
+  // Turning off is reported at once.
   fixture.stateChange('climate.living_room', aircon('off', { hvac_action: 'off' }, '2026-12-01T09:00:01.000000+00:00'), aircon('cool'))
-  const switched = await waitFor(() => updates.find(update => update.type === 'event' && update.key === climateId))
+  const switched = await waitFor(() => firstChange(updates, climateId, 'climate.control.v1'))
   assert.equal(switched.value.isOn, false)
 
   const invocation = (action, args) => ({
@@ -112,9 +112,9 @@ test('Home Assistant serves climate entities and calls only offered climate serv
   ])
   assert.deepEqual(calls[0].target, { entity_id: 'climate.living_room' })
   // Out of range, not offered, or the wrong shape: refused before Home Assistant is called.
-  assert.equal(session.invoke(invocation('setTarget', { target: 40 })), false)
-  assert.equal(session.invoke(invocation('setMode', { mode: 'heat' })), false)
-  assert.equal(session.invoke(invocation('setFanMode', { fanMode: 'turbo' })), false)
-  assert.equal(session.invoke(invocation('setSwingHorizontal', { swingHorizontal: 'left' })), false)
-  assert.equal(session.invoke(invocation('setPower', { isOn: true, now: true })), false)
+  assert.equal(await session.declines(invocation('setTarget', { target: 40 })), true)
+  assert.equal(await session.declines(invocation('setMode', { mode: 'heat' })), true)
+  assert.equal(await session.declines(invocation('setFanMode', { fanMode: 'turbo' })), true)
+  assert.equal(await session.declines(invocation('setSwingHorizontal', { swingHorizontal: 'left' })), true)
+  assert.equal(await session.declines(invocation('setPower', { isOn: true, now: true })), true)
 })

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
+import { extension, connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>
@@ -39,9 +39,9 @@ test('Home Assistant only invokes typed power on the currently registered light'
   const first = await open()
   assert.equal(first.session.invoke(invocation()), false)
   await waitFor(() => first.updates.some(update => update.type === 'baseline.end'))
-  assert.equal(first.session.invoke(invocation({ key: fixture.registry[1].id })), false)
-  assert.equal(first.session.invoke(invocation({ args: { isOn: true, extra: 1 } })), false)
-  assert.equal(first.session.invoke(invocation({ action: 'toggle' })), false)
+  assert.equal(await first.session.declines(invocation({ key: fixture.registry[1].id })), true)
+  assert.equal(await first.session.declines(invocation({ args: { isOn: true, extra: 1 } })), true)
+  assert.equal(await first.session.declines(invocation({ action: 'toggle' })), true)
   assert.equal(first.session.invoke(invocation({ expiresAt: new Date(0).toISOString() })), false)
 
   assert.equal(await send(first, invocation()), 'accepted')
@@ -54,7 +54,7 @@ test('Home Assistant only invokes typed power on the currently registered light'
   const originalState = fixture.states[0]
   fixture.stateChange(fixture.entityId, { ...originalState, state: 'unavailable', last_updated: '2026-01-01T01:02:04Z' })
   await waitFor(() => first.updates.some(update => update.type === 'observations' && !update.baseline))
-  assert.equal(first.session.invoke(invocation()), false)
+  assert.equal(await first.session.declines(invocation()), true)
   fixture.stateChange(fixture.entityId, { ...originalState, last_updated: '2026-01-01T01:02:05Z' })
   await waitFor(() => first.updates.filter(update => update.type === 'observations').length === 3)
 
@@ -71,9 +71,11 @@ test('Home Assistant only invokes typed power on the currently registered light'
   fixture.states = [{ ...originalState, entity_id: renamed }]
   fixture.registry = [{ ...registry[0], entity_id: renamed }, ...registry.slice(1)]
   fixture.stateChange(fixture.entityId, null)
-  assert.equal(await first.session.closed, 'offline')
-  const second = await open()
-  await waitFor(() => second.updates.some(update => update.type === 'baseline.end'))
+  // The built-in connection starts over for a new name. The extension lists again, and the resource stays.
+  if (extension) fixture.registryChange(renamed, { entity_id: fixture.entityId })
+  else assert.equal(await first.session.closed, 'offline')
+  const second = extension ? first : await open()
+  await waitFor(() => extension ? fixture.follows(renamed) : second.updates.some(update => update.type === 'baseline.end'))
   assert.equal(await send(second, invocation()), 'accepted')
   assert.deepEqual(fixture.serviceCalls.at(-1).target, { entity_id: renamed })
 
@@ -82,6 +84,8 @@ test('Home Assistant only invokes typed power on the currently registered light'
   fixture.serviceReply = () => ({ success: false, error: { code: 'home_assistant_error' } })
   assert.equal(await send(second, invocation()), 'unknown')
 
+  // Haku itself doesn't hand an extension a command that expired, and a module's answers have a time limit of their own.
+  if (extension) return
   const beforeExpiry = fixture.serviceCalls.length
   fixture.beforeRegistryReply = () => sleep(300)
   const expiring = invocation({ expiresAt: new Date(Date.now() + 180).toISOString() })
@@ -115,7 +119,7 @@ test('Home Assistant sets light brightness as a percentage, and level 0 turns th
     assert.equal(session.invoke(action), true)
     return (await waitFor(() => updates.find(update => update.type === 'result' && update.invocationId === action.invocationId))).outcome
   }
-  for (const args of [{ level: 101 }, { level: 12.5 }, { level: '40' }, { level: 40, isOn: true }, {}]) assert.equal(session.invoke(invocation(args)), false)
+  for (const args of [{ level: 101 }, { level: 12.5 }, { level: '40' }, { level: 40, isOn: true }, {}]) assert.equal(await session.declines(invocation(args)), true)
   assert.equal(await send(invocation({ level: 40 })), 'accepted')
   assert.equal(await send(invocation({ level: 0 })), 'accepted')
   assert.deepEqual(fixture.serviceCalls, [

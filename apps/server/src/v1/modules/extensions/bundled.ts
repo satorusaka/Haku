@@ -8,9 +8,13 @@ import type { ExtensionRelease } from './store.ts'
 /** The first-party extensions in the server image, each built with `npm run haku -- build extensions/<name>`. */
 export const bundledExtensionsFolder = new URL('../../../../../../extensions/', import.meta.url)
 
-/** Reads and checks every extension that comes with Haku, by folder name. */
-export async function readBundledExtensions(): Promise<ExtensionRelease[]> {
-  const names = (await readdir(bundledExtensionsFolder, { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name).sort()
+/**
+ * Reads and checks every extension that comes with Haku, by folder name. Home Assistant's is still on trial beside the
+ * built-in connection (HAK-568), so a server has it only with HAKU_HOME_ASSISTANT_EXTENSION=on.
+ */
+export async function readBundledExtensions(env: NodeJS.ProcessEnv = process.env): Promise<ExtensionRelease[]> {
+  const names = (await readdir(bundledExtensionsFolder, { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name)
+    .filter(name => name !== 'home-assistant' || env.HAKU_HOME_ASSISTANT_EXTENSION === 'on').sort()
   return Promise.all(names.map(async name => {
     const folder = new URL(`${name}/`, bundledExtensionsFolder)
     const manifest = await readFile(new URL(manifestPath, folder))

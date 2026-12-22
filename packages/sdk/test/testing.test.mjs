@@ -38,6 +38,14 @@ test('fills in secrets where they may go, and refuses hosts the extension doesnâ
   assert.equal(module.logs[0].level, 'warn')
 })
 
+test('takes the standard capabilities for history and calendar dates', async t => {
+  const module = await start(t, `export const catalog = () => [
+    { key: 'a', label: 'A', capabilities: ['sensor.number.v1', 'history.sample.v1'] }, { key: 'b', label: 'B', capabilities: ['calendar.range.v1'] },
+  ]
+  export const refresh = () => []`)
+  assert.equal((await module.catalog()).length, 2)
+})
+
 test('lists resources a module adds in pages, and follows single changes', async t => {
   const module = await start(t, `const resource = (key, label) => ({ key, label: label ?? key, capabilities: ['sensor.number.v1'] })
   export async function catalog(ctx) { await ctx.resources.upsert([resource('a'), resource('b')]); return [resource('c')] }

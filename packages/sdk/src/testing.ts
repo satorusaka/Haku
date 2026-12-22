@@ -1,8 +1,9 @@
 // The testing kit: runs an extension's module in the sandbox Haku runs it in, with the same request checks and the same
 // CPU, time, size and rate limits. The test supplies the service's answers, the Owner's settings and the time.
 import { dirname, resolve } from 'node:path'
-import { readAddresses, v2StandardCapabilities } from '@haku/contracts'
+import { readAddresses } from '@haku/contracts'
 import type { PhotoImage, PhotoPick, V2CapabilityContract } from '@haku/contracts'
+import { standardRegistry } from '@haku/contracts/v3'
 import type { CalendarRangeReport, HistoryReport, HistoryRequest } from '@haku/contracts/v3'
 import { askAddressCheck, askCalendar, askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
 import type { Checked } from '@haku/extension-host/check'
@@ -97,7 +98,7 @@ export async function startModule(options: StartModuleOptions = {}) {
   let time = options.now === undefined ? Date.now() : new Date(options.now).getTime()
   if (!Number.isFinite(time)) throw new TypeError('now is not a time.')
   const timeZone = options.timeZone ?? options.household?.timeZone ?? 'UTC'
-  const contracts = new Map<string, V2CapabilityContract>([...Object.entries(v2StandardCapabilities), ...release.capabilities.map(item => [item.name, item] as const)])
+  const contracts = new Map<string, V2CapabilityContract>([...Object.entries(standardRegistry), ...release.capabilities.map(item => [item.name, item] as const)])
   const requests: ModuleRequest[] = []
   const logs: { level: string; message: string }[] = []
   const calls: { handler: RunnerHandler; cpuMs: number; wallMs: number }[] = []
