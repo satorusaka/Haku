@@ -66,19 +66,21 @@ function readResolved(value: unknown, problems: string[]) {
 /** The most collections a preview looks into. */
 const sampledPicksMax = 20
 
-/** One photo of each shape from every collection, or from the chosen photos, without listing the rest; and the picks that are gone. */
-export async function samplePhotos(picks: PhotoPick[], ask: (picks: PhotoPick[]) => ReturnType<Ask>): Promise<Omit<ResolvedPhotos, 'truncated'> & { problems: string[] }> {
+/** One photo of each shape from every collection, or from the chosen photos, without listing the rest; the first chosen photos; and the picks that are gone. */
+export async function samplePhotos(picks: PhotoPick[], ask: (picks: PhotoPick[]) => ReturnType<Ask>): Promise<Omit<ResolvedPhotos, 'truncated'> & { chosen: SourcePhoto[]; problems: string[] }> {
   const some = picks.slice(0, sampledPicksMax)
-  const problems: string[] = [], photos: SourcePhoto[] = [], missing: PhotoPick[] = []
-  for (const group of some[0]?.kind === chosenPhotoKind ? [some] : some.map(pick => [pick])) {
+  const one = some[0]?.kind === chosenPhotoKind
+  const problems: string[] = [], photos: SourcePhoto[] = [], chosen: SourcePhoto[] = [], missing: PhotoPick[] = []
+  for (const group of one ? [some] : some.map(pick => [pick])) {
     const { value, error } = await ask(group)
     if (error !== undefined) throw new PhotoSourceError(error)
     const found = readResolved(value, problems)
     const wide = found.photos.find(photo => photo.width >= photo.height), tall = found.photos.find(photo => photo.width < photo.height)
     photos.push(...[wide, tall].filter(photo => photo !== undefined))
+    if (one) chosen.push(...found.photos)
     missing.push(...found.missing)
   }
-  return { photos, missing, problems }
+  return { photos, chosen, missing, problems }
 }
 
 /**

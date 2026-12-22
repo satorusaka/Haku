@@ -36,7 +36,7 @@ const list = async (ctx, path) => (await ctx.fetch('https://photos.example.com/'
 const photo = (ctx, { id, ...rest }) => ({ id, width: 1600, height: 1200, ...rest, image: image(ctx, 'full/' + id) })
 globalThis.__module = {
   catalog: () => [], refresh: () => [],
-  browse: ctx => ({ collections: [{ kind: 'album', id: 'a1', label: 'Holidays', count: 3, path: 'album/a1', thumbnail: image(ctx, 'small/a1') }], photos: [{ id: 'p1', image: image(ctx, 'small/p1') }] }),
+  browse: ctx => ({ collections: [{ kind: 'album', id: 'a1', label: 'Holidays', count: 3, path: 'album/a1', thumbnail: image(ctx, 'small/a1') }], photos: [{ id: 'p1', image: image(ctx, 'small/p1'), takenAt: '2025-07-01T10:00:00' }] }),
   search: (ctx, { query }) => ({ photos: [{ id: 'p2', label: query, image: image(ctx, 'small/p2') }] }),
   resolve: async (ctx, { picks, today }) => {
     const albums = await list(ctx, 'albums?today=' + today)
@@ -147,7 +147,7 @@ test('a Photos background lists its photos, shows them only on its own display a
   assert.deepEqual(source, { integrationId: connection.id, name: 'Our photos', title: 'Example Photos', icon: null, ready: true, picks: ['album', 'favourites', 'photo'], search: true })
   const sourcePath = '/photo-sources/' + connection.id
   const page = photoPageSchema.parse(await body('GET', sourcePath + '/browse', undefined, 200, editor))
-  assert.deepEqual([page.collections[0].label, page.collections[0].count, page.photos[0].id, page.next], ['Holidays', 3, 'p1', null])
+  assert.deepEqual([page.collections[0].label, page.collections[0].count, page.photos[0].id, page.photos[0].takenAt, page.next], ['Holidays', 3, 'p1', '2025-07-01T10:00:00', null])
   assert.ok(!JSON.stringify(page).includes('photos.example.com'))
   const thumbnail = await call('GET', page.photos[0].thumbnail, undefined, 200, editor)
   assert.equal(thumbnail.headers['content-type'], 'image/webp')
@@ -167,7 +167,11 @@ test('a Photos background lists its photos, shows them only on its own display a
   const large = await call('GET', looked.photos[0].image, undefined, 200, editor)
   assert.deepEqual([large.headers['content-type'], (await sharp(large.rawPayload).metadata()).width], ['image/webp', 1280])
   await call('GET', looked.photos[0].image, undefined, 401, '')
-  assert.equal((await preview([{ kind: 'photo', id: 'p1' }, { kind: 'photo', id: 'p2' }])).photos.length, 1)
+  assert.deepEqual(looked.chosen, [])
+  // Chosen photos come back by their ids too, so the picker can show the ones picked before.
+  const single = photoPreviewSchema.parse(await preview([{ kind: 'photo', id: 'p1' }, { kind: 'photo', id: 'p2' }]))
+  assert.deepEqual([single.photos.length, single.chosen.map(({ id }) => id)], [1, ['p1', 'p2']])
+  assert.equal((await call('GET', single.chosen[1].thumbnail, undefined, 200, editor)).headers['content-type'], 'image/webp')
   await preview([album('a1', 'Holidays')], 401, '')
   await preview([], 400)
   await preview([{ kind: 'person', id: 'x', label: 'X' }], 422)

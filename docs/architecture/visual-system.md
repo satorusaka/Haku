@@ -32,7 +32,7 @@ On the display (HAK-546):
 - The service worker keeps the photo on screen, the next 20 and the list. Out of reach of Haku or the photo source, the display goes round the photos it has. With none, it shows a gradient of the key colour.
 - Low power changes photos every ten minutes at most, loads them at CSS-pixel size and cuts instead of fading. Reduced motion cuts too.
 
-Studio picks collections; choosing single photos follows in HAK-547.
+In Studio, **Show** says which: collections, or photos picked one by one from inside them or by searching. The two never mix. A single chosen photo stays still.
 
 **Shaders** are capped at 30 fps, show a still frame in Low power, under reduced motion and behind the screen saver, and fall back to their first colour without WebGL.
 

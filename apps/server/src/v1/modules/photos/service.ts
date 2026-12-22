@@ -176,12 +176,13 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
     async preview(integrationId: string, picks: PhotoPick[]): Promise<PhotoPreview> {
       const kinds = await offered(integrationId)
       if (picks.some(({ kind }) => !kinds.includes(kind))) throw new V1Problem(422, 'PHOTO_PICK_UNKNOWN', 'Unprocessable Content')
-      const { photos, missing } = await answerOf(integrationId, (source, date) => source.sample(picks, date))
+      const { photos, chosen, missing } = await answerOf(integrationId, (source, date) => source.sample(picks, date))
       return {
         photos: photos.map(({ width, height, focus, image }) => ({
           width, height, ...(focus ? { focus } : {}), image: `/api/v1/photo-sources/${integrationId}/previews/${reference(integrationId, image)}`,
         })),
         missing,
+        chosen: chosen.map(({ id, image }) => ({ id, thumbnail: thumbnail(integrationId, image) })),
       }
     },
     async previewImage(integrationId: string, key: string) {

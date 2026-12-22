@@ -246,8 +246,8 @@ export type RuntimePhotoImage = string | { url: string; headers?: Record<string,
 export type RuntimePhotoPick = { kind: string; id?: string }
 /** A collection the Owner can pick. Give a `path` to let them look inside with `browse`. `group` heads a run of them. */
 export type RuntimePhotoCollection = RuntimePhotoPick & { label: string; detail?: string; count?: number; thumbnail?: RuntimePhotoImage; path?: string; group?: string }
-/** A photo in Studio's picker. `image` is a small copy for a grid. */
-export type RuntimePhotoThumbnail = { id: string; image: RuntimePhotoImage; label?: string; width?: number; height?: number }
+/** A photo in Studio's picker. `image` is a small copy for a grid, and `takenAt` puts it under its day. */
+export type RuntimePhotoThumbnail = { id: string; image: RuntimePhotoImage; label?: string; width?: number; height?: number; takenAt?: string }
 /** Up to 200 collections and 200 photos. `next` is passed back as `cursor` for more. */
 export type RuntimePhotoPage = { collections?: RuntimePhotoCollection[]; photos?: RuntimePhotoThumbnail[]; next?: string | null }
 /** A photo to show. Its size is as shown, after rotation. `focus` is the point to keep when it is cropped, from 0 to 1. */

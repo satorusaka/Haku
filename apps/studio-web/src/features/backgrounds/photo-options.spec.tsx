@@ -14,11 +14,13 @@ import { photosOf } from "./photos"
 
 Element.prototype.getAnimations ??= () => []
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
 
-const immich: PhotoSource = { integrationId: "00000000-0000-4000-8000-000000000001", name: "Immich", title: "Immich", icon: null, ready: true, picks: ["album", "favourites"], search: true }
+const immich: PhotoSource = { integrationId: "00000000-0000-4000-8000-000000000001", name: "Immich", title: "Immich", icon: null, ready: true, picks: ["album", "favourites", "photo"], search: true }
 const japan = { kind: "album", id: "japan", label: "Japan 2026" }, venice = { kind: "album", id: "venice", label: "Venice" }
 const collections = [{ kind: "favourites", label: "Favourites", group: "Library" }, { ...japan, count: 214, group: "Albums" }, { kind: "album", id: "garden", label: "Garden", count: 45, group: "Albums" }]
-const saved = (...picks: typeof japan[]) => photosOf(immich.integrationId, picks, null)
+const saved = (...picks: typeof japan[]) => photosOf(immich.integrationId, "collections", picks, null)
+const chosen = (...ids: string[]) => photosOf(immich.integrationId, "photos", ids.map(id => ({ kind: "photo", id })), null)
 
 let sources = vi.spyOn(studioApi, "photoSources"), browse = vi.spyOn(studioApi, "photoCollections"), preview = vi.spyOn(studioApi, "photoPreview")
 beforeEach(() => {
@@ -26,7 +28,7 @@ beforeEach(() => {
   sources = vi.spyOn(studioApi, "photoSources").mockResolvedValue([immich])
   browse = vi.spyOn(studioApi, "photoCollections").mockImplementation(async (_id, cursor) => cursor
     ? { collections: collections.slice(2), photos: [], next: null } : { collections: collections.slice(0, 2), photos: [], next: "more" })
-  preview = vi.spyOn(studioApi, "photoPreview").mockResolvedValue({ photos: [{ width: 1600, height: 1200, image: "/photo.webp" }], missing: [] })
+  preview = vi.spyOn(studioApi, "photoPreview").mockResolvedValue({ photos: [{ width: 1600, height: 1200, image: "/photo.webp" }], missing: [], chosen: [] })
 })
 
 function show(value: V1Background | null, { role = "owner" as "owner" | "editor", variant = "settings" as "settings" | "inspector" } = {}) {
@@ -81,7 +83,7 @@ it("shows how the photos play, and saves each change", async () => {
 })
 
 it("offers to drop a deleted album, but not the last one", async () => {
-  preview.mockImplementation(async (_id, picks) => ({ photos: [], missing: picks.filter(pick => pick.id === "venice").map(({ kind, id }) => ({ kind, id })) }))
+  preview.mockImplementation(async (_id, picks) => ({ photos: [], chosen: [], missing: picks.filter(pick => pick.id === "venice").map(({ kind, id }) => ({ kind, id })) }))
   const changed = show(saved(japan, venice))
   await screen.findByText("“Venice” was deleted")
   fireEvent.click(screen.getByRole("button", { name: "Remove" }))
@@ -90,7 +92,7 @@ it("offers to drop a deleted album, but not the last one", async () => {
 })
 
 it("has nothing to remove when every album is gone", async () => {
-  preview.mockResolvedValue({ photos: [], missing: [{ kind: "album", id: "venice" }] })
+  preview.mockResolvedValue({ photos: [], chosen: [], missing: [{ kind: "album", id: "venice" }] })
   show(saved(venice))
   await screen.findByText("“Venice” was deleted")
   expect(screen.queryByRole("button", { name: "Remove" })).toBeNull()
@@ -122,6 +124,77 @@ it("tells an Editor without a source who can add one", async () => {
   await choosePhotos()
   await screen.findByText("Ask an Owner to add a photo source")
   expect(screen.queryByRole("link", { name: "Add integration" })).toBeNull()
+})
+
+describe("choosing photos", () => {
+  const photo = (id: string, takenAt = "2026-04-09T10:00:00") => ({ id, takenAt, thumbnail: `/${id}.webp` })
+  const listed = collections.map(item => ({ ...item, path: "id" in item ? item.id : item.kind }))
+  let inside = vi.spyOn(studioApi, "photosInside"), search = vi.spyOn(studioApi, "searchPhotos")
+  beforeEach(() => {
+    browse.mockResolvedValue({ collections: listed, photos: [], next: null })
+    inside = vi.spyOn(studioApi, "photosInside").mockImplementation(async (_id, path) => ({ collections: [], next: null, photos: path === "japan" ? [photo("p1"), photo("p2"), photo("p3", "2026-04-08T10:00:00")] : [photo("f1")] }))
+    search = vi.spyOn(studioApi, "searchPhotos").mockResolvedValue({ collections: [], photos: [photo("s1")], next: null })
+  })
+  const tiles = (dialog: HTMLElement) => within(dialog).getAllByRole("checkbox").map(tile => tile.getAttribute("aria-checked"))
+
+  it("changes nothing until photos are picked from a collection", async () => {
+    const changed = show(saved(japan))
+    fireEvent.click(await screen.findByRole("radio", { name: "Photos" }))
+    fireEvent.click(await screen.findByRole("button", { name: /^Photos/ }))
+    const dialog = await screen.findByRole("dialog", { name: "Choose photos" })
+    await waitFor(() => expect(inside).toHaveBeenCalledWith(immich.integrationId, "favourites", null, expect.anything()))
+    fireEvent.click(await within(dialog).findByRole("button", { name: /Japan 2026/ }))
+    const day = await within(dialog).findByRole("region", { name: "Thu 9 April" })
+    expect(changed).not.toHaveBeenCalled()
+    fireEvent.click(within(day).getAllByRole("checkbox")[1]!)
+    fireEvent.click(within(within(dialog).getByRole("region", { name: "Wed 8 April" })).getByRole("checkbox"))
+    expect(tiles(dialog)).toEqual(["false", "true", "true"])
+    expect(within(dialog).getByText("2 photos")).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }))
+    expect(changed).toHaveBeenCalledExactlyOnceWith(chosen("p2", "p3"))
+  })
+
+  it("shows the photos chosen before and drops one from the strip", async () => {
+    preview.mockResolvedValue({ photos: [], missing: [], chosen: [{ id: "p1", thumbnail: "/p1.webp" }, { id: "p9", thumbnail: "/p9.webp" }] })
+    const changed = show(chosen("p1", "p9"))
+    fireEvent.click(await screen.findByRole("button", { name: /^Photos/ }))
+    const dialog = await screen.findByRole("dialog", { name: "Choose photos" })
+    const strip = await within(dialog).findByRole("group", { name: "Chosen photos" })
+    fireEvent.click(within(strip).getAllByRole("button", { name: "Remove photo" })[1]!)
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }))
+    expect(changed).toHaveBeenCalledExactlyOnceWith(chosen("p1"))
+  })
+
+  it("searches the whole source and says why it can't", async () => {
+    show(chosen("p1", "p2"))
+    fireEvent.click(await screen.findByRole("button", { name: /^Photos/ }))
+    const dialog = await screen.findByRole("dialog", { name: "Choose photos" })
+    const field = within(dialog).getByRole("searchbox", { name: "Search photos" })
+    fireEvent.change(field, { target: { value: "beach" } })
+    await waitFor(() => expect(search).toHaveBeenCalledWith(immich.integrationId, "beach", null, expect.anything()))
+    await waitFor(() => expect(tiles(dialog)).toEqual(["false"]))
+    search.mockRejectedValue(new RequestError(422, { code: "PHOTO_SOURCE_FAILED", message: "Unprocessable Content", testMessage: "Turn on Smart Search in Immich to search photos." }))
+    fireEvent.change(field, { target: { value: "snow" } })
+    await within(dialog).findByText("Turn on Smart Search in Immich to search photos.")
+    fireEvent.change(field, { target: { value: "" } })
+    await waitFor(() => expect(within(dialog).queryByText(/Turn on Smart Search/)).toBeNull())
+  })
+
+  it("keeps one photo still, with nothing to say about changing", async () => {
+    show(chosen("p1"))
+    await screen.findByText("1 photo")
+    expect(screen.queryByRole("combobox", { name: "Change every" })).toBeNull()
+    expect(screen.queryByRole("combobox", { name: "Order" })).toBeNull()
+    expect(screen.queryByRole("switch", { name: "Prefer photos that fit" })).toBeNull()
+    expect(screen.getByText("Dim")).toBeTruthy()
+  })
+
+  it("only offers what the source has", async () => {
+    sources.mockResolvedValue([{ ...immich, picks: ["album"] }])
+    show(saved(japan))
+    await screen.findByRole("button", { name: /Collections/ })
+    expect(screen.queryByRole("radio", { name: "Photos" })).toBeNull()
+  })
 })
 
 it("draws the photo on the canvas around its focus point, and the key colour until there is one", () => {
