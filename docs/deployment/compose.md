@@ -44,7 +44,7 @@ Edit `.env` to configure the deployment. The container uses its own database set
 | `HAKU_HOST_PORT` | Published app port on the Docker host. Defaults to `3000`. |
 | `HAKU_TRUSTED_PROXIES` | Optional proxy addresses or CIDRs as seen by Haku. Separate multiple entries with commas. Forwarded headers are untrusted by default. |
 
-If you're using the published image, run `docker compose pull` after setting `HAKU_IMAGE`. Start the stack, then open `/studio/` at the configured origin. The app logs contain the ten-minute, one-time Owner setup code. Protect access to those logs.
+If you're using the published image, run `docker compose pull` after setting `HAKU_IMAGE`. Start the stack, then open the setup link from the app logs (`docker compose logs haku`). It carries the one-time Owner setup code, which works for ten minutes, and Studio takes you from the account to a published first page. If the code has expired, **Print a new code** on the setup page writes a new one to the logs. Protect access to those logs.
 
 ```sh
 docker compose up -d --wait

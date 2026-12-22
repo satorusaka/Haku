@@ -1,7 +1,9 @@
 import type { ReactNode } from "react"
+import { Link } from "react-router"
 import { StethoscopeIcon as DiagnosticsIcon } from "@hugeicons/core-free-icons"
-import { useFleet } from "@/api/queries"
+import { useAuthState, useFleet } from "@/api/queries"
 import { Alert } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
 import { useSession, initials } from "@/session/session"
 import { AppShell } from "@/shell/app-shell"
 import { navGroups, type NavItem } from "@/shell/nav"
@@ -36,6 +38,7 @@ export function LiveShell({ title, detail, section = "displays", page, parent, c
 }) {
   const session = useSession()
   const owner = session.account.role === "owner"
+  const setupOpen = useAuthState().data?.setupOpen
   const fleet = useFleet()
   const integrations = useIntegrationCount(owner)
   const accounts = useAccounts(owner)
@@ -55,6 +58,10 @@ export function LiveShell({ title, detail, section = "displays", page, parent, c
       tray={<LiveNotificationTray />}
       account={initials(session.account.username)} accountSettings onSignOut={session.signOut}>
       {session.signOutError && <Alert variant="error" className="m-4 w-auto">{session.signOutError}</Alert>}
+      {setupOpen && <div className="flex items-center gap-3 border-b border-haku-divider-subtle bg-haku-raised px-4 py-2 text-sm sm:px-6 lg:px-10">
+        <span className="me-auto">Setup isn’t finished</span>
+        <Button variant="outline" size="sm" render={<Link to="/setup" />}>Continue setup</Button>
+      </div>}
       {children}
     </AppShell>
   )

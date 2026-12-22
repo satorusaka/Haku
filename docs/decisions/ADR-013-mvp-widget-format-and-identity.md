@@ -10,7 +10,7 @@ The first light widget needs a small presentation vocabulary that Studio preview
 
 - Built-in widgets compose a small set of Haku primitives in a versioned declarative format. The first light widget needs a label, a reported state indicator, and an on/off control. The instance binds the definition to a light.
 - A paired browser stays paired across restarts until the owner revokes or replaces it. Replacement preserves the logical display and its published configuration.
-- A fresh installation creates its first local owner through a one-time setup code from the server console.
+- A fresh installation creates its first local owner through a one-time setup code from the server console, typed or carried by the logged setup link.
 - The MVP also supports OpenID Connect. The local owner can explicitly link an external identity to the same Haku account. Local sign-in remains available independently of the provider.
 
 ## Consequences

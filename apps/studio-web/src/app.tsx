@@ -1,9 +1,10 @@
 import { lazy, Suspense } from "react"
-import { Navigate, Route, Routes, useLocation } from "react-router"
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router"
 import { useAuthState } from "@/api/queries"
 
 import { AuthGate } from "@/features/auth/auth-gate"
 import { SignInPage } from "@/features/auth/sign-in"
+import { EditorLoading } from "@/features/editor/editor-loading"
 import { NotFound } from "@/routes/not-found"
 import { useIsOwner } from "@/session/session"
 
@@ -22,6 +23,8 @@ const Integrations = lazy(() => import("@/features/integrations/integration-list
 const IntegrationDetail = lazy(() => import("@/features/integrations/integration-detail"))
 const ReplaceIntegration = lazy(() => import("@/features/integrations/replace-integration"))
 const AddIntegration = lazy(() => import("@/features/integrations/add-integration"))
+const SetupEntry = lazy(() => import("@/features/setup/setup").then(module => ({ default: module.SetupEntry })))
+const Setup = lazy(() => import("@/features/setup/setup"))
 const Overview = lazy(() => import("@/features/overview/overview"))
 const Extensions = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: () => <module.default /> })))
 const InstalledExtensions = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: module.InstalledExtensions })))
@@ -41,6 +44,12 @@ const OwnerActivity = lazy(() => import("@/features/operations/activity"))
 function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
   const isOwner = useIsOwner()
   return isOwner ? <Suspense fallback={null}><Screen /></Suspense> : <Navigate to="/overview" replace />
+}
+
+/** The editor's frame while its own code downloads, before it can ask for the display. */
+function EditorCodeLoading() {
+  const { displayId = "" } = useParams()
+  return <EditorLoading displayId={displayId} frameOnly />
 }
 
 function StudioIndex() {
@@ -82,11 +91,13 @@ export function App() {
       <Route path="/" element={<StudioIndex />} />
       <Route path="/sign-in" element={<SignInPage />} />
       <Route path="/join" element={<Suspense fallback={null}><JoinStudio /></Suspense>} />
+      <Route path="/setup" element={<Suspense fallback={null}><SetupEntry /></Suspense>} />
       <Route element={<AuthGate />}>
+        <Route path="/setup/:step" element={<Suspense fallback={null}><Setup /></Suspense>} />
         <Route path="/overview" element={<Suspense fallback={null}><Overview /></Suspense>} />
         <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
         <Route path="/displays/add" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
-        <Route path="/displays/:displayId/editor" element={<Suspense fallback={null}><LiveEditor /></Suspense>} />
+        <Route path="/displays/:displayId/editor" element={<Suspense fallback={<EditorCodeLoading />}><LiveEditor /></Suspense>} />
         <Route path="/displays/:displayId" element={<Suspense fallback={null}><LiveDisplayOverview /></Suspense>} />
         <Route path="/spaces" element={<Suspense fallback={null}><Spaces /></Suspense>} />
         <Route path="/spaces/:spaceId" element={<Suspense fallback={null}><SpaceDetail /></Suspense>} />

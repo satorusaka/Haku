@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:visual": "playwright test",
     "rehearse": "bash e2e/rehearse.sh",
+    "rehearse:setup": "HAKU_REHEARSAL_EMPTY=1 bash e2e/rehearse.sh",
     "test:e2e": "playwright test -c playwright.e2e.config.ts",
     "serve:disposable": "HAKU_REHEARSAL_SERVE=1 bash e2e/rehearse.sh"
   },

@@ -9,7 +9,8 @@ import { createDisplayEvents, resolveEventResource } from './modules/display-eve
 import type { RaisedEvent } from '@haku/extension-host/events'
 import { hashPassword, requireArgon2 } from './modules/identity/password.ts'
 import { recoverOwnerPassword, recoveryPasswordFromStdin } from './modules/identity/recovery.ts'
-import { bootstrapRequired, digestToken, opaqueToken } from './modules/identity/sessions.ts'
+import { newSetupCode, setupLink } from './modules/identity/bootstrap.ts'
+import { bootstrapRequired, opaqueToken } from './modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from './modules/integrations/lifecycle.ts'
 import { loadRuntimeModuleRegistry } from '@haku/extension-host/registry'
 import { createRuntimeCommands } from './modules/runtime/commands.ts'
@@ -122,6 +123,8 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     await checkV1Schema(lock.client, migrations)
     await checkV1ServingPrivileges(lock.client)
     const code = await bootstrapRequired(lock.client) ? opaqueToken() : undefined
+    const announceSetupCode = (value: string) =>
+      console.info(`One-time Haku v1 owner setup code (valid 10 minutes)\n${value}\nOr open ${setupLink(origin, value)}`)
     if (!lock.isHeld() || closing) throw new V1StartupError('Haku v1 cannot serve without database ownership.')
     const config = typeof connection === 'string' ? { connectionString: connection } : connection
     pool = new pg.Pool({ ...config, max: 8, connectionTimeoutMillis: 5000, statement_timeout: 4000 })
@@ -151,7 +154,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
         updates: { intervalMs: 60_000, autoApply: env.HAKU_V1_EXTENSION_AUTO_UPDATES?.trim().toLowerCase() !== 'off' },
       },
       serveDisplay: env.HAKU_REFERENCE_V1 === '1', serveStudio: env.HAKU_REFERENCE_V1 === '1',
-      setup: code ? { digest: digestToken(code), expiresAt: Date.now() + 600000 } : undefined,
+      setup: code ? newSetupCode(code) : undefined, announceSetupCode,
     })
     await app.listen({ host, port })
     await integrations.start()
@@ -159,7 +162,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     displayEvents.start()
     if (!lock.isHeld() || closing) throw new V1StartupError('Haku v1 lost ownership during startup.')
     ready = true
-    if (code) console.info('One-time Haku v1 owner setup code (valid 10 minutes)\n' + code)
+    if (code) announceSetupCode(code)
     timer = setTimeout(() => void probe(), 1000)
   } catch (error) {
     stop(true)
