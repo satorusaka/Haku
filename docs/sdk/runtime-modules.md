@@ -151,7 +151,7 @@ Haku saves changes within about a quarter of a second, keeps the newest for each
 - `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations.
 - `ctx.address(key, id)` stands for a private link the Owner saved. See [Private links](#private-links).
 - `ctx.keyRejected(reason)` is an error to throw when the service refuses the Owner's API key. See [Signing in with an API key](#signing-in-with-an-api-key).
-- `ctx.settings` (a `number` setting as a number, a `toggle` as a boolean, the rest as text), `ctx.household`, `ctx.oauth` (`{ signedIn }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)` and `ctx.now()`.
+- `ctx.settings` (a `number` setting as a number, a `toggle` as a boolean, the rest as text), `ctx.household`, `ctx.oauth` (`{ signedIn, renew() }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)` and `ctx.now()`.
 
 `ctx.store` keeps JSON values under keys of 1 to 128 characters. For a saved connection, Haku encrypts each value (AES-256-GCM, with a key derived from the server's primary key) and saves it in the database before the write resolves, so it survives restarts and reconnects. It is deleted when the connection is deleted. A connection test gets an empty store that is thrown away afterwards. Use it for session tokens, cursors and caches, not for history.
 
@@ -275,9 +275,34 @@ For a service that signs people in with OAuth 2, such as Spotify or Google Calen
 - Each household registers its own app with the provider and enters the client ID (and secret, if the provider needs one) as the connection's settings. Studio shows the redirect URI to register: `https://<your Haku address>/api/v1/integrations/sign-in/callback`, the one callback every provider uses, Home Assistant included (HAK-510).
 - `tokenUrl`'s host must be a declared `network` host: Haku calls it through the same request checks as the module. `clientSecret` is a secret setting with no `sendTo`, because only Haku sends it, and only to the token URL. `clientAuth` is `basic` (HTTP Basic, the default) or `body` (in the form). `authorizeParams` adds provider parameters, such as Google's `{ "access_type": "offline", "prompt": "consent" }`, which Google needs to issue a refresh token.
 - On the connection's page in Studio, the Owner chooses **Sign in to Spotify**. Haku sends them to the provider with PKCE (S256) and a single-use state that lasts 10 minutes, trades the returned code for tokens, keeps them sealed in the database, and restarts the module. **Revoke** forgets them.
-- In the module, `ctx.oauth.signedIn` says whether there is a sign-in. Until there is, return an empty catalog: the connection still saves, and the module restarts once the Owner signs in. Put `ctx.secret('oauth')` where the token goes, usually `Authorization: 'Bearer ' + ctx.secret('oauth')`. Haku puts a current access token there, refreshing it shortly before it expires and keeping a rotated refresh token, but only on requests to `oauth.sendTo` hosts.
-- If the provider revokes the sign-in (`invalid_grant`), Haku forgets it and the connection's page asks the Owner to sign in again. Google keeps refresh tokens for apps in Testing for only 7 days, so publish the Google app for a sign-in that lasts.
+- In the module, `ctx.oauth.signedIn` says whether there is a sign-in. Until there is, return an empty catalog: the connection still saves, and the module restarts once the Owner signs in. Put `ctx.secret('oauth')` where the token goes, usually `Authorization: 'Bearer ' + ctx.secret('oauth')`. Haku puts a current access token there, refreshing it shortly before it expires and keeping a rotated refresh token, but only on requests to `oauth.sendTo` hosts. The same goes for WebSocket and MQTT messages, and for a connection's headers and password each time it reconnects.
+- When the service refuses a token that hasn't expired, call `await ctx.oauth.renew()` and try once more. Haku also renews a sign-in nothing used for six hours, so a connection that stays open keeps it.
+- If the provider revokes the sign-in (`invalid_grant`), Haku forgets it and stops the connection, keeping its resources, and the connection's page asks the Owner to sign in again.
+- `revokeUrl` is where Haku ends a sign-in it no longer keeps (RFC 7009): when the Owner signs out, signs in again or removes the connection.
+- Google keeps refresh tokens for apps in Testing for only 7 days, so publish the Google app for a sign-in that lasts.
 - An update that adds a sign-in, more scopes, a new `sendTo` host or a different authorize, device or token URL asks the Owner again.
+
+#### Signing in at the Owner's own server
+
+A service the Owner runs, such as Home Assistant, has no address you could put in the manifest (HAK-565). Name the `local` setting where they type it in `address`, and give every URL as a path on it:
+
+```json
+"local": [{ "setting": "url", "protocols": ["http", "https", "ws", "wss"], "purpose": "Your Home Assistant" }],
+"oauth": {
+  "provider": "Home Assistant",
+  "address": "url",
+  "authorizeUrl": "/auth/authorize",
+  "tokenUrl": "/auth/token",
+  "revokeUrl": "/auth/revoke",
+  "clientId": "haku:address",
+  "sendTo": ["local:url"],
+  "purpose": "Shows and controls your home"
+}
+```
+
+- `local` must allow `http` or `https` for that setting. An address typed with a path, such as `http://home.lan/ha`, keeps it in front of yours.
+- `"clientId": "haku:address"` uses Haku's own address as the client ID, for a service that knows apps by their address (IndieAuth) and has nowhere to register one. It has no client secret. Leave it as a setting's key when the Owner registers an app.
+- `sendTo` takes `local:<setting>`, so the token may go to that server, in requests and in messages.
 
 #### Device sign-in
 

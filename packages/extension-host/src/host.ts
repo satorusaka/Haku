@@ -29,6 +29,8 @@ const readable = [here, packageRoot('quickjs-emscripten-core'), packageRoot('@ji
 // Source here, compiled in the `haku-sdk` package.
 const runnerPath = `${here}/runner.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`
 const startDeadlineMs = 10_000
+/** How often Haku renews a sign-in nothing used. Home Assistant, for one, forgets one unused for 90 days. */
+const keepSignedInMs = 6 * 3600_000
 /** Handlers that shape hundreds of items get more CPU time than the rest. */
 const cpuBudget: Partial<Record<RunnerHandler, 'catalogCpuMs' | 'resolveCpuMs'>> = {
   catalog: 'catalogCpuMs', follow: 'catalogCpuMs', history: 'catalogCpuMs', calendar: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', check: 'catalogCpuMs', resolve: 'resolveCpuMs',
@@ -67,6 +69,7 @@ export async function startRunner(options: {
   events?: EventSink
   /** The connection's OAuth sign-in, when the module declares one (HAK-212). */
   oauth?: BrokerOptions['oauth']
+  onSignInEnded?: BrokerOptions['onSignInEnded']
   /** When accounts' passwords were refused, kept by the caller, and who hears when that changes (HAK-557). */
   refusedAccounts?: BrokerOptions['refusedAccounts']
   onAccounts?: BrokerOptions['onAccounts']
@@ -83,7 +86,7 @@ export async function startRunner(options: {
   const nonce = randomBytes(12).toString('hex')
   const broker = createBroker({
     runtime: options.runtime, values: options.values, trustedCertificates: options.trustedCertificates, nonce, limits,
-    reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route, oauth: options.oauth,
+    reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route, oauth: options.oauth, onSignInEnded: options.onSignInEnded,
     respond: options.respond, now: options.now, refusedAccounts: options.refusedAccounts, onAccounts: options.onAccounts,
   })
   const calendars = createCalendars(broker, { zone: options.timeZone ?? options.household?.timeZone ?? 'UTC', now: options.now })
@@ -112,6 +115,7 @@ export async function startRunner(options: {
     execArgv: ['--permission', ...readable.map(path => `--allow-fs-read=${path}`), '--max-old-space-size=64', '--disable-wasm-trap-handler'],
     env: {}, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'json',
   })
+  const keeping = options.runtime.oauth && setInterval(() => void broker.keepSignedIn(), keepSignedInMs).unref()
   const send = (message: RunnerRequest) => { if (child.connected) child.send(message) }
   const pending = new Map<string, (result: CallResult) => void>()
   const waiting = new Map<string, (message: RunnerReply) => void>()
@@ -124,6 +128,7 @@ export async function startRunner(options: {
   }
   child.on('exit', (code, signal) => {
     exited = true
+    clearInterval(keeping)
     connections.closeAll()
     failAll(`The runner stopped (${signal ?? code}).`)
     for (const resolve of waiting.values()) resolve({ type: 'fatal', message: 'The runner stopped.' })
@@ -140,6 +145,9 @@ export async function startRunner(options: {
       else if (message.type === 'resources') {
         const error = options.onResources ? options.onResources(JSON.parse(message.payload) as ResourceChange) : 'Resources can only change on a running connection.'
         send({ type: 'reply', id: message.id, payload: error ? JSON.stringify({ error: error.slice(0, 500) }) : '' })
+      } else if (message.type === 'renew') {
+        const error = await broker.renewSignIn().then(() => '', (error: unknown) => broker.redact(error instanceof Error ? error.message : 'The sign-in could not be renewed.'))
+        send({ type: 'reply', id: message.id, payload: error && JSON.stringify({ error }) })
       } else if (message.type === 'event') send({ type: 'reply', id: message.id, payload: await events.handle(message.payload) })
       else if (message.type === 'log') options.onLog?.(message.level, clean(message.message))
       else if (message.type === 'result') {

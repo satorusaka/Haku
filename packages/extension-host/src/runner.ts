@@ -95,6 +95,7 @@ async function connection(request) {
   if (r.error) throw new Error(r.error);
   return r;
 }
+const renew = async () => { const r = await host.renew(''); if (r) throw new Error(JSON.parse(r).error) };
 const ctx = {
   fetch: async (url, init = {}) => response(await host.fetch(JSON.stringify({ url: String(url), method: String(init.method || 'GET'),
     headers: init.headers || {}, body: init.body == null ? null : String(init.body) }))),
@@ -109,7 +110,7 @@ const ctx = {
   keyRejected: message => Object.assign(new Error(message == null ? '' : String(message)), { name: 'KeyRejected' }),
   get settings() { return callData.settings },
   get household() { return callData.household },
-  get oauth() { return callData.oauth },
+  get oauth() { return callData.oauth && Object.freeze({ ...callData.oauth, renew }) },
   store: Object.freeze({
     get: async key => { const v = await host.store(JSON.stringify({ op: 'get', key: String(key) })); return v === '' ? undefined : JSON.parse(v) },
     set: async (key, value) => { const r = await host.store(JSON.stringify({ op: 'set', key: String(key), value: JSON.stringify(value) })); if (r) throw new Error(JSON.parse(r).error) },
@@ -181,7 +182,7 @@ function installHost() {
     fn.dispose()
   }
   // Async host calls hand back a QuickJS promise, resolved when the server answers.
-  const asyncCall = (kind: 'fetch' | 'calendar' | 'store' | 'connection' | 'event' | 'resources') => (payload: QuickJSHandle) => {
+  const asyncCall = (kind: 'fetch' | 'calendar' | 'store' | 'connection' | 'event' | 'resources' | 'renew') => (payload: QuickJSHandle) => {
     const callId = current
     if (callId === null) throw new Error('Host calls are only allowed during a call.')
     const id = nextRequest++
@@ -197,6 +198,7 @@ function installHost() {
   define('connection', asyncCall('connection'))
   define('event', asyncCall('event'))
   define('resources', asyncCall('resources'))
+  define('renew', asyncCall('renew'))
   define('secret', key => vm.newString(`⁣haku-secret:${nonce}:${vm.getString(key).slice(0, 64)}⁣`))
   define('log', (level, message) => { log(vm.getString(level), vm.getString(message)) })
   vm.setProp(vm.global, '__host', host)

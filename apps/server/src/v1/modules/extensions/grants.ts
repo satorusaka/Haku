@@ -1,4 +1,4 @@
-import { runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
+import { runtimeWidening, sameOAuthProvider, v1ExtensionRuntimeSchema } from '@haku/contracts'
 import type { V1ExtensionRuntime, V1RuntimeWidening } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
@@ -45,8 +45,7 @@ export function mergeGrant(grant: V1ExtensionRuntime | undefined, runtime: V1Ext
   const sendTo: Record<string, string[]> = { ...grant.sendTo }
   for (const [key, destinations] of Object.entries(runtime.sendTo)) sendTo[key] = union(sendTo[key] ?? [], destinations)
   // A sign-in at the same provider URLs gains the new scopes and hosts; at new URLs it is what the Owner approved now.
-  const sameProvider = grant.oauth && runtime.oauth && grant.oauth.tokenUrl === runtime.oauth.tokenUrl
-    && grant.oauth.authorizeUrl === runtime.oauth.authorizeUrl && grant.oauth.deviceUrl === runtime.oauth.deviceUrl
+  const sameProvider = grant.oauth && runtime.oauth && sameOAuthProvider(grant.oauth, runtime.oauth)
   const oauth = !runtime.oauth ? grant.oauth : sameProvider
     ? { ...runtime.oauth, scopes: union(grant.oauth!.scopes, runtime.oauth.scopes), sendTo: union(grant.oauth!.sendTo, runtime.oauth.sendTo) }
     : runtime.oauth

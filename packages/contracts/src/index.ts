@@ -72,7 +72,7 @@ export type {
 export {
   runtimeHistorySchema,
   runtimeHostSchema, runtimeIssues, runtimeLiveSchema, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimeRefreshSecondsSchema,
-  runtimeOAuthHost, runtimeOAuthIssues, runtimeOAuthReservedParams, runtimeOAuthSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening,
+  runtimeOAuthHakuAddress, runtimeOAuthHost, runtimeOAuthIssues, runtimeOAuthReservedParams, runtimeOAuthSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening, sameOAuthProvider,
   v1ExtensionRuntimeSchema, validTopicFilter,
 } from './v1-extension-runtime.ts'
 export { isEventKind, runtimeEventLimits, runtimeEventsSchema, suggestedReaction, v3EventKinds } from './v3/events.ts'

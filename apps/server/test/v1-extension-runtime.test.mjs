@@ -211,7 +211,8 @@ test('OAuth: a current access token goes only to sendTo hosts, refreshed once, r
   // A revoked sign-in is forgotten, and the Owner is asked to sign in again.
   const revoked = make({ refreshToken: 'revoked', signedInAt: new Date().toISOString() })
   assert.match((await ask(revoked, bearer)).error, /refused the sign-in \(invalid_grant\)/)
-  assert.equal(saved.at(-1), null)
+  assert.equal(saved.at(-1).ended, 'Example ended the sign-in. Sign in again.')
+  assert.equal(saved.at(-1).refreshToken, '')
   assert.deepEqual(revoked.oauth(), { signedIn: false, signedInAt: null, problem: 'Example ended the sign-in. Sign in again.' })
   assert.match((await ask(revoked, bearer)).error, /Not signed in to Example/)
 

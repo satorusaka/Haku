@@ -5,7 +5,7 @@ import type { IncomingMessage, RequestOptions } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { createDevices, Refused } from './devices.ts'
 import type { Destination, DeviceOptions } from './devices.ts'
-import { connectionSettingType, readAddressAccounts, readAddresses } from '@haku/contracts'
+import { connectionSettingType, readAddressAccounts, readAddresses, runtimeOAuthHakuAddress } from '@haku/contracts'
 import type { PhotoImage, V1SavedAddressAccount } from '@haku/contracts'
 import type { RunnerLimits } from './protocol.ts'
 
@@ -20,12 +20,22 @@ export type BrokerResponse = { status: number; headers: Record<string, string>; 
 export type SignIn = { username: string; password: string }
 export type RawResponse = { status: number; headers: Record<string, string>; body: Buffer }
 /** A connection's OAuth tokens (HAK-212). Kept sealed in the database; the module never sees them. */
-export type OAuthState = { refreshToken: string; accessToken?: string; expiresAt?: number; scope?: string; signedInAt: string }
+export type OAuthState = {
+  refreshToken: string; accessToken?: string; expiresAt?: number; scope?: string; signedInAt: string
+  /** The client ID it was made with, when that is Haku's address, which may change since. */
+  clientId?: string
+  /** Why the provider ended it, once it did. The tokens are gone, and the Owner has to sign in again (HAK-565). */
+  ended?: string
+}
 export type BrokerOptions = DeviceOptions & {
   nonce: string
   limits: RunnerLimits
   /** The connection's sign-in, and where to save tokens the provider rotates or revokes. */
   oauth?: { state: OAuthState | null; save: (state: OAuthState | null) => Promise<void> }
+  /** Haku's own address, the client ID of a sign-in that asks for it. Only needed to sign in, not to renew. */
+  hakuAddress?: string
+  /** Told once the provider ended the sign-in. */
+  onSignInEnded?: (problem: string) => void
   /**
    * When each account's server last refused its password, by setting and id: `calendars.a1b2c3` (HAK-557). The caller keeps
    * it, so a module that restarts doesn't try a wrong password again at once, which could lock the account.
@@ -83,10 +93,10 @@ export function createBroker(options: BrokerOptions) {
   const handle = new RegExp(`\\u2063haku-secret:${nonce}:([a-z][A-Za-z0-9]{0,31})\\u2063`, 'g')
   const encodedHandle = new RegExp(`%E2%81%A3haku-secret(?::|%3A)${nonce}(?::|%3A)([a-z][A-Za-z0-9]{0,31})%E2%81%A3`, 'gi')
   const signIn = runtime.oauth
-  let oauthState = options.oauth?.state ?? null
+  let oauthState = options.oauth?.state?.ended === undefined ? options.oauth?.state ?? null : null
   let refreshing: Promise<string> | null = null
   /** Why the sign-in stopped working, for the status page: the provider revoked it, say. */
-  let oauthProblem: string | null = null
+  let oauthProblem: string | null = options.oauth?.state?.ended ?? null
   if (signIn) secrets.set('oauth', { value: undefined, sendTo: new Set(signIn.sendTo) })
   const oauthHandle = new RegExp(`(\\u2063|%E2%81%A3)haku-secret(:|%3A)${nonce}(:|%3A)oauth(\\u2063|%E2%81%A3)`, 'i')
   const jar = new Map<string, Map<string, string>>()
@@ -175,7 +185,7 @@ export function createBroker(options: BrokerOptions) {
     if (!photo) inFlight++
     try {
       const to = saved ? await devices.checkAddress(url, saved[1]!) : await devices.check(url)
-      if (signIn && oauthHandle.test(raw)) secrets.get('oauth')!.value = await accessToken()
+      if (carriesSignIn(raw)) await useSignIn()
       // URL parsing percent-encodes the handle's separator, so decode it before substituting, then encode the value.
       const path = saved ? url.pathname + url.search : substitute((url.pathname + url.search).replace(encodedHandle, (_match, key: string) => `⁣haku-secret:${nonce}:${key}⁣`), to.destination, true)
       const headers: Record<string, string> = {}
@@ -278,13 +288,37 @@ export function createBroker(options: BrokerOptions) {
     })
   }
 
+  /** Whether text the module sends has the sign-in's handle, so it needs a current token (`useSignIn`) first. */
+  const carriesSignIn = (...texts: unknown[]) => Boolean(signIn) && texts.some(text => typeof text === 'string' && oauthHandle.test(text))
+  async function useSignIn() { secrets.get('oauth')!.value = await accessToken() }
+
+  /** One of the provider's sign-in URLs: as declared, or the declared path on the address the Owner typed. */
+  function signInUrl(at: string) {
+    if (!signIn!.address) return new URL(at)
+    const typed = (values[signIn!.address] ?? '').trim()
+    const { protocols } = runtime.local.find(entry => entry.setting === signIn!.address)!
+    const url = typed ? URL.parse(typed.includes('://') ? typed : `${protocols.find(protocol => protocol === 'http' || protocol === 'https')}://${typed}`) : null
+    if (!url) throw new Refused(`Enter the address of ${signIn!.provider} in the connection's settings.`)
+    if (url.protocol === 'ws:' || url.protocol === 'wss:') url.protocol = url.protocol === 'ws:' ? 'http:' : 'https:'
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Refused(`The address of ${signIn!.provider} needs http or https.`)
+    url.pathname = url.pathname.replace(/\/+$/, '') + at
+    url.search = url.hash = ''
+    return url
+  }
+
+  /** The client ID: what the Owner entered, or Haku's address, which a sign-in keeps for as long as it lasts. */
+  function clientIdOf(state: OAuthState | null) {
+    const clientId = signIn!.clientId === runtimeOAuthHakuAddress ? state?.clientId ?? options.hakuAddress : values[signIn!.clientId]
+    if (!clientId) throw new Refused(`Enter the ${signIn!.provider} client ID in the connection's settings.`)
+    return clientId
+  }
+
   /** Posts a form to one of the provider's sign-in URLs, which passed the same checks as the module's own requests. */
-  async function signInRequest(at: string, form: Record<string, string>) {
+  async function signInRequest(at: string, form: Record<string, string>, state: OAuthState | null = null) {
     if (!signIn) throw new Refused('This extension has no sign-in.')
-    const url = new URL(at)
-    const clientId = values[signIn.clientId] ?? ''
+    const url = signInUrl(at)
+    const clientId = clientIdOf(state)
     const clientSecret = signIn.clientSecret ? values[signIn.clientSecret] : undefined
-    if (!clientId) throw new Refused(`Enter the ${signIn.provider} client ID in the connection's settings.`)
     const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }
     const fields = { ...form }
     if (clientSecret && signIn.clientAuth === 'basic') {
@@ -301,8 +335,8 @@ export function createBroker(options: BrokerOptions) {
   }
 
   /** Posts a form to the provider's token URL and reads the tokens it answers with. */
-  async function tokenRequest(form: Record<string, string>) {
-    const { status, body } = await signInRequest(signIn!.tokenUrl, form)
+  async function tokenRequest(form: Record<string, string>, state: OAuthState | null = null) {
+    const { status, body } = await signInRequest(signIn!.tokenUrl, form, state)
     if (status < 200 || status >= 300 || typeof body.access_token !== 'string') {
       const error = typeof body.error === 'string' ? body.error.slice(0, 64) : `status ${status}`
       throw Object.assign(new Refused(`${signIn!.provider} refused the sign-in (${error}).`), { oauthError: error })
@@ -317,27 +351,31 @@ export function createBroker(options: BrokerOptions) {
 
   const keptSignIn = (tokens: Awaited<ReturnType<typeof tokenRequest>>): OAuthState => {
     if (!tokens.refreshToken) throw new Refused(`${signIn!.provider} gave no refresh token, so Haku couldn't stay signed in.`)
-    return { refreshToken: tokens.refreshToken, accessToken: tokens.accessToken, expiresAt: tokens.expiresAt, scope: tokens.scope, signedInAt: new Date().toISOString() }
+    return { refreshToken: tokens.refreshToken, accessToken: tokens.accessToken, expiresAt: tokens.expiresAt, scope: tokens.scope, signedInAt: new Date().toISOString(),
+      ...signIn!.clientId === runtimeOAuthHakuAddress ? { clientId: clientIdOf(null) } : {} }
   }
 
   /** A current access token, refreshed once at a time when it is about to expire. */
-  async function accessToken(): Promise<string> {
+  async function accessToken(renew = false): Promise<string> {
     if (!oauthState) throw new Refused(`Not signed in to ${signIn!.provider}: the Owner signs in on the connection's page.`)
-    if (oauthState.accessToken && (oauthState.expiresAt ?? 0) - refreshEarlyMs > clock()) return oauthState.accessToken
+    if (!renew && oauthState.accessToken && (oauthState.expiresAt ?? 0) - refreshEarlyMs > clock()) return oauthState.accessToken
     refreshing ??= (async () => {
       try {
-        const tokens = await tokenRequest({ grant_type: 'refresh_token', refresh_token: oauthState!.refreshToken })
+        const tokens = await tokenRequest({ grant_type: 'refresh_token', refresh_token: oauthState!.refreshToken }, oauthState)
         // Some providers rotate the refresh token; keep the new one, or the next refresh fails.
         oauthState = { ...oauthState!, accessToken: tokens.accessToken, expiresAt: tokens.expiresAt, refreshToken: tokens.refreshToken ?? oauthState!.refreshToken, scope: tokens.scope ?? oauthState!.scope }
         oauthProblem = null
         await options.oauth?.save(oauthState)
         return tokens.accessToken
       } catch (error) {
-        if ((error as { oauthError?: string }).oauthError === 'invalid_grant') {
+        // access_denied is what Home Assistant says once the user is turned off.
+        if (['invalid_grant', 'access_denied'].includes((error as { oauthError?: string }).oauthError ?? '')) {
           // The provider revoked or expired the sign-in: forget it, so the Owner is asked to sign in again.
+          const { signedInAt } = oauthState!
           oauthState = null
           oauthProblem = `${signIn!.provider} ended the sign-in. Sign in again.`
-          await options.oauth?.save(null)
+          await options.oauth?.save({ refreshToken: '', signedInAt, ended: oauthProblem })
+          options.onSignInEnded?.(oauthProblem)
         }
         throw error
       } finally { refreshing = null }
@@ -375,6 +413,38 @@ export function createBroker(options: BrokerOptions) {
     devices,
     /** The sign-in's state for the status page, without tokens. */
     oauth: () => signIn ? { signedIn: oauthState !== null, signedInAt: oauthState?.signedInAt ?? null, problem: oauthProblem } : null,
+    carriesSignIn,
+    useSignIn,
+    /** Gets a new access token now, because the provider refused the one it gave. Fails when the sign-in is over. */
+    async renewSignIn() {
+      if (!signIn) throw new Refused('This extension has no sign-in.')
+      take()
+      await accessToken(true)
+    },
+    /** Uses a sign-in that had no use for a while, since some providers forget one that is never used. */
+    async keepSignedIn() {
+      if (oauthState) await accessToken().catch(() => {})
+    },
+    /** Tells the provider a sign-in is over, where the extension says how. */
+    async revokeSignIn(state: OAuthState) {
+      if (!signIn?.revokeUrl || !state.refreshToken) return
+      await signInRequest(signIn.revokeUrl, { token: state.refreshToken, token_type_hint: 'refresh_token' }, state)
+    },
+    /** The host the Owner signs in at. */
+    signInHost: () => {
+      try { return signInUrl(signIn!.authorizeUrl ?? signIn!.deviceUrl ?? signIn!.tokenUrl).hostname } catch { return '' }
+    },
+    /** The provider's page where the Owner signs in (authorization code with PKCE). */
+    async authorizeUrl({ redirectUri, state, challenge }: { redirectUri: string; state: string; challenge: string }) {
+      const url = signInUrl(signIn!.authorizeUrl!)
+      if (signIn!.address) await devices.check(url)
+      const params = {
+        ...signIn!.authorizeParams, response_type: 'code', client_id: clientIdOf(null), redirect_uri: redirectUri,
+        ...signIn!.scopes.length ? { scope: signIn!.scopes.join(' ') } : {}, state, code_challenge: challenge, code_challenge_method: 'S256',
+      }
+      for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value)
+      return url.href
+    },
     /** Trades an authorization code for tokens: the end of the Owner's sign-in in Studio. */
     async exchangeCode(code: string, verifier: string, redirectUri: string): Promise<OAuthState> {
       return keptSignIn(await tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier }))

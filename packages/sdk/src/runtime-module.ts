@@ -188,7 +188,12 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
   readonly settings: Settings
   /** The household location, rounded when the Owner chose approximate, or null without one. */
   readonly household: { latitude: number; longitude: number; timeZone: string } | null
-  readonly oauth: { signedIn: boolean } | null
+  /**
+   * The Owner's sign-in, or null for an extension without one. `renew` gets a new access token now, for when the
+   * service refuses the current one before it expires. It throws when the sign-in is over: the connection then stops
+   * until the Owner signs in again.
+   */
+  readonly oauth: { signedIn: boolean; renew(): Promise<void> } | null
   store: {
     get<T = unknown>(key: string): Promise<T | undefined>
     set(key: string, value: unknown): Promise<void>

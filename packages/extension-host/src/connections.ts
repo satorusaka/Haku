@@ -49,7 +49,9 @@ type Held = {
   name: string
   url: URL
   to: Destination
-  options: { headers: Record<string, string>; protocols: string[]; username?: string; password?: string }
+  protocols: string[]
+  /** What it signs in with, secrets filled in. Asked again for every reconnect, since a sign-in's token changes. */
+  credentials: () => Promise<{ headers: Record<string, string>; username?: string; password?: string }>
   filters: Set<string>
   wanted: boolean
   /** Why Haku itself is closing it. */
@@ -100,6 +102,12 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     return bytes
   }
 
+  /** The same, with a current token first when the data carries the sign-in. Without one it doesn't wait, so data keeps its order. */
+  async function encodeCurrent(data: Data, destination: string, max: number) {
+    if (broker.carriesSignIn(data.text)) await broker.useSignIn()
+    return encode(data, destination, max)
+  }
+
   function topicAllowed(held: Held, filter: string, subscribing: boolean) {
     const declared = held.to.device?.topics ?? []
     if (/[+#]/.test(filter)) return subscribing && declared.includes(filter)
@@ -144,6 +152,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
 
   async function connect(connection: Held) {
     const secure = connection.url.protocol === 'wss:' || connection.url.protocol === 'mqtts:'
+    const { headers, username, password } = await connection.credentials()
     const socket = await broker.devices.open(connection.to, secure, limits.requestMs)
     if (stopped || !connection.wanted) {
       socket.destroy()
@@ -159,8 +168,8 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
       if (connection.wanted) retry(connection)
     }
     if (connection.url.protocol === 'ws:' || connection.url.protocol === 'wss:') {
-      const ws = new WebSocket(connection.url, connection.options.protocols, {
-        createConnection: () => socket, headers: connection.options.headers, maxPayload: Math.max(connection.answerBytes, connectionLimits.messageBytes),
+      const ws = new WebSocket(connection.url, connection.protocols, {
+        createConnection: () => socket, headers, maxPayload: Math.max(connection.answerBytes, connectionLimits.messageBytes),
         perMessageDeflate: false, followRedirects: false, handshakeTimeout: limits.requestMs,
       })
       // Listening before it opens: a server's greeting can arrive in the same packet as the handshake.
@@ -193,7 +202,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     } else {
       let ready = false
       const mqtt = startMqtt(socket, {
-        username: connection.options.username, password: connection.options.password, keepAliveSeconds: connectionLimits.keepAliveSeconds,
+        username, password, keepAliveSeconds: connectionLimits.keepAliveSeconds,
         maxPacketBytes: connectionLimits.messageBytes, timeoutMs: limits.requestMs,
       }, {
         message: (topic, data) => onEvent({ connection: connection.name, type: 'message', topic, ...payload(data) }),
@@ -230,22 +239,27 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     if (!url || !['ws:', 'wss:', 'mqtt:', 'mqtts:'].includes(url.protocol)) throw new Refused('A connection is ws, wss, mqtt or mqtts.')
     broker.take()
     const to = await broker.devices.check(url, [])
-    const headers: Record<string, string> = {}
-    for (const [key, value] of Object.entries((request.headers ?? {}) as Record<string, unknown>)) {
-      if (!headerName.test(key)) throw new Refused(`Header ${key.slice(0, 64)} is not allowed.`)
-      if (handledHeader.test(key)) continue
-      const text = broker.substitute(String(value), to.destination)
-      if (/[\r\n\0]/.test(text)) throw new Refused(`Header ${key} has a line break.`)
-      headers[key] = text
+    const given = Object.entries((request.headers ?? {}) as Record<string, unknown>).map(([key, value]) => [key, String(value)] as const)
+    async function credentials() {
+      if (broker.carriesSignIn(...given.map(([, value]) => value), request.username, request.password)) await broker.useSignIn()
+      const headers: Record<string, string> = {}
+      for (const [key, value] of given) {
+        if (!headerName.test(key)) throw new Refused(`Header ${key.slice(0, 64)} is not allowed.`)
+        if (handledHeader.test(key)) continue
+        const text = broker.substitute(value, to.destination)
+        if (/[\r\n\0]/.test(text)) throw new Refused(`Header ${key} has a line break.`)
+        headers[key] = text
+      }
+      const credential = (value: unknown) => typeof value === 'string' ? broker.substitute(value, to.destination) : undefined
+      return { headers, username: credential(request.username), password: credential(request.password) }
     }
     const protocols = Array.isArray(request.protocols) ? request.protocols.map(String) : []
     if (protocols.length > 8 || protocols.some(entry => !token.test(entry))) throw new Refused('Invalid WebSocket protocols.')
-    const credential = (value: unknown) => typeof value === 'string' ? broker.substitute(value, to.destination) : undefined
     const answerBytes = request.answerBytes === undefined ? connectionLimits.messageBytes : Number(request.answerBytes)
     if (!Number.isInteger(answerBytes) || answerBytes < 1 || answerBytes > answerLimits.answerBytes) throw new Refused('answerBytes is at most 32 MiB.')
     const connection: Held = {
       name, url, to, filters: new Set(), wanted: true, failures: 0, established: false, answerBytes, nextId: 1, waiting: new Map(), kept: new Map(),
-      options: { headers, protocols, username: credential(request.username), password: credential(request.password) },
+      protocols, credentials,
     }
     for (const filter of Array.isArray(request.subscribe) ? request.subscribe.map(String) : []) {
       if (!url.protocol.startsWith('mqtt') || !topicAllowed(connection, filter, true)) throw new Refused(`The topic ${filter.slice(0, 256)} is not declared.`)
@@ -281,7 +295,8 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     if ((list?.length ?? 0) > 256 || (fields?.length ?? 0) > 64) throw new Refused('A request names a list by a path of up to 256 characters, and up to 64 fields.')
     broker.take()
     const id = connection.nextId++
-    const data = encode({ text: JSON.stringify({ id, ...body }) }, connection.to.destination, connectionLimits.sendBytes)
+    const data = await encodeCurrent({ text: JSON.stringify({ id, ...body }) }, connection.to.destination, connectionLimits.sendBytes)
+    if (connection.ws !== ws) throw new Refused(`The ${connection.name} connection is reconnecting.`)
     const timeoutMs = Math.min(limits.requestMs, Math.max(1, Number(request.timeoutMs) || limits.requestMs))
     const { answer, pages, total, skipped } = await new Promise<Answer>((resolve, reject) => {
       const settle = (read: Answer | Error) => {
@@ -330,7 +345,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     exchanging++
     try {
       const to = await broker.devices.check(url, [])
-      const data = encode(request as Data, to.destination, connectionLimits.sendBytes)
+      const data = await encodeCurrent(request as Data, to.destination, connectionLimits.sendBytes)
       const timeoutMs = Math.min(limits.requestMs, Math.max(1, Number(request.timeoutMs) || limits.requestMs))
       const maxBytes = Math.min(connectionLimits.exchangeBytes, Math.max(1, Number(request.maxBytes) || connectionLimits.defaultExchangeBytes))
       const binary = request.binary === true
@@ -409,8 +424,10 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
         const connection = opened(request)
         if (!connection.ws) throw new Refused(`${connection.name} is not a WebSocket.`)
         broker.take()
-        const data = encode(request as Data, connection.to.destination, connectionLimits.sendBytes)
-        connection.ws.send(data, { binary: typeof request.text !== 'string' })
+        const { ws } = connection
+        const data = await encodeCurrent(request as Data, connection.to.destination, connectionLimits.sendBytes)
+        if (connection.ws !== ws) throw new Refused(`The ${connection.name} connection is reconnecting.`)
+        ws.send(data, { binary: typeof request.text !== 'string' })
         return {}
       }
       case 'publish': {
@@ -419,7 +436,8 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
         const topic = String(request.topic ?? '')
         if (!topicAllowed(connection, topic, false)) throw new Refused(`The topic ${topic.slice(0, 256)} is not declared.`)
         broker.take()
-        connection.mqtt.publish(topic, encode(request as Data, connection.to.destination, connectionLimits.sendBytes), request.retain === true)
+        const data = await encodeCurrent(request as Data, connection.to.destination, connectionLimits.sendBytes)
+        opened(request).mqtt?.publish(topic, data, request.retain === true)
         return {}
       }
       case 'subscribe': {
