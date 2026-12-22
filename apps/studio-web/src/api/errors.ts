@@ -48,7 +48,7 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "RESOURCE_RETIRED":
       return "This resource has been retired. Choose another resource."
     case "INVALID_SETUP":
-      return "That setup code is wrong or has expired. Restart Haku to print a new one, then try again."
+      return "That setup code is wrong or has expired."
     case "OWNER_EXISTS":
       return "This Haku already has an Owner. Sign in instead."
     case "INVALID_INVITATION":

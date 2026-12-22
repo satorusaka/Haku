@@ -67,9 +67,12 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   const setupDb = new pg.Client({ connectionString: db.href })
   await setupDb.connect()
   const setupCode = opaqueToken()
+  const announced = []
   const cursorKey = randomBytes(32)
-  const app = createV1App(() => true, false, { pool, origin, cursorKey, setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600000 } })
-  const expiredApp = createV1App(() => true, false, { pool, origin, cursorKey, setup: { digest: digestToken(setupCode), expiresAt: 1 } })
+  const app = createV1App(() => true, false, { pool, origin, cursorKey, setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600000 },
+    announceSetupCode: code => announced.push(code) })
+  const expiredApp = createV1App(() => true, false, { pool, origin, cursorKey, setup: { digest: digestToken(setupCode), expiresAt: 1 },
+    announceSetupCode: code => announced.push(code) })
   const request = (method, path, { session, payload, requestOrigin = origin, server = app, remoteAddress } = {}) => server.inject({
     method, url: '/api/v1' + path, payload, remoteAddress,
     headers: { origin: requestOrigin, 'x-haku-widget-format': '3', ...(session ? { cookie: session } : {}) },
@@ -77,8 +80,19 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   const authCookie = response => response.headers['set-cookie'].split(';')[0]
   const bootstrapPayload = { username: 'HomeOwner', password, code: setupCode }
   try {
-    assert.deepEqual((await request('GET', '/auth/state')).json(), { bootstrapRequired: true, oidcAvailable: false, account: null })
+    assert.deepEqual((await request('GET', '/auth/state')).json(), { bootstrapRequired: true, setupOpen: false, oidcAvailable: false, account: null })
     assert.equal((await request('POST', '/auth/bootstrap', { payload: bootstrapPayload, requestOrigin: 'https://wrong.test' })).statusCode, 403)
+    assert.equal((await request('POST', '/auth/bootstrap', { payload: bootstrapPayload, server: expiredApp })).statusCode, 403)
+    // A code that still works stays as it is; an expired one is replaced, in the server's log only (HAK-531).
+    assert.equal((await request('POST', '/auth/bootstrap/code')).statusCode, 204)
+    assert.deepEqual(announced, [])
+    const reissued = await request('POST', '/auth/bootstrap/code', { server: expiredApp })
+    assert.equal(reissued.statusCode, 204)
+    assert.equal(reissued.body, '')
+    assert.equal(announced.length, 1)
+    assert.match(announced[0], /^[A-Za-z0-9_-]{43}$/)
+    await request('POST', '/auth/bootstrap/code', { server: expiredApp })
+    assert.equal(announced.length, 1)
     assert.equal((await request('POST', '/auth/bootstrap', { payload: bootstrapPayload, server: expiredApp })).statusCode, 403)
     const raced = await Promise.all([
       request('POST', '/auth/bootstrap', { payload: bootstrapPayload }),
@@ -92,6 +106,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     const owner = created.json()
     const firstSession = authCookie(created)
     assert.deepEqual((await request('GET', '/auth/state', { session: firstSession })).json().account, owner)
+    assert.equal((await request('POST', '/auth/bootstrap/code', { server: expiredApp })).statusCode, 409)
     assert.deepEqual((await request('GET', '/spaces', { session: firstSession })).json().items.map(space => space.name), ['Home'])
     const { rows: [stored] } = await setupDb.query('SELECT token_digest, password_hash FROM haku_v1.human_sessions JOIN haku_v1.accounts ON account_id = accounts.id')
     assert.deepEqual(stored.token_digest, digestToken(firstSession.slice('haku_session='.length)))
@@ -121,6 +136,18 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     assert.equal(editorLogin.statusCode, 200, editorLogin.body)
     assert.equal(editorLogin.json().role, 'editor')
     const editorCookie = authCookie(editorLogin)
+    // Guided setup stays open for the Owner until they finish it, and never shows to Editors.
+    const setupOpen = async session => (await request('GET', '/auth/state', { session })).json().setupOpen
+    assert.equal(await setupOpen(ownerSession), true)
+    assert.equal(await setupOpen(editorCookie), false)
+    assert.equal((await request('POST', '/setup/finish')).statusCode, 401)
+    assert.equal((await request('POST', '/setup/finish', { session: editorCookie })).statusCode, 403)
+    assert.equal(await setupOpen(ownerSession), true)
+    assert.equal((await request('POST', '/setup/finish', { session: ownerSession })).statusCode, 204)
+    assert.equal((await request('POST', '/setup/finish', { session: ownerSession })).statusCode, 204)
+    assert.equal(await setupOpen(ownerSession), false)
+    const { rows: finishes } = await setupDb.query("SELECT 1 FROM haku_v1.audit_history WHERE action = 'setup.finish'")
+    assert.equal(finishes.length, 1)
     assert.equal((await request('DELETE', '/auth/sessions/' + sessions[0].id, { session: editorCookie })).statusCode, 404)
     assert.deepEqual((await request('GET', '/spaces', { session: editorCookie })).json().items.map(space => space.name), ['Office'])
     const page = (await request('GET', '/spaces?limit=1', { session: ownerSession })).json()

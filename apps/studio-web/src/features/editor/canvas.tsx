@@ -17,29 +17,17 @@ import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
 import { backgroundImageUrl } from "@/api/client"
 import { DisplayBezel } from "@/components/haku/display-bezel"
-import { PAGE_BEZEL_SIZE, PAGE_ORIGIN_Y, pageOrigins, pageStyle, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
+import { defaultViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins, pageStyle, pageTop, pageTopInset, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 import { showsBackground } from "@haku/renderer-react/v3"
 import { defaultFootprint, footprintsFor, needsSetup, presentedInput, unplacedSize, unplacedSpots, useOwnResources, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
 
-const pageLabelSpace = 36
 /** Viewport animation lengths, as in the editor spike: quick for zoom steps, longer when travelling to a page or widget. */
 const zoomDuration = 150
 const fitDuration = 200
 const revealDuration = 300
-const pageTop = PAGE_ORIGIN_Y - PAGE_BEZEL_SIZE
-
-/** Canvas space above the first bezel: the floating editor controls (`chrome`) plus room for page labels. */
-function pageTopInset(chrome: number) {
-  return chrome + pageLabelSpace + 16
-}
-
-/** Opens at 100%, one display pixel per CSS pixel, with the first bezel 32 px in and below the controls. */
-function defaultViewport(chrome: number): Viewport {
-  return { x: 32 + PAGE_BEZEL_SIZE, y: pageTopInset(chrome) - pageTop, zoom: 1 }
-}
 
 function fitPadding(chrome: number) {
   return { top: `${pageTopInset(chrome)}px`, left: "9%", right: "9%", bottom: "78px" } as const
@@ -419,13 +407,15 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
 export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, canvasMenu = [], toolbar,
-  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null, onRenamePage, editName }: {
+  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, opensFitted = false, displayBackground = null, onRenamePage, editName }: {
   /** Renames a page from the name field above it; absent when read-only. */
   onRenamePage?: (id: string, name: string) => void
   /** A page whose name field should take focus; `token` changes for each request. */
   editName?: { id: string; token: number }
   /** The display's settings as a style, so pages preview as they will look; omitted in fixtures. */
   displayStyle?: Omit<DisplayStyle, "cellPitch">
+  /** Opens with whole pages in view instead of at 100%. */
+  opensFitted?: boolean
   /** The display-wide background from the display's settings, behind pages without their own. */
   displayBackground?: V1Background | null
   configuration: V1Configuration
@@ -725,7 +715,10 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
     trigger={<div ref={canvas} className="absolute inset-0 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown} />}>
     <ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
       defaultViewport={defaultViewport(chrome)} minZoom={0.15} maxZoom={2}
-      onInit={instance => styleViewport(instance.getViewport())} onMove={(_event, viewport) => styleViewport(viewport)}
+      onInit={instance => {
+        styleViewport(instance.getViewport())
+        if (opensFitted) void instance.fitView({ padding: fitPadding(chrome), maxZoom: 1 })
+      }} onMove={(_event, viewport) => styleViewport(viewport)}
       onMoveStart={(event, viewport) => { if (event) gestureViewport.current = viewport }}
       onMoveEnd={(event, viewport) => {
         const previous = gestureViewport.current

@@ -1,0 +1,7 @@
+@keyframes setup-tile { from { opacity: 0; transform: scale(.94); } }
+@keyframes setup-step { from { opacity: 0; transform: translateY(8px); } }
+.setup-tile { animation: setup-tile .5s cubic-bezier(.2, 0, 0, 1) both; }
+.setup-step { animation: setup-step .35s cubic-bezier(.2, 0, 0, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .setup-tile, .setup-step { animation: none; }
+}

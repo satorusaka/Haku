@@ -135,6 +135,10 @@ export const studioApi = {
   signOut: () => api<void>("/auth/session", { method: "DELETE" }),
   bootstrapOwner: (code: string, username: string, password: string) =>
     apiV1("/auth/bootstrap", v1AccountSchema, { method: "POST", body: { code, username, password } }),
+  /** Puts a setup code that works in the server's log. */
+  printSetupCode: () => apiNoContent("/auth/bootstrap/code", { method: "POST" }),
+  /** Owner only. Ends the guided first-time setup. */
+  finishSetup: () => apiNoContent("/setup/finish", { method: "POST" }),
   startOidc: () => apiV1("/auth/oidc/start", v1OidcRedirectSchema, { method: "POST", body: { intent: "sign-in" } }),
   linkOidc: (password: string) => apiV1("/auth/oidc/start", v1OidcRedirectSchema, { method: "POST", body: { intent: "link", password } }),
   unlinkOidc: (password: string) => apiNoContent("/auth/oidc/unlink", { method: "POST", body: { password } }),

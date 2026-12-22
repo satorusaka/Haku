@@ -14,7 +14,7 @@
 
 ## MVP owner setup and sign-in
 
-Under [ADR-013](../decisions/ADR-013-mvp-widget-format-and-identity.md), the first owner enters a one-time setup code from the server console and creates a local account in Studio. The signed-in owner can explicitly link an OIDC identity. Local sign-in remains available if the provider is unreachable. Both methods resolve to the same Haku owner account. Identify a linked OIDC identity by issuer and subject, as described in [OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability). The owner grants display permissions through Haku.
+Under [ADR-013](../decisions/ADR-013-mvp-widget-format-and-identity.md), the first owner enters a one-time setup code from the server console and creates a local account in Studio. The server also logs a link with the code after the `#`, so the code never reaches a proxy's request log, and Studio removes it from the address bar. While there is no owner, anyone who can reach Studio may ask for a new code once the last one has expired. The code is only written to the console, never returned, and requests are rate limited. The signed-in owner can explicitly link an OIDC identity. Local sign-in remains available if the provider is unreachable. Both methods resolve to the same Haku owner account. Identify a linked OIDC identity by issuer and subject, as described in [OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability). The owner grants display permissions through Haku.
 
 ## MVP display sessions
 

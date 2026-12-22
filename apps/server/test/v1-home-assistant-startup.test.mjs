@@ -29,3 +29,32 @@ test('Home Assistant is not catalogued until it says it is running', { skip: !ad
   for (let attempt = 0; attempt < 200 && !updates.some(update => update.type === 'catalog.complete'); attempt++) await sleep(10)
   assert.ok(updates.find(update => update.type === 'catalog.complete').resources.some(resource => resource.key === fixture.registryId))
 })
+
+test('an entity that a reload removes and adds back keeps its resource, reading unavailable meanwhile', { skip: !address, timeout: 12000 }, async t => {
+  const fixture = await fakeHomeAssistant(t, address)
+  const updates = []
+  const session = await connectHomeAssistant({ endpoint: fixture.origin, credential: fixture.credential, generation: randomUUID() },
+    async update => { updates.push(update) })
+  t.after(() => session.close())
+  const waitFor = async predicate => {
+    for (let attempt = 0; attempt < 300; attempt++) { const found = predicate(); if (found) return found; await sleep(10) }
+    assert.fail('Expected adapter update was not received.')
+  }
+  await waitFor(() => updates.some(update => update.type === 'baseline.end'))
+  const key = fixture.registryId
+  const reported = availability => updates.some(update => update.type === 'observations' && !update.baseline &&
+    update.observations.some(item => item.key === key && item.availability === availability))
+
+  // Its integration reloads: the state goes away, but the entity is still registered.
+  const [light] = fixture.states
+  fixture.stateChange(fixture.entityId, null, light)
+  await waitFor(() => reported('unavailable'))
+  await sleep(100)
+  assert.equal(await Promise.race([session.closed, sleep(50, 'open')]), 'open', 'no reconnect that would retire it')
+  assert.ok(!updates.some(update => update.type === 'resources.changed' && update.retiredKeys.includes(key)))
+
+  // Back after the reload, as the same resource.
+  fixture.stateChange(fixture.entityId, { ...light, state: 'on', last_updated: new Date().toISOString() }, null)
+  await waitFor(() => reported('ready'))
+  assert.equal(updates.filter(update => update.type === 'catalog.complete').length, 1)
+})

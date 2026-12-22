@@ -46,7 +46,7 @@ async function mockStudio(page: Page, signedIn = false) {
       body: JSON.stringify({ type: "about:blank", title: "Request failed", status, code }),
     })
 
-    if (path === "/auth/state") return ok({ bootstrapRequired: false, account: state.signedIn ? owner : null, oidcAvailable: state.oidcAvailable })
+    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, account: state.signedIn ? owner : null, oidcAvailable: state.oidcAvailable })
     if (path === "/auth/session" && route.request().method() === "POST") {
       state.signedIn = true
       return ok(owner)
@@ -149,6 +149,42 @@ test("a display's cell previews its own theme, and opens the display wherever it
   await expect(page).toHaveURL(new RegExp(`/displays/${display.id}/editor$`))
 })
 
+for (const [shape, width, height] of [["landscape", 1920, 1200], ["portrait", 1200, 1920]] as const) {
+  test(`a ${shape} display's page previews fill their frames at any width, and stay a sensible height`, async ({ page }, info) => {
+    const state = await mockStudio(page, true)
+    state.revision = {
+      ...configuration,
+      defaultOrientation: shape,
+      profiles: { [shape]: { cols: 10, rows: 10, widthCssPx: width, heightCssPx: height, paddingCssPx: 12, gapCssPx: 8 } },
+      pages: ["Today", "Lights", "Media", "Weather", "Energy"].map((name, index) => ({
+        id: `page-${index + 1}`, name, background: null, widgets: [], layouts: { [shape]: { type: "grid", placements: [] } },
+      })),
+      pageOrder: ["page-1", "page-2", "page-3", "page-4", "page-5"],
+    }
+    await page.goto(`displays/${display.id}`)
+    await expect(page.locator("[data-haku-display-theme]")).toHaveCount(6)
+    const tall = page.viewportSize()!.height
+    for (const viewport of info.project.name === "phone-390" ? [390, 700] : [1000, 1440, 2400]) {
+      await page.setViewportSize({ width: viewport, height: tall })
+      const previews = await page.locator("[data-haku-display-theme]").evaluateAll(drawn => drawn.map(element => {
+        const [scaled, box] = [element.parentElement!, element.parentElement!.parentElement!].map(item => item.getBoundingClientRect())
+        return { drawn: [scaled!.width, scaled!.height], box: [box!.width, box!.height] }
+      }))
+      for (const { drawn, box } of previews) {
+        expect(Math.abs(drawn[0]! - box[0]!)).toBeLessThan(1)
+        expect(Math.abs(drawn[1]! - box[1]!)).toBeLessThan(1)
+        expect(Math.abs(box[0]! / box[1]! - width / height)).toBeLessThan(0.03)
+      }
+      expect(previews[0]!.box[1]!).toBeLessThanOrEqual(449)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
+    }
+
+    // Another page fills the frame, and the card says it isn't what the screen shows.
+    await page.getByRole("list", { name: "Pages" }).getByRole("button", { name: "Media" }).click()
+    await expect(page.getByRole("region", { name: "Preview" })).toContainText("not on the screen")
+  })
+}
+
 test("a failed fleet read can retry, and an expired session clears the live view", async ({ page }) => {
   const server = await mockStudio(page, true)
   server.displayError = true
@@ -250,4 +286,75 @@ test("the editor counts a widget moved and put back as saved", async ({ page }, 
   await back.click()
   await expect(page).not.toHaveURL(/\/editor$/)
   await expect(leave).toHaveCount(0)
+})
+
+for (const theme of ["dark", "light"] as const) {
+  test(`the editor's loading state holds its layout in ${theme}`, async ({ page }, info) => {
+    await page.addInitScript(value => localStorage.setItem("haku.studio.theme", value), theme)
+    const server = await mockStudio(page, true)
+    const readout = (builtins as { key: string; title: string }[]).find(item => item.key === "haku.readout")!
+    const definitionId = "00000000-0000-4000-8000-000000000101"
+    const versionId = "00000000-0000-4000-8000-000000000102"
+    const spots = [[0, 0, 4, 2], [4, 0, 2, 2], [6, 0, 4, 4], [0, 2, 2, 2], [2, 2, 4, 2], [0, 4, 6, 2], [6, 4, 2, 2], [8, 4, 2, 2]]
+    const ids = spots.map((_, index) => `00000000-0000-4000-8000-0000000002${String(index).padStart(2, "0")}`)
+    const today = {
+      ...configuration.pages[0]!,
+      widgets: ids.map(id => ({ id, definitionId, settings: { label: "Sensor" }, bindings: { value: null } })),
+      layouts: { landscape: { type: "grid" as const, placements: spots.map(([col, row, cols, rows], index) => ({ instanceId: ids[index]!, col: col!, row: row!, cols: cols!, rows: rows! })) } },
+    }
+    server.draft = server.revision = {
+      ...configuration, pages: [today, { ...configuration.pages[0]!, id: "page-2", name: "Evening" }], pageOrder: ["page-1", "page-2"],
+    }
+
+    let sendDraft = () => {}
+    let sendWidgets = () => {}
+    const draftHeld = new Promise<void>(resolve => { sendDraft = resolve })
+    const widgetsHeld = new Promise<void>(resolve => { sendWidgets = resolve })
+    await page.route(`**/api/v1/displays/${display.id}/draft`, async route => { await draftHeld; await route.fallback() })
+    await page.route("**/api/v1/widgets*", async route => {
+      await widgetsHeld
+      await route.fulfill({ json: { items: [{ id: definitionId, key: readout.key, title: readout.title, activeVersionId: versionId, retired: false }], nextCursor: null } })
+    })
+    await page.route(`**/api/v1/widgets/${definitionId}/versions/${versionId}`, route => route.fulfill({ json: { id: versionId, definitionId, digest: "0".repeat(64), package: readout, createdAt: "2026-11-20T09:00:00Z" } }))
+    await page.route(`**/api/v1/spaces/${space.id}/resources*`, route => route.fulfill({ json: { items: [], nextCursor: null } }))
+
+    const loading = page.getByRole("status").filter({ hasText: "Loading editor…" })
+    const screen = page.locator(".display-bezel-screen").first()
+    const wide = info.project.name === "desktop-1440"
+    await page.goto(`displays/${display.id}/editor`)
+    await expect(loading).toBeAttached()
+    await expect(page.getByText("Kitchen panel").first()).toBeVisible()
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: info.outputPath("1-before-draft.png") })
+    sendDraft()
+    if (wide) await expect(page.getByText("Evening")).toBeVisible()
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: info.outputPath("2-draft.png") })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
+    const placeholder = wide ? await screen.boundingBox() : null
+    sendWidgets()
+    await expect(loading).toHaveCount(0)
+    if (wide) {
+      await expect(page.locator(`[data-id="${ids[0]}"]`)).toBeVisible()
+      // Pages open exactly where their placeholders were.
+      const opened = (await screen.boundingBox())!
+      for (const side of ["x", "y", "width", "height"] as const) expect(Math.abs(opened[side] - placeholder![side])).toBeLessThan(1)
+    }
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: info.outputPath("3-open.png") })
+  })
+}
+
+test("an editor that can't load says why and can retry", async ({ page }, info) => {
+  const server = await mockStudio(page, true)
+  await page.route("**/api/v1/widgets*", route => route.fulfill({ json: { items: [], nextCursor: null } }))
+  await page.route(`**/api/v1/spaces/${space.id}/resources*`, route => route.fulfill({ json: { items: [], nextCursor: null } }))
+  server.draftError = true
+  await page.goto(`displays/${display.id}/editor`)
+  await expect(page.getByRole("link", { name: "Back to Displays" })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole("status").filter({ hasText: "Loading editor…" })).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("error.png") })
+  server.draftError = false
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("link", { name: "Back to Displays" })).toHaveCount(0)
 })

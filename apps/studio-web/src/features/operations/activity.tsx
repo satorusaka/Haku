@@ -25,6 +25,7 @@ const actorLabels = {
 }
 export const actionLabels: Record<string, string> = {
   "owner.bootstrap": "Owner set up",
+  "setup.finish": "First-time setup finished",
   "owner.recover": "Owner account recovered",
   "installation.restore": "Installation access reset",
   "account.disable": "Editor disabled",

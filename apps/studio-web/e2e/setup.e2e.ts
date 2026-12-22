@@ -1,0 +1,73 @@
+import { expect, test } from "@playwright/test"
+
+// Guided setup on a server nobody has set up yet: `npm run rehearse:setup` starts an empty one.
+const origin = process.env.HAKU_E2E_ORIGIN ?? ""
+const code = process.env.HAKU_E2E_SETUP_CODE ?? ""
+const homeAssistant = { origin: process.env.HAKU_E2E_HOME_ASSISTANT_ORIGIN ?? "", token: process.env.HAKU_E2E_HOME_ASSISTANT_TOKEN ?? "" }
+
+test.skip(!code, "Needs an empty server: run rehearse:setup.")
+
+test("takes a new Owner from an empty server to a page on a screen", async ({ page, browser }) => {
+  // Any page of a server without an Owner leads to setup.
+  await page.goto("displays")
+  await expect(page).toHaveURL(/\/studio\/setup$/)
+
+  // The logged link fills in the code, which then leaves the address bar.
+  await page.goto("about:blank")
+  await page.goto(`setup#code=${code}`)
+  await expect(page.getByText("Filled in from your server’s link")).toBeVisible()
+  expect(new URL(page.url()).hash).toBe("")
+  await page.getByLabel("Username").fill("kai")
+  await page.getByLabel("Password", { exact: true }).fill("rehearsal-owner-password")
+  await page.getByRole("button", { name: "Create account" }).click()
+
+  await expect(page.getByRole("heading", { name: "Where is home?" })).toBeVisible()
+  await page.getByRole("button", { name: "Looks right" }).click()
+
+  await expect(page.getByRole("heading", { name: "What should Haku show?" })).toBeVisible()
+  if (homeAssistant.origin) {
+    await page.getByRole("button", { name: "Connect Home Assistant" }).click()
+    const connect = page.getByRole("dialog")
+    await connect.getByRole("textbox", { name: "Address" }).fill(homeAssistant.origin)
+    await connect.getByRole("button", { name: "Use an access token instead" }).click()
+    await connect.getByRole("textbox", { name: /token/i }).fill(homeAssistant.token)
+    await connect.getByRole("button", { name: /^(Connect|Add)/ }).last().click()
+    await expect(page.getByText("2 things found")).toBeVisible()
+    await page.getByRole("button", { name: "Continue" }).click()
+  } else await page.getByRole("button", { name: "Skip for now" }).click()
+
+  const kiosk = await (await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } })).newPage()
+  await kiosk.goto(origin + "/display")
+  const shown = (await kiosk.locator(".pairing-code").getAttribute("aria-label"))!.replace(/^Code /, "").replaceAll(" ", "")
+  const mine = page.getByRole("button", { name: /is mine$/ })
+  expect((await mine.getAttribute("aria-label"))!.replace(/[^A-Z0-9]/g, "")).toBe(shown.replace(/[^A-Z0-9]/g, ""))
+
+  // A reload in the middle comes back to the same step.
+  await page.goto("overview")
+  await expect(page.getByRole("heading", { name: "Add your first screen" })).toBeVisible()
+  await mine.click()
+  await page.getByLabel("Name", { exact: true }).fill("Kitchen")
+  await page.getByRole("button", { name: "Add screen" }).click()
+
+  await expect(page.getByRole("heading", { name: "Pick a first page" })).toBeVisible()
+  await page.locator("label").filter({ hasText: /^Clock/ }).click()
+  await page.getByRole("button", { name: "Open in the editor" }).click()
+
+  const tour = page.getByRole("dialog", { name: "This is your page" })
+  await tour.getByRole("button", { name: "Next" }).click()
+  await page.getByRole("dialog", { name: "Add more here" }).getByRole("button", { name: "Skip" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await page.getByRole("button", { name: /Review & publish/ }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Publish", exact: true }).click()
+
+  await expect(page.getByRole("heading", { name: "Kitchen is live" })).toBeVisible()
+  await expect(kiosk.locator("[data-haku-display-theme]").first()).toBeVisible()
+  await expect(kiosk.locator(".pairing-code")).toHaveCount(0)
+  await page.getByRole("button", { name: "Go to Overview" }).click()
+  await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible()
+
+  // Setup is over for good.
+  await page.goto("setup")
+  await expect(page).toHaveURL(/\/studio\/overview$/)
+  await kiosk.context().close()
+})

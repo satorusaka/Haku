@@ -10,7 +10,7 @@ const database = process.env.HAKU_V1_TEST_DATABASE_URL
 
 // HAK-508: 'external' connections become 'extension' (a runtime module) or 'adapter' (a WebSocket adapter), and HAK-522
 // retires the adapters.
-test('migrations 0114, 0118 and 0119 keep runtime connections and their settings, and retire external adapters', { skip: !database }, async t => {
+test('migrations 0114, 0118 and 0120 keep runtime connections and their settings, and retire external adapters', { skip: !database }, async t => {
   const suffix = randomBytes(8).toString('hex')
   const databaseName = 'haku_kinds_' + suffix
   const role = 'haku_kinds_serve_' + suffix
@@ -45,7 +45,7 @@ test('migrations 0114, 0118 and 0119 keep runtime connections and their settings
     await migrateV1Schema(client, migrations, role)
     const release = await client.query('SELECT manifest, manifest_digest AS digest FROM haku_v1.extension_releases')
     assert.deepEqual(release.rows, [{ manifest: { id: 'example.buses', version: '1.0.0', connection: { household: true, settings } }, digest: 'b'.repeat(64) }],
-      '0119 renames the key and keeps the published digest')
+      '0120 renames the key and keeps the published digest')
     const { rows } = await client.query(`SELECT id, kind, retired_at IS NOT NULL AS retired,
       (SELECT bool_and(resource.retired_at IS NOT NULL) FROM haku_v1.resources AS resource WHERE resource.integration_id = integration.id) AS "resourcesRetired"
       FROM haku_v1.integrations AS integration ORDER BY name`)

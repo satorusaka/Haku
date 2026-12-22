@@ -30,7 +30,7 @@ export default function JoinStudio() {
       <Button variant="outline" render={<Link to="/spaces" replace />}>Back to Spaces<StudioIcon icon={ArrowLeft02Icon} /></Button>
     </AuthMessage>
   }
-  if (auth.data.bootstrapRequired) return <Navigate to="/sign-in" replace />
+  if (auth.data.bootstrapRequired) return <Navigate to="/setup" replace />
 
   return <JoinForm key={hash} initialCode={invitationCode ?? ""}
     oidcAvailable={auth.data.oidcAvailable} />
@@ -59,7 +59,7 @@ function JoinForm({ initialCode, oidcAvailable }: { initialCode: string; oidcAva
     onSuccess: async account => {
       await client.cancelQueries()
       client.clear()
-      client.setQueryData(keys.auth, { bootstrapRequired: false, oidcAvailable, account })
+      client.setQueryData(keys.auth, { bootstrapRequired: false, setupOpen: false, oidcAvailable, account })
       navigate("/spaces", { replace: true })
     },
     onSettled: () => { pending.current = false },
