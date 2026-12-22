@@ -8,6 +8,8 @@ export const fakeOpenMeteo = {
   resolve: async () => ['8.8.8.8'],
   async respond({ url }) {
     const asked = new URL(url)
+    // Home Assistant's fixture is really there, on this machine's private address.
+    if (/^[\d.]+$/.test(asked.hostname)) return undefined
     if (asked.hostname !== 'api.open-meteo.com') throw new Error('Not in this rehearsal.')
     const zone = asked.searchParams.get('timezone')
     const now = Date.now(), top = Math.floor(now / hourMs) * hourMs

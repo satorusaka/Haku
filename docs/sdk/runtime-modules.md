@@ -303,6 +303,7 @@ A service the Owner runs, such as Home Assistant, has no address you could put i
 ```
 
 - `local` must allow `http` or `https` for that setting. An address typed with a path, such as `http://home.lan/ha`, keeps it in front of yours.
+- Studio asks for that address when the Owner adds the connection, tests it, and goes to the sign-in page there. The setting's `placeholder` is the example in the empty box. An `apiKey` setting becomes the token the Owner may enter instead of signing in. Neither shows on the Settings tab: they change together under **Edit connection**, so a saved token never goes to a new address.
 - `"clientId": "haku:address"` uses Haku's own address as the client ID, for a service that knows apps by their address (IndieAuth) and has nowhere to register one. It has no client secret. Leave it as a setting's key when the Owner registers an app.
 - `sendTo` takes `local:<setting>`, so the token may go to that server, in requests and in messages.
 

@@ -44,8 +44,8 @@ export type BrokerOptions = DeviceOptions & {
   onAccounts?: () => void
   /** Tests only: the clock the rate budget and access tokens follow. */
   now?: () => number
-  /** Tests only: answers a request that passed every check, with secrets filled in, instead of the network. */
-  respond?: (request: { url: string; method: string; headers: Record<string, string>; body?: string }) => Promise<RawResponse>
+  /** Tests only: answers a request that passed every check, with secrets filled in, instead of the network, unless it gives no answer. */
+  respond?: (request: { url: string; method: string; headers: Record<string, string>; body?: string }) => Promise<RawResponse | undefined>
 }
 
 /** The links in a connection's `addresses` settings, by setting and id: `calendars.a1b2c3` (HAK-554). */
@@ -240,8 +240,8 @@ export function createBroker(options: BrokerOptions) {
 
   async function send(url: URL, to: Destination, method: string, path: string, headers: Record<string, string>, body?: string, maxBytes = limits.responseBytes): Promise<RawResponse> {
     const secure = url.protocol === 'https:'
-    if (options.respond) {
-      const response = await options.respond({ url: url.origin + path, method, headers, body })
+    const response = await options.respond?.({ url: url.origin + path, method, headers, body })
+    if (response) {
       if (response.body.length > maxBytes) throw new Refused(`The response from ${url.host} is over ${maxBytes} bytes.`)
       stats.bytesIn += response.body.length
       return response

@@ -17,7 +17,7 @@ flowchart LR
 
 | Compose service | Responsibility |
 | --- | --- |
-| `haku` | The production image serves the built Studio and Display Runtime along with Fastify HTTP and WebSocket routes. The first Home Assistant adapter runs inside this service. |
+| `haku` | The production image serves the built Studio and Display Runtime along with Fastify HTTP and WebSocket routes. Extensions, Home Assistant's included, run in a sandbox inside this service. |
 | `db` | Pinned PostgreSQL 18 on a private network with a dedicated `v1_pg_data` volume. |
 | `migrate` | A one-shot job using the same Haku image with its own database login. It applies schema migrations and exits. Haku starts only after the job succeeds. |
 
