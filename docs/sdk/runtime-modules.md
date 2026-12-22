@@ -286,6 +286,7 @@ export const { catalog, refresh, browse, search, resolve } = defineRuntimeModule
 - Haku leaves out an item with a wrong shape and says so in the connection's log. The testing kit's `module.photos` throws instead, and `haku dev --photos ''` tries the real service.
 
 - Haku asks `resolve` when a Photos background is saved, then every hour for collections, and again after the connection's settings or your extension's version change. A photo keeps its place in the cache as long as its `id`, `width` and `height` stay the same, so a link that expires is fine.
+- Studio's preview also asks `resolve`, one pick at a time and for the first page only, so put photos worth showing first and mark a pick that no longer exists as missing.
 - A release that stops declaring a kind of pick a display shows can't be installed as an update (`EXTENSION_UPDATE_BLOCKED`). Keep understanding old kinds.
 
 The server keeps photo lists and serves the photos ([Backgrounds](../architecture/visual-system.md)). Displays don't play them yet (HAK-546).

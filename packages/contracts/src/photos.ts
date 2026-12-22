@@ -107,6 +107,7 @@ export const photoSourceSchema = z.strictObject({
   picks: z.array(photoPickKindSchema), search: z.boolean(),
 })
 export type PhotoSource = z.infer<typeof photoSourceSchema>
+export const photoSourceListSchema = z.strictObject({ items: z.array(photoSourceSchema) })
 /** What browsing or searching a source gives Studio. Thumbnails are Haku's own paths, never the source's. */
 export const photoPageSchema = z.strictObject({
   collections: z.array(photoCollectionSchema.omit({ thumbnail: true }).extend({ thumbnail: z.string().optional() })),
@@ -114,3 +115,11 @@ export const photoPageSchema = z.strictObject({
   next: photoCursorSchema.nullable(),
 })
 export type PhotoPageView = z.infer<typeof photoPageSchema>
+/** Picks Studio is looking at, saved or not. */
+export const photoPreviewRequestSchema = z.strictObject({ picks: z.array(labelledPickSchema).min(1).max(chosenPhotosMax) })
+/** A few of the photos the picks would show, of either shape, and the picks the source no longer has. Images are Haku's own paths. */
+export const photoPreviewSchema = z.strictObject({
+  photos: z.array(sourcePhotoSchema.pick({ width: true, height: true, focus: true }).extend({ image: z.string() })),
+  missing: z.array(photoPickSchema),
+})
+export type PhotoPreview = z.infer<typeof photoPreviewSchema>

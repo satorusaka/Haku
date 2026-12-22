@@ -10,16 +10,20 @@ import { useDisplayStyle } from './surface.tsx'
  * route in Studio. A `blur` above 0 asks the server for its blurred copy.
  */
 export type BackgroundImageUrl = (imageId: string, size: ImageSize, blur?: number) => string
+/** The photo a Photos background shows now, and the point of it to keep in view. */
+export type BackgroundPhoto = { src: string; focus?: { x: number; y: number } }
 
 /**
  * A page background behind the widgets (ADR-005, HAK-127): a colour, an uploaded image or a Paper shader. Without a
  * way to load images, or without WebGL 2, it falls back to the canvas colour or a gradient of the shader's colours.
  */
-export function DisplayBackground({ background, screenCssPx, imageUrl, paused, blurInBrowser }: {
+export function DisplayBackground({ background, screenCssPx, imageUrl, photo, paused, blurInBrowser }: {
   background: V1Background | null | undefined
   /** The screen size, to choose an image rendition. */
   screenCssPx: ImageSize
   imageUrl?: BackgroundImageUrl
+  /** What a Photos background shows; the key colour until there is one. */
+  photo?: BackgroundPhoto
   /** Holds a shader on the frame it shows, for a page that is moving or off screen; it resumes from there. */
   paused?: boolean
   /**
@@ -31,8 +35,9 @@ export function DisplayBackground({ background, screenCssPx, imageUrl, paused, b
   if (!background) return null
   if (background.type === 'solid') return <div className="hd-background" style={{ backgroundColor: background.color }} />
   if (background.type === 'image') return <ImageBackground background={background} screenCssPx={screenCssPx} imageUrl={imageUrl} blurInBrowser={blurInBrowser} />
-  // Displays don't play photos yet (HAK-546), so a Photos background shows the key colour, as it will before its first photo.
-  if (background.type === 'photos') return <KeyColorBackground dim={background.dim} />
+  if (background.type === 'photos') return photo
+    ? <Picture kind="photos" src={photo.src} fit="fill" focus={photo.focus ?? { x: 0.5, y: 0.5 }} dim={background.dim} blur={background.blur} screenCssPx={screenCssPx} />
+    : <KeyColorBackground dim={background.dim} />
   return <ShaderLayer background={background} paused={paused} />
 }
 
@@ -48,8 +53,8 @@ function KeyColorBackground({ dim }: { dim: number }) {
  * smallest rendition for its average colour (the same sampler as album artwork).
  */
 export function useBackdropTone(background: V1Background | null | undefined, imageUrl: BackgroundImageUrl | undefined,
-  style: Pick<DisplayStyle, 'appearance' | 'keyColor'>): Appearance {
-  const src = background?.type === 'image' ? imageUrl?.(background.imageId, { width: 640, height: 0 }) : undefined
+  style: Pick<DisplayStyle, 'appearance' | 'keyColor'>, photo?: BackgroundPhoto): Appearance {
+  const src = background?.type === 'image' ? imageUrl?.(background.imageId, { width: 640, height: 0 }) : background?.type === 'photos' ? photo?.src : undefined
   const sampled = useImageColor(src || undefined)
   return backdropTone(background, style.appearance, style.keyColor, sampled)
 }
@@ -60,15 +65,22 @@ function ImageBackground({ background, screenCssPx, imageUrl, blurInBrowser }: {
   const { lowPower } = useDisplayStyle()
   const { blur } = background
   const size = coverSize(screenCssPx, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, lowPower)
-  const src = imageUrl?.(background.imageId, size, blurInBrowser ? 0 : blur)
+  return <Picture kind="image" src={imageUrl?.(background.imageId, size, blurInBrowser ? 0 : blur)} fit={background.fit} focus={background.focus}
+    dim={background.dim} blur={blurInBrowser ? blur : 0} screenCssPx={screenCssPx} />
+}
+
+/** An image over the whole screen, with a CSS blur when `blur` is above 0. */
+function Picture({ kind, src, fit, focus, dim, blur, screenCssPx }: {
+  kind: 'image' | 'photos'; src: string | undefined; fit: 'fill' | 'fit'; focus: { x: number; y: number }; dim: number; blur: number; screenCssPx: ImageSize
+}) {
   const [failed, setFailed] = useState<string | null>(null)
   const [natural, setNatural] = useState<ImageSize | null>(null)
   const placed = {
-    objectFit: background.fit === 'fill' ? 'cover' : 'contain',
-    objectPosition: `${background.focus.x * 100}% ${background.focus.y * 100}%`,
+    objectFit: fit === 'fill' ? 'cover' : 'contain',
+    objectPosition: `${focus.x * 100}% ${focus.y * 100}%`,
   } as const
-  const sigma = blurInBrowser && blur > 0 && natural ? v1ImageBlurSigma(blur, paintedWidth(screenCssPx, natural, background.fit)) : 0
-  return <div className="hd-background" data-background="image">
+  const sigma = blur > 0 && natural ? v1ImageBlurSigma(blur, paintedWidth(screenCssPx, natural, fit)) : 0
+  return <div className="hd-background" data-background={kind}>
     {/* A CSS blur fades to transparent at the image's edges. A copy scaled past them sits behind, so the edges keep
         their colour as the server's copy does. */}
     {src && failed !== src && sigma > 0 && <img alt="" aria-hidden src={src} decoding="async" draggable={false}
@@ -76,7 +88,7 @@ function ImageBackground({ background, screenCssPx, imageUrl, blurInBrowser }: {
     {src && failed !== src && <img alt="" src={src} decoding="async" draggable={false} onError={() => setFailed(src)}
       onLoad={event => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
       style={{ ...placed, position: 'relative', filter: sigma > 0 ? `blur(${sigma}px)` : undefined }} />}
-    {background.dim > 0 && <div className="hd-background-dim" style={{ opacity: background.dim / 100 }} />}
+    {dim > 0 && <div className="hd-background-dim" style={{ opacity: dim / 100 }} />}
   </div>
 }
 

@@ -1,6 +1,6 @@
 // What a photo source answers (HAK-542). Haku keeps what it can show, and says what it left out and why. The testing kit
 // refuses the same things.
-import { photoCollectionSchema, photoCursorSchema, photoPageMax, photoPickSchema, photoThumbnailSchema, resolvedPhotosMax, sourcePhotoSchema } from '@haku/contracts'
+import { chosenPhotoKind, photoCollectionSchema, photoCursorSchema, photoPageMax, photoPickSchema, photoThumbnailSchema, resolvedPhotosMax, sourcePhotoSchema } from '@haku/contracts'
 import type { PhotoCollection, PhotoPick, PhotoThumbnail, SourcePhoto } from '@haku/contracts'
 import type { z } from 'zod'
 import type { CallResult } from './host.ts'
@@ -55,6 +55,32 @@ export function readPhotoPage(handler: 'browse' | 'search', value: unknown, kind
   return { page: { collections, photos, next: readCursor(given.next) }, problems }
 }
 
+function readResolved(value: unknown, problems: string[]) {
+  const given = answer('resolve', value)
+  return {
+    photos: readList('photos', given.photos, sourcePhotoSchema, problems), missing: readList('missing', given.missing, photoPickSchema, problems),
+    next: readCursor(given.next),
+  }
+}
+
+/** The most collections a preview looks into. */
+const sampledPicksMax = 20
+
+/** One photo of each shape from every collection, or from the chosen photos, without listing the rest; and the picks that are gone. */
+export async function samplePhotos(picks: PhotoPick[], ask: (picks: PhotoPick[]) => ReturnType<Ask>): Promise<Omit<ResolvedPhotos, 'truncated'> & { problems: string[] }> {
+  const some = picks.slice(0, sampledPicksMax)
+  const problems: string[] = [], photos: SourcePhoto[] = [], missing: PhotoPick[] = []
+  for (const group of some[0]?.kind === chosenPhotoKind ? [some] : some.map(pick => [pick])) {
+    const { value, error } = await ask(group)
+    if (error !== undefined) throw new PhotoSourceError(error)
+    const found = readResolved(value, problems)
+    const wide = found.photos.find(photo => photo.width >= photo.height), tall = found.photos.find(photo => photo.width < photo.height)
+    photos.push(...[wide, tall].filter(photo => photo !== undefined))
+    missing.push(...found.missing)
+  }
+  return { photos, missing, problems }
+}
+
 /**
  * Every photo in a selection, asking `resolve` for page after page. All or nothing: a page that fails fails the whole,
  * so a busy service never shrinks an album.
@@ -68,10 +94,10 @@ export async function resolvePhotos(ask: Ask): Promise<ResolvedPhotos & { proble
   for (let call = 0; call < resolveCallsMax; call++) {
     const { value, error } = await ask(cursor)
     if (error !== undefined) throw new PhotoSourceError(error)
-    const given = answer('resolve', value)
-    for (const photo of readList('photos', given.photos, sourcePhotoSchema, problems)) if (!photos.has(photo.id)) photos.set(photo.id, photo)
-    for (const pick of readList('missing', given.missing, photoPickSchema, problems)) missing.set(JSON.stringify([pick.kind, pick.id]), pick)
-    cursor = readCursor(given.next)
+    const given = readResolved(value, problems)
+    for (const photo of given.photos) if (!photos.has(photo.id)) photos.set(photo.id, photo)
+    for (const pick of given.missing) missing.set(JSON.stringify([pick.kind, pick.id]), pick)
+    cursor = given.next
     if (cursor === null || photos.size >= resolvedPhotosMax) break
     if (seen.has(cursor)) throw new PhotoSourceError('resolve gave the same page twice.')
     seen.add(cursor)

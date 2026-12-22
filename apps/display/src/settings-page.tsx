@@ -152,7 +152,7 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, rev
         </Row>
       </Section>
 
-      <Section id="background" caption="Pages without their own">
+      <Section id="background">
         <BackgroundRows value={settings.background} keyColor={settings.keyColor} appearance={shown} onChange={background => save({ background })} />
       </Section>
 
@@ -292,9 +292,9 @@ function SubRow({ label, children }: { label?: string; children?: ReactNode }) {
 function BackgroundRows({ value, keyColor, appearance, onChange }: {
   value: V1Background | null; keyColor: string; appearance: 'light' | 'dark'; onChange: (value: V1Background | null) => void
 }) {
-  // Images are uploaded and picked in Studio (ADR-030). Choosing Image here only points there; the current
-  // background stays until an image is set in Studio.
-  const kinds: [string, string][] = [['none', 'None'], ['solid', 'Colour'], ['image', 'Image'], ['shader', 'Shader']]
+  // Images and photos are picked in Studio (ADR-030). Choosing either here only points there; the current background
+  // stays until one is set in Studio.
+  const kinds: [string, string][] = [['none', 'None'], ['solid', 'Colour'], ['image', 'Image'], ['photos', 'Photos'], ['shader', 'Shader']]
   const [kind, setKind] = useState<string>(value?.type ?? 'none')
   useEffect(() => setKind(value?.type ?? 'none'), [value?.type])
   return <>
@@ -309,12 +309,20 @@ function BackgroundRows({ value, keyColor, appearance, onChange }: {
     {kind === 'image' && <SubRow label={value?.type === 'image' ? 'Uploaded image' : 'Upload or pick an image in Studio'}>
       {value?.type === 'image' && <span className="text-sm text-muted-foreground">Change in Studio</span>}
     </SubRow>}
+    {kind === 'photos' && <SubRow label={value?.type === 'photos' ? photosLabel(value.source) : 'Pick photos in Studio'}>
+      {value?.type === 'photos' && <span className="shrink-0 text-sm text-muted-foreground">Change in Studio</span>}
+    </SubRow>}
     {kind === 'solid' && value?.type === 'solid' && <SubRow label="Colour">
       <Swatches label="Background colour" value={value.color} options={solidColors.map(color => [color, color] as const)}
         onChange={color => onChange({ type: 'solid', color })} />
     </SubRow>}
     {kind === 'shader' && value?.type === 'shader' && <ShaderRows value={value} keyColor={keyColor} appearance={appearance} onChange={onChange} />}
   </>
+}
+
+function photosLabel({ show, picks }: Extract<V1Background, { type: 'photos' }>['source']) {
+  if (show === 'collections') return picks.map(pick => pick.label).join(', ')
+  return picks.length === 1 ? '1 photo' : `${picks.length} photos`
 }
 
 function ShaderRows({ value, keyColor, appearance, onChange }: {
