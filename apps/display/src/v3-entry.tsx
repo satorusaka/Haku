@@ -3,7 +3,7 @@ import { assetSource } from '@haku/browser/v3'
 import { memo, useCallback, useEffect, useState, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { createRoot } from 'react-dom/client'
 import { connect, offlineSnapshot, remember, rememberReports, withCache, fixtureEnvironment, documentClock, slotContent, type Connection, type LabEvent, type Resource, type Revision } from '@haku/browser/v3'
-import { WidgetV3, inspectLayout, motionLevel, sceneClockDemand } from '@haku/renderer-react/v3'
+import { WidgetPage, inspectLayout, motionLevel, sceneClockDemand } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
 import { CoverLayer, HandleBar } from './cover-layer.tsx'
 import { close, emptyCovers, eventSignal, raise, tick, type CoverState } from './cover-runtime.ts'
@@ -205,7 +205,7 @@ const PageView = memo(function PageView({ host, session, revision, sceneNow, vie
   const { revisionId, digest, manifest, resources, settings, footprint } = revision
   const env = { ...fixtureEnvironment(session, footprint, search, viewportSize(viewport)), ...revision.environment, sceneNow }
   return <div ref={host} data-artifact={digest} data-revision={revisionId} data-resting={resting || undefined} style={{ width: env.width, height: env.height }}>
-    <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} {...(resting ? { variant: 'ambient' as const } : {})} complications={slotContent(revision, env)} registry={session.registry}
+    <WidgetPage resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, resources, settings, env }} {...(resting ? { variant: 'ambient' as const } : {})} complications={slotContent(revision, env)} registry={session.registry}
       onIntent={offline ? undefined : async intent => {
         const { resource } = await session.send(revisionId, intent).catch(e => {
           if (e instanceof TypeError || /STALE_REVISION|ACTION_DENIED/.test(String(e))) {
@@ -251,7 +251,7 @@ function EventCover({ session, showing, events, revisions, resources, onDismiss 
   const resourcesForCover = { ...revision.resources, [input]: simulated[input] ?? resource }
   return <>
     <div data-cover-revision={revisionId} style={{ width: env.width, height: env.height }}>
-      <WidgetV3 resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, settings, env }} resources={resourcesForCover}
+      <WidgetPage resolveAsset={assetSource} key={revisionId} {...{ manifest, footprint, settings, env }} resources={resourcesForCover}
         registry={session.registry} cover={{ event: { kind: item.kind, title: item.title, at: item.at, source: item.source }, endsAt,
           returnTo: 'Home', onDismiss: () => onDismiss(item.id) }}
         onIntent={async intent => {

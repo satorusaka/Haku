@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react"
 import { pageProfile, type GridProfile, type Orientation } from "@haku/contracts"
-import { DisplayGrid, DisplaySurface } from "@haku/renderer-react"
+import { DisplaySurface } from "@haku/renderer-react"
 import { Copy01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { copyFieldValue } from "@/components/haku/copy-field"
 import { StudioIcon } from "@/components/haku/icon"
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import type { EditorPage, Point } from "./model"
 import type { BindableLight } from "./widget-inspector"
-import { WidgetPreview, type WidgetCatalog } from "./catalog"
+import { fullPageWidgetOf, PageGrid, WidgetPreview, type WidgetCatalog } from "./catalog"
 
 export function PhonePreview({ pages, selectedId, onSelect, orientation, profile, catalog, resources, editorLink }: {
   pages: EditorPage[]; selectedId?: string; onSelect: (id: string) => void; orientation: Orientation; profile?: GridProfile
@@ -69,7 +69,7 @@ export function PhonePreview({ pages, selectedId, onSelect, orientation, profile
             onTouchCancel={() => { start.current = null }}
             onTouchEnd={event => finishSwipe(event, index)}>
             <div style={{ "--editor-width": profile.widthCssPx, "--editor-height": profile.heightCssPx } as CSSProperties}>
-              <DisplaySurface><DisplayGrid page={item} profile={pageProfile({ profiles: { [orientation]: profile } }, item, orientation) ?? profile} layout={item.layouts[orientation]}
+              <DisplaySurface><PageGrid page={item} fullPage={fullPageWidgetOf(item, catalog)} resources={resources} profile={pageProfile({ profiles: { [orientation]: profile } }, item, orientation) ?? profile} layout={item.layouts[orientation]}
                 renderWidget={(widget, rows) => {
                   const grid = pageProfile({ profiles: { [orientation]: profile } }, item, orientation) ?? profile
                   const entry = catalog.get(widget.definitionId)

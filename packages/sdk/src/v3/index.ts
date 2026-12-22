@@ -1,10 +1,10 @@
 // The author surface emits data. The Node CLI and the shared renderer stay outside this graph.
 import type {
   V3Action, V3Aspect, V3ColorSetting, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3MultipleInput, V3Node, V3Policy, V3Predicate, V3Preset, V3PresetSuggestion, V3Preview, V3Ref, V3Scalar, V3Setting,
-  V3SettingOption, V3ShaderColors,
+  V3SettingOption, V3ShaderBackground, V3ShaderColors,
 } from '@haku/contracts/v3'
 import { record } from './sources.ts'
-export type { V3Action, V3Aspect, V3ColorSetting, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preset, V3PresetSuggestion, V3Preview, V3Ref, V3Setting, V3SettingOption, V3ShaderColors }
+export type { V3Action, V3Aspect, V3ColorSetting, V3Drawer, V3DrawerChoice, V3DrawerRow, V3Expr, V3Layout, V3Manifest, V3Node, V3Policy, V3Predicate, V3Preset, V3PresetSuggestion, V3Preview, V3Ref, V3Setting, V3SettingOption, V3ShaderBackground, V3ShaderColors }
 
 // Known field names catch author typos. Validate extension names against the installed registry at build time.
 type Standard = {
@@ -284,12 +284,12 @@ export const slot = (name: string, style?: (complication: ComplicationScope) => 
 export const when = (node:V3Node,...conditions:NonNullable<V3Node['when']>):V3Node =>
   record({...node,when:[...(node.when ?? []),...conditions]})
 /**
- * Doc 35 (HAK-382): a page's own shader background, as the whole `backdrop` of a page layout with `background: 'own'`.
+ * Doc 35 (HAK-382): a shader as the `background` of a page layout, drawn by the host in place of the wallpaper.
  * `colors` are up to four hex colours, `imageColors(ref)` or `colorFrom(ref, { map })`; without them the key colour's ramp. The page's content
  * draws in the dark theme on it.
  */
-export const shader = (preset: 'meshGradient' | 'grainGradient' | 'warp' | 'dotOrbit', options: { colors?: string[] | V3ShaderColors; speed?: number } = {}): V3Node =>
-  record({ type: 'shader', preset, ...(options.colors ? { colors: options.colors } : {}), ...(options.speed !== undefined ? { speed: options.speed } : {}) })
+export const shader = (preset: 'meshGradient' | 'grainGradient' | 'warp' | 'dotOrbit', options: { colors?: string[] | V3ShaderColors; speed?: number } = {}): V3ShaderBackground =>
+  ({ type: 'shader', preset, ...(options.colors ? { colors: options.colors } : {}), ...(options.speed !== undefined ? { speed: options.speed } : {}) })
 /** A shader's colours sampled from an image, tuned for white text, cross-fading when it changes (HAK-382). */
 /** A shader's colours sampled from an image, such as a song's cover art (HAK-461). */
 export const imageColors = (image: V3Ref): V3ShaderColors => ({ image })

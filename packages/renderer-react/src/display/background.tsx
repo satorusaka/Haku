@@ -22,7 +22,8 @@ export type BackgroundPhoto = {
 
 /**
  * A page background behind the widgets (ADR-005, HAK-127): a colour, an uploaded image or a Paper shader. Without a
- * way to load images, or without WebGL 2, it falls back to the canvas colour or a gradient of the shader's colours.
+ * way to load images it falls back to the canvas colour. A shader lies on a gradient of its colours, which shows on its
+ * own without WebGL 2, so what is beneath never shows through.
  */
 export function DisplayBackground({ background, screenCssPx, imageUrl, photo, paused, blurInBrowser }: {
   background: V1Background | null | undefined
@@ -85,7 +86,7 @@ export function PhotoLayers({ photo, cut }: { photo: Pick<BackgroundPhoto, 'src'
         event.currentTarget.decode().then(show, show)
       }}
       onTransitionEnd={index > 0 ? done : undefined}
-      style={{ position: 'absolute', inset: 0, objectFit: 'cover', objectPosition: `${(layer.focus?.x ?? 0.5) * 100}% ${(layer.focus?.y ?? 0.5) * 100}%` }} />)}
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: `${(layer.focus?.x ?? 0.5) * 100}% ${(layer.focus?.y ?? 0.5) * 100}%` }} />)}
   </>
 }
 
@@ -171,20 +172,21 @@ function ShaderLayer({ background, paused }: { background: ShaderBackground; pau
   const style = useDisplayStyle()
   const reducedMotion = useReducedMotion()
   const colors = shaderColors(background, style.keyColor, style.appearance)
-  const fallback = <div className="hd-background" data-background="shader-fallback" style={{ backgroundImage: shaderFallback(colors) }} />
-  if (!supportsWebGl2()) return fallback
-  return <ShaderBoundary fallback={fallback}><Suspense fallback={fallback}>
+  // Always there: an animation that hasn't started, fails or loses its canvas still shows its colours, never what is behind.
+  const gradient = <div className="hd-background" data-background="shader-gradient" style={{ position: 'absolute', inset: 0, backgroundImage: shaderFallback(colors) }} />
+  if (!supportsWebGl2()) return gradient
+  return <>{gradient}<ShaderBoundary><Suspense fallback={null}>
     <ShaderCanvas background={background} colors={colors} animates={shaderAnimates(background, style.lowPower, reducedMotion)} paused={paused}
       back={style.appearance === 'dark' ? '#050506' : '#f4f4f2'} lowPower={style.lowPower} />
-  </Suspense></ShaderBoundary>
+  </Suspense></ShaderBoundary></>
 }
 
-class ShaderBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+class ShaderBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() {
     return { failed: true }
   }
   render() {
-    return this.state.failed ? this.props.fallback : this.props.children
+    return this.state.failed ? null : this.props.children
   }
 }
