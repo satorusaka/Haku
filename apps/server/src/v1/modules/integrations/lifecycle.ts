@@ -105,6 +105,11 @@ function failure(error: unknown): 'offline' | 'incompatible' | 'invalidCredentia
   return error instanceof EndpointError && error.reason !== 'unreachable' ? 'incompatible' : 'offline'
 }
 
+/** The reason lets Studio say what to fix: the address, the token or key, or the provider's version. */
+const testFailed = (probe: Exclude<Probe, { result: 'ready' }>) => new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content', undefined, {
+  testResult: probe.result, ...(probe.message ? { testMessage: probe.message } : {}),
+})
+
 /**
  * What changed about a connection: its state (status, settings, catalog, availability), or only the latest reports of
  * some resources. Displays hear both; Studio refetches its Integrations pages only for the first (doc 01, P-HAK-16).
@@ -135,6 +140,8 @@ export function createIntegrationLifecycle(
   /** Times a connection stopped by itself and was started again, since the server started (HAK-516). */
   const restarts = new Map<string, number>()
   const omittedResources = new Map<string, number>()
+  /** Why each extension's API key was refused, in the extension's words (HAK-540). Kept until its next session. */
+  const keyProblems = new Map<string, string>()
   // The household location modules last heard about, to reconnect them only when it changes.
   let lastHousehold: string | undefined
   // Sign-ins started in Studio and not yet finished (HAK-510). In memory: a restart just means signing in again.
@@ -208,6 +215,7 @@ export function createIntegrationLifecycle(
     const onRejected = (count: number) => { rejected.set(id, Math.min((rejected.get(id) ?? 0) + count, Number.MAX_SAFE_INTEGER)) }
     let reachedBaseline = false
     let status: Status
+    keyProblems.delete(id)
     const pending: Connected['pending'] = new Map()
     try {
       const onUpdate = async (update: ProviderEvent, sessionSignal: AbortSignal) => {
@@ -258,6 +266,8 @@ export function createIntegrationLifecycle(
       const outcome = await session.closed
       signal.removeEventListener('abort', session.close)
       status = outcome === 'invalidCredentials' || outcome === 'incompatible' ? outcome : 'offline'
+      const problem = status === 'invalidCredentials' ? session.problem?.() : undefined
+      if (problem) keyProblems.set(id, problem)
     } catch (error) {
       status = failure(error)
     } finally {
@@ -266,7 +276,8 @@ export function createIntegrationLifecycle(
       observations.setConnected(id, generation, false)
       changed(id)
     }
-    if (!signal.aborted) await recordIntegrationStatus(pool, id, generation, status)
+    // Studio reads the status again once it is saved: the change above came before it.
+    if (!signal.aborted && await recordIntegrationStatus(pool, id, generation, status)) changed(id)
     return { status, reachedBaseline }
   }
 
@@ -412,12 +423,7 @@ export function createIntegrationLifecycle(
   async function requireTestedProvider(input: ExternalEnrollment, stored?: Record<string, string>) {
     const probe = await probeCandidate(input, stored)
     if (closing.signal.aborted) throw new V1Problem(503, 'UNAVAILABLE', 'Service Unavailable')
-    // The reason lets Studio say what to fix: the address, the token, or the provider's version.
-    if (probe.result !== 'ready') {
-      throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content', undefined, {
-        testResult: probe.result, ...(probe.message ? { testMessage: probe.message } : {}),
-      })
-    }
+    if (probe.result !== 'ready') throw testFailed(probe)
     return { providerInstanceId: probe.providerInstanceId, providerName: probe.providerName, settings: probe.settings }
   }
 
@@ -820,6 +826,13 @@ export function createIntegrationLifecycle(
       const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}
       const settings = resolveConnectionSettings(declaration, input, stored)
       const secretChanged = declaration.settings.some(setting => setting.secret && (settings[setting.key] ?? '') !== (stored[setting.key] ?? ''))
+      // A new API key is tried first, so a mistyped one never takes the place of the stored one (HAK-540). Only a refusal
+      // stops the save: the service may be down, and the key right.
+      const key = declaration.apiKey?.setting
+      if (key && settings[key] !== stored[key]) {
+        const probe = await probeCandidate({ ...current, credential: current.secretEnvelope ? cipher.open(id, current.secretEnvelope) : '', settings: input }, stored)
+        if (probe.result === 'invalidCredentials') throw testFailed(probe)
+      }
       const settingsEnvelope = Object.keys(settings).length ? cipher.seal(id, JSON.stringify(settings), 'settings') : null
       const updated = await auditedChange(pool, audit, 'integration.update', [id], db => replaceIntegrationSettings(db, id, current.version, settingsEnvelope))
       const live = connected.get(id)
@@ -871,6 +884,10 @@ export function createIntegrationLifecycle(
     },
     restarts(id: string) {
       return restarts.get(id) ?? 0
+    },
+    /** The reason a connection with refused credentials gives, when its extension has one. */
+    keyProblem(integration: { id: string; status: string }) {
+      return integration.status === 'invalidCredentials' ? keyProblems.get(integration.id) : undefined
     },
     resourcesOmitted(id: string) {
       return omittedResources.get(id)
@@ -964,6 +981,7 @@ export function createIntegrationLifecycle(
       rejected.delete(id)
       restarts.delete(id)
       omittedResources.delete(id)
+      keyProblems.delete(id)
       if (current) revokeReplaced(current.kind, id, current.endpoint, current.secretEnvelope)
       changed(id)
       wake(id)

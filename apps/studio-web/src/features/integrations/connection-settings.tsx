@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import { useId } from "react"
+import { useId, type ReactNode } from "react"
 import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue } from "@haku/contracts"
 import type { V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1IntegrationAddressTest } from "@haku/contracts"
 import { studioApi, type IntegrationProvider } from "@/api/client"
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { CreateKeyLink } from "./api-key"
 
 /** A declared setting. Manifests stored before HAK-233 have no type, and mean text. */
 export type ConnectionSetting = Omit<V1ExtensionConnectionSetting, "type"> & { type?: V1ExtensionConnectionSettingType }
@@ -43,36 +44,41 @@ export const testableBy = (provider: Pick<IntegrationProvider, "extensionId" | "
   connectionSettingType(setting) === "address" && provider?.testableSettings.includes(setting.key) ? provider.extensionId ?? undefined : undefined
 
 /** The fields an extension declares for its connection (HAK-233), such as a service's API key. */
-export function ConnectionSettingsFields({ declared, values, onChange, submitted, disabled, provider }: {
+export function ConnectionSettingsFields({ declared, values, onChange, submitted, disabled, provider, keyRefused }: {
   declared: readonly ConnectionSetting[]
   values: Record<string, string>
   onChange: (key: string, value: string) => void
   submitted: boolean
   disabled: boolean
   /** The provider, so an address its code reaches can be tested. */
-  provider: Pick<IntegrationProvider, "extensionId" | "testableSettings">
+  provider: Pick<IntegrationProvider, "extensionId" | "testableSettings" | "title" | "apiKey">
+  /** Why the service refused the API key just sent, shown at its field. */
+  keyRefused?: string
 }) {
   const invalid = submitted ? invalidConnectionSetting(declared, values) : undefined
   return declared.map(setting => <SettingField key={setting.key} setting={setting} value={shown(setting, values)}
     onChange={value => onChange(setting.key, value)} disabled={disabled}
-    problem={invalid?.key === setting.key ? settingIssue(setting, values) : undefined}
+    problem={invalid?.key === setting.key ? settingIssue(setting, values) : setting.key === provider.apiKey?.setting ? keyRefused : undefined}
+    after={setting.key === provider.apiKey?.setting && <CreateKeyLink provider={provider} values={values} />}
     extensionId={testableBy(provider, setting)} />)
 }
 
-export function SettingField({ setting, value, onChange, disabled, problem, extensionId }: {
+export function SettingField({ setting, value, onChange, disabled, problem, extensionId, after }: {
   setting: ConnectionSetting
   value: string
   onChange: (value: string) => void
   disabled: boolean
   problem: string | undefined
   extensionId: string | undefined
+  /** Shown under a text field, such as the link that creates an API key. */
+  after?: ReactNode
 }) {
   const labelId = useId()
   const type = connectionSettingType(setting)
   const optional = !setting.required
   const name = `connection-setting-${setting.key}`
   const label = <FieldLabel id={labelId}>{setting.label}{optional && type !== "toggle" && <span className="text-haku-secondary"> (optional)</span>}</FieldLabel>
-  const note = setting.secret ? "Haku stores this encrypted on the server." : undefined
+  const note = setting.secret && !after ? "Haku stores this encrypted on the server." : undefined
   const description = [setting.help, note].filter(Boolean).join(" ")
   const footer = problem ? <FieldError match>{problem}</FieldError> : description && <FieldDescription>{description}</FieldDescription>
 
@@ -122,6 +128,7 @@ export function SettingField({ setting, value, onChange, disabled, problem, exte
     {label}
     {input}
     {footer}
+    {after}
   </Field>
 }
 

@@ -12,6 +12,6 @@
     "noEmit": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["apps/**/*.ts", "packages/**/*.ts", "packages/sdk/pages/*.tsx", "dev/v3/widget-cli.ts", "examples/air-quality/**/*.ts", "extensions/**/*.ts"],
+  "include": ["apps/**/*.ts", "packages/**/*.ts", "packages/sdk/pages/*.tsx", "dev/v3/widget-cli.ts", "examples/air-quality/**/*.ts", "examples/read-later/**/*.ts", "extensions/**/*.ts"],
   "exclude": ["apps/studio-web"]
 }

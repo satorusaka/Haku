@@ -93,6 +93,8 @@ type Observation = Extract<ProviderFrame, { type: 'observations' }>['observation
 
 
 export class RuntimeModuleError extends Error {}
+/** The module says the service refused the Owner's API key (HAK-540). */
+class KeyRejected extends RuntimeModuleError {}
 
 /** A module's error as the Owner reads it: its message without the error's name, such as "Error: ". */
 export function moduleProblem(error: unknown) {
@@ -161,6 +163,11 @@ export async function connectRuntimeModule(
   const logs: RuntimeStatus['logs'] = []
   /** Why the module stopped, in its own words where it gave some, for the Owner adding or fixing the connection. */
   let problem: string | undefined
+  /** Set once the service refused the key, by whichever handler heard it first. The connection then stops. */
+  let refused: KeyRejected | undefined
+  let refuse: (error: KeyRejected) => void = () => {}
+  const refusal = new Promise<never>((_, reject) => { refuse = reject })
+  refusal.catch(() => {})
   function log(level: string, message: string) {
     logs.push({ at: new Date().toISOString(), level, message })
     if (logs.length > logLines) logs.shift()
@@ -174,6 +181,10 @@ export async function connectRuntimeModule(
       failedCalls++
       if (/CPU budget|No answer within|Result over/.test(result.error)) budgetHits++
       log('error', `${handler}: ${result.error}`)
+    }
+    if (result.keyRejected !== undefined && !refused) {
+      refused = new KeyRejected(result.keyRejected)
+      refuse(refused)
     }
     return result
   }
@@ -250,7 +261,7 @@ export async function connectRuntimeModule(
 
   async function refresh(keys: string[]) {
     let failed = false
-    for (let start = 0; start < keys.length && !signal.aborted; start += keysPerCall) {
+    for (let start = 0; start < keys.length && !signal.aborted && !refused; start += keysPerCall) {
       const result = await call('refresh', [keys.slice(start, start + keysPerCall)])
       if (result.error) {
         failed = true
@@ -290,7 +301,7 @@ export async function connectRuntimeModule(
       })
       signal.throwIfAborted()
       const listed = await call('catalog', [])
-      if (listed.error) throw new RuntimeModuleError(listed.error)
+      if (listed.error) throw refused ?? new RuntimeModuleError(listed.error)
       const resources = listedResources(listed.value)
       const named = resources.flatMap(resource => Array.isArray(resource?.capabilities) ? resource.capabilities : [])
       // The module advertises what it lists now, its extension's own capabilities, and then standard ones as room
@@ -309,6 +320,7 @@ export async function connectRuntimeModule(
       }
       keys = resources.map(resource => resource.key)
       await refresh(keys)
+      if (refused) throw refused
       await emit({ type: 'baseline.end', snapshotId })
       baseline = true
       void deliver()
@@ -317,8 +329,8 @@ export async function connectRuntimeModule(
       const exited = runner.stopped.then(() => { throw new RuntimeModuleError('The runner stopped.') })
       exited.catch(() => {})
       while (!signal.aborted) {
-        await Promise.race([sleep(intervalMs, undefined, { signal }), exited])
-        failures = (await Promise.race([refresh(keys), exited])) ? 0 : failures + 1
+        await Promise.race([sleep(intervalMs, undefined, { signal }), exited, refusal])
+        failures = (await Promise.race([refresh(keys), exited, refusal])) ? 0 : failures + 1
         if (failures >= breakerFailures) return 'offline'
       }
       return 'stopped'
@@ -326,7 +338,8 @@ export async function connectRuntimeModule(
       if (signal.aborted) return 'stopped'
       if (error instanceof ProviderProtocolError) return 'incompatible'
       problem = moduleProblem(error)
-      return 'offline'
+      // Trying the same key again won't help, and could lock the account: wait for the Owner to replace it.
+      return error instanceof KeyRejected ? 'invalidCredentials' : 'offline'
     } finally {
       lifetime.abort()
       runner?.stop()

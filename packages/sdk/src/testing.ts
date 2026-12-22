@@ -48,7 +48,14 @@ export type StartModuleOptions = {
 }
 
 /** A handler failed, or answered with something Haku would refuse. */
-export class ModuleError extends Error {}
+export class ModuleError extends Error {
+  /** The reason the module gave with `ctx.keyRejected`, or an empty string without one. Undefined for any other failure. */
+  readonly keyRejected: string | undefined
+  constructor(message: string, keyRejected?: string) {
+    super(message)
+    this.keyRejected = keyRejected
+  }
+}
 
 export type TestModule = Awaited<ReturnType<typeof startModule>>
 
@@ -113,9 +120,9 @@ export async function startModule(options: StartModuleOptions = {}) {
   })
 
   async function call(handler: RunnerHandler, args: unknown[]) {
-    const { value, error, cpuMs, wallMs } = await runner.call(handler, args)
+    const { value, error, keyRejected, cpuMs, wallMs } = await runner.call(handler, args)
     calls.push({ handler, cpuMs, wallMs })
-    if (error !== undefined) throw new ModuleError(`${handler}: ${error}`)
+    if (error !== undefined) throw new ModuleError(`${handler}: ${error}`, keyRejected)
     return value
   }
   function accept<T>(handler: string, checked: Checked<Record<string, unknown>>[]) {

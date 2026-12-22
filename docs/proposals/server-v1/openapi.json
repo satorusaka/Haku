@@ -9075,7 +9075,7 @@
             "$ref": "#/components/responses/Problem422"
           }
         },
-        "description": "Owner only. Saves the linked extension's settings from the integration's Settings tab. Settings left out keep their stored values; secret values are never returned. Plain settings apply to the running module without a reconnect, and its resources update to match; a new secret, or a connection that isn't running, reconnects. 404 when the extension declares no settings; 422 INVALID_CONNECTION_SETTINGS when a value doesn't fit its setting. A Home Assistant connection has its own settings (HAK-390): what it brings in by area, label, kind and entity, hidden and diagnostic sensors, names, and how far calendars read ahead; saving them reconnects it.",
+        "description": "Owner only. Saves the linked extension's settings from the integration's Settings tab. Settings left out keep their stored values; secret values are never returned. Plain settings apply to the running module without a reconnect, and its resources update to match; a new secret, or a connection that isn't running, reconnects. 404 when the extension declares no settings; 422 INVALID_CONNECTION_SETTINGS when a value doesn't fit its setting. A Home Assistant connection has its own settings (HAK-390): what it brings in by area, label, kind and entity, hidden and diagnostic sensors, names, and how far calendars read ahead; saving them reconnects it. A new API key (the setting the provider's apiKey names) is tried before it is kept (HAK-540): 422 INTEGRATION_TEST_FAILED with testResult invalidCredentials, and testMessage with the extension's reason, leaves the old key in place. A service that can't be reached doesn't stop the save.",
         "requestBody": {
           "required": true,
           "content": {
@@ -12151,6 +12151,11 @@
             "type": "integer",
             "minimum": 0,
             "description": "Resources left out at the 2,000-resource limit, such as Home Assistant sensors. Present on integration details after discovery."
+          },
+          "problem": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Only with invalidCredentials: the extension's reason its API key was refused, such as a missing permission (HAK-540)."
           }
         },
         "required": [
@@ -18577,6 +18582,7 @@
           "address",
           "signsInAtAddress",
           "token",
+          "apiKey",
           "settings",
           "testableSettings",
           "controls",
@@ -18680,6 +18686,75 @@
                   },
                   "help": {
                     "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "apiKey": {
+            "description": "The API key the connection signs in with (HAK-540): the key of the secret setting that holds it, and the page that creates one. That page is a web address, or a path at the address in another setting; scheme is the one for an address typed without it.",
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "setting",
+                  "create"
+                ],
+                "properties": {
+                  "setting": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "create": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "url"
+                        ],
+                        "properties": {
+                          "url": {
+                            "type": "string",
+                            "format": "uri",
+                            "maxLength": 500
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "setting",
+                          "path",
+                          "scheme"
+                        ],
+                        "properties": {
+                          "setting": {
+                            "type": "string",
+                            "maxLength": 32
+                          },
+                          "path": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "scheme": {
+                            "type": "string",
+                            "enum": [
+                              "http",
+                              "https"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               },

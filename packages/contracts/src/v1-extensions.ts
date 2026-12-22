@@ -97,6 +97,35 @@ export function readSettingAddress(value: string) {
   if (!url || !url.hostname || url.username || url.password || url.hash) return undefined
   return { url, scheme: typed.includes('://') ? url.protocol.slice(0, -1) : undefined }
 }
+/** A path on a server the Owner typed the address of. It can't lead to another host. */
+const serverPathSchema = z.string().max(300).regex(/^\/(?![/\\])[^\s\\\p{Cc}]*$/u, 'Start with one slash, such as /account/keys.')
+/**
+ * An API key as the extension's sign-in (HAK-540): the secret setting that holds the key, and the page where the Owner
+ * creates one, either on the web or on the server whose address they type in another setting.
+ */
+export const v1ExtensionApiKeySchema = z.strictObject({
+  setting: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/),
+  create: z.union([
+    z.strictObject({ url: z.url({ protocol: /^https$/ }).max(500).refine(text => { const url = URL.parse(text); return !url?.username && !url?.password }) }),
+    z.strictObject({ setting: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), path: serverPathSchema }),
+  ], 'Give an https url, or the address setting and a path on that server.').optional(),
+})
+/** Where to create a key, with what Studio needs to open the page: `scheme` is for an address typed without one. */
+export const apiKeyCreateSchema = z.union([
+  z.object({ url: z.url({ protocol: /^https$/ }).max(500) }),
+  z.object({ setting: z.string().max(32), path: serverPathSchema, scheme: z.enum(['http', 'https']) }),
+])
+export type ApiKeyCreate = z.infer<typeof apiKeyCreateSchema>
+/** The page where the Owner creates a key, or undefined until they typed the address it is on. */
+export function apiKeyPage(create: ApiKeyCreate | null, values: Record<string, string | undefined>) {
+  if (!create) return undefined
+  if ('url' in create) return create.url
+  const typed = readSettingAddress(values[create.setting] ?? '')
+  if (!typed) return undefined
+  const scheme = typed.scheme ?? create.scheme
+  if (scheme !== 'http' && scheme !== 'https') return undefined
+  return URL.parse(create.path, `${scheme}://${typed.url.host}`)?.href
+}
 /** The value Studio starts a setting with, as text, or an empty string. */
 export function connectionSettingDefault(setting: SettingRules) {
   if (connectionSettingType(setting) === 'toggle') return String(setting.default ?? false)
@@ -169,6 +198,9 @@ export function readLocation(value: string): V1LocationSettingValue | undefined 
 /** The most settings an extension declares. */
 export const connectionSettingsMax = 24
 const distinctKeys = (settings: { key: string }[]) => new Set(settings.map(setting => setting.key)).size === settings.length
+/** The scheme of an address typed without one: the first of http and https that the module uses there. */
+export const apiKeyScheme = (local: { setting: string; protocols: string[] }[], setting: string) =>
+  local.find(device => device.setting === setting)?.protocols.find(protocol => protocol === 'http' || protocol === 'https') as 'http' | 'https' | undefined
 /** One value an Owner enters for an extension, as the manifest's `connection.settings` declares it. */
 export const v1ExtensionConnectionSettingValueSchema = z.string().max(choicesValueBytes).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 export type V1ExtensionConnectionSetting = z.infer<ReturnType<typeof v1ExtensionConnectionSettingSchema>>
@@ -205,6 +237,8 @@ export const v1ExtensionManifestSchema = z.strictObject({
   connection: z.strictObject({
     household: z.boolean().optional(),
     settings: z.array(v1ExtensionConnectionSettingSchema()).max(connectionSettingsMax).optional(),
+    /** The connection signs in with an API key, held in one of `settings`. */
+    apiKey: v1ExtensionApiKeySchema.optional(),
   }).refine(connection => distinctKeys(connection.settings ?? []), { path: ['settings'], message: 'Give each setting a distinct key.' }).optional(),
   /** A module Haku runs in its sandbox (ADR-041), and what it may reach. */
   runtime: v1ExtensionRuntimeSchema.optional(),
@@ -224,8 +258,21 @@ export const v1ExtensionManifestSchema = z.strictObject({
       context.addIssue({ code: 'custom', path: [...path, 'type'], message: 'A location setting is location data: declare runtime.location and connection.household.' })
     }
   })
-  if (!runtime) return
+  const apiKey = manifest.connection?.apiKey
+  if (!runtime) {
+    if (apiKey) context.addIssue({ code: 'custom', path: ['connection', 'apiKey'], message: 'An API key needs a runtime module, which uses it.' })
+    return
+  }
   const settings = new Map((manifest.connection?.settings ?? []).map(setting => [setting.key, setting]))
+  if (apiKey) {
+    const refuse = (path: string[], message: string) => context.addIssue({ code: 'custom', path: ['connection', 'apiKey', ...path], message })
+    const key = settings.get(apiKey.setting)
+    if (!key?.secret || !key.required) refuse(['setting'], `Declare ${apiKey.setting} in connection.settings as a required secret.`)
+    else if (!runtime.sendTo[apiKey.setting]?.length) refuse(['setting'], `Say in runtime.sendTo where ${apiKey.setting} may go.`)
+    if (apiKey.create && 'path' in apiKey.create && !apiKeyScheme(runtime.local, apiKey.create.setting)) {
+      refuse(['create', 'setting'], `${apiKey.create.setting} is not a runtime.local address the module reaches over http or https.`)
+    }
+  }
   const issue = (path: (string | number)[], message: string) => context.addIssue({ code: 'custom', path: ['runtime', ...path], message })
   runtime.local.forEach((device, index) => {
     const setting = settings.get(device.setting)

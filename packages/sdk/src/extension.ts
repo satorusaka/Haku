@@ -15,6 +15,11 @@ export type ExtensionConfig = Pick<ManifestInput, 'id' | 'title' | 'description'
   widgets?: V3Manifest[]
   capabilities?: CapabilityDefinition[]
   settings?: ExtensionSetting[]
+  /**
+   * The API key the connection signs in with: the secret setting that holds it, and the page that creates one, as a
+   * `url` on the web or a `path` on the server whose address the Owner types in another setting.
+   */
+  apiKey?: NonNullable<ManifestInput['connection']>['apiKey']
   /** Code Haku runs in its sandbox, and everything it may reach. The Owner approves this before installing. */
   runtime?: Omit<NonNullable<ManifestInput['runtime']>, 'module'> & {
     /** The module's entry file, relative to haku.config.ts. */

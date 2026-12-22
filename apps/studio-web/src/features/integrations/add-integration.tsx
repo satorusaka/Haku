@@ -22,6 +22,7 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import { integrationKeys, refreshIntegrations, useProviders } from "./data"
 import { ProviderIcon } from "./provider-icon"
+import { apiKeyRefusal } from "./api-key"
 import { ConnectionSettingsFields, connectionSettingsInput, invalidConnectionSetting, TestableAddress } from "./connection-settings"
 import {
   clearSignInDraft, readSignInDraft, readSignInReturn, signInOutcome, useAddressSignIn, withoutSignInReturn, type AddressSignInDraft,
@@ -130,6 +131,7 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
   const credential = useRef<HTMLInputElement>(null)
   const close = useRef<HTMLButtonElement>(null)
   const pending = useRef(false)
+  const focusKey = useRef(false)
   const [submitted, setSubmitted] = useState(false)
   // The name may stay empty: Haku names the connection after its provider, such as Home Assistant's location.
   const [config, setConfig] = useState({
@@ -173,6 +175,8 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
   const busy = create.isPending || (create.isSuccess && Boolean(onAdded)) || signIn.isPending || signIn.isSuccess
   const added = onAdded ? undefined : create.data
   const failure = create.error ?? signIn.error
+  // A refused API key is explained at its field, not in an alert (HAK-540).
+  const keyRefused = apiKeyRefusal(failure, provider)
   // Adding tests the connection first; only a failed test stops it, and says what to fix.
   const testResult = failure instanceof RequestError && failure.problem.code === "INTEGRATION_TEST_FAILED" ? failure.problem.testResult : undefined
   const testFailure = testResult ? {
@@ -188,6 +192,12 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
   const needsLocation = provider.household && household.isSuccess && !household.data.location
 
   useEffect(() => { if (added) close.current?.focus() }, [added])
+  // The fields are disabled while Haku tries the key, so it takes focus once they are back.
+  useEffect(() => {
+    if (busy || !focusKey.current) return
+    focusKey.current = false
+    document.querySelector<HTMLInputElement>(`[name="connection-setting-${provider.apiKey?.setting}"]`)?.focus()
+  }, [busy, keyRefused, provider])
 
   function change(field: "name" | "endpoint" | "credential", value: string) {
     setConfig(current => ({ ...current, [field]: value }))
@@ -210,8 +220,9 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
     try {
       if (signingIn) await signIn.mutateAsync({ kind: provider.kind, endpoint: normalized.endpoint, name: config.name, allowDeviceControl })
       else await create.mutateAsync()
-    } catch {
+    } catch (error) {
       // The mutation renders its Problem Details.
+      if (apiKeyRefusal(error, provider)) focusKey.current = true
     } finally {
       pending.current = false
     }
@@ -264,7 +275,7 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
           onClick={() => { setMethod("sign-in"); create.reset() }}>Sign in with {provider.title} instead</Button>}
       </Field>}
       {declared.length > 0 && <ConnectionSettingsFields declared={declared} values={settings} submitted={submitted} disabled={busy} provider={provider}
-        onChange={(key, value) => { setSettings(current => ({ ...current, [key]: value })); create.reset() }} />}
+        keyRefused={keyRefused} onChange={(key, value) => { setSettings(current => ({ ...current, [key]: value })); create.reset() }} />}
       {controls && <Field>
         <FieldLabel className="flex w-full justify-between gap-3">
           Allow device control
@@ -277,7 +288,7 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
         <AlertDescription>{provider.title} uses the household location, and it isn’t set yet.</AlertDescription>
         <AlertAction><Button variant="outline" size="sm" render={<Link to="/settings" />}>Set location</Button></AlertAction>
       </Alert>}
-      {(failure || testFailure || returnedOutcome) && <Alert variant="error" role="alert">
+      {!keyRefused && (failure || testFailure || returnedOutcome) && <Alert variant="error" role="alert">
         <StudioIcon icon={CircleAlertIcon} aria-hidden /><AlertTitle>{testMessage && provider.endpoint
           ? "The extension’s code didn’t start." : testFailure ?? (failure ? problemMessage(failure) : returnedOutcome)}</AlertTitle>
         {testMessage && <AlertDescription>{testMessage}</AlertDescription>}
