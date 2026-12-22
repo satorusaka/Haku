@@ -86,6 +86,26 @@ test('a connected module answers for dates in the past, and its mistakes show in
   } finally { session.close(); await session.closed }
 })
 
+test('answers for dates while the first refresh is still reading', async () => {
+  // Its first refresh ends only once a widget's dates were answered.
+  const slow = 'let answered; const asked = new Promise(resolve => { answered = resolve })\n' + code
+    .replace('refresh: async (ctx, keys) =>', 'refresh: async (ctx, keys) => (await asked, keys) &&')
+    .replace("    return { events: [{ id: 'x'", "    answered()\n    return { events: [{ id: 'x'")
+  const updates = []
+  const session = await connectRuntimeModule({
+    integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://cal', capabilities: v2StandardCapabilities, context: { settings: {} },
+  }, async update => { updates.push(update) }, {
+    runtimeModules: new Map([['cal', { name: 'cal', code: slow, runtime: runtimeDeclarationSchema.parse({ refreshSeconds: 60, calendar: true }), trustedCertificates: {} }]]), runtimeTesting: { refreshMs: 60_000 },
+  })
+  try {
+    const deadline = Date.now() + 15_000
+    while (!updates.some(update => update.type === 'catalog.complete') && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
+    // The calendar is listed, so widgets can ask for it now.
+    const { report } = await session.calendarRange('family', range, 40, zone)
+    assert.equal(report.events.length, 1)
+  } finally { session.close(); await session.closed }
+})
+
 test('a module that doesn’t declare calendar isn’t asked', async () => {
   const session = await connect({})
   try { assert.equal(session.calendarRange, undefined) }

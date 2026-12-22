@@ -300,7 +300,8 @@ export async function connectRuntimeModule(
   /** A calendar's events for exact dates (HAK-553), from the module's `calendar` handler. */
   async function answerCalendar(key: string, range: CivilRange, maxItems: number, zone: string): Promise<CalendarDatesOutcome> {
     const unavailable: CalendarDatesOutcome = { issue: { code: 'CALENDAR_UNAVAILABLE', path: '', message: 'The calendar can’t be read right now.' } }
-    if (!running()) return unavailable
+    // Not only after the baseline: widgets can ask as soon as the calendar is listed, while the first refresh still reads.
+    if (signal.aborted || !runner || runner.exited) return unavailable
     const result = await call('calendar', [{ key, ...range, zone, maxItems }])
     if (result.error) return unavailable
     const outcome = shapeCalendarRange(result.value, { label: labels.get(key) ?? '', range, maxItems, zone, now: Date.now() })
