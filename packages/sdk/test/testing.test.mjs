@@ -61,6 +61,21 @@ test('lists resources a module adds in pages, and follows single changes', async
   assert.equal((await module.refresh()).length, 2, 'refresh reads what is listed now')
 })
 
+test('hands over what arrived in calls as large as Haku’s, and no larger', async t => {
+  const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+  t.after(() => server.close())
+  server.on('connection', socket => { for (let count = 0; count < 5; count++) socket.send('x'.repeat(60 * 1024)) })
+  const module = await start(t, `export const catalog = async ctx => { await ctx.connections.open('home', ctx.settings.url); return [] }
+  export const refresh = () => []
+  export const message = (ctx, events) => { ctx.log('info', String(events.filter(({ type }) => type === 'message').length)) }`, {
+    settings: [{ key: 'url', label: 'Address' }], runtime: { local: [{ setting: 'url', protocols: ['ws'], purpose: 'Readings' }], live: true },
+  }, { settings: { url: 'ws://home.lan/' }, route: () => ({ address: '127.0.0.1', port: server.address().port }) })
+  await module.catalog()
+  await new Promise(resolve => setTimeout(resolve, 300))
+  await module.deliver()
+  assert.deepEqual(module.logs.map(({ message }) => message), ['2', '2', '1'])
+})
+
 test('says what is in use to a module that follows only that', async t => {
   const code = `${catalog}let used = []
   export const follow = (ctx, keys) => { used = keys }
