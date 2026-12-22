@@ -23,6 +23,7 @@ import { Pager, useMoving, usePaging, type Motion } from './pager.tsx'
 import { DisplayToolbar } from './toolbar.tsx'
 import { useToolbar } from './toolbar-state.ts'
 import { blends } from './background-fade.ts'
+import { photosOnPage, photosShown } from './photo-owners.ts'
 import { clearPhotos, useDisplayPhotos } from './photos.ts'
 // The settings page and its coss controls load when first opened; the service worker keeps the chunk for offline use.
 // Memoised: a page change re-renders the app, and the Settings page beside it shouldn't redraw for that.
@@ -149,14 +150,6 @@ function ReactDisplay({ displayId, onUnpaired }: {
       if (next !== page?.id) controller.navigate(next)
     },
   })
-  // Photos backgrounds play while they are on screen and the pages rest (HAK-546).
-  const photoFor = useDisplayPhotos({
-    displayId, background: settings.background, pages: config?.pages, sources: runtime?.photos, motion: paging.motion,
-    look: { screen: { width: screenWidth, height: screenHeight }, pixelRatio: window.devicePixelRatio || 1, lowPower: settings.lowPower, smallImages: lowPower },
-    current: !live ? undefined : !onSettings && page?.background ? page.id : null,
-  })
-  /** The photo behind a page: its own background's, or the display's. */
-  const pagePhoto = (shown: NonNullable<typeof page>) => photoFor(shown.background ? shown.id : null)
   // Every page change, however it came (a swipe, a key, Smart rotate, idle return), shows the dots, as does a drag.
   const shownPosition = useRef(position)
   useEffect(() => {
@@ -303,6 +296,18 @@ function ReactDisplay({ displayId, onUnpaired }: {
     if (!profiles.has(shown.id)) profiles.set(shown.id, pageProfile(config!, shown, orientation))
     return profiles.get(shown.id) ?? profile!
   }
+  // Photos backgrounds and widgets play while they are on screen and the pages rest (HAK-546, HAK-548).
+  const photosOnDisplay = useMemo(() => config && screenWidth && screenHeight ? photosShown({
+    background: settings.background, pages: config.pages, packages: versions, sources: runtime?.photos, orientation,
+    screen: { width: screenWidth, height: screenHeight }, profileOf: item => pageProfile(config, item, orientation) ?? profile!,
+  }) : undefined, [config, settings.background, versions, runtime?.photos, orientation, screenWidth, screenHeight, profile])
+  const photoFor = useDisplayPhotos({
+    displayId, shown: photosOnDisplay, motion: paging.motion,
+    look: { pixelRatio: window.devicePixelRatio || 1, lowPower: settings.lowPower, smallImages: lowPower },
+    current: live ? photosOnPage(onSettings ? undefined : page) : [],
+  })
+  /** The photo behind a page: its own background's, or the display's. */
+  const pagePhoto = (shown: NonNullable<typeof page>) => photoFor(shown.background ? shown.id : '')
   const slotCache = useRef(new Map<string, { deps: unknown[]; value: Record<string, SlotFill> | undefined }>())
   const slotsFor = (widget: NonNullable<typeof page>['widgets'][number]) => {
     const items = widget.complications ? Object.entries(widget.complications) : []
@@ -392,7 +397,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
             const manifest = versions.get(widget.definitionId)
             // Commands go through the server, which checks each action and its arguments against the capability.
             if (manifest && registry) {
-              return <V3Tile widget={widget} manifest={manifest} registry={registry} profile={profileFor(shown)}
+              return <V3Tile widget={widget} manifest={manifest} photo={photoFor(widget.id)} registry={registry} profile={profileFor(shown)}
                 cols={cols} rows={rows} state={data} host={host} ambient={resting && shown.id === page?.id} live={state.ready}
                 slots={slotsFor(widget)} onIntent={state.ready ? intentFor(widget.id) : undefined} openCover={openCoverFor} />
             }
@@ -408,7 +413,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
       {live && fixedBackground && <div className="react-display-fixed-background" aria-hidden>
         <Viewport profile={profile!} bounds={bounds} mismatch={false}>
           <div style={{ position: 'relative', width: profile!.widthCssPx, height: profile!.heightCssPx }}>
-            <HeldBackground motion={paging.motion} background={settings.background} screenCssPx={{ width: profile!.widthCssPx, height: profile!.heightCssPx }} imageUrl={displayV1.imageUrl} photo={photoFor(null)} />
+            <HeldBackground motion={paging.motion} background={settings.background} screenCssPx={{ width: profile!.widthCssPx, height: profile!.heightCssPx }} imageUrl={displayV1.imageUrl} photo={photoFor('')} />
           </div>
         </Viewport>
       </div>}

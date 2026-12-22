@@ -97,8 +97,8 @@ export function EventCover({ event, configuration, packages, registry, frames, p
   returnTo: string
   /** The display's background, shown under a cover page without its own (doc 35). */
   background: V1Background | null
-  /** The photo a Photos background shows now: a page's by its id, the display's own by null. */
-  photoFor?: (owner: string | null) => BackgroundPhoto | undefined
+  /** The photo a Photos background shows now: a page's by its id, the display's own by ''. */
+  photoFor?: (owner: string) => BackgroundPhoto | undefined
   imageUrl?: BackgroundImageUrl
   /** Nobody is using the display: the cover draws its widget's ambient variant until the first touch (doc 35). */
   resting?: boolean
@@ -124,7 +124,7 @@ export function EventCover({ event, configuration, packages, registry, frames, p
     {/* Doc 35: a cover page is a page, so the grid draws its wallpaper (the page's, else the display's) under the widget,
         and the widget takes the wallpaper's tone. A theme or own background paints over it. */}
     <div className="react-display-cover" data-cover-page={page!.id}>
-      <DisplayGrid page={page!} layout={undefined} profile={profile} background={page!.background ?? background} imageUrl={imageUrl} photo={photoFor?.(page!.background ? page!.id : null)}
+      <DisplayGrid page={page!} layout={undefined} profile={profile} background={page!.background ?? background} imageUrl={imageUrl} photo={photoFor?.(page!.background ? page!.id : '')}
         renderWidget={() => <V3Tile widget={widget} manifest={manifest} registry={registry} profile={profile} cols={0} rows={0} state={frames.get(widget.id)}
           host={host} ambient={resting && !critical} live onIntent={onIntent && (intent => onIntent(widget.id, intent))}
           cover={{ event: { kind: event.kind, title: event.title, at: event.at, source: event.source }, endsAt, returnTo, onDismiss }} />} />

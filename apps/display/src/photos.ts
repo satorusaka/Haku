@@ -1,11 +1,13 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { displayV1 } from '@haku/browser/v1'
-import type { PhotoPlaylist, V1Background, V1RuntimeSettings } from '@haku/contracts'
+import type { PhotoPlaylist } from '@haku/contracts'
 import { coverSize, sampleImageColor, type BackgroundPhoto } from '@haku/renderer-react'
 import type { Motion } from './pager.tsx'
-import { createPhotoPlayer, shapedLike, type PhotoPlay } from './photo-player.ts'
+import type { PhotoOwner, PhotosShown } from './photo-owners.ts'
+import { createPhotoPlayer, shapedLike, type PhotoPlay, type ShownPhoto } from './photo-player.ts'
 
-// Photos backgrounds on the display (HAK-546): one player for the display's own background and one for each page's.
+// Photos on the display: one player for its own background, one for each page's (HAK-546) and one for each Photos widget
+// (HAK-548), so no two change in step.
 // The service worker saves photos and their lists (sw.js); this decides which photos stay saved.
 
 const cacheName = 'haku-display-photos'
@@ -14,11 +16,7 @@ const photoPath = /^\/api\/v1\/runtime\/photos\//
 const lowPowerIntervalMs = 600_000
 const listRetryMs = 30_000
 
-type PhotosBackground = Extract<V1Background, { type: 'photos' }>
-/** A page's id, or null for the display's own background. */
-type Owner = string | null
-type Look = { screen: { width: number; height: number }; pixelRatio: number; lowPower: boolean; smallImages: boolean }
-type Wanted = { owner: Owner; background: PhotosBackground }
+type Look = { pixelRatio: number; lowPower: boolean; smallImages: boolean }
 
 /** Loads a photo and reads its colour, so text over it has the right tone from its first frame. */
 async function show(src: string) {
@@ -48,17 +46,18 @@ export async function clearPhotos() {
 }
 
 function createDisplayPhotos(displayId: string) {
-  type Entry = { player: ReturnType<typeof createPhotoPlayer>; list?: PhotoPlaylist; listKey?: string; look?: string; background?: PhotosBackground; kept?: string[]; retry?: ReturnType<typeof setTimeout> }
-  const entries = new Map<Owner, Entry>()
+  type Entry = { player: ReturnType<typeof createPhotoPlayer>; list?: PhotoPlaylist; listKey?: string; look?: string; shown?: PhotosShown; kept?: string[]; retry?: ReturnType<typeof setTimeout> }
+  const entries = new Map<PhotoOwner, Entry>()
+  /** The same object while a photo shows, so a widget isn't drawn again for nothing. */
+  const photos = new WeakMap<ShownPhoto, BackgroundPhoto>()
   const listeners = new Set<() => void>()
   let version = 0
-  let wanted: Wanted[] = []
-  let sources: V1RuntimeSettings['photos']
+  let wanted: PhotosShown[] = []
   let look: Look | undefined
-  let active: Owner | undefined
+  let active: readonly PhotoOwner[] = []
   const changed = () => { version++; listeners.forEach(listener => listener()) }
 
-  /** Every background has to say what it keeps before anything is dropped. */
+  /** Each one has to say what it keeps before anything is dropped. */
   async function prune() {
     if (!('caches' in window) || [...entries.values()].some(entry => !entry.kept)) return
     const keep = new Set([...entries.values()].flatMap(entry => entry.kept!).map(src => new URL(src, location.origin).href))
@@ -69,11 +68,11 @@ function createDisplayPhotos(displayId: string) {
       }
     } catch { /* Saving photos is optional. */ }
   }
-  function entryFor(owner: Owner) {
+  function entryFor(owner: PhotoOwner) {
     let entry = entries.get(owner)
     if (!entry) {
       const created: Entry = { player: createPhotoPlayer({
-        key: `haku-photos:${displayId}:${owner ?? ''}`, storage: localStorage, show, fetchAhead,
+        key: `haku-photos:${displayId}:${owner}`, storage: localStorage, show, fetchAhead,
         keep: srcs => { created.kept = srcs; void prune() },
       }) }
       created.player.subscribe(changed)
@@ -83,18 +82,18 @@ function createDisplayPhotos(displayId: string) {
   }
 
   function play(entry: Entry) {
-    if (!entry.list || !entry.background || !look) return
-    const { background, list } = entry
-    const { screen, lowPower, smallImages, pixelRatio } = look
-    const size = coverSize(screen, pixelRatio, smallImages)
-    const next = JSON.stringify([list.id, list.version, background.order, background.orientation, background.interval, background.blur, size, lowPower])
+    if (!entry.list || !entry.shown || !look) return
+    const { shown: { photos: { order, orientation, interval }, blur, box }, list } = entry
+    const { lowPower, smallImages, pixelRatio } = look
+    const size = coverSize(box, pixelRatio, smallImages)
+    const next = JSON.stringify([list.id, list.version, order, orientation, interval, blur, size, lowPower])
     if (entry.look === next) return
     entry.look = next
     entry.player.set({
-      photos: shapedLike(list.photos, screen, background.orientation),
-      intervalMs: Math.max(background.interval * 1000, lowPower ? lowPowerIntervalMs : 0),
-      look: JSON.stringify([size, background.blur]),
-      src: photo => displayV1.photoUrl(photo.id, size, background.blur),
+      photos: shapedLike(list.photos, box, orientation),
+      intervalMs: Math.max(interval * 1000, lowPower ? lowPowerIntervalMs : 0),
+      look: JSON.stringify([size, blur]),
+      src: photo => displayV1.photoUrl(photo.id, size, blur),
     } satisfies PhotoPlay)
   }
 
@@ -105,16 +104,16 @@ function createDisplayPhotos(displayId: string) {
       entry.player.stop()
       entries.delete(owner)
     }
-    for (const { owner, background } of wanted) {
+    for (const shown of wanted) {
+      const { owner, list: source, photos: { order }, widgetId } = shown
       const entry = entryFor(owner)
-      entry.background = background
-      const source = sources?.backgrounds.find(item => item.pageId === owner)
+      entry.shown = shown
       if (!source) { play(entry); continue }
-      const key = `${source.playlistId}:${source.version}:${background.order}`
+      const key = `${source.playlistId}:${source.version}:${order}`
       if (entry.listKey === key) { play(entry); continue }
       entry.listKey = key
       clearTimeout(entry.retry)
-      const read = () => void displayV1.photoPlaylist(source.playlistId, background.order).then(list => {
+      const read = () => void displayV1.photoPlaylist(source.playlistId, order, widgetId).then(list => {
         if (entry.listKey !== key || entries.get(owner) !== entry) return
         // A list Haku hasn't asked its source for yet: the photo from before stays until it has.
         if (list.version === 0) return
@@ -128,7 +127,7 @@ function createDisplayPhotos(displayId: string) {
     run()
     void prune()
   }
-  function run() { for (const [owner, entry] of entries) entry.player.run(owner === active) }
+  function run() { for (const [owner, entry] of entries) entry.player.run(active.includes(owner)) }
 
   return {
     getSnapshot: () => version,
@@ -136,15 +135,18 @@ function createDisplayPhotos(displayId: string) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    set(next: { wanted: Wanted[]; sources: V1RuntimeSettings['photos']; look: Look }) {
-      ({ wanted, sources, look } = next)
+    set(next: { wanted: PhotosShown[]; look: Look }) {
+      ({ wanted, look } = next)
       update()
     },
-    /** The background on screen with its pages at rest, or undefined while they move. */
-    show(owner: Owner | undefined) { active = owner; run() },
-    photo(owner: Owner): BackgroundPhoto | undefined {
+    /** Whose photos are on screen with the pages at rest: none while they move. */
+    show(owners: readonly PhotoOwner[]) { active = owners; run() },
+    photo(owner: PhotoOwner): BackgroundPhoto | undefined {
       const shown = entries.get(owner)?.player.getSnapshot()
-      return shown && { src: shown.src, focus: shown.photo.focus, playing: true }
+      if (!shown) return undefined
+      const { src, photo: { focus, takenAt, place, album } } = shown
+      if (!photos.has(shown)) photos.set(shown, { src, focus, takenAt, place, album, playing: true })
+      return photos.get(shown)
     },
     stop() {
       for (const entry of entries.values()) { clearTimeout(entry.retry); entry.player.stop() }
@@ -154,35 +156,30 @@ function createDisplayPhotos(displayId: string) {
 }
 
 /**
- * Plays the display's Photos backgrounds. Returns the photo a background shows now: a page's by its id, the display's
- * own by null. `current` is the page on screen, or null when that shows the display's own background.
+ * Plays everything on the display that shows photos. Returns the photo one of them shows now, by its owner. `shown` is
+ * undefined until the pages are known, and `current` lists whose photos are on screen.
  */
-export function useDisplayPhotos({ displayId, background, pages, sources, look, current, motion }: {
+export function useDisplayPhotos({ displayId, shown, look, current, motion }: {
   displayId: string
-  background: V1Background | null
-  pages: readonly { id: string; background: V1Background | null }[] | undefined
-  sources: V1RuntimeSettings['photos']
+  shown: PhotosShown[] | undefined
   look: Look
-  current: Owner | undefined
+  current: readonly PhotoOwner[]
   motion: Motion
 }) {
   const ref = useRef<ReturnType<typeof createDisplayPhotos>>(null)
   const photos = ref.current ??= createDisplayPhotos(displayId)
   useSyncExternalStore(photos.subscribe, photos.getSnapshot)
-  const { screen, pixelRatio, lowPower, smallImages } = look
+  const { pixelRatio, lowPower, smallImages } = look
   useEffect(() => {
     // Until the pages are known, nothing says which of their saved photos to keep.
-    if (!pages || !screen.width || !screen.height) return
-    photos.set({
-      wanted: [{ id: null, background }, ...pages].flatMap(({ id, background: own }) => own?.type === 'photos' ? [{ owner: id, background: own }] : []),
-      sources, look: { screen: { width: screen.width, height: screen.height }, pixelRatio, lowPower, smallImages },
-    })
-  }, [photos, background, pages, sources, screen.width, screen.height, pixelRatio, lowPower, smallImages])
+    if (shown) photos.set({ wanted: shown, look: { pixelRatio, lowPower, smallImages } })
+  }, [photos, shown, pixelRatio, lowPower, smallImages])
+  const onScreen = JSON.stringify(current)
   useEffect(() => {
-    const update = () => photos.show(motion.get() ? undefined : current)
+    const update = () => photos.show(motion.get() ? [] : JSON.parse(onScreen) as PhotoOwner[])
     update()
     return motion.subscribe(update)
-  }, [photos, current, motion])
+  }, [photos, onScreen, motion])
   useEffect(() => () => photos.stop(), [photos])
-  return (owner: Owner) => photos.photo(owner)
+  return (owner: PhotoOwner) => photos.photo(owner)
 }

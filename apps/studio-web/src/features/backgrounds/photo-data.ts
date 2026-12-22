@@ -1,7 +1,7 @@
-import type { PhotoPageView, V1Background } from "@haku/contracts"
+import type { PhotoPageView, PhotoSelection, V1Background } from "@haku/contracts"
 import type { BackgroundPhoto } from "@haku/renderer-react"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
-import { useEffect } from "react"
+import { useEffect, useMemo } from "react"
 import { studioApi } from "@/api/client"
 import { fallbackPollMs } from "@/api/queries"
 import { choosePhoto } from "./photos"
@@ -53,9 +53,11 @@ export function usePhotoCollections(integrationId: string) {
 
 /** A few photos a background would show and the picks that are gone, saved or not. */
 export function usePhotoPreview(background: V1Background | null | undefined) {
-  const photos = background?.type === "photos" ? background : undefined
+  return useSelectionPreview(background?.type === "photos" ? background : null)
+}
+function useSelectionPreview(photos: Pick<PhotoSelection, "source"> | null) {
   return useQuery({
-    enabled: photos !== undefined,
+    enabled: photos !== null,
     queryKey: photoKeys.preview(photos?.source.integrationId ?? "", photos?.source.picks.map(({ kind, id }) => JSON.stringify([kind, id])) ?? []),
     queryFn: ({ signal }) => studioApi.photoPreview(photos!.source.integrationId, photos!.source.picks, signal),
     staleTime: 5 * 60_000, retryOnMount: false,
@@ -65,8 +67,16 @@ export function usePhotoPreview(background: V1Background | null | undefined) {
 
 /** The photo standing in for a Photos background wherever Studio draws a page. */
 export function useBackgroundPhoto(background: V1Background | null | undefined, screen: { widthCssPx: number; heightCssPx: number }) {
-  const { data } = usePhotoPreview(background)
-  const photo = background?.type === "photos" && data
-    ? choosePhoto(data.photos, { width: screen.widthCssPx, height: screen.heightCssPx }, background.orientation) : undefined
-  return photo && { src: photo.image, focus: photo.focus } satisfies BackgroundPhoto
+  return useSelectionPhoto(background?.type === "photos" ? background : null, { width: screen.widthCssPx, height: screen.heightCssPx })
+}
+
+/** The photo standing in for what a Photos widget shows, chosen for the shape of its tile. */
+export function useSelectionPhoto(photos: PhotoSelection | null, box: { width: number; height: number }) {
+  const { data } = useSelectionPreview(photos)
+  const photo = photos && data ? choosePhoto(data.photos, box, photos.orientation) : undefined
+  return useMemo(() => {
+    if (!photo) return undefined
+    const { image, focus, takenAt, place, album } = photo
+    return { src: image, focus, takenAt, place, album } satisfies BackgroundPhoto
+  }, [photo])
 }

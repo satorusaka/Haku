@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, type CSSProperties, type ReactNode } from 'react'
 import { gridPitch, gridRect } from '@haku/contracts'
 import { DisplayBackground, useBackdropTone, type BackgroundImageUrl, type BackgroundPhoto } from './display/background.tsx'
 import { StyleContext, StyledSurface, useDisplayStyle } from './display/surface.tsx'
@@ -8,6 +8,10 @@ import type { GridProfile, V1Background, V1Configuration } from '@haku/contracts
 type Page = V1Configuration['pages'][number]
 type Layout = NonNullable<Page['layouts']['landscape']>
 export type DisplayWidget = Page['widgets'][number]
+
+/** When and where the photo behind the page was taken, for a widget that captions it; undefined without a Photos background. */
+export const PagePhotoContext = createContext<Pick<BackgroundPhoto, 'takenAt' | 'place' | 'album'> | undefined>(undefined)
+export const usePagePhoto = () => useContext(PagePhotoContext)
 
 /** A display surface in the given style; by default the reference style (Solid, Dark, 100%). */
 export function DisplaySurface({ theme, style, children }: { theme?: 'dark' | 'light'; style?: DisplayStyle; children: ReactNode }) {
@@ -46,7 +50,12 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
   // The same object while nothing in it changes: a new one redraws every widget on the page, memoised or not.
   const pitch = gridPitch(profile)
   const style = useMemo(() => ({ ...surface, cellPitch: pitch, backdrop: tone }), [surface, pitch, tone])
-  return <StyleContext.Provider value={style}><section className="hd-grid" aria-label={page.name} data-transparent={transparent || undefined} style={{
+  // Kept while the photo stays, for the same reason.
+  const behind = backdrop?.type === 'photos' ? photo : undefined
+  const { src, takenAt, place, album } = behind ?? {}
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const details = useMemo(() => behind && { ...(takenAt ? { takenAt } : {}), ...(place ? { place } : {}), ...(album ? { album } : {}) }, [src, takenAt, place, album])
+  return <StyleContext.Provider value={style}><PagePhotoContext.Provider value={details}><section className="hd-grid" aria-label={page.name} data-transparent={transparent || undefined} style={{
     ...styleVariables(style) as CSSProperties,
     width: profile.widthCssPx, height: profile.heightCssPx,
   }}>
@@ -63,7 +72,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
         {renderWidget(widget, placement.rows, placement.cols)}
       </div>
     })}
-  </section></StyleContext.Provider>
+  </section></PagePhotoContext.Provider></StyleContext.Provider>
 }
 
 

@@ -1,5 +1,5 @@
 import { chosenPhotoKind } from "@haku/contracts"
-import type { LabelledPick, V1Background } from "@haku/contracts"
+import type { LabelledPick, PhotoSelection } from "@haku/contracts"
 import { AlbumIcon, Alert02Icon, Clock01Icon } from "@hugeicons/core-free-icons"
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
@@ -28,8 +28,10 @@ const percent = (value: number) => `${value}%`
  * What a Photos background shows and how it plays: rows of a settings card, or stacked fields in the page inspector.
  * Without a value it only offers the source and what to pick from it; picking some makes the background.
  */
-export function PhotoOptions({ value, readOnly, onChange, rows }: {
-  value: PhotosBackground | null; readOnly?: boolean; onChange: (value: V1Background) => void; rows?: boolean
+export function PhotoOptions({ value, readOnly, onChange, rows, widget }: {
+  value: PhotosBackground | null; readOnly?: boolean; onChange: (value: PhotosBackground) => void; rows?: boolean
+  /** For a Photos widget: the canvas shows its photo already, and it has no dim or blur. */
+  widget?: boolean
 }) {
   const owner = useIsOwner()
   const sources = usePhotoSources()
@@ -120,7 +122,7 @@ export function PhotoOptions({ value, readOnly, onChange, rows }: {
     <Pick label="Source" value={source ? sourceId : null} items={sourceItems} disabled={readOnly} onChange={chooseSource} />
     {showOptions && <div className="flex items-center justify-between gap-3"><span className="text-sm text-haku-secondary">Show</span>{showOptions}</div>}
     {warnings}
-    {picture}
+    {!widget && picture}
     {source && <Button variant="outline" size="sm" className="justify-between" disabled={readOnly} aria-label={`${noun}: ${names}`} onClick={() => setPicking(true)}>
       <span className="truncate">{kept ? names : noun}</span><span className="text-haku-secondary">{kept ? "Change…" : "Choose…"}</span>
     </Button>}
@@ -129,12 +131,18 @@ export function PhotoOptions({ value, readOnly, onChange, rows }: {
       <Pick label="Order" value={kept.order} items={orderItems} disabled={readOnly} onChange={order => set({ order })} />
       <div className="flex items-center justify-between gap-3 text-sm"><span>Prefer photos that fit</span>{fits}</div>
     </>}
-    {kept && <>
+    {kept && !widget && <>
       <div className="flex items-center gap-3 text-sm"><span className="w-10 shrink-0">Dim</span>{level("Dim", "dim", 80)}</div>
       <div className="flex items-center gap-3 text-sm"><span className="w-10 shrink-0">Blur</span>{level("Blur", "blur", 100)}</div>
     </>}
     {picker}
   </div>
+}
+
+/** A Photos widget's photos (HAK-548), chosen and played as a Photos background's are. */
+export function WidgetPhotos({ value, onChange }: { value: PhotoSelection | null; onChange: (value: PhotoSelection) => void }) {
+  return <PhotoOptions widget value={value && { type: "photos", dim: 0, blur: 0, ...value }}
+    onChange={({ type: _type, dim: _dim, blur: _blur, ...selection }) => onChange(selection)} />
 }
 
 /** A label and its menu, as the inspector lines them up. */

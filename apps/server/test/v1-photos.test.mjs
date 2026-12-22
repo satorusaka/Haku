@@ -16,6 +16,7 @@ import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { readSettingsVersions } from '../src/v1/modules/displays/settings.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
+import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
 import { githubExtensions } from '../test-support/fake-github-extensions.mjs'
@@ -103,7 +104,10 @@ test('a Photos background lists its photos, shows them only on its own display a
   const respond = async request => {
     const { pathname: path, searchParams } = new URL(request.url)
     if (path === '/albums') askedFor = searchParams.get('today')
-    if (path === '/albums') return { status: 200, headers: { 'content-type': 'application/json' }, body: jsonBytes(albums) }
+    if (path === '/albums') {
+      await new Promise(resolve => setTimeout(resolve, 20))
+      return { status: 200, headers: { 'content-type': 'application/json' }, body: jsonBytes(albums) }
+    }
     assert.equal(request.headers['x-api-key'], key)
     fetched.push(path)
     return { status: 200, headers: { 'content-type': 'image/jpeg' }, body: picture }
@@ -163,6 +167,7 @@ test('a Photos background lists its photos, shows them only on its own display a
   const looked = photoPreviewSchema.parse(await preview([album('a1', 'Holidays'), album('b1', 'Portraits'), album('gone', 'Venice')]))
   assert.deepEqual(looked.photos.map(({ width, height, focus }) => [width, height, focus]), [[1600, 1200, { x: 0.2, y: 0.4 }], [1200, 1600, undefined]])
   assert.deepEqual(looked.missing, [{ kind: 'album', id: 'gone' }])
+  assert.deepEqual([looked.photos[0].album, looked.photos[0].takenAt], ['Holidays', day(1)], 'for a widget’s caption')
   assert.ok(!JSON.stringify(looked).includes('photos.example.com'))
   const large = await call('GET', looked.photos[0].image, undefined, 200, editor)
   assert.deepEqual([large.headers['content-type'], (await sharp(large.rawPayload).metadata()).width], ['image/webp', 1280])
@@ -172,6 +177,8 @@ test('a Photos background lists its photos, shows them only on its own display a
   const single = photoPreviewSchema.parse(await preview([{ kind: 'photo', id: 'p1' }, { kind: 'photo', id: 'p2' }]))
   assert.deepEqual([single.photos.length, single.chosen.map(({ id }) => id)], [1, ['p1', 'p2']])
   assert.equal((await call('GET', single.chosen[1].thumbnail, undefined, 200, editor)).headers['content-type'], 'image/webp')
+  // A page with many Photos widgets asks for them all at once, more than a module may have in flight.
+  await Promise.all(Array.from({ length: 8 }, (_, index) => preview([album('a1', 'Holidays'), album('b' + index, 'Another')])))
   await preview([album('a1', 'Holidays')], 401, '')
   await preview([], 400)
   await preview([{ kind: 'person', id: 'x', label: 'X' }], 422)
@@ -261,6 +268,40 @@ test('a Photos background lists its photos, shows them only on its own display a
   const both = await until(async () => { const { photos } = await runtime(hall); const own = photos.backgrounds.find(item => item.pageId); return own?.count === 2 && { photos, own } })
   assert.equal(both.own.pageId, draft.configuration.pages[0].id)
   assert.equal((await pool.query("SELECT next_check_at = 'infinity' AS never FROM haku_v1.photo_playlists WHERE id = $1", [both.own.playlistId])).rows[0].never, true)
+
+  // Photos widgets on the page join it, each with its own shuffle, sharing the list of anything that shows the same (HAK-548).
+  await seedV3Builtins(pool)
+  const { rows: [{ id: definitionId }] } = await pool.query("SELECT id FROM haku_v1.widget_definitions WHERE key = 'haku.photos'")
+  const { type: _, ...selection } = holidays
+  const shows = { ...selection, interval: 300, order: 'shuffle', orientation: 'match' }
+  const widgets = [shows, { ...shows, order: 'newest' }, null].map(photos => ({ id: randomUUID(), definitionId, settings: { photos, caption: true }, bindings: {} }))
+  const [mine, again] = widgets
+  draft.configuration.pages[0].widgets = widgets
+  draft.configuration.pages[0].layouts.landscape.placements = widgets.map((widget, index) => ({ instanceId: widget.id, col: index * 2, row: 0, cols: 2, rows: 2 }))
+  mine.settings.photos = { ...shows, source: { ...shows.source, picks: [{ kind: 'person', id: 'x', label: 'X' }] } }
+  await call('PUT', hall.path + '/draft', { expectedVersion: 2, configuration: draft.configuration }, 200, editor)
+  const { rows: [{ active: expectedRevisionId }] } = await pool.query('SELECT active_revision_id AS active FROM haku_v1.displays WHERE id = $1', [hall.id])
+  const unknown = await body('POST', hall.path + '/publications', { expectedVersion: 3, expectedRevisionId }, 422, editor)
+  assert.deepEqual(unknown.issues.map(issue => [issue.path, issue.code]), [['/configuration/pages/0/widgets/0/settings/photos/source/picks', 'PHOTO_PICK_UNKNOWN']])
+  mine.settings.photos = shows
+  await call('PUT', hall.path + '/draft', { expectedVersion: 3, configuration: draft.configuration }, 200, editor)
+  await call('POST', hall.path + '/publications', { expectedVersion: 4, expectedRevisionId }, 201, editor)
+  const tiled = (await runtime(hall)).photos
+  assert.notEqual(tiled.version, both.photos.version)
+  assert.equal(tiled.backgrounds.length, 2)
+  assert.deepEqual(tiled.widgets.map(item => item.widgetId).sort(), [mine.id, again.id].sort())
+  assert.ok(tiled.widgets.every(item => item.playlistId === playlistId && item.count > 0), 'the album the display shows too')
+  const order = async widget => (await body('GET', `/runtime/photo-playlists/${playlistId}?order=shuffle${widget ? '&widget=' + widget : ''}`, undefined, 200, hall.cookie)).photos.map(item => item.id)
+  await pool.query(`INSERT INTO haku_v1.photo_playlist_photos (playlist_id, photo_id, details) SELECT $1, id, '{}' FROM haku_v1.photos ON CONFLICT DO NOTHING`, [playlistId])
+  const orders = await Promise.all([undefined, mine.id, again.id, ...Array.from({ length: 8 }, () => randomUUID())].map(order))
+  assert.ok(new Set(orders.map(String)).size > 1, 'each its own order')
+  assert.deepEqual(await order(mine.id), orders[1], 'that holds still')
+  draft.configuration.pages[0].widgets = []
+  draft.configuration.pages[0].layouts.landscape.placements = []
+  await call('PUT', hall.path + '/draft', { expectedVersion: 4, configuration: draft.configuration }, 200, editor)
+  const { rows: [{ active }] } = await pool.query('SELECT active_revision_id AS active FROM haku_v1.displays WHERE id = $1', [hall.id])
+  await call('POST', hall.path + '/publications', { expectedVersion: 5, expectedRevisionId: active }, 201, editor)
+  assert.deepEqual((await runtime(hall)).photos.widgets, [])
 
   // The connection can't be removed while displays show its photos, and an update can't drop what they show.
   assert.equal((await body('GET', `/integrations/${connection.id}/replacement`)).photoDisplays, 2)

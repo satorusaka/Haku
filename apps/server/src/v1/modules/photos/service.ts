@@ -58,6 +58,7 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
   })
   const closing = new AbortController()
   const inTurn = createTurns(rendersAtOnce)
+  const asking = new Map<string, ReturnType<typeof createTurns>>()
   const thumbnails = new Map<string, { integrationId: string; image: PhotoImage }>()
 
   const today = async () => householdDate((await readHousehold(pool)).timeZone, Date.now())
@@ -117,11 +118,16 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
   }
   const thumbnail = (integrationId: string, image: PhotoImage) => `/api/v1/photo-sources/${integrationId}/thumbnails/${reference(integrationId, image)}`
 
-  /** Asks a connection something for Studio. Its own reason for failing reaches the person who asked. */
+  /**
+   * Asks a connection something for Studio, one question at a time: a page of Photos widgets asks for every preview at
+   * once, more requests than a module may have in flight. Its own reason for failing reaches the person who asked.
+   */
   async function answerOf<T>(integrationId: string, ask: (source: Source, today: string) => Promise<T | undefined>) {
     const source = integrations.photos(integrationId)
     let answer
-    try { answer = source && await ask(source, await today()) }
+    if (!asking.has(integrationId)) asking.set(integrationId, createTurns(1))
+    const date = await today()
+    try { answer = source && await asking.get(integrationId)!(() => ask(source, date)) }
     catch (error) {
       throw new V1Problem(422, 'PHOTO_SOURCE_FAILED', 'Unprocessable Content', undefined,
         { testMessage: error instanceof Error ? error.message : 'The extension could not list its photos.' })
@@ -178,8 +184,8 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
       if (picks.some(({ kind }) => !kinds.includes(kind))) throw new V1Problem(422, 'PHOTO_PICK_UNKNOWN', 'Unprocessable Content')
       const { photos, chosen, missing } = await answerOf(integrationId, (source, date) => source.sample(picks, date))
       return {
-        photos: photos.map(({ width, height, focus, image }) => ({
-          width, height, ...(focus ? { focus } : {}), image: `/api/v1/photo-sources/${integrationId}/previews/${reference(integrationId, image)}`,
+        photos: photos.map(({ image, id: _, people: __, ...photo }) => ({
+          ...photo, image: `/api/v1/photo-sources/${integrationId}/previews/${reference(integrationId, image)}`,
         })),
         missing,
         chosen: chosen.map(({ id, image }) => ({ id, thumbnail: thumbnail(integrationId, image) })),

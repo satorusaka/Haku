@@ -44,6 +44,19 @@ export function settingValue(setting: V3Setting, next: V2SettingValue): V2Settin
 export const settingDefaults = (settings: Record<string, V3Setting>): Record<string, V2SettingValue> =>
   Object.fromEntries(Object.entries(settings).map(([name, setting]) => [name, setting.default]))
 
+/**
+ * The settings that do something where the widget is placed. One that only the other kind of layout reads, tile or Full
+ * Page, is left out, so a widget can have one of each under the same name (HAK-548).
+ */
+export function placedSettings(manifest: Pick<V3Manifest, "layouts" | "settings">, fullPage: boolean) {
+  const read = (page: boolean) => JSON.stringify(manifest.layouts.filter(layout => (layout.footprint === "page") === page))
+  const here = read(fullPage), elsewhere = read(!fullPage)
+  return Object.entries(manifest.settings).filter(([name]) => {
+    const ref = `"$settings.${name}"`
+    return here.includes(ref) || !elsewhere.includes(ref)
+  })
+}
+
 /** The input a list or optionIcons setting takes its options from, if any: binding another resource resets it. */
 export function settingInput(setting: V3Setting): string | undefined {
   if (setting.kind === "optionIcons") return optionSource(setting.options).input

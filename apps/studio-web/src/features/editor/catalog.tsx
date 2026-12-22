@@ -2,8 +2,9 @@ import "@haku/renderer-react/v3.css"
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
-import { alignListUnits, calendarRangeCapability, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, v3FootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Preset, type V3Registry } from "@haku/contracts/v3"
-import { displayFirstWeekday, useDisplayStyle } from "@haku/renderer-react"
+import { alignListUnits, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, v3FootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Preset, type V3Registry } from "@haku/contracts/v3"
+import { useSelectionPhoto } from "@/features/backgrounds/photo-data"
+import { displayFirstWeekday, useDisplayStyle, usePagePhoto } from "@haku/renderer-react"
 import { WidgetV3, type V3Environment } from "@haku/renderer-react/v3"
 import { useHousehold, useHouseholdDefaults, useHouseholdFormats } from "@/api/queries"
 import type { DraftWidget, EditorPage, ParkedPosition, Point } from "./model"
@@ -424,11 +425,14 @@ export function HouseholdTile({ manifest, settings, cols, rows, profile, resourc
   const household = useHousehold().data
   const style = useDisplayStyle()
   const registry = useWidgetRegistry()
+  const tile = tileEnvironment(profile, cols, rows)
+  const photo = useSelectionPhoto(chosenPhotos(manifest, settings), tile)
+  const pagePhoto = usePagePhoto()
   const timeZone = moment?.timeZone ?? household?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const locale = formats.locale ?? navigator.language
   const cycle = formats.hourCycle ?? new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle
   const env: Partial<V3Environment> = {
-    ...tileEnvironment(profile, cols, rows), locale, timeZone, firstWeekday: displayFirstWeekday(formats),
+    ...tile, locale, timeZone, firstWeekday: displayFirstWeekday(formats),
     hourCycle: cycle === "h11" || cycle === "h12" ? "h12" : "h23", units: household?.formats.units ?? "auto",
     theme: style.appearance, backdrop: style.backdrop ?? style.appearance, tinted: style.rendering === "tinted",
     surface: style.surface, cornerScale: style.cornerScale, keyColor: style.keyColor, lowPower: style.lowPower,
@@ -437,10 +441,13 @@ export function HouseholdTile({ manifest, settings, cols, rows, profile, resourc
   const complications = slots && Object.keys(slots).length
     ? slotTexts(slots, { now: env.now!, locale, timeZone, hourCycle: env.hourCycle! }) : undefined
   return <WidgetV3 manifest={manifest} footprint={footprintKey(cols, rows)} resources={resources} settings={settings} env={env}
-    registry={registry} resolveAsset={serverAsset} {...(complications ? { complications } : {})} />
+    photo={photo} backgroundPhoto={pagePhoto} registry={registry} resolveAsset={serverAsset} {...(complications ? { complications } : {})} />
 }
 
-/** Whether the widget draws a clock or a date and nothing else: no inputs (the Time & date family). */
+/** Whether the widget plays the Owner's photos (HAK-548). */
+export const isPhotoWidget = (manifest: V3Manifest) => Object.values(manifest.settings).some(setting => setting.kind === "photos")
+
+/** Whether the widget draws a clock or a date and nothing else: no inputs and no photos (the Time & date family). */
 export function isTimeWidget(manifest: V3Manifest) {
-  return Object.keys(manifest.inputs).length === 0
+  return Object.keys(manifest.inputs).length === 0 && !isPhotoWidget(manifest)
 }

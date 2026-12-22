@@ -96,6 +96,22 @@ export function listSetting(label: string, options: V3Ref | readonly V3SettingOp
 export const optionIconsSetting = (label: string, options: V3Ref, initial: Record<string, Extract<NodeOf<'icon'>['name'], string>> = {}) =>
   record({ kind: 'optionIcons' as const, label, default: { ...initial }, options })
 /**
+ * Photos the Owner chooses from a connection, such as Immich (HAK-548). Studio shows the choices of a Photos background:
+ * the source, collections or single photos, how often they change and in which order. The host plays them; draw the one to
+ * show with `artwork(root, { image: photo('image'), fill: 'image' })`. At most one per package.
+ */
+export const photosSetting = (label = 'Photos') => record({ kind: 'photos' as const, label, default: null })
+/**
+ * The photo the widget's photos setting shows now: its picture, and its date in the household's words, place and album
+ * where the source knows them. All of them are absent until there is a photo.
+ */
+export const photo = (field: 'image' | 'date' | 'place' | 'album'): V3Ref => reference(`$photo.${field}`)
+/**
+ * The photo a page's Photos background shows now, for a caption over it: a field, or the whole photo to ask
+ * whether there is one. Absent with any other background.
+ */
+export const backgroundPhoto = (field?: 'date' | 'place' | 'album'): V3Ref => reference(field ? `$background.photo.${field}` : '$background.photo')
+/**
  * Lets an Owner turn the tile surface off (doc 31 §3). Off: no fill, rim, blur, shadow or capsule clip; the content keeps
  * its inset and its text follows the page behind it. Read `surface('bare')` to adjust the face. At most one per package.
  */
@@ -129,7 +145,8 @@ export const attention = (layout: V3Node | Variant, when: V3Predicate[]): Varian
   record({ ...('root' in layout ? layout : { root: layout }), attention: when })
 /**
  * v2's artwork surface for one layout (HAK-312): `artwork(root, { image, when })` paints the tile from the image's colour
- * (a slate until it is known); `fill: 'image'` draws the image itself under an edge scrim.
+ * (a slate until it is known); `fill: 'image'` draws the image itself under an edge scrim, or with `scrim`, conditions for
+ * a shade along the bottom only, behind a caption.
  */
 export const artwork = (layout: V3Node | Variant, options: NonNullable<V3Layout['artwork']>): Variant =>
   record({ ...('root' in layout ? layout : { root: layout }), artwork: options })

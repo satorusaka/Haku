@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { studioApi } from "@/api/client"
 import { SessionProvider } from "@/session/session"
 import { BackgroundPicker } from "./background-picker"
+import { WidgetPhotos } from "./photo-options"
 import { photosOf } from "./photos"
 
 Element.prototype.getAnimations ??= () => []
@@ -235,4 +236,18 @@ describe("a display's photos", () => {
     fireEvent.load(container.querySelectorAll("img")[1]!)
     await waitFor(() => expect(layers(container)).toEqual([["/2", undefined]]))
   })
+})
+
+it("gives a Photos widget the same choices, without a background's dim and blur", async () => {
+  const { type: _type, dim: _dim, blur: _blur, ...selection } = saved(japan)
+  const changed = vi.fn()
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>
+    <SessionProvider value={{ account: { id: immich.integrationId, username: "kai", role: "editor" }, signOut: () => {} }}>
+      <WidgetPhotos value={selection} onChange={changed} /></SessionProvider>
+  </MemoryRouter></QueryClientProvider>)
+  await screen.findByRole("switch", { name: "Prefer photos that fit" })
+  expect(screen.queryByText("Dim")).toBeNull()
+  expect(screen.queryByText("Blur")).toBeNull()
+  await choose("Order", "Newest first")
+  expect(changed).toHaveBeenCalledExactlyOnceWith({ ...selection, order: "newest" })
 })

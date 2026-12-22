@@ -1,4 +1,5 @@
 import { addDays, clockField, conditionMatches, pinRank, sunField, v3DefaultPage, v3LayoutFor, v3PageSize, historyCapabilityKind, historyTime, sceneSystemPaints, type ResolvedComplication, type V3Expr, type V3Manifest, type V3Node, type V3Policy, type V3Registry } from '@haku/contracts/v3'
+import type { V3Photo, V3PhotoDetails } from './photo.ts'
 
 export interface V3Environment {
   surface?: 'solid' | 'glass'
@@ -62,6 +63,10 @@ export interface V3WidgetProps {
   registry?: V3Registry
   settings?: Record<string, unknown>
   env?: Partial<V3Environment>
+  /** The photo the widget's photos setting shows now (HAK-548), at a size for this tile. */
+  photo?: V3Photo
+  /** The photo behind the page, which a widget may caption. */
+  backgroundPhoto?: V3PhotoDetails
   /** Resolved complications for a page layout's slots (doc 29). An unfilled slot is absent and collapses. */
   complications?: Record<string, ResolvedComplication>
   /** Studio's editing canvas: draw each unfilled slot as an empty target so it can be tapped and filled (HAK-261). */
@@ -152,8 +157,8 @@ export const motionLevel = (env: Pick<V3Environment,'lowPower'|'reducedMotion'>)
  * the theme surface. Tinted appearance keeps every tile on the theme surface washed with the key, so brand there is the
  * surface: brand paint means white ink, which on a light tinted tile was white on white (Forecast's rain chance and bars).
  */
-export function tilePaint(options: { artwork?: { image?: unknown }; conditionTint?: string; surface?: 'brand'; tinted: boolean }): 'artwork' | 'brand' | undefined {
-  if (options.artwork?.image) return 'artwork'
+export function tilePaint(options: { artwork?: { image?: unknown; scrim?: unknown }; conditionTint?: string; surface?: 'brand'; tinted: boolean }): 'artwork' | 'brand' | undefined {
+  if (options.artwork?.image || options.artwork?.scrim) return 'artwork'
   const brand = options.artwork || options.conditionTint || options.surface === 'brand'
   return brand && !options.tinted ? 'brand' : undefined
 }
