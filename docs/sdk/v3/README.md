@@ -292,11 +292,12 @@ A layout's `padding` may also be `{vertical, start, end}`: v2's compact named co
 const settings = { photos: photosSetting(), caption: toggleSetting('Date and place', false) }
 const captioned = [{ field: setting(settings, 'caption'), equals: true }, { field: photo('place'), present: true }]
 const tile = artwork(stack({ axis: 'vertical', justify: 'end', fill: true }, when(text(photo('place'), 'body'), ...captioned)),
-  { image: photo('image'), fill: 'image', scrim: captioned })
+  { image: photo('image'), fill: 'image', scrim: captioned, tap: 'next' })
 ```
 
 - `photo(field)` reads `image`, `date` (the day it was taken, in the household's words), `place` and `album`. Each is missing when the source doesn't say, and all are missing with nothing chosen or nothing to show yet.
 - Ask whether the Owner has chosen anything with `{ field: setting(settings, 'photos'), present: false }`. The setting has no other readable value.
 - A package can have one photos setting (`PHOTOS_SETTING`). Without one, `photo(…)` fails with `SCOPE_INVALID`.
 - Photos fade into each other. Low power and reduced motion cut. Text over a photo draws in the dark theme.
+- `tap: 'next'` in the artwork options shows the next photo when someone taps the tile, and gives it its whole time (HAK-566). Controls over the photo keep their own taps, and with one photo the tile isn't tappable. It needs `image: photo('image')` and `fill: 'image'` (`ARTWORK_TAP`).
 - The fit check draws a long date and place over a sample photo.

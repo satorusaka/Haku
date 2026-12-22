@@ -15,6 +15,8 @@ export type BackgroundPhoto = {
   src: string; focus?: { x: number; y: number }
   /** A display playing its photos: the copy at `src` has its blur already, and a new photo fades in over the last. */
   playing?: boolean
+  /** Someone tapped for this photo, so it fades in quickly. */
+  quick?: boolean
   takenAt?: string; place?: string; album?: string
 }
 
@@ -62,7 +64,7 @@ function PlayingPhotos({ photo, dim }: { photo: BackgroundPhoto; dim: number }) 
  * Photos one after another, cropped to fill their box. A new one is laid over the last, decoded, and only then faded in
  * on the compositor, so nothing flashes and a busy page doesn't stall it. With `cut` (Low power) it replaces the last.
  */
-export function PhotoLayers({ photo, cut }: { photo: Pick<BackgroundPhoto, 'src' | 'focus'>; cut: boolean }) {
+export function PhotoLayers({ photo, cut }: { photo: Pick<BackgroundPhoto, 'src' | 'focus' | 'quick'>; cut: boolean }) {
   const [layers, setLayers] = useState([photo])
   const [ready, setReady] = useState<string>()
   const top = layers.at(-1)!
@@ -76,7 +78,7 @@ export function PhotoLayers({ photo, cut }: { photo: Pick<BackgroundPhoto, 'src'
     return () => clearTimeout(timer)
   }, [fading, cut, top.src])
   return <>
-    {layers.map((layer, index) => <img key={layer.src} alt="" src={layer.src} draggable={false}
+    {layers.map((layer, index) => <img key={layer.src} alt="" src={layer.src} draggable={false} data-quick={layer.quick || undefined}
       data-entering={index > 0 ? (fading ? 'shown' : 'waiting') : undefined}
       onLoad={event => {
         const show = () => setReady(layer.src)
