@@ -36,6 +36,8 @@ COPY --from=build /app/apps/display/dist ./apps/display/dist
 ARG HAKU_BUILD_COMMIT=
 ARG HAKU_BUILD_DATE=
 ENV HAKU_BUILD_COMMIT=${HAKU_BUILD_COMMIT} HAKU_BUILD_DATE=${HAKU_BUILD_DATE}
+# The photo cache (HAK-543). A new volume mounted here takes this owner.
+RUN install -d -o node -g node /var/cache/haku
 USER node
 EXPOSE 8080
 ENTRYPOINT ["node", "apps/server/src/main.ts"]

@@ -1,5 +1,6 @@
 import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
 import type { Pool, PoolClient } from 'pg'
+import { displaysShowingPhotosSql } from '../photos/playlists.ts'
 import { V1Problem } from '../../problem.ts'
 import { registerIntegration } from './catalog.ts'
 import type { IntegrationEnrollment, IntegrationKind } from './catalog.ts'
@@ -135,10 +136,11 @@ export async function resetIntegrations(pool: Pool) {
 export async function readIntegrationImpact(db: Pool | PoolClient, id: string) {
   const { rows: [impact] } = await db.query<{ displayIds: string[]; resourceCount: number }>(`
     SELECT ARRAY(
-      SELECT DISTINCT display.id FROM haku_v1.display_revision_bindings AS binding
+      SELECT display.id FROM haku_v1.display_revision_bindings AS binding
       JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id
       JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
-      WHERE resource.integration_id = integration.id AND NOT display.archived ORDER BY display.id LIMIT 500
+      WHERE resource.integration_id = integration.id AND NOT display.archived
+      UNION ${displaysShowingPhotosSql('ARRAY[integration.id]')} ORDER BY id LIMIT 500
     ) AS "displayIds", (
       SELECT count(*)::int FROM haku_v1.resources AS resource
       WHERE resource.integration_id = integration.id AND resource.retired_at IS NULL

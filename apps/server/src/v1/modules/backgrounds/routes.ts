@@ -14,13 +14,13 @@ import {
 
 const imageParams = z.strictObject({ imageId: z.uuid().toLowerCase() })
 // The screen size to cover, in device pixels: a width in the path and an optional height.
-const pixels = z.coerce.number().int().min(0).max(16_384)
-const renditionParams = imageParams.extend({ width: pixels })
+export const screenPixels = z.coerce.number().int().min(0).max(16_384)
+const renditionParams = imageParams.extend({ width: screenPixels })
 // The background's blur (0 to 100): the server makes the blurred copy, so a display never blurs a full-screen image.
-const renditionQuery = z.strictObject({ height: pixels.default(0), blur: z.coerce.number().int().min(0).max(100).multipleOf(5).default(0) })
+export const renditionQuery = z.strictObject({ height: screenPixels.default(0), blur: z.coerce.number().int().min(0).max(100).multipleOf(5).default(0) })
 const uploadQuery = z.strictObject({ label: z.string().trim().min(1).max(120).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value)) })
 // Renditions never change, so the browser and the display's service worker can keep them.
-const immutable = 'private, max-age=31536000, immutable'
+export const immutable = 'private, max-age=31536000, immutable'
 
 export function registerBackgroundRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer) {
   const { readPage, pageOf } = createPaging(cursorKey)

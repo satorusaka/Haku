@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import pg from 'pg'
 import type { FastifyInstance } from 'fastify'
 import { databaseConnection, serverOptions } from '../config.ts'
@@ -159,6 +160,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
         updates: { intervalMs: 60_000, autoApply: env.HAKU_V1_EXTENSION_AUTO_UPDATES?.trim().toLowerCase() !== 'off' },
       },
       serveDisplay: env.HAKU_REFERENCE_V1 === '1', serveStudio: env.HAKU_REFERENCE_V1 === '1',
+      photos: { directory: env.HAKU_CACHE_DIR ? join(env.HAKU_CACHE_DIR, 'photos') : undefined },
       setup: code ? newSetupCode(code) : undefined, announceSetupCode,
     })
     await app.listen({ host, port })

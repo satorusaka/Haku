@@ -4,10 +4,11 @@ import {
 } from '@haku/contracts'
 import { reactionChangeIssue, type V3Role } from '@haku/contracts/v3'
 import { pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
-import { promisify } from 'node:util'
+import { isDeepStrictEqual, promisify } from 'node:util'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { missingImages } from '../backgrounds/images.ts'
+import { photoSourceIssue, readDisplayPhotos, readDisplayPhotosVersion, recordDisplayPhotos } from '../photos/playlists.ts'
 import { appearanceSchedule, sunTable } from './solar.ts'
 import { readDisplay } from './store.ts'
 
@@ -106,12 +107,18 @@ async function writeSettings(db: PoolClient, displayId: string, expectedVersion:
   if (background?.type === 'image' && (await missingImages(db, [background.imageId])).length) {
     throw invalid('/settings/background/imageId', 'IMAGE_MISSING', 'Choose a background image that is still in the library.')
   }
+  // Only a background that changes is checked, so other settings still save while its connection is being fixed.
+  if (!isDeepStrictEqual(background, current.settings.background)) {
+    const issue = await photoSourceIssue(db, background, '/settings/background')
+    if (issue) throw invalid(issue.path, issue.code, issue.message)
+  }
   const { rowCount } = await db.query(`
     INSERT INTO haku_v1.display_settings (display_id, version, settings) VALUES ($1, 1, $3)
     ON CONFLICT (display_id) DO UPDATE SET version = display_settings.version + 1, settings = EXCLUDED.settings
     WHERE display_settings.version = $2
   `, [displayId, expectedVersion, settings])
   if (!rowCount) throw new V1Problem(409, 'SETTINGS_CHANGED', 'Conflict')
+  await recordDisplayPhotos(db, displayId)
   return readSettingsRow(db, displayId)
 }
 
@@ -147,6 +154,7 @@ export async function pinMatches(pin: string, verifier: { salt: string; hash: st
 export async function readRuntimeSettings(db: PoolClient, displayId: string): Promise<V1RuntimeSettings> {
   const row = await readSettingsRow(db, displayId)
   const household = await readHousehold(db)
+  const photos = await readDisplayPhotos(db, displayId)
   return {
     version: row.version, householdVersion: household.version, settings: row.settings, pin: row.pin,
     schedule: scheduleFor(household, row.settings, new Date()),
@@ -154,6 +162,7 @@ export async function readRuntimeSettings(db: PoolClient, displayId: string): Pr
       timeZone: household.timeZone, formats: household.formats,
       ...(household.location ? { sun: sunTable(household.location.latitude, household.location.longitude, household.location.timeZone, new Date()) } : {}),
     },
+    ...(photos ? { photos } : {}),
   }
 }
 
@@ -215,11 +224,12 @@ export async function saveHouseholdFormats(db: PoolClient, formats: V1HouseholdF
   return readHousehold(db)
 }
 
-/** The settings and household versions a display stream compares to decide whether to send a settings frame. */
+/** The settings, household and photo list versions a display stream compares to decide whether to send a settings frame. */
 export async function readSettingsVersions(db: Pick<PoolClient, 'query'>, displayId: string) {
   const { rows: [row] } = await db.query<{ version: number; householdVersion: number }>(`
     SELECT COALESCE((SELECT version FROM haku_v1.display_settings WHERE display_id = $1), 0) AS version,
       (SELECT version FROM haku_v1.household_settings WHERE singleton) AS "householdVersion"
   `, [displayId])
-  return { version: row?.version ?? 0, householdVersion: row?.householdVersion ?? 0 }
+  const photosVersion = await readDisplayPhotosVersion(db, displayId)
+  return { version: row?.version ?? 0, householdVersion: row?.householdVersion ?? 0, ...(photosVersion ? { photosVersion } : {}) }
 }

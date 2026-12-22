@@ -30,6 +30,10 @@ export function describeBackground(background: V1Background | null | undefined, 
   if (!background) return none
   if (background.type === "solid") return background.color.toLowerCase()
   if (background.type === "image") return `Image · ${background.fit === "fill" ? "Fill" : "Fit"}${background.dim ? ` · dim ${background.dim}%` : ""}${background.blur ? ` · blur ${background.blur}%` : ""}`
+  if (background.type === "photos") {
+    const { show, picks } = background.source
+    return show === "collections" ? picks.map(pick => pick.label).join(", ") : picks.length === 1 ? "1 photo" : `${picks.length} photos`
+  }
   const preset = shaderPresets.find(item => item.id === background.preset)?.label ?? "Shader"
   return background.speed === 0 ? `${preset} · still` : preset
 }

@@ -53,3 +53,64 @@ export const photoPageMax = 200
 export const resolvedPhotosMax = 5000
 export const photoCursorSchema = z.string().min(1).max(1000)
 export const photoPathSchema = path
+
+/** A pick as Haku keeps it. The label lets Studio name a collection without asking the extension. */
+export const labelledPickSchema = photoPickSchema.extend({ label: text(120).optional() })
+export type LabelledPick = z.infer<typeof labelledPickSchema>
+/** The most photos the Owner can choose one by one. */
+export const chosenPhotosMax = 500
+/**
+ * What to show and how to play it: one selection, shared by the Photos background and the Photos widget (HAK-543).
+ * Collections are live and combine; chosen photos stay as chosen.
+ */
+export const photoSelectionSchema = z.strictObject({
+  source: z.strictObject({
+    integrationId: z.uuid(),
+    show: z.enum(['collections', 'photos']),
+    picks: z.array(labelledPickSchema).min(1).max(chosenPhotosMax),
+  }).superRefine(({ show, picks }, issues) => {
+    const seen = new Set<string>()
+    for (const [index, { kind, id, label }] of picks.entries()) {
+      const fail = (message: string) => issues.addIssue({ code: 'custom', path: ['picks', index], message })
+      if ((kind === chosenPhotoKind) !== (show === 'photos')) fail('Show collections or chosen photos, not both.')
+      if (show === 'photos' ? !id : !label) fail(show === 'photos' ? 'A chosen photo needs its id.' : 'A collection needs a label.')
+      const key = JSON.stringify([kind, id])
+      if (seen.has(key)) fail('Pick each once.')
+      seen.add(key)
+    }
+  }),
+  order: z.enum(['shuffle', 'newest', 'oldest']).default('shuffle'),
+  /** Seconds between photos: 30 seconds to a day. */
+  interval: z.int().min(30).max(86_400).default(300),
+  /** `match` prefers photos shaped like the screen or tile, and falls back to the rest when none are. */
+  orientation: z.enum(['match', 'any']).default('match'),
+})
+export type PhotoSelection = z.infer<typeof photoSelectionSchema>
+
+/** A photo as a display gets it, in the order its background plays. */
+export const playlistPhotoSchema = sourcePhotoSchema.omit({ image: true }).extend({ id: z.uuid() })
+export type PlaylistPhoto = z.infer<typeof playlistPhotoSchema>
+export const photoPlaylistSchema = z.strictObject({
+  id: z.uuid(), version: z.int().nonnegative(), photos: z.array(playlistPhotoSchema).max(resolvedPhotosMax),
+})
+export type PhotoPlaylist = z.infer<typeof photoPlaylistSchema>
+/** The photo lists behind a display's backgrounds: its own (`pageId` null) and its published pages'. */
+export const displayPhotosSchema = z.strictObject({
+  version: z.string().max(64),
+  backgrounds: z.array(z.strictObject({ pageId: z.uuid().nullable(), playlistId: z.uuid(), version: z.int().nonnegative(), count: z.int().nonnegative() })),
+})
+export type DisplayPhotos = z.infer<typeof displayPhotosSchema>
+
+/** A connection the pickers can browse, for anyone who can edit a display. */
+export const photoSourceSchema = z.strictObject({
+  integrationId: z.uuid(), name: z.string(), title: z.string(), icon: z.string().nullable(), ready: z.boolean(),
+  picks: z.array(photoPickKindSchema), search: z.boolean(),
+})
+export type PhotoSource = z.infer<typeof photoSourceSchema>
+/** What browsing or searching a source gives Studio. Thumbnails are Haku's own paths, never the source's. */
+export const photoPageSchema = z.strictObject({
+  collections: z.array(photoCollectionSchema.omit({ thumbnail: true }).extend({ thumbnail: z.string().optional() })),
+  photos: z.array(photoThumbnailSchema.omit({ image: true }).extend({ thumbnail: z.string() })),
+  next: photoCursorSchema.nullable(),
+})
+export type PhotoPageView = z.infer<typeof photoPageSchema>

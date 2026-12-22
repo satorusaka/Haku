@@ -60,6 +60,8 @@ type Session = {
   history?: (key: string, request: HistoryRequest, zone: string, at?: number) => Promise<RuntimeHistoryOutcome>
   /** Calendar events for exact civil dates, as calendar.range.v1 (HAK-322; Home Assistant in HAK-327). */
   calendarRange?: (key: string, range: CivilRange, maxItems: number, zone: string) => Promise<CalendarRangeOutcome>
+  /** Photos an extension runtime module offers (HAK-542). */
+  photos?: PhotoSourceSession
   /** An extension runtime module's own words for why it stopped (HAK-363). */
   problem?: () => string | undefined
   /** Search results for a `choices` setting from an extension runtime module (doc 12). */
@@ -67,6 +69,7 @@ type Session = {
   /** Applies saved settings without reconnecting, or false when the connection must restart (doc 12). */
   applySettings?: (values: Record<string, string>) => Promise<boolean>
 }
+type PhotoSourceSession = NonNullable<Awaited<ReturnType<typeof connectRuntimeModule>>['photos']>
 type SettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string }
 /** Searches one connection runs at once: the Owner types faster than a module answers. */
 const maximumSearches = 2
@@ -482,6 +485,10 @@ export function createIntegrationLifecycle(
       const connection = connected.get(id)
       if (!connection || connection.generation !== generation || closing.signal.aborted) return undefined
       return connection.session.fetchArtwork?.(key, reference, AbortSignal.any([signal, closing.signal]))
+    },
+    /** The photos a live connection offers, or undefined when it isn't live or offers none. */
+    photos(id: string) {
+      return closing.signal.aborted ? undefined : connected.get(id)?.session.photos
     },
     /**
      * A resource's bounded history from its connection (HAK-211). Undefined when the connection isn't live at this

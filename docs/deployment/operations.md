@@ -45,7 +45,7 @@ Installed extension metadata, declarative artifacts and connection identities li
 
 ## Backup and restore
 
-Store a PostgreSQL logical archive, the matching Haku encryption key, and the image versions, HTTPS origin, and proxy settings. The archive does not carry cluster roles. The reference bootstrap script provisions them in a fresh volume. Keep protected copies off the Docker host in separate locations. Take a daily archive and record its checksum. The last completed archive is the recovery point.
+Store a PostgreSQL logical archive, the matching Haku encryption key, and the image versions, HTTPS origin, and proxy settings. The archive does not carry cluster roles. The reference bootstrap script provisions them in a fresh volume. Keep protected copies off the Docker host in separate locations. Take a daily archive and record its checksum. The last completed archive is the recovery point. The `v1_cache` volume needs no backup: Haku fetches those photos again.
 
 ```sh
 umask 077

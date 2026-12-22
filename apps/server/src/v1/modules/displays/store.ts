@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { v1ConfigurationSchema, type GridProfile, type V1DraftParking } from '@haku/contracts'
 import { calibratedConfiguration } from './screen.ts'
+import { recordDisplayPhotos } from '../photos/playlists.ts'
 import { V1Problem } from '../../problem.ts'
 import { requireSpaceAccess } from '../spaces/store.ts'
 
@@ -106,6 +107,7 @@ export async function moveDisplay(db: PoolClient, accountId: string, displayId: 
 export async function archiveDisplay(db: PoolClient, accountId: string, displayId: string) {
   await readDisplay(db, accountId, displayId)
   await db.query('UPDATE haku_v1.displays SET archived = true WHERE id = $1', [displayId])
+  await recordDisplayPhotos(db, displayId)
   await db.query('DELETE FROM haku_v1.display_requests WHERE display_id = $1', [displayId])
   await db.query('UPDATE haku_v1.display_pairings SET revoked_at = clock_timestamp() WHERE display_id = $1 AND revoked_at IS NULL', [displayId])
 }

@@ -12,7 +12,7 @@ import { V1Problem } from '../../problem.ts'
 export const renditionWidths = [640, 1280, 1920, 2560, 3840] as const
 const largestRendition = 3840
 /** High enough that skies and dimmed gradients don't band; smart subsampling keeps colour edges crisp. */
-const webpOptions = { quality: 90, smartSubsample: true, effort: 5 } as const
+export const webpOptions = { quality: 90, smartSubsample: true, effort: 5 } as const
 export const maximumUploadBytes = 20 * 1024 * 1024
 export const householdImageCapBytes = 1024 * 1024 * 1024
 export const unusedImageRetentionDays = 30

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
+import { displayPhotosSchema } from './photos.ts'
 import { v1BackgroundSchema } from './v1-publication.ts'
 import { v3DisplayReactionsSchema } from './v3/events.ts'
 
@@ -126,6 +127,8 @@ export const v1RuntimeSettingsSchema = z.strictObject({
   schedule: v1AppearanceScheduleSchema,
   /** Absent from settings a display cached before ADR-040; it then keeps its own zone and formats. */
   household: z.lazy(() => v1RuntimeHouseholdSchema).optional(),
+  /** The photo lists behind this display's Photos backgrounds. Absent when it has none. */
+  photos: displayPhotosSchema.optional(),
 })
 export type V1RuntimeSettings = z.infer<typeof v1RuntimeSettingsSchema>
 

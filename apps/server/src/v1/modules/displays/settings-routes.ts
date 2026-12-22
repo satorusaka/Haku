@@ -19,6 +19,8 @@ import {
   saveHouseholdFormats, saveHouseholdLocation, saveHouseholdTimeZone, saveRuntimeSettings, setSettingsPin,
 } from './settings.ts'
 
+/** Room for a background of 500 photos chosen one by one. */
+const settingsBytes = 256 * 1024
 const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
 
 /** Display settings (ADR-030), the settings PIN (ADR-029) and the household location for sunrise and sunset (ADR-027). */
@@ -33,7 +35,7 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
     return inV1Transaction(pool, db => readDisplaySettings(db, actor.id, displayId))
   })
 
-  app.put('/api/v1/displays/:displayId/settings', { bodyLimit: 16384 }, async request => {
+  app.put('/api/v1/displays/:displayId/settings', { bodyLimit: settingsBytes }, async request => {
     const actor = await requireSession(pool, request)
     const { displayId } = validate(displayParams, request.params)
     const { expectedVersion, settings } = validate(v1DisplaySettingsWriteSchema, request.body)
@@ -126,7 +128,7 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
     return inV1Transaction(pool, db => readRuntimeSettings(db, session.displayId))
   })
 
-  app.put('/api/v1/runtime/settings', { bodyLimit: 16384 }, async request => {
+  app.put('/api/v1/runtime/settings', { bodyLimit: settingsBytes }, async request => {
     const session = await readDisplaySession(pool, request.cookies[displayCookie])
     const { expectedVersion, settings } = validate(v1DisplaySettingsWriteSchema, request.body)
     const saved = await auditedChange(pool, pairingAudit(session.pairingId, request.id), 'display.settings', [session.displayId],
