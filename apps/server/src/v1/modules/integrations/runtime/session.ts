@@ -75,6 +75,10 @@ type Connection = {
   onAccounts?: () => void
   /** Hears when a live module's connections come up or go down (HAK-562). */
   onLive?: (up: boolean) => void
+  /** The keys of the connection's resources in use, for a module that follows only those (HAK-564). A test has none. */
+  used?: () => Promise<ReadonlySet<string>>
+  /** Hears which resources the module follows, before it does. */
+  onFollow?: (keys: readonly string[]) => void
   context?: ConnectionContext
   /** The linked extension's installed module, when the endpoint names that extension. */
   runtimeModule?: RuntimeModuleDefinition
@@ -176,7 +180,7 @@ export async function connectRuntimeModule(
   let emitting: Promise<unknown> = Promise.resolve()
   const startedAt = new Date().toISOString()
   let lastRefreshAt: string | null = null
-  const calls: RuntimeStatus['calls'] = { catalog: 0, refresh: 0, invoke: 0, message: 0, history: 0, calendar: 0, options: 0, check: 0, browse: 0, search: 0, resolve: 0 }
+  const calls: RuntimeStatus['calls'] = { catalog: 0, refresh: 0, follow: 0, invoke: 0, message: 0, history: 0, calendar: 0, options: 0, check: 0, browse: 0, search: 0, resolve: 0 }
   let failedCalls = 0
   let budgetHits = 0
   let droppedTotal = 0
@@ -237,9 +241,16 @@ export async function connectRuntimeModule(
   const gone = new Promise<never>((_, reject) => { leave = reject })
   gone.catch(() => {})
   let unread = false
+  /** What is in use may have changed since the module last heard. */
+  let useChanged = false
   let wake = () => {}
   function readAgain() {
     unread = true
+    wake()
+  }
+  function usageChanged() {
+    if (live !== 'used') return
+    useChanged = true
     wake()
   }
   /** Notices whether the connections are up now, and answers whether they just came up. */
@@ -354,6 +365,30 @@ export async function connectRuntimeModule(
     return !failed
   }
 
+  /** The resources a module that follows only what is in use was last told. */
+  let followed = new Set<string>()
+  /**
+   * Has the module report its resources: all of them, or, when it follows only what is in use, those. Not `everything`
+   * means only the ones that came into use. False when something failed.
+   */
+  async function read(everything: boolean) {
+    if (live !== 'used') return refresh(keys)
+    let used: ReadonlySet<string>
+    try { used = await connection.used?.() ?? new Set() } catch {
+      log('warn', 'Haku could not look up what is in use.')
+      return false
+    }
+    const now = keys.filter(key => used.has(key))
+    const before = followed
+    if (!everything && now.length === before.size && now.every(key => before.has(key))) return true
+    // Told first, so nothing the module sends from here on is left out.
+    connection.onFollow?.(now)
+    const result = await call('follow', [now])
+    if (result.error) return false
+    followed = new Set(now)
+    return refresh(everything ? now : now.filter(key => !before.has(key)))
+  }
+
   /** The saved sign-in. A connection test starts signed out: the Owner signs in once the connection exists. */
   async function signIn() {
     if (!definition!.runtime.oauth) return undefined
@@ -441,7 +476,8 @@ export async function connectRuntimeModule(
       while (changes.size && !signal.aborted) {
         const added = await write(applyBatch)
         if (!added) continue
-        if (added.length) await refresh(added)
+        if (live === 'used') usageChanged()
+        else if (added.length) await refresh(added)
         await sleep(changeIntervalMs, undefined, { signal })
       }
     } catch { lifetime.abort() } finally { changing = false }
@@ -545,7 +581,7 @@ export async function connectRuntimeModule(
       }
       record(resources)
       follow()
-      await refresh(keys)
+      if (!await read(true)) unread = true
       if (refused) throw refused
       await emit({ type: 'baseline.end', snapshotId })
       baseline = true
@@ -558,11 +594,12 @@ export async function connectRuntimeModule(
       const aborted = new Promise<never>((_, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }) })
       aborted.catch(() => {})
       while (live && !signal.aborted) {
-        if (!unread) await Promise.race([new Promise<void>(resolve => { wake = resolve }), aborted, exited, refusal, gone])
-        unread = false
+        if (!unread && !useChanged) await Promise.race([new Promise<void>(resolve => { wake = resolve }), aborted, exited, refusal, gone])
+        const everything = unread
+        unread = useChanged = false
         // Coming up asks again.
         if (!up) continue
-        if (await Promise.race([refresh(keys), exited, refusal, gone])) {
+        if (await Promise.race([read(everything), exited, refusal, gone])) {
           failures = 0
           continue
         }
@@ -615,6 +652,8 @@ export async function connectRuntimeModule(
       if (result.error) throw new RuntimeModuleError(moduleProblem(result.error) ?? 'The extension could not search.')
       return readOptions(result.value)
     },
+    /** What displays or Studio use may have changed: tells the module, when it follows only that. */
+    usageChanged,
     /** Reads one of a live module's resources again, after a command left its value uncertain. */
     reread(key: string) {
       if (live && baseline && !signal.aborted) refresh([key]).catch(() => {})
@@ -647,7 +686,8 @@ export async function connectRuntimeModule(
       } catch { return false }
       void applyChanges()
       // A changed resource reads again from its next report, so every listed one reports now.
-      if (keys.length) await refresh(keys)
+      if (live === 'used') readAgain()
+      else if (keys.length) await refresh(keys)
       return true
     },
     /**

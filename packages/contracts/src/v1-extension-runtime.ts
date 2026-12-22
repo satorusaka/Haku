@@ -141,6 +141,8 @@ export function runtimeIssues(
   return issues
 }
 
+export const runtimeLiveSchema = z.union([z.boolean(), z.literal('used')])
+
 /**
  * The manifest's `runtime` block: the extension ships a module that Haku runs in its sandbox. Settings come from
  * `connection.settings`; `sendTo` names where each secret setting may go, and `location` asks for the household location.
@@ -151,8 +153,11 @@ export const v1ExtensionRuntimeSchema = z.strictObject({
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
   }),
   refreshSeconds: runtimeRefreshSecondsSchema.default(30),
-  /** Values arrive over the module's connections (HAK-562): fresh while those are up, with no timed refresh. */
-  live: z.boolean().optional(),
+  /**
+   * Values arrive over the module's connections (HAK-562): fresh while those are up, with no timed refresh. With `used`,
+   * Haku tells the module's `follow` handler which resources are in use, and keeps no values of the others (HAK-564).
+   */
+  live: runtimeLiveSchema.optional(),
   network: runtimeNetworkSchema.default([]),
   local: runtimeLocalSchema.default([]),
   addresses: runtimeAddressesSchema.default([]),

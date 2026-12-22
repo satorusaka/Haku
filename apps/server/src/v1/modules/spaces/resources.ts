@@ -56,6 +56,8 @@ function presentResource<Row extends ResourceRow>({ retired, enabled, resourceEn
   let availability: ResourceSummary['availability'] = retired ? 'retired' : 'unavailable'
   const values: Record<string, unknown> = {}
   if (observations && enabled && resourceEnabled && !retired) {
+    // Nothing is wrong with a resource the provider only leaves out because nothing uses it (HAK-564).
+    if (connected && observations.idle(resource.integrationId, generation, resource.id)) availability = 'ready'
     for (const capability of resource.capabilities) {
       const value = observations.read(resource.integrationId, generation, resource.id, capability, connected)
       if (value.availability === 'ready') availability = 'ready'

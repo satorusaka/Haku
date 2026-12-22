@@ -31,7 +31,7 @@ export const defaultRunnerLimits: RunnerLimits = {
   responseBytes: 2 * 1024 * 1024, photoBytes: 25 * 1024 * 1024, photosInFlight: 4, calendarBytes: 10 * 1024 * 1024, requestMs: 10_000, inFlight: 4, burst: 300, perMinute: 600,
 }
 
-export type RunnerHandler = 'catalog' | 'refresh' | 'invoke' | 'message' | 'history' | 'calendar' | 'options' | 'check' | 'browse' | 'search' | 'resolve'
+export type RunnerHandler = 'catalog' | 'refresh' | 'follow' | 'invoke' | 'message' | 'history' | 'calendar' | 'options' | 'check' | 'browse' | 'search' | 'resolve'
 
 /** Messages from the server to a runner. */
 export type RunnerRequest =
