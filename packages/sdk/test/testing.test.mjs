@@ -38,6 +38,19 @@ test('fills in secrets where they may go, and refuses hosts the extension doesnâ
   assert.equal(module.logs[0].level, 'warn')
 })
 
+test('reads a calendar file as Haku does', async t => {
+  const module = await start(t, `${catalog}export async function refresh(ctx) {
+    const { events } = await ctx.readCalendar('https://api.example.com/' + ctx.secret('address'), { start: '2026-12-22', end: '2026-12-29' })
+    return ${report('{ value: events.length }')}
+  }`, {
+    settings: [{ key: 'address', label: 'Address', secret: true }], runtime: { network, sendTo: { address: ['api.example.com'] } },
+  }, { settings: { address: 'private.ics' }, household: { latitude: 1, longitude: 2, timeZone: 'Asia/Singapore' },
+    respond: ({ url }) => new Response(url.pathname === '/private.ics'
+      ? 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261201T010000Z\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR' : 'no') })
+  await module.catalog()
+  assert.deepEqual((await module.refresh())[0].value, { value: 7 })
+})
+
 test('refuses settings an Owner couldnâ€™t save', async t => {
   await assert.rejects(start(t, `${catalog}export const refresh = () => []`, { settings: [{ key: 'apiKey', label: 'API key', secret: true }] }), /apiKey: /)
 })
