@@ -179,3 +179,67 @@ test('photos shaped like the screen are preferred', () => {
   assert.deepEqual(shapedLike([wide], { width: 800, height: 1280 }, 'match'), [wide], 'the rest when none are')
   assert.deepEqual(shapedLike([wide, tall], { width: 800, height: 1280 }, 'any'), [wide, tall])
 })
+
+test('a tap shows the next photo at once and gives it its whole time (HAK-566)', async () => {
+  const t = setup()
+  await t.set(photos(3))
+  await t.run(true)
+  await t.pass(50_000)
+  t.player.next(); await settle()
+  assert.equal(t.shown(), '2')
+  assert.equal(t.player.getSnapshot().asked, true)
+  await t.pass(59_000); assert.equal(t.shown(), '2')
+  await t.pass(1000); assert.equal(t.shown(), '3')
+  assert.equal(t.player.getSnapshot().asked, undefined, 'a photo whose time had come')
+  t.player.next(); await settle()
+  assert.equal(t.shown(), '1', 'round again')
+})
+
+test('quick taps skip ahead, one photo each, even while one loads (HAK-566)', async () => {
+  const t = setup()
+  await t.set(photos(6))
+  await t.run(true)
+  const arrive = []
+  t.reach.ok = () => new Promise(resolve => arrive.push(() => resolve(true)))
+  t.player.next(); t.player.next(); t.player.next()
+  await settle()
+  arrive.forEach(run => run())
+  await settle()
+  assert.equal(t.shown(), '4')
+})
+
+test('two taps with two photos still change it (HAK-566)', async () => {
+  const t = setup()
+  await t.set(photos(2))
+  await t.run(true)
+  t.player.next(); t.player.next()
+  await settle()
+  assert.equal(t.shown(), '2')
+})
+
+test('a tap goes past a photo that is out of reach, and keeps this one when all are (HAK-566)', async () => {
+  const t = setup()
+  await t.set(photos(4))
+  await t.run(true)
+  t.reach.ok = src => src !== '/2'
+  t.player.next(); await settle()
+  assert.equal(t.shown(), '3')
+  t.reach.ok = () => false
+  t.player.next(); await settle()
+  assert.equal(t.shown(), '3')
+  t.reach.ok = () => true
+  t.player.next(); await settle()
+  assert.equal(t.shown(), '4', 'the next tap starts from the photo on screen')
+})
+
+test('there is a next photo only with more than one (HAK-566)', async () => {
+  const t = setup()
+  assert.equal(t.player.hasNext(), false)
+  await t.set(photos(1))
+  await t.run(true)
+  assert.equal(t.player.hasNext(), false)
+  t.player.next(); await settle()
+  assert.equal(t.shown(), '1')
+  await t.set(photos(2))
+  assert.equal(t.player.hasNext(), true)
+})
