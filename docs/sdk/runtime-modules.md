@@ -117,7 +117,7 @@ globalThis.__module = {
   async refresh(ctx, keys) { return keys.map(key => ({ key, capability: 'satorusaka.sgbus.arrivals.v1', value: { /* report */ } })) },
   // Optional, with actions: true. Returns 'accepted' or 'declined'.
   async invoke(ctx, { key, capability, action, args }) { return 'accepted' },
-  // Optional. What happened on the module's connections, in order, up to 50 events a call. Returns reports, as refresh does.
+  // Optional. What happened on the module's connections, in order, up to 50 events or 128 KiB of messages a call. Returns reports, as refresh does.
   async message(ctx, events) { return [] },
   // Optional, with a runtime.history offer. One bounded report for one resource, or null when it has none.
   async history(ctx, { key, kind, window, windowName, resolution, maxItems, zone }) { return { unit: '°C', samples: [], coverage: [] } },
