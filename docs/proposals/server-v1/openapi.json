@@ -233,6 +233,73 @@
         }
       }
     },
+    "/api/v1/auth/bootstrap/code": {
+      "post": {
+        "operationId": "renewBootstrapCode",
+        "summary": "Print a new setup code in the server log",
+        "tags": [
+          "auth"
+        ],
+        "security": [],
+        "x-authorization": "Public",
+        "description": "The code is never returned. A code that still works is kept.",
+        "responses": {
+          "204": {
+            "description": "The server log has a code that works"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/setup/finish": {
+      "post": {
+        "operationId": "finishSetup",
+        "summary": "End the guided first-time setup",
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "responses": {
+          "204": {
+            "description": "Setup is finished"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/auth/session": {
       "post": {
         "operationId": "signIn",
@@ -10541,6 +10608,10 @@
           "bootstrapRequired": {
             "type": "boolean"
           },
+          "setupOpen": {
+            "type": "boolean",
+            "description": "The signed-in Owner hasn't finished the guided first-time setup."
+          },
           "oidcAvailable": {
             "type": "boolean"
           },
@@ -10557,6 +10628,7 @@
         },
         "required": [
           "bootstrapRequired",
+          "setupOpen",
           "oidcAvailable",
           "account"
         ]

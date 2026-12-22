@@ -33,14 +33,14 @@ import { registerWidgetRoutes } from '../widgets/routes.ts'
 import { registerWidgetFormat } from '../widgets/format.ts'
 import { disableEditor, enableEditor, listAccounts } from './accounts.ts'
 import { requireOwner, requireSession, sessionCookie } from './http.ts'
-import { initializeHousehold, normalizeUsername } from './bootstrap.ts'
+import { finishSetup, initializeHousehold, newSetupCode, normalizeUsername, setupFinished } from './bootstrap.ts'
 import { createEditorInvitation, listEditorInvitations, redeemEditorInvitation, revokeEditorInvitation } from './invitations.ts'
 import { createAuthLimits } from './limits.ts'
 import { registerOidcRoutes } from './oidc.ts'
 import type { OidcOptions } from './oidc.ts'
 import { hashPassword, verifyPassword } from './password.ts'
 import { accountPassword, changePassword } from './recovery.ts'
-import { bootstrapRequired, currentSession, digestToken, listSessions, loginCandidate, replaceSession, revokeSession } from './sessions.ts'
+import { bootstrapRequired, currentSession, digestToken, listSessions, loginCandidate, opaqueToken, replaceSession, revokeSession } from './sessions.ts'
 import type { Account } from './sessions.ts'
 
 const cookieOptions = { path: '/', httpOnly: true, secure: true, sameSite: 'lax' } as const
@@ -56,6 +56,8 @@ const passwordChange = z.strictObject({ currentPassword: z.string().min(1).max(2
 const invitationInput = z.strictObject({ spaceIds: z.array(z.uuid().toLowerCase()).min(1).max(32)
   .refine(ids => ids.length === new Set(ids).size) })
 
+type SetupCode = { digest: Buffer; expiresAt: number }
+
 export type LocalIdentityOptions = {
   pool: Pool
   origin: string
@@ -64,7 +66,9 @@ export type LocalIdentityOptions = {
   serverVersion?: string
   /** How often the Overview samples fleet health; five minutes unless a test needs it sooner. */
   overviewSampleMs?: number
-  setup?: { digest: Buffer; expiresAt: number }
+  setup?: SetupCode
+  /** Prints a new setup code where only someone who runs this server can read it. */
+  announceSetupCode?: (code: string) => void
   oidc?: OidcOptions['provider']
   oidcFetch?: OidcOptions['providerFetch']
   integrations?: ReturnType<typeof createIntegrationLifecycle>
@@ -135,13 +139,36 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   const { readPage, pageOf } = createPaging(cursorKey)
 
   app.get('/api/v1/auth/state', async request => {
-    const [needed, signedIn] = await Promise.all([
+    const [needed, signedIn, finished] = await Promise.all([
       bootstrapRequired(pool),
       currentSession(pool, request.cookies[sessionCookie]),
+      setupFinished(pool),
     ])
     let account: Account | null = null
     if (signedIn) account = presentAccount(signedIn.id, signedIn.username, signedIn.role, signedIn.oidcLinked)
-    return { bootstrapRequired: needed, oidcAvailable: Boolean(options.oidc), account }
+    return { bootstrapRequired: needed, setupOpen: account?.role === 'owner' && !finished, oidcAvailable: Boolean(options.oidc), account }
+  })
+
+  // Someone on the network can ask for a code but never sees it: it only goes to the server's log. A code that still
+  // works is left alone, so asking again can't cut off whoever is using it.
+  app.post('/api/v1/auth/bootstrap/code', { bodyLimit: 1024 }, async (request, reply) => {
+    if (!limits.allow(`bootstrap-code:${request.ip}`, 5)) throw throttle()
+    if (!(await bootstrapRequired(pool))) throw new V1Problem(409, 'OWNER_EXISTS', 'Conflict')
+    if (options.announceSetupCode && (!setup || setup.expiresAt <= Date.now())) {
+      const code = opaqueToken()
+      setup = newSetupCode(code)
+      options.announceSetupCode(code)
+    }
+    return reply.code(204).send()
+  })
+
+  // The guided first-time setup is over: the Owner published a first page, or chose to finish later.
+  app.post('/api/v1/setup/finish', { bodyLimit: 1024 }, async (request, reply) => {
+    const owner = await requireOwner(pool, request)
+    await inV1Transaction(pool, async db => {
+      if (await finishSetup(db)) await recordAudit(db, humanAudit(owner, request.id), 'setup.finish', [owner.id])
+    })
+    return reply.code(204).send()
   })
 
   app.post('/api/v1/auth/bootstrap', { bodyLimit: 4096 }, async (request, reply) => {

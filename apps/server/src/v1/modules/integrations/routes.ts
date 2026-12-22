@@ -11,6 +11,7 @@ import { listProviders } from './provider-list.ts'
 import { listIntegrationWriteImpact, setIntegrationWritePolicy } from './write-policy.ts'
 import { adapterSettingsInputSchema, addressSuitsProvider, integrationConfigurationFields, integrationCredentialSchema, integrationUpdateSchema } from './catalog.ts'
 import { readSettingsDeclaration } from './adapter-context.ts'
+import { setupFinished } from '../identity/bootstrap.ts'
 import type { createIntegrationLifecycle } from './lifecycle.ts'
 import { listIntegrations, readIntegration, readIntegrationConfiguration, readIntegrationImpact } from './lifecycle-store.ts'
 
@@ -202,14 +203,15 @@ export function registerIntegrationRoutes(
     catch { return reply.redirect('/studio/?signIn=signed-out', 303) }
     try {
       const { id } = await lifecycle.finishSignIn(query.state, query.code ?? null, query.error ?? null, owner.id, origin, humanAudit(owner, request.id))
-      return reply.redirect(`/studio/integrations/${id}?signIn=signed-in`, 303)
+      return reply.redirect(`/studio/${await setupFinished(pool) ? `integrations/${id}` : 'setup'}?signIn=signed-in`, 303)
     } catch (error) {
       if (!(error instanceof V1Problem)) throw error
       const { integrationId: id, providerError, strategy } = error as { integrationId?: string; providerError?: string; strategy?: string }
       const testResult = error.details?.testResult
       const outcome = new URLSearchParams({ signIn: error.code, ...providerError ? { providerError } : {}, ...testResult ? { testResult } : {} })
       // A new Home Assistant connection that didn't sign in goes back to adding one, with the address kept in Studio.
-      const to = id ? `/studio/integrations/${id}` : strategy === 'home-assistant' ? '/studio/integrations/new' : '/studio/integrations'
+      // During first-time setup, the Owner goes back to its integrations step.
+      const to = !await setupFinished(pool) ? '/studio/setup' : id ? `/studio/integrations/${id}` : strategy === 'home-assistant' ? '/studio/integrations/new' : '/studio/integrations'
       return reply.redirect(`${to}?${outcome}`, 303)
     }
   })

@@ -121,6 +121,12 @@ test('an Owner signs in with Home Assistant to add a connection, signs in again,
   const refused = await owner('POST', '/integrations/sign-in', { provider: 'home-assistant', endpoint: 'http://93.184.216.34:8123' }, 422)
   assert.equal(refused.testResult, 'restrictedEndpoint')
 
+  // During first-time setup the Owner goes back to it, whatever came of the sign-in (HAK-531).
+  const early = authorize((await owner('POST', '/integrations/sign-in', { provider: 'home-assistant', endpoint: fixture.origin })).authorizeUrl)
+  assert.equal((await callback({ state: early.asked.state, error: 'access_denied' })).headers.location,
+    '/studio/setup?signIn=OAUTH_DENIED&providerError=access_denied')
+  await owner('POST', '/setup/finish', undefined, 204)
+
   // Studio asks for Home Assistant's login page: Haku's origin as client ID, the callback on the same origin, PKCE.
   const { authorizeUrl } = await owner('POST', '/integrations/sign-in', { provider: 'home-assistant', endpoint: fixture.origin })
   const page = new URL(authorizeUrl)
