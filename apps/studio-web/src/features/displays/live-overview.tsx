@@ -14,6 +14,7 @@ import { isNotFound, problemMessage } from "@/api/errors"
 import { useDisplayLive, keys, useDisplay, useDisplayConfiguration, useDisplayScreen, useDisplaySettings, useFleet, useHouseholdFormats, studioHourCycle } from "@/api/queries"
 import { useWatchSpaceValues } from "@/api/studio-stream"
 import { CopyField, copyFieldValue } from "@/components/haku/copy-field"
+import { DisplayBezel } from "@/components/haku/display-bezel"
 import { EmptyState } from "@/components/haku/empty-state"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -170,13 +171,14 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
   const list = configuration ? rotationPages(configuration) : []
   const current = (configuration ? orderedPages(configuration) : []).find(page => page.id === shown) ?? list[0]
   const since = screen?.showing?.since
-  const caption = selected && selected !== onScreen ? "Preview · not on the screen"
+  const previewing = Boolean(selected && selected !== onScreen)
+  const caption = previewing ? "Preview · not on the screen"
     : state === "online" ? `On screen now${since ? ` · since ${time(since)}` : ""}`
       : state === "offline" ? `Last thing it showed${since ? ` · ${time(since)}` : ""}`
         : "Preview of the Home page · not on a screen yet"
-  const frame = (content: ReactNode) => <div className="mx-auto w-full max-w-[640px] rounded-[22px] border border-haku-divider bg-black p-2.5 shadow-lg/10">
-    <div className="relative overflow-hidden rounded-[14px]">{content}</div>
-  </div>
+  const still = useStillSnapshot(snapshot)
+  const profile = configuration?.profiles[configuration.defaultOrientation] ?? display.profile
+  const ratio = profile ? profile.widthCssPx / profile.heightCssPx : 5 / 3
 
   if (!display.activeRevisionId) return <Section title="Preview">
     <EmptyState icon={<StudioIcon icon={DisplayIcon} />} title="Not published yet"
@@ -185,32 +187,60 @@ function NowShowing({ display, state, screen, snapshot, loading, owner }: {
   </Section>
   if (!owner) return null
 
-  return <Section title={state === "none" ? "Preview" : "Now showing"} aside={<span className="text-xs text-haku-tertiary">{caption}</span>}>
-    <div className="grid gap-4 p-4">
-      {frame(snapshot && current ? <>
-        <div className={cn(state === "offline" && !selected && "opacity-60 saturate-50")}>
-          <PageMiniature displayId={display.id} snapshot={snapshot} pageId={current.id} />
+  return <Section title={state === "none" || previewing ? "Preview" : "Now showing"} aside={<span className="text-xs text-haku-tertiary">{caption}</span>}>
+    <div className={cn("grid justify-items-center gap-6 px-4 pt-7", still && list.length > 1 ? "pb-4" : "pb-7")}>
+      {/* As wide as the card allows, up to a height that keeps a portrait screen and its pages in view together. */}
+      <DisplayBezel size={bezel} style={{ width: `min(100% - ${2 * bezel}px, 40rem, 28rem * ${ratio})` }}>
+        <div className="bg-[#0b0c0e]" style={{ aspectRatio: ratio }}>
+          {snapshot && current ? <div className={cn(state === "offline" && !selected && "opacity-60 saturate-50")}>
+            <PageMiniature displayId={display.id} snapshot={snapshot} pageId={current.id} />
+          </div> : <div className="grid size-full place-items-center text-xs text-white/60">{loading ? <Spinner /> : "Preview unavailable"}</div>}
         </div>
-        {state === "offline" && !selected && <span className="absolute right-3 bottom-3 rounded-full bg-black/70 px-2.5 py-1 text-xs text-white backdrop-blur">Last known</span>}
-      </> : <div className="grid aspect-[5/3] place-items-center text-xs text-white/60">{loading ? <Spinner /> : "Preview unavailable"}</div>)}
-      {snapshot && list.length > 1 && <ul aria-label="Pages" className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-4">
+        {snapshot && current && state === "offline" && !selected && <span className="absolute right-3 bottom-3 rounded-full bg-black/70 px-2.5 py-1 text-xs text-white backdrop-blur">Last known</span>}
+      </DisplayBezel>
+      {still && list.length > 1 && <ul aria-label="Pages" className="m-0 flex w-full list-none flex-wrap justify-center gap-1 p-0">
         {list.map(page => {
           const active = current?.id === page.id
-          return <li key={page.id}><button type="button" aria-pressed={active} onClick={() => setSelected(page.id === onScreen ? null : page.id)}
-            className={cn("group grid w-full gap-1.5 rounded-lg p-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-accent" : "hover:bg-accent/50")}>
+          const showing = page.id === onScreen && state !== "none"
+          return <li key={page.id} style={{ width: pageWidth(ratio) }}><button type="button" aria-pressed={active} onClick={() => setSelected(page.id === onScreen ? null : page.id)}
+            className={cn("grid w-full gap-1.5 rounded-lg p-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-accent" : "hover:bg-accent/50")}>
             <span className={cn("block overflow-hidden rounded-md border bg-black", active ? "border-cta" : "border-haku-divider")}>
-              <PageMiniature displayId={display.id} snapshot={snapshot} pageId={page.id} />
+              <PageMiniature displayId={display.id} snapshot={still} pageId={page.id} />
             </span>
             <span className="flex min-w-0 items-center gap-1.5 px-0.5 text-xs">
               {page.id === configuration!.homePageId && <StudioIcon icon={Home01Icon} className="size-3.5 shrink-0 text-haku-tertiary" aria-label="Home page" />}
-              <span className="truncate">{page.name}</span>
-              {page.id === onScreen && state !== "none" && <span className="ms-auto shrink-0 font-mono text-[10px] tracking-[0.08em] text-cta uppercase">{state === "offline" ? "Last shown" : "Showing"}</span>}
+              <span className="truncate" title={page.name}>{page.name}</span>
+              {showing && <span role="img" aria-label={state === "offline" ? "Last shown" : "Showing"}
+                className={cn("ms-auto size-1.5 shrink-0 rounded-full", state === "offline" ? "bg-warning" : "bg-haku-positive")} />}
             </span>
           </button></li>
         })}
       </ul>}
     </div>
   </Section>
+}
+
+const bezel = 10
+
+/** Small pages of about the same area whatever the screen's shape: two or more across on a phone, three when portrait. */
+const pageWidth = (ratio: number) => `min(${(11.5 * Math.sqrt(ratio / 1.6)).toFixed(2)}rem, ${ratio < 1 ? "(100% - 0.5rem) / 3" : "(100% - 0.25rem) / 2"})`
+
+const stillMs = 60_000
+
+/**
+ * The snapshot as it was up to a minute ago. New values arrive as often as every second and redrawing every page for
+ * each is slow, so only the large preview follows them. A newly published revision shows at once.
+ */
+function useStillSnapshot(snapshot: V1RuntimeSnapshot | null) {
+  const latest = useRef(snapshot)
+  const [still, setStill] = useState(snapshot)
+  if (still?.revisionId !== snapshot?.revisionId) setStill(snapshot)
+  useEffect(() => { latest.current = snapshot }, [snapshot])
+  useEffect(() => {
+    const timer = setInterval(() => setStill(latest.current), stillMs)
+    return () => clearInterval(timer)
+  }, [])
+  return still
 }
 
 /** What the screen has beside what the draft holds. */
