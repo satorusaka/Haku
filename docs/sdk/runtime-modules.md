@@ -150,7 +150,7 @@ Haku saves changes within about a quarter of a second, keeps the newest for each
 
 - `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku doesn't follow them. Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.
 - `ctx.readCalendar(url, { start, end, zone, maxItems, headers })` reads a calendar file. See [Calendar files](#calendar-files).
-- `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations.
+- `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations. `ctx.hasSecret(key)` says whether the Owner filled it in, for one they may leave out.
 - `ctx.address(key, id)` stands for a private link the Owner saved. See [Private links](#private-links).
 - `ctx.keyRejected(reason)` is an error to throw when the service refuses the Owner's API key. See [Signing in with an API key](#signing-in-with-an-api-key).
 - `ctx.settings` (a `number` setting as a number, a `toggle` as a boolean, the rest as text), `ctx.household`, `ctx.oauth` (`{ signedIn, renew() }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)`, `ctx.now()` and `ctx.time`: `ctx.time.date(at, zone)` is the date somewhere at a time, and `ctx.time.midnight('2026-12-22', zone)` is when a date starts there, as a UTC time. The zone is the household's by default. A module has no `Intl`.
