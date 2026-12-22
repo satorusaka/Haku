@@ -4,7 +4,8 @@ import { networkInterfaces } from 'node:os'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
-import { connectHomeAssistant, weatherReport } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { extension, connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
+import { weatherReport } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>
@@ -130,7 +131,7 @@ test('Home Assistant serves weather entities with forecasts from weather.get_for
   assert.equal(reported.availability, 'ready')
   assert.equal(reported.value.condition, 'sunny')
   assert.equal(reported.value.location, 'Tiong Bahru', "the household's location name in Home Assistant")
-  assert.equal(updates.find(update => update.type === 'ready').providerName, 'Tiong Bahru', 'a new connection can be named after it')
+  if (!extension) assert.equal(updates.find(update => update.type === 'ready').providerName, 'Tiong Bahru', 'a new connection can be named after it')
   assert.deepEqual(reported.value.hourly.map(hour => hour.condition), ['pouring'])
   assert.equal(reported.value.high, null, 'a daily forecast the integration does not offer is left out')
   assert.deepEqual(fixture.serviceCalls.filter(call => call.domain === 'weather').map(call => [call.service, call.service_data.type, call.return_response]).sort(),

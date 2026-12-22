@@ -5,7 +5,10 @@ import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
 import { checkCalendarRange } from '@haku/contracts/v3'
-import { calendarRangeReport, calendarReport, connectHomeAssistant, mediaOptionService, mediaReport, reportText } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { calendarRangeReport, calendarReport, mediaReport } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { extension, firstChange, connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
+import { mediaOptionService } from '../../../extensions/home-assistant/src/media.ts'
+import { reportText } from '../../../extensions/home-assistant/src/state.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>
@@ -22,12 +25,13 @@ async function waitFor(predicate) {
   assert.fail('Expected adapter update was not received.')
 }
 
+const picture = '/api/media_player_proxy/media_player.kitchen?token=secret-token&cache=4f2a'
 const speaker = (state, attributes = {}, last_updated = '2026-11-30T09:00:00.000000+00:00') => ({
   entity_id: 'media_player.kitchen', state, last_updated,
   attributes: {
     friendly_name: 'Kitchen speaker', supported_features: 1 | 2 | 4 | 16 | 32 | 16384, volume_level: 0.35,
     media_title: 'Blue in Green', media_artist: 'Miles Davis', media_album_name: 'Kind of Blue', source: 'Spotify',
-    entity_picture: '/api/media_player_proxy/media_player.kitchen?token=secret-token&cache=4f2a', media_duration: 337,
+    entity_picture: picture, media_duration: 337,
     media_position: 12.5, media_position_updated_at: '2026-11-30T09:00:00+00:00', ...attributes,
   },
 })
@@ -195,8 +199,8 @@ test('Home Assistant serves media players and calendars, reports playback change
   t.after(() => session.close())
   await waitFor(() => updates.some(update => update.type === 'baseline.end'))
 
-  assert.deepEqual(updates.find(update => update.type === 'ready').capabilities, ['history.sample.v1', 'history.envelope.v1', 'history.delta.v1', 'history.state.v1', 'light.power.v1', 'light.control.v1', 'light.warmth.v1', 'fan.control.v1', 'media.playback.v1', 'calendar.events.v1', 'calendar.range.v1', 'climate.control.v1', 'weather.forecast.v1',
-    'cover.position.v1', 'control.power.v1', 'control.level.v1', 'control.number.v1', 'control.press.v1', 'control.mode.v1', 'sensor.number.v1', 'sensor.state.v1'])
+  assert.deepEqual(new Set(updates.find(update => update.type === 'ready').capabilities), new Set(['history.sample.v1', 'history.envelope.v1', 'history.delta.v1', 'history.state.v1', 'light.power.v1', 'light.control.v1', 'light.warmth.v1', 'fan.control.v1', 'media.playback.v1', 'calendar.events.v1', 'calendar.range.v1', 'climate.control.v1', 'weather.forecast.v1',
+    'cover.position.v1', 'control.power.v1', 'control.level.v1', 'control.number.v1', 'control.press.v1', 'control.mode.v1', 'sensor.number.v1', 'sensor.state.v1']))
   const catalog = updates.find(update => update.type === 'catalog.complete').resources
   assert.deepEqual(catalog.map(resource => [resource.label, resource.capabilities]), [
     ['Fixture front light', ['light.control.v1', 'light.power.v1', 'control.power.v1', 'history.state.v1']], ['Kitchen speaker', ['media.playback.v1']],
@@ -212,20 +216,20 @@ test('Home Assistant serves media players and calendars, reports playback change
   assert.equal(get.return_response, true)
   assert.equal(Date.parse(get.service_data.end_date_time) - Date.parse(get.service_data.start_date_time), 7 * 24 * 3600_000)
 
-  // Playback starting is an event Smart rotate can use; a new track while playing is only an observation.
+  // From the built-in connection, playback starting is an event too, and a new track while playing is only an observation.
   fixture.stateChange('media_player.kitchen', speaker('playing', {}, '2026-11-30T09:00:01.000000+00:00'), speaker('paused'))
-  const started = await waitFor(() => updates.find(update => update.type === 'event' && update.key === playerId))
+  const started = await waitFor(() => firstChange(updates, playerId, 'media.playback.v1'))
   assert.equal(started.capability, 'media.playback.v1')
   assert.equal(started.value.state, 'playing')
   fixture.stateChange('media_player.kitchen', speaker('playing', { media_title: 'So What' }, '2026-11-30T09:00:02.000000+00:00'),
     speaker('playing', {}, '2026-11-30T09:00:01.000000+00:00'))
   await waitFor(() => updates.some(update => update.type === 'observations' && update.observations.some(item => item.value?.title === 'So What')))
-  assert.equal(updates.filter(update => update.type === 'event').length, 1)
+  assert.equal(updates.filter(update => update.type === 'event').length, extension ? 0 : 1)
 
   // A calendar's state changing (an event starting) lists its events again, and a changed list is an event too.
   listed = [{ summary: 'Dinner moved', start: new Date(start + 60_000).toISOString(), end: new Date(start + 3600_000).toISOString() }]
   fixture.stateChange('calendar.family', { ...family, state: 'on', last_updated: new Date().toISOString() }, family)
-  const changed = await waitFor(() => updates.find(update => update.type === 'event' && update.key === calendarId))
+  const changed = await waitFor(() => firstChange(updates, calendarId, 'calendar.events.v1'))
   assert.deepEqual(changed.value.events.map(event => event.title), ['Dinner moved'])
 
   const invocation = (action, args = {}, key = playerId, capability = 'media.playback.v1') => ({
@@ -244,40 +248,45 @@ test('Home Assistant serves media players and calendars, reports playback change
     ['media_pause', undefined], ['media_next_track', undefined], ['volume_set', { volume_level: 0.6 }], ['media_seek', { seek_position: 92.5 }],
   ])
   // A seek needs one position within the capability's range (HAK-161).
-  assert.equal(session.invoke(invocation('seek', { position: -1 })), false)
-  assert.equal(session.invoke(invocation('seek', { position: 30, relative: true })), false)
+  assert.equal(await session.declines(invocation('seek', { position: -1 })), true)
+  assert.equal(await session.declines(invocation('seek', { position: 30, relative: true })), true)
   assert.deepEqual(calls[0].target, { entity_id: 'media_player.kitchen' })
-  assert.equal(session.invoke(invocation('setVolume', { volume: 160 })), false)
-  assert.equal(session.invoke(invocation('play', { now: true })), false)
-  assert.equal(session.invoke(invocation('setPower', { isOn: true })), false)
-  assert.equal(session.invoke(invocation('play', {}, playerId, 'light.power.v1')), false)
-  assert.equal(session.invoke(invocation('refresh', {}, calendarId, 'calendar.events.v1')), false)
+  assert.equal(await session.declines(invocation('setVolume', { volume: 160 })), true)
+  assert.equal(await session.declines(invocation('play', { now: true })), true)
+  assert.equal(await session.declines(invocation('setPower', { isOn: true })), true)
+  assert.equal(await session.declines(invocation('play', {}, playerId, 'light.power.v1')), true)
+  assert.equal(await session.declines(invocation('refresh', {}, calendarId, 'calendar.events.v1')), true)
 
   // Artwork comes through Home Assistant's image proxy with the connection's credential, and only for the reference
   // the player last reported.
   const reference = updates.filter(update => update.type === 'observations').flatMap(update => update.observations)
     .filter(item => item.key === playerId).at(-1).value.artwork
-  assert.equal(reference, '/api/media_player_proxy/media_player.kitchen?cache=4f2a')
-  fixture.images.set(reference, { type: 'image/png', body: Buffer.from('picture') })
+  // The extension's is a whole address with the player's own token, which stays with Haku (HAK-210).
+  assert.equal(reference, extension ? fixture.origin + picture : '/api/media_player_proxy/media_player.kitchen?cache=4f2a')
+  const path = extension ? picture : reference
+  fixture.playerToken = 'secret-token'
+  fixture.images.set(path, { type: 'image/png', body: Buffer.from('picture') })
   const signal = AbortSignal.timeout(2000)
   assert.deepEqual(await session.fetchArtwork(playerId, reference, signal), Buffer.from('picture'))
-  assert.equal(fixture.httpRequests.at(-1).authorization, 'Bearer ' + fixture.credential)
-  assert.equal(await session.fetchArtwork(playerId, '/api/media_player_proxy/media_player.kitchen?cache=other', signal), undefined)
+  assert.equal(fixture.httpRequests.at(-1).authorization, extension ? undefined : 'Bearer ' + fixture.credential)
+  // The artwork route only asks an extension for the reference it reported last.
+  if (!extension) assert.equal(await session.fetchArtwork(playerId, '/api/media_player_proxy/media_player.kitchen?cache=other', signal), undefined)
   assert.equal(await session.fetchArtwork(playerId, '/api/config', signal), undefined)
-  assert.equal(await session.fetchArtwork(calendarId, reference, signal), undefined)
+  if (!extension) assert.equal(await session.fetchArtwork(calendarId, reference, signal), undefined)
   assert.equal(fixture.httpRequests.length, 1, 'nothing else was requested')
   // Home Assistant can send a cover without saying it is an image (HAK-537). Decoding it decides, not its type.
   for (const type of ['', 'application/octet-stream']) {
-    fixture.images.set(reference, { type, body: Buffer.from('picture') })
+    fixture.images.set(path, { type, body: Buffer.from('picture') })
     assert.deepEqual(await session.fetchArtwork(playerId, reference, signal), Buffer.from('picture'))
   }
-  fixture.images.delete(reference)
-  await assert.rejects(session.fetchArtwork(playerId, reference, signal), { code: 'httpStatus' })
+  fixture.images.delete(path)
+  if (extension) assert.equal(await session.fetchArtwork(playerId, reference, signal), undefined)
+  else await assert.rejects(session.fetchArtwork(playerId, reference, signal), { code: 'httpStatus' })
 
   // An action the player doesn't support is refused before Home Assistant is called.
   fixture.stateChange('media_player.kitchen', speaker('playing', { supported_features: 1 }, '2026-11-30T09:00:03.000000+00:00'))
   await waitFor(() => updates.some(update => update.type === 'observations' && update.observations.some(item => item.value?.supports?.next === false)))
-  assert.equal(session.invoke(invocation('next')), false)
+  assert.equal(await session.declines(invocation('next')), true)
   assert.equal(await send(invocation('pause')), 'accepted')
 
   // A player with TURN_ON and TURN_OFF can be switched on and off.
@@ -285,5 +294,5 @@ test('Home Assistant serves media players and calendars, reports playback change
   await waitFor(() => updates.some(update => update.type === 'observations' && update.observations.some(item => item.value?.supports?.setPower === true)))
   assert.equal(await send(invocation('setPower', { isOn: false })), 'accepted')
   assert.deepEqual(fixture.serviceCalls.filter(call => call.domain === 'media_player').at(-1).service, 'turn_off')
-  assert.equal(session.invoke(invocation('setPower', { isOn: 'no' })), false)
+  assert.equal(await session.declines(invocation('setPower', { isOn: 'no' })), true)
 })

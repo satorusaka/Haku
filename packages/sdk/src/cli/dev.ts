@@ -8,9 +8,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { shownAddresses, v2StandardCapabilities } from '@haku/contracts'
+import { shownAddresses } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
-import { calendarCaps, isCivilDate, summarizeHistory } from '@haku/contracts/v3'
+import { calendarCaps, isCivilDate, standardRegistry, summarizeHistory } from '@haku/contracts/v3'
 import type { HistoryRequest } from '@haku/contracts/v3'
 import { askAddressCheck, askCalendar, askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
 import { startRunner } from '@haku/extension-host/host'
@@ -34,7 +34,7 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
   const { manifest, module: code, capabilities } = await openRelease(folder)
   const runtime = runtimeDeclarationFromManifest(manifest)
   if (!runtime || code === undefined) throw new ExtensionProblem(['This extension has no runtime module to run.'])
-  const contracts = new Map<string, V2CapabilityContract>([...Object.entries(v2StandardCapabilities), ...capabilities.map(item => [item.name, item] as const)])
+  const contracts = new Map<string, V2CapabilityContract>([...Object.entries(standardRegistry), ...capabilities.map(item => [item.name, item] as const)])
   const typed = flags.settings ? JSON.parse(readFileSync(resolve(flags.settings), 'utf8')) as Record<string, unknown> : {}
   const { values: settings, issues } = checkSettings(manifest.connection,
     Object.fromEntries(Object.entries(typed).map(([key, value]) => [key, typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)])))

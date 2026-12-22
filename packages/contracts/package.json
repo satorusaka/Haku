@@ -8,6 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./v3": "./src/v3/index.ts",
+    "./mdi-icons": "./src/mdi-icons.ts",
+    "./climate-option-icons": "./src/climate-option-icons.ts",
     "./icon-catalog": "./src/icon-catalog.node.ts"
   },
   "dependencies": {

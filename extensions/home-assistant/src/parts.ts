@@ -2,7 +2,9 @@
 // preset, oscillation and direction, a media player's volume, each a resource of its own with one generic capability. Pure functions over an
 // entity's state, so the session and its tests share them.
 
-import { climateOptionIcons, materialForMdi, type IconName } from '@haku/contracts'
+import type { IconName } from '@haku/contracts'
+import { climateOptionIcons } from '@haku/contracts/climate-option-icons'
+import { materialForMdi } from '@haku/contracts/mdi-icons'
 
 type Attributes = Record<string, unknown>
 export type PartState = { entity_id: string; state: string; attributes: Attributes }

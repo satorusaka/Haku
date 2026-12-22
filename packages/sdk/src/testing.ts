@@ -1,15 +1,17 @@
 // The testing kit: runs an extension's module in the sandbox Haku runs it in, with the same request checks and the same
 // CPU, time, size and rate limits. The test supplies the service's answers, the Owner's settings and the time.
 import { dirname, resolve } from 'node:path'
-import { readAddresses, v2StandardCapabilities } from '@haku/contracts'
+import { readAddresses } from '@haku/contracts'
 import type { PhotoImage, PhotoPick, V2CapabilityContract } from '@haku/contracts'
+import { standardRegistry } from '@haku/contracts/v3'
 import type { CalendarRangeReport, HistoryReport, HistoryRequest } from '@haku/contracts/v3'
 import { askAddressCheck, askCalendar, askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
 import type { Checked } from '@haku/extension-host/check'
+import { eventsForCall } from '@haku/extension-host/connections'
 import type { ConnectionEvent } from '@haku/extension-host/connections'
 import type { RaisedEvent } from '@haku/extension-host/events'
 import { startRunner } from '@haku/extension-host/host'
-import { defaultRunnerLimits, eventsPerCall, keysPerCall } from '@haku/extension-host/protocol'
+import { defaultRunnerLimits, keysPerCall } from '@haku/extension-host/protocol'
 import type { RunnerHandler, RunnerLimits } from '@haku/extension-host/protocol'
 import { PhotoSourceError, householdDate, readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
 import { createResourceList } from '@haku/extension-host/resources'
@@ -97,7 +99,7 @@ export async function startModule(options: StartModuleOptions = {}) {
   let time = options.now === undefined ? Date.now() : new Date(options.now).getTime()
   if (!Number.isFinite(time)) throw new TypeError('now is not a time.')
   const timeZone = options.timeZone ?? options.household?.timeZone ?? 'UTC'
-  const contracts = new Map<string, V2CapabilityContract>([...Object.entries(v2StandardCapabilities), ...release.capabilities.map(item => [item.name, item] as const)])
+  const contracts = new Map<string, V2CapabilityContract>([...Object.entries(standardRegistry), ...release.capabilities.map(item => [item.name, item] as const)])
   const requests: ModuleRequest[] = []
   const logs: { level: string; message: string }[] = []
   const calls: { handler: RunnerHandler; cpuMs: number; wallMs: number }[] = []
@@ -122,7 +124,7 @@ export async function startModule(options: StartModuleOptions = {}) {
     code: release.module, runtime, values, household: options.household ?? null, timeZone, store,
     limits: { ...defaultRunnerLimits, ...options.limits }, now: () => time,
     oauth: { state: options.signedIn === undefined ? null
-      : { accessToken: options.signedIn, refreshToken: 'test', expiresAt: Number.MAX_SAFE_INTEGER, signedInAt: new Date(time).toISOString() }, save: async () => {} },
+      : { accessToken: options.signedIn, refreshToken: 'test', expiresAt: Number.MAX_SAFE_INTEGER, signedInAt: new Date(time).toISOString(), clientId: 'https://haku.test/' }, save: async () => {} },
     onLog: (level, message) => { logs.push({ level, message }) },
     events: { raise: event => { events.set(event.id, event); return undefined }, resolve: id => { events.delete(id) } },
     // Names resolve to a made-up address that passes the checks: public for a declared host or an https link, local for the rest.
@@ -203,7 +205,7 @@ export async function startModule(options: StartModuleOptions = {}) {
     async deliver() {
       const reports: RuntimeReport[] = []
       while (arrived.length) {
-        reports.push(...accept<RuntimeReport>('message', checkReports(await call('message', [arrived.splice(0, eventsPerCall)]), contracts)))
+        reports.push(...accept<RuntimeReport>('message', checkReports(await call('message', [arrived.splice(0, eventsForCall(arrived))]), contracts)))
       }
       return reports
     },

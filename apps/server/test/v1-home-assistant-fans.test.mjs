@@ -7,9 +7,9 @@ import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
 import { argumentsValidator, confirmationFor } from '../src/v1/modules/displays/control-contract.ts'
-import { fanControlReport, fanControlService, fanPresets } from '../src/v1/modules/integrations/providers/home-assistant/fans.ts'
-import { deviceParts, partReport, partService } from '../src/v1/modules/integrations/providers/home-assistant/parts.ts'
-import { connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { fanControlReport, fanControlService, fanPresets } from '../../../extensions/home-assistant/src/fans.ts'
+import { deviceParts, partReport, partService } from '../../../extensions/home-assistant/src/parts.ts'
+import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>

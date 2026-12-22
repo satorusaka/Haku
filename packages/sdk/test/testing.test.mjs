@@ -38,6 +38,14 @@ test('fills in secrets where they may go, and refuses hosts the extension doesnâ
   assert.equal(module.logs[0].level, 'warn')
 })
 
+test('takes the standard capabilities for history and calendar dates', async t => {
+  const module = await start(t, `export const catalog = () => [
+    { key: 'a', label: 'A', capabilities: ['sensor.number.v1', 'history.sample.v1'] }, { key: 'b', label: 'B', capabilities: ['calendar.range.v1'] },
+  ]
+  export const refresh = () => []`)
+  assert.equal((await module.catalog()).length, 2)
+})
+
 test('lists resources a module adds in pages, and follows single changes', async t => {
   const module = await start(t, `const resource = (key, label) => ({ key, label: label ?? key, capabilities: ['sensor.number.v1'] })
   export async function catalog(ctx) { await ctx.resources.upsert([resource('a'), resource('b')]); return [resource('c')] }
@@ -51,6 +59,21 @@ test('lists resources a module adds in pages, and follows single changes', async
   assert.deepEqual(module.resources.map(({ key, label }) => [key, label]), [['b', 'Renamed'], ['c', 'c']])
   assert.match(module.logs[0].message, /no capability demo\.unknown\.v1/)
   assert.equal((await module.refresh()).length, 2, 'refresh reads what is listed now')
+})
+
+test('hands over what arrived in calls as large as Hakuâ€™s, and no larger', async t => {
+  const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+  t.after(() => server.close())
+  server.on('connection', socket => { for (let count = 0; count < 5; count++) socket.send('x'.repeat(60 * 1024)) })
+  const module = await start(t, `export const catalog = async ctx => { await ctx.connections.open('home', ctx.settings.url); return [] }
+  export const refresh = () => []
+  export const message = (ctx, events) => { ctx.log('info', String(events.filter(({ type }) => type === 'message').length)) }`, {
+    settings: [{ key: 'url', label: 'Address' }], runtime: { local: [{ setting: 'url', protocols: ['ws'], purpose: 'Readings' }], live: true },
+  }, { settings: { url: 'ws://home.lan/' }, route: () => ({ address: '127.0.0.1', port: server.address().port }) })
+  await module.catalog()
+  await new Promise(resolve => setTimeout(resolve, 300))
+  await module.deliver()
+  assert.deepEqual(module.logs.map(({ message }) => message), ['2', '2', '1'])
 })
 
 test('says what is in use to a module that follows only that', async t => {

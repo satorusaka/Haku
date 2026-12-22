@@ -1,0 +1,394 @@
+{
+  "formatVersion": 1,
+  "id": "haku.home-assistant",
+  "title": "Home Assistant",
+  "description": "Shows and controls the devices in your Home Assistant.",
+  "icon": "home",
+  "repository": "satorusaka/haku",
+  "version": "1.0.0",
+  "compatibility": {
+    "serverMajor": 1
+  },
+  "sdk": "0.1.0",
+  "widgets": [],
+  "connection": {
+    "settings": [
+      {
+        "key": "url",
+        "label": "Home Assistant address",
+        "type": "address"
+      },
+      {
+        "key": "token",
+        "label": "Access token",
+        "secret": true,
+        "required": false
+      },
+      {
+        "type": "choice",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "bringIn",
+        "icon": "filter_alt",
+        "label": "Bring in",
+        "section": "What Haku brings in",
+        "default": "everything",
+        "options": [
+          {
+            "value": "everything",
+            "label": "Everything"
+          },
+          {
+            "value": "areas",
+            "label": "Chosen areas"
+          },
+          {
+            "value": "labels",
+            "label": "Chosen labels"
+          }
+        ]
+      },
+      {
+        "type": "choices",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "areas",
+        "label": "Areas",
+        "section": "What Haku brings in",
+        "maxItems": 50,
+        "placeholder": "Add an area",
+        "visibleWhen": {
+          "key": "bringIn",
+          "equals": "areas"
+        }
+      },
+      {
+        "type": "choices",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "labels",
+        "label": "Labels",
+        "section": "What Haku brings in",
+        "maxItems": 50,
+        "placeholder": "Add a label",
+        "visibleWhen": {
+          "key": "bringIn",
+          "equals": "labels"
+        }
+      },
+      {
+        "type": "toggle",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "kindLights",
+        "icon": "lightbulb",
+        "label": "Lights",
+        "section": "Kinds",
+        "default": true
+      },
+      {
+        "type": "toggle",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "kindSwitches",
+        "icon": "toggle_on",
+        "label": "Switches and controls",
+        "section": "Kinds",
+        "default": true
+      },
+      {
+        "type": "toggle",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "kindFans",
+        "icon": "mode_fan",
+        "label": "Fans",
+        "section": "Kinds",
+        "default": true
+      },
+      {
+        "type": "toggle",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "kindClimate",
+        "icon": "thermostat",
+        "label": "Climate",
+        "section": "Kinds",
+        "default": true
+      },
+      {
+        "type": "toggle",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "kindCovers",
+        "icon": "blinds",
+        "label": "Covers",
+        "section": "Kinds",
+        "default": true
+      },
+      {
+        "type": "toggle",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "kindMedia",
+        "icon": "speaker",
+        "label": "Media players",
+        "section": "Kinds",
+        "default": true
+      },
+      {
+        "type": "toggle",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "kindSensors",
+        "icon": "sensors",
+        "label": "Sensors",
+        "section": "Kinds",
+        "default": true
+      },
+      {
+        "type": "toggle",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "kindCalendars",
+        "icon": "calendar_month",
+        "label": "Calendars",
+        "section": "Kinds",
+        "default": true
+      },
+      {
+        "type": "toggle",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "kindWeather",
+        "icon": "partly_cloudy_day",
+        "label": "Weather",
+        "section": "Kinds",
+        "default": true
+      },
+      {
+        "type": "choices",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "include",
+        "label": "Also bring in",
+        "section": "Entities",
+        "maxItems": 50,
+        "placeholder": "Add an entity"
+      },
+      {
+        "type": "choices",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "exclude",
+        "label": "Leave out",
+        "section": "Entities",
+        "maxItems": 50,
+        "placeholder": "Leave out an entity"
+      },
+      {
+        "type": "toggle",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "hidden",
+        "icon": "visibility_off",
+        "label": "Hidden sensors",
+        "section": "Entities",
+        "default": false
+      },
+      {
+        "type": "toggle",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "diagnostic",
+        "icon": "build",
+        "label": "Diagnostic and config sensors",
+        "section": "Entities",
+        "default": false
+      },
+      {
+        "type": "choice",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "names",
+        "icon": "label",
+        "label": "Names",
+        "section": "Names",
+        "default": "name",
+        "options": [
+          {
+            "value": "name",
+            "label": "Entity name"
+          },
+          {
+            "value": "area",
+            "label": "Area · name"
+          }
+        ]
+      },
+      {
+        "type": "choice",
+        "secret": false,
+        "required": false,
+        "maxLength": 256,
+        "key": "calendarDays",
+        "icon": "event_upcoming",
+        "label": "Read ahead",
+        "section": "Calendars",
+        "default": "7",
+        "options": [
+          {
+            "value": "7",
+            "label": "1 week"
+          },
+          {
+            "value": "14",
+            "label": "2 weeks"
+          },
+          {
+            "value": "31",
+            "label": "1 month"
+          },
+          {
+            "value": "92",
+            "label": "3 months"
+          }
+        ]
+      }
+    ],
+    "apiKey": {
+      "setting": "token",
+      "create": {
+        "setting": "url",
+        "path": "/profile/security"
+      }
+    }
+  },
+  "runtime": {
+    "module": {
+      "path": "release/runtime.js",
+      "sha256": "bad0b97526e1d4d56366835df35d455784d02181fe2cd1a1df1178343feb15f5"
+    },
+    "live": "used",
+    "refreshSeconds": 300,
+    "actions": true,
+    "calendar": true,
+    "local": [
+      {
+        "setting": "url",
+        "protocols": [
+          "http",
+          "https",
+          "ws",
+          "wss"
+        ],
+        "purpose": "Shows and controls your devices"
+      }
+    ],
+    "sendTo": {
+      "token": [
+        "local:url"
+      ]
+    },
+    "oauth": {
+      "provider": "Home Assistant",
+      "address": "url",
+      "authorizeUrl": "/auth/authorize",
+      "tokenUrl": "/auth/token",
+      "revokeUrl": "/auth/revoke",
+      "clientId": "haku:address",
+      "sendTo": [
+        "local:url"
+      ],
+      "purpose": "Shows and controls your devices"
+    },
+    "history": [
+      {
+        "kind": "sample",
+        "windows": [
+          "6h",
+          "24h",
+          "7d",
+          "localDay",
+          "local7d",
+          "local14d",
+          "localMonth"
+        ],
+        "resolutions": [
+          "raw",
+          "minute"
+        ],
+        "maxItems": 400
+      },
+      {
+        "kind": "envelope",
+        "windows": [
+          "6h",
+          "24h",
+          "7d",
+          "localDay",
+          "local7d",
+          "local14d",
+          "localMonth"
+        ],
+        "resolutions": [
+          "minute",
+          "hour",
+          "day"
+        ],
+        "maxItems": 64
+      },
+      {
+        "kind": "delta",
+        "windows": [
+          "6h",
+          "24h",
+          "7d",
+          "localDay",
+          "local7d",
+          "local14d",
+          "localMonth"
+        ],
+        "resolutions": [
+          "minute",
+          "hour",
+          "day"
+        ],
+        "maxItems": 168
+      },
+      {
+        "kind": "state",
+        "windows": [
+          "6h",
+          "24h",
+          "7d",
+          "localDay",
+          "local7d",
+          "local14d",
+          "localMonth"
+        ],
+        "resolutions": [
+          "raw"
+        ],
+        "maxItems": 200
+      }
+    ]
+  }
+}

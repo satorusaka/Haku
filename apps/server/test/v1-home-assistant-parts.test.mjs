@@ -6,8 +6,8 @@ import { networkInterfaces } from 'node:os'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { iconNames, v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
-import { deviceParts, partReport, partService } from '../src/v1/modules/integrations/providers/home-assistant/parts.ts'
-import { connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { deviceParts, partReport, partService } from '../../../extensions/home-assistant/src/parts.ts'
+import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>
@@ -218,9 +218,9 @@ test('Home Assistant lists device parts, reports them, calls their services and 
     ['fan', 'set_preset_mode', { preset_mode: 'nature' }, { entity_id: 'fan.study' }],
   ])
   // The wrong capability for the part, a value it doesn't offer, or a part it doesn't have: refused before Home Assistant.
-  assert.equal(session.invoke(invocation(climateId + '#fan_mode', 'control.level.v1', 'setLevel', { level: 3 })), false)
-  assert.equal(session.invoke(invocation(climateId + '#fan_mode', 'control.mode.v1', 'setMode', { mode: 'medium' })), false)
-  assert.equal(session.invoke(invocation(playerId + '#preset_mode', 'control.mode.v1', 'setMode', { mode: 'eco' })), false)
+  assert.equal(await session.declines(invocation(climateId + '#fan_mode', 'control.level.v1', 'setLevel', { level: 3 })), true)
+  assert.equal(await session.declines(invocation(climateId + '#fan_mode', 'control.mode.v1', 'setMode', { mode: 'medium' })), true)
+  assert.equal(await session.declines(invocation(playerId + '#preset_mode', 'control.mode.v1', 'setMode', { mode: 'eco' })), true)
 
   // The unit stops listing fan modes: its fan part is retired, and its other parts report the change.
   fixture.stateChange('climate.bedroom', aircon('dry', { ...presets, fan_modes: [] }, '2026-12-04T09:00:05.000000+00:00'), aircon('cool', presets))

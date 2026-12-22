@@ -10,6 +10,7 @@ import type { createBroker } from './broker.ts'
 import { Refused, topicMatches } from './devices.ts'
 import type { Destination } from './devices.ts'
 import { startMqtt } from './mqtt.ts'
+import { eventsPerCall } from './protocol.ts'
 import type { RunnerLimits } from './protocol.ts'
 
 export const connectionLimits = {
@@ -18,6 +19,8 @@ export const connectionLimits = {
   /** The largest message Haku accepts from a device, and the largest the module may send. */
   messageBytes: 256 * 1024,
   sendBytes: 64 * 1024,
+  /** The most message data handed to the module in one call. */
+  callBytes: 128 * 1024,
   /** Requests one connection may have waiting for an answer. */
   requests: 16,
   /** Pages kept for the module to read, over all its connections, and how long it may take over the next one. */
@@ -40,6 +43,25 @@ export type ConnectionEvent = {
   text?: string
   bytes?: number[]
   reason?: string
+}
+
+export const eventBytes = (event: ConnectionEvent) => event.type === 'message' ? event.text?.length ?? event.bytes?.length ?? 0 : 0
+
+/**
+ * How many of the waiting events one `message` call gets: at most `eventsPerCall`, and `connectionLimits.callBytes` of
+ * messages unless the first alone is larger, since what a module says about them all has to fit one answer. What came
+ * before a connection opened again is not handed over with what came after.
+ */
+export function eventsForCall(waiting: readonly ConnectionEvent[]) {
+  let count = 0
+  let bytes = 0
+  while (count < Math.min(eventsPerCall, waiting.length)) {
+    const size = eventBytes(waiting[count]!)
+    if (count && (waiting[count]!.type === 'open' || bytes + size > connectionLimits.callBytes)) break
+    bytes += size
+    count++
+  }
+  return count
 }
 type Broker = ReturnType<typeof createBroker>
 type Data = { text?: unknown; bytes?: unknown }

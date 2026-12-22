@@ -14,9 +14,15 @@ export async function fakeHomeAssistant(t, address, port = 0) {
       request.on('end', () => oauthRequest(url.pathname, Object.fromEntries(new URLSearchParams(body)), response))
       return
     }
+    const bearer = /^Bearer (.*)$/.exec(request.headers.authorization ?? '')?.[1]
+    // Home Assistant's own check of a token.
+    if (url.pathname === '/api/') {
+      return response.writeHead(fixture.accepts(bearer) ? 200 : 401, { 'content-type': 'application/json' }).end('{"message":"API running."}')
+    }
     fixture.httpRequests.push({ path: url.pathname + url.search, authorization: request.headers.authorization })
     const image = fixture.images.get(url.pathname + url.search)
-    if (!image || request.headers.authorization !== 'Bearer ' + fixture.credential) return response.writeHead(image ? 401 : 404).end()
+    // A cover opens with the connection's token, or with the player's own in its address.
+    if (!image || (bearer !== fixture.credential && url.searchParams.get('token') !== fixture.playerToken)) return response.writeHead(image ? 401 : 404).end()
     response.writeHead(200, { 'content-type': image.type }).end(image.body)
   })
   const server = new WebSocketServer({ server: http, verifyClient: (_info, done) => done(!fixture.offline, 503) })
@@ -38,6 +44,8 @@ export async function fakeHomeAssistant(t, address, port = 0) {
     accountId, credential, entityId, registryId,
     origin: 'http://' + address + ':' + http.address().port,
     images: new Map(),
+    /** What Home Assistant puts in a player's `entity_picture`. */
+    playerToken: 'made-up-player-token',
     httpRequests: [],
     states: [original],
     registry: [
@@ -92,22 +100,47 @@ export async function fakeHomeAssistant(t, address, port = 0) {
     json(400, { error: 'unsupported_grant_type' })
   }
   const subscribers = new Map()
+  const changes = new Map()
+  /** `subscribe_entities` in Home Assistant's compressed form: times in seconds, and changes as what was added and removed. */
+  const seconds = value => Date.parse(value) / 1000
+  const compact = ({ state, attributes, last_changed, last_updated }) => {
+    const lu = seconds(last_updated)
+    const lc = last_changed === undefined ? lu : seconds(last_changed)
+    return { s: state, a: attributes, c: 'context', lc, ...lu === lc ? {} : { lu } }
+  }
+  const difference = (before, after) => {
+    const [from, to] = [compact(before), compact(after)]
+    const added = Object.fromEntries(Object.entries(to.a).filter(([name, value]) => JSON.stringify(from.a[name]) !== JSON.stringify(value)))
+    const removed = Object.keys(from.a).filter(name => !(name in to.a))
+    return {
+      '+': { ...from.s === to.s ? {} : { s: to.s }, ...from.lc === to.lc ? (to.lu === undefined ? {} : { lu: to.lu }) : { lc: to.lc }, ...Object.keys(added).length ? { a: added } : {} },
+      ...removed.length ? { '-': { a: removed } } : {},
+    }
+  }
   server.on('connection', (socket, request) => {
     assert.equal(request.url, '/api/websocket')
     assert.equal(request.headers.authorization, undefined)
     let authenticated = false
+    /** Home Assistant reads what comes after the sign-in once it has checked it. */
+    let checking
+    /** What changed since this connection was made: the states it lists don't include it. */
+    const changedSince = new Map()
+    changes.set(socket, changedSince)
     const send = message => socket.send(JSON.stringify(message))
     send({ type: 'auth_required', ha_version: '2026.10.0' })
-    socket.on('close', () => { subscribers.delete(socket) })
+    socket.on('close', () => { subscribers.delete(socket); changes.delete(socket) })
     socket.on('message', async raw => {
       const message = JSON.parse(raw.toString())
+      if (message.type !== 'auth') await checking
       if (!authenticated) {
         assert.equal(message.type, 'auth')
-        await fixture.beforeAuth(message.access_token)
-        if (socket.readyState !== socket.OPEN) return
-        authenticated = fixture.accepts(message.access_token)
-        send({ type: authenticated ? 'auth_ok' : 'auth_invalid', ha_version: '2026.10.0' })
-        return
+        checking = (async () => {
+          await fixture.beforeAuth(message.access_token)
+          if (socket.readyState !== socket.OPEN) return
+          authenticated = fixture.accepts(message.access_token)
+          send({ type: authenticated ? 'auth_ok' : 'auth_invalid', ha_version: '2026.10.0' })
+        })()
+        return checking
       }
       const { type, id } = message
       if (type.startsWith('config/entity_registry/')) fixture.registryRequests.push(message)
@@ -132,9 +165,26 @@ export async function fakeHomeAssistant(t, address, port = 0) {
         send({ type: 'result', id, success: false, error: { code: 'unknown_command' } })
         return
       }
+      if (type === 'subscribe_entities') {
+        const subscriptions = subscribers.get(socket) ?? new Map()
+        const last = new Map(message.entity_ids.flatMap(entity => {
+          const known = changedSince.get(entity) ?? fixture.states.find(item => item.entity_id === entity)
+          return known ? [[entity, known]] : []
+        }))
+        subscriptions.set('entities ' + id, { id, send, last, wanted: new Set(message.entity_ids) })
+        subscribers.set(socket, subscriptions)
+        send({ type: 'result', id, success: true, result: null })
+        send({ type: 'event', id, event: { a: Object.fromEntries([...last].map(([entity, item]) => [entity, compact(item)])) } })
+        return
+      }
+      if (type === 'unsubscribe_events') {
+        subscribers.get(socket)?.delete('entities ' + message.subscription)
+        send({ type: 'result', id, success: true, result: null })
+        return
+      }
       const results = {
         'auth/current_user': { id: fixture.accountId, is_admin: false },
-        get_states: fixture.states,
+        get_states: fixture.states.flatMap(item => changedSince.has(item.entity_id) ? changedSince.get(item.entity_id) ?? [] : item),
         'config/entity_registry/list': fixture.registry,
         'config/entity_registry/list_for_display': fixture.displayRegistry,
         'config/entity_registry/get_entries': type === 'config/entity_registry/get_entries'
@@ -145,6 +195,7 @@ export async function fakeHomeAssistant(t, address, port = 0) {
         'config/area_registry/list': fixture.areas ?? [],
         'config/label_registry/list': fixture.labels ?? [],
         'config/device_registry/list': fixture.devices ?? [],
+        ...fixture.recorder,
       }
       assert.ok(Object.hasOwn(results, type), 'unexpected Home Assistant request: ' + type)
       if (type === 'subscribe_events') {
@@ -165,10 +216,20 @@ export async function fakeHomeAssistant(t, address, port = 0) {
   return Object.assign(fixture, {
     /** How many sessions listen for state changes now. */
     connections: () => subscribers.size,
+    /** Whether a connection gets an entity's changes in the compressed form. */
+    follows: entity => [...subscribers.values()].some(subscriptions => [...subscriptions.values()].some(({ wanted }) => wanted?.has(entity))),
     disconnect() {
       for (const socket of server.clients) socket.terminate()
     },
     stateChange(entity, next, prior) {
+      for (const changed of changes.values()) changed.set(entity, next)
+      for (const subscriptions of subscribers.values()) for (const { id, send, last, wanted } of subscriptions.values()) {
+        if (!wanted?.has(entity)) continue
+        const before = last.get(entity)
+        if (next) last.set(entity, next)
+        else last.delete(entity)
+        send({ type: 'event', id, event: !next ? { r: [entity] } : before ? { c: { [entity]: difference(before, next) } } : { a: { [entity]: compact(next) } } })
+      }
       event('state_changed', { entity_id: entity, new_state: next, old_state: prior })
     },
     registryChange(entity, changes, action = 'update') {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { iconNames, v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
 import { confirmationFor } from '../src/v1/modules/displays/control-contract.ts'
-import { controlAvailable, controlCapabilities, controlIcon, controlReport, controlService } from '../src/v1/modules/integrations/providers/home-assistant/controls.ts'
+import { controlAvailable, controlCapabilities, controlIcon, controlReport, controlService } from '../../../extensions/home-assistant/src/controls.ts'
 
 const entity = (entity_id, state, attributes = {}) => ({ entity_id, state, attributes })
 const valid = (capability, value) => v2ReportValidator(v2StandardCapabilities[capability]).safeParse(value).success
