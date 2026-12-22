@@ -2,6 +2,8 @@ import { api, apiNoContent, apiV1, RequestError } from "@haku/browser"
 import type { CalendarColor } from "@haku/contracts/v3"
 import type { V1IntegrationProvider } from "@haku/contracts"
 import {
+  v1AboutSchema,
+  v1AboutReleasesSchema,
   v1IntegrationAddressTestSchema,
   v1IntegrationSettingOptionsSchema,
   v1AccountSchema,
@@ -312,6 +314,9 @@ export const studioApi = {
     apiV1(`${integrationPath(id)}/credential`, v1IntegrationSchema, { method: "PUT", body: { credential } }),
   integrationImpact: (id: string, signal?: AbortSignal) => apiV1(`${integrationPath(id)}/impact`, v1IntegrationImpactSchema, { signal }),
   retireIntegration: (id: string) => apiNoContent(integrationPath(id), { method: "DELETE" }),
+  about: (signal?: AbortSignal) => apiV1("/about", v1AboutSchema, { signal }),
+  /** Haku's own releases, which the server reads from GitHub. */
+  aboutReleases: (signal?: AbortSignal) => apiV1("/about/releases", v1AboutReleasesSchema, { signal }),
   ownerDiagnostics: (signal?: AbortSignal) => apiV1("/owner/diagnostics", v1OwnerDiagnosticsSchema, { signal }),
   ownerOverview: (range: "24h" | "7d" | "30d", signal?: AbortSignal) => apiV1(`/owner/overview?range=${range}`, v1OwnerOverviewSchema, { signal }),
   ownerDisplayLive: (displayId: string, signal?: AbortSignal) => apiV1(`/owner/displays/${path(displayId)}/live`, v1OwnerDisplayLiveSchema, { signal }),
