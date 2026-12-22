@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { parseCoordinates } from "./display-settings"
 
+const defaultName = "Home"
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /** Owner only. The server works out sunrise and sunset from this location for Automatic appearance (ADR-027). */
@@ -42,7 +43,7 @@ export function HouseholdDialog({ household, open, onOpenChange }: {
     },
   })
   const coordinates = parseCoordinates(form.latitude, form.longitude)
-  const valid = Boolean(form.label.trim()) && coordinates !== null
+  const valid = coordinates !== null
 
   function locate() {
     if (!navigator.geolocation) { setLocating("This browser can’t share its location. Enter the coordinates instead."); return }
@@ -58,7 +59,7 @@ export function HouseholdDialog({ household, open, onOpenChange }: {
   }
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (valid && coordinates) save.mutate({ label: form.label.trim(), ...coordinates, timeZone: form.timeZone })
+    if (coordinates) save.mutate({ label: form.label.trim() || defaultName, ...coordinates, timeZone: form.timeZone })
   }
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
@@ -75,8 +76,8 @@ export function HouseholdDialog({ household, open, onOpenChange }: {
           <DialogDescription>Displays set to Automatic turn light at sunrise and dark at sunset here. Haku keeps only the rounded coordinates.</DialogDescription>
           <div className="grid gap-4 pt-2">
           <Field>
-            <FieldLabel>Name</FieldLabel>
-            <Input required maxLength={120} placeholder="Home" value={form.label} onChange={event => setForm({ ...form, label: event.target.value })} />
+            <FieldLabel>Name <span className="text-haku-secondary">(optional)</span></FieldLabel>
+            <Input maxLength={120} placeholder={defaultName} value={form.label} onChange={event => setForm({ ...form, label: event.target.value })} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field>
