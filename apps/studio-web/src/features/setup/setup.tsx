@@ -33,6 +33,7 @@ import { SettingsForm } from "@/features/settings/household-settings"
 import { useSession } from "@/session/session"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { AccountStep } from "./account-step"
+import { CalendarRow, isCalendar } from "./calendar-row"
 import { SetupLayout, SetupRow, setupCard, setupSteps, type SetupStep } from "./setup-layout"
 import { plannedHome, starterConfiguration, type Sources, type Starter, type Tile } from "./starters"
 import { setupLook, WaitingScreen, Wall } from "./wall"
@@ -218,6 +219,7 @@ function ConnectStep({ sources, go, frame }: StepProps) {
 
   const connections = integrations.data ?? []
   const weather = providers.data?.find(isWeather)
+  const calendar = providers.data?.find(isCalendar)
   return frame({
     title: "What should Haku show?", note: "Add more any time.",
     actions: <><Back onClick={() => go("household")} /><Next onClick={() => go("screen")}>Continue</Next></>,
@@ -230,7 +232,9 @@ function ConnectStep({ sources, go, frame }: StepProps) {
           {weather && sources && household.isSuccess && integrations.isSuccess && <WeatherRow provider={weather}
             connection={connections.find(item => item.extensionId === weather.extensionId)} resources={sources.resources}
             located={Boolean(household.data.location)} hasWeather={Boolean(sources.household?.weather)} onLocate={() => setLocating(true)} />}
-          {providers.data.filter(provider => provider !== weather).map(provider => {
+          {calendar && integrations.isSuccess && <CalendarRow provider={calendar} phone={phone}
+            connection={connections.find(item => item.extensionId === calendar.extensionId)} />}
+          {providers.data.filter(provider => provider !== weather && provider !== calendar).map(provider => {
             const mine = connections.filter(item => item.kind === provider.kind && (item.extensionId ?? null) === provider.extensionId)
             return <div key={provider.id}>
               <SetupRow icon={<ProviderIcon provider={provider} />} title={provider.title}

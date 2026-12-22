@@ -40,6 +40,19 @@ test("takes a new Owner from an empty server to a page on a screen", async ({ pa
   await expect(page.getByRole("switch", { name: "Weather" })).not.toBeChecked()
   await page.getByRole("switch", { name: "Weather" }).click()
   await expect(page.getByText("28° and partly cloudy · Open-Meteo")).toBeVisible()
+  // The first link connects the Calendar extension; a second joins it.
+  for (const [button, service, field, link, found, now] of [
+    ["Add a calendar", "Google", "Secret address", "https://calendar.google.com/calendar/ical/family/private-0/basic.ics", "Found Family, 5 events", "Family"],
+    ["Add another calendar", "Apple", "Calendar link", "webcal://p01-caldav.icloud.com/published/2/work", "Found Work, 3 events", "Family and Work"],
+  ] as const) {
+    await page.getByRole("button", { name: button }).click()
+    const add = page.getByRole("dialog", { name: "Add a calendar" })
+    await add.getByRole("radio", { name: service }).click()
+    await add.getByLabel(field).fill(link)
+    await expect(add.getByText(found)).toBeVisible()
+    await add.getByRole("button", { name: "Add calendar" }).click()
+    await expect(page.getByText(now, { exact: true })).toBeVisible()
+  }
   if (homeAssistant.origin) {
     await page.getByRole("button", { name: "Connect Home Assistant" }).click()
     const connect = page.getByRole("dialog")
@@ -79,6 +92,7 @@ test("takes a new Owner from an empty server to a page on a screen", async ({ pa
   await expect(kiosk.locator("[data-haku-display-theme]").first()).toBeVisible()
   await expect(kiosk.locator(".pairing-code")).toHaveCount(0)
   await expect(kiosk.getByText("28°").first()).toBeVisible()
+  await expect(kiosk.getByText("Swimming lesson").first()).toBeVisible()
   await page.getByRole("button", { name: "Go to Overview" }).click()
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible()
 
