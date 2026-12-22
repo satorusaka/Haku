@@ -249,6 +249,6 @@ function RemoveDialog({ item, note, save, onClosed, ...dialog }: Dialog & { item
   const formId = useId()
   const saving = useMutation({ gcTime: 0, mutationFn: save, onSuccess: () => dialog.onOpenChange(false) })
   return <SavingDialog {...dialog} title={`Remove ${item.label}?`} action="Remove" destructive formId={formId} ready saving={saving.isPending} error={saving.error}
-    description={note ? `${note}. They show as unavailable afterwards.` : "You can add it again with its link."}
+    description={note ? `${note}, which stop showing it.` : "You can add it again with its link."}
     onSubmit={() => saving.mutate()} onClosed={onClosed} />
 }
