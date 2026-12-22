@@ -1,9 +1,10 @@
 import { lazy, Suspense } from "react"
-import { Navigate, Route, Routes, useLocation } from "react-router"
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router"
 import { useAuthState } from "@/api/queries"
 
 import { AuthGate } from "@/features/auth/auth-gate"
 import { SignInPage } from "@/features/auth/sign-in"
+import { EditorLoading } from "@/features/editor/editor-loading"
 import { NotFound } from "@/routes/not-found"
 import { useIsOwner } from "@/session/session"
 
@@ -41,6 +42,12 @@ const OwnerActivity = lazy(() => import("@/features/operations/activity"))
 function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
   const isOwner = useIsOwner()
   return isOwner ? <Suspense fallback={null}><Screen /></Suspense> : <Navigate to="/overview" replace />
+}
+
+/** The editor's frame while its own code downloads, before it can ask for the display. */
+function EditorCodeLoading() {
+  const { displayId = "" } = useParams()
+  return <EditorLoading displayId={displayId} frameOnly />
 }
 
 function StudioIndex() {
@@ -86,7 +93,7 @@ export function App() {
         <Route path="/overview" element={<Suspense fallback={null}><Overview /></Suspense>} />
         <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
         <Route path="/displays/add" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
-        <Route path="/displays/:displayId/editor" element={<Suspense fallback={null}><LiveEditor /></Suspense>} />
+        <Route path="/displays/:displayId/editor" element={<Suspense fallback={<EditorCodeLoading />}><LiveEditor /></Suspense>} />
         <Route path="/displays/:displayId" element={<Suspense fallback={null}><LiveDisplayOverview /></Suspense>} />
         <Route path="/spaces" element={<Suspense fallback={null}><Spaces /></Suspense>} />
         <Route path="/spaces/:spaceId" element={<Suspense fallback={null}><SpaceDetail /></Suspense>} />
