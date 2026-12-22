@@ -4,8 +4,10 @@ import { providerResourceSchema, v2ReportValidator } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
 import { historyWindowSpan, negotiateHistory } from '@haku/contracts/v3'
 import type { HistoryIssue, HistoryReport, HistoryRequest } from '@haku/contracts/v3'
+import { shapeCalendarRange } from './calendar-dates.ts'
+import type { CalendarDatesOutcome } from './calendar-dates.ts'
 import { shapeHistory } from './history.ts'
-import type { Runner } from './host.ts'
+import type { CallResult, Runner } from './host.ts'
 import type { RuntimeDeclaration } from './registry.ts'
 
 export type Contracts = ReadonlyMap<string, V2CapabilityContract>
@@ -44,6 +46,13 @@ export function checkReports(value: unknown, contracts: Contracts): Checked<Reco
     const parsed = v2ReportValidator(contract).safeParse(report.value)
     return { value: report, problem: parsed.success ? undefined : reasons(parsed.error) }
   })
+}
+
+/** Asks a module for a calendar's events on some dates as Haku does, and shapes the answer. */
+export async function askCalendar(runner: Pick<Runner, 'call'>, { key, start, end, zone, maxItems }: { key: string; start: string; end: string; zone: string; maxItems: number }, now: number):
+Promise<Partial<CalendarDatesOutcome> & Omit<CallResult, 'value'>> {
+  const { value, ...rest } = await runner.call('calendar', [{ key, start, end, zone, maxItems }])
+  return rest.error === undefined ? { ...shapeCalendarRange(value, { label: key, range: { start, end }, maxItems, zone, now }), ...rest } : rest
 }
 
 /** Asks a module for one resource's history as Haku does, and shapes the answer. */

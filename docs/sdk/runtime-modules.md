@@ -292,6 +292,25 @@ export const { catalog, refresh, browse, search, resolve } = defineRuntimeModule
 
 The server keeps photo lists and serves the photos ([Backgrounds](../architecture/visual-system.md)). Displays don't play them yet (HAK-546).
 
+### Calendars
+
+A resource with `calendar.events.v1` is a calendar. `refresh` reports what comes next: up to 40 events in the next 7 days, earliest first. Calendar widgets also show months, past days and next year. To fill those, declare `"calendar": true` in `runtime` and export `calendar`:
+
+```js
+export async function calendar(ctx, { key, start, end, zone, maxItems }) {
+  return ctx.readCalendar(address(ctx, key), { start, end, zone, maxItems })
+}
+```
+
+- `start` and `end` are dates in `zone`, the end exclusive, at most 160 days apart. `maxItems` is at most 80.
+- Return `{ events, truncated }` with the event shape of [Calendar files](#calendar-files); `id` and `location` are optional. Haku leaves out events on other dates and keeps the earliest `maxItems`.
+- Return null, or an answer with `ok: false`, when the calendar can't be read now. Widgets then keep the last good events.
+- An event whose times make no sense refuses the whole answer, and the connection's log says which one.
+- Haku asks once for a resource and its dates, and shares the answer with every display for five minutes.
+- Without `calendar`, widgets show only the events `refresh` reported.
+
+The testing kit has `module.calendar(key, start, end)`, and `haku dev --calendar 2026-12-01:2027-01-01` tries the real service.
+
 ### Calendar files
 
 `ctx.readCalendar` fetches an iCalendar (`.ics`) file and returns its events on some dates. Haku reads the file outside the sandbox, because a real calendar takes far more work than a handler's CPU budget. The same request rules apply as for `ctx.fetch`, and `ctx.secret` works in the address and the headers.

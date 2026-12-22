@@ -162,6 +162,8 @@ export const v1ExtensionRuntimeSchema = z.strictObject({
   actions: z.boolean().default(false),
   oauth: runtimeOAuthSchema.optional(),
   history: runtimeHistorySchema.default([]),
+  /** Whether the module answers `calendar`, for the dates a calendar widget shows (HAK-553). */
+  calendar: z.boolean().optional(),
   /** Host event kinds the module may raise with `ctx.events` (Extension Runtime doc 11, HAK-264). */
   events: runtimeEventsSchema.default([]),
   /** Photos the module offers for backgrounds and Photos widgets (HAK-542). */

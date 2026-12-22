@@ -117,6 +117,15 @@ export type RuntimeCalendar = {
   /** Whether there were more than `maxItems`. */
   truncated: boolean
 }
+/** What `calendar` is asked for: one resource and civil dates in `zone`, the end exclusive, at most 160 days. */
+export type RuntimeCalendarDates = { key: string; start: string; end: string; zone: string; maxItems: number }
+/** An all-day event runs between the household's midnights, or names its dates in `startDate` and `endDate`. */
+export type RuntimeCalendarAnswer = {
+  events: (Pick<RuntimeCalendarEvent, 'title' | 'start' | 'end' | 'allDay'> & Partial<RuntimeCalendarEvent>)[]
+  /** Whether there were more events than `maxItems`. */
+  truncated?: boolean
+  ok?: boolean
+}
 /**
  * What happened on a connection the module opened. `open` comes after Haku reconnects. `dropped` has the connection
  * `*` and says how many messages were discarded while the module was busy.
@@ -242,7 +251,7 @@ export type RuntimeResolvedPhotos = { photos: RuntimePhoto[]; missing?: RuntimeP
 /**
  * The handlers a module's entry exports. `invoke` needs `actions: true`; `message` hears its connections; `history`
  * needs a `runtime.history` offer and returns null for a resource without history; `options` searches a `choices`
- * setting; `browse`, `search` and `resolve` need `runtime.photos`.
+ * setting; `calendar` needs `runtime.calendar`; `browse`, `search` and `resolve` need `runtime.photos`.
  */
 export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
   catalog(ctx: RuntimeContext<Settings>): RuntimeResource[] | Promise<RuntimeResource[]>
@@ -250,6 +259,11 @@ export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> =
   invoke?(ctx: RuntimeContext<Settings>, request: { key: string; capability: string; action: string; args: Record<string, unknown> }): 'accepted' | 'declined' | Promise<'accepted' | 'declined'>
   message?(ctx: RuntimeContext<Settings>, events: RuntimeConnectionEvent[]): RuntimeReport[] | Promise<RuntimeReport[]>
   history?(ctx: RuntimeContext<Settings>, request: RuntimeHistoryRequest): RuntimeHistory | null | Promise<RuntimeHistory | null>
+  /**
+   * A calendar's events for the dates a widget shows, which can be months away. Return `ctx.readCalendar`'s answer as it
+   * is, or a list of events, or null when it can't be read now. Haku leaves out events on other dates.
+   */
+  calendar?(ctx: RuntimeContext<Settings>, request: RuntimeCalendarDates): RuntimeCalendarAnswer | null | Promise<RuntimeCalendarAnswer | null>
   /** Answers the search for a `choices` setting. `ctx.settings` holds the Owner's unsaved values. */
   options?(ctx: RuntimeContext<Settings>, key: string, request: { query: string }): RuntimeSettingOption[] | Promise<RuntimeSettingOption[]>
   /** What the Owner can pick: the top of the source for a null `path`, or what a collection's `path` holds. `today` is the household's date, such as 2026-12-22. */
