@@ -18,6 +18,7 @@ Haku is a self-hosted platform for customizable smart displays. This is the init
 | [Backgrounds and themes](architecture/visual-system.md) and [security model](architecture/security-model.md) | Visual policy and trust boundaries |
 | [MCP authoring](architecture/mcp-authoring.md) | Agent-created pages, layouts, and shared presentations |
 | [Self-hosted deployment](deployment/README.md) | Docker Compose, PostgreSQL, reverse proxy, and operations |
+| [Weather and calendars](deployment/weather-and-calendars.md) | Connecting Google, Apple, Outlook, Nextcloud and other calendars, and Weather |
 | [MVP development handoff](proposals/mvp-data-and-message-contracts.md) | Versioned data, HTTP and WebSocket messages, and first-slice acceptance checks |
 | [Server v1 architecture proposal](proposals/server-v1/README.md) | Requirements, APIs, data, security, deployment, and release gates for review |
 | [Architecture review](proposals/implementation-readiness.md) | Open decisions and checks for the first development slice |

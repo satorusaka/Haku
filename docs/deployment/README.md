@@ -26,6 +26,7 @@ The reverse proxy remains outside the Haku Compose project. It owns TLS and the 
 ## Deployment documents
 
 - [Compose and proxy reference](compose.md) covers networks, image and secret inputs, and the reference topology.
+- [Weather and calendars](weather-and-calendars.md) covers what to use for each calendar service, how links and passwords are kept, and the hosts Haku contacts.
 - [Release candidate](candidate.md) covers candidate images and verification evidence.
 - [Operations and recovery](operations.md) covers launch, health, upgrades, backup and restore, and acceptance checks.
 - [Server v1 delivery and operations](../proposals/server-v1/delivery.md) describes the API, recovery guarantees, and release gates.
