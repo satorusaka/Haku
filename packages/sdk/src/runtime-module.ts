@@ -180,6 +180,8 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
   readCalendar(url: string | URL, options: RuntimeCalendarQuery): Promise<RuntimeCalendar>
   /** A handle for a secret setting, or `oauth` for the sign-in's access token. Haku puts the value in only where it may go. */
   secret(key: string): string
+  /** Whether the Owner filled in a secret setting, for one they may leave out. */
+  hasSecret(key: string): boolean
   /**
    * Stands for a link the Owner saved in an `addresses` setting. Pass it to `fetch` or `readCalendar` as the whole URL,
    * with nothing added; Haku fills the link in, and it goes nowhere else.

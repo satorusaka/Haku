@@ -112,6 +112,7 @@ const ctx = {
     return r;
   },
   secret: key => host.secret(String(key)),
+  hasSecret: key => callData.filled.includes(String(key)),
   address: (key, id) => host.secret(String(key) + '.' + String(id)),
   keyRejected: message => Object.assign(new Error(message == null ? '' : String(message)), { name: 'KeyRejected' }),
   get settings() { return callData.settings },

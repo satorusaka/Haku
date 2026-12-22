@@ -12,7 +12,7 @@ import { connectRuntimeModule } from '../src/v1/modules/integrations/runtime/ses
 const number = 'sensor.number.v1'
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-async function start(t, { code, live, testing = {}, used }) {
+async function start(t, { code, live, testing = {}, used, secrets = [], values = {} }) {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   await new Promise(resolve => server.once('listening', resolve))
   const home = {
@@ -21,10 +21,10 @@ async function start(t, { code, live, testing = {}, used }) {
   }
   t.after(() => { home.drop(); server.close() })
   const updates = []
-  const runtime = runtimeDeclarationSchema.parse({ live, local: [{ setting: 'home', protocols: ['ws', 'http'], purpose: 'Home' }], settings: [{ key: 'home' }] })
+  const runtime = runtimeDeclarationSchema.parse({ live, local: [{ setting: 'home', protocols: ['ws', 'http'], purpose: 'Home' }], settings: [{ key: 'home' }, ...secrets.map(key => ({ key, secret: true }))] })
   const session = await connectRuntimeModule({
     integrationId: randomUUID(), generation: randomUUID(), endpoint: 'haku-runtime://home', capabilities: v2StandardCapabilities,
-    context: { settings: { home: 'http://home.lan:8123' }, household: null, timeZone: 'Asia/Singapore' }, ...used ? { used: async () => new Set(used) } : {},
+    context: { settings: { home: 'http://home.lan:8123', ...values }, household: null, timeZone: 'Asia/Singapore' }, ...used ? { used: async () => new Set(used) } : {},
   }, async update => { updates.push(update) }, {
     runtimeModules: new Map([['home', { name: 'home', code, runtime, trustedCertificates: {} }]]),
     runtimeTesting: { resolve: async () => ['192.168.1.50'], route: () => ({ address: '127.0.0.1', port: server.address().port }), relistMs: 50, ...testing },
@@ -159,4 +159,10 @@ test('a service can take a sign-in or a key, so the key may be left out', () => 
   assert.equal(manifest(false, true).success, true, JSON.stringify(manifest(false, true).error?.issues))
   assert.equal(manifest(true, false).success, true)
   assert.match(manifest(false, false).error.issues[0].message, /required secret/)
+})
+
+test('an extension can see whether the Owner filled in a secret, without reading it', async t => {
+  const code = `globalThis.__module = { catalog: async ctx => { ctx.log('info', [ctx.hasSecret('token'), ctx.hasSecret('other'), ctx.hasSecret('home')].join()); return [] }, refresh: async () => [] }`
+  const { logs } = await start(t, { code, live: false, secrets: ['token', 'other'], values: { token: 'made-up-token' } })
+  assert.deepEqual(await logs(), ['true,false,false'])
 })
