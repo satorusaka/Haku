@@ -3,8 +3,8 @@
 
 /** A photo as the host hands it to a widget. `takenAt` as its source gave it, in the time where it was taken. */
 export type V3PhotoDetails = { takenAt?: string; place?: string; album?: string }
-/** `src` is the host's own path to the picture, sized for the tile; `focus` the point of it to keep in view. */
-export type V3Photo = V3PhotoDetails & { src: string; focus?: { x: number; y: number } }
+/** `src` is the host's own path to the picture, sized for the tile; `focus` the point of it to keep in view; `quick` when someone tapped for it. */
+export type V3Photo = V3PhotoDetails & { src: string; focus?: { x: number; y: number }; quick?: boolean }
 
 /** What a widget reads of a photo: null where the source doesn't know. */
 export function photoFields({ takenAt, place, album }: V3PhotoDetails, locale: string) {

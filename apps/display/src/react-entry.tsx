@@ -301,7 +301,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
     background: settings.background, pages: config.pages, packages: versions, sources: runtime?.photos, orientation,
     screen: { width: screenWidth, height: screenHeight }, profileOf: item => pageProfile(config, item, orientation) ?? profile!,
   }) : undefined, [config, settings.background, versions, runtime?.photos, orientation, screenWidth, screenHeight, profile])
-  const photoFor = useDisplayPhotos({
+  const { photoFor, nextPhotoFor } = useDisplayPhotos({
     displayId, shown: photosOnDisplay, motion: paging.motion,
     look: { pixelRatio: window.devicePixelRatio || 1, lowPower: settings.lowPower, smallImages: lowPower },
     current: live ? photosOnPage(onSettings ? undefined : page) : [],
@@ -397,7 +397,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
             const manifest = versions.get(widget.definitionId)
             // Commands go through the server, which checks each action and its arguments against the capability.
             if (manifest && registry) {
-              return <V3Tile widget={widget} manifest={manifest} photo={photoFor(widget.id)} registry={registry} profile={profileFor(shown)}
+              return <V3Tile widget={widget} manifest={manifest} photo={photoFor(widget.id)} nextPhoto={nextPhotoFor(widget.id)} registry={registry} profile={profileFor(shown)}
                 cols={cols} rows={rows} state={data} host={host} ambient={resting && shown.id === page?.id} live={state.ready}
                 slots={slotsFor(widget)} onIntent={state.ready ? intentFor(widget.id) : undefined} openCover={openCoverFor} />
             }

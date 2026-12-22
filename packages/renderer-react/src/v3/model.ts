@@ -65,6 +65,8 @@ export interface V3WidgetProps {
   env?: Partial<V3Environment>
   /** The photo the widget's photos setting shows now (HAK-548), at a size for this tile. */
   photo?: V3Photo
+  /** Shows the next of those photos, for a tile whose artwork says `tap: 'next'` (HAK-566). Absent with only one. */
+  nextPhoto?: () => void
   /** The photo behind the page, which a widget may caption. */
   backgroundPhoto?: V3PhotoDetails
   /** Resolved complications for a page layout's slots (doc 29). An unfilled slot is absent and collapses. */

@@ -146,7 +146,7 @@ export const attention = (layout: V3Node | Variant, when: V3Predicate[]): Varian
 /**
  * v2's artwork surface for one layout (HAK-312): `artwork(root, { image, when })` paints the tile from the image's colour
  * (a slate until it is known); `fill: 'image'` draws the image itself under an edge scrim, or with `scrim`, conditions for
- * a shade along the bottom only, behind a caption.
+ * a shade along the bottom only, behind a caption. `tap: 'next'`, for `photo('image')`, shows the next photo on a tap.
  */
 export const artwork = (layout: V3Node | Variant, options: NonNullable<V3Layout['artwork']>): Variant =>
   record({ ...('root' in layout ? layout : { root: layout }), artwork: options })

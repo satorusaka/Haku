@@ -95,6 +95,11 @@
 .hv3 > .hv3-artwork[data-scrim="bottom"]::after { inset-block-start: auto; height: min(55%, calc(260 * var(--u))); background: linear-gradient(#0000, #0009); }
 .hv3 > .hv3-artwork > img[data-entering] { opacity: 0; will-change: opacity; }
 .hv3 > .hv3-artwork > img[data-entering="shown"] { opacity: 1; transition: opacity 1.2s linear; }
+.hv3 > .hv3-artwork > img[data-entering="shown"][data-quick] { transition-duration: .3s; }
+/* Tapping the photo shows the next one (HAK-566). The tile takes the tap, so what is drawn over the photo never blocks it; the button is for keys and screen readers. */
+.hv3[data-tap] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hv3 > .hv3-next-photo { all: unset; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
+.hv3[data-tap] > button.hv3-next-photo:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 .hv3 > .hv3-artwork { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; corner-shape: inherit; pointer-events: none; }
 .hv3 > .hv3-artwork > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 

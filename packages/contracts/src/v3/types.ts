@@ -364,8 +364,9 @@ export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrai
    * draws the image over the whole tile under v2's edge scrim, and the plain surface while there is none. With `scrim`
    * the image has no edge scrim, only a shade along the bottom while those conditions hold, for a caption there (HAK-548).
    * On a page that shows the wallpaper the image covers it, and the shade alone draws over the wallpaper.
+   * `tap: 'next'` on the photo of a photos setting shows the next one when the tile is tapped, controls aside (HAK-566).
    */
-  artwork?: { image: V3Ref; when?: V3Predicate[]; fill?: 'tint' | 'image'; scrim?: V3Predicate[] }
+  artwork?: { image: V3Ref; when?: V3Predicate[]; fill?: 'tint' | 'image'; scrim?: V3Predicate[]; tap?: 'next' }
   /** The tile takes the host's colour for a value, as v2's weather tiles take the condition's (HAK-313); a slate without one. */
   tint?: { map: 'weather'; value: V3Ref }
   root: V3Node; ambient?: V3Node; interactive?: V3Node }
