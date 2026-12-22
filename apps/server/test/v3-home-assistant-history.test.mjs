@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  deltasFrom, envelopeFrom, historyCapabilitiesOf, homeAssistantHistory, intervalsFrom, samplesFrom,
-} from '../src/v1/modules/integrations/providers/home-assistant/history.ts'
+import { deltasFrom, envelopeFrom, historyCapabilitiesOf, intervalsFrom, samplesFrom } from '../../../extensions/home-assistant/src/history.ts'
+import { homeAssistantHistory } from '../src/v1/modules/integrations/providers/home-assistant/history.ts'
 
 const zone = 'Asia/Singapore'
 const now = Date.parse('2026-12-17T04:00:00Z')
@@ -70,7 +69,7 @@ test('meter deltas come from statistics; the running bucket is partial', () => {
     { start: (window.start + hour) / 1000, end: (window.start + 2 * hour) / 1000, change: 0.6 },
     { start: now - hour / 2, end: now + hour / 2, change: 0.1 },
   ] }
-  const buckets = deltasFrom(result, 'sensor.energy', window, now)
+  const buckets = deltasFrom(result['sensor.energy'], window, now)
   assert.deepEqual(buckets.map(bucket => [bucket.delta, bucket.partial]), [[0.4, false], [0.6, false], [0.1, true]])
 })
 

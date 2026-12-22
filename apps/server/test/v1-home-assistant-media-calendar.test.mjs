@@ -5,7 +5,10 @@ import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
 import { checkCalendarRange } from '@haku/contracts/v3'
-import { calendarRangeReport, calendarReport, connectHomeAssistant, mediaOptionService, mediaReport, reportText } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { calendarRangeReport, calendarReport, mediaReport } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
+import { mediaOptionService } from '../../../extensions/home-assistant/src/media.ts'
+import { reportText } from '../../../extensions/home-assistant/src/state.ts'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>

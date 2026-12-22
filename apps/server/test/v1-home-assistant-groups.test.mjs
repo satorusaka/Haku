@@ -5,8 +5,8 @@ import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities, v2ValueValidator } from '@haku/contracts'
 import { confirmationFor } from '../src/v1/modules/displays/control-contract.ts'
-import { controlCapabilities, controlIcon, controlService, groupMembers } from '../src/v1/modules/integrations/providers/home-assistant/controls.ts'
-import { connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { controlCapabilities, controlIcon, controlService, groupMembers } from '../../../extensions/home-assistant/src/controls.ts'
+import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const entity = (entity_id, state, attributes = {}) => ({ entity_id, state, attributes })

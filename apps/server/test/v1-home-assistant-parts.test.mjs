@@ -6,8 +6,8 @@ import { networkInterfaces } from 'node:os'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { iconNames, v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
-import { deviceParts, partReport, partService } from '../src/v1/modules/integrations/providers/home-assistant/parts.ts'
-import { connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { deviceParts, partReport, partService } from '../../../extensions/home-assistant/src/parts.ts'
+import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>

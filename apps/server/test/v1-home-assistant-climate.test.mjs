@@ -5,7 +5,8 @@ import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { v2ReportValidator, v2StandardCapabilities } from '@haku/contracts'
 import { confirmationFor } from '../src/v1/modules/displays/control-contract.ts'
-import { climatePower, climateReport, connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { climatePower, climateReport } from '../../../extensions/home-assistant/src/climate.ts'
+import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
 import { fakeHomeAssistant } from '../test-support/fake-ha-v1.mjs'
 
 const address = Object.values(networkInterfaces()).flat().find(item =>

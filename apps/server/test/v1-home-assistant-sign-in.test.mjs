@@ -11,7 +11,7 @@ import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
-import { connectHomeAssistant } from '../src/v1/modules/integrations/providers/home-assistant/session.ts'
+import { connectHomeAssistant } from '../test-support/connect-home-assistant.mjs'
 import {
   HomeAssistantSignInRejected, homeAssistantAuthorizeUrl, homeAssistantOAuthCredential, readHomeAssistantCredential,
 } from '../src/v1/modules/integrations/providers/home-assistant/oauth.ts'

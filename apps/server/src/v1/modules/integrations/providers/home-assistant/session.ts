@@ -5,35 +5,35 @@ import { eventDays, overlaps } from '@haku/contracts/v3'
 import type { CalendarIssue, CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
 import { z, ZodError } from 'zod'
 import type { HistoryRequest } from '@haku/contracts/v3'
-import { historyCapabilitiesOf, historyDelta, historyEnvelope, historySample, historyState, homeAssistantHistory } from './history.ts'
 import type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
 import { HaRejected, HaSocket } from '../../../../../platform/home-assistant-socket.ts'
 import { ProviderProtocolError } from '../../provider-ingress.ts'
 import { dialHomeAssistantSocket, resolveHomeAssistantHttp } from '../../endpoint-policy.ts'
 import { readHttpImage } from '../../bounded-http.ts'
 import { HomeAssistantSignInRejected, homeAssistantAccessTokens, keepAliveMs } from './oauth.ts'
-import { controlAvailable, controlCapabilities, controlDomains, controlIcon, controlLevel, lightDims, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from './controls.ts'
 import type { ProviderEvent, ProviderSessionOutcome } from '../../provider-events.ts'
-import { coverActs, coverPosition as cover, coverReport, coverService } from './covers.ts'
-import { fanControl, fanControlReport, fanControlService } from './fans.ts'
-import { lightControl, lightControlReport, lightControlService, lightWarms, lightWarmth, lightWarmthReport } from './lights.ts'
-import { deviceParts, modeIcons, partReport, partService, type ClimateTarget, type DevicePart, type ModeIcons } from './parts.ts'
-import { isSensor, isSensorCapability, sensorCapabilities, sensorIcon, sensorNumber, sensorReport, sensorState } from './sensors.ts'
+import { calendarReport as upcomingEvents } from '../../../../../../../../extensions/home-assistant/src/calendar.ts'
+import { hvacModes } from '../../../../../../../../extensions/home-assistant/src/climate.ts'
+import { controlCapabilities, controlLevel, controlMode, controlNumber, controlPower, controlPress, controlReport, controlService, groupMembers } from '../../../../../../../../extensions/home-assistant/src/controls.ts'
+import { coverPosition as cover } from '../../../../../../../../extensions/home-assistant/src/covers.ts'
+import {
+  available, calendar, calendarRange, capabilitiesOf, capabilityOf, climate, climateTarget, describe, describePart, entityLabel, entityReport, fetched, light, mapped, media, memberCapabilities, serviceFor, weather,
+} from '../../../../../../../../extensions/home-assistant/src/entity.ts'
+import type { Members } from '../../../../../../../../extensions/home-assistant/src/entity.ts'
+import { fanControl } from '../../../../../../../../extensions/home-assistant/src/fans.ts'
+import { historyDelta, historyEnvelope, historySample, historyState } from '../../../../../../../../extensions/home-assistant/src/history.ts'
+import { lightControl, lightWarmth } from '../../../../../../../../extensions/home-assistant/src/lights.ts'
+import { mediaReport as playerReport, mediaState } from '../../../../../../../../extensions/home-assistant/src/media.ts'
+import { deviceParts, modeIcons, partReport, partService, type DevicePart, type ModeIcons } from '../../../../../../../../extensions/home-assistant/src/parts.ts'
+import { isSensor, isSensorCapability, sensorCapabilities, sensorNumber, sensorState } from '../../../../../../../../extensions/home-assistant/src/sensors.ts'
+import { weatherReport as forecastReport } from '../../../../../../../../extensions/home-assistant/src/weather.ts'
+import { dateOnly, reportText } from '../../../../../../../../extensions/home-assistant/src/state.ts'
+import type { ServiceCall } from '../../../../../../../../extensions/home-assistant/src/state.ts'
+import { homeAssistantHistory } from './history.ts'
 
 /** The same shape as the runtime's CalendarRangeOutcome; a transport doesn't import the runtime. */
 type CalendarRangeOutcome = { report: CalendarRangeReport; issue?: undefined } | { report?: undefined; issue: CalendarIssue }
 
-const light = 'light.power.v1'
-const media = 'media.playback.v1'
-const calendar = 'calendar.events.v1'
-/** Exact civil dates on request (HAK-327, doc 25). Never pushed: a host asks for the dates a placed widget shows. */
-const calendarRange = 'calendar.range.v1'
-const climate = 'climate.control.v1'
-const weather = 'weather.forecast.v1'
-/** The Home Assistant entity domains Haku maps, and the capability each reports. */
-const domains: Readonly<Record<string, string>> = { light, media_player: media, calendar, climate, weather, cover }
-/** Capabilities whose report Haku fetches from a service (an event list, a forecast) rather than reading it from the state. */
-const fetched = new Set([calendar, weather])
 const startupDeadlineMs = 8000
 const refreshIntervalMs = 20000
 const numericReportIntervalMs = 2000
@@ -123,51 +123,6 @@ type HomeAssistantResource = {
 type ChangeEvent = Omit<Extract<ProviderEvent, { type: 'event' }>, 'seq'>
 type InvocationOutcome = Extract<ProviderEvent, { type: 'result' }>['outcome']
 
-function capabilityOf(id: string) {
-  const domain = id.slice(0, id.indexOf('.'))
-  return Object.hasOwn(domains, domain) ? domains[domain] : undefined
-}
-
-/** Whether Haku maps the entity's domain at all: a domain with its own capability, or one with generic controls (ADR-033). */
-function mapped(id: string) {
-  return isSensor(id) || capabilityOf(id) !== undefined || controlDomains.has(id.slice(0, id.indexOf('.')))
-}
-
-/**
- * Every capability an entity reports, its primary one first. A light reports light.control.v1 first (ADR-033
- * amendment, lights), then light.power.v1 for the widgets placed before ADR-033, then the generic controls
- * (control.level.v1 only when it dims).
- */
-function capabilitiesOf(value: HomeAssistantState, previous?: string): string[] {
-  const own = ownCapabilitiesOf(value, previous)
-  // HAK-328: numeric sensors, binary sensors and covers also offer recorder history, read on request.
-  return [...own, ...historyCapabilitiesOf(value, own)]
-}
-
-function ownCapabilitiesOf(value: HomeAssistantState, previous?: string): string[] {
-  if (isSensor(value.entity_id)) return sensorCapabilities(value, previous)
-  const own = capabilityOf(value.entity_id)
-  if (own === light) return [lightControl, light, ...(lightWarms(value) ? [lightWarmth] : []), ...controlCapabilities(value)]
-  // A fan reports fan.control.v1 first (ADR-033 amendment, fans), then the generic controls Switches and Sliders bind to.
-  if (value.entity_id.startsWith('fan.')) return [fanControl, ...controlCapabilities(value)]
-  // A cover reports cover.position.v1 first, then the generic controls the Sliders and Switches placed before it bind to.
-  if (own === cover) return coverActs(value) ? [cover, ...controlCapabilities(value)] : []
-  if (own === calendar) return [calendar, calendarRange]
-  return own ? [own] : controlCapabilities(value)
-}
-
-function reportsPower(value: HomeAssistantState | null) {
-  return value?.state === 'on' || value?.state === 'off'
-}
-
-/** Whether an entity's state can be reported: a light that is on or off, or any other entity Home Assistant can reach. */
-function available(value: HomeAssistantState | null) {
-  if (!value) return false
-  if (capabilityOf(value.entity_id) === light) return reportsPower(value)
-  if (!capabilityOf(value.entity_id)) return controlAvailable(value)
-  return value.state !== 'unavailable' && value.state !== 'unknown'
-}
-
 function registryPrecision(value: unknown) {
   const options = sensorOptionsSchema.safeParse(value).data?.options?.sensor
   return options?.display_precision ?? options?.suggested_display_precision ?? undefined
@@ -177,96 +132,6 @@ function reportedTime(value: string) {
   const milliseconds = new Date(value).toISOString().slice(0, -1)
   const fraction = value.match(/\.(\d+)/)?.[1] ?? ''
   return milliseconds + fraction.padEnd(6, '0').slice(3, 6) + 'Z'
-}
-
-/** Home Assistant reports brightness as 0-255 while a dimmable light is on; Haku reports it as a 0-100 level (ADR-024). */
-function lightReport(value: HomeAssistantState): { isOn: boolean; level?: number } {
-  const isOn = value.state === 'on'
-  const brightness = value.attributes.brightness
-  if (isOn && typeof brightness === 'number' && Number.isFinite(brightness) && brightness >= 0 && brightness <= 255) {
-    return { isOn, level: Math.round(brightness / 255 * 100) }
-  }
-  // Off, a light that dims reads level 0, as light.control.v1 does, so its brightness slider can turn it on (HAK-276).
-  return !isOn && lightDims(value) ? { isOn, level: 0 } : { isOn }
-}
-
-/** Provider text as a report allows it: control characters become spaces, and it is cut to whole characters. */
-export function reportText(value: unknown, maximum: number) {
-  if (typeof value !== 'string') return null
-  let text = ''
-  for (const character of value.replace(/[\p{Cc}\p{Cs}]/gu, ' ').trim()) {
-    if (text.length + character.length > maximum) break
-    text += character
-  }
-  return text || null
-}
-
-const seconds = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 604800 ? value : null
-const isoTime = (value: unknown) => typeof value === 'string' && value.length <= 64 && Number.isFinite(Date.parse(value))
-  ? new Date(value).toISOString() : null
-
-// Home Assistant media_player supported_features bits.
-const mediaFeatures = { pause: 1, seek: 2, setVolume: 4, previous: 16, next: 32, play: 16384 } as const
-// Home Assistant's TURN_ON (128) and TURN_OFF (256): Haku offers power only when the player has both.
-const mediaPowerBits = 128 | 256
-
-// SELECT_SOURCE, SHUFFLE_SET and REPEAT_SET.
-const mediaSourceBit = 2048
-const mediaShuffleBit = 32768
-const mediaRepeatBit = 262144
-const repeatModes = ['off', 'all', 'one'] as const
-/** The most inputs a report lists. */
-export const maximumMediaSources = 16
-
-function mediaFeatureSet(value: HomeAssistantState) {
-  const features = value.attributes.supported_features
-  const bits = typeof features === 'number' && Number.isSafeInteger(features) && features >= 0 ? features : 0
-  return {
-    ...Object.fromEntries(Object.entries(mediaFeatures).map(([action, bit]) => [action, (bits & bit) !== 0])) as Record<keyof typeof mediaFeatures, boolean>,
-    setPower: (bits & mediaPowerBits) === mediaPowerBits,
-    shuffle: (bits & mediaShuffleBit) !== 0,
-    repeat: (bits & mediaRepeatBit) !== 0,
-    source: (bits & mediaSourceBit) !== 0 && mediaSources(value).length > 0,
-  }
-}
-
-/** The inputs a player lists (source_list), as text that fits a report, at most 16. */
-export function mediaSources(value: HomeAssistantState) {
-  const listed = Array.isArray(value.attributes.source_list) ? value.attributes.source_list : []
-  const sources: string[] = []
-  for (const item of listed) {
-    if (typeof item !== 'string' || !item.trim() || item.length > 120 || /[\p{Cc}\p{Cs}]/u.test(item) || sources.includes(item)) continue
-    sources.push(item)
-    if (sources.length === maximumMediaSources) break
-  }
-  return sources
-}
-
-/**
- * Shuffle, repeat and source for a media player (media.playback.v1 setShuffle, setRepeat and setSource) as Home
- * Assistant services, or undefined when the player doesn't take the action or the arguments don't fit. A source must
- * be one the player lists.
- */
-export function mediaOptionService(action: string, args: Record<string, unknown>, value: HomeAssistantState) {
-  const keys = Object.keys(args)
-  const supports = mediaFeatureSet(value)
-  if (action === 'setShuffle') {
-    return supports.shuffle && keys.length === 1 && typeof args.shuffle === 'boolean'
-      ? { domain: 'media_player', service: 'shuffle_set', service_data: { shuffle: args.shuffle } } : undefined
-  }
-  if (action === 'setRepeat') {
-    return supports.repeat && keys.length === 1 && repeatModes.includes(args.repeat as typeof repeatModes[number])
-      ? { domain: 'media_player', service: 'repeat_set', service_data: { repeat: args.repeat } } : undefined
-  }
-  if (action === 'setSource') {
-    return supports.source && keys.length === 1 && typeof args.source === 'string' && mediaSources(value).includes(args.source)
-      ? { domain: 'media_player', service: 'select_source', service_data: { source: args.source } } : undefined
-  }
-  return undefined
-}
-
-function mediaState(value: HomeAssistantState) {
-  return value.state === 'playing' || value.state === 'buffering' ? 'playing' : value.state === 'paused' ? 'paused' : 'idle'
 }
 
 /**
@@ -285,34 +150,8 @@ function artworkReference(entity: string, value: unknown) {
 
 const artworkLimitBytes = 5 * 1024 * 1024
 
-/** A Home Assistant media player as media.playback.v1. An idle player reports no track. */
-export function mediaReport(value: HomeAssistantState) {
-  const { attributes } = value
-  const state = mediaState(value)
-  const volume = attributes.volume_level
-  const track = state !== 'idle'
-  const positionAt = track ? isoTime(attributes.media_position_updated_at) : null
-  const position = positionAt ? seconds(attributes.media_position) : null
-  return {
-    state,
-    isOn: value.state !== 'off' && value.state !== 'standby',
-    title: track ? reportText(attributes.media_title, 256) : null,
-    artist: track ? reportText(attributes.media_artist, 256) : null,
-    album: track ? reportText(attributes.media_album_name, 256) : null,
-    source: reportText(attributes.source, 120),
-    sources: mediaSources(value),
-    app: reportText(attributes.app_name, 120),
-    shuffle: typeof attributes.shuffle === 'boolean' ? attributes.shuffle : null,
-    repeat: repeatModes.includes(attributes.repeat as typeof repeatModes[number]) ? attributes.repeat as typeof repeatModes[number] : null,
-    repeatModes: mediaFeatureSet(value).repeat ? [...repeatModes] : [],
-    artwork: track ? artworkReference(value.entity_id, attributes.entity_picture) : null,
-    duration: track ? seconds(attributes.media_duration) : null,
-    position,
-    positionAt: position === null ? null : positionAt,
-    volume: typeof volume === 'number' && volume >= 0 && volume <= 1 ? Math.round(volume * 100) : null,
-    supports: mediaFeatureSet(value),
-  }
-}
+/** A media player's report, with its cover art as this server fetches it. */
+export const mediaReport = (value: HomeAssistantState) => playerReport(value, ({ entity_id, attributes }) => artworkReference(entity_id, attributes.entity_picture))
 
 /** The offset of a time zone from UTC at an instant, in milliseconds. */
 function zoneOffset(at: number, timeZone: string) {
@@ -332,29 +171,10 @@ function midnight(date: string, timeZone: string) {
 
 const calendarEvent = z.object({ summary: z.unknown().optional(), start: z.string().max(64), end: z.string().max(64) })
 const calendarResponse = z.object({ response: z.record(z.string(), z.object({ events: z.array(calendarEvent).max(1000) })) })
-const dateOnly = /^\d{4}-\d{2}-\d{2}$/
 
-/**
- * Home Assistant calendar events as calendar.events.v1: those not yet over in the next 7 days, earliest first, at most 40. All-day events
- * arrive as dates and start and end at midnight in the household's Home Assistant time zone.
- */
-export function calendarReport(result: unknown, entity: string, label: string, timeZone: string, now = Date.now(), days = 7) {
-  const listed = calendarResponse.parse(result).response[entity]?.events ?? []
-  const events = []
-  for (const item of listed) {
-    const allDay = dateOnly.test(item.start) && dateOnly.test(item.end)
-    const start = allDay ? midnight(item.start, timeZone) : Date.parse(item.start)
-    const end = allDay ? midnight(item.end, timeZone) : Date.parse(item.end)
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= now || end < start || start >= now + days * dayMs) continue
-    events.push({ title: reportText(item.summary, 200) ?? 'Busy', start, end, allDay })
-  }
-  events.sort((left, right) => left.start - right.start || left.end - right.end)
-  return {
-    events: events.slice(0, 40).map(event => ({
-      ...event, start: new Date(event.start).toISOString(), end: new Date(event.end).toISOString(), calendar: reportText(label, 120),
-    })),
-  }
-}
+/** The upcoming events in a `calendar.get_events` answer. */
+export const calendarReport = (result: unknown, entity: string, label: string, timeZone: string, now = Date.now(), days = 7) =>
+  upcomingEvents(calendarResponse.parse(result).response[entity]?.events ?? [], label, zoneOf(timeZone), now, days)
 
 const rangeEvent = calendarEvent.extend({ uid: z.unknown().optional(), recurrence_id: z.unknown().optional(), location: z.unknown().optional() })
 const rangeResponse = z.object({ response: z.record(z.string(), z.object({ events: z.array(rangeEvent).max(1000) })) })
@@ -391,183 +211,31 @@ export function calendarRangeReport(result: unknown, entity: string, label: stri
   }
 }
 
-const hvacModes = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'] as const
-const hvacActions = ['off', 'heating', 'cooling', 'drying', 'idle', 'fan', 'preheating', 'defrosting'] as const
-const temperature = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= -100 && value <= 200 ? value : null
-const names = (value: unknown, allowed?: readonly string[]) => Array.isArray(value)
-  ? [...new Set(value.map(item => reportText(item, 32)).filter((item): item is string => item !== null && (!allowed || allowed.includes(item))))].slice(0, 12)
-  : []
-
-/**
- * A Home Assistant climate entity as climate.control.v1 (HAK-144). The entity's state is its HVAC mode, so "off" is power off;
- * hvac_action says what it is doing now. Temperatures are in the household's unit.
- */
-export function climateReport(value: HomeAssistantState, unit = '°C') {
-  const { attributes } = value
-  const mode = (hvacModes as readonly string[]).includes(value.state) ? value.state : null
-  const action = typeof attributes.hvac_action === 'string' && (hvacActions as readonly string[]).includes(attributes.hvac_action) ? attributes.hvac_action : null
-  const min = temperature(attributes.min_temp) ?? 7
-  const max = Math.max(temperature(attributes.max_temp) ?? 35, min)
-  const step = typeof attributes.target_temp_step === 'number' && attributes.target_temp_step >= 0.01 && attributes.target_temp_step <= 10
-    ? attributes.target_temp_step : unit === '°F' ? 1 : 0.5
-  return {
-    isOn: mode !== null && mode !== 'off', mode, modes: names(attributes.hvac_modes, hvacModes).slice(0, 8), action,
-    current: temperature(attributes.current_temperature), target: temperature(attributes.temperature), unit, min, max, step,
-    fanMode: reportText(attributes.fan_mode, 32), fanModes: names(attributes.fan_modes),
-    swing: reportText(attributes.swing_mode, 32), swingModes: names(attributes.swing_modes),
-    swingHorizontal: reportText(attributes.swing_horizontal_mode, 32), swingHorizontalModes: names(attributes.swing_horizontal_modes),
-  }
-}
-
-/**
- * Power for a climate unit. When the unit lists off as a mode, power works through modes, since many units accept
- * climate.turn_on and turn_off without acting on them: off sets off, and on brings back the last mode that wasn't off,
- * else cool, else the first mode that isn't off. A unit without an off mode uses turn_on and turn_off.
- */
-export function climatePower(isOn: boolean, current: HomeAssistantState, lastMode?: string) {
-  const modes = names(current.attributes.hvac_modes, hvacModes)
-  if (!modes.includes('off')) return { domain: 'climate', service: isOn ? 'turn_on' : 'turn_off' }
-  if (!isOn) return { domain: 'climate', service: 'set_hvac_mode', service_data: { hvac_mode: 'off' } }
-  const on = modes.filter(mode => mode !== 'off')
-  const mode = current.state !== 'off' && on.includes(current.state) ? current.state
-    : lastMode && on.includes(lastMode) ? lastMode : on.includes('cool') ? 'cool' : on[0]
-  return mode ? { domain: 'climate', service: 'set_hvac_mode', service_data: { hvac_mode: mode } } : { domain: 'climate', service: 'turn_on' }
-}
-
-const haConditions: Readonly<Record<string, (typeof v2WeatherConditions)[number]>> = {
-  ...Object.fromEntries(v2WeatherConditions.map(condition => [condition, condition])), partlycloudy: 'partly-cloudy', 'windy-variant': 'windy',
-}
-const weatherCondition = (value: unknown) => typeof value === 'string' && Object.hasOwn(haConditions, value) ? haConditions[value]! : null
 const forecastEntry = z.object({
   datetime: z.string().max(64), condition: z.unknown().optional(), temperature: z.unknown().optional(),
   templow: z.unknown().optional(), precipitation_probability: z.unknown().optional(),
 })
 const forecastResponse = z.object({ response: z.record(z.string(), z.object({ forecast: z.array(forecastEntry).max(500) })) })
-const windUnits = ['km/h', 'm/s', 'mph', 'kn'] as const
-const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const
-const ranged = (value: unknown, min: number, max: number) =>
-  typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? Math.round(value * 10) / 10 : null
-/** Wind now (HAK-457): HA's speed in its own unit, the bearing in degrees (a compass word when HA gives one) and the 8-point direction. */
-function wind(attributes: Record<string, unknown>) {
-  const unit = attributes.wind_speed_unit === 'kt' ? 'kn' : attributes.wind_speed_unit
-  const word = typeof attributes.wind_bearing === 'string' ? attributes.wind_bearing.toUpperCase() : undefined
-  const named = word ? ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'].indexOf(word) : -1
-  const bearing = named >= 0 ? named * 22.5 : ranged(attributes.wind_bearing, 0, 360)
-  return {
-    windSpeed: ranged(attributes.wind_speed, 0, 500),
-    windUnit: windUnits.includes(unit as never) ? unit as typeof windUnits[number] : null,
-    windBearing: bearing,
-    windDirection: bearing === null ? null : compass[Math.round(bearing / 45) % 8]!,
-  }
-}
-const percent = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100 ? Math.round(value) : null
-
 /** The day a time falls on in a time zone, as YYYY-MM-DD. */
 function dayIn(at: number, timeZone: string) {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 }
 
-/**
- * A Home Assistant weather entity as weather.forecast.v1. The state is the condition now; hourly and daily come from
- * weather.get_forecasts (either may be missing when the integration doesn't offer it). High and low are today's, in the
- * household's time zone; hourly keeps the hours not yet over, at most 12; daily is today and up to 9 days after. location is the household's location name in
- * Home Assistant, when it has one.
- */
-const wetConditions = new Set(['rainy', 'pouring', 'lightning-rainy', 'snowy-rainy'])
+const zoneOf = (timeZone: string) => ({ date: (at: number) => dayIn(at, timeZone), midnight: (date: string) => midnight(date, timeZone) })
 
-export function weatherReport(value: HomeAssistantState, hourlyResult: unknown, dailyResult: unknown, unit = '°C', timeZone = 'UTC', now = Date.now(), location: string | null = null) {
-  const entity = value.entity_id
-  const list = (result: unknown) => {
-    const parsed = forecastResponse.safeParse(result)
-    return parsed.success ? parsed.data.response[entity]?.forecast ?? [] : []
-  }
-  const today = dayIn(now, timeZone)
-  const days = list(dailyResult).filter(entry => Number.isFinite(Date.parse(entry.datetime)))
-  const day = days.find(entry => dayIn(Date.parse(entry.datetime), timeZone) === today)
-  // Today and the days after it, one entry a day, each timed at midday where the household is so it names its own day
-  // on any display clock nearby.
-  const seen = new Set<string>()
-  const daily = days
-    .map(entry => ({ ...entry, on: dayIn(Date.parse(entry.datetime), timeZone) }))
-    .filter(entry => entry.on >= today && !seen.has(entry.on) && seen.add(entry.on))
-    .sort((left, right) => left.on.localeCompare(right.on))
-    .slice(0, 10)
-    .map(entry => ({
-      time: new Date(midnight(entry.on, timeZone) + 12 * 60 * 60 * 1000).toISOString(), condition: weatherCondition(entry.condition),
-      high: temperature(entry.temperature), low: temperature(entry.templow), precipitation: percent(entry.precipitation_probability),
-    }))
-  const hourly = list(hourlyResult)
-    .map(entry => ({ ...entry, at: Date.parse(entry.datetime) }))
-    .filter(entry => Number.isFinite(entry.at) && entry.at + 60 * 60 * 1000 > now)
-    .sort((left, right) => left.at - right.at)
-    .slice(0, 12)
-    .map(entry => ({
-      time: new Date(entry.at).toISOString(), condition: weatherCondition(entry.condition),
-      temperature: temperature(entry.temperature), precipitation: percent(entry.precipitation_probability),
-    }))
-  const own = value.attributes.temperature_unit
-  const condition = weatherCondition(value.state)
-  // When rain is next likely: the first hour ahead with a wet condition or a 50% chance, unless it is already raining.
-  const wet = (hour: { condition: string | null; precipitation?: number | null }) =>
-    wetConditions.has(hour.condition ?? '') || (hour.precipitation ?? 0) >= 50
-  const rain = wet({ condition }) ? undefined : hourly.find(hour => Date.parse(hour.time) >= now && wet(hour))
-  return {
-    location, condition, temperature: temperature(value.attributes.temperature),
-    unit: own === '°C' || own === '°F' ? own : unit,
-    high: day ? temperature(day.temperature) : null, low: day ? temperature(day.templow) : null,
-    humidity: percent(value.attributes.humidity), feelsLike: temperature(value.attributes.apparent_temperature),
-    ...wind(value.attributes), uvIndex: ranged(value.attributes.uv_index, 0, 30), hourly, daily, rainAt: rain?.time ?? null,
-  }
+/** A weather entity with its hourly and daily `weather.get_forecasts` answers; either may be missing. */
+export function weatherReport(value: HomeAssistantState, hourly: unknown, daily: unknown, unit = '°C', timeZone = 'UTC', now = Date.now(), location: string | null = null) {
+  const list = (result: unknown) => forecastResponse.safeParse(result).data?.response[value.entity_id]?.forecast ?? []
+  return forecastReport(value, list(hourly), list(daily), unit, zoneOf(timeZone), now, location)
 }
-
-/** A group's members as its reports carry them (ADR-033 amendment, groups). */
-type Members = { total: number; on: number; items: { key: string; label: string; isOn: boolean }[] }
-/** The capabilities whose reports carry a group's members. */
-const memberCapabilities = new Set([controlPower, controlLevel, lightControl, fanControl])
 
 function observation(key: string, value: HomeAssistantState, unit?: string, capability = capabilitiesOf(value)[0]!, precision?: number,
   members?: Members, at?: string): Observation {
-  const observed = observationOf(key, value, unit, capability, precision)
-  if (at && at > observed.reportedAt) observed.reportedAt = at
-  if (members && observed.value && memberCapabilities.has(capability)) observed.value = { ...observed.value, members }
-  return observed
-}
-
-function observationOf(key: string, value: HomeAssistantState, unit: string | undefined, capability: string, precision?: number): Observation {
-  const reportedAt = reportedTime(value.last_updated)
-  if (isSensorCapability(capability)) {
-    const report = sensorReport(capability, value, precision)
-    return report ? { key, capability, reportedAt, availability: 'ready', value: report }
-      : { key, capability, reportedAt, availability: 'unavailable', value: null }
-  }
-  if (!available(value)) return { key, capability, reportedAt, availability: 'unavailable', value: null }
-  if (capability.startsWith('control.')) {
-    const report = controlReport(capability, value)
-    return report ? { key, capability, reportedAt, availability: 'ready', value: report as Observation['value'] & object }
-      : { key, capability, reportedAt, availability: 'unavailable', value: null }
-  }
-  if (capability === lightWarmth) {
-    const report = lightWarmthReport(value)
-    return report ? { key, capability, reportedAt, availability: 'ready', value: report }
-      : { key, capability, reportedAt, availability: 'unavailable', value: null }
-  }
-  if (capability === fanControl) {
-    const report = fanControlReport(value)
-    return report ? { key, capability, reportedAt, availability: 'ready', value: report }
-      : { key, capability, reportedAt, availability: 'unavailable', value: null }
-  }
-  if (capability === lightControl) {
-    const report = lightControlReport(value)
-    return report ? { key, capability, reportedAt, availability: 'ready', value: report }
-      : { key, capability, reportedAt, availability: 'unavailable', value: null }
-  }
-  if (capability === cover) {
-    const report = coverReport(value)
-    return report ? { key, capability, reportedAt, availability: 'ready', value: report }
-      : { key, capability, reportedAt, availability: 'unavailable', value: null }
-  }
-  const report = capability === light ? lightReport(value) : capability === climate ? climateReport(value, unit) : mediaReport(value)
-  return { key, capability, reportedAt, availability: 'ready', value: report }
+  const own = reportedTime(value.last_updated)
+  const reportedAt = at && at > own ? at : own
+  const report = entityReport(capability, value, { unit, precision, members, picture: ({ entity_id, attributes }) => artworkReference(entity_id, attributes.entity_picture) })
+  return report ? { key, capability, reportedAt, availability: 'ready', value: report as Observation['value'] & object }
+    : { key, capability, reportedAt, availability: 'unavailable', value: null }
 }
 
 const historyKinds = new Set<string>([historySample, historyEnvelope, historyDelta, historyState])
@@ -587,53 +255,6 @@ function changeEvent(previous: HomeAssistantState | null | undefined, next: Home
   const capability = capabilityOf(next.entity_id)
   if (capability === light || capability === climate || capability === cover) return previous.state !== next.state
   return capability === media && mediaState(previous) !== mediaState(next)
-}
-
-function entityLabel(item: HomeAssistantState, area?: string) {
-  const label = providerResourceSchema.shape.label.safeParse(item.attributes.friendly_name)
-  const name = label.success ? label.data : item.entity_id.slice(0, 120)
-  if (!area || name.toLowerCase().startsWith(area.toLowerCase())) return name
-  // "Area · name" (HAK-390), cut so the whole fits a label.
-  return [...`${area} · ${name}`].slice(0, 120).join('').trimEnd()
-}
-
-/**
- * The resource as the catalog lists it: its name, capabilities and icon. The icon Home Assistant shows for the entity
- * (its `icon` attribute, set by the Owner or the integration) wins when it translates to Material Symbols (HAK-301);
- * otherwise Haku suggests one from the domain and device class and keeps the requested one for Studio to name.
- */
-function describe(key: string, item: HomeAssistantState, capabilities: string[], area?: string): ProviderResource {
-  const capability = capabilities[0]
-  const requested = item.attributes.icon
-  const translated = materialForMdi(requested)
-  const icon = providerResourceSchema.shape.icon.safeParse(
-    translated ?? (isSensorCapability(capability) ? sensorIcon(item, capability) : controlIcon(item)),
-  )
-  const untranslated = translated ? undefined : providerResourceSchema.shape.requestedIcon.safeParse(requested)
-  // Home Assistant's device class (HAK-491), such as battery or energy, so Studio can suggest the entity for a preset.
-  const deviceClass = providerResourceSchema.shape.deviceClass.safeParse(item.attributes.device_class)
-  return {
-    key, label: entityLabel(item, area), capabilities, ...(icon.success && icon.data ? { icon: icon.data } : {}),
-    ...(untranslated?.success && untranslated.data ? { requestedIcon: untranslated.data } : {}),
-    ...(deviceClass.success && deviceClass.data ? { deviceClass: deviceClass.data } : {}),
-  }
-}
-
-/** A part's resource: the device's name and the part's, cut so the whole fits a label. */
-function describePart(device: ProviderResource, part: DevicePart): ProviderResource {
-  const suffix = ' · ' + part.label
-  const name = [...device.label].slice(0, 120 - suffix.length).join('').trimEnd()
-  return {
-    key: device.key + '#' + part.name, label: name + suffix, capabilities: [part.capability], partOf: device.key,
-    ...(device.icon ? { icon: device.icon } : {}),
-  }
-}
-
-/** The climate unit's target as a part reports it. */
-function climateTarget(value: HomeAssistantState, unit?: string): ClimateTarget | undefined {
-  if (!value.entity_id.startsWith('climate.')) return undefined
-  const report = climateReport(value, unit)
-  return { value: report.target, min: report.min, max: report.max, step: report.step, unit: report.unit }
 }
 
 /** Each part's observation. A part is unavailable with its device, or when the device's state doesn't give its report. */
@@ -1329,72 +950,8 @@ export async function connectHomeAssistant(
     return live && !status && channel.open && resource.available && (!queued || available(queued.state))
   }
 
-  /** The Home Assistant service call for an action, or undefined when the entity doesn't offer it. */
-  function serviceFor(invocation: ProviderInvocation, resource: HomeAssistantResource) {
-    const { action, args } = invocation
-    if (invocation.capability.startsWith('control.')) return controlService(invocation.capability, action, args, resource.state)
-    if (invocation.capability === cover) return coverService(action, args, resource.state)
-    if (invocation.capability === fanControl) return fanControlService(action, args, resource.state)
-    if (invocation.capability === lightControl) return lightControlService(action, args, resource.state)
-    if (invocation.capability === lightWarmth) return action === 'setWarmth' ? lightControlService(action, args, resource.state) : undefined
-    if (invocation.capability === light) {
-      if (action === 'setLevel') {
-        // Brightness as a percentage; level 0 turns the light off, as Home Assistant and Apple Home treat it (HAK-99).
-        const { level } = args
-        if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level > 100 || Object.keys(args).length !== 1) return undefined
-        return level === 0 ? { domain: 'light', service: 'turn_off' } : { domain: 'light', service: 'turn_on', service_data: { brightness_pct: level } }
-      }
-      return action === 'setPower' && typeof args.isOn === 'boolean' && Object.keys(args).length === 1
-        ? { domain: 'light', service: args.isOn ? 'turn_on' : 'turn_off' } : undefined
-    }
-    if (resource.capability === climate) return climateService(action, args, resource.state, lastModes.get(resource.state.entity_id))
-    if (resource.capability === media && action === 'setPower') {
-      return mediaFeatureSet(resource.state).setPower && typeof args.isOn === 'boolean' && Object.keys(args).length === 1
-        ? { domain: 'media_player', service: args.isOn ? 'turn_on' : 'turn_off' } : undefined
-    }
-    if (resource.capability === media && (action === 'setShuffle' || action === 'setRepeat' || action === 'setSource')) {
-      return mediaOptionService(action, args, resource.state)
-    }
-    if (resource.capability !== media || !Object.hasOwn(mediaFeatures, action) || !mediaFeatureSet(resource.state)[action as keyof typeof mediaFeatures]) {
-      return undefined
-    }
-    if (action === 'setVolume') {
-      const { volume } = args
-      return typeof volume === 'number' && Number.isInteger(volume) && volume >= 0 && volume <= 100 && Object.keys(args).length === 1
-        ? { domain: 'media_player', service: 'volume_set', service_data: { volume_level: volume / 100 } } : undefined
-    }
-    if (action === 'seek') {
-      const { position } = args
-      return typeof position === 'number' && Number.isFinite(position) && position >= 0 && position <= 604800 && Object.keys(args).length === 1
-        ? { domain: 'media_player', service: 'media_seek', service_data: { seek_position: position } } : undefined
-    }
-    const services: Record<string, string> = { play: 'media_play', pause: 'media_pause', next: 'media_next_track', previous: 'media_previous_track' }
-    return Object.keys(args).length === 0 ? { domain: 'media_player', service: services[action] } : undefined
-  }
-
-  /** climate.control.v1 actions as Home Assistant climate services; a mode, fan or swing must be one the entity lists. */
-  function climateService(action: string, args: ProviderInvocation['args'], current: HomeAssistantState, lastMode?: string) {
-    const keys = Object.keys(args)
-    if (keys.length !== 1) return undefined
-    const value = args[keys[0]!]
-    const { attributes } = current
-    if (action === 'setPower' && typeof value === 'boolean') return climatePower(value, current, lastMode)
-    if (action === 'setTarget' && typeof value === 'number' && Number.isFinite(value)) {
-      const report = climateReport(current, temperatureUnit)
-      return value >= report.min && value <= report.max ? { domain: 'climate', service: 'set_temperature', service_data: { temperature: value } } : undefined
-    }
-    const choices: Record<string, [string, string, unknown]> = {
-      setMode: ['set_hvac_mode', 'hvac_mode', attributes.hvac_modes], setFanMode: ['set_fan_mode', 'fan_mode', attributes.fan_modes],
-      setSwing: ['set_swing_mode', 'swing_mode', attributes.swing_modes],
-      setSwingHorizontal: ['set_swing_horizontal_mode', 'swing_horizontal_mode', attributes.swing_horizontal_modes],
-    }
-    if (!Object.hasOwn(choices, action) || typeof value !== 'string') return undefined
-    const [service, field, offered] = choices[action]!
-    return Array.isArray(offered) && offered.includes(value) ? { domain: 'climate', service, service_data: { [field]: value } } : undefined
-  }
-
   async function callService(
-    invocation: ProviderInvocation, entity: string, resource: HomeAssistantResource, call: NonNullable<ReturnType<typeof serviceFor>>,
+    invocation: ProviderInvocation, entity: string, resource: HomeAssistantResource, call: ServiceCall,
   ): Promise<InvocationOutcome> {
     const deviceKey = resource.descriptor.key
     const remaining = () => Math.min(requestDeadlineMs, Date.parse(invocation.expiresAt) - Date.now())
@@ -1454,7 +1011,7 @@ export async function connectHomeAssistant(
       const part = partName === undefined ? undefined : resource.parts.find(item => item.name === partName && item.capability === invocation.capability)
       const call = partName !== undefined
         ? part && partService(part.name, invocation.action, invocation.args, resource.state, climateTarget(resource.state, temperatureUnit))
-        : resource.descriptor.capabilities.includes(invocation.capability) ? serviceFor(invocation, resource) : undefined
+        : resource.descriptor.capabilities.includes(invocation.capability) ? serviceFor(invocation, resource.state, temperatureUnit, lastModes.get(entity)) : undefined
       if (!call || !canInvoke(entity, resource)) return false
       invoking.add(invocation.key)
       void callService(invocation, entity, resource, call)
