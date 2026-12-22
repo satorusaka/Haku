@@ -5,6 +5,7 @@ import { inV1Transaction } from '../../database.ts'
 import { createPaging, validate } from '../../http.ts'
 import { requireOwner, requireSession } from '../identity/http.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
+import type { ResourceUse } from '../integrations/resource-use.ts'
 import { humanAudit, recordAudit } from '../operations/audit.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { listIntegrationResources, listSpaceResources, setResourceColor, setResourceEnabled } from './resources.ts'
@@ -27,7 +28,7 @@ const filterQuery = z.looseObject({
 /** A connection can list 10,000 resources (HAK-561), so Studio reads them in larger pages than other lists. */
 const largestResourcePage = 1000
 
-export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges, observations?: ObservationCache) {
+export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges, observations?: ObservationCache, use?: ResourceUse) {
   const { readPage, pageOf } = createPaging(cursorKey)
 
   app.get('/api/v1/integrations/:integrationId/resources', async request => {
@@ -49,7 +50,10 @@ export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorK
       }
       return change
     })
-    if (result.changed) changes.emit('integration', integrationId)
+    if (result.changed) {
+      changes.emit('integration', integrationId)
+      use?.changed()
+    }
     return { id: resourceId, enabled }
   })
 
@@ -74,6 +78,7 @@ export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorK
     const page = readPage(`resources:${actor.id}:${spaceId}:${capability ?? ''}:${q ?? ''}:${values}`, request, paging, largestResourcePage)
     const rows = await inV1Transaction(pool, db =>
       listSpaceResources(db, actor.id, spaceId, page.after, page.count, { q, capability, values }, observations))
+    if (values) use?.studio()
     return pageOf(page, rows)
   })
 }

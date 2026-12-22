@@ -293,11 +293,13 @@ test('raised events: an alarm covers every display with the plain cover, a media
   await sink.raise({ id: playing, kind: 'media.playing', key: 'kitchen', dedupe: 'player', payload: null, reaction: 'cover' })
   await f.at(2000)
   assert.deepEqual(f.covers().map(event => event.id), [playing, smoke], 'newest first')
+  assert.equal(f.engine.resources().length, 2, 'both keep their resource in use')
   assert.equal(f.engine.covers(f.elsewhere.displayId, f.elsewhere.revisionId).length, 1, 'the garage doesn’t show the kitchen')
 
   await sink.resolve(smoke)
   await f.at(3000)
   assert.deepEqual(f.covers().map(event => event.id), [playing], 'smoke has no linger')
+  assert.equal(f.engine.resources().length, 1)
   await sink.raise({ id: playing, kind: 'media.playing', key: 'kitchen', dedupe: 'player', payload: null, reaction: 'rotate' })
   await f.at(4000)
   assert.deepEqual(f.covers(), [], 'the integration’s Rotate caps the display’s Cover')

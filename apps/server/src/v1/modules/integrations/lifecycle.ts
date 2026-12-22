@@ -45,11 +45,15 @@ import {
 } from './lifecycle-store.ts'
 import type { Status } from './lifecycle-store.ts'
 import { createObservationCache } from './observations.ts'
+import { createResourceUse } from './resource-use.ts'
 import { calendarEvents, rangeFromEvents, withCalendarRange } from './calendar-events-range.ts'
 import { setIntegrationWritePolicy } from './write-policy.ts'
 import type { CatalogResourceIdentity } from './observations.ts'
 
-type SocketOptions = Parameters<typeof connectHomeAssistant>[2] & RuntimeOptions
+type SocketOptions = Parameters<typeof connectHomeAssistant>[2] & RuntimeOptions & {
+  /** Tests only: how long Studio's use of values lasts after it last asked. */
+  studioLingerMs?: number
+}
 /** A connection's session. Home Assistant also fetches media artwork (HAK-132). */
 type Session = {
   closed: Promise<ProviderSessionOutcome>
@@ -57,6 +61,8 @@ type Session = {
   close: () => void
   /** Reads one resource again, from a provider whose values otherwise only arrive when they change. */
   reread?: (key: string) => void
+  /** What displays or Studio use may have changed, for a provider that follows only that (HAK-564). */
+  usageChanged?: () => void
   fetchArtwork?: (key: string, reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
   /** Live diagnostics for an extension runtime module (HAK-207). */
   status?: () => Promise<RuntimeStatus>
@@ -136,6 +142,8 @@ export function createIntegrationLifecycle(
   const cipher = integrationCredentialCipher(key)
   const runtimeStore = createRuntimeStore(pool, key)
   const observations = createObservationCache()
+  const use = createResourceUse(pool, socketOptions?.studioLingerMs)
+  use.subscribe(() => { for (const { session } of connected.values()) session.usageChanged?.() })
   const listeners = new Set<(integrationId: string, change: IntegrationChange) => void>()
   const workers = new Map<string, Worker>()
   const connected = new Map<string, Connected>()
@@ -295,7 +303,7 @@ export function createIntegrationLifecycle(
         // Coming up shows once values are reported again.
         if (!up) changed(id)
       }
-      const connection = { integrationId: id, ...stored, capabilities, onRejected, refusedAccounts: refusedAccounts.get(id), onAccounts: () => changed(id), onLive, context, runtimeModule, persistent: true }
+      const connection = { integrationId: id, ...stored, capabilities, onRejected, refusedAccounts: refusedAccounts.get(id), onAccounts: () => changed(id), onLive, used: () => use.keys(id), onFollow: (keys: readonly string[]) => observations.setFollowed(id, generation, keys), context, runtimeModule, persistent: true }
       const session: Session = await connectorFor(stored.kind)(connection, onUpdate, { ...socketOptions, runtimeStore })
       connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
@@ -512,6 +520,8 @@ export function createIntegrationLifecycle(
 
   return {
     observations,
+    /** Which resources displays and Studio use, for extensions that follow only those. */
+    use,
     markStale(id: string, generation: string, resourceId: string, capability: string) {
       const key = observations.markStale(id, generation, resourceId, capability)
       if (key === undefined) return
@@ -850,6 +860,7 @@ export function createIntegrationLifecycle(
     },
     async close() {
       closing.abort()
+      use.close()
       for (const worker of workers.values()) worker.wake?.abort()
       await Promise.all([...probes, ...[...workers.values()].map(worker => worker.done)])
     },

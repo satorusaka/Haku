@@ -120,6 +120,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   const unsubscribeRotations = options.displayEvents?.subscribe(id => changes.emit('display', id))
   const unsubscribeTargets = changes.subscribe(change => {
     if (change.type === 'display' || change.type === 'space') options.displayEvents?.invalidate()
+    // Published pages and events decide which resources an extension keeps up to date.
+    if (change.type === 'display' || change.type === 'space') options.integrations?.use.changed()
     // A display may show photos Haku hasn't listed yet.
     if (change.type === 'display') photos?.wake()
     // Extensions that ask for the household location reconnect with the new one.
@@ -407,11 +409,11 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   if (photos) registerPhotoRoutes(app, pool, photos)
   registerPairingRoutes(app, pool, cursorKey, changes)
   registerNotificationRoutes(app, pool)
-  registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)
+  registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations, options.integrations?.use)
   registerWidgetRoutes(app, pool, cursorKey, changes)
   registerExtensionRoutes(app, pool, changes, cursorKey, options.extensions, options.integrations)
   registerOwnerAudit(app, pool, cursorKey)
-  registerStudioStream(app, pool, origin, changes, options.integrations?.observations)
+  registerStudioStream(app, pool, origin, changes, options.integrations?.observations, options.integrations?.use)
   const integrations = options.integrations
   const socketCount = registerRuntimeRoutes(app, pool, origin, changes, integrations?.observations, options.commands,
     integrations ? (...args) => integrations.artwork(...args) : undefined, options.displayEvents,

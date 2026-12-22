@@ -64,6 +64,23 @@ test('the dev runner prints resources listed in pages, and single changes', asyn
   assert.ok(lines.includes('  resources: retired a'))
 })
 
+test('the dev runner says what is in use to a module that follows only that', async t => {
+  const folder = mkdtempSync(join(tmpdir(), 'haku-runtime-dev-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const code = `let used = []
+    globalThis.__module = { catalog: () => [{ key: 'a', label: 'a', capabilities: ['sensor.number.v1'] }], follow: (ctx, keys) => { used = keys },
+      refresh: () => used.map(key => ({ key, capability: 'sensor.number.v1', value: { value: 1 } })) }`
+  writeFileSync(join(folder, 'runtime.js'), code)
+  writeFileSync(join(folder, 'haku-extension.json'), JSON.stringify({
+    formatVersion: 1, id: 'example.used', title: 'Used', repository: 'example/used', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
+    runtime: { module: { path: 'runtime.js', sha256: createHash('sha256').update(code).digest('hex') }, live: 'used' },
+  }))
+  const lines = []
+  assert.equal(await runDev([folder], line => lines.push(line)), 0)
+  assert.ok(lines.some(line => /^follow: 1 resources/.test(line)), lines.join('\n'))
+  assert.ok(lines.some(line => /✓ a /.test(line) && /"value":1/.test(line)), lines.join('\n'))
+})
+
 test('the dev runner checks saved addresses without printing them', async t => {
   const folder = mkdtempSync(join(tmpdir(), 'haku-runtime-dev-'))
   t.after(() => rmSync(folder, { recursive: true, force: true }))

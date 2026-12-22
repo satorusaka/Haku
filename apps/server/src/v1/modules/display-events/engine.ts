@@ -373,6 +373,11 @@ export function createDisplayEvents(pool: Pool, observations: ObservationCache, 
       suppressed.set(displayId, blocked)
       if (rotations.delete(displayId)) notify(displayId)
     },
+    /** The resources of the events going on now, which a cover may show without a widget being bound to them. */
+    resources() {
+      const at = now()
+      return [...occurrences.values()].filter(item => live(item, at)).map(item => item.resourceId)
+    },
     /** How many displays an event is showing a page on, for diagnostics. */
     get rotating() { return rotations.size },
     async close() {

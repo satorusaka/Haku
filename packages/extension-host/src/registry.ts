@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import {
-  runtimeEventsSchema, runtimeHistorySchema, runtimeIssues, runtimeLocalSchema, v1ExtensionConnectionSettingTypes, connectionSettingsMax, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimePhotosSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
+  runtimeEventsSchema, runtimeHistorySchema, runtimeIssues, runtimeLiveSchema, runtimeLocalSchema, v1ExtensionConnectionSettingTypes, connectionSettingsMax, runtimeOAuthIssues, runtimeOAuthSchema, runtimeNetworkSchema, runtimePhotosSchema, runtimeRefreshSecondsSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema,
 } from '@haku/contracts'
 import type { V1ExtensionManifest } from '@haku/contracts'
 import { z } from 'zod'
@@ -12,8 +12,9 @@ import { z } from 'zod'
  */
 export const runtimeDeclarationSchema = z.strictObject({
   refreshSeconds: runtimeRefreshSecondsSchema.default(30),
-  /** Values arrive over the module's connections, so they are fresh while those are up and are not refreshed on a timer (HAK-562). */
-  live: z.boolean().default(false),
+  /** Values arrive over the module's connections, so they are fresh while those are up and are not refreshed on a timer (HAK-562).
+   * With `used`, only those of resources in use: Haku calls `follow` with their keys (HAK-564). */
+  live: runtimeLiveSchema.default(false),
   network: runtimeNetworkSchema.default([]),
   local: runtimeLocalSchema.default([]),
   household: z.enum(['none', 'coarse', 'precise']).default('none'),

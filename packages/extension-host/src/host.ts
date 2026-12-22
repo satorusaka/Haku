@@ -31,7 +31,7 @@ const runnerPath = `${here}/runner.${import.meta.url.endsWith('.ts') ? 'ts' : 'j
 const startDeadlineMs = 10_000
 /** Handlers that shape hundreds of items get more CPU time than the rest. */
 const cpuBudget: Partial<Record<RunnerHandler, 'catalogCpuMs' | 'resolveCpuMs'>> = {
-  catalog: 'catalogCpuMs', history: 'catalogCpuMs', calendar: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', check: 'catalogCpuMs', resolve: 'resolveCpuMs',
+  catalog: 'catalogCpuMs', follow: 'catalogCpuMs', history: 'catalogCpuMs', calendar: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', check: 'catalogCpuMs', resolve: 'resolveCpuMs',
 }
 
 /** What a module says about its resources, not yet checked. */

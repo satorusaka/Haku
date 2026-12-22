@@ -7,6 +7,7 @@ import { V1Problem } from '../../problem.ts'
 import { sessionCookie } from '../identity/http.ts'
 import { currentSession } from '../identity/sessions.ts'
 import type { ObservationCache } from '../integrations/observations.ts'
+import type { ResourceUse } from '../integrations/resource-use.ts'
 import type { RuntimeChanges } from '../runtime/changes.ts'
 import { readSpaceResourceValues } from '../spaces/resources.ts'
 import { subscribeStudio, subscribeStudioRechecks, subscribeStudioValues, type StudioNotice } from './changes.ts'
@@ -77,7 +78,7 @@ function sameAccess(a: Viewer, b: Viewer) {
   return true
 }
 
-export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: string, changes: RuntimeChanges, observations?: ObservationCache) {
+export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: string, changes: RuntimeChanges, observations?: ObservationCache, use?: ResourceUse) {
   const sockets = new Set<WebSocket>()
   /** Open connections per session, oldest first. */
   const bySession = new Map<string, { close: (code: number) => void }[]>()
@@ -213,6 +214,7 @@ export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: s
       } else allowed = asked.filter(id => viewer!.spaceIds.has(id))
       if (stopped) return
       watched = new Set(allowed)
+      if (watched.size) use?.studio()
       for (const spaceId of pendingValues.keys()) if (!watched.has(spaceId)) pendingValues.delete(spaceId)
     }
 
@@ -259,6 +261,7 @@ export function registerStudioStream(app: FastifyInstance, pool: Pool, origin: s
         if (changed && next.role === 'editor') watched = new Set([...watched].filter(id => next.spaceIds.has(id)))
         if (changed) send({ type: 'access' })
         else if (heartbeat) send({ type: 'heartbeat' })
+        if (watched.size) use?.studio()
       } catch {
         close(1011)
       } finally {

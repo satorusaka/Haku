@@ -53,6 +53,18 @@ test('lists resources a module adds in pages, and follows single changes', async
   assert.equal((await module.refresh()).length, 2, 'refresh reads what is listed now')
 })
 
+test('says what is in use to a module that follows only that', async t => {
+  const code = `${catalog}let used = []
+  export const follow = (ctx, keys) => { used = keys }
+  export const refresh = (ctx, keys) => used.filter(key => keys.includes(key)).map(key => ({ key, capability: 'sensor.number.v1', value: { value: 1 } }))`
+  const module = await start(t, code, { runtime: { live: 'used' } })
+  await module.catalog()
+  assert.deepEqual(await module.refresh(), [])
+  assert.deepEqual((await module.follow(['a'])).map(({ key }) => key), ['a'])
+  const other = await start(t, code)
+  await assert.rejects(other.follow(['a']), /declare runtime\.live 'used'/)
+})
+
 test('reads a calendar file as Haku does', async t => {
   const module = await start(t, `${catalog}export async function refresh(ctx) {
     const { events } = await ctx.readCalendar('https://api.example.com/' + ctx.secret('address'), { start: '2026-12-22', end: '2026-12-29' })

@@ -99,7 +99,7 @@ The registry's `runtime` block is the server's own shape: `household` holds the 
 | `actions` | Whether Haku calls `invoke` for display commands. |
 | `photos` | Photos the module offers for backgrounds and Photos widgets: `{ "picks", "search" }`. See [Photos](#photos). |
 | `history` | Bounded history the module can fetch from its provider: one offer per kind, `{ "kind", "windows", "resolutions", "maxItems" }`. See [History from the provider](#history-from-the-provider). |
-| `live` | `true` when values arrive over the module's connections. Haku then doesn't call `refresh` on a timer. See [Live values](#live-values). |
+| `live` | `true` when values arrive over the module's connections. Haku then doesn't call `refresh` on a timer. `"used"` does the same for only the resources in use. See [Live values](#live-values). |
 | `events` | Host event kinds the module may raise: `{ "kind", "suggests", "ends", "timeoutMs" }`. See [Events](#events). |
 | `trustedCertificates` | Registry only: SHA-256 fingerprints of self-signed device certificates, by origin. A refused request names the fingerprint it saw. |
 
@@ -429,7 +429,21 @@ With `runtime.live`, the module follows its service over a WebSocket or MQTT con
 - Haku also calls `refresh` for one resource when a command's outcome is unknown.
 - Haku pings a WebSocket every 30 seconds and closes one that stays silent for two pings. After a minute away, the integration shows as offline and starts over.
 
-Limits per call: 2 s of CPU for `catalog`, `history`, `browse` and `search`, 5 s for each page of `resolve`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results pass the same checks as any provider's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
+A service with thousands of resources sends a lot that no display shows. With `live: 'used'`, Haku says which ones are in use, and the module asks its service for only those:
+
+```js
+async follow(ctx, keys) {
+  // Every key in use now, not only the new ones: subscribe to these and drop the rest.
+  await resubscribe(ctx, keys)
+},
+```
+
+- A resource is in use when a published widget shows it, or an event on a display names it. While Studio shows a Space's values, as its editor does, everything the Owner turned on is in use, until a minute after Studio is closed.
+- `follow` runs before the first `refresh`, within about a tenth of a second of a change, and again when a connection is back. Then `refresh` is called for the resources that came into use, or for all of them after a reconnect. When `follow` throws, Haku tries again like a failed `refresh`.
+- Haku drops reports of resources that aren't in use, so a value it no longer follows never shows as current. They still count as ready on the integration's page.
+- `follow` has 2 s of CPU. The testing kit's `module.follow(keys)` calls it and returns the reports.
+
+Limits per call: 2 s of CPU for `catalog`, `follow`, `history`, `browse` and `search`, 5 s for each page of `resolve`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results pass the same checks as any provider's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
 
 ## Events
 

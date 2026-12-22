@@ -71,7 +71,7 @@ export type {
 } from './photos.ts'
 export {
   runtimeHistorySchema,
-  runtimeHostSchema, runtimeIssues, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimeRefreshSecondsSchema,
+  runtimeHostSchema, runtimeIssues, runtimeLiveSchema, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimeRefreshSecondsSchema,
   runtimeOAuthHost, runtimeOAuthIssues, runtimeOAuthReservedParams, runtimeOAuthSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening,
   v1ExtensionRuntimeSchema, validTopicFilter,
 } from './v1-extension-runtime.ts'

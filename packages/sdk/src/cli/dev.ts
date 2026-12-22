@@ -80,6 +80,11 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
     }
     const keys = flags.key?.length ? flags.key : resources.map(({ value }) => value?.key).filter((key): key is string => typeof key === 'string').slice(0, keysPerCall)
     const rounds = Math.max(1, Math.min(10, Number(flags.refreshes) || 1))
+    if (runtime.live === 'used') {
+      const followed = await runner.call('follow', [keys])
+      if (followed.error) problems++
+      out(followed.error ? `follow: failed: ${followed.error}` : `follow: ${keys.length} resources in ${followed.cpuMs} ms CPU`)
+    }
     for (let round = 1; round <= rounds; round++) {
       const result = await runner.call('refresh', [keys])
       if (result.error) { problems++; out(`refresh ${round}: ${result.keyRejected === undefined ? 'failed' : 'the service refused the API key'}: ${result.error}`); continue }
