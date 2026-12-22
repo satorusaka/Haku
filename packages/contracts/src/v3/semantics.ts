@@ -255,11 +255,10 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     const page = footprint === 'page'
     if (layout.orientation && !page) fail('ORIENTATION_PAGE_ONLY',base+'/orientation','page layout',footprint,'Only page layouts choose an orientation. Tiles keep their footprint in both.')
     if (layout.size && !page) fail('SIZE_PAGE_ONLY',base+'/size','page layout',footprint,'Only page layouts choose a size class. A tile is sized by its footprint.')
-    // Doc 35: a page never draws the tile surface; it shows the page's wallpaper, the theme canvas or its own backdrop.
+    // Doc 35: a page never draws the tile surface; the host fills it with the page's wallpaper, the theme canvas or a shader.
     if (layout.background && !page) fail('BACKGROUND_PAGE_ONLY',base+'/background','page layout',footprint,'Only page layouts choose a background. A tile draws its surface.')
-    if (page && layout.surface) fail('PAGE_SURFACE',base+'/surface','background',`surface: ${layout.surface}`,'A page draws no tile surface. Use background: \'own\' with a backdrop, or show the page\'s wallpaper.')
-    if (page && layout.background === 'own' && !layout.backdrop) fail('BACKGROUND_OWN_BACKDROP',base+'/background','a backdrop','no backdrop','Draw your own background in the layout\'s backdrop, or use the page\'s wallpaper.')
-    if (page && layout.backdrop && layout.background !== 'own') fail('PAGE_BACKDROP',base+'/backdrop',"background: 'own'",layout.background ?? 'page','A page shows the wallpaper or the theme canvas. Set background: \'own\' to draw a backdrop.')
+    if (page && layout.surface) fail('PAGE_SURFACE',base+'/surface','background',`surface: ${layout.surface}`,'A page draws no tile surface. Set the page\'s background to theme or a shader, or show its wallpaper.')
+    if (page && layout.backdrop) fail('PAGE_BACKDROP',base+'/backdrop','background','a backdrop','Only tiles draw a backdrop. Set the page\'s background to theme or a shader, or show its wallpaper.')
     const orientations = page && !layout.orientation ? ['landscape','portrait'] : [layout.orientation]
     const keys = orientations.map(orientation => [footprint, layout.size, orientation].filter(Boolean).join(':'))
     if (keys.some(key => seen.has(key))) fail('DUPLICATE_FOOTPRINT',base+'/footprint','unique layout',[footprint,layout.size,layout.orientation].filter(Boolean).join(' '),'Remove the duplicate layout.')
@@ -690,15 +689,6 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
         case 'column': case 'row':
           n.children.forEach((child,i) => visit(child,path+'/children/'+i,scope,copies,depth+1))
           break
-        // Doc 35: a shader is a page's own background, the whole backdrop and nothing else.
-        case 'shader':
-          if (!/^\/layouts\/\d+\/backdrop$/.test(path) || manifest.layouts[Number(path.split('/')[2])]?.footprint !== 'page')
-            fail('SHADER_BACKDROP_ONLY',path,'a page layout\'s backdrop','nested or tile shader','Use a shader as the whole backdrop of a page layout with background: \'own\'.')
-          if (n.colors && 'image' in n.colors) read(n.colors.image,'colors/image',['string'])
-          // HAK-461: a mapped value is checked as a mapped icon's name; a bare one must hold a colour string.
-          else if (n.colors && 'color' in n.colors && n.colors.map) visit({ type:'icon', name:{ ...n.colors.color, map:n.colors.map } },path+'/colors',{...scope,decoration:true},copies,depth+1)
-          else if (n.colors && 'color' in n.colors) read(n.colors.color,'colors/color',['string'])
-          break
         case 'image':
           read(n.source,'source',['string'])
           visit(n.fallback,path+'/fallback',{...scope,decoration:true},copies,depth+1)
@@ -940,6 +930,15 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
       const shade = issues.length
       if (layout.artwork.scrim) visit({ type:'rule', axis:'horizontal', when:layout.artwork.scrim },base+'/artwork/scrim',{decoration:true})
       for (const item of issues.slice(shade)) item.path = item.path.replace(base+'/artwork/scrim/when/',base+'/artwork/scrim/')
+    }
+    // Doc 35: a shader's colours are read as an image's source, a mapped icon's name (HAK-461) or a text would be.
+    const shader = typeof layout.background === 'object' ? layout.background : undefined
+    if (shader?.colors && !Array.isArray(shader.colors)) {
+      const from = issues.length, { colors } = shader
+      const [node, key]: [V3Node, string] = 'image' in colors ? [{ type:'image', source:colors.image, fallback:{ type:'rule', axis:'horizontal' } }, 'source']
+        : colors.map ? [{ type:'icon', name:{ ...colors.color, map:colors.map } }, 'name'] : [{ type:'text', text:colors.color }, 'text']
+      visit(node,base+'/background/colors',{decoration:true})
+      for (const item of issues.slice(from)) item.path = item.path.replace(base+'/background/colors/'+key,base+'/background/colors/'+('image' in colors ? 'image' : 'color'))
     }
     // The backdrop sits under every variant and takes no input: it is checked once, as decoration, with its own budget.
     if (layout.backdrop) {

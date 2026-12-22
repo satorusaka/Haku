@@ -207,17 +207,15 @@
 .hv3[data-bare]::before { content: none; }
 
 /* Full Page backgrounds (doc 35). A page never draws the tile surface. With the page's wallpaper it is bare (above).
-   With the theme it lies on the plain display canvas, light or dark, for faces that must read at once (alarms, the
-   plain cover). With its own background, its backdrop paints the whole page. */
-.hv3:is([data-page-background="theme"], [data-page-background="own"]) {
+   Otherwise the host draws what it asks for behind it, in the wallpaper's place: the plain display canvas, for faces that
+   must read at once (alarms, the plain cover), or a shader (page-background.tsx). */
+.hv3:is([data-page-background="theme"], [data-page-background="shader"]) {
+  background: none;
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-.hv3:is([data-page-background="theme"], [data-page-background="own"])::before { content: none; }
-.hv3[data-page-background="theme"] { background: #0b0c0e; }
-.hv3[data-page-background="theme"][data-theme="light"] { background: #f9fafb; }
-.hv3[data-page-background="own"] { background: none; }
+.hv3:is([data-page-background="theme"], [data-page-background="shader"])::before { content: none; }
 
 /* Keep surface geometry independent from the power setting. */
 :is(.hv3, .hv3-capsule-shadow)[data-quiet="true"] {
@@ -461,6 +459,3 @@
 .hv3[data-quiet="true"] .hv3-spin svg { animation: none; }
 @media (prefers-reduced-motion: reduce) { .hv3 .hv3-spin svg { animation: none; } }
 
-/* Doc 35 (HAK-382): a page's own shader background fills the page; a new palette fades in over the old one. */
-.hv3-shader { position:absolute; inset:0; overflow:hidden; }
-.hv3-shader-layer { position:absolute; inset:0; }

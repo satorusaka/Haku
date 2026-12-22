@@ -5,7 +5,7 @@ import type { V3Environment } from './model.ts'
 import { previewResources } from './preview-resources.ts'
 export { previewResources }
 import { samplePhoto } from './photo.ts'
-import { WidgetV3 } from './index.tsx'
+import { WidgetPage } from './index.tsx'
 
 export type WidgetPreviewProps = {
   manifest: V3Manifest
@@ -21,7 +21,7 @@ export type WidgetPreviewProps = {
 /** A widget drawn from its preview at one footprint: inert, pinned to the preview's moment, with no motion clock. */
 export function WidgetPreview({ manifest, footprint, registry = standardRegistry, env, resolveAsset, settings }: WidgetPreviewProps) {
   const data = previewData(manifest, footprint, registry)
-  return <WidgetV3 manifest={manifest} footprint={footprint} registry={registry} settings={{ ...data.settings, ...settings }}
+  return <WidgetPage manifest={manifest} footprint={footprint} registry={registry} settings={{ ...data.settings, ...settings }}
     photo={samplePhoto} resources={previewResources(manifest, data, registry)} {...(resolveAsset ? { resolveAsset } : {})}
     env={{ ...env, now: data.now, timeZone: data.timeZone, sceneNow: undefined, active: false }} />
 }

@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, type CSSProperties, type ReactNode } from 'react'
 import { gridPitch, gridRect } from '@haku/contracts'
 import { DisplayBackground, useBackdropTone, type BackgroundImageUrl, type BackgroundPhoto } from './display/background.tsx'
+import { WidgetBackgroundLayer, type WidgetBackground } from './v3/page-background.tsx'
 import { StyleContext, StyledSurface, useDisplayStyle } from './display/surface.tsx'
 import { defaultDisplayStyle, styleVariables, type DisplayStyle } from './display/style.ts'
 import type { GridProfile, V1Background, V1Configuration } from '@haku/contracts'
@@ -19,7 +20,7 @@ export function DisplaySurface({ theme, style, children }: { theme?: 'dark' | 'l
   return <StyledSurface style={resolved}>{children}</StyledSurface>
 }
 
-export function DisplayGrid({ page, layout, profile, renderWidget, background = page.background, backdrop = background, imageUrl, photo, transparent, backgroundPaused, blurInBrowser }: {
+export function DisplayGrid({ page, layout, profile, renderWidget, background: wallpaper = page.background, backdrop: seen = wallpaper, widgetBackground, imageUrl, photo, transparent, backgroundPaused, blurInBrowser }: {
   page: Page
   layout: Layout | undefined
   profile: GridProfile
@@ -31,6 +32,11 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
    * their text colours from it (ADR-032 amendment, bare tiles). The grid's own background by default.
    */
   backdrop?: V1Background | null
+  /**
+   * The background the page's Full Page widget asks for (HAK-569): drawn instead of the page's, never over it. With
+   * `transparent` the host draws it behind the grid.
+   */
+  widgetBackground?: WidgetBackground
   /** Loads image backgrounds; without it they show the canvas colour. */
   imageUrl?: BackgroundImageUrl
   /** The photo a Photos background shows now. */
@@ -42,6 +48,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
   /** Blurs an image background with CSS, for Studio's live preview, instead of loading the server's blurred copy. */
   blurInBrowser?: boolean
 }) {
+  const background = widgetBackground ? null : wallpaper, backdrop = widgetBackground ? null : seen
   const widgets = new Map(page.widgets.map(widget => [widget.id, widget]))
   const placements = [...(layout?.placements ?? [])].sort((a, b) => a.row - b.row || a.col - b.col)
   // The grid sets the cell pitch (ADR-028): type, spacing and touch targets scale with this profile's cells.
@@ -59,6 +66,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
     ...styleVariables(style) as CSSProperties,
     width: profile.widthCssPx, height: profile.heightCssPx,
   }}>
+    {widgetBackground && !transparent && <WidgetBackgroundLayer background={widgetBackground} paused={backgroundPaused} />}
     <DisplayBackground background={background} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} photo={photo} paused={backgroundPaused} blurInBrowser={blurInBrowser} />
     {/* A Full Page page's one widget fills the screen (doc 29); renderWidget gets 0×0 for it. */}
     {page.fullPage && widgets.get(page.fullPage.instanceId) && <div className="hd-placement" style={{ left: 0, top: 0, width: profile.widthCssPx, height: profile.heightCssPx }}>
@@ -80,6 +88,7 @@ export { clockTime, displayFirstWeekday, householdFormats, type DisplayFormats }
 export { StyledSurface, useDisplayStyle } from './display/surface.tsx'
 export { DisplayBackground, useBackdropTone } from './display/background.tsx'
 export { sampleImageColor } from './display/image-color.ts'
+export { WidgetBackgroundLayer, type WidgetBackground } from './v3/page-background.tsx'
 export type { BackgroundImageUrl, BackgroundPhoto } from './display/background.tsx'
 export type { ImageSize } from './display/background.ts'
 export { backdropTone, keyRamp, coverSize, paintedWidth, shaderAnimates, shaderFallback, shaderFrame } from './display/background.ts'

@@ -1,6 +1,6 @@
 import { v3FootprintCovers } from "@haku/contracts/v3"
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
-import { defaultDisplayStyle, DisplayGrid, DisplaySurface, PagePhotoContext, referenceCellPitch, useBackdropTone, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
+import { defaultDisplayStyle, DisplaySurface, PagePhotoContext, referenceCellPitch, useBackdropTone, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
 import { gridPitch, gridRect, gridMetrics, pageProfile, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
 import { cloneElement, Fragment, memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
@@ -22,7 +22,7 @@ import { defaultViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins, pageStyl
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
 import { widgetName, type BindableLight } from "./widget-inspector"
 import { showsBackground } from "@haku/renderer-react/v3"
-import { defaultFootprint, footprintsFor, needsSetup, presentedInput, unplacedSize, unplacedSpots, useOwnResources, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
+import { defaultFootprint, footprintsFor, fullPageWidgetOf, needsSetup, PageGrid, presentedInput, unplacedSize, unplacedSpots, useOwnResources, WidgetPreview, type CatalogEntry, type WidgetCatalog } from "./catalog"
 import "./editor.css"
 
 /** Viewport animation lengths, as in the editor spike: quick for zoom steps, longer when travelling to a page or widget. */
@@ -125,6 +125,9 @@ type PageNode = Node<{
   /** The display's look with the page's overrides; the reference style without display settings. */
   style?: DisplayStyle
   background: V1Background | null
+  /** The page's Full Page widget, whose own background replaces the page's. */
+  fullPage?: { widget: DraftWidget; entry?: CatalogEntry }
+  resources: readonly BindableLight[]
 }, "page">
 
 /** Guide positions inside the guides box: its edges and every gutter centre between cells. */
@@ -212,7 +215,7 @@ function PageFrame({ data }: NodeProps<PageNode>) {
       <div className="editor-page-actions nodrag nopan ms-auto">{data.actions}</div>
     </div>
     <DisplayBezel size={PAGE_BEZEL_SIZE} selected={data.selected} style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_BEZEL_SIZE }}>
-      <DisplaySurface style={data.style}><DisplayGrid page={page} layout={undefined} profile={profile} background={data.background}
+      <DisplaySurface style={data.style}><PageGrid page={page} fullPage={data.fullPage} resources={data.resources} layout={undefined} profile={profile} background={data.background}
         imageUrl={backgroundImageUrl} photo={photo} blurInBrowser renderWidget={() => null}
         // Only the page being worked on runs its shader: one moving full-screen shader per page is too much at once.
         backgroundPaused={!data.selected} /></DisplaySurface>
@@ -555,7 +558,8 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
           actions: actions(page, index, pages.length), menu: readOnly || !pageMenu ? undefined : () => pageMenu(page, index, pages.length),
           rename: !readOnly && onRenamePage ? name => onRenamePage(page.id, name) : undefined,
           editName: editName?.id === page.id ? editName.token : undefined,
-          style: styleFor(page), background: page.background ?? displayBackground },
+          style: styleFor(page), background: page.background ?? displayBackground,
+          fullPage: fullPageWidgetOf(page, catalog), resources },
       })
       const spots = unplacedSpots(configuration, parking, page, orientation, catalog)
       for (const widget of page.widgets) {

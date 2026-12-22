@@ -7,7 +7,7 @@ import { boundIds, calendarRangeFor, displayPaths, historyFreshUntil, readAgainM
 import { gridPitch, gridRect, type GridProfile, type V1RuntimeWidgetState } from '@haku/contracts'
 import { civilDateOf, sunAt, v3GridScale, v3PageSize, type V3Manifest, type V3Registry, type V3SunDay } from '@haku/contracts/v3'
 import { useDisplayStyle, usePagePhoto, type DisplayWidget } from '@haku/renderer-react'
-import { WidgetV3, sceneClockDemand, type V3CoverContext, type V3Environment, type V3Intent, type V3Photo } from '@haku/renderer-react/v3'
+import { WidgetV3, sceneClockDemand, widgetBackground, type V3CoverContext, type V3Environment, type V3Intent, type V3Photo } from '@haku/renderer-react/v3'
 
 /** What every tile on the display shares: the household's formats and sun table, the clock, and the display settings. */
 export type TileHost = {
@@ -141,6 +141,12 @@ export const V3Tile = memo(function V3Tile({ widget, manifest, registry, profile
   return <WidgetV3 manifest={manifest} footprint={footprint} resources={resources} registry={registry} settings={widget.settings}
     resolveAsset={serverAsset} photo={photo} nextPhoto={nextPhoto} backgroundPhoto={pagePhoto} env={env} variant={variant} onIntent={onIntent} {...(complications ? { complications } : {})} {...(cover ? { cover } : {})} {...(opener ? { openCover: opener } : {})} />
 }, sameTile)
+
+/** The background a Full Page widget asks for (HAK-569), from the reports its tile draws; undefined shows the page's. */
+export function fullPageBackground(manifest: V3Manifest, widget: DisplayWidget, state: V1RuntimeWidgetState | undefined, profile: GridProfile, photo?: V3Photo) {
+  return widgetBackground({ manifest, resources: widgetResources(manifest, state, widget.bindings), settings: widget.settings, photo, resolveAsset: serverAsset,
+    env: { width: profile.widthCssPx, height: profile.heightCssPx, zoom: profile.zoom ?? 100 } })
+}
 
 /**
  * A widget state as the tile draws it. The server re-sends every input on a heartbeat with only `receivedAt` moved; a

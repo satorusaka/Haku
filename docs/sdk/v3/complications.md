@@ -70,21 +70,23 @@ The reference face that takes complications is the [watch face](../../../example
 
 ## Page backgrounds
 
-A page never draws a tile surface. Each page layout says what fills the screen behind its content with `background` (doc 35):
+A page never draws a tile surface or a background of its own. Each page layout says what it wants behind its content with `background` (doc 35), and the host draws that in the page background's place, on pages, covers and in Studio alike. There is only ever one background, so the wallpaper is never under a widget's (HAK-569):
 
 - `page` (the default): the page's wallpaper, or the display's when the page has none. The content draws bare on it and reads `$background.tone` (`light` or `dark`, from the wallpaper) to pick ink, like a bare tile. Clocks and the weather pages use this. Over a Photos background, `backgroundPhoto('image' | 'date' | 'place' | 'album')` reads the photo it shows now, for a caption, and `backgroundPhoto()` asks whether there is one. The Photo frame page does this when it has no photos of its own (HAK-548).
 - `theme`: the plain theme canvas, near-black in dark and near-white in light. For alarms, the doorbell and other covers that must read at a glance.
-- `own`: the layout's `backdrop` node fills the screen. Now playing draws its artwork shader this way.
+- `shader(preset, { colors, speed })`: one of the wallpaper's Paper shaders (`meshGradient`, `grainGradient`, `warp`, `dotOrbit`). Now playing uses one in its artwork's colours.
 
-`shader(preset, { colors, speed })` draws one of the wallpaper's Paper shaders (`meshGradient`, `grainGradient`, `warp`, `dotOrbit`), and is allowed only as a page layout's whole backdrop (`SHADER_BACKDROP_ONLY`). `colors` are two to four hex colours, or come from one value, so any Full Page or cover can follow its data (HAK-461):
+A page that fills itself with its own photo (`artwork` with `photo('image')`) has the host draw that photo there too. These backgrounds crossfade between pages and hold still while pages move, like a page's own. Stale or unavailable data fades the content, never the background.
+
+A shader lies on a gradient of its colours, so one that can't animate still shows them. Its `colors` are two to four hex colours, or come from one value, so any Full Page or cover can follow its data (HAK-461):
 
 - `imageColors(ref)`: the host samples the image's four most prominent hues, as Now playing does with the cover art.
 - `colorFrom(ref)`: the hex colour the value holds, ramped into shades like the key colour.
 - `colorFrom(ref, { map: 'weather' })`: the host's colour for the value first, the same as the weather tint, so a weather page's sky follows the condition.
 
-The host tunes them all to 22–42% lightness and at most 75% saturation, so white text always reads, and fades over 0.8 s when they change. Without colours, or until an image loads, it uses the key colour's ramp tuned the same way. Content on a shader draws in the dark theme. The shader holds still under reduced motion and Low power.
+The host tunes them all to 22–42% lightness and at most 75% saturation, so white text always reads, and fades over 0.9 s when they change. Without colours, or until an image loads, it uses the key colour's ramp tuned the same way. Content on a shader draws in the dark theme. The shader holds still under reduced motion and Low power.
 
-Studio shows the page's wallpaper picker only for `page`. For `theme` and `own` it shows who sets the background instead.
+Studio shows the page's wallpaper picker only for `page`. For `theme` and a shader it shows who sets the background instead.
 
 ## Fitting pages to any display
 
@@ -112,8 +114,6 @@ The lab measures each layout a page shows at the smallest shapes of its class, 4
 | `PAGE_COMPACT_REQUIRED` | An orientation has no compact page layout and none without a size. |
 | `SIZE_PAGE_ONLY` | A tile layout names a size class. |
 | `BACKGROUND_PAGE_ONLY` | A tile layout chooses a page background. |
-| `PAGE_SURFACE` | A page layout asks for a tile surface. Pages show the wallpaper, the theme canvas or their own backdrop (doc 35). |
-| `BACKGROUND_OWN_BACKDROP` | `background: 'own'` without a backdrop. |
-| `PAGE_BACKDROP` | A page layout draws a backdrop without `background: 'own'`. |
-| `SHADER_BACKDROP_ONLY` | A shader is nested, or used outside a page layout's backdrop. |
+| `PAGE_SURFACE` | A page layout asks for a tile surface. Pages show the wallpaper, the theme canvas or a shader (doc 35). |
+| `PAGE_BACKDROP` | A page layout has a `backdrop`. Only tiles draw one; a page sets `background`. |
 | `SCENE_TEXT_SMALL` | Measured: a page's scene draws text under 12 px at the smallest shape of a class. |
