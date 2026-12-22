@@ -82,9 +82,10 @@ export function createV1SettingsStore(displayId: string, { api = displayV1, stor
   }
 
   /** A settings frame: read again only when the server has a newer version than this display. */
-  function changed(versions: { version: number; householdVersion: number }) {
+  function changed(versions: { version: number; householdVersion: number; photosVersion?: string }) {
     const runtime = state.runtime
-    if (!runtime || runtime.version !== versions.version || runtime.householdVersion !== versions.householdVersion) return refresh()
+    if (!runtime || runtime.version !== versions.version || runtime.householdVersion !== versions.householdVersion
+      || runtime.photos?.version !== versions.photosVersion) return refresh()
     return Promise.resolve()
   }
 

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { photoSelectionSchema } from './photos.ts'
 import { gridFits, isGeneratedGrid } from './grid-geometry.ts'
 import { displayZoomSchema, gridProfileSchema, overlaps } from './display.ts'
 import { pageProfile, pageZoomAvailable } from './page-grid.ts'
@@ -52,6 +53,13 @@ export const v1BackgroundSchema = z.discriminatedUnion('type', [
     preset: z.preprocess(value => value === 'waves' ? 'warp' : value, z.enum(v1ShaderPresets)),
     colors: z.array(hexColor).min(2).max(4).nullable(),
     speed: z.number().min(0).max(2).multipleOf(0.25),
+  }),
+  z.strictObject({
+    /** Photos from a connection, changing over time (HAK-543). Each fills the screen around its own focus point. */
+    type: z.literal('photos'),
+    ...photoSelectionSchema.shape,
+    dim: z.int().min(0).max(80).multipleOf(5).default(0),
+    blur: z.int().min(0).max(100).multipleOf(5).default(0),
   }),
 ])
 export type V1Background = z.infer<typeof v1BackgroundSchema>

@@ -6,6 +6,7 @@ import { V1Problem } from '../../problem.ts'
 import { activateExtensionWidgets, widgetUsage } from '../widgets/activation.ts'
 import { stageWidgetVersion } from '../widgets/catalog.ts'
 import type { WidgetPackage } from '../widgets/catalog.ts'
+import { displaysLosingPhotos, displaysShowingPhotosSql } from '../photos/playlists.ts'
 import { applyGrants } from './grants.ts'
 import { checkWidgetCapabilities, readCapabilityRegistry, registerCapabilities, requireCapabilitiesUnused } from './capabilities.ts'
 import type { StagedExtension } from './github.ts'
@@ -119,10 +120,11 @@ export async function extensionImpact(db: PoolClient, extension: Installed) {
   const widgets = await widgetReferences(db, extension.id, extension.activeVersion)
   const used = await Promise.all(widgets.map(widget => widgetUsage(db, widget.definitionId)))
   const { rows } = await db.query<{ id: string }>(`
-    SELECT DISTINCT display.id FROM haku_v1.display_revision_bindings AS binding
+    SELECT display.id FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id
     JOIN haku_v1.displays AS display ON display.id = binding.display_id AND display.active_revision_id = binding.revision_id
-    WHERE resource.integration_id = ANY($1::uuid[]) AND NOT display.archived ORDER BY display.id LIMIT 500
+    WHERE resource.integration_id = ANY($1::uuid[]) AND NOT display.archived
+    UNION ${displaysShowingPhotosSql('$1::uuid[]')} ORDER BY id LIMIT 500
   `, [attached.map(connection => connection.id)])
   return { connections: attached.map(({ id, name }) => ({ id, name })), displayIds: [...new Set([...used.flat(), ...rows.map(row => row.id)])].sort().slice(0, 500) }
 }
@@ -202,6 +204,9 @@ async function activateRelease(
   if (heldDisplayIds.length && !holdDisplays && await executableChange(db, id, extension.activeVersion, next)) {
     throw new V1Problem(409, 'EXTENSION_UPDATE_BLOCKED', 'Conflict', undefined, { affectedDisplayIds: heldDisplayIds })
   }
+  // Photos a display shows come live from the new code, so it must still offer them (HAK-543). A rollback goes ahead.
+  const losing = holdDisplays ? [] : await displaysLosingPhotos(db, attached.map(connection => connection.id), release?.manifest)
+  if (losing.length) throw new V1Problem(409, 'EXTENSION_UPDATE_BLOCKED', 'Conflict', undefined, { affectedDisplayIds: losing })
   await requireCapabilitiesUnused(db, installed.filter(name => !Object.hasOwn(registry, name)))
 
   const runtimeIds = attached.filter(connection => connection.kind === 'extension').map(connection => connection.id)

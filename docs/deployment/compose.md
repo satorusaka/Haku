@@ -57,6 +57,8 @@ docker compose logs haku
 
 A fresh v1 install uses the project-scoped `v1_pg_data` volume at the PostgreSQL 18 storage path, `/var/lib/postgresql`. To retain a preview instance, keep its original checkout, project, configuration, image, archive and key. Use a distinct Compose project and HTTPS origin for v1.
 
+The `v1_cache` volume holds photos from connected photo services, at `HAKU_CACHE_DIR` in the container. Haku keeps it under 2 GiB, dropping the photos used least recently, and fetches them again when it is empty. Uploaded background images live in the database, not here.
+
 PostgreSQL creates `haku_migrator` and `haku_app` during first initialization. The migrator owns the database and schema. The app login is restricted to the operations required to serve v1. The DB service alone has the PostgreSQL bootstrap password. Changing a secret file for an existing volume also requires changing that PostgreSQL role's password. Keep the role names when rotating passwords.
 
 Haku reaches Home Assistant and the optional identity provider over the Compose-managed outbound network. Use provider addresses reachable from the container. An extension reaches a service on your network at the address you type for it in Studio, so publish that service on a LAN address the container can reach.

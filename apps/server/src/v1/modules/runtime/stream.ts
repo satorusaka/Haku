@@ -57,7 +57,7 @@ export function registerDisplayStream(
     let integrationIds = new Set<string>()
     let latest: { revisionId: string | null; projectionVersion: number; digest: string; navigationId: string | null } | undefined
     let iconsSent = new Set<string>()
-    let settingsSent: { version: number; householdVersion: number } | undefined
+    let settingsSent: { version: number; householdVersion: number; photosVersion?: string } | undefined
     const notices: CommandNotice[] = []
 
     function release() {
@@ -144,7 +144,8 @@ export function registerDisplayStream(
         // Settings apply without republishing (ADR-030), so they have their own frame. The first one is sent on connect.
         const settings = wantsSettings ? await readSettingsVersions(pool, displayId) : undefined
         if (stopped) return
-        if (settings && (!settingsSent || settingsSent.version !== settings.version || settingsSent.householdVersion !== settings.householdVersion)) {
+        if (settings && (!settingsSent || settingsSent.version !== settings.version || settingsSent.householdVersion !== settings.householdVersion
+          || settingsSent.photosVersion !== settings.photosVersion)) {
           send({ type: 'settings', ...settings })
           settingsSent = settings
         }

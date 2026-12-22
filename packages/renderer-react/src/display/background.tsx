@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { v1ImageBlurSigma, type V1Background } from '@haku/contracts'
-import { backdropTone, coverSize, type ImageSize, paintedWidth, shaderAnimates, shaderColors, shaderFallback, type ShaderBackground } from './background.ts'
+import { backdropTone, coverSize, type ImageSize, keyRamp, paintedWidth, shaderAnimates, shaderColors, shaderFallback, type ShaderBackground } from './background.ts'
 import type { Appearance, DisplayStyle } from './style.ts'
 import { useImageColor } from './image-color.ts'
 import { useDisplayStyle } from './surface.tsx'
@@ -31,7 +31,16 @@ export function DisplayBackground({ background, screenCssPx, imageUrl, paused, b
   if (!background) return null
   if (background.type === 'solid') return <div className="hd-background" style={{ backgroundColor: background.color }} />
   if (background.type === 'image') return <ImageBackground background={background} screenCssPx={screenCssPx} imageUrl={imageUrl} blurInBrowser={blurInBrowser} />
+  // Displays don't play photos yet (HAK-546), so a Photos background shows the key colour, as it will before its first photo.
+  if (background.type === 'photos') return <KeyColorBackground dim={background.dim} />
   return <ShaderLayer background={background} paused={paused} />
+}
+
+function KeyColorBackground({ dim }: { dim: number }) {
+  const { keyColor, appearance } = useDisplayStyle()
+  return <div className="hd-background" data-background="photos" style={{ backgroundImage: shaderFallback(keyRamp(keyColor, appearance)) }}>
+    {dim > 0 && <div className="hd-background-dim" style={{ opacity: dim / 100 }} />}
+  </div>
 }
 
 /**

@@ -130,8 +130,8 @@ const otherFrames = [
   // The Owner asked the screen to reload the display app (HAK-412).
   frame.extend({ type: z.literal('reload') }),
   frame.extend({ type: z.literal('navigation'), ...navigation.shape }),
-  // Display settings or the household schedule changed (ADR-030): read GET /api/v1/runtime/settings again.
-  frame.extend({ type: z.literal('settings'), version: counter, householdVersion: counter }),
+  // Display settings, the household schedule or a photo list changed (ADR-030): read GET /api/v1/runtime/settings again.
+  frame.extend({ type: z.literal('settings'), version: counter, householdVersion: counter, photosVersion: z.string().max(64).optional() }),
   frame.extend({
     type: z.literal('command.result'), revisionId: id, commandId: id,
     outcome: commandOutcome,

@@ -10,6 +10,7 @@ import { recordAudit } from '../operations/audit.ts'
 import type { AuditActor } from '../operations/audit.ts'
 import { prepareRevisionBindings, writeRevisionBindings } from './revision-bindings.ts'
 import { readDisplay, readDraft } from './store.ts'
+import { photoSourceIssue, recordDisplayPhotos } from '../photos/playlists.ts'
 import { configurationImages, missingImages } from '../backgrounds/images.ts'
 
 export const maximumDraftVersion = 2147483647
@@ -60,6 +61,10 @@ export async function publishDisplay(
         issues.push({ path, code: 'IMAGE_MISSING', message: 'Choose a background image that is still in the library.' })
       }
     }
+  }
+  for (const [index, page] of configuration.pages.entries()) {
+    const issue = await photoSourceIssue(pool, page.background, `/configuration/pages/${index}/background`)
+    if (issue) issues.push(issue)
   }
   if (issues.length) throw new V1Problem(422, 'INVALID_PUBLICATION', 'Unprocessable Content', undefined, { issues })
   // A Full Page widget's complications (doc 29) pin their own versions too, and so do the built-in covers (HAK-417).
@@ -112,6 +117,7 @@ export async function appendRevision(db: PoolClient, displayId: string, configur
   `, [displayId, id, configuration.formatVersion, configuration])
   await writeRevisionBindings(db, displayId, id, bindings)
   await db.query('UPDATE haku_v1.displays SET active_revision_id = $2 WHERE id = $1', [displayId, id])
+  await recordDisplayPhotos(db, displayId)
   return revision
 }
 

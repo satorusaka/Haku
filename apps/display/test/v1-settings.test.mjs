@@ -47,6 +47,8 @@ test('settings frames read again only when a version moved', async () => {
   assert.equal(reads, 1)
   await store.changed({ version: 3, householdVersion: 2 })
   assert.equal(reads, 2)
+  await store.changed({ version: 3, householdVersion: 1, photosVersion: 'a' })
+  assert.equal(reads, 3, 'new photos')
 })
 
 test('a change saved meanwhile in Studio is read, and the display’s change applied over it', async () => {
