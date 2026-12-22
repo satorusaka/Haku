@@ -57,7 +57,8 @@ export default function HouseholdSettings() {
   </LiveShell>
 }
 
-function SettingsForm({ household, onLocation }: { household: V1Household; onLocation: () => void }) {
+/** Location, time zone and formats, saved as they change. Guided setup shows it too. */
+export function SettingsForm({ household, onLocation }: { household: V1Household; onLocation: () => void }) {
   const client = useQueryClient()
   const saved = (next: V1Household) => {
     client.setQueryData(keys.household, next)

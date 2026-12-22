@@ -23,8 +23,8 @@ async function signIn(page: Page, account = owner) {
   await page.getByLabel("Username").fill(account.username)
   await page.getByLabel("Password", { exact: true }).fill(account.password)
   await page.getByRole("button", { name: "Sign in", exact: true }).click()
-  // Studio lands on Overview (or Get started before the first publication); most flows continue from Displays.
-  await expect(page.getByRole("heading", { name: /^(Overview|Welcome to Haku)$/, level: 1 })).toBeVisible()
+  // Studio lands on Overview; most flows continue from Displays.
+  await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible()
   await page.goto("displays")
   await expect(page.getByRole("heading", { name: "Displays", level: 1 })).toBeVisible()
 }
@@ -144,7 +144,7 @@ test("local sign-in, then a new screen is added from its code and the QR opens S
   await expect(password).toBeFocused()
   await password.fill(owner.password)
   await page.getByRole("button", { name: "Sign in", exact: true }).click()
-  await expect(page.getByRole("heading", { name: /^(Overview|Welcome to Haku)$/, level: 1 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible()
   await page.getByRole("link", { name: "Haku, go to Overview" }).click()
   await expect(page).toHaveURL(/\/studio\/overview$/)
   await page.goto("displays")
@@ -599,7 +599,7 @@ test("HAK-92: a browser completes OIDC hand-off, consent and Server v1 callback"
     await completeProvider(tab)
     expect((await callback).status()).toBe(303)
     await expect(tab).toHaveURL(`${origin}/studio/overview`)
-    await expect(tab.getByRole("heading", { name: /^(Overview|Welcome to Haku)$/, level: 1 })).toBeVisible()
+    await expect(tab.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible()
     const signedIn = await tab.request.get(`${origin}/api/v1/auth/state`)
     expect((await signedIn.json()).account).toMatchObject({ role: "owner", username: owner.username, oidcLinked: true })
     await capture(tab, info, "OIDC-return-to-react-studio")

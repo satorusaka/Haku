@@ -18,7 +18,7 @@ async function mockSpaces(page: Page, mode: "owner" | "editor" | "default" = "ow
   await page.route("**/api/v1/**", route => {
     const path = new URL(route.request().url()).pathname.slice("/api/v1".length)
     if (path === "/auth/state") return route.fulfill({ json: {
-      bootstrapRequired: false, oidcAvailable: true, account: mode === "editor" ? editor : owner,
+      bootstrapRequired: false, setupOpen: false, oidcAvailable: true, account: mode === "editor" ? editor : owner,
     } })
     if (path === "/spaces") {
       state.spaceReads++

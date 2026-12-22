@@ -419,13 +419,15 @@ function DropFrame({ data }: NodeProps<DropNode>) {
 const nodeTypes = { page: PageFrame, widget: WidgetFrame, drop: DropFrame }
 
 export function EditorCanvas({ configuration, orientation, selected, focusPage, focusWidget, onSelect, onAddWidget, actions, pageMenu, widgetMenu, canvasMenu = [], toolbar,
-  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, displayBackground = null, onRenamePage, editName }: {
+  selectedWidgets, onSelectWidgets, onMoveWidgets, parking, resources, catalog, readOnly = false, chrome = 0, displayStyle, opensFitted = false, displayBackground = null, onRenamePage, editName }: {
   /** Renames a page from the name field above it; absent when read-only. */
   onRenamePage?: (id: string, name: string) => void
   /** A page whose name field should take focus; `token` changes for each request. */
   editName?: { id: string; token: number }
   /** The display's settings as a style, so pages preview as they will look; omitted in fixtures. */
   displayStyle?: Omit<DisplayStyle, "cellPitch">
+  /** Opens with whole pages in view instead of at 100%. */
+  opensFitted?: boolean
   /** The display-wide background from the display's settings, behind pages without their own. */
   displayBackground?: V1Background | null
   configuration: V1Configuration
@@ -725,7 +727,10 @@ export function EditorCanvas({ configuration, orientation, selected, focusPage, 
     trigger={<div ref={canvas} className="absolute inset-0 focus-visible:outline focus-visible:outline-ring" tabIndex={0} data-editor-canvas aria-label="Editor canvas" onPointerDownCapture={recordPointerDown} />}>
     <ReactFlow key={orientation} nodes={nodes} edges={[]} nodeTypes={nodeTypes}
       defaultViewport={defaultViewport(chrome)} minZoom={0.15} maxZoom={2}
-      onInit={instance => styleViewport(instance.getViewport())} onMove={(_event, viewport) => styleViewport(viewport)}
+      onInit={instance => {
+        styleViewport(instance.getViewport())
+        if (opensFitted) void instance.fitView({ padding: fitPadding(chrome), maxZoom: 1 })
+      }} onMove={(_event, viewport) => styleViewport(viewport)}
       onMoveStart={(event, viewport) => { if (event) gestureViewport.current = viewport }}
       onMoveEnd={(event, viewport) => {
         const previous = gestureViewport.current

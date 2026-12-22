@@ -15,7 +15,8 @@ import { interactionPolicy, Provider } from 'oidc-provider'
 import { createV1App } from '../../../apps/server/src/v1/app.ts'
 import { acquireV1Database } from '../../../apps/server/src/v1/database.ts'
 import { createDisplayEvents } from '../../../apps/server/src/v1/modules/display-events/engine.ts'
-import { digestToken, opaqueToken } from '../../../apps/server/src/v1/modules/identity/sessions.ts'
+import { newSetupCode, setupLink } from '../../../apps/server/src/v1/modules/identity/bootstrap.ts'
+import { opaqueToken } from '../../../apps/server/src/v1/modules/identity/sessions.ts'
 import { createIntegrationLifecycle } from '../../../apps/server/src/v1/modules/integrations/lifecycle.ts'
 import { createRuntimeCommands } from '../../../apps/server/src/v1/modules/runtime/commands.ts'
 import { migrateV1Schema, readV1Migrations } from '../../../apps/server/src/v1/schema.ts'
@@ -25,6 +26,8 @@ import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.
 import { createTemperatureFixture } from '../../../examples/sample-temperature/provider.mjs'
 
 const root = process.env.HAKU_REHEARSAL_DIR
+// A server nobody has set up yet, for guided setup (setup.e2e.ts) or to click through it yourself in serve mode.
+const empty = process.env.HAKU_REHEARSAL_EMPTY === '1'
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
 const accounts = {
@@ -203,7 +206,7 @@ try {
       // "Connect GitHub" (HAK-375) against a fake device flow: the code is approved on the second check.
       githubClientId: 'haku-rehearsal', githubDevice: fakeGitHubDevice(),
     },
-    setup: { digest: digestToken(code), expiresAt: Date.now() + 600000 },
+    setup: newSetupCode(code), announceSetupCode: value => console.log('New setup link:', setupLink(origin, value)),
   })
   await app.listen({ host: '127.0.0.1', port: 0 })
   await commands.start()
@@ -220,15 +223,20 @@ try {
     if (status && response.status !== status) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
     return response
   }
-  const bootstrap = await call('/auth/bootstrap', { method: 'POST', body: { ...accounts.owner, code }, status: 201 })
-  const cookie = bootstrap.headers.get('set-cookie').split(';')[0]
-  const { items: [home] } = await (await call('/spaces', { cookie })).json()
-  const studioFlat = await (await call('/spaces', { method: 'POST', body: { name: 'Studio flat' }, cookie, status: 201 })).json()
-  // One display in each Space, so Editor isolation has something to see and something to miss.
-  await call(`/spaces/${home.id}/displays`, { method: 'POST', body: { name: 'Hallway clock' }, cookie, status: 201 })
-  await call(`/spaces/${studioFlat.id}/displays`, { method: 'POST', body: { name: 'Office portrait' }, cookie, status: 201 })
-  const invitation = await (await call('/invitations', { method: 'POST', body: { spaceIds: [home.id] }, cookie, status: 201 })).json()
-  await call('/auth/invitations/redeem', { method: 'POST', body: { ...accounts.editor, code: invitation.code }, status: 201 })
+  let cookie = ''
+  if (!empty) {
+    const bootstrap = await call('/auth/bootstrap', { method: 'POST', body: { ...accounts.owner, code }, status: 201 })
+    cookie = bootstrap.headers.get('set-cookie').split(';')[0]
+    // These scenarios start after guided setup, which setup.e2e.ts covers.
+    await call('/setup/finish', { method: 'POST', cookie, status: 204 })
+    const { items: [home] } = await (await call('/spaces', { cookie })).json()
+    const studioFlat = await (await call('/spaces', { method: 'POST', body: { name: 'Studio flat' }, cookie, status: 201 })).json()
+    // One display in each Space, so Editor isolation has something to see and something to miss.
+    await call(`/spaces/${home.id}/displays`, { method: 'POST', body: { name: 'Hallway clock' }, cookie, status: 201 })
+    await call(`/spaces/${studioFlat.id}/displays`, { method: 'POST', body: { name: 'Office portrait' }, cookie, status: 201 })
+    const invitation = await (await call('/invitations', { method: 'POST', body: { spaceIds: [home.id] }, cookie, status: 201 })).json()
+    await call('/auth/invitations/redeem', { method: 'POST', body: { ...accounts.editor, code: invitation.code }, status: 201 })
+  }
   const homeAssistant = fixtureAddress
     ? await fakeHomeAssistant({ after: cleanup => { closeHomeAssistant = cleanup } }, fixtureAddress)
     : null
@@ -340,10 +348,10 @@ try {
     console.log(`
 Disposable Haku is running. Everything is deleted when you press Ctrl+C.
 
-  Studio            ${origin}/studio/
+${empty ? `  Setup             ${setupLink(origin, code)}` : `  Studio            ${origin}/studio/
   Owner             ${accounts.owner.username} / ${accounts.owner.password}
   Editor (Home)     ${accounts.editor.username} / ${accounts.editor.password}
-  Spaces            Home (with Hallway clock), Studio flat (with Office portrait)
+  Spaces            Home (with Hallway clock), Studio flat (with Office portrait)`}
   Extensions        Sample temperature readout in the curated catalog (1.0.1 fails its checks, 2.0.0 is incompatible)
   Speaker, calendar ${rotateHomeAssistant ? `Home Assistant at ${rotateHomeAssistant.origin}, token ${rotateHomeAssistant.credential}
                     Play: curl -k -X PUT ${origin}/__rehearsal/media/play` : 'needs a private IPv4 interface'}
@@ -360,12 +368,13 @@ window or another browser profile) and enter the code it shows in Studio.
     console.log('Stopping and deleting the disposable server…')
   } else {
     const exitCode = await new Promise(resolve => {
-      const child = spawn('npx', ['playwright', 'test', '-c', 'playwright.e2e.config.ts', ...process.argv.slice(2)], {
+      const child = spawn('npx', ['playwright', 'test', '-c', 'playwright.e2e.config.ts', ...empty ? ['setup.e2e.ts'] : [], ...process.argv.slice(2)], {
         cwd: fileURLToPath(new URL('..', import.meta.url)),
         stdio: 'inherit',
         env: {
           ...process.env,
           HAKU_E2E_ORIGIN: origin,
+          HAKU_E2E_SETUP_CODE: empty ? code : '',
           HAKU_E2E_OIDC_ISSUER: issuer,
           HAKU_E2E_INSECURE_TLS: '1',
           HAKU_E2E_TLS_SPKI: certificatePin,

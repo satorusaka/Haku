@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { withProfile, type FieldIssue } from "@haku/contracts"
-import { Link, useBeforeUnload, useBlocker, useHref, useParams } from "react-router"
+import { Link, useBeforeUnload, useBlocker, useHref, useNavigate, useParams, useSearchParams } from "react-router"
 import { ArrowLeft02Icon as ArrowLeftIcon, ReloadIcon as ArrowsClockwiseIcon, Upload04Icon as UploadSimpleIcon } from "@hugeicons/core-free-icons"
 import { RequestError } from "@haku/browser"
 import { studioApi, type Draft, type Revision } from "@/api/client"
@@ -31,6 +31,7 @@ import { EditorWorkspace } from "./workspace"
 import { ComplicationCatalogContext, StudioSpaceContext, type WidgetCatalog } from "./catalog"
 import { useWidgetCatalog } from "./use-widget-catalog"
 import { appearanceSummary, editorStyle } from "@/features/displays/display-settings"
+import { EditorTour, tourSeen } from "./tour"
 import { needsScreen, recalibration } from "./screen"
 import { DisplaySettingsSheet } from "@/features/displays/display-settings-sheet"
 
@@ -102,6 +103,11 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
   const queryClient = useQueryClient()
   const session = useSession()
   const wide = useMediaQuery("(min-width: 1024px)")
+  const navigate = useNavigate()
+  // Opened from guided setup: publishing the first page goes on to its last step.
+  const settingUp = useSearchParams()[0].has("setup")
+  const [touring, setTouring] = useState(() => settingUp && !tourSeen())
+  const [firstPublished, setFirstPublished] = useState(false)
   const editorHref = useHref(`/displays/${displayId}/editor`)
   const settings = useDisplaySettings(displayId)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -194,6 +200,9 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
     currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search
   ) && !nextLocation.pathname.endsWith("/sign-in"))
 
+  // After the state above has settled, so leaving is not held back as an unfinished publish.
+  useEffect(() => { if (firstPublished && !dirty && !publishing) navigate("/setup/done") }, [firstPublished, dirty, publishing, navigate])
+
   useBeforeUnload(event => {
     if (!dirty && !publishing) return
     event.preventDefault()
@@ -264,6 +273,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
     setUnchecked(null)
     setReview(null)
     setStatus("")
+    if (settingUp) setFirstPublished(true)
   }
 
   async function checkPublication(attempt: ReviewSnapshot) {
@@ -336,7 +346,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
 
   const publishedView = view === "published" ? published?.configuration : undefined
   const readOnly = unsupported || Boolean(publishedView)
-  const pagesLink = `/displays/${displayId}`
+  const pagesLink = settingUp ? "/setup/page" : `/displays/${displayId}`
   // Save state sits beside the display name in the top bar, where editors look for document status.
   const saveState = (dirty || status) ? <span role="status" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-haku-secondary">
     {dirty && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}{dirty ? "Unsaved changes" : status}
@@ -368,7 +378,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
   return <>
     <EditorWorkspace name={name} initial={saved.document} store={store} catalog={catalog} resources={resources}
       editorLink={new URL(editorHref, window.location.origin).href}
-      pagesLink={pagesLink} feedback={feedback} saveState={saveState} copyTargets={copyTargets} onCopyPage={copyPage} reportedScreen={settings.data?.viewport}
+      pagesLink={pagesLink} opensFitted={settingUp} pagesLabel={settingUp ? "Setup" : undefined} feedback={feedback} saveState={saveState} copyTargets={copyTargets} onCopyPage={copyPage} reportedScreen={settings.data?.viewport}
       displayStyle={settings.data ? editorStyle(settings.data) : undefined}
       displaySettings={{
         summary: settings.data ? appearanceSummary(settings.data.settings) : null, open: () => setSettingsOpen(true),
@@ -379,11 +389,12 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
       </>}
       controls={wide ? <>
         {published && versionSwitch}
-        {!readOnly && <Button variant="jade" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
+        {!readOnly && <Button variant="jade" data-tour="publish" disabled={conflict || saving || publishing || Boolean(unchecked) || noUnpublishedChanges}
           onClick={openReview}><StudioIcon icon={UploadSimpleIcon} />
           {unpublishedChanges ? <>Review &amp; publish<span className="opacity-80">· {unpublishedChanges}</span></> : "Review & publish…"}</Button>}
         {!readOnly && <ActionMenu label="More editor actions">
           <MenuItem disabled={!dirty || conflict || saving || publishing} onClick={() => void save()}>{saving ? "Saving…" : "Save draft"}</MenuItem>
+          <MenuItem onClick={() => setTouring(true)}>Show the tour</MenuItem>
         </ActionMenu>}
       </> : undefined}
       narrowShell={content => <LiveShell title={name} detail>{content}</LiveShell>}
@@ -409,6 +420,7 @@ function LiveDraft({ name, displayId, initial, resources, catalog, published, co
           <Button variant="outline" size="sm" onClick={() => setReloadOpen(true)}>Reload draft</Button>
         </Alert> : error !== null && <Alert variant="error">{problemMessage(error)}</Alert>}
       </>} />
+    {touring && wide && !readOnly && !review && <EditorTour onEnd={() => setTouring(false)} />}
     {review && <PublishReview name={name} configuration={review.document.configuration} live={review.published} resources={resources} catalog={catalog}
       issues={reviewIssues(review.document.configuration, resources, catalog, review.published)} serverIssues={serverIssues} error={publishError}
       busy={publishing} blocked={Boolean(unchecked) || conflict}

@@ -55,13 +55,13 @@ function arrangeLeftReason(left: ArrangeLeft[]) {
   ].filter(Boolean).join(" ")
 }
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage, reportedScreen, displaySettings, displayStyle }: {
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, pagesLabel = "Displays", target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage, reportedScreen, displaySettings, displayStyle, opensFitted }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode;
   /** Installed widgets that can be added, previewed and configured. */
   catalog: WidgetCatalog;
   readOnly?: boolean; viewConfiguration?: V1Configuration; target?: ReviewTarget;
   resources?: readonly BindableLight[];
-  editorLink?: string; feedback?: ReactNode; pagesLink?: string;
+  editorLink?: string; feedback?: ReactNode; pagesLink?: string; pagesLabel?: string;
   /** Wraps the phone layout in the Studio shell (Haku Flows N7) instead of the editor's own header. */
   narrowShell?: (content: ReactNode) => ReactNode
   /** The phone status line, such as "Draft · 3 unpublished changes", and its version toggle. */
@@ -75,7 +75,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   reportedScreen?: { widthCssPx: number; heightCssPx: number } | null
   displaySettings?: DisplaySettingsEntry
   /** The display's settings, so the canvas previews pages as the display shows them. */
-  displayStyle?: Omit<DisplayStyle, "cellPitch">
+  displayStyle?: Omit<DisplayStyle, "cellPitch">; opensFitted?: boolean
 }) {
   const [store] = useState(() => suppliedStore ?? createEditorStore(initial))
   const { draft, before, after, undo, redo, commit } = useStore(store)
@@ -496,8 +496,8 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
         <BreadcrumbList className="flex-nowrap text-[13px] sm:gap-2">
           <BreadcrumbItem>
             <BreadcrumbLink render={<Link to={pagesLink} />} className="inline-flex items-center gap-1.5 text-haku-secondary"
-              aria-label="Back to the display" title="Back to the display">
-              <StudioIcon icon={ArrowLeft02Icon} className="size-4" aria-hidden />Displays
+              aria-label={pagesLabel === "Displays" ? "Back to the display" : `Back to ${pagesLabel}`} title={pagesLabel === "Displays" ? "Back to the display" : `Back to ${pagesLabel}`}>
+              <StudioIcon icon={ArrowLeft02Icon} className="size-4" aria-hidden />{pagesLabel}
             </BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator className="text-haku-tertiary">/</BreadcrumbSeparator>
@@ -536,7 +536,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             onAddWidget={!readOnly && catalog.size && !full ? id => { selectPage(id); setPicker(true) } : undefined}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} catalog={catalog} readOnly={readOnly}
             onRenamePage={viewConfiguration ? undefined : renamePage} editName={editName}
-            chrome={chrome} displayStyle={displayStyle} displayBackground={displaySettings?.background ?? null}
+            chrome={chrome} displayStyle={displayStyle} opensFitted={opensFitted} displayBackground={displaySettings?.background ?? null}
             toolbar={<Toolbar aria-label="Canvas tools" className="editor-canvas-tools absolute z-10 bottom-[22px] left-1/2 h-12 -translate-x-1/2 items-center gap-1.5 border-haku-divider bg-haku-raised px-1.5 shadow-md">
               {!readOnly && <ToolbarGroup>
                 {catalog.size > 0 && <ToolbarButton disabled={full || !pages.length} onClick={() => setPicker(true)}
