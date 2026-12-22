@@ -55,7 +55,7 @@ function DisplayCard({ display, space, isOwner, onPair }: {
       <div className="min-w-0 flex-1">
         {/* The link covers the whole cell, over the preview; the buttons sit above it. */}
         <Link to={`/displays/${display.id}`} className="block truncate text-sm leading-5 outline-none after:absolute after:inset-0 after:z-10 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">{display.name}</Link>
-        <Status display={display} />
+        <DisplayStatus display={display} />
       </div>
       <div className="relative z-20 flex shrink-0 gap-1.5">
         <Tooltip>
@@ -66,7 +66,7 @@ function DisplayCard({ display, space, isOwner, onPair }: {
         <DisplayRowActions display={display} isOwner={isOwner} onPair={onPair} />
       </div>
     </div>
-    <div className="grid h-64 place-items-center px-4 sm:px-6"><Preview display={display} isOwner={isOwner} /></div>
+    <div className="grid h-64 place-items-center px-4 sm:px-6"><DisplayPreview display={display} isOwner={isOwner} /></div>
     <dl className="mt-auto grid grid-cols-3 divide-x divide-haku-divider-subtle border-t border-haku-divider-subtle">
       <Fact label="Space" className="sm:ps-6">{space}</Fact>
       <Fact label="Screen">{profile ? `${profile.widthCssPx} × ${profile.heightCssPx}` : "—"}</Fact>
@@ -88,7 +88,7 @@ function Fact({ label, className, children }: { label: string; className?: strin
   </div>
 }
 
-function Status({ display }: { display: Display }) {
+export function DisplayStatus({ display }: { display: Display }) {
   const [tone, text] = !display.lastSeenAt ? ["bg-haku-tertiary", "Not paired"]
     : isOnline(display) ? ["bg-haku-positive", "Online"] : ["bg-warning", `Offline · ${ago(display.lastSeenAt)}`]
   return <p className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-haku-secondary">
@@ -97,7 +97,7 @@ function Status({ display }: { display: Display }) {
 }
 
 /** The Home page with live values. An offline screen dims toward black inside its bezel. */
-function Preview({ display, isOwner }: { display: Display; isOwner: boolean }) {
+export function DisplayPreview({ display, isOwner }: { display: Display; isOwner: boolean }) {
   const live = useDisplayLive(display, isOwner)
   const { profile } = display
   const ratio = profile ? profile.widthCssPx / profile.heightCssPx : 5 / 3
