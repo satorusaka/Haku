@@ -330,7 +330,8 @@ test('a resource listed later is followed when it is in use', async t => {
   const { home, until, read } = await startUsed(t, { used: ['lamp', 'window'] })
   assert.deepEqual(home.follows, [['lamp']])
   home.push('window', 4, true)
-  await until(() => read('window')[0] === 'ready', 'the new one is followed')
+  // The message that lists it may also bring its value, just before it is followed.
+  await until(() => home.follows.at(-1).length === 2 && read('window')[0] === 'ready', 'the new one is followed')
   assert.deepEqual(read('window'), ['ready', 4])
   assert.deepEqual(home.follows.at(-1), ['lamp', 'window'])
 })
