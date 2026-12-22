@@ -33,7 +33,10 @@ function statusError(status: number, headers: Headers) {
   return new HttpReadError('httpStatus', status, rateLimitRetryAt(status, headers))
 }
 
-/** Reads an image response of at most `limit` bytes from a URL whose lookup was already checked and pinned. */
+/**
+ * Reads a picture of at most `limit` bytes from a URL whose lookup was already checked and pinned. The content type isn't
+ * checked: Home Assistant can send a cover without one (HAK-537), so the caller must decode the bytes before using them.
+ */
 export function readHttpImage(url: URL, options: {
   limit: number
   lookup: NonNullable<Parameters<typeof httpRequest>[1]>['lookup']
@@ -53,8 +56,7 @@ export function readHttpImage(url: URL, options: {
         reject(new HttpReadError('httpStatus', status))
         return
       }
-      if (!/^image\/[a-z0-9.+-]+(?:\s*;|$)/i.test(response.headers['content-type'] ?? '')
-        || (response.headers['content-encoding'] && response.headers['content-encoding'] !== 'identity')
+      if ((response.headers['content-encoding'] && response.headers['content-encoding'] !== 'identity')
         || Number(response.headers['content-length']) > options.limit) {
         response.destroy()
         reject(new HttpReadError('incompatible'))

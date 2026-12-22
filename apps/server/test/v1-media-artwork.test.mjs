@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import sharp from 'sharp'
+import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { artworkPath, artworkVersion, createArtworkCache, displayReport, renderArtwork } from '../src/v1/modules/runtime/artwork.ts'
 
 const picture = (width, height) => sharp({ create: { width, height, channels: 3, background: { r: 200, g: 80, b: 40 } } }).png().toBuffer()
@@ -27,6 +28,7 @@ test('artwork is re-encoded as WebP of at most 512 px, and anything else is refu
   assert.equal(small.width, 100, 'small pictures are not enlarged')
   assert.equal(await renderArtwork(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>x')), undefined)
   assert.equal(await renderArtwork(Buffer.from('not an image')), undefined)
+  assert.equal(await renderArtwork(Buffer.from('<!doctype html><html><body>Sign in</body></html>')), undefined)
 })
 
 test('the artwork cache shares fetches, keeps recent pictures and forgets them after an hour', async () => {
@@ -50,4 +52,22 @@ test('the artwork cache shares fetches, keeps recent pictures and forgets them a
   assert.equal(await cache.get(resourceId, 'missing', async () => undefined, signal), undefined)
   assert.equal(await cache.get(resourceId, 'failing', async () => { throw new Error('offline') }, signal), undefined)
   assert.equal(await cache.get(resourceId, 'junk', async () => Buffer.from('junk'), signal), undefined)
+})
+
+test('a cover that fails is fetched again when next asked for, and each reason is reported once', async () => {
+  const reports = []
+  const cache = createArtworkCache(() => 0, (id, reason) => reports.push([id, reason]))
+  const signal = AbortSignal.timeout(5000)
+  const image = await picture(64, 64)
+  const early = async () => { throw new HttpReadError('httpStatus', 500) }
+  assert.equal(await cache.get(resourceId, 'a', early, signal), undefined)
+  assert.equal(await cache.get(resourceId, 'a', early, signal), undefined)
+  assert.deepEqual(reports, [[resourceId, 'HTTP 500']], 'a display asking again does not repeat the report')
+  assert.equal(await cache.get(resourceId, 'a', async () => Buffer.alloc(0), signal), undefined)
+  assert.equal(await cache.get(resourceId, 'a', async () => undefined, signal), undefined)
+  assert.equal(await cache.get(resourceId, 'a', async () => { throw new Error('http://ha.local/?token=secret') }, signal), undefined)
+  assert.deepEqual(reports.slice(1).map(([, reason]) => reason), ['not a readable image (0 bytes)', 'not available from the connection', 'fetch failed'])
+  assert.ok(await cache.get(resourceId, 'a', async () => image, signal))
+  assert.equal(await cache.get(resourceId, 'b', early, signal), undefined)
+  assert.equal(reports.length, 5, 'a later song that fails is reported')
 })

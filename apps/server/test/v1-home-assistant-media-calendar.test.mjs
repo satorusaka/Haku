@@ -266,8 +266,13 @@ test('Home Assistant serves media players and calendars, reports playback change
   assert.equal(await session.fetchArtwork(playerId, '/api/config', signal), undefined)
   assert.equal(await session.fetchArtwork(calendarId, reference, signal), undefined)
   assert.equal(fixture.httpRequests.length, 1, 'nothing else was requested')
-  fixture.images.set(reference, { type: 'text/html', body: Buffer.from('<html>') })
-  await assert.rejects(session.fetchArtwork(playerId, reference, signal))
+  // Home Assistant can send a cover without saying it is an image (HAK-537). Decoding it decides, not its type.
+  for (const type of ['', 'application/octet-stream']) {
+    fixture.images.set(reference, { type, body: Buffer.from('picture') })
+    assert.deepEqual(await session.fetchArtwork(playerId, reference, signal), Buffer.from('picture'))
+  }
+  fixture.images.delete(reference)
+  await assert.rejects(session.fetchArtwork(playerId, reference, signal), { code: 'httpStatus' })
 
   // An action the player doesn't support is refused before Home Assistant is called.
   fixture.stateChange('media_player.kitchen', speaker('playing', { supported_features: 1 }, '2026-11-30T09:00:03.000000+00:00'))

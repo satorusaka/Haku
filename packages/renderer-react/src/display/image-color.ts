@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-
+import { retryImage } from './image-retry.ts'
 
 /** Colours sampled on this page, so a remount (a page swiped back into view) is tinted from its first render. */
 const sampledColors = new Map<string, string>()
@@ -7,7 +7,7 @@ const sampledColors = new Map<string, string>()
 /**
  * The average colour of an image as #rrggbb, or undefined until one loads (or when it can't be read). A new url keeps
  * the colour of the last one until its own is sampled, so a track change doesn't flash the untinted surface; a url
- * that can't be loaded or read has no colour.
+ * that can't be loaded or read has no colour, until a later try loads it.
  */
 export function useImageColor(url: string | undefined) {
   const [color, setColor] = useState<string>()
@@ -16,9 +16,8 @@ export function useImageColor(url: string | undefined) {
   useEffect(() => {
     if (!url || known || typeof Image === 'undefined') return
     let live = true
-    const image = new Image()
-    image.crossOrigin = 'anonymous'
-    image.onload = () => {
+    let stopRetrying: (() => void) | undefined
+    const sample = (image: HTMLImageElement) => {
       try {
         const canvas = document.createElement('canvas')
         canvas.width = canvas.height = 8
@@ -31,15 +30,22 @@ export function useImageColor(url: string | undefined) {
         const n = data.length / 4
         const hex = '#' + [r, g, b].map(v => Math.round(v / n).toString(16).padStart(2, '0')).join('')
         sampledColors.set(url, hex)
-        if (live) setColor(hex)
+        if (live) { setColor(hex); setUnreadable(undefined) }
       } catch {
         // A cross-origin image without CORS can't be read: the system surface.
         if (live) setUnreadable(url)
       }
     }
-    image.onerror = () => { if (live) setUnreadable(url) }
+    const image = new Image()
+    image.crossOrigin = 'anonymous'
+    image.onload = () => sample(image)
+    image.onerror = () => {
+      if (!live) return
+      setUnreadable(url)
+      stopRetrying = retryImage(url, sample, 'anonymous')
+    }
     image.src = url
-    return () => { live = false }
+    return () => { live = false; stopRetrying?.() }
   }, [url, known])
   return url && unreadable !== url ? known ?? color : undefined
 }
@@ -96,9 +102,8 @@ export function useImagePalette(url: string | undefined) {
   useEffect(() => {
     if (!url || known || typeof Image === 'undefined') return
     let live = true
-    const image = new Image()
-    image.crossOrigin = 'anonymous'
-    image.onload = () => {
+    let stopRetrying: (() => void) | undefined
+    const sample = (image: HTMLImageElement) => {
       try {
         const canvas = document.createElement('canvas')
         canvas.width = canvas.height = 24
@@ -110,8 +115,12 @@ export function useImagePalette(url: string | undefined) {
         if (live) setPalette({ url, colors })
       } catch { /* A cross-origin image without CORS can't be read: the key-colour ramp. */ }
     }
+    const image = new Image()
+    image.crossOrigin = 'anonymous'
+    image.onload = () => sample(image)
+    image.onerror = () => { if (live) stopRetrying = retryImage(url, sample, 'anonymous') }
     image.src = url
-    return () => { live = false }
+    return () => { live = false; stopRetrying?.() }
   }, [url, known])
   return known ?? (palette && palette.url === url ? palette.colors : undefined)
 }

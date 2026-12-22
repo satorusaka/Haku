@@ -41,7 +41,7 @@ export function registerRuntimeRoutes(
   commands?: ReturnType<typeof createRuntimeCommands>, artwork?: ArtworkSource, displayEvents?: DisplayEvents, history?: HistorySource,
   calendarRange?: CalendarRangeSource,
 ) {
-  const artworkCache = createArtworkCache()
+  const artworkCache = createArtworkCache(undefined, (resourceId, reason) => app.log.warn({ resourceId, reason }, 'Media artwork could not be loaded'))
   const historyCache = createHistoryCache()
   const calendarCache = createCalendarRangeCache()
   const projection = createRuntimeProjection(pool, observations, displayEvents)
