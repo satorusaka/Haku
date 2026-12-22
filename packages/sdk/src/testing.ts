@@ -3,8 +3,8 @@
 import { dirname, resolve } from 'node:path'
 import { v2StandardCapabilities } from '@haku/contracts'
 import type { PhotoImage, PhotoPick, V2CapabilityContract } from '@haku/contracts'
-import type { HistoryReport, HistoryRequest } from '@haku/contracts/v3'
-import { askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
+import type { CalendarRangeReport, HistoryReport, HistoryRequest } from '@haku/contracts/v3'
+import { askCalendar, askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
 import type { Checked } from '@haku/extension-host/check'
 import type { ConnectionEvent } from '@haku/extension-host/connections'
 import type { RaisedEvent } from '@haku/extension-host/events'
@@ -203,6 +203,15 @@ export async function startModule(options: StartModuleOptions = {}) {
       },
       /** Fetches an image as Haku does: undefined when it isn't one, is over 25 MB or isn't allowed. */
       fetch: (image: PhotoImage) => runner.broker.photo(image, new AbortController().signal),
+    },
+    /** Asks for a calendar's events between two dates, the end exclusive. Throws when Haku would refuse the answer. */
+    async calendar(key: string, start: string, end: string, maxItems = 80): Promise<CalendarRangeReport> {
+      if (!runtime.calendar) throw new ModuleError('calendar: declare runtime.calendar for Haku to call it.')
+      const answer = await askCalendar(runner, { key, start, end, maxItems, zone: options.household?.timeZone ?? 'UTC' }, time)
+      calls.push({ handler: 'calendar', cpuMs: answer.cpuMs, wallMs: answer.wallMs })
+      if (answer.error !== undefined) throw new ModuleError(`calendar: ${answer.error}`, answer.keyRejected)
+      if (!answer.report) throw new ModuleError(`calendar: ${answer.issue!.code}${answer.issue!.path && ` at ${answer.issue!.path}`}: ${answer.issue!.message}`)
+      return answer.report
     },
     /** Asks for a resource's history. Null when it has none; throws when Haku would refuse the report. */
     async history(key: string, request: HistoryRequest): Promise<HistoryReport | null> {

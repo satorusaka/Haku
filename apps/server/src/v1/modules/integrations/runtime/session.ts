@@ -4,7 +4,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { providerBatchSize, v2StandardCapabilities } from '@haku/contracts'
 import { historyWindowSpan, negotiateHistory } from '@haku/contracts/v3'
-import type { HistoryRequest } from '@haku/contracts/v3'
+import type { CivilRange, HistoryRequest } from '@haku/contracts/v3'
+import { shapeCalendarRange } from '@haku/extension-host/calendar-dates'
+import type { CalendarDatesOutcome } from '@haku/extension-host/calendar-dates'
 import { shapeHistory } from '@haku/extension-host/history'
 import type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
 import type { PhotoImage, PhotoPick, ProviderFrame, ProviderInvocation, V2CapabilityRegistry } from '@haku/contracts'
@@ -158,7 +160,7 @@ export async function connectRuntimeModule(
   let emitting: Promise<unknown> = Promise.resolve()
   const startedAt = new Date().toISOString()
   let lastRefreshAt: string | null = null
-  const calls: RuntimeStatus['calls'] = { catalog: 0, refresh: 0, invoke: 0, message: 0, history: 0, options: 0, browse: 0, search: 0, resolve: 0 }
+  const calls: RuntimeStatus['calls'] = { catalog: 0, refresh: 0, invoke: 0, message: 0, history: 0, calendar: 0, options: 0, browse: 0, search: 0, resolve: 0 }
   let failedCalls = 0
   let budgetHits = 0
   let droppedTotal = 0
@@ -286,10 +288,24 @@ export async function connectRuntimeModule(
 
   /** The resource keys the module listed last, refreshed in turn. A settings change can list others (doc 12). */
   let keys: string[] = []
+  let labels = new Map<string, string>()
   /** The resources the catalog listed, as the module described them. */
   function listedResources(value: unknown) {
     if (!Array.isArray(value)) throw new RuntimeModuleError('catalog must return a list.')
-    return value as { key: string; capabilities?: unknown }[]
+    const resources = value as { key: string; label?: unknown; capabilities?: unknown }[]
+    labels = new Map(resources.map(resource => [resource?.key, String(resource?.label ?? '')]))
+    return resources
+  }
+
+  /** A calendar's events for exact dates (HAK-553), from the module's `calendar` handler. */
+  async function answerCalendar(key: string, range: CivilRange, maxItems: number, zone: string): Promise<CalendarDatesOutcome> {
+    const unavailable: CalendarDatesOutcome = { issue: { code: 'CALENDAR_UNAVAILABLE', path: '', message: 'The calendar can’t be read right now.' } }
+    if (!running()) return unavailable
+    const result = await call('calendar', [{ key, ...range, zone, maxItems }])
+    if (result.error) return unavailable
+    const outcome = shapeCalendarRange(result.value, { label: labels.get(key) ?? '', range, maxItems, zone, now: Date.now() })
+    if (outcome.issue?.code === 'CALENDAR_INVALID') wrong('calendar', [`CALENDAR_INVALID at ${outcome.issue.path}: ${outcome.issue.message}`])
+    return outcome
   }
 
   const photoSource = definition.runtime.photos
@@ -478,6 +494,7 @@ export async function connectRuntimeModule(
       }
       return outcome
     },
+    ...definition.runtime.calendar ? { calendarRange: answerCalendar } : {},
     /**
      * The cover art a media report names (HAK-210). The artwork route only asks for the reference the resource reports
      * now, so the module chose this URL; Haku fetches it under the module's own network rules.

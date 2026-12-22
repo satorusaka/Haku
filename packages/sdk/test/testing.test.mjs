@@ -51,6 +51,16 @@ test('reads a calendar file as Haku does', async t => {
   assert.deepEqual((await module.refresh())[0].value, { value: 7 })
 })
 
+test('asks for a calendar’s events on any dates, and throws for an answer Haku would refuse', async t => {
+  const code = `${catalog}export const refresh = () => []
+  export const calendar = (ctx, { key, start }) => ({ events: [{ title: key, start: key === 'bad' ? 'soon' : start + 'T01:00:00Z', end: start + 'T02:00:00Z', allDay: false }] })`
+  const module = await start(t, code, { runtime: { calendar: true } })
+  const report = await module.calendar('family', '2027-03-01', '2027-04-01')
+  assert.deepEqual([report.events[0].title, report.events[0].start], ['family', '2027-03-01T01:00:00.000Z'])
+  await assert.rejects(module.calendar('bad', '2027-03-01', '2027-04-01'), /CALENDAR_INVALID at \/events\/0/)
+  await assert.rejects((await start(t, code)).calendar('family', '2027-03-01', '2027-04-01'), /declare runtime.calendar/)
+})
+
 test('refuses settings an Owner couldn’t save', async t => {
   await assert.rejects(start(t, `${catalog}export const refresh = () => []`, { settings: [{ key: 'apiKey', label: 'API key', secret: true }] }), /apiKey: /)
 })

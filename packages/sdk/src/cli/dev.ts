@@ -2,6 +2,7 @@
 // checker and limits Haku uses (HAK-214). It prints the catalog, each report and whether Haku would accept it, the
 // requests refused and the module's log. --history asks every listed key for a profile
 // (kind:window:resolution:maxItems), --search runs the module's `options` for a choices setting, and
+// --calendar asks every listed key for its events between two dates, and
 // --photos browses a photo source and resolves its first collection. Nothing is installed and no Haku server is needed. The settings file is a JSON object of the values an Owner would type, secrets
 // included; they stay on this machine.
 import { readFileSync } from 'node:fs'
@@ -9,9 +10,9 @@ import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { v2StandardCapabilities } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
-import { summarizeHistory } from '@haku/contracts/v3'
+import { calendarCaps, isCivilDate, summarizeHistory } from '@haku/contracts/v3'
 import type { HistoryRequest } from '@haku/contracts/v3'
-import { askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
+import { askCalendar, askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
 import { startRunner } from '@haku/extension-host/host'
 import type { Runner, RunnerStore } from '@haku/extension-host/host'
 import { keysPerCall } from '@haku/extension-host/protocol'
@@ -26,7 +27,7 @@ type Out = (line: string) => void
 export async function runDev(argv: string[], out: Out = line => console.log(line)) {
   const { values: flags, positionals } = parseArgs({
     args: argv, allowPositionals: true,
-    options: { settings: { type: 'string' }, household: { type: 'string' }, refreshes: { type: 'string', default: '1' }, key: { type: 'string', multiple: true }, history: { type: 'string', multiple: true }, search: { type: 'string', multiple: true }, photos: { type: 'string' } },
+    options: { settings: { type: 'string' }, household: { type: 'string' }, refreshes: { type: 'string', default: '1' }, key: { type: 'string', multiple: true }, history: { type: 'string', multiple: true }, search: { type: 'string', multiple: true }, photos: { type: 'string' }, calendar: { type: 'string', multiple: true } },
   })
   const folder = resolve(positionals[0] ?? '.')
   const { manifest, module: code, capabilities } = await openRelease(folder)
@@ -86,6 +87,17 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
         if (!report) { problems++; out(`history ${text} ${key}: ✗ ${issue!.code} at ${issue!.path || '/'}: ${issue!.message}`); continue }
         const count = 'samples' in report ? report.samples.length : 'buckets' in report ? report.buckets.length : report.intervals.length
         out(`history ${text} ${key}: ✓ ${count} items, ${report.gaps.length} gaps${summarizeHistory(report, now).complete ? '' : ', incomplete'} in ${cpuMs} ms CPU`)
+      }
+    }
+    for (const text of flags.calendar ?? []) {
+      const [start, end] = text.split(':')
+      if (!runtime.calendar) { problems++; out('calendar: ✗ the extension has no runtime.calendar'); break }
+      if (!start || !end || !isCivilDate(start) || !isCivilDate(end) || start >= end) { problems++; out(`calendar ${text}: ✗ give two dates, such as 2026-12-01:2027-01-01`); continue }
+      for (const key of keys) {
+        const { report, issue, error, cpuMs } = await askCalendar(runner, { key, start, end, zone, maxItems: calendarCaps.events }, Date.now())
+        if (!report) { problems++; out(`calendar ${text} ${key}: ✗ ${error ?? issue!.message}`); continue }
+        out(`calendar ${text} ${key}: ✓ ${report.events.length} events${report.truncated ? ', and more' : ''} in ${cpuMs} ms CPU`)
+        for (const event of report.events.slice(0, 10)) out(`  ${event.start} · ${event.title}`)
       }
     }
     for (const text of flags.search ?? []) {
