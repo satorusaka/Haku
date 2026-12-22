@@ -10,7 +10,7 @@ import type { RuntimeHistoryOutcome } from './history.ts'
 import type { ProviderFrame, ProviderInvocation, V2CapabilityRegistry } from '@haku/contracts'
 import { ProviderProtocolError, createProviderIngress } from '../provider-ingress.ts'
 import { EndpointError } from '../endpoint-policy.ts'
-import type { AdapterContext } from '../adapter-context.ts'
+import type { ConnectionContext } from '../connection-context.ts'
 import type { ProviderEvent, ProviderSessionOutcome } from '../provider-events.ts'
 import type { OAuthState } from './broker.ts'
 import { startRunner } from './host.ts'
@@ -28,7 +28,7 @@ const eventsPerCall = 50
 const eventQueue = 500
 const frameKinds = new Set(['catalog', 'resources.changed', 'observations', 'baseline.end', 'result', 'ready'])
 /** The most capabilities a module's ready frame advertises. */
-const adapterReadyCapabilities = 16
+const maxReadyCapabilities = 16
 /** The most search results a module's `options` handler returns (doc 12). */
 const optionsMax = 50
 export type { RuntimeHistoryOutcome } from './history.ts'
@@ -57,7 +57,7 @@ type Connection = {
   endpoint: string
   capabilities?: V2CapabilityRegistry
   onRejected?: (count: number) => void
-  context?: AdapterContext
+  context?: ConnectionContext
   /** The linked extension's installed module, when the endpoint names that extension. */
   runtimeModule?: RuntimeModuleDefinition
   /** A saved connection, as opposed to a test of one: only it keeps its module's store. */
@@ -300,7 +300,7 @@ export async function connectRuntimeModule(
       // Settings (doc 12), can list them later without a reconnect.
       const offered = Object.keys(connection.capabilities ?? {})
       const own = offered.filter(name => !Object.hasOwn(v2StandardCapabilities, name))
-      const capabilities = [...new Set([...own, ...named, ...offered])].filter(name => typeof name === 'string').slice(0, adapterReadyCapabilities)
+      const capabilities = [...new Set([...own, ...named, ...offered])].filter(name => typeof name === 'string').slice(0, maxReadyCapabilities)
       await emit({
         type: 'ready', providerInstanceId: providerInstanceFor(definition.name), capabilities,
       })

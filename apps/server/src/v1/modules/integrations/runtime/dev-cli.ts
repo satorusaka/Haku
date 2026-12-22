@@ -18,7 +18,7 @@ import {
   providerResourceSchema, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2ReportValidator, v2StandardCapabilities,
 } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
-import { resolveAdapterSettings } from '../adapter-context.ts'
+import { resolveConnectionSettings } from '../connection-context.ts'
 import { historyWindowSpan, negotiateHistory, summarizeHistory } from '@haku/contracts/v3'
 import type { HistoryRequest } from '@haku/contracts/v3'
 import { startRunner } from './host.ts'
@@ -47,7 +47,7 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
     contracts.set(definition.name, definition)
   }
   const typed = flags.settings ? JSON.parse(readFileSync(resolve(flags.settings), 'utf8')) as Record<string, unknown> : {}
-  const settings = resolveAdapterSettings(manifest.adapter, Object.fromEntries(Object.entries(typed).map(([key, value]) => [key, typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)])))
+  const settings = resolveConnectionSettings(manifest.connection, Object.fromEntries(Object.entries(typed).map(([key, value]) => [key, typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)])))
   const household = flags.household ? readHousehold(flags.household) : null
   if (runtime.household !== 'none' && !household) out('! The module asks for the household location. Pass --household latitude,longitude,timeZone.')
 
@@ -116,7 +116,7 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
       const split = text.indexOf(':')
       const key = split < 0 ? text : text.slice(0, split)
       const query = split < 0 ? '' : text.slice(split + 1)
-      const setting = manifest.adapter?.settings?.find(entry => entry.key === key)
+      const setting = manifest.connection?.settings?.find(entry => entry.key === key)
       if (setting?.type !== 'choices') { problems++; out(`search ${key}: ✗ not a choices setting`); continue }
       const result = await runner.call('options', [key, { query }])
       if (result.error) { problems++; out(`search ${text}: failed: ${result.error}`); continue }

@@ -47,7 +47,7 @@ function githubFixture(repository) {
   const manifest = Buffer.from(JSON.stringify({
     formatVersion: 1, id: 'example.profile', title: 'Profile', repository, version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
     capabilities: [{ path: 'capabilities/0.json', sha256: sha256(capability) }],
-    adapter: { settings: [{ key: 'clientId', label: 'Client ID' }, { key: 'clientSecret', label: 'Client secret', secret: true }] },
+    connection: { settings: [{ key: 'clientId', label: 'Client ID' }, { key: 'clientSecret', label: 'Client secret', secret: true }] },
   }))
   const files = new Map([
     [`/repos/${repository}/contents/capabilities/0.json?ref=${sha}`, fromFile(capability)],

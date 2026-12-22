@@ -1,6 +1,6 @@
 // What the server describes for Add integration and a connection's pages (GET /integration-providers).
 type Installed = { id: string; manifest: { title: string; id: string; description?: string; icon?: string
-  adapter?: { settings?: unknown[]; household?: boolean }; runtime?: { local?: unknown[]; actions?: boolean } } }
+  connection?: { settings?: unknown[]; household?: boolean }; runtime?: { local?: unknown[]; actions?: boolean } } }
 
 const homeAssistant = {
   id: "home-assistant", kind: "home-assistant", extensionId: null, title: "Home Assistant",
@@ -14,8 +14,8 @@ export const integrationProviders = (installed: unknown[] = [], homeAssistantCon
   { ...homeAssistant, settings, connections: homeAssistantConnections },
   ...(installed as Installed[]).filter(item => item.manifest.runtime).map(({ id, manifest }) => ({
     id, kind: "extension", extensionId: id, title: manifest.title, description: manifest.description ?? null, icon: manifest.icon ?? null, builtIn: false,
-    connections: 0, endpoint: `haku-runtime://${manifest.id}`, address: null, signsInAtAddress: false, token: null, settings: manifest.adapter?.settings ?? [],
+    connections: 0, endpoint: `haku-runtime://${manifest.id}`, address: null, signsInAtAddress: false, token: null, settings: manifest.connection?.settings ?? [],
     testableSettings: (manifest.runtime?.local ?? []).map(device => (device as { setting: string }).setting),
-    controls: manifest.runtime?.actions !== false, household: Boolean(manifest.adapter?.household),
+    controls: manifest.runtime?.actions !== false, household: Boolean(manifest.connection?.household),
   })),
 ] })

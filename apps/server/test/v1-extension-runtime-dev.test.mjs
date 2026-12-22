@@ -27,7 +27,7 @@ test('the dev runner prints the catalog and reports, and flags what Haku would d
   writeFileSync(join(folder, 'runtime.js'), code)
   writeFileSync(join(folder, 'haku-extension.json'), JSON.stringify({
     formatVersion: 1, id: 'example.nas', title: 'NAS', repository: 'example/nas', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
-    adapter: { settings: [{ key: 'name', label: 'Name' }, { key: 'every', label: 'Every', type: 'number', min: 1, default: 30 }] },
+    connection: { settings: [{ key: 'name', label: 'Name' }, { key: 'every', label: 'Every', type: 'number', min: 1, default: 30 }] },
     runtime: { module: { path: 'runtime.js', sha256: createHash('sha256').update(code).digest('hex') } },
   }))
   writeFileSync(join(folder, 'settings.json'), JSON.stringify({ name: 'Garage' }))

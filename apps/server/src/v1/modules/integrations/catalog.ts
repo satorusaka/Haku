@@ -1,6 +1,6 @@
 import { refreshHouseholdFollowersLater } from '../displays/household-followers.ts'
 import { randomUUID } from 'node:crypto'
-import { providerBatchSize, providerMaxResources, providerResourceKeySchema, providerResourceSchema, adapterSettingsMax } from '@haku/contracts'
+import { providerBatchSize, providerMaxResources, providerResourceKeySchema, providerResourceSchema, connectionSettingsMax } from '@haku/contracts'
 import type { ProviderResource } from '@haku/contracts'
 import { nearestCalendarColor } from '@haku/contracts/v3'
 import type { PoolClient } from 'pg'
@@ -40,14 +40,14 @@ const addressCheck = { path: ['endpoint'], message: 'This address does not suit 
 export const integrationConfigurationSchema = integrationConfigurationFields.refine(addressSuitsProvider, addressCheck)
 
 /** The Owner's values for the settings a linked extension declares, by key (ADR-016 amendment, 14 December 2026). */
-export const adapterSettingsInputSchema = z.record(z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), z.string().max(16_384))
-  .refine(values => Object.keys(values).length <= adapterSettingsMax, `An extension declares at most ${adapterSettingsMax} adapter settings.`)
+export const connectionSettingsInputSchema = z.record(z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), z.string().max(16_384))
+  .refine(values => Object.keys(values).length <= connectionSettingsMax, `An extension declares at most ${connectionSettingsMax} connection settings.`)
 /**
  * An update may leave out the credential to keep the stored one, but only while the endpoint stays the same. Extension
  * settings left out keep their stored values on the same terms.
  */
 export const integrationUpdateSchema = integrationConfigurationFields.extend({
-  credential: integrationCredentialSchema.optional(), settings: adapterSettingsInputSchema.optional(),
+  credential: integrationCredentialSchema.optional(), settings: connectionSettingsInputSchema.optional(),
 }).refine(addressSuitsProvider, addressCheck)
 
 type CredentialCipher = ReturnType<typeof integrationCredentialCipher>

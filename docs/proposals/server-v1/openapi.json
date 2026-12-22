@@ -9075,7 +9075,7 @@
             "$ref": "#/components/responses/Problem422"
           }
         },
-        "description": "Owner only. Saves the linked extension's settings from the integration's Settings tab. Settings left out keep their stored values; secret values are never returned. Plain settings apply to the running module without a reconnect, and its resources update to match; a new secret, or a connection that isn't running, reconnects. 404 when the extension declares no settings; 422 INVALID_ADAPTER_SETTINGS when a value doesn't fit its setting. A Home Assistant connection has its own settings (HAK-390): what it brings in by area, label, kind and entity, hidden and diagnostic sensors, names, and how far calendars read ahead; saving them reconnects it.",
+        "description": "Owner only. Saves the linked extension's settings from the integration's Settings tab. Settings left out keep their stored values; secret values are never returned. Plain settings apply to the running module without a reconnect, and its resources update to match; a new secret, or a connection that isn't running, reconnects. 404 when the extension declares no settings; 422 INVALID_CONNECTION_SETTINGS when a value doesn't fit its setting. A Home Assistant connection has its own settings (HAK-390): what it brings in by area, label, kind and entity, hidden and diagnostic sensors, names, and how far calendars read ahead; saving them reconnects it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9097,7 +9097,7 @@
                       "type": "string",
                       "maxLength": 16384
                     },
-                    "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
+                    "description": "Values for the settings the extension declares in its manifest's connection.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
                   }
                 }
               }
@@ -9204,7 +9204,7 @@
                       "type": "string",
                       "maxLength": 16384
                     },
-                    "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
+                    "description": "Values for the settings the extension declares in its manifest's connection.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
                   }
                 }
               }
@@ -12004,7 +12004,7 @@
                   "type": "string",
                   "maxLength": 16384
                 },
-                "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
+                "description": "Values for the settings the extension declares in its manifest's connection.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
               }
             },
             "required": [
@@ -13535,7 +13535,7 @@
                   "type": "string",
                   "maxLength": 16384
                 },
-                "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
+                "description": "Values for the settings the extension declares in its manifest's connection.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
               }
             },
             "required": [
@@ -15979,7 +15979,7 @@
                   "type": "string",
                   "maxLength": 16384
                 },
-                "description": "Values for the settings the extension declares in its manifest's adapter.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
+                "description": "Values for the settings the extension declares in its manifest's connection.settings, by key, such as a service's API key. Haku stores them encrypted. On update, a setting left out keeps its stored value."
               }
             },
             "required": [

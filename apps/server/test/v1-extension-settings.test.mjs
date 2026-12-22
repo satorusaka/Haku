@@ -3,15 +3,15 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { adapterSettingDefault, adapterSettingValueIssue, readChoices, readLocation, v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
+import { connectionSettingDefault, connectionSettingValueIssue, readChoices, readLocation, v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
 import { startRunner } from '../src/v1/modules/integrations/runtime/host.ts'
 import { defaultRunnerLimits } from '../src/v1/modules/integrations/runtime/protocol.ts'
 import { runtimeDeclarationSchema } from '../src/v1/modules/integrations/runtime/registry.ts'
 import { connectRuntimeModule } from '../src/v1/modules/integrations/runtime/session.ts'
 
-const manifest = (adapter, runtime = { module: { path: 'release/runtime.js', sha256: 'a'.repeat(64) }, network: [], location: { precision: 'precise', purpose: 'Sorts stops by distance' } }) => ({
+const manifest = (connection, runtime = { module: { path: 'release/runtime.js', sha256: 'a'.repeat(64) }, network: [], location: { precision: 'precise', purpose: 'Sorts stops by distance' } }) => ({
   formatVersion: 1, id: 'example.buses', title: 'Buses', repository: 'example/buses', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
-  adapter, ...(runtime ? { runtime } : {}),
+  connection, ...(runtime ? { runtime } : {}),
 })
 const stops = { key: 'stops', label: 'Bus stops', type: 'choices', section: 'Bus stops', maxItems: 3, placeholder: 'Add a bus stop by name or code', required: false }
 const place = { key: 'place', label: 'Location', type: 'location', section: 'Location', default: 'none', required: false }
@@ -19,7 +19,7 @@ const list = items => JSON.stringify(items.map(([value, label]) => ({ value, lab
 
 test('a manifest declares list and location settings in sections, and only with extension code', () => {
   assert.ok(v1ExtensionManifestSchema.safeParse(manifest({ household: true, settings: [place, stops] })).success)
-  const issues = adapter => v1ExtensionManifestSchema.safeParse(adapter).error?.issues.map(issue => issue.message) ?? []
+  const issues = connection => v1ExtensionManifestSchema.safeParse(connection).error?.issues.map(issue => issue.message) ?? []
   assert.match(issues(manifest({ settings: [stops] }, null)).join(), /needs a runtime module/)
   assert.match(issues(manifest({ settings: [{ ...stops, maxItems: undefined }] })).join(), /how many items/)
   assert.match(issues(manifest({ settings: [{ ...stops, visibleWhen: { key: 'mode', equals: 'areas' } }] })).join(), /Declare mode/)
@@ -29,16 +29,16 @@ test('a manifest declares list and location settings in sections, and only with 
 })
 
 test('list and location values are checked as the Owner saves them', () => {
-  assert.equal(adapterSettingValueIssue(stops, list([['59009', 'Yishun Int'], ['83139', 'Opp Blk 1']])), undefined)
-  assert.match(adapterSettingValueIssue(stops, list([['1', 'a'], ['2', 'b'], ['3', 'c'], ['4', 'd']])), /at most 3/)
-  assert.match(adapterSettingValueIssue(stops, list([['1', 'a'], ['1', 'b']])), /list of items/, 'values are distinct')
-  assert.match(adapterSettingValueIssue(stops, '59009, 83139'), /list of items/)
+  assert.equal(connectionSettingValueIssue(stops, list([['59009', 'Yishun Int'], ['83139', 'Opp Blk 1']])), undefined)
+  assert.match(connectionSettingValueIssue(stops, list([['1', 'a'], ['2', 'b'], ['3', 'c'], ['4', 'd']])), /at most 3/)
+  assert.match(connectionSettingValueIssue(stops, list([['1', 'a'], ['1', 'b']])), /list of items/, 'values are distinct')
+  assert.match(connectionSettingValueIssue(stops, '59009, 83139'), /list of items/)
   assert.deepEqual(readChoices(JSON.stringify([{ value: '59009', label: 'Yishun Int', detail: 'Yishun Ave 2' }])), [{ value: '59009', label: 'Yishun Int', detail: 'Yishun Ave 2' }])
-  assert.equal(adapterSettingValueIssue(place, '{"mode":"custom","latitude":1.43,"longitude":103.83}'), undefined)
-  assert.match(adapterSettingValueIssue(place, '{"mode":"custom","latitude":91,"longitude":0}'), /latitude/)
-  assert.match(adapterSettingValueIssue({ ...place, allowNone: false }, '{"mode":"none"}'), /Choose a location/)
-  assert.deepEqual(readLocation(adapterSettingDefault(place)), { mode: 'none' })
-  assert.deepEqual(readLocation(adapterSettingDefault({ ...place, default: undefined, allowNone: false })), { mode: 'household' })
+  assert.equal(connectionSettingValueIssue(place, '{"mode":"custom","latitude":1.43,"longitude":103.83}'), undefined)
+  assert.match(connectionSettingValueIssue(place, '{"mode":"custom","latitude":91,"longitude":0}'), /latitude/)
+  assert.match(connectionSettingValueIssue({ ...place, allowNone: false }, '{"mode":"none"}'), /Choose a location/)
+  assert.deepEqual(readLocation(connectionSettingDefault(place)), { mode: 'none' })
+  assert.deepEqual(readLocation(connectionSettingDefault({ ...place, default: undefined, allowNone: false })), { mode: 'household' })
 })
 
 test('a module reads a list as items and a location at the precision it was granted', async () => {

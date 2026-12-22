@@ -470,7 +470,7 @@ const busExtension = {
     formatVersion: 1, id: "example.bus", title: "Bus arrivals", description: "Next buses at the stops you choose, from LTA DataMall.", icon: "directions_bus", repository: "example-public/haku-bus-arrivals", version: "1.0.1",
     compatibility: { serverMajor: 1 }, widgets: [{ path: "arrivals.widget.json", sha256: "c".repeat(64) }],
     capabilities: [{ path: "capabilities/0.json", sha256: "b".repeat(64) }],
-    adapter: { household: true, settings: [{ key: "accountKey", label: "LTA account key", secret: true, required: true, maxLength: 256 }] },
+    connection: { household: true, settings: [{ key: "accountKey", label: "LTA account key", secret: true, required: true, maxLength: 256 }] },
     runtime: {
       module: { path: "runtime/module.js", sha256: "e".repeat(64) }, refreshSeconds: 30,
       network: [{ host: "datamall2.mytransport.sg", purpose: "Bus arrival times" }], local: [],
@@ -620,13 +620,13 @@ test("extension settings ask for a choice, a number, a toggle and a testable add
   const nas = structuredClone(busExtension)
   Object.assign(nas, { id: "61e0b3a2-5c1d-4f7e-8a90-000000000062", packageKey: "example.nas" })
   Object.assign(nas.manifest, { id: "example.nas", title: "NAS stats", description: "Disk space and load from your NAS.", icon: "storage" })
-  nas.manifest.adapter = { household: false, settings: [
+  nas.manifest.connection = { household: false, settings: [
     { key: "address", label: "NAS address", type: "address", help: "The address you open the NAS at.", secret: false, required: true, maxLength: 256 },
     { key: "apiKey", label: "API key", secret: true, required: true, maxLength: 256 },
     { key: "units", label: "Disk units", type: "choice", options: [{ value: "si", label: "GB (1000)" }, { value: "iec", label: "GiB (1024)" }], default: "si", secret: false, required: true, maxLength: 256 },
     { key: "every", label: "Check every", type: "number", min: 15, max: 300, step: 15, unit: "seconds", default: 60, secret: false, required: true, maxLength: 256 },
     { key: "history", label: "Keep 24 hours of history", type: "toggle", default: true, secret: false, required: true, maxLength: 256 },
-  ] } as typeof nas.manifest.adapter
+  ] } as typeof nas.manifest.connection
   Object.assign(nas.manifest.runtime, { network: [], location: undefined, sendTo: { apiKey: ["local:address"] },
     local: [{ setting: "address", protocols: ["https", "http"], ports: [], topics: [], purpose: "Reads disk and CPU use" }] })
   state.installed = [nas]
@@ -668,11 +668,11 @@ test("extension settings ask for a choice, a number, a toggle and a testable add
 test("an extension's Settings tab adds bus stops from a search and saves without a reconnect", async ({ page }, info) => {
   const state = await mockIntegrations(page)
   const stopsExtension = structuredClone(busExtension)
-  stopsExtension.manifest.adapter = { household: true, settings: [
+  stopsExtension.manifest.connection = { household: true, settings: [
     { key: "accountKey", label: "Account key", section: "LTA DataMall", secret: true, required: true, maxLength: 256 },
     { key: "place", label: "Location", type: "location", section: "Location", secret: false, required: false, maxLength: 128 },
     { key: "stops", label: "Bus stops", type: "choices", maxItems: 30, placeholder: "Add a bus stop by name or code", secret: false, required: false, maxLength: 256 },
-  ] } as unknown as typeof stopsExtension.manifest.adapter
+  ] } as unknown as typeof stopsExtension.manifest.connection
   state.installed = [stopsExtension]
   const stops = [
     { value: "59009", label: "Yishun Int", detail: "Yishun Ave 2", latitude: 1.4280, longitude: 103.8360 },

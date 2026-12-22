@@ -66,8 +66,8 @@ export function minorChange(from: string, to: string) {
 
 /** Settings the Owner would have to look at: a new required one, or one removed or of another type. */
 export function settingsChange(before: V1ExtensionManifest, after: V1ExtensionManifest) {
-  const old = new Map((before.adapter?.settings ?? []).map(setting => [setting.key, setting]))
-  const next = new Map((after.adapter?.settings ?? []).map(setting => [setting.key, setting]))
+  const old = new Map((before.connection?.settings ?? []).map(setting => [setting.key, setting]))
+  const next = new Map((after.connection?.settings ?? []).map(setting => [setting.key, setting]))
   for (const [key, setting] of old) if (!next.has(key) || (next.get(key)!.type ?? 'text') !== (setting.type ?? 'text')) return true
   for (const [key, setting] of next) if (!old.has(key) && setting.required !== false) return true
   return false
@@ -87,7 +87,7 @@ export const inQuietWindow = (at: number, timeZone: string | null) => {
 }
 
 const labelsOf = (manifest: V1ExtensionManifest) =>
-  Object.fromEntries((manifest.adapter?.settings ?? []).map(setting => [setting.key, setting.label]))
+  Object.fromEntries((manifest.connection?.settings ?? []).map(setting => [setting.key, setting.label]))
 
 export type ExtensionUpdateOptions = {
   pool: Pool

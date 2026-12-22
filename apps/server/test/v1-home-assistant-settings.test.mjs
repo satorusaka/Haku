@@ -14,10 +14,10 @@ const entity = (entity_id, friendly_name, state = 'off', attributes = {}) =>
   ({ entity_id, state, attributes: { friendly_name, ...attributes }, last_updated: '2026-01-01T01:02:03Z' })
 const choices = values => JSON.stringify(values.map(value => ({ value, label: value })))
 
-test('the Home Assistant settings declaration is a valid adapter declaration with safe defaults (HAK-390)', () => {
-  const adapter = v1ExtensionManifestSchema.shape.adapter.safeParse({ settings: homeAssistantSettings })
-  assert.equal(adapter.success, true, JSON.stringify(adapter.error?.issues))
-  assert.deepEqual(adapter.data.settings, homeAssistantSettings)
+test('the Home Assistant settings declaration is a valid connection declaration with safe defaults (HAK-390)', () => {
+  const connection = v1ExtensionManifestSchema.shape.connection.safeParse({ settings: homeAssistantSettings })
+  assert.equal(connection.success, true, JSON.stringify(connection.error?.issues))
+  assert.deepEqual(connection.data.settings, homeAssistantSettings)
   const defaults = readHomeAssistantSettings(undefined)
   assert.equal(defaults.bringIn, 'everything')
   assert.ok(Object.values(defaults.kinds).every(Boolean))

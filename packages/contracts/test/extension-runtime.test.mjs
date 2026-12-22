@@ -6,7 +6,7 @@ import { runtimeWidening, v1ExtensionManifestSchema, v1ExtensionRuntimeSchema } 
 const digest = 'a'.repeat(64)
 const base = {
   formatVersion: 1, id: 'example.nas', title: 'NAS', repository: 'example/nas', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
-  adapter: { household: true, settings: [{ key: 'address', label: 'Address' }, { key: 'apiKey', label: 'API key', secret: true }] },
+  connection: { household: true, settings: [{ key: 'address', label: 'Address' }, { key: 'apiKey', label: 'API key', secret: true }] },
 }
 const manifest = runtime => ({ ...base, runtime: { module: { path: 'runtime/module.js', sha256: digest }, location: { precision: 'coarse', purpose: 'Weather' }, ...runtime } })
 const issues = input => {
@@ -25,13 +25,13 @@ test('a runtime block declares hosts, devices and where each secret may go', () 
   assert.equal(parsed.runtime.storageBytes, 1024 * 1024)
 })
 
-test('the runtime block is checked against the adapter settings', () => {
+test('the runtime block is checked against the connection settings', () => {
   const cases = {
     'runtime/local/0/setting': manifest({ local: [{ setting: 'missing', protocols: ['http'], purpose: 'x' }] }),
     'runtime/local/0/setting ': manifest({ local: [{ setting: 'apiKey', protocols: ['http'], purpose: 'x' }] }),
     'runtime/sendTo/address': manifest({ sendTo: { address: ['api.example.com'] }, network: [{ host: 'api.example.com', purpose: 'x' }] }),
     'runtime/sendTo/apiKey': manifest({ sendTo: { apiKey: ['evil.example.com'] } }),
-    'runtime/location': { ...manifest({}), adapter: { ...base.adapter, household: false } },
+    'runtime/location': { ...manifest({}), connection: { ...base.connection, household: false } },
     'runtime/location ': { ...manifest({}), runtime: { module: { path: 'runtime/module.js', sha256: digest } } },
     'runtime/local/0/topics': manifest({ local: [{ setting: 'address', protocols: ['mqtt'], purpose: 'x' }] }),
     'runtime/local/0/topics/0': manifest({ local: [{ setting: 'address', protocols: ['mqtt'], topics: ['a/#/b'], purpose: 'x' }] }),
@@ -75,7 +75,7 @@ test('an update asks again only for what it adds (HAK-213)', () => {
 })
 
 test('an OAuth sign-in names declared hosts and the client settings, and adding one asks again (HAK-212)', () => {
-  const withClient = runtime => ({ ...manifest(runtime), adapter: { ...base.adapter, settings: [...base.adapter.settings,
+  const withClient = runtime => ({ ...manifest(runtime), connection: { ...base.connection, settings: [...base.connection.settings,
     { key: 'clientId', label: 'Client ID' }, { key: 'clientSecret', label: 'Client secret', secret: true }] } })
   const oauth = {
     provider: 'Spotify', authorizeUrl: 'https://accounts.spotify.com/authorize', tokenUrl: 'https://accounts.spotify.com/api/token',

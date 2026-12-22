@@ -6,10 +6,10 @@ A runtime module is a small JavaScript file that connects an outside service to 
 
 ## Ship a module in an extension
 
-Add the module to the release and a `runtime` block to `haku-extension.json`. Its settings are the extension's `adapter.settings`:
+Add the module to the release and a `runtime` block to `haku-extension.json`. Its settings are the extension's `connection.settings`:
 
 ```json
-"adapter": {
+"connection": {
   "household": true,
   "settings": [{ "key": "address", "label": "NAS address" }, { "key": "apiKey", "label": "API key", "secret": true }]
 },
@@ -29,7 +29,7 @@ Haku checks the block when it reads the release, and reports problems as issues 
 
 - A `local` device's `setting` is a non-secret setting, where the Owner types the address.
 - `sendTo` keys are secret settings, and each destination is a declared `network` host or `local:<setting>`.
-- `location` is required when `adapter.household` is set, and not allowed otherwise. It says `coarse` (rounded to about 1 km) or `precise`, and why.
+- `location` is required when `connection.household` is set, and not allowed otherwise. It says `coarse` (rounded to about 1 km) or `precise`, and why.
 - The module is at most 1 MiB of UTF-8 JavaScript, and its digest must match. JSON connectors were retired (HAK-235), so a manifest with `connector` is invalid.
 
 Installing a release with a module needs `allowRuntime: true` in the request, which Studio sends from **Install and allow**; without it Haku answers `RUNTIME_CONSENT_REQUIRED` (422). An update asks again only when it widens what the module may do: a new host, device, protocol, port or MQTT topic, more precise location, a secret sent somewhere new, device control, or more storage. The release preview lists those under `runtimeWidening`, and Studio shows them as **New in** that version with **Update and allow**; until then the installed release keeps running. An update that keeps or narrows its permissions, or only changes the code, applies without asking. The first time, Studio shows a one-time notice that extensions can run code. Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, open **Add integration** in Studio: each installed extension with a module has its own card beside the built-in integrations, and its form asks only for a name and the extension's settings. Its address is `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, and it has no token, so the API takes no `credential` for it. Studio shows the connection as an Extension and lets the Owner rename it or change its settings, not its address. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off.
@@ -142,7 +142,7 @@ A catalog resource takes `key`, `label`, `capabilities`, and optionally `icon` (
 For a service that signs people in with OAuth 2, such as Spotify or Google Calendar (HAK-212), declare `oauth` in the `runtime` block and let Haku run the sign-in. The module never sees the Owner's password, the refresh token or the access token.
 
 ```json
-"adapter": {
+"connection": {
   "settings": [
     { "key": "clientId", "label": "Spotify client ID", "required": true },
     { "key": "clientSecret", "label": "Spotify client secret", "secret": true, "required": true }

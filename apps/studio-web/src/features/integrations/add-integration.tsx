@@ -22,7 +22,7 @@ import { useMediaQuery } from "@/shell/use-media-query"
 import { StatusBadge } from "@/shell/status-badge"
 import { integrationKeys, refreshIntegrations, useProviders } from "./data"
 import { ProviderIcon } from "./provider-icon"
-import { AdapterSettingsFields, adapterSettingsInput, invalidAdapterSetting, TestableAddress } from "./adapter-settings"
+import { ConnectionSettingsFields, connectionSettingsInput, invalidConnectionSetting, TestableAddress } from "./connection-settings"
 import {
   clearSignInDraft, readSignInDraft, readSignInReturn, signInOutcome, useAddressSignIn, withoutSignInReturn, type AddressSignInDraft,
 } from "./address-sign-in"
@@ -164,7 +164,7 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
   const normalized = {
     kind: provider.kind, ...provider.extensionId ? { extensionId: provider.extensionId } : {},
     name: config.name.trim() || undefined, endpoint: config.endpoint.trim(), ...asksToken ? { credential: config.credential } : {},
-    settings: adapterSettingsInput(declared, settings),
+    settings: connectionSettingsInput(declared, settings),
   }
   const validName = !/[\p{Cc}\p{Cs}]/u.test(config.name)
   const validUrl = !provider.address || validBaseUrl(normalized.endpoint)
@@ -203,8 +203,8 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
     if (!validName) return name.current?.focus()
     if (!validUrl) return endpoint.current?.focus()
     if (!validCredential) return credential.current?.focus()
-    const unset = invalidAdapterSetting(declared, settings)
-    if (unset) return document.querySelector<HTMLInputElement>(`[name="adapter-setting-${unset.key}"]`)?.focus()
+    const unset = invalidConnectionSetting(declared, settings)
+    if (unset) return document.querySelector<HTMLInputElement>(`[name="connection-setting-${unset.key}"]`)?.focus()
     pending.current = true
     setReturnedOutcome(undefined)
     try {
@@ -263,7 +263,7 @@ export function Connect({ provider, returned, phone, open, onOpenChange, finalFo
         {provider.signsInAtAddress && <Button type="button" variant="link" size="sm" className="h-auto justify-self-start px-0" disabled={busy}
           onClick={() => { setMethod("sign-in"); create.reset() }}>Sign in with {provider.title} instead</Button>}
       </Field>}
-      {declared.length > 0 && <AdapterSettingsFields declared={declared} values={settings} submitted={submitted} disabled={busy} provider={provider}
+      {declared.length > 0 && <ConnectionSettingsFields declared={declared} values={settings} submitted={submitted} disabled={busy} provider={provider}
         onChange={(key, value) => { setSettings(current => ({ ...current, [key]: value })); create.reset() }} />}
       {controls && <Field>
         <FieldLabel className="flex w-full justify-between gap-3">

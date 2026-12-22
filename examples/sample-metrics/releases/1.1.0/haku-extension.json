@@ -13,7 +13,7 @@
       "sha256": "308802a8c42c015e77bc7f63195a6ffa87c44d87c09198ec4c0f66c6b0d43210"
     }
   ],
-  "adapter": {
+  "connection": {
     "settings": [
       {
         "key": "address",

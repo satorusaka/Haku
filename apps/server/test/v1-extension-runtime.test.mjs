@@ -223,7 +223,7 @@ test('local devices: the typed address only, a trusted certificate, secrets in t
 test('the Test button checks a typed device address under the module’s rules, then connects', { skip: !hasOpenssl }, async () => {
   const manifest = v1ExtensionManifestSchema.parse({
     formatVersion: 1, id: 'example.nas', title: 'NAS', repository: 'example/nas', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
-    adapter: { settings: [{ key: 'address', label: 'Address', type: 'address' }, { key: 'plain', label: 'Plain', type: 'address' }] },
+    connection: { settings: [{ key: 'address', label: 'Address', type: 'address' }, { key: 'plain', label: 'Plain', type: 'address' }] },
     runtime: { module: { path: 'runtime/module.js', sha256: 'a'.repeat(64) }, local: [{ setting: 'address', protocols: ['https', 'udp'], purpose: 'Your NAS' }] },
   })
   const origin = `https://nas.lan:${nas.port}`

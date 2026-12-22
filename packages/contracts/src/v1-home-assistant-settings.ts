@@ -1,9 +1,9 @@
 import { readChoices } from './v1-extensions.ts'
-import type { V1ExtensionAdapterSetting } from './v1-extensions.ts'
+import type { V1ExtensionConnectionSetting } from './v1-extensions.ts'
 
-type Declared = Omit<V1ExtensionAdapterSetting, 'secret' | 'required' | 'maxLength' | 'type'>
-  & Partial<Pick<V1ExtensionAdapterSetting, 'required' | 'type'>>
-const setting = (value: Declared): V1ExtensionAdapterSetting => ({ type: 'text', secret: false, required: false, maxLength: 256, ...value })
+type Declared = Omit<V1ExtensionConnectionSetting, 'secret' | 'required' | 'maxLength' | 'type'>
+  & Partial<Pick<V1ExtensionConnectionSetting, 'required' | 'type'>>
+const setting = (value: Declared): V1ExtensionConnectionSetting => ({ type: 'text', secret: false, required: false, maxLength: 256, ...value })
 
 /** The kinds of entity the Owner can switch off on a Home Assistant connection, with the domains each covers (HAK-390). */
 export const homeAssistantKinds = [
@@ -21,10 +21,10 @@ export const homeAssistantKinds = [
 ] as const
 
 /**
- * The built-in Home Assistant connection's settings (HAK-390), declared like an extension's `adapter.settings` so Studio
+ * The built-in Home Assistant connection's settings (HAK-390), declared like an extension's `connection.settings` so Studio
  * draws the same Settings tab. Address and sign-in stay on the Overview; device control is its own write policy.
  */
-export const homeAssistantSettings: V1ExtensionAdapterSetting[] = [
+export const homeAssistantSettings: V1ExtensionConnectionSetting[] = [
   setting({
     key: 'bringIn', icon: 'filter_alt', label: 'Bring in', type: 'choice', section: 'What Haku brings in', default: 'everything',
     options: [{ value: 'everything', label: 'Everything' }, { value: 'areas', label: 'Chosen areas' }, { value: 'labels', label: 'Chosen labels' }],

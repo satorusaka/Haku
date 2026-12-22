@@ -50,7 +50,7 @@ test('versions, settings and the quiet window decide what may update on its own'
   assert.equal(minorChange('1.4.0', '1.5.0'), true, 'A feature release waits; only fixes apply on their own (HAK-514).')
   assert.equal(minorChange('1.4.0', '1.4.7'), false)
   assert.equal(minorChange('1.4.0', '2.0.0'), false)
-  const manifest = list => ({ adapter: { settings: list } })
+  const manifest = list => ({ connection: { settings: list } })
   assert.equal(settingsChange(manifest(settings), manifest(settings)), false)
   assert.equal(settingsChange(manifest(settings), manifest([...settings, { key: 'stop', label: 'Stop' }])), true, 'a new required setting')
   assert.equal(settingsChange(manifest(settings), manifest([...settings, { key: 'stop', label: 'Stop', required: false }])), false)
@@ -69,13 +69,13 @@ function githubFixture() {
   const published = []
   const capability = jsonBytes(arrivals)
   files.set(`/repos/${repository}`, { id: 404, full_name: repository, private: false, default_branch: 'main' })
-  function publish(version, { code = working, runtime = {}, adapterSettings = settings } = {}) {
+  function publish(version, { code = working, runtime = {}, connectionSettings = settings } = {}) {
     const sha = randomBytes(20).toString('hex')
     const module = Buffer.from(code)
     const manifest = {
       formatVersion: 1, id: 'example.buses', title: 'Buses', repository, version, compatibility: { serverMajor: 1 },
       widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(capability) }],
-      adapter: { settings: adapterSettings },
+      connection: { settings: connectionSettings },
       runtime: { module: { path: 'runtime/module.js', sha256: sha256(module) }, refreshSeconds: 15, ...runtime },
     }
     files.set(`/repos/${repository}/contents/runtime/module.js?ref=${sha}`, fromFile(module))
@@ -269,7 +269,7 @@ test('extensions update on their own when it is safe, wait for the Owner when no
   assert.deepEqual((await tray()).filter(item => item.kind === 'extensionUpdateAvailable').map(item => [item.version, item.reason]), [['1.1.1', 'minor']])
 
   // A new required setting waits for the Owner.
-  github.publish('1.1.2', { adapterSettings: [...settings, { key: 'stop', label: 'Stop code' }] })
+  github.publish('1.1.2', { connectionSettings: [...settings, { key: 'stop', label: 'Stop code' }] })
   assert.equal((await owner('POST', path + '/check')).candidate.waiting, 'settings')
 
   // The 1.1 line is withdrawn; the Owner dismisses it, and a patch release is found.

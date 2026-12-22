@@ -18,7 +18,7 @@ const widget = {
 const manifest = (version: string) => ({
   formatVersion: 1, id: "example.temperature", title: "Sample temperature readout", repository, version, compatibility: { serverMajor: 1 },
   widgets: [{ path: "temperature.widget.json", sha256: "c".repeat(64) }],
-  adapter: { settings: [{ key: "address", label: "Thermometer address", type: "address", required: true, maxLength: 256 }] },
+  connection: { settings: [{ key: "address", label: "Thermometer address", type: "address", required: true, maxLength: 256 }] },
   runtime: {
     module: { path: "runtime.js", sha256: "d".repeat(64) }, refreshSeconds: 30, network: [],
     local: [{ setting: "address", protocols: ["http", "https"], ports: [], topics: [], purpose: "Reads the temperature from your thermometer" }],
@@ -48,7 +48,7 @@ const busRepository = "example-public/haku-bus-arrivals"
 const busManifest = (version: string) => ({
   formatVersion: 1, id: "example.bus", title: "Bus arrivals", repository: busRepository, version, compatibility: { serverMajor: 1 },
   widgets: [{ path: "arrivals.widget.json", sha256: "c".repeat(64) }],
-  adapter: { household: true, settings: [{ key: "accountKey", label: "LTA account key", secret: true, required: true, maxLength: 256 }] },
+  connection: { household: true, settings: [{ key: "accountKey", label: "LTA account key", secret: true, required: true, maxLength: 256 }] },
   runtime: {
     module: { path: "runtime/module.js", sha256: "e".repeat(64) }, refreshSeconds: 30,
     network: [{ host: "datamall2.mytransport.sg", purpose: "Bus arrival times, stops and routes" }], local: [],

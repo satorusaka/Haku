@@ -1,5 +1,5 @@
 import { isProviderKind, providerOf } from './providers.ts'
-import { adapterSettingDefault, adapterSettingType, adapterSettingValueIssue } from '@haku/contracts'
+import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue } from '@haku/contracts'
 import type { FieldIssue, V1ExtensionManifest, providerHouseholdSchema } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import type { z } from 'zod'
@@ -11,9 +11,9 @@ import type { RuntimeModuleDefinition } from './runtime/registry.ts'
  * What a module gets from Haku: the household location when its extension asks for it, and the Owner's values for the
  * settings it declares.
  */
-export type AdapterContext = { household?: z.infer<typeof providerHouseholdSchema>; settings?: Record<string, string> }
-/** An extension's `adapter` declaration: the settings and household location its module asks for. */
-export type AdapterDeclaration = NonNullable<V1ExtensionManifest['adapter']>
+export type ConnectionContext = { household?: z.infer<typeof providerHouseholdSchema>; settings?: Record<string, string> }
+/** An extension's `connection` declaration: the settings and household location its module asks for. */
+export type ConnectionDeclaration = NonNullable<V1ExtensionManifest['connection']>
 
 /** The manifest of an installed extension's active release, if any. */
 export async function readActiveManifest(db: Pool | PoolClient, extensionId: string) {
@@ -25,25 +25,25 @@ export async function readActiveManifest(db: Pool | PoolClient, extensionId: str
   return row?.manifest
 }
 
-/** The adapter declaration of an installed extension's active release, if any. */
-export async function readAdapterDeclaration(db: Pool | PoolClient, extensionId: string | null | undefined) {
+/** The connection declaration of an installed extension's active release, if any. */
+export async function readConnectionDeclaration(db: Pool | PoolClient, extensionId: string | null | undefined) {
   if (!extensionId) return undefined
   const { rows: [row] } = await db.query<{ manifest: V1ExtensionManifest }>(`
     SELECT release.manifest FROM haku_v1.extensions AS extension
     JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
     WHERE extension.id = $1
   `, [extensionId])
-  return row?.manifest.adapter
+  return row?.manifest.connection
 }
 
 /**
- * The settings a connection declares for its Settings tab: a linked extension's adapter settings, or the built-in
+ * The settings a connection declares for its Settings tab: a linked extension's connection settings, or the built-in
  * Home Assistant connection's own (HAK-390).
  */
-export async function readSettingsDeclaration(db: Pool | PoolClient, kind: string, extensionId: string | null | undefined): Promise<AdapterDeclaration | undefined> {
+export async function readSettingsDeclaration(db: Pool | PoolClient, kind: string, extensionId: string | null | undefined): Promise<ConnectionDeclaration | undefined> {
   if (!isProviderKind(kind)) return undefined
   const { settings } = providerOf(kind)
-  if (settings === 'extension') return readAdapterDeclaration(db, extensionId)
+  if (settings === 'extension') return readConnectionDeclaration(db, extensionId)
   return settings ? { settings } : undefined
 }
 
@@ -72,10 +72,10 @@ export async function readHouseholdLocation(db: Pool | PoolClient) {
 }
 
 /**
- * Checks an Owner's adapter settings against the declaration. A setting left out keeps its stored value, so editing a
+ * Checks an Owner's connection settings against the declaration. A setting left out keeps its stored value, so editing a
  * connection needn't repeat a secret; a required setting with neither fails. Unknown keys and empty values fail too.
  */
-export function resolveAdapterSettings(declaration: AdapterDeclaration | undefined, input: Record<string, string> | undefined, stored?: Record<string, string>) {
+export function resolveConnectionSettings(declaration: ConnectionDeclaration | undefined, input: Record<string, string> | undefined, stored?: Record<string, string>) {
   const declared = declaration?.settings ?? []
   const values: Record<string, string> = {}
   const issues: FieldIssue[] = []
@@ -85,24 +85,24 @@ export function resolveAdapterSettings(declaration: AdapterDeclaration | undefin
   for (const setting of declared) {
     const given = input?.[setting.key]?.trim()
     // A choice, number or toggle the Owner never set takes the manifest's default; a toggle is off without one.
-    const value = given || stored?.[setting.key] || (adapterSettingType(setting) === 'text' || adapterSettingType(setting) === 'address' ? '' : adapterSettingDefault(setting))
+    const value = given || stored?.[setting.key] || (connectionSettingType(setting) === 'text' || connectionSettingType(setting) === 'address' ? '' : connectionSettingDefault(setting))
     if (!value) {
       if (setting.required) issues.push({ path: `/settings/${setting.key}`, code: 'required', message: `Enter ${setting.label}.` })
       continue
     }
-    const problem = adapterSettingValueIssue(setting, value)
+    const problem = connectionSettingValueIssue(setting, value)
     if (problem) {
       issues.push({ path: `/settings/${setting.key}`, code: 'invalid', message: problem })
       continue
     }
-    values[setting.key] = adapterSettingType(setting) === 'number' ? String(Number(value)) : value
+    values[setting.key] = connectionSettingType(setting) === 'number' ? String(Number(value)) : value
   }
-  if (issues.length) throw new V1Problem(422, 'INVALID_ADAPTER_SETTINGS', 'Unprocessable Content', undefined, { issues })
+  if (issues.length) throw new V1Problem(422, 'INVALID_CONNECTION_SETTINGS', 'Unprocessable Content', undefined, { issues })
   return values
 }
 
-export async function adapterContext(db: Pool | PoolClient, declaration: AdapterDeclaration | undefined, settings: Record<string, string> | undefined): Promise<AdapterContext> {
-  const context: AdapterContext = {}
+export async function connectionContext(db: Pool | PoolClient, declaration: ConnectionDeclaration | undefined, settings: Record<string, string> | undefined): Promise<ConnectionContext> {
+  const context: ConnectionContext = {}
   if (declaration?.household) context.household = await readHouseholdLocation(db)
   if (declaration?.settings?.length) context.settings = settings ?? {}
   return context

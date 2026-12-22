@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { validBaseUrl } from "./add-integration"
-import { TestableAddress } from "./adapter-settings"
+import { TestableAddress } from "./connection-settings"
 import { integrationKeys, refreshIntegrations } from "./data"
 import { useAddressSignIn } from "./address-sign-in"
 

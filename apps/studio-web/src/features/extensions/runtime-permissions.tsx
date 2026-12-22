@@ -51,7 +51,7 @@ export function RuntimePermissions({ manifest }: { manifest: Manifest }) {
   const runtime = manifest.runtime
   const heading = useId()
   if (!runtime) return null
-  const settings = new Map((manifest.adapter?.settings ?? []).map(setting => [setting.key, setting.label]))
+  const settings = new Map((manifest.connection?.settings ?? []).map(setting => [setting.key, setting.label]))
   const destination = (target: string) => target.startsWith("local:")
     ? `the address you enter for ${settings.get(target.slice(6)) ?? target.slice(6)}` : target
   const list = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`
