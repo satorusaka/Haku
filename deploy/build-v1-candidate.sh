@@ -34,7 +34,8 @@ build() {
   docker image inspect --format '{{.Id}}' "$tag" > "$output/$image.image-id"
 }
 
-build haku Dockerfile --build-arg "HAKU_BUILD_VERSION=$version"
+build haku Dockerfile --build-arg "HAKU_BUILD_VERSION=$version" \
+  --build-arg "HAKU_BUILD_COMMIT=$revision" --build-arg "HAKU_BUILD_DATE=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)"
 build haku-postgres deploy/postgres.Dockerfile
 (
   cd "$output"

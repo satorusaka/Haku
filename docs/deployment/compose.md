@@ -7,9 +7,13 @@ The [root Compose file](../../compose.yaml) publishes Haku at `127.0.0.1:3000` f
 For a source build, run both builds from the repository root. The Haku image includes React Studio at `/studio/` and the React Display Runtime at `/display/`. The PostgreSQL image starts from official PostgreSQL 18.7 with pinned Alpine security packages.
 
 ```sh
-docker build -t haku:local .
+docker build -t haku:local \
+  --build-arg HAKU_BUILD_COMMIT="$(git rev-parse HEAD)" \
+  --build-arg HAKU_BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" .
 docker build -f deploy/postgres.Dockerfile -t haku-postgres:local .
 ```
+
+The two build arguments are optional. Studio’s About page shows them.
 
 For a packaged v1 build, use its matching source checkout and set `HAKU_IMAGE` and `HAKU_POSTGRES_IMAGE` to the release’s immutable image references. Set the `HAKU_BUILD_VERSION` build argument when preparing a versioned Haku image.
 

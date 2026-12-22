@@ -38,8 +38,8 @@ const HouseholdSettings = lazy(() => import("@/features/settings/household-setti
 const HouseholdCalendars = lazy(() => import("@/features/settings/household-calendars"))
 const JoinStudio = lazy(() => import("@/features/auth/join-studio"))
 const AccountSettings = lazy(() => import("@/features/account/account-settings"))
+const About = lazy(() => import("@/features/about/about"))
 const OwnerDiagnostics = lazy(() => import("@/features/operations/diagnostics"))
-const AboutMock = lazy(() => import("@/features/about/about-mock"))
 const OwnerActivity = lazy(() => import("@/features/operations/activity"))
 
 function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
@@ -95,7 +95,6 @@ export function App() {
       <Route path="/setup" element={<Suspense fallback={null}><SetupEntry /></Suspense>} />
       <Route element={<AuthGate />}>
         <Route path="/setup/:step" element={<Suspense fallback={null}><Setup /></Suspense>} />
-        <Route path="/about" element={<Suspense fallback={null}><AboutMock /></Suspense>} />
         <Route path="/overview" element={<Suspense fallback={null}><Overview /></Suspense>} />
         <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
         <Route path="/displays/add" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
@@ -105,6 +104,7 @@ export function App() {
         <Route path="/spaces/:spaceId" element={<Suspense fallback={null}><SpaceDetail /></Suspense>} />
         <Route path="/people" element={<OwnerRoute screen={People} />} />
         <Route path="/account" element={<Suspense fallback={null}><AccountSettings /></Suspense>} />
+        <Route path="/about" element={<Suspense fallback={null}><About /></Suspense>} />
         <Route path="/settings" element={<OwnerRoute screen={HouseholdSettings} />} />
         <Route path="/settings/calendars" element={<OwnerRoute screen={HouseholdCalendars} />} />
         <Route path="/diagnostics" element={<OwnerRoute screen={OwnerDiagnostics} />} />

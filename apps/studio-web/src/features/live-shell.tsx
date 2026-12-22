@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { useSession, initials } from "@/session/session"
 import { AppShell } from "@/shell/app-shell"
 import { navGroups, type NavItem } from "@/shell/nav"
+import { useReleases } from "./about/data"
 import { useIntegrationCount } from "./integrations/data"
 import { useAccounts } from "./people/data"
 import { useInstalledExtensions } from "./extensions/data"
@@ -14,7 +15,7 @@ import { LiveNotificationTray } from "./notifications/notification-tray"
 
 const sectionLabels = {
   displays: "Displays", integrations: "Integrations", spaces: "Spaces", people: "People", account: "Account settings",
-  activity: "Activity", diagnostics: "Diagnostics", extensions: "Extensions", overview: "Overview", settings: "Settings",
+  activity: "Activity", diagnostics: "Diagnostics", extensions: "Extensions", overview: "Overview", settings: "Settings", about: "About",
 }
 const diagnostics: NavItem = { id: "diagnostics", label: "Diagnostics", to: "/diagnostics", icon: DiagnosticsIcon, ownerOnly: true, available: true }
 
@@ -42,6 +43,7 @@ export function LiveShell({ title, detail, section = "displays", page, parent, c
   const fleet = useFleet()
   const integrations = useIntegrationCount(owner)
   const accounts = useAccounts(owner)
+  const releases = useReleases()
   const extensions = useInstalledExtensions(owner)
   const waiting = extensions.data?.filter(item => item.update.candidate).length
   return (
@@ -55,6 +57,7 @@ export function LiveShell({ title, detail, section = "displays", page, parent, c
         "extensions/installed": extensions.data?.length,
         "extensions/updates": waiting,
       }}
+      about={{ update: releases.data?.status === "available" }}
       tray={<LiveNotificationTray />}
       account={initials(session.account.username)} accountSettings onSignOut={session.signOut}>
       {session.signOutError && <Alert variant="error" className="m-4 w-auto">{session.signOutError}</Alert>}

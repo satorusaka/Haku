@@ -19,6 +19,9 @@ import { registerNotificationRoutes } from '../notifications/feed.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { registerIntegrationRoutes } from '../integrations/routes.ts'
 import { auditedChange, humanAudit, recordAudit, registerOwnerAudit } from '../operations/audit.ts'
+import { registerAbout } from '../operations/about.ts'
+import type { ServerBuild } from '../operations/about.ts'
+import type { createReleaseCheck } from '../operations/releases.ts'
 import { registerOwnerDiagnostics } from '../operations/diagnostics.ts'
 import { registerOwnerOverview, startOverviewSampler } from '../operations/overview.ts'
 import { registerRuntimeRoutes } from '../runtime/routes.ts'
@@ -64,6 +67,10 @@ export type LocalIdentityOptions = {
   cursorKey: Buffer
   serveStudio?: boolean
   serverVersion?: string
+  /** The commit and date the image was built from, for the About page. */
+  serverBuild?: Omit<ServerBuild, 'version'>
+  /** Reads Haku's own releases; GitHub unless a test replaces it. */
+  releaseCheck?: ReturnType<typeof createReleaseCheck>
   /** How often the Overview samples fleet health; five minutes unless a test needs it sooner. */
   overviewSampleMs?: number
   setup?: SetupCode
@@ -399,6 +406,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     integrations ? (...args) => integrations.calendarRange(...args) : undefined)
   registerOwnerDiagnostics(app, pool, options.serverVersion ?? 'dev', socketCount, options.integrations?.rejectedReports,
     () => options.displayEvents?.rotating ?? 0)
+  registerAbout(app, pool, origin, { version: options.serverVersion ?? 'dev', commit: null, builtAt: null, ...options.serverBuild }, options.releaseCheck)
   registerOwnerOverview(app, pool, options.integrations?.observations)
   startOverviewSampler(app, pool, options.integrations?.observations, options.overviewSampleMs)
   if (options.integrations) registerIntegrationRoutes(app, pool, cursorKey, options.integrations, changes, origin)

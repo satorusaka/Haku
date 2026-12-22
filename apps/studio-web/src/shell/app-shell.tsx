@@ -8,6 +8,7 @@ import {
   Sun01Icon,
   ComputerIcon,
   Cancel01Icon as CloseIcon,
+  InformationCircleIcon,
   ArrowDown01Icon as ChevronDownIcon,
   ArrowRight01Icon as ChevronRightIcon,
 } from "@hugeicons/core-free-icons"
@@ -27,7 +28,6 @@ import { useTheme, type ThemePreference } from "@/theme/theme"
 import { cn } from "@/lib/utils"
 import { visibleNav, type NavGroup, type NavItem } from "./nav"
 import mark from "./haku-mark.svg"
-import { InformationCircleIcon } from "@hugeicons/core-free-icons"
 
 interface ShellProps {
   children: ReactNode
@@ -39,6 +39,8 @@ interface ShellProps {
   parentCrumb?: { label: string; to: string }
   active?: string
   counts?: Record<string, number | undefined>
+  /** Shows About at the foot of the sidebar, marked when a newer Haku is out. */
+  about?: { update: boolean }
   account?: string
   accountSettings?: boolean
   /** The notification tray (bell and popover) beside the account menu. */
@@ -157,7 +159,7 @@ export function AppShell(props: ShellProps) {
 
 const shortcut = () => /Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘B" : "Ctrl+B"
 
-function Shell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, accountSettings, tray, parentCrumb, onSignOut }: ShellProps) {
+function Shell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, about, account, accountSettings, tray, parentCrumb, onSignOut }: ShellProps) {
   const { isMobile, state, toggleSidebar, setOpenMobile } = useSidebar()
   const rail = !isMobile && state === "collapsed"
   const countPrefix = useId()
@@ -236,15 +238,15 @@ function Shell({ children, groups, role = "editor", preview = false, title, work
             <Button variant="ghost" size="icon" aria-label="Close navigation" onClick={() => setOpenMobile(false)}><StudioIcon icon={CloseIcon} strokeWidth={1.5} /></Button>
           </SidebarHeader>}
           {navigation}
-          <SidebarFooter className="border-t border-haku-divider-subtle"><SidebarMenu><SidebarMenuItem>{(() => {
-            // Mock only: ?nav picks the label, ?update shows the dot.
-            const query = new URLSearchParams(location.search), nav = query.get("nav") ?? "1"
-            const label = nav === "1" ? "About Haku" : nav === "2" ? "Haku" : "About"
-            return <SidebarMenuButton isActive={active === "about"} tooltip={{ role: "tooltip", sideOffset: 10, children: label }} className={railItem} render={<Link to="/about" onClick={() => setOpenMobile(false)} />}>
-              {nav === "2" ? <img src={mark} alt="" className="size-[18px]" /> : <StudioIcon icon={InformationCircleIcon} strokeWidth={1.5} aria-hidden />}
-              <span className="flex flex-1 items-center">{label}{query.has("update") && <span className="ms-auto flex items-center gap-2 text-xs text-haku-tertiary"><i className="size-1.5 rounded-full bg-warning" />Update</span>}</span>
+          {about && <SidebarFooter className="border-t border-haku-divider-subtle"><SidebarMenu><SidebarMenuItem>
+            <SidebarMenuButton isActive={active === "about"} className={railItem}
+              tooltip={{ role: "tooltip", sideOffset: 10, children: about.update ? "About · Update available" : "About" }}
+              render={<Link to="/about" aria-current={active === "about" ? "page" : undefined} onClick={() => setOpenMobile(false)} />}>
+              <StudioIcon icon={InformationCircleIcon} strokeWidth={1.5} aria-hidden />
+              <span className="flex flex-1 items-center justify-between">About{about.update && <span className="flex items-center gap-2 text-xs text-haku-secondary">
+                <span aria-hidden className="size-1.5 rounded-full bg-warning" />Update</span>}</span>
             </SidebarMenuButton>
-          })()}</SidebarMenuItem></SidebarMenu></SidebarFooter>
+          </SidebarMenuItem></SidebarMenu></SidebarFooter>}
         </Sidebar>
       </TooltipProvider>
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 bg-haku-canvas">{children}</main>

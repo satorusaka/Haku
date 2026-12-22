@@ -64,6 +64,11 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
   if (!secret) throw new V1StartupError('Configure an encryption key before serving Haku v1.')
   const serverVersion = env.HAKU_BUILD_VERSION ?? 'dev'
   if (!/^[a-z0-9][a-z0-9.+-]{0,63}$/i.test(serverVersion)) throw new V1StartupError('Invalid Haku build version.')
+  // Optional: compose files and scripts may pass them empty.
+  const commit = env.HAKU_BUILD_COMMIT?.trim() || null
+  if (commit && !/^[0-9a-f]{7,40}$/.test(commit)) throw new V1StartupError('Invalid Haku build commit.')
+  const builtAt = env.HAKU_BUILD_DATE?.trim() || null
+  if (builtAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(builtAt)) throw new V1StartupError('Invalid Haku build date.')
   requireArgon2()
   // Widget format 2 is gone (HAK-329); a leftover setting that asks for it is a deployment to fix, not to ignore.
   if (env.HAKU_WIDGET_FORMAT && env.HAKU_WIDGET_FORMAT !== '3') throw new V1StartupError('Haku runs widget format 3 only. Remove HAKU_WIDGET_FORMAT.')
@@ -148,7 +153,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
     try { curatedRepository = catalogUrl ? parseRepositoryUrl(catalogUrl) : undefined }
     catch { throw new V1StartupError('HAKU_V1_EXTENSION_CATALOG must be a public GitHub repository URL.') }
     app = createV1App(() => ready, true, {
-      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, extensions: {
+      pool, origin, cursorKey: secret, trustedProxies, oidc, integrations, commands, displayEvents, serverVersion, serverBuild: { commit, builtAt }, extensions: {
         curatedRepository, githubClientId: env.HAKU_V1_GITHUB_CLIENT_ID?.trim() || undefined,
         // Checks and notifies regardless; HAKU_V1_EXTENSION_AUTO_UPDATES=off stops Haku applying updates on its own.
         updates: { intervalMs: 60_000, autoApply: env.HAKU_V1_EXTENSION_AUTO_UPDATES?.trim().toLowerCase() !== 'off' },

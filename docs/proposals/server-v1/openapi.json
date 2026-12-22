@@ -4790,6 +4790,85 @@
         }
       }
     },
+    "/api/v1/about": {
+      "get": {
+        "operationId": "getAbout",
+        "summary": "Report which Haku this is; the server's own details only to an Owner",
+        "tags": [
+          "about"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/About"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/about/releases": {
+      "get": {
+        "operationId": "getAboutReleases",
+        "summary": "Compare this version with Haku's GitHub releases",
+        "description": "Read from GitHub at most every six hours. `source` is a build with no release to compare, `unknown` means GitHub couldn't be read. `running` is the release this server runs, when it's a published one.",
+        "tags": [
+          "about"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AboutReleases"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/owner/diagnostics": {
       "get": {
         "operationId": "getDiagnostics",
@@ -18916,6 +18995,149 @@
           }
         },
         "description": "What a replacement changed. keptDisplays couldn't be published with the new resources, so they weren't changed."
+      },
+      "About": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "server"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "server": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "address",
+                  "startedAt",
+                  "commit",
+                  "builtAt",
+                  "database",
+                  "platform"
+                ],
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "startedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "commit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[0-9a-f]{7,40}$"
+                  },
+                  "builtAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "database": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "platform": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AboutRelease": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "publishedAt",
+          "url",
+          "notes"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "notes": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      },
+      "AboutReleases": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "running",
+          "latest"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "current",
+              "available",
+              "source",
+              "unknown"
+            ]
+          },
+          "running": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AboutRelease"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AboutRelease"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       }
     },
     "parameters": {
