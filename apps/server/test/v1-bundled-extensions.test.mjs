@@ -30,9 +30,11 @@ test('each bundled extension’s built files match its source (run npm run haku 
 
 test('the server reads every bundled extension it ships', async () => {
   const releases = await readBundledExtensions()
-  assert.deepEqual(releases.map(({ manifest }) => manifest.id), ['haku.open-meteo'])
-  assert.ok(releases[0].runtimeModule)
+  assert.deepEqual(releases.map(({ manifest }) => manifest.id), ['haku.immich', 'haku.open-meteo'])
+  assert.ok(releases.every(({ runtimeModule }) => runtimeModule))
 })
+
+const readWeather = async () => (await readBundledExtensions()).find(({ manifest }) => manifest.id === 'haku.open-meteo')
 
 async function setup(t) {
   const suffix = randomBytes(8).toString('hex')
@@ -87,7 +89,7 @@ function edited(release, runtimeModule, runtime = {}) {
 
 test('a bundled extension is offered as built in, and isn’t one the Owner installed', { skip: !database }, async t => {
   const { pool, body, call, active } = await setup(t)
-  const [weather] = await readBundledExtensions()
+  const weather = await readWeather()
   await syncBundledExtension(pool, weather)
   const [{ id }] = await active()
 
@@ -104,7 +106,7 @@ test('a bundled extension is offered as built in, and isn’t one the Owner inst
 
 test('starting again changes nothing; an edited or older build replaces the running one', { skip: !database }, async t => {
   const { pool, active } = await setup(t)
-  const [weather] = await readBundledExtensions()
+  const weather = await readWeather()
   await syncBundledExtension(pool, weather)
   const first = await active()
   await syncBundledExtension(pool, weather)
@@ -119,7 +121,7 @@ test('starting again changes nothing; an edited or older build replaces the runn
 
 test('a new build keeps connections and may ask for more, since the Owner chose this Haku', { skip: !database }, async t => {
   const { pool, body, active } = await setup(t)
-  const [weather] = await readBundledExtensions()
+  const weather = await readWeather()
   await syncBundledExtension(pool, weather)
   const [{ id }] = await active()
   const connection = await body('POST', '/integrations', { kind: 'extension', endpoint: 'haku-runtime://haku.open-meteo', credential: 'none', extensionId: id, allowDeviceControl: false }, 201)

@@ -28,7 +28,7 @@ export function registerPhotoRoutes(app: FastifyInstance, pool: Pool, photos: Ph
     await requireSession(pool, request)
     const { integrationId } = validate(sourceParams, request.params)
     const { path, cursor } = validate(browseQuery, request.query)
-    return photos.page(integrationId, source => source.browse(path ?? null, cursor ?? null))
+    return photos.page(integrationId, (source, today) => source.browse(path ?? null, cursor ?? null, today))
   })
 
   app.get('/api/v1/photo-sources/:integrationId/search', async request => {

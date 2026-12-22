@@ -11,7 +11,7 @@ import type { RaisedEvent } from '@haku/extension-host/events'
 import { startRunner } from '@haku/extension-host/host'
 import { defaultRunnerLimits, eventsPerCall, keysPerCall } from '@haku/extension-host/protocol'
 import type { RunnerHandler, RunnerLimits } from '@haku/extension-host/protocol'
-import { PhotoSourceError, readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
+import { PhotoSourceError, householdDate, readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
 import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
 import { checkSettings } from '@haku/extension-host/settings'
 import { ExtensionProblem, buildRelease, configPath } from './release-files.ts'
@@ -136,6 +136,7 @@ export async function startModule(options: StartModuleOptions = {}) {
     if (read.problems.length) throw new ModuleError(read.problems.map(problem => `${handler}: Haku would leave out ${problem}`).join('\n'))
     return read
   }
+  const today = () => householdDate(options.household?.timeZone ?? 'UTC', time)
   async function photoPage(handler: 'browse' | 'search', args: Record<string, unknown>) {
     const declared = runtime!.photos
     if (!declared || (handler === 'search' && !declared.search)) throw new ModuleError(`${handler}: declare runtime.photos${declared ? '.search' : ''} for Haku to call it.`)
@@ -179,7 +180,7 @@ export async function startModule(options: StartModuleOptions = {}) {
     },
     /** The photos the module offers with `runtime.photos`, read as Haku reads them. */
     photos: {
-      browse: (path: string | null = null, cursor: string | null = null) => photoPage('browse', { path, cursor }),
+      browse: (path: string | null = null, cursor: string | null = null) => photoPage('browse', { path, cursor, today: today() }),
       search: (query: string, cursor: string | null = null) => photoPage('search', { query, cursor }),
       /** Every photo in a selection, page after page. */
       async resolve(picks: PhotoPick[]) {
@@ -188,7 +189,7 @@ export async function startModule(options: StartModuleOptions = {}) {
         let failure: unknown
         try {
           const { problems, ...resolved } = whole('resolve', await resolvePhotos(async cursor => {
-            try { return { value: await call('resolve', [{ picks, cursor }]) } }
+            try { return { value: await call('resolve', [{ picks, cursor, today: today() }]) } }
             catch (error) {
               failure = error
               return { error: 'failed' }

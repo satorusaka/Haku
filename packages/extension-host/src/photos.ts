@@ -12,6 +12,11 @@ type Ask = (cursor: string | null) => Promise<Pick<CallResult, 'value' | 'error'
 /** The most calls one selection takes, so a source that hands out tiny pages can't go on forever. */
 const resolveCallsMax = 200
 
+/** The household's date, which `browse` and `resolve` get: the sandbox has no time zones of its own. */
+export function householdDate(timeZone: string, now: number) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+}
+
 export class PhotoSourceError extends Error {}
 
 function answer(handler: string, value: unknown) {

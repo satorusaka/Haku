@@ -15,7 +15,7 @@ import { askHistory, checkCatalog, checkReports } from '@haku/extension-host/che
 import { startRunner } from '@haku/extension-host/host'
 import type { Runner, RunnerStore } from '@haku/extension-host/host'
 import { keysPerCall } from '@haku/extension-host/protocol'
-import { readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
+import { householdDate, readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
 import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
 import type { RuntimeDeclaration } from '@haku/extension-host/registry'
 import { checkSettings } from '@haku/extension-host/settings'
@@ -100,7 +100,7 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
       out(`search ${text}: ${options.length} options in ${result.cpuMs} ms CPU${options.length > 50 ? ' (Haku keeps 50)' : ''}`)
       for (const option of options.slice(0, 10)) out(`  ${option?.group ? `[${option.group}] ` : ''}${option?.value} · ${option?.label}${option?.detail ? ` · ${option.detail}` : ''}${option?.meta ? ` · ${option.meta}` : ''}`)
     }
-    if (flags.photos !== undefined) problems += await tryPhotos(runner, runtime, flags.photos, out)
+    if (flags.photos !== undefined) problems += await tryPhotos(runner, runtime, flags.photos, householdDate(household?.timeZone ?? 'UTC', Date.now()), out)
     const stats = runner.broker.stats
     out(`requests: ${stats.requests}, refused: ${stats.refused}${Object.keys(stats.refusedBy).length ? ` (${Object.entries(stats.refusedBy).map(([host, count]) => `${host} ×${count}`).join(', ')})` : ''}, ${stats.bytesIn} bytes in`)
     out(`store: ${store.size} entries`)
@@ -109,10 +109,10 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
 }
 
 /** Browses a photo source at a path (the top for an empty one), then resolves the first collection there and fetches one photo. */
-async function tryPhotos(runner: Runner, runtime: RuntimeDeclaration, path: string, out: Out) {
+async function tryPhotos(runner: Runner, runtime: RuntimeDeclaration, path: string, today: string, out: Out) {
   if (!runtime.photos) { out('photos: ✗ the extension has no runtime.photos'); return 1 }
   try {
-    const { value, error, cpuMs } = await runner.call('browse', [{ path: path || null, cursor: null }])
+    const { value, error, cpuMs } = await runner.call('browse', [{ path: path || null, cursor: null, today }])
     if (error !== undefined) throw new Error(error)
     const { page, problems } = readPhotoPage('browse', value, runtime.photos.picks)
     out(`photos ${path || 'top'}: ${page.collections.length} collections, ${page.photos.length} photos${page.next === null ? '' : ', more to come'} in ${cpuMs} ms CPU`)
@@ -123,7 +123,7 @@ async function tryPhotos(runner: Runner, runtime: RuntimeDeclaration, path: stri
     const [first] = page.collections
     if (!first) return problems.length
     const { photos, missing, truncated, problems: wrong } = await resolvePhotos(cursor =>
-      runner.call('resolve', [{ picks: [{ kind: first.kind, ...(first.id === undefined ? {} : { id: first.id }) }], cursor }]))
+      runner.call('resolve', [{ picks: [{ kind: first.kind, ...(first.id === undefined ? {} : { id: first.id }) }], cursor, today }]))
     out(`resolve ${first.label}: ${photos.length} photos${truncated ? ' (Haku keeps 5,000)' : ''}${missing.length ? ', but the collection is missing' : ''}`)
     for (const problem of wrong.slice(0, 10)) out(`  ✗ ${problem}`)
     const image = photos[0] && await runner.broker.photo(photos[0].image, AbortSignal.timeout(30_000))

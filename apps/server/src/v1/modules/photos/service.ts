@@ -2,11 +2,13 @@ import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PhotoImage, PhotoPageView, PhotoSource } from '@haku/contracts'
+import { householdDate } from '@haku/extension-host/photos'
 import type { PhotoPage } from '@haku/extension-host/photos'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { blurRendition } from '../backgrounds/images.ts'
+import { readHousehold } from '../displays/settings.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { createPhotoCache } from './cache.ts'
 import { duePlaylists, photoSourcesSql, postponePlaylist, savePlaylist } from './playlists.ts'
@@ -57,6 +59,8 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
   const inTurn = createTurns(rendersAtOnce)
   const thumbnails = new Map<string, { integrationId: string; image: PhotoImage }>()
 
+  const today = async () => householdDate((await readHousehold(pool)).timeZone, Date.now())
+
   /** One pass over the lists that are due. Passes never overlap; a wake during one starts another after it. */
   async function check() {
     for (const playlist of await duePlaylists(pool)) {
@@ -64,7 +68,7 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
       const source = integrations.photos(playlist.integrationId)
       if (!source) continue
       let resolved
-      try { resolved = await source.resolve(playlist.picks) }
+      try { resolved = await source.resolve(playlist.picks, await today()) }
       catch (error) {
         await postponePlaylist(pool, playlist, error instanceof Error ? error.message : 'The extension could not find its photos.')
         continue
@@ -124,12 +128,12 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
     },
 
     /** What a source answers to `browse` or `search`, with thumbnails Studio loads from Haku. */
-    async page(integrationId: string, ask: (source: NonNullable<ReturnType<Photos['photos']>>) => Promise<PhotoPage | undefined>): Promise<PhotoPageView> {
+    async page(integrationId: string, ask: (source: NonNullable<ReturnType<Photos['photos']>>, today: string) => Promise<PhotoPage | undefined>): Promise<PhotoPageView> {
       const { rowCount } = await pool.query(`SELECT ${photoSourcesSql} AND integration.id = $1`, [integrationId])
       if (!rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       const source = integrations.photos(integrationId)
       let page
-      try { page = source && await ask(source) }
+      try { page = source && await ask(source, await today()) }
       catch (error) {
         throw new V1Problem(422, 'PHOTO_SOURCE_FAILED', 'Unprocessable Content', undefined,
           { testMessage: error instanceof Error ? error.message : 'The extension could not list its photos.' })

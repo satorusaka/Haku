@@ -212,12 +212,12 @@ export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> =
   history?(ctx: RuntimeContext<Settings>, request: RuntimeHistoryRequest): RuntimeHistory | null | Promise<RuntimeHistory | null>
   /** Answers the search for a `choices` setting. `ctx.settings` holds the Owner's unsaved values. */
   options?(ctx: RuntimeContext<Settings>, key: string, request: { query: string }): RuntimeSettingOption[] | Promise<RuntimeSettingOption[]>
-  /** What the Owner can pick: the top of the source for a null `path`, or what a collection's `path` holds. */
-  browse?(ctx: RuntimeContext<Settings>, request: { path: string | null; cursor: string | null }): RuntimePhotoPage | Promise<RuntimePhotoPage>
+  /** What the Owner can pick: the top of the source for a null `path`, or what a collection's `path` holds. `today` is the household's date, such as 2026-12-22. */
+  browse?(ctx: RuntimeContext<Settings>, request: { path: string | null; cursor: string | null; today: string }): RuntimePhotoPage | Promise<RuntimePhotoPage>
   /** Finds photos by text, with `runtime.photos.search`. */
   search?(ctx: RuntimeContext<Settings>, request: { query: string; cursor: string | null }): RuntimePhotoPage | Promise<RuntimePhotoPage>
   /** The photos these picks hold now, a page at a time. `missing` lists picks that no longer exist, such as a deleted album. */
-  resolve?(ctx: RuntimeContext<Settings>, request: { picks: RuntimePhotoPick[]; cursor: string | null }): RuntimeResolvedPhotos | Promise<RuntimeResolvedPhotos>
+  resolve?(ctx: RuntimeContext<Settings>, request: { picks: RuntimePhotoPick[]; cursor: string | null; today: string }): RuntimeResolvedPhotos | Promise<RuntimeResolvedPhotos>
 }
 
 /**
