@@ -13,7 +13,7 @@ async function mockPeople(page: Page, onlyOwner = false) {
   await page.route("**/health/ready", route => route.fulfill({ status: 200 }))
   await page.route("**/api/v1/**", route => {
     const path = new URL(route.request().url()).pathname.slice("/api/v1".length)
-    if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, oidcAvailable: true, account: owner } })
+    if (path === "/auth/state") return route.fulfill({ json: { bootstrapRequired: false, setupOpen: false, oidcAvailable: true, account: owner } })
     if (path === "/accounts") return route.fulfill({ json: list(onlyOwner ? [owner] : [owner, editor]) })
     if (path === "/spaces") return route.fulfill({ json: list([home, kitchen]) })
     if (path === "/invitations") {

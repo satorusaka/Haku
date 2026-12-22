@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 import { initials, useSession } from "@/session/session"
 import { StudioPreferences } from "@/shell/app-shell"
 import { useMediaQuery } from "@/shell/use-media-query"
-import { EditorHeader, useElementHeight } from "./editor-chrome"
+import { EditorHeader, useEditorParent, useElementHeight } from "./editor-chrome"
 import { InspectorSections } from "./inspector-sections"
 import { defaultViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins } from "./model"
 import "./editor.css"
@@ -39,6 +39,7 @@ export function EditorLoading({ displayId, name, configuration, appearance = "da
   frameOnly?: boolean
 }) {
   const session = useSession()
+  const { settingUp, pagesLink, pagesLabel } = useEditorParent(displayId)
   const wide = useMediaQuery("(min-width: 1024px)")
   // The phone preview draws every display dark.
   const screen = screenOf(configuration, wide ? appearance : "dark")
@@ -52,7 +53,7 @@ export function EditorLoading({ displayId, name, configuration, appearance = "da
   </LiveShell>
 
   return <main aria-busy={!error} data-frame-only={frameOnly || undefined} className="editor-workspace studio-shell-type flex min-h-dvh flex-col bg-haku-canvas text-haku-primary">
-    <EditorHeader name={name ?? (error ? "Display" : undefined)} pagesLink={`/displays/${displayId}`}>
+    <EditorHeader name={name ?? (error ? "Display" : undefined)} pagesLink={pagesLink} pagesLabel={pagesLabel}>
       <LiveNotificationTray />
       <StudioPreferences account={initials(session.account.username)} accountSettings onSignOut={session.signOut} />
     </EditorHeader>
@@ -61,7 +62,8 @@ export function EditorLoading({ displayId, name, configuration, appearance = "da
       {error ? <section aria-label="Editor workspace" className="grid min-w-0 flex-1 place-items-center p-8">
         <div className="grid w-full max-w-md gap-3">{error}</div>
       </section> : <>
-        <CanvasPlaceholders screen={screen} />
+        {/* From setup the editor opens fitted, so pages at 100% would jump. */}
+        <CanvasPlaceholders screen={settingUp ? undefined : screen} />
         <InspectorPlaceholders name={name} screen={screen} />
       </>}
     </div>

@@ -11,7 +11,7 @@ for (const theme of ["dark", "light"]) test(`account settings in ${theme}`, asyn
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
     const ok = (json: unknown) => route.fulfill({ json })
     const list = (items: unknown[]) => ({ items, nextCursor: null })
-    if (path === "/auth/state") return ok({ bootstrapRequired: false, account: owner, oidcAvailable: true })
+    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, account: owner, oidcAvailable: true })
     if (path === "/auth/sessions") return ok([
       { id: "6f1c0a2e-0000-4000-8000-000000000001", current: true, createdAt: "2026-12-10T02:00:00Z", expiresAt: "2027-01-09T02:00:00Z" },
       { id: "9b2d4e6f-0000-4000-8000-000000000002", current: false, createdAt: "2026-12-01T11:30:00Z", expiresAt: "2026-12-31T11:30:00Z" },

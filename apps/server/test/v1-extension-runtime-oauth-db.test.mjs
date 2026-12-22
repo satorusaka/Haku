@@ -165,6 +165,7 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
     assert.fail('The expected state was not reached.')
   }
 
+  await owner('POST', '/setup/finish', undefined, 204)
   await owner('POST', '/extensions/sources', { url: 'https://github.com/example-public/profile' }, 201)
   const preview = await owner('GET', '/extensions/catalog/release?repository=example-public/profile&version=1.0.0')
   const { version, manifestDigest, githubId, commit } = preview

@@ -53,13 +53,13 @@ function arrangeLeftReason(left: ArrangeLeft[]) {
   ].filter(Boolean).join(" ")
 }
 
-export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage, reportedScreen, displaySettings, displayStyle }: {
+export function EditorWorkspace({ name, initial, store: suppliedStore, header, controls, notices, feedback, pagesLink, pagesLabel, target, catalog, resources = [], readOnly = false, viewConfiguration, editorLink, narrowShell, narrowStatus, saveState, copyTargets = [], onCopyPage, reportedScreen, displaySettings, displayStyle, opensFitted }: {
   name: string; initial: EditorDraft; store?: ReturnType<typeof createEditorStore>; header?: ReactNode; controls?: ReactNode; notices?: ReactNode;
   /** Installed widgets that can be added, previewed and configured. */
   catalog: WidgetCatalog;
   readOnly?: boolean; viewConfiguration?: V1Configuration; target?: ReviewTarget;
   resources?: readonly BindableLight[];
-  editorLink?: string; feedback?: ReactNode; pagesLink?: string;
+  editorLink?: string; feedback?: ReactNode; pagesLink?: string; pagesLabel?: string;
   /** Wraps the phone layout in the Studio shell (Haku Flows N7) instead of the editor's own header. */
   narrowShell?: (content: ReactNode) => ReactNode
   /** The phone status line, such as "Draft · 3 unpublished changes", and its version toggle. */
@@ -73,7 +73,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   reportedScreen?: { widthCssPx: number; heightCssPx: number } | null
   displaySettings?: DisplaySettingsEntry
   /** The display's settings, so the canvas previews pages as the display shows them. */
-  displayStyle?: Omit<DisplayStyle, "cellPitch">
+  displayStyle?: Omit<DisplayStyle, "cellPitch">; opensFitted?: boolean
 }) {
   const [store] = useState(() => suppliedStore ?? createEditorStore(initial))
   const { draft, before, after, undo, redo, commit } = useStore(store)
@@ -488,7 +488,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
   if (!wide && narrowShell) return narrowShell(narrowContent)
 
   return <ToastProvider position="bottom-left"><main onKeyDown={shortcut} className={`editor-workspace flex min-h-dvh flex-col bg-haku-canvas text-haku-primary${wide ? " studio-shell-type" : ""}`}>
-    <EditorHeader name={name} pagesLink={wide ? pagesLink : undefined} saveState={saveState}>{header}</EditorHeader>
+    <EditorHeader name={name} pagesLink={wide ? pagesLink : undefined} pagesLabel={pagesLabel} saveState={saveState}>{header}</EditorHeader>
     {wide ? <div className="flex h-[max(36rem,calc(100dvh-3.5rem))] min-h-0">
       <section aria-label="Editor workspace" className="editor-canvas-column relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <div ref={chromeRef} data-editor-chrome className="pointer-events-none absolute inset-x-0 top-0 z-10 grid gap-y-0.5 pb-2 *:*:pointer-events-auto">
@@ -516,7 +516,7 @@ export function EditorWorkspace({ name, initial, store: suppliedStore, header, c
             onAddWidget={!readOnly && catalog.size && !full ? id => { selectPage(id); setPicker(true) } : undefined}
             selectedWidgets={widgetIds} onSelectWidgets={setWidgetIds} onMoveWidgets={move} parking={draft.parking} resources={resources} catalog={catalog} readOnly={readOnly}
             onRenamePage={viewConfiguration ? undefined : renamePage} editName={editName}
-            chrome={chrome} displayStyle={displayStyle} displayBackground={displaySettings?.background ?? null}
+            chrome={chrome} displayStyle={displayStyle} opensFitted={opensFitted} displayBackground={displaySettings?.background ?? null}
             toolbar={<Toolbar aria-label="Canvas tools" className="editor-canvas-tools absolute z-10 bottom-[22px] left-1/2 h-12 -translate-x-1/2 items-center gap-1.5 border-haku-divider bg-haku-raised px-1.5 shadow-md">
               {!readOnly && <ToolbarGroup>
                 {catalog.size > 0 && <ToolbarButton disabled={full || !pages.length} onClick={() => setPicker(true)}

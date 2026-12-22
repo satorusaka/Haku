@@ -112,7 +112,7 @@ export function validBaseUrl(endpoint: string) {
 }
 
 /** One form for every provider, asking only what its description says it needs. */
-function Connect({ provider, returned, phone, open, onOpenChange, finalFocus, onDismissed }: {
+export function Connect({ provider, returned, phone, open, onOpenChange, finalFocus, onDismissed, onAdded }: {
   provider: IntegrationProvider
   /** Back from a sign-in that didn't add the connection. */
   returned?: { outcome: string; draft: AddressSignInDraft | null }
@@ -121,6 +121,8 @@ function Connect({ provider, returned, phone, open, onOpenChange, finalFocus, on
   onOpenChange: (open: boolean) => void
   finalFocus: () => HTMLButtonElement | null
   onDismissed: () => void
+  /** Setup has its own next step: the form closes once the connection is added, instead of offering to open it. */
+  onAdded?: () => void
 }) {
   const formId = useId()
   const name = useRef<HTMLInputElement>(null)
@@ -156,6 +158,7 @@ function Connect({ provider, returned, phone, open, onOpenChange, finalFocus, on
       void refreshIntegrations(client)
       setConfig(current => ({ ...current, credential: "" }))
       setSettings({})
+      onAdded?.()
     },
   })
   const normalized = {
@@ -167,8 +170,8 @@ function Connect({ provider, returned, phone, open, onOpenChange, finalFocus, on
   const validUrl = !provider.address || validBaseUrl(normalized.endpoint)
   const validCredential = !asksToken || (Boolean(config.credential.trim()) && !/[\p{Cc}\p{Cs}]/u.test(config.credential))
   // Leaving for the provider's login page keeps the form busy until the browser goes.
-  const busy = create.isPending || signIn.isPending || signIn.isSuccess
-  const added = create.data
+  const busy = create.isPending || (create.isSuccess && Boolean(onAdded)) || signIn.isPending || signIn.isSuccess
+  const added = onAdded ? undefined : create.data
   const failure = create.error ?? signIn.error
   // Adding tests the connection first; only a failed test stops it, and says what to fix.
   const testResult = failure instanceof RequestError && failure.problem.code === "INTEGRATION_TEST_FAILED" ? failure.problem.testResult : undefined

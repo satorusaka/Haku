@@ -71,7 +71,7 @@ async function mockIntegrations(page: Page) {
       status, contentType: "application/problem+json",
       body: JSON.stringify({ type: "about:blank", title: "Request failed", status, code, requestId: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e99" }),
     })
-    if (path === "/auth/state") return ok({ bootstrapRequired: false, account: owner, oidcAvailable: false })
+    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, account: owner, oidcAvailable: false })
     if (path === "/spaces") return ok(paged([home]))
     if (path === "/extensions/installed") return ok(paged(state.installed))
     if (path === "/integration-providers") {

@@ -8,7 +8,7 @@ import { auditNotices, changesAccess, noticeStudio, recheckStudioAccess } from '
 
 type ActorType = 'owner' | 'editor' | 'pairing' | 'rule' | 'integration' | 'system'
 type Action =
-  | 'owner.bootstrap' | 'owner.recover' | 'installation.restore'
+  | 'owner.bootstrap' | 'setup.finish' | 'owner.recover' | 'installation.restore'
   | 'account.disable' | 'account.enable' | 'account.password' | 'account.oidc.link' | 'account.oidc.unlink'
   | 'invitation.issue' | 'invitation.redeem' | 'invitation.revoke'
   | 'space.create' | 'space.rename' | 'space.archive' | 'membership.assign' | 'membership.remove'

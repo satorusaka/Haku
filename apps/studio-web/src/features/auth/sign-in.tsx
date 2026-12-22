@@ -22,7 +22,6 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Spinner } from "@/components/ui/spinner"
 import { Brand } from "@/shell/app-shell"
 import { AuthMessage } from "./auth-gate"
-import { OwnerSetup } from "./owner-setup"
 
 export function SignInPage() {
   const auth = useAuthState()
@@ -38,14 +37,15 @@ export function SignInPage() {
   const passwordRef = useRef<HTMLInputElement>(null)
 
   const { from, accountNotice } = (location.state as { from?: string; accountNotice?: string } | null) ?? {}
-  const destination = from && /^\/(?:overview|displays|integrations|spaces|people|account|diagnostics|activity|extensions)(?:[/?]|$)/.test(from) ? from : "/overview"
+  const destination = from && /^\/(?:overview|displays|integrations|spaces|people|account|diagnostics|activity|extensions|setup)(?:[/?]|$)/.test(from) ? from : "/overview"
 
   const signIn = useMutation({
-    mutationFn: () => studioApi.signIn(username.trim(), password),
-    onSuccess: async account => {
+    // The state read after signing in also says whether guided setup is still open.
+    mutationFn: async () => { await studioApi.signIn(username.trim(), password); return studioApi.authState() },
+    onSuccess: async state => {
       await queryClient.cancelQueries()
       queryClient.clear()
-      queryClient.setQueryData(keys.auth, { bootstrapRequired: false, oidcAvailable: auth.data?.oidcAvailable ?? false, account })
+      queryClient.setQueryData(keys.auth, state)
     },
     onError: () => {
       setPassword("")
@@ -66,7 +66,7 @@ export function SignInPage() {
     <p>{problemMessage(auth.error)}</p>
     <Button variant="outline" onClick={() => void auth.refetch()}><StudioIcon icon={ReloadIcon} />Try again</Button>
   </AuthMessage>
-  if (auth.data.bootstrapRequired) return <OwnerSetup oidcAvailable={auth.data.oidcAvailable} />
+  if (auth.data.bootstrapRequired) return <Navigate to="/setup" replace />
 
   const usernameError = !username.trim() && (submitted || touched.username)
   const passwordError = !password && (submitted || touched.password)

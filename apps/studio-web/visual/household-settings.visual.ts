@@ -33,7 +33,7 @@ async function mockStudio(page: Page, saved: unknown[], savedDefaults: unknown[]
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
     const ok = (json: unknown) => route.fulfill({ json })
-    if (path === "/auth/state") return ok({ bootstrapRequired: false, account: owner, oidcAvailable: false })
+    if (path === "/auth/state") return ok({ bootstrapRequired: false, setupOpen: false, account: owner, oidcAvailable: false })
     if (path === "/spaces" || path === "/integrations" || path === "/widgets") return ok(list([]))
     if (path === "/accounts") return ok(list([owner]))
     if (path === "/household") return ok(current)

@@ -23,6 +23,8 @@ const Integrations = lazy(() => import("@/features/integrations/integration-list
 const IntegrationDetail = lazy(() => import("@/features/integrations/integration-detail"))
 const ReplaceIntegration = lazy(() => import("@/features/integrations/replace-integration"))
 const AddIntegration = lazy(() => import("@/features/integrations/add-integration"))
+const SetupEntry = lazy(() => import("@/features/setup/setup").then(module => ({ default: module.SetupEntry })))
+const Setup = lazy(() => import("@/features/setup/setup"))
 const Overview = lazy(() => import("@/features/overview/overview"))
 const Extensions = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: () => <module.default /> })))
 const InstalledExtensions = lazy(() => import("@/features/extensions/extensions").then(module => ({ default: module.InstalledExtensions })))
@@ -89,7 +91,9 @@ export function App() {
       <Route path="/" element={<StudioIndex />} />
       <Route path="/sign-in" element={<SignInPage />} />
       <Route path="/join" element={<Suspense fallback={null}><JoinStudio /></Suspense>} />
+      <Route path="/setup" element={<Suspense fallback={null}><SetupEntry /></Suspense>} />
       <Route element={<AuthGate />}>
+        <Route path="/setup/:step" element={<Suspense fallback={null}><Setup /></Suspense>} />
         <Route path="/overview" element={<Suspense fallback={null}><Overview /></Suspense>} />
         <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
         <Route path="/displays/add" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />

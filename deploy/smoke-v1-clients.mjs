@@ -106,6 +106,8 @@ try {
   }
   const owner = await api('/auth/bootstrap', 'POST', { username: 'Fixture Owner', password: 'ephemeral-browser-fixture-password', code }, 201)
   ownerCookie = owner.headers.get('set-cookie').split(';')[0]
+  // Studio opens on Overview once guided setup is over.
+  await api('/setup/finish', 'POST', undefined, 204)
   const { items: [{ id: spaceId }] } = await (await api('/spaces')).json()
   const connection = await (await api('/integrations', 'POST', {
     name: 'Simulated provider', endpoint: provider.origin, kind: 'home-assistant', credential: provider.credential,
@@ -224,8 +226,8 @@ try {
     await setField('input[autocomplete=username]', username)
     await setField('input[autocomplete=current-password]', password)
     await click('Sign in')
-    // Studio lands on Overview (Get started before the first publication).
-    await until('the Studio landing page', async () => ['Overview', 'Welcome to Haku'].includes(await heading()))
+    // Studio lands on Overview.
+    await until('the Studio landing page', async () => await heading() === 'Overview')
     await cdp('Page.navigate', { url: origin + '/studio/displays' })
     await until('the Studio display list', async () => await heading() === 'Displays')
   }

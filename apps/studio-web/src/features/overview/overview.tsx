@@ -4,10 +4,10 @@ import {
   UserAdd01Icon,
 } from "@hugeicons/core-free-icons"
 import { useQuery } from "@tanstack/react-query"
-import { Link } from "react-router"
+import { Link, Navigate } from "react-router"
 import { studioApi, type Display } from "@/api/client"
 import { problemMessage } from "@/api/errors"
-import { useFleet } from "@/api/queries"
+import { useAuthState, useFleet } from "@/api/queries"
 import { DetailRow, DetailSection } from "@/components/haku/detail-section"
 import { StudioIcon } from "@/components/haku/icon"
 import { Alert } from "@/components/ui/alert"
@@ -44,23 +44,23 @@ function displayMeta(display: Display, space: string | undefined) {
 
 /**
  * Overview (Haku Flows X7, Z1): displays first, then what needs attention across the installation, integration health and
- * recent activity. Until the first page is published, Owners see the Get started checklist instead. Editors see their
+ * recent activity. Until guided setup is over, Owners go there instead. Editors see their
  * Spaces' displays.
  */
 export default function Overview() {
   const session = useSession()
   const owner = session.account.role === "owner"
+  const setupOpen = useAuthState().data?.setupOpen
   const fleet = useFleet()
   // Integrations are Owner-only; Editors never request them.
   const integrations = useQuery({ queryKey: ["integrations"], queryFn: ({ signal }) => studioApi.integrations(signal), enabled: owner })
   const phone = useMediaQuery("(width < 768px)")
   const spaceNames = new Map(fleet.spaces.map(space => [space.id, space.name]))
   const displays = [...fleet.displays].sort((a, b) => a.name.localeCompare(b.name))
-  const published = displays.some(display => display.activeRevisionId)
   const loading = fleet.pending || (owner && integrations.isPending)
   const summary = fleet.pending ? "" : `${displays.length} ${displays.length === 1 ? "display" : "displays"} in ${fleet.spaces.length} ${fleet.spaces.length === 1 ? "Space" : "Spaces"}`
 
-  if (owner && !loading && !published) return <GetStarted integrationCount={integrations.data?.length ?? 0} displayCount={displays.length} />
+  if (setupOpen) return <Navigate to="/setup" replace />
 
   return <LiveShell section="overview" title="Overview">
     <div className="px-4 pt-4 pb-10 sm:px-6 lg:px-10 lg:pt-7">
@@ -90,37 +90,3 @@ export default function Overview() {
   </LiveShell>
 }
 
-
-
-/** First run (Z1): four steps to the first display, each done as soon as the server shows it. */
-function GetStarted({ integrationCount, displayCount }: { integrationCount: number; displayCount: number }) {
-  const session = useSession()
-  const steps = [
-    { label: "Owner account", done: true, detail: session.account.username, to: null },
-    { label: "Integration", done: integrationCount > 0, detail: "What your widgets show and control", to: "/integrations/new", action: "Connect an integration" },
-    { label: "Display", done: displayCount > 0, detail: "Create it, then pair with a link or QR code", to: "/displays", action: "Create a display" },
-    { label: "First page", done: false, detail: "Place widgets in the editor, then publish", to: "/displays", action: "Open a display" },
-  ]
-  const next = steps.find(step => !step.done)
-  return <LiveShell section="overview" title="Overview">
-    <div className="max-w-[720px] px-4 pt-4 pb-10 sm:px-6 lg:px-10 lg:pt-7">
-      <h1 className="text-2xl leading-8 font-normal">Welcome to Haku</h1>
-      <p className="mt-2 text-sm text-haku-secondary">Four steps to your first display. This list stays here until a page is published.</p>
-      <section aria-labelledby="get-started" className="mt-8 rounded-xl border border-haku-divider-subtle bg-card">
-        <div className="flex items-center justify-between border-b border-haku-divider-subtle px-4 py-3">
-          <h2 id="get-started">Get started</h2>
-          <span className="text-sm text-haku-secondary">{steps.filter(step => step.done).length} of {steps.length} done</span>
-        </div>
-        <ol>
-          {steps.map((step, index) => <li key={step.label}
-            className="grid min-h-11 grid-cols-[minmax(0,9rem)_auto_minmax(0,1fr)] items-center gap-3 border-b border-haku-divider-subtle px-4 py-2 text-sm last:border-b-0">
-            <span>{index + 1} · {step.label}</span>
-            <StatusBadge tone={step.done ? "positive" : "neutral"}>{step.done ? "Done" : "To do"}</StatusBadge>
-            <span className="text-xs text-haku-secondary">{step.detail}</span>
-          </li>)}
-        </ol>
-      </section>
-      {next?.to && <Button variant="jade" className="mt-5" render={<Link to={next.to} />}>{next.action}</Button>}
-    </div>
-  </LiveShell>
-}
