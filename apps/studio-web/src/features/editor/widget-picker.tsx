@@ -254,9 +254,7 @@ function PickerContents({ catalog, pageName, onAdd, close }: {
           </section>) : <p className="py-10 text-center text-haku-secondary">No widgets match “{query}”.</p>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
-          <p role="status" className="text-sm text-haku-secondary">{selection.length
-            ? `${selection.length} selected · They go on ${pageName ?? "the page"}; any that don't fit land in Unplaced.`
-            : "Choose one or more widgets."}</p>
+          <p role="status" className="text-sm text-haku-secondary">{selection.length ? `${selection.length} selected` : "Choose one or more widgets."}</p>
           <div className="flex gap-2">
             <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
             <Button variant="jade" disabled={!selection.length} onClick={() => { onAdd(selection); close() }}>

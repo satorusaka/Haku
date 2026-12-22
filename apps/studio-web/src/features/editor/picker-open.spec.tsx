@@ -1,5 +1,5 @@
 // The Add widgets and Add page dialogs open before their cards are built, so a long catalog never delays them.
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import type { ReactElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { flushSync } from "react-dom"
@@ -40,4 +40,23 @@ it.each([
 it("lists Photos under Media, not Time & date (HAK-548)", () => {
   const photos = [...sampleCatalog.values()].find(entry => entry.manifest.key === "haku.photos")!
   expect(categoryOf(photos)).toBe("media")
+})
+
+const pagePicker = (catalog: typeof sampleCatalog) => <PagePicker open onOpenChange={() => {}} catalog={catalog} covers={new Set()} onAdd={() => {}} />
+
+it("leaves the built-in cover out of Add page", async () => {
+  show(pagePicker(sampleCatalog))
+  await waitFor(() => expect(sections().length).toBeGreaterThan(1), { timeout: 4000 })
+  expect(screen.queryByRole("region", { name: "Covers" })).toBeNull()
+  expect(screen.queryByRole("button", { name: /^Covers/ })).toBeNull()
+  expect(screen.getByText("Choose a grid page or a Full Page widget.")).toBeInTheDocument()
+})
+
+it("lists a cover another widget offers for the same event", async () => {
+  const nowPlaying = [...sampleCatalog.values()].find(entry => entry.key === "haku.now-playing")!
+  const other = { ...nowPlaying, id: "other-cover", key: "example.cover", title: "Record player" }
+  show(pagePicker(new Map([...sampleCatalog, [other.id, other]])))
+  const covers = await screen.findByRole("region", { name: "Covers" }, { timeout: 4000 })
+  expect(within(covers).getAllByRole("radio")).toHaveLength(1)
+  expect(within(covers).getByText("Record player · Shows while it lasts")).toBeInTheDocument()
 })
