@@ -134,3 +134,13 @@ test('checks a photo source as Haku does, and fetches a photo with its key', asy
   await assert.rejects(photos.browse('wrong'), error => error instanceof ModuleError && /declare person/.test(error.message))
   await assert.rejects(photos.resolve([{ kind: 'album', id: 'bad' }]), error => error instanceof ModuleError && /photos\/0: width/.test(error.message))
 })
+
+test('tells a photo source the household’s date', async t => {
+  const { photos } = await start(t, `${catalog}export const refresh = () => []
+    export const browse = (ctx, { today }) => ({ collections: [{ kind: 'day', label: today }] })
+    export const resolve = (ctx, { today }) => ({ photos: [{ id: today, width: 4, height: 3, image: 'https://api.example.com/one' }] })`, {
+    runtime: { network, photos: { picks: ['day'] } },
+  }, { now: '2026-12-21T17:00:00Z', household: { latitude: 1.29, longitude: 103.85, timeZone: 'Asia/Singapore' } })
+  assert.equal((await photos.browse()).collections[0].label, '2026-12-22')
+  assert.equal((await photos.resolve([{ kind: 'day' }])).photos[0].id, '2026-12-22')
+})

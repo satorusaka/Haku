@@ -38,8 +38,8 @@ globalThis.__module = {
   catalog: () => [], refresh: () => [],
   browse: ctx => ({ collections: [{ kind: 'album', id: 'a1', label: 'Holidays', count: 3, path: 'album/a1', thumbnail: image(ctx, 'small/a1') }], photos: [{ id: 'p1', image: image(ctx, 'small/p1') }] }),
   search: (ctx, { query }) => ({ photos: [{ id: 'p2', label: query, image: image(ctx, 'small/p2') }] }),
-  resolve: async (ctx, { picks }) => {
-    const albums = await list(ctx, 'albums')
+  resolve: async (ctx, { picks, today }) => {
+    const albums = await list(ctx, 'albums?today=' + today)
     if (albums.busy) throw new Error('The service is busy.')
     return { photos: picks.flatMap(pick => pick.kind === 'photo' ? [photo(ctx, { id: pick.id })] : (albums[pick.id] ?? []).map(item => photo(ctx, item))) }
   },
@@ -96,8 +96,10 @@ test('a Photos background lists its photos, shows them only on its own display a
   let albums = { a1: [{ id: 'p1', takenAt: day(1), album: 'Holidays', focus: { x: 0.2, y: 0.4 } }, { id: 'p3', takenAt: day(3) }, { id: 'p2', takenAt: day(2) }] }
   const picture = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: '#3366aa' } }).jpeg().toBuffer()
   const fetched = []
+  let askedFor
   const respond = async request => {
-    const path = new URL(request.url).pathname
+    const { pathname: path, searchParams } = new URL(request.url)
+    if (path === '/albums') askedFor = searchParams.get('today')
     if (path === '/albums') return { status: 200, headers: { 'content-type': 'application/json' }, body: jsonBytes(albums) }
     assert.equal(request.headers['x-api-key'], key)
     fetched.push(path)
@@ -167,10 +169,13 @@ test('a Photos background lists its photos, shows them only on its own display a
   const missing = await setBackground(kitchen, { ...holidays, source: { ...holidays.source, integrationId: randomUUID() } }, 422)
   assert.deepEqual(missing.issues.map(issue => [issue.path, issue.code]), [['/settings/background/source', 'PHOTO_SOURCE_MISSING']])
   assert.equal((await setBackground(kitchen, { ...holidays, source: { ...holidays.source, picks: [{ kind: 'person', id: 'x', label: 'X' }] } }, 422)).issues[0].code, 'PHOTO_PICK_UNKNOWN')
+  // The far side of the date line, so the household's date is rarely the server's.
+  await call('PUT', '/household/time-zone', { timeZone: 'Pacific/Kiritimati' })
   await setBackground(kitchen, holidays)
   const runtime = async display => v1RuntimeSettingsSchema.parse(await body('GET', '/runtime/settings', undefined, 200, display.cookie))
   const listed = (display, count) => until(async () => { const { photos } = await runtime(display); return photos?.backgrounds[0]?.count === count && photos })
   const first = await listed(kitchen, 3)
+  assert.equal(askedFor, new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10))
   assert.equal(first.backgrounds[0].pageId, null)
   const list = async (display, playlistId, order) =>
     photoPlaylistSchema.parse(await body('GET', `/runtime/photo-playlists/${playlistId}?order=${order}`, undefined, 200, display.cookie)).photos

@@ -24,6 +24,8 @@ Every provider session reports in one event model (`provider-events.ts`): ready,
 
 A new integration is an extension with a [runtime module](../sdk/runtime-modules.md). When something can't be reached over the network as it is, such as a USB sensor or a program with no API, run a small agent next to it that serves HTTP, WebSocket or MQTT on a LAN address, and read that agent from the module. The agent can be in any language and holds no Haku credential. The [sample temperature extension](../../examples/sample-temperature/README.md) has both halves. This replaced external WebSocket adapters, which Haku dialled over their own protocol until HAK-522 (21 December 2026).
 
-Jellyfin, Immich, weather and calendar providers, Beszel, and Singapore transit data remain integration candidates.
+Weather and Immich come with Haku, from `extensions/`. Immich offers photos only: albums, people, tags, favourites, On this day and the whole library, through an API key that can read but not change them.
+
+Jellyfin, calendar providers, Beszel, and Singapore transit data remain integration candidates.
 
 See [actions and permissions](../sdk/actions-and-permissions.md), [backgrounds](visual-system.md), and [extension packaging](../sdk/extension-packaging.md).

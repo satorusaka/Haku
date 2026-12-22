@@ -1,0 +1,76 @@
+{
+  "formatVersion": 1,
+  "id": "haku.immich",
+  "title": "Immich",
+  "description": "Photo backgrounds from your own Immich server.",
+  "icon": "photo_library",
+  "repository": "satorusaka/haku",
+  "version": "1.0.0",
+  "compatibility": {
+    "serverMajor": 1
+  },
+  "sdk": "0.1.0",
+  "widgets": [],
+  "connection": {
+    "settings": [
+      {
+        "key": "address",
+        "label": "Server address",
+        "type": "address"
+      },
+      {
+        "key": "apiKey",
+        "label": "API key",
+        "secret": true
+      },
+      {
+        "key": "sharedAlbums",
+        "label": "Shared albums",
+        "type": "toggle",
+        "default": true,
+        "required": false
+      }
+    ],
+    "apiKey": {
+      "setting": "apiKey",
+      "create": {
+        "setting": "address",
+        "path": "/user-settings?isOpen=api-keys"
+      }
+    }
+  },
+  "runtime": {
+    "module": {
+      "path": "release/runtime.js",
+      "sha256": "14bdcc9cd9020211b2299da07da5c145be31c7d76dcb28b4d9a5cc5b66932ba9"
+    },
+    "refreshSeconds": 3600,
+    "local": [
+      {
+        "setting": "address",
+        "protocols": [
+          "http",
+          "https"
+        ],
+        "purpose": "Shows your photos"
+      }
+    ],
+    "sendTo": {
+      "apiKey": [
+        "local:address"
+      ]
+    },
+    "photos": {
+      "picks": [
+        "favourites",
+        "on-this-day",
+        "all",
+        "album",
+        "person",
+        "tag",
+        "photo"
+      ],
+      "search": true
+    }
+  }
+}

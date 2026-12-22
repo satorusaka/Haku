@@ -321,16 +321,16 @@ export async function connectRuntimeModule(
    */
   const photos = photoSource && {
     /** One level of the source: null for the top, or a `path` it gave. */
-    browse: (path: string | null, cursor: string | null) => photoPage('browse', { path, cursor }),
+    browse: (path: string | null, cursor: string | null, today: string) => photoPage('browse', { path, cursor, today }),
     async search(query: string, cursor: string | null) {
       if (!photoSource.search) throw new RuntimeModuleError('This extension has no photo search.')
       return photoPage('search', { query, cursor })
     },
-    async resolve(picks: PhotoPick[]) {
+    async resolve(picks: PhotoPick[], today: string) {
       const current = running()
       if (!current) return undefined
       try {
-        const { problems, ...resolved } = await resolvePhotos(cursor => call('resolve', [{ picks, cursor }]))
+        const { problems, ...resolved } = await resolvePhotos(cursor => call('resolve', [{ picks, cursor, today }]))
         wrong('resolve', problems)
         return current.broker.lasting(resolved)
       } catch (error) {
