@@ -103,7 +103,6 @@ export const v1DisplaySettingsWriteSchema = z.strictObject({ expectedVersion: ve
 export const v1DisplaySettingsDocumentSchema = z.strictObject({
   version,
   settings: v1DisplaySettingsSchema,
-  pinSet: z.boolean(),
   viewport: v1ViewportSchema.extend({ reportedAt: z.iso.datetime() }).nullable(),
   schedule: v1AppearanceScheduleSchema,
 })
@@ -111,11 +110,13 @@ export type V1DisplaySettingsDocument = z.infer<typeof v1DisplaySettingsDocument
 
 export const v1SettingsPinWriteSchema = z.strictObject({ pin: z.string().regex(/^\d{4,8}$/, 'Use 4 to 8 digits.') })
 
-/** The PIN verifier a display caches, so the settings page can stay locked while offline (ADR-029). PBKDF2-SHA-256. */
+/** The household PIN's verifier, which displays cache so Settings stays locked while offline (ADR-029). PBKDF2-SHA-256. */
 export const v1PinVerifierSchema = z.strictObject({
   salt: z.base64url().length(22),
   hash: z.base64url().length(43),
   iterations: z.int().min(10_000).max(1_000_000),
+  /** How many digits the PIN has, so the display can draw them and check on the last one. */
+  length: z.int().min(4).max(8),
 })
 
 /** What a paired display reads. */
@@ -173,6 +174,8 @@ export const v1HouseholdSchema = z.strictObject({
   /** Whether the Owner chose the time zone (with the location or on its own), rather than it being the server's. */
   timeZoneSet: z.boolean(),
   formats: v1HouseholdFormatsSchema,
+  /** Whether displays ask for a PIN before their Settings page opens (ADR-029). */
+  pinSet: z.boolean(),
 })
 export const v1HouseholdTimeZoneWriteSchema = z.strictObject({
   /** null goes back to the server's time zone. */

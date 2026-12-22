@@ -6,6 +6,7 @@ const owner = { id: "00000000-0000-4000-8000-00000000000a", username: "kai", rol
 const household = {
   version: 4, location: { label: "Home", latitude: 1.35, longitude: 103.82, timeZone: "Asia/Singapore" },
   timeZone: "Asia/Singapore", timeZoneSet: true, formats: { locale: "en-SG", hourCycle: "h23", units: "metric", weekStart: "monday" },
+  pinSet: false,
 }
 
 const ids = {
@@ -45,6 +46,12 @@ async function mockStudio(page: Page, saved: unknown[], savedDefaults: unknown[]
       return ok(defaults)
     }
     if (path === "/household/defaults") return ok(defaults)
+    if (path === "/household/pin") {
+      const pin = route.request().method() === "PUT" ? route.request().postDataJSON().pin : null
+      saved.push(pin)
+      current = { ...current, version: current.version + 1, pinSet: pin !== null }
+      return ok(current)
+    }
     if (path === "/household/formats" && route.request().method() === "PUT") {
       const formats = route.request().postDataJSON()
       saved.push(formats)
@@ -68,7 +75,7 @@ for (const theme of ["dark", "light"] as const) {
     await mockStudio(page, saved)
     await page.goto("settings")
     await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible()
-    for (const name of ["Location & time", "Formats", "Defaults", "Extensions"]) await expect(page.getByRole("region", { name })).toBeVisible()
+    for (const name of ["Location & time", "Formats", "Defaults", "Displays", "Extensions"]) await expect(page.getByRole("region", { name })).toBeVisible()
     const phone = test.info().project.name.startsWith("phone")
     if (phone) await expect(page.getByRole("combobox", { name: "Time format" })).toHaveText(/24-hour/)
     else await expect(page.getByRole("radiogroup", { name: "Time format" }).getByRole("radio", { name: "24-hour" })).toBeChecked()
@@ -134,5 +141,27 @@ for (const theme of ["dark", "light"] as const) {
     await page.getByRole("switch", { name: "Add new calendars" }).click()
     await expect.poll(() => savedDefaults.at(-1)).toMatchObject({ addNewCalendars: false })
     await capture(page, `settings-calendars-after-${theme}`)
+  })
+}
+
+for (const theme of ["dark", "light"] as const) {
+  test(`settings PIN in ${theme}`, async ({ page }) => {
+    const saved: unknown[] = []
+    await page.addInitScript(value => localStorage.setItem("haku.studio.theme", value), theme)
+    await mockStudio(page, saved)
+    await page.goto("settings")
+    const row = page.getByRole("region", { name: "Displays" }).getByRole("button", { name: /Settings PIN/ })
+    await expect(row).toContainText("Off")
+    await row.click()
+    const dialog = page.getByRole("dialog", { name: "Set a settings PIN" })
+    await dialog.getByRole("textbox").first().click()
+    await page.keyboard.type("2468")
+    await capture(page, `settings-pin-${theme}`)
+    await dialog.getByRole("button", { name: "Save PIN" }).click()
+    await expect(row).toContainText("On")
+    await row.click()
+    await page.getByRole("button", { name: "Remove PIN" }).click()
+    await expect(row).toContainText("Off")
+    expect(saved).toEqual(["2468", null])
   })
 }

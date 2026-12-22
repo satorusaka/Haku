@@ -116,7 +116,6 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   // A display that has never been saved has the defaults at version 0, with a custom-times schedule.
   const initial = v1DisplaySettingsDocumentSchema.parse(await body('GET', path, undefined, 200, editor))
   assert.equal(initial.version, 0)
-  assert.equal(initial.pinSet, false)
   assert.equal(initial.viewport, null)
   assert.equal(initial.schedule.source, 'custom')
   assert.deepEqual(initial.settings, v1DisplaySettingsSchema.parse({}))
@@ -130,21 +129,24 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.equal((await body('PUT', path, { expectedVersion: 0, settings: glass }, 409, editor)).code, 'SETTINGS_CHANGED')
   await call('PUT', path, { expectedVersion: 1, settings: { ...glass, brightness: 12 } }, 400, editor)
 
-  // Only the Owner sets the PIN. The display gets a verifier it can check offline.
-  await call('PUT', path + '/pin', { pin: '2468' }, 403, editor)
-  await call('PUT', path + '/pin', { pin: '12' }, 400)
-  const locked = await body('PUT', path + '/pin', { pin: '2468' })
+  // Only the Owner sets the household's PIN. Every display gets a verifier it can check offline.
+  await call('PUT', '/household/pin', { pin: '2468' }, 403, editor)
+  await call('DELETE', '/household/pin', undefined, 403, editor)
+  await call('PUT', '/household/pin', { pin: '12' }, 400)
+  assert.equal((await body('GET', '/household')).pinSet, false)
+  const locked = await body('PUT', '/household/pin', { pin: '2468' })
   assert.equal(locked.pinSet, true)
-  assert.equal(locked.version, 2)
   assert.ok(!JSON.stringify(locked).includes('hash'))
 
   // Pair the display.
   const pairing = cookie(await pairDisplay(app, { origin, ownerCookie, displayId: display.id }))
   const runtime = v1RuntimeSettingsSchema.parse(await body('GET', '/runtime/settings', undefined, 200, pairing))
-  assert.equal(runtime.version, 2)
+  assert.equal(runtime.version, 1)
   assert.equal(runtime.settings.surface, 'glass')
   assert.ok(await pinMatches('2468', runtime.pin))
   assert.ok(!(await pinMatches('1357', runtime.pin)))
+  assert.equal(runtime.pin.length, 4)
+  assert.equal(runtime.householdVersion, locked.version)
   await call('GET', '/runtime/settings', undefined, 401, editor)
 
   // Local values from before ADR-030 are ignored once settings were saved anywhere.
@@ -153,13 +155,13 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.ok(!('fill' in ignored.settings))
 
   // The display changes its own settings, audited as the pairing.
-  const fromDevice = await body('PUT', '/runtime/settings', { expectedVersion: 2, settings: { ...runtime.settings, brightness: 55 } }, 200, pairing)
-  assert.equal(fromDevice.version, 3)
+  const fromDevice = await body('PUT', '/runtime/settings', { expectedVersion: 1, settings: { ...runtime.settings, brightness: 55 } }, 200, pairing)
+  assert.equal(fromDevice.version, 2)
   assert.equal((await body('GET', path)).settings.brightness, 55)
-  assert.equal((await body('GET', path)).pinSet, true, 'saving settings keeps the PIN')
+  assert.equal((await body('GET', '/household')).pinSet, true, 'saving settings keeps the PIN')
   const audit = (await body('GET', '/owner/audit')).items.map(item => [item.action, item.actorType])
   assert.deepEqual(audit.slice(0, 3), [['display.settings', 'pairing'], ['pairing.claim', 'pairing'], ['display.request.approve', 'owner']])
-  assert.ok(audit.some(([action, actor]) => action === 'display.pin.set' && actor === 'owner'))
+  assert.ok(audit.some(([action, actor]) => action === 'household.pin.set' && actor === 'owner'))
 
   assert.ok(audit.some(([action, actor]) => action === 'display.settings' && actor === 'editor'))
 
@@ -310,9 +312,9 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   assert.equal(legacy.protocol, v1DisplaySubprotocol)
   await until(() => modernFrames.some(frame => frame.type === 'settings') && legacyFrames.length > 0, 'first frames')
   assert.equal(modernFrames[0].type, 'sync')
-  assert.deepEqual(modernFrames.find(frame => frame.type === 'settings'), { v: 1, seq: 2, type: 'settings', version: 3, householdVersion: household.version })
-  await body('PUT', path, { expectedVersion: 3, settings: { ...runtime.settings, brightness: 85 } }, 200, editor)
-  await until(() => modernFrames.some(frame => frame.type === 'settings' && frame.version === 4), 'settings change frame')
+  assert.deepEqual(modernFrames.find(frame => frame.type === 'settings'), { v: 1, seq: 2, type: 'settings', version: 2, householdVersion: household.version })
+  await body('PUT', path, { expectedVersion: 2, settings: { ...runtime.settings, brightness: 85 } }, 200, editor)
+  await until(() => modernFrames.some(frame => frame.type === 'settings' && frame.version === 3), 'settings change frame')
   const unlocated = await body('DELETE', '/household/location')
   await until(() => modernFrames.some(frame => frame.type === 'settings' && frame.householdVersion === household.version + 1), 'household frame')
   // Clearing the location keeps the time zone, which can then go back to the server's.
@@ -324,7 +326,7 @@ test('display settings live on the server, apply live and keep the PIN to the Ow
   await Promise.all([once(modern, 'close'), once(legacy, 'close')])
 
   // Clearing the PIN removes the verifier.
-  const cleared = await body('DELETE', path + '/pin')
+  const cleared = await body('DELETE', '/household/pin')
   assert.equal(cleared.pinSet, false)
   assert.equal((await body('GET', '/runtime/settings', undefined, 200, pairing)).pin, null)
 

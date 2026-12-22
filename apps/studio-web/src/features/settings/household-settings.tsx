@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Calendar01Icon, Calendar03Icon, Clock01Icon, Globe02Icon, Location01Icon, MusicNote01Icon, PartyIcon, Rocket01Icon, RulerIcon, SunCloud01Icon, TranslateIcon } from "@hugeicons/core-free-icons"
+import { Calendar01Icon, Calendar03Icon, Clock01Icon, Globe02Icon, Location01Icon, LockPasswordIcon, MusicNote01Icon, PartyIcon, Rocket01Icon, RulerIcon, SunCloud01Icon, TranslateIcon } from "@hugeicons/core-free-icons"
 import { useNavigate } from "react-router"
 import type { V1Household, V1HouseholdDefaultsDocument, V1HouseholdFormats, V1HouseholdSource } from "@haku/contracts"
 import { householdFormats } from "@haku/renderer-react"
@@ -12,6 +12,7 @@ import { SettingsChoiceRow, SettingsLinkRow, SettingsSelectRow, SettingsSection 
 import { Alert } from "@/components/ui/alert"
 import { Spinner } from "@/components/ui/spinner"
 import { HouseholdDialog } from "@/features/displays/household-dialog"
+import { PinDialog } from "./pin-dialog"
 import { LiveShell } from "@/features/live-shell"
 import { useSetUpdatePolicy, useUpdatePolicy } from "@/features/extensions/data"
 
@@ -42,6 +43,7 @@ function regionName(tag: string) {
 export default function HouseholdSettings() {
   const household = useHousehold()
   const [locationOpen, setLocationOpen] = useState(false)
+  const [pinOpen, setPinOpen] = useState(false)
   return <LiveShell title="Settings" section="settings">
     <PageHeader title="Settings" />
     <div className="grid max-w-2xl gap-6 px-4 pb-8 text-sm sm:px-6 lg:px-10">
@@ -50,10 +52,15 @@ export default function HouseholdSettings() {
         : <>
           <SettingsForm household={household.data} onLocation={() => setLocationOpen(true)} />
           <DefaultsSection />
+          <SettingsSection title="Displays">
+            <SettingsLinkRow icon={LockPasswordIcon} label="Settings PIN" note="Asked before a display's settings open"
+              value={household.data.pinSet ? "On" : "Off"} onClick={() => setPinOpen(true)} />
+          </SettingsSection>
           <ExtensionsSection />
         </>}
     </div>
     <HouseholdDialog household={household.data} open={locationOpen} onOpenChange={setLocationOpen} />
+    <PinDialog pinSet={household.data?.pinSet ?? false} open={pinOpen} onOpenChange={setPinOpen} />
   </LiveShell>
 }
 

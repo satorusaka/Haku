@@ -7,6 +7,7 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "../settings-page.tsx";
+@source "../pin-pad.tsx";
 @source "./";
 
 @custom-variant dark (&:where([data-hd-ui="dark"], [data-hd-ui="dark"] *));

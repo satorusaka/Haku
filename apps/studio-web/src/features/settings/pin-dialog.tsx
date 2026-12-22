@@ -9,18 +9,18 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { Field, FieldLabel } from "@/components/ui/field"
 import { OTPField, OTPFieldInput } from "@/components/ui/otp-field"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { validPin } from "./display-settings"
+import { validPin } from "@/features/displays/display-settings"
 
-/** Owner only. The display checks the PIN itself, so its settings stay locked while it's offline (ADR-029). */
-export function PinDialog({ displayId, pinSet, open, onOpenChange }: {
-  displayId: string; pinSet: boolean; open: boolean; onOpenChange: (open: boolean) => void
+/** Owner only. Each display checks the PIN itself, so its settings stay locked while it's offline (ADR-029). */
+export function PinDialog({ pinSet, open, onOpenChange }: {
+  pinSet: boolean; open: boolean; onOpenChange: (open: boolean) => void
 }) {
   const client = useQueryClient()
   const [length, setLength] = useState(4)
   const [pin, setPin] = useState("")
   const change = useMutation({
-    mutationFn: (next: string | null) => next === null ? studioApi.clearSettingsPin(displayId) : studioApi.setSettingsPin(displayId, next),
-    onSuccess: saved => { client.setQueryData(keys.settings(displayId), saved); onOpenChange(false) },
+    mutationFn: (next: string | null) => next === null ? studioApi.clearHouseholdPin() : studioApi.setHouseholdPin(next),
+    onSuccess: saved => { client.setQueryData(keys.household, saved); onOpenChange(false) },
   })
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -38,7 +38,7 @@ export function PinDialog({ displayId, pinSet, open, onOpenChange }: {
       <form onSubmit={submit}>
         <DialogHeader>
           <DialogTitle>{pinSet ? "Change settings PIN" : "Set a settings PIN"}</DialogTitle>
-          <DialogDescription>The display asks for this PIN before its settings open. Anyone can still use its pages.</DialogDescription>
+          <DialogDescription>Every display asks for it before its settings open.</DialogDescription>
           <div className="grid justify-items-start gap-4 pt-2">
           <ToggleGroup aria-label="PIN length" variant="outline" size="sm" value={[String(length)]}
             onValueChange={next => { const picked = Number(next.at(-1)); if (picked && picked !== length) { setLength(picked); setPin("") } }}>

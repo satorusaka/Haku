@@ -2,7 +2,7 @@ import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { RequestError } from "@haku/browser"
 import {
-  Alert02Icon, ColorPickerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Layers01Icon, Leaf01Icon, LockPasswordIcon, Moon02Icon, Notification01Icon,
+  Alert02Icon, ColorPickerIcon, ContrastIcon, FullScreenIcon, Home01Icon, Layers01Icon, Leaf01Icon, Moon02Icon, Notification01Icon,
   PaintBoardIcon, SquareRoundCornerIcon, Sun03Icon,
 } from "@hugeicons/core-free-icons"
 import { suggestedReaction, type V1DisplaySettings } from "@haku/contracts"
@@ -30,7 +30,6 @@ import {
 } from "./display-settings"
 import { cn } from "@/lib/utils"
 import { HouseholdDialog } from "./household-dialog"
-import { PinDialog } from "./pin-dialog"
 
 // The display settings sheet (ADR-027 to ADR-030), opened from a display's row menu, its page and the editor's
 // Display inspector. Settings save as they change and reach the display over its settings stream, without publishing.
@@ -83,8 +82,8 @@ export function DisplaySettingsSheet({ displayId, displayName, open, onOpenChang
   const settings = useDisplaySettings(displayId, open)
   const owner = useIsOwner()
   const household = useHousehold()
-  // The PIN and location dialogs sit beside the sheet, not inside it, so they stack above it.
-  const [dialog, setDialog] = useState<"pin" | "household" | null>(null)
+  // The location dialog sits beside the sheet, not inside it, so it stacks above it.
+  const [dialog, setDialog] = useState<"household" | null>(null)
   return <><Sheet open={open} onOpenChange={onOpenChange}>
     <SheetPopup side={phone ? "bottom" : "right"} variant={phone ? "default" : "inset"} className={cn("bg-shell", phone ? "max-h-[90dvh]" : "max-w-lg")}>
       <SheetHeader className="pe-14">
@@ -104,14 +103,12 @@ export function DisplaySettingsSheet({ displayId, displayName, open, onOpenChang
       </SheetPanel>
     </SheetPopup>
   </Sheet>
-  {owner && <PinDialog displayId={displayId} pinSet={settings.data?.pinSet ?? false} open={dialog === "pin"}
-    onOpenChange={next => setDialog(next ? "pin" : null)} />}
   {owner && <HouseholdDialog household={household.data} open={dialog === "household"} onOpenChange={next => setDialog(next ? "household" : null)} />}
   </>
 }
 
 function SettingsForm({ displayId, document, onDialog }: {
-  displayId: string; document: DisplaySettingsDocument; onDialog: (dialog: "pin" | "household") => void
+  displayId: string; document: DisplaySettingsDocument; onDialog: (dialog: "household") => void
 }) {
   const owner = useIsOwner()
   const household = useHousehold()
@@ -207,14 +204,6 @@ function SettingsForm({ displayId, document, onDialog }: {
       <SettingsRow icon={Leaf01Icon} label="Low power" note="For older tablets">
         <Switch aria-label="Low power" checked={settings.lowPower} onCheckedChange={lowPower => change({ lowPower })} />
       </SettingsRow>
-    </SettingsSection>
-
-    <SettingsSection title="Security">
-      {owner ? <SettingsLinkRow icon={LockPasswordIcon} label="Settings PIN" note="Asked on the display"
-        value={document.pinSet ? "On" : "Off"} onClick={() => onDialog("pin")} />
-        : <SettingsRow icon={LockPasswordIcon} label="Settings PIN" note="Asked on the display">
-          <span className="text-haku-secondary">{document.pinSet ? "On" : "Off"}</span>
-        </SettingsRow>}
     </SettingsSection>
   </div>
 }

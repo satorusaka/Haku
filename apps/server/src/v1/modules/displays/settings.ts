@@ -18,10 +18,11 @@ const derive = promisify(pbkdf2)
 export const pinIterations = 100_000
 export const maximumSettingsVersion = 2_147_483_646
 
-type SettingsRow = { version: number; settings: unknown; pin_salt: Buffer | null; pin_hash: Buffer | null; pin_iterations: number | null }
+type SettingsRow = { version: number; settings: unknown }
+type PinRow = { pin_salt: Buffer | null; pin_hash: Buffer | null; pin_iterations: number | null; pin_length: number | null }
 type HouseholdRow = {
   version: number; location_label: string | null; latitude: number | null; longitude: number | null; time_zone: string | null
-  locale: string | null; hour_cycle: string; units: string; week_start: string
+  locale: string | null; hour_cycle: string; units: string; week_start: string; pin_set: boolean
 }
 
 /** The server's own time zone, used when the Owner hasn't set a household location. */
@@ -31,22 +32,27 @@ export function serverTimeZone() {
 
 export async function readSettingsRow(db: PoolClient, displayId: string, lock = false) {
   const { rows: [row] } = await db.query<SettingsRow>(
-    `SELECT version, settings, pin_salt, pin_hash, pin_iterations FROM haku_v1.display_settings WHERE display_id = $1${lock ? ' FOR UPDATE' : ''}`,
+    `SELECT version, settings FROM haku_v1.display_settings WHERE display_id = $1${lock ? ' FOR UPDATE' : ''}`,
     [displayId],
   )
   return {
     version: row?.version ?? 0,
     // Parsing fills in defaults for settings added since the row was written.
     settings: row ? v1DisplaySettingsSchema.parse(row.settings) : defaultDisplaySettings,
-    pin: row?.pin_hash && row.pin_salt && row.pin_iterations
-      ? { salt: row.pin_salt.toString('base64url'), hash: row.pin_hash.toString('base64url'), iterations: row.pin_iterations }
-      : null,
   }
+}
+
+/** The household PIN's verifier, for paired displays only; Studio sees just whether a PIN is set. */
+async function readPinVerifier(db: Pick<PoolClient, 'query'>): Promise<V1RuntimeSettings['pin']> {
+  const { rows: [row] } = await db.query<PinRow>('SELECT pin_salt, pin_hash, pin_iterations, pin_length FROM haku_v1.household_settings WHERE singleton')
+  return row?.pin_salt && row.pin_hash && row.pin_iterations && row.pin_length
+    ? { salt: row.pin_salt.toString('base64url'), hash: row.pin_hash.toString('base64url'), iterations: row.pin_iterations, length: row.pin_length }
+    : null
 }
 
 export async function readHousehold(db: Pick<PoolClient, 'query'>): Promise<V1Household> {
   const { rows: [row] } = await db.query<HouseholdRow>(
-    'SELECT version, location_label, latitude, longitude, time_zone, locale, hour_cycle, units, week_start FROM haku_v1.household_settings WHERE singleton',
+    'SELECT version, location_label, latitude, longitude, time_zone, locale, hour_cycle, units, week_start, pin_hash IS NOT NULL AS pin_set FROM haku_v1.household_settings WHERE singleton',
   )
   // The time zone can be set without a location (ADR-040); a location always has one.
   const location: V1HouseholdLocation | null = row?.location_label != null && row.latitude != null && row.longitude != null && row.time_zone
@@ -57,6 +63,7 @@ export async function readHousehold(db: Pick<PoolClient, 'query'>): Promise<V1Ho
   return {
     version: row?.version ?? 0, location, timeZone: row?.time_zone ?? serverTimeZone(), timeZoneSet: Boolean(row?.time_zone),
     formats: formats.success ? formats.data : v1HouseholdFormatsSchema.parse({}),
+    pinSet: row?.pin_set ?? false,
   }
 }
 
@@ -74,7 +81,7 @@ async function documentFor(db: PoolClient, displayId: string, row: Awaited<Retur
      FROM haku_v1.displays WHERE id = $1`, [displayId],
   )
   return {
-    version: row.version, settings: row.settings, pinSet: row.pin !== null,
+    version: row.version, settings: row.settings,
     viewport: viewport?.widthCssPx && viewport.heightCssPx && viewport.reportedAt
       ? { widthCssPx: viewport.widthCssPx, heightCssPx: viewport.heightCssPx, reportedAt: viewport.reportedAt.toISOString() }
       : null,
@@ -129,19 +136,15 @@ export async function saveDisplaySettings(db: PoolClient, accountId: string, dis
   return documentFor(db, displayId, await writeSettings(db, displayId, expectedVersion, settings, installation?.owner ? 'owner' : 'editor'))
 }
 
-/** Set or clear the settings PIN. Only the Owner calls this (ADR-029). */
-export async function setSettingsPin(db: PoolClient, accountId: string, displayId: string, pin: string | null) {
-  await readDisplay(db, accountId, displayId)
-  const current = await readSettingsRow(db, displayId, true)
-  if (current.version === maximumSettingsVersion) throw new V1Problem(409, 'SETTINGS_LIMIT', 'Conflict')
+/** Set or clear the PIN every display asks for before its Settings page. Only the Owner calls this (ADR-029). */
+export async function saveHouseholdPin(db: PoolClient, pin: string | null) {
   const salt = pin === null ? null : randomBytes(16)
   const hash = pin === null || !salt ? null : await derive(pin, salt, pinIterations, 32, 'sha256')
   await db.query(`
-    INSERT INTO haku_v1.display_settings (display_id, version, settings, pin_salt, pin_hash, pin_iterations) VALUES ($1, 1, $2, $3, $4, $5)
-    ON CONFLICT (display_id) DO UPDATE SET version = display_settings.version + 1,
-      pin_salt = EXCLUDED.pin_salt, pin_hash = EXCLUDED.pin_hash, pin_iterations = EXCLUDED.pin_iterations
-  `, [displayId, current.settings, salt, hash, pin === null ? null : pinIterations])
-  return documentFor(db, displayId, await readSettingsRow(db, displayId))
+    UPDATE haku_v1.household_settings SET version = version + 1, pin_salt = $1, pin_hash = $2, pin_iterations = $3, pin_length = $4
+    WHERE singleton
+  `, [salt, hash, pin === null ? null : pinIterations, pin?.length ?? null])
+  return readHousehold(db)
 }
 
 /** Checks a PIN against a stored verifier; used by tests and kept beside the derivation it mirrors. */
@@ -156,7 +159,7 @@ export async function readRuntimeSettings(db: PoolClient, displayId: string): Pr
   const household = await readHousehold(db)
   const photos = await readDisplayPhotos(db, displayId)
   return {
-    version: row.version, householdVersion: household.version, settings: row.settings, pin: row.pin,
+    version: row.version, householdVersion: household.version, settings: row.settings, pin: await readPinVerifier(db),
     schedule: scheduleFor(household, row.settings, new Date()),
     household: {
       timeZone: household.timeZone, formats: household.formats,
