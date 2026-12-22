@@ -19,7 +19,7 @@ import { startRunner } from '@haku/extension-host/host'
 import { eventsPerCall, keysPerCall } from '@haku/extension-host/protocol'
 import type { RunnerHandler } from '@haku/extension-host/protocol'
 import type { Runner } from '@haku/extension-host/host'
-import { PhotoSourceError, readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
+import { PhotoSourceError, readPhotoPage, resolvePhotos, samplePhotos } from '@haku/extension-host/photos'
 import type { ConnectionEvent } from '@haku/extension-host/connections'
 import type { RuntimeModuleDefinition, RuntimeModuleRegistry } from '@haku/extension-host/registry'
 import type { RuntimeStore } from './store.ts'
@@ -331,6 +331,18 @@ export async function connectRuntimeModule(
       throw new RuntimeModuleError(error.message)
     }
   }
+  async function foundPhotos<T extends { problems: string[] }>(find: () => Promise<T>) {
+    const current = running()
+    if (!current) return undefined
+    try {
+      const { problems, ...found } = await find()
+      wrong('resolve', problems)
+      return current.broker.lasting(found)
+    } catch (error) {
+      if (!(error instanceof PhotoSourceError)) throw error
+      throw new RuntimeModuleError(moduleProblem(error) ?? 'The extension could not find its photos.')
+    }
+  }
   /**
    * The photos a module offers (HAK-542), when its manifest declares them. Each answers undefined while the module isn't
    * running, and throws the module's reason when it fails. Image references keep working after a restart.
@@ -342,18 +354,9 @@ export async function connectRuntimeModule(
       if (!photoSource.search) throw new RuntimeModuleError('This extension has no photo search.')
       return photoPage('search', { query, cursor })
     },
-    async resolve(picks: PhotoPick[], today: string) {
-      const current = running()
-      if (!current) return undefined
-      try {
-        const { problems, ...resolved } = await resolvePhotos(cursor => call('resolve', [{ picks, cursor, today }]))
-        wrong('resolve', problems)
-        return current.broker.lasting(resolved)
-      } catch (error) {
-        if (!(error instanceof PhotoSourceError)) throw error
-        throw new RuntimeModuleError(moduleProblem(error) ?? 'The extension could not find its photos.')
-      }
-    },
+    resolve: (picks: PhotoPick[], today: string) => foundPhotos(() => resolvePhotos(cursor => call('resolve', [{ picks, cursor, today }]))),
+    /** A few of a selection's photos, for Studio to show before it is saved. */
+    sample: (picks: PhotoPick[], today: string) => foundPhotos(() => samplePhotos(picks, some => call('resolve', [{ picks: some, cursor: null, today }]))),
     /** The image itself, which never enters the sandbox. Undefined when it isn't one, or is over the limit. */
     async fetch(image: PhotoImage, photoSignal: AbortSignal) {
       return running()?.broker.photo(image, AbortSignal.any([photoSignal, signal]))

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
-import { photoPageSchema, photoPlaylistSchema, v1RuntimeSettingsSchema } from '@haku/contracts'
+import { photoPageSchema, photoPlaylistSchema, photoPreviewSchema, v1RuntimeSettingsSchema } from '@haku/contracts'
 import { sha256 } from '@haku/extension-host/release'
 import pg from 'pg'
 import sharp from 'sharp'
@@ -41,7 +41,10 @@ globalThis.__module = {
   resolve: async (ctx, { picks, today }) => {
     const albums = await list(ctx, 'albums?today=' + today)
     if (albums.busy) throw new Error('The service is busy.')
-    return { photos: picks.flatMap(pick => pick.kind === 'photo' ? [photo(ctx, { id: pick.id })] : (albums[pick.id] ?? []).map(item => photo(ctx, item))) }
+    return {
+      photos: picks.flatMap(pick => pick.kind === 'photo' ? [photo(ctx, { id: pick.id })] : (albums[pick.id] ?? []).map(item => photo(ctx, item))),
+      missing: picks.filter(pick => pick.kind === 'album' && !albums[pick.id]),
+    }
   },
 }`
 
@@ -93,7 +96,7 @@ test('a Photos background lists its photos, shows them only on its own display a
   pool = new pg.Pool({ connectionString: url.href })
 
   const day = number => `2025-07-0${number}T10:00:00Z`
-  let albums = { a1: [{ id: 'p1', takenAt: day(1), album: 'Holidays', focus: { x: 0.2, y: 0.4 } }, { id: 'p3', takenAt: day(3) }, { id: 'p2', takenAt: day(2) }] }
+  let albums = { a1: [{ id: 'p1', takenAt: day(1), album: 'Holidays', focus: { x: 0.2, y: 0.4 } }, { id: 'p3', takenAt: day(3) }, { id: 'p2', takenAt: day(2) }], b1: [{ id: 'q1', width: 1200, height: 1600 }] }
   const picture = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: '#3366aa' } }).jpeg().toBuffer()
   const fetched = []
   let askedFor
@@ -153,6 +156,22 @@ test('a Photos background lists its photos, shows them only on its own display a
   await call('GET', sourcePath + '/thumbnails/' + 'A'.repeat(43), undefined, 404, editor)
   assert.equal((await body('GET', sourcePath + '/search?query=beach', undefined, 200, editor)).photos[0].label, 'beach')
   await call('GET', `/photo-sources/${randomUUID()}/browse`, undefined, 404, editor)
+
+  // Studio shows a few of the photos a selection would play before it is saved, one of each shape, and what is gone.
+  const album = (id, label) => ({ kind: 'album', id, label })
+  const preview = async (picks, status = 200, cookie = editor) => body('POST', sourcePath + '/preview', { picks }, status, cookie)
+  const looked = photoPreviewSchema.parse(await preview([album('a1', 'Holidays'), album('b1', 'Portraits'), album('gone', 'Venice')]))
+  assert.deepEqual(looked.photos.map(({ width, height, focus }) => [width, height, focus]), [[1600, 1200, { x: 0.2, y: 0.4 }], [1200, 1600, undefined]])
+  assert.deepEqual(looked.missing, [{ kind: 'album', id: 'gone' }])
+  assert.ok(!JSON.stringify(looked).includes('photos.example.com'))
+  const large = await call('GET', looked.photos[0].image, undefined, 200, editor)
+  assert.deepEqual([large.headers['content-type'], (await sharp(large.rawPayload).metadata()).width], ['image/webp', 1280])
+  await call('GET', looked.photos[0].image, undefined, 401, '')
+  assert.equal((await preview([{ kind: 'photo', id: 'p1' }, { kind: 'photo', id: 'p2' }])).photos.length, 1)
+  await preview([album('a1', 'Holidays')], 401, '')
+  await preview([], 400)
+  await preview([{ kind: 'person', id: 'x', label: 'X' }], 422)
+  fetched.length = 0
 
   // The display-wide background: saving it is enough for the photos to be listed.
   const makeDisplay = async label => {
@@ -240,6 +259,7 @@ test('a Photos background lists its photos, shows them only on its own display a
   assert.equal((await pool.query("SELECT next_check_at = 'infinity' AS never FROM haku_v1.photo_playlists WHERE id = $1", [both.own.playlistId])).rows[0].never, true)
 
   // The connection can't be removed while displays show its photos, and an update can't drop what they show.
+  assert.equal((await body('GET', `/integrations/${connection.id}/replacement`)).photoDisplays, 2)
   const inUse = await body('DELETE', '/integrations/' + connection.id, undefined, 409)
   assert.deepEqual(inUse.affectedDisplayIds, [kitchen.id, hall.id].sort())
   const extensionPath = '/extensions/installed/' + extension.id

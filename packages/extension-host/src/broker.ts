@@ -185,7 +185,7 @@ export function createBroker(options: BrokerOptions) {
           resolve({ status: res.statusCode ?? 0, headers: responseHeaders, body: Buffer.concat(chunks) })
         })
       })
-      req.on('timeout', () => req.destroy(new Refused(`No answer from ${url.host} within ${limits.requestMs} ms.`)))
+      req.on('timeout', () => req.destroy(new Refused(`No answer from ${url.host} within ${limits.requestMs / 1000} seconds.`)))
       req.on('error', (error: NodeJS.ErrnoException) => reject(error instanceof Refused ? error : new Error(`${url.host}: ${error.code ?? 'connection failed'}`)))
       if (body !== undefined) req.write(body)
       req.end()

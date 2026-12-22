@@ -160,7 +160,7 @@ function SettingsForm({ displayId, document, onDialog }: {
         onChange={cornerScale => change({ cornerScale })} />
     </SettingsSection>
 
-    <SettingsSection title="Background" caption="Pages without their own">
+    <SettingsSection title="Background">
       <BackgroundPicker variant="settings" value={settings.background} noneLabel="None" keyColor={settings.keyColor}
         appearance={currentAppearance(document)} onChange={background => change({ background })} />
     </SettingsSection>

@@ -36,6 +36,7 @@ import { AccountStep } from "./account-step"
 import { SetupLayout, SetupRow, setupCard, setupSteps, type SetupStep } from "./setup-layout"
 import { plannedHome, starterConfiguration, type Sources, type Starter, type Tile } from "./starters"
 import { setupLook, WaitingScreen, Wall } from "./wall"
+import { isWeather, WeatherRow } from "./weather-row"
 
 // Guided first-time setup (P-HAK-13, doc 02). Every step saves through the routes its normal page uses, so leaving
 // halfway loses nothing; the server only remembers that setup is over.
@@ -75,11 +76,15 @@ function Steps() {
   const { account } = useSession()
   const fleet = useFleet()
   const integrations = useIntegrations()
+  const providers = useProviders()
   // The first display is the one being set up; more are added once setup is over.
   const display = [...fleet.displays].sort((a, b) => Number(Boolean(b.activeRevisionId)) - Number(Boolean(a.activeRevisionId)))[0]
   const step = setupSteps.find((item): item is Exclude<SetupStep, "account"> => item === asked && item !== "account")
-  const known = !fleet.pending && !integrations.isPending
-  const reached: SetupStep = display?.activeRevisionId ? "done" : display ? "page" : integrations.data?.length ? "screen" : "household"
+  const known = !fleet.pending && !integrations.isPending && !providers.isPending
+  // Setup connects Weather by itself, so on its own it only says the Owner got to that step.
+  const weather = providers.data?.find(isWeather)
+  const connected = integrations.data?.map(item => item.extensionId && item.extensionId === weather?.extensionId ? "connect" as const : "screen" as const) ?? []
+  const reached: SetupStep = display?.activeRevisionId ? "done" : display ? "page" : connected.reduce<SetupStep>(further, "household")
   useEffect(() => { if (step && known) keepStep(account.id, step) }, [step, known, account.id])
 
   if (fleet.error) return <AuthMessage title="Couldn’t load setup">
@@ -185,12 +190,14 @@ function HouseholdStep({ go, frame }: StepProps) {
 
 // ── Integrations ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-function ConnectStep({ go, frame }: StepProps) {
+function ConnectStep({ sources, go, frame }: StepProps) {
   const client = useQueryClient()
   const navigate = useNavigate()
   const phone = useMediaQuery("(width < 768px)")
   const providers = useProviders()
   const integrations = useIntegrations()
+  const household = useHousehold()
+  const [locating, setLocating] = useState(false)
   const [params, setParams] = useSearchParams()
   const [picked, setPicked] = useState<IntegrationProvider | null>(null)
   const [open, setOpen] = useState(false)
@@ -210,21 +217,24 @@ function ConnectStep({ go, frame }: StepProps) {
   useEffect(() => { if (from) { setPicked(from); setOpen(true) } }, [from])
 
   const connections = integrations.data ?? []
-  const connected = connections.length > 0
+  const weather = providers.data?.find(isWeather)
   return frame({
-    title: "What should Haku show?", note: "Connect one now, or add more later.",
-    actions: <><Back onClick={() => go("household")} /><Next quiet={!connected} onClick={() => go("screen")}>{connected ? "Continue" : "Skip for now"}</Next></>,
+    title: "What should Haku show?", note: "Add more any time.",
+    actions: <><Back onClick={() => go("household")} /><Next onClick={() => go("screen")}>Continue</Next></>,
     children: <>
       {returned && !from && <Alert variant="error">{signInOutcome(returned.outcome, "the service").text}</Alert>}
       {providers.isPending ? <p role="status" className="flex items-center gap-2 text-sm text-haku-secondary"><Spinner />Loading integrations…</p>
         : providers.isError ? <Alert variant="error">{problemMessage(providers.error)}
           <Button variant="outline" size="sm" className="justify-self-start" onClick={() => void providers.refetch()}>Try again</Button></Alert>
         : <div className={setupCard}>
-          {providers.data.map(provider => {
+          {weather && sources && household.isSuccess && integrations.isSuccess && <WeatherRow provider={weather}
+            connection={connections.find(item => item.extensionId === weather.extensionId)} resources={sources.resources}
+            located={Boolean(household.data.location)} hasWeather={Boolean(sources.household?.weather)} onLocate={() => setLocating(true)} />}
+          {providers.data.filter(provider => provider !== weather).map(provider => {
             const mine = connections.filter(item => item.kind === provider.kind && (item.extensionId ?? null) === provider.extensionId)
             return <div key={provider.id}>
               <SetupRow icon={<ProviderIcon provider={provider} />} title={provider.title}
-                note={mine[0] ? <Found integration={mine[0].id} status={mine[0].status} /> : provider.description}>
+                note={mine[0] ? <Found integration={mine[0].id} status={mine[0].status} /> : provider.kind === "home-assistant" ? "Lights, climate and media" : provider.description}>
                 {mine.length ? <Tick /> : <Button variant="outline" size="sm" aria-label={`Connect ${provider.title}`}
                   onClick={event => { trigger.current = event.currentTarget; setPicked(provider); setOpen(true) }}>Connect</Button>}
               </SetupRow>
@@ -235,6 +245,7 @@ function ConnectStep({ go, frame }: StepProps) {
             <Button variant="outline" size="sm" onClick={() => navigate("/extensions")}>Browse</Button>
           </SetupRow>
         </div>}
+      <HouseholdDialog household={household.data} open={locating} onOpenChange={setLocating} />
       {picked && <Connect key={picked.id} provider={picked} phone={phone} open={open} onOpenChange={setOpen} finalFocus={() => trigger.current}
         returned={from && returned ? { outcome: signInOutcome(returned.outcome, picked.title).text, draft: returned.draft } : undefined}
         onAdded={() => setOpen(false)} onDismissed={() => { setPicked(null); setReturned(null) }} />}
@@ -400,6 +411,8 @@ function PageStep({ display: found, sources, go, frame }: StepProps) {
 function DoneStep({ display: found, sources, leave, frame }: StepProps) {
   const display = found!
   const integrations = useIntegrations()
+  const weather = useProviders().data?.find(isWeather)
+  const others = integrations.data?.some(item => !weather || item.extensionId !== weather.extensionId)
   const settings = useDisplaySettings(display.id)
   const revision = useQuery({
     queryKey: keys.configuration(display.id, display.activeRevisionId),
@@ -414,7 +427,7 @@ function DoneStep({ display: found, sources, leave, frame }: StepProps) {
   const paired = Boolean(display.lastSeenAt)
   const rows: { icon: StudioGlyph; title: string; note: string; action: string; to: string }[] = [
     ...paired ? [] : [{ icon: Tv02Icon, title: "Pair a screen", note: `Open ${kioskUrl().replace(/^https?:\/\//, "")} on it`, action: "Pair", to: `/displays/${display.id}` }],
-    ...integrations.data?.length ? [] : [{ icon: PlugSocketIcon, title: "Connect an integration", note: "You skipped this", action: "Connect", to: "/integrations/new" }],
+    ...others ? [] : [{ icon: PlugSocketIcon, title: "Connect an integration", note: "You skipped this", action: "Connect", to: "/integrations/new" }],
     ...paired ? [{ icon: Tv02Icon, title: "Add another screen", note: `Open ${kioskUrl().replace(/^https?:\/\//, "")} on it`, action: "Add", to: "/displays/add" }] : [],
     { icon: UserAdd01Icon, title: "Invite someone", note: "They can edit pages too", action: "Invite", to: "/people" },
     { icon: PuzzleIcon, title: "Find more widgets", note: "In Extensions", action: "Browse", to: "/extensions" },

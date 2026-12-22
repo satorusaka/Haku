@@ -139,6 +139,8 @@ export const v1IntegrationReplacementPlanSchema = z.object({
     /** Each widget that uses the connection, as the ids of the resources it uses. */
     widgets: z.array(z.array(id)),
   })),
+  /** How many displays show this connection's photos behind their pages. Replacing leaves them. */
+  photoDisplays: count,
 })
 export type V1IntegrationReplacementPlan = z.infer<typeof v1IntegrationReplacementPlanSchema>
 const keptDisplays = z.array(z.object({ id, name }))

@@ -5,6 +5,8 @@ type Size = { width: number; height: number }
 
 /** Studio's picker shows photos in a grid; this covers a tile on a 2x screen. */
 export const thumbnailSize = 480
+/** How wide a photo is on Studio's canvas and in the background settings. */
+export const previewWidth = 1280
 
 /** The smallest step that covers `screen` once the photo is cropped to fill it, as for uploaded images. */
 export function photoWidth(photo: Size, screen: Size) {

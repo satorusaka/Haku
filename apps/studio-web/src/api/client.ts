@@ -1,6 +1,6 @@
 import { api, apiNoContent, apiV1, RequestError } from "@haku/browser"
 import type { CalendarColor } from "@haku/contracts/v3"
-import type { V1IntegrationProvider } from "@haku/contracts"
+import type { LabelledPick, V1IntegrationProvider } from "@haku/contracts"
 import {
   v1AboutSchema,
   v1AboutReleasesSchema,
@@ -9,6 +9,9 @@ import {
   v1AccountSchema,
   v1AccountPageSchema,
   v1AuthStateSchema,
+  photoPageSchema,
+  photoPreviewSchema,
+  photoSourceListSchema,
   v1BackgroundImagePageSchema,
   v1BackgroundImageSchema,
   v1BackgroundImageUsageSchema,
@@ -224,6 +227,11 @@ export const studioApi = {
 
   /** Uploaded background images, newest first (HAK-126). */
   backgroundImages: (signal?: AbortSignal) => all("/background-images", v1BackgroundImagePageSchema, signal),
+  photoSources: async (signal?: AbortSignal) => (await apiV1("/photo-sources", photoSourceListSchema, { signal })).items,
+  photoCollections: (integrationId: string, cursor: string | null, signal?: AbortSignal) =>
+    apiV1(`/photo-sources/${path(integrationId)}/browse${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, photoPageSchema, { signal }),
+  photoPreview: (integrationId: string, picks: LabelledPick[], signal?: AbortSignal) =>
+    apiV1(`/photo-sources/${path(integrationId)}/preview`, photoPreviewSchema, { method: "POST", body: { picks }, signal }),
   backgroundImageUsage: (signal?: AbortSignal) => apiV1("/background-images/usage", v1BackgroundImageUsageSchema, { signal }),
   /** JPEG, PNG, WebP or AVIF up to 20 MB. The server stores WebP renditions, not the original. */
   uploadBackgroundImage: (file: File, label: string) =>
