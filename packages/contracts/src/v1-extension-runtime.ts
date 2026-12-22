@@ -29,6 +29,8 @@ export const runtimeLocalSchema = z.array(z.strictObject({
   topics: z.array(z.string().min(1).max(256).regex(/^[^\u0000]+$/)).max(32).default([]),
   purpose,
 })).max(8)
+/** The settings whose links the module may read: any address the Owner enters there (HAK-554). */
+export const runtimeAddressesSchema = z.array(z.strictObject({ setting: runtimeSettingKeySchema, purpose })).max(4)
 export const runtimeRefreshSecondsSchema = z.int().min(15).max(86_400)
 export const runtimeStorageBytesSchema = z.int().min(0).max(16 * 1024 * 1024)
 /**
@@ -151,6 +153,7 @@ export const v1ExtensionRuntimeSchema = z.strictObject({
   refreshSeconds: runtimeRefreshSecondsSchema.default(30),
   network: runtimeNetworkSchema.default([]),
   local: runtimeLocalSchema.default([]),
+  addresses: runtimeAddressesSchema.default([]),
   location: z.strictObject({ precision: z.enum(['coarse', 'precise']), purpose }).optional(),
   sendTo: z.record(runtimeSettingKeySchema, z.array(z.string().min(1).max(253)).max(8)).default({}),
   storageBytes: runtimeStorageBytesSchema.default(1024 * 1024),
@@ -199,6 +202,9 @@ export function runtimeWidening(
       if (ports.length) out.push({ kind: 'device', text: `Uses port${ports.length === 1 ? '' : 's'} ${ports.join(', ')} on your ${named(device.setting)} device` })
       if (topics.length) out.push({ kind: 'device', text: `Uses MQTT topic${topics.length === 1 ? '' : 's'} ${topics.join(', ')}` })
     }
+  }
+  for (const { setting } of after.addresses) {
+    if (!before.addresses.some(entry => entry.setting === setting)) out.push({ kind: 'host', text: `Connects to the addresses you enter in ${named(setting)}` })
   }
   const rank = { none: 0, coarse: 1, precise: 2 } as const
   if (rank[after.location?.precision ?? 'none'] > rank[before.location?.precision ?? 'none']) {

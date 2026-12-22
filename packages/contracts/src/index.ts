@@ -55,8 +55,9 @@ export {
   v1ExtensionConnectionSettingValueSchema, v1ExtensionCatalogSchema, v1ExtensionManifestSchema,
   v1ExtensionConnectionSettingTypes, connectionSettingType, connectionSettingDefault, connectionSettingValueIssue, parseConnectionSettingValue, readSettingAddress,
   apiKeyCreateSchema, apiKeyPage, apiKeyScheme, connectionSettingsMax, choicesMaxItems, readChoices, readLocation, settingChoiceSchema,
+  addressesMaxItems, readAddressEdits, readAddresses, readSecretAddress, shownAddresses,
 } from './v1-extensions.ts'
-export type { ApiKeyCreate, V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1ExtensionManifest, V1LocationSettingValue, V1SettingChoice } from './v1-extensions.ts'
+export type { ApiKeyCreate, V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1ExtensionManifest, V1LocationSettingValue, V1SavedAddress, V1SettingChoice, V1ShownAddress } from './v1-extensions.ts'
 export {
   chosenPhotoKind, photoCollectionSchema, photoCursorSchema, photoImageSchema, photoPageMax, photoPathSchema, photoPickKindSchema, photoPickSchema,
   photoThumbnailSchema, resolvedPhotosMax, runtimePhotosSchema, sourcePhotoSchema,

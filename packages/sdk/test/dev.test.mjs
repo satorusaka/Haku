@@ -46,6 +46,27 @@ test('the dev runner prints the catalog and reports, and flags what Haku would d
   assert.equal(problems, 2)
 })
 
+test('the dev runner checks saved addresses without printing them', async t => {
+  const folder = mkdtempSync(join(tmpdir(), 'haku-runtime-dev-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const code = `globalThis.__module = { catalog: () => [], refresh: () => [],
+    check: async (ctx, { id }) => { if (id === 'work') throw new Error('Gone'); return { label: 'Family', detail: '42 events' } } }`
+  writeFileSync(join(folder, 'runtime.js'), code)
+  writeFileSync(join(folder, 'haku-extension.json'), JSON.stringify({
+    formatVersion: 1, id: 'example.links', title: 'Links', repository: 'example/links', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
+    connection: { settings: [{ key: 'calendars', label: 'Calendars', type: 'addresses', maxItems: 5, addresses: { item: 'calendar' } }] },
+    runtime: { module: { path: 'runtime.js', sha256: createHash('sha256').update(code).digest('hex') }, addresses: [{ setting: 'calendars', purpose: 'Reads them' }] },
+  }))
+  writeFileSync(join(folder, 'settings.json'), JSON.stringify({ calendars: [{ id: 'family', label: 'Ours', url: 'https://calendar.example.com/private' }, { id: 'work', url: 'https://work.example.com/private' }] }))
+  const lines = []
+  const problems = await runDev([folder, '--settings', join(folder, 'settings.json'), '--check'], line => lines.push(line))
+  const text = lines.join('\n')
+  assert.match(text, /check Ours \(calendar\.example\.com\): ✓ Family · 42 events/)
+  assert.match(text, /check work\.example\.com: ✗ Gone/)
+  assert.doesNotMatch(text, /private/)
+  assert.equal(problems, 1)
+})
+
 test('the dev runner browses a photo source and resolves its first collection', async t => {
   const folder = mkdtempSync(join(tmpdir(), 'haku-runtime-dev-'))
   t.after(() => rmSync(folder, { recursive: true, force: true }))

@@ -1,7 +1,7 @@
 import { hakuRepository } from '@haku/extension-host/release'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
+import { readAddresses, runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
 import type { ProviderInvocation, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V2CapabilityRegistry } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
@@ -18,6 +18,7 @@ import { EndpointError, resolveHomeAssistantSocket } from './endpoint-policy.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
 import type { ExternalEnrollment, IntegrationConfiguration, IntegrationUpdate } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
+import { runtimeEndpointProtocol } from '@haku/extension-host/registry'
 import type { RuntimeModuleDefinition } from '@haku/extension-host/registry'
 import type { ProviderEvent, ProviderSessionOutcome } from './provider-events.ts'
 import { connectHomeAssistant } from './providers/home-assistant/session.ts'
@@ -34,6 +35,7 @@ import type { CivilRange, HistoryRequest } from '@haku/contracts/v3'
 import type { CalendarRangeOutcome } from '../runtime/calendar-range.ts'
 import { createRuntimeStore } from './runtime/store.ts'
 import { createBroker } from '@haku/extension-host/broker'
+import { checkPastedAddress } from './runtime/address-check.ts'
 import { testDeviceAddress } from './runtime/address-test.ts'
 import { testEndpoint } from './endpoint-test.ts'
 import { defaultRunnerLimits } from '@haku/extension-host/protocol'
@@ -833,7 +835,10 @@ export function createIntegrationLifecycle(
       if (!declaration?.settings?.length) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}
       const settings = resolveConnectionSettings(declaration, input, stored)
-      const secretChanged = declaration.settings.some(setting => setting.secret && (settings[setting.key] ?? '') !== (stored[setting.key] ?? ''))
+      // The running module's requests use the secrets and links it started with, so a change to one starts it again.
+      const links = (value = '[]') => JSON.stringify(readAddresses(value).map(({ id, url }) => [id, url]).sort())
+      const secretChanged = declaration.settings.some(setting => setting.secret ? (settings[setting.key] ?? '') !== (stored[setting.key] ?? '')
+        : setting.type === 'addresses' && links(settings[setting.key]) !== links(stored[setting.key]))
       // A new API key is tried first, so a mistyped one never takes the place of the stored one (HAK-540). Only a refusal
       // stops the save: the service may be down, and the key right.
       const key = declaration.apiKey?.setting
@@ -910,6 +915,21 @@ export function createIntegrationLifecycle(
         return await testDeviceAddress(manifest, key, value, {
           reservedHosts: socketOptions?.runtimeReservedHosts, resolve: socketOptions?.runtimeTesting?.resolve,
           ca: socketOptions?.runtimeTesting?.ca, route: socketOptions?.runtimeTesting?.route,
+        })
+      } finally { addressTests -= 1 }
+    },
+    /** Asks an extension's module what a pasted link is, in a sandbox of its own that knows only that link (HAK-554). */
+    async checkAddress(extensionId: string, key: string, url: string) {
+      if (addressTests >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
+      const manifest = await readActiveManifest(pool, extensionId)
+      const setting = manifest?.connection?.settings?.find(entry => entry.key === key && entry.type === 'addresses')
+      const module = manifest && setting && !socketOptions?.runtimeDisabled
+        ? await readRuntimeModule(pool, `${runtimeEndpointProtocol}//${manifest.id}`, extensionId) : undefined
+      if (!module || !setting) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      addressTests += 1
+      try {
+        return await checkPastedAddress(module, setting, url, {
+          household: await readHouseholdLocation(pool), reservedHosts: socketOptions?.runtimeReservedHosts, ...socketOptions?.runtimeTesting,
         })
       } finally { addressTests -= 1 }
     },

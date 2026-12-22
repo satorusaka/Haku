@@ -29,10 +29,11 @@ Haku checks the block when it reads the release, and reports problems as issues 
 
 - A `local` device's `setting` is a non-secret setting, where the Owner types the address.
 - `sendTo` keys are secret settings, and each destination is a declared `network` host or `local:<setting>`.
+- `addresses` names each `addresses` setting whose links the module reads, and why. See [Private links](#private-links).
 - `location` is required when `connection.household` is set, and not allowed otherwise. It says `coarse` (rounded to about 1 km) or `precise`, and why.
 - The module is at most 1 MiB of UTF-8 JavaScript, and its digest must match. JSON connectors were retired (HAK-235), so a manifest with `connector` is invalid.
 
-Installing a release with a module needs `allowRuntime: true` in the request, which Studio sends from **Install and allow**; without it Haku answers `RUNTIME_CONSENT_REQUIRED` (422). An update asks again only when it widens what the module may do: a new host, device, protocol, port or MQTT topic, more precise location, a secret sent somewhere new, device control, or more storage. The release preview lists those under `runtimeWidening`, and Studio shows them as **New in** that version with **Update and allow**; until then the installed release keeps running. An update that keeps or narrows its permissions, or only changes the code, applies without asking. The first time, Studio shows a one-time notice that extensions can run code. Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, open **Add integration** in Studio: each installed extension with a module has its own card beside the built-in integrations, and its form asks only for a name and the extension's settings. Its address is `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, and it has no token, so the API takes no `credential` for it. Studio shows the connection as an Extension and lets the Owner rename it or change its settings, not its address. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off.
+Installing a release with a module needs `allowRuntime: true` in the request, which Studio sends from **Install and allow**; without it Haku answers `RUNTIME_CONSENT_REQUIRED` (422). An update asks again only when it widens what the module may do: a new host, device, protocol, port or MQTT topic, links the Owner enters, more precise location, a secret sent somewhere new, device control, or more storage. The release preview lists those under `runtimeWidening`, and Studio shows them as **New in** that version with **Update and allow**; until then the installed release keeps running. An update that keeps or narrows its permissions, or only changes the code, applies without asking. The first time, Studio shows a one-time notice that extensions can run code. Haku keeps the module with the release, so a connection always runs the module of the release the Owner installed. To use it, open **Add integration** in Studio: each installed extension with a module has its own card beside the built-in integrations, and its form asks only for a name and the extension's settings. Its address is `haku-runtime://<extension id>`, such as `haku-runtime://example.nas`, and it has no token, so the API takes no `credential` for it. Studio shows the connection as an Extension and lets the Owner rename it or change its settings, not its address. `HAKU_V1_EXTENSION_RUNTIME=off` turns every module off.
 
 ## Run a module on your machine
 
@@ -129,6 +130,7 @@ A catalog resource takes `key`, `label`, `capabilities`, and optionally `icon` (
 - `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku doesn't follow them. Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.
 - `ctx.readCalendar(url, { start, end, zone, maxItems, headers })` reads a calendar file. See [Calendar files](#calendar-files).
 - `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations.
+- `ctx.address(key, id)` stands for a private link the Owner saved. See [Private links](#private-links).
 - `ctx.keyRejected(reason)` is an error to throw when the service refuses the Owner's API key. See [Signing in with an API key](#signing-in-with-an-api-key).
 - `ctx.settings` (a `number` setting as a number, a `toggle` as a boolean, the rest as text), `ctx.household`, `ctx.oauth` (`{ signedIn }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)` and `ctx.now()`.
 
@@ -169,6 +171,42 @@ if (!response.ok) throw new Error(`The server answered ${response.status}.`)
 - `ctx.keyRejected` needs `apiKey` in the manifest. Without it, it is an ordinary error.
 
 Haku takes the values of secret settings out of errors and log lines before keeping them, in case a service repeats a key back.
+
+### Private links
+
+Some services give each person a secret link instead of a key, such as a calendar's private iCal address. Declare an `addresses` setting (HAK-554), and the Owner adds as many as they like:
+
+```json
+"connection": { "settings": [{
+  "key": "calendars", "label": "Calendars", "type": "addresses", "maxItems": 20,
+  "addresses": { "item": "calendar", "field": "Secret address", "guides": [
+    { "title": "Google", "steps": [
+      { "text": "Open Google Calendar settings", "url": "https://calendar.google.com/calendar/r/settings" },
+      { "text": "Copy **Secret address in iCal format**" }
+    ] }
+  ] }
+}] },
+"runtime": { "addresses": [{ "setting": "calendars", "purpose": "Reads your calendars" }] }
+```
+
+`item` is what one link is, `field` labels the box it is pasted in, and each guide says where one service keeps it: up to 6 steps, where `**` makes words bold and a `url` opens a page.
+
+- `ctx.settings.calendars` is a list of `{ id, label, host }`. An `id` stays the same when the Owner renames the link or pastes a new one in its place, so use it as the resource's key.
+- `ctx.fetch(ctx.address('calendars', id))` asks for the link, and `ctx.readCalendar` takes it too. It must be the whole URL, with nothing added. The module never sees the link, and Haku removes it from errors and logs.
+- Haku stores links encrypted and never sends them back, to Studio either. A change to a link starts the module again; a new name doesn't.
+- A link may go anywhere the Owner points it: the internet, over https only, or their own network, over http or https, where the Owner can trust a self-signed certificate on the connection’s page. `webcal://` means https. Haku's own addresses are refused. Studio lists the permission as "Connects to the addresses you enter in Calendars".
+
+Export `check` to read a link before it is saved:
+
+```js
+export async function check(ctx, { key, id }) {
+  const calendar = await ctx.readCalendar(ctx.address(key, id), { start: '2026-12-22', end: '2027-12-22' })
+  if (!calendar.ok) throw new Error('This link doesn’t work any more. Copy it again.')
+  return { label: calendar.name, detail: `${calendar.events.length} events` }
+}
+```
+
+It runs in a sandbox of its own, with only the pasted link in `ctx.settings`. `label` is the name Haku saves the link under, and an error it throws is shown to the Owner. The testing kit has `module.check(setting, id)`, and `haku dev --check` tries every link in the settings file, where each is `{ "id": "family", "label": "Family", "url": "…" }`.
 
 ### Signing in with OAuth
 

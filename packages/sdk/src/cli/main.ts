@@ -21,7 +21,7 @@ const usage = `haku ${sdkVersion}: build and test Haku extensions
                           --settings settings.json  --household 1.30,103.83,Asia/Singapore
                           --refreshes 2  --key <resource>  --search <setting>:<query>
                           --history sample:6h:raw:72  --photos <path, or '' for the top>
-                          --calendar 2026-12-01:2027-01-01
+                          --calendar 2026-12-01:2027-01-01  --check
   haku verify [folder]    Check a release is ready to publish. Needs Chromium or Google Chrome
 
 The folder is the one with haku.config.ts: the current one by default.`
