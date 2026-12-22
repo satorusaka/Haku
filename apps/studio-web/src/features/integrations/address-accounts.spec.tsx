@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { studioApi, type Integration, type IntegrationProvider } from "@/api/client"
 import { Connect } from "./add-integration"
+import { addressList } from "./addresses"
 import type { SavedConnectionSettings } from "./connection-settings"
 import { IntegrationSettings } from "./integration-settings"
 
@@ -201,6 +202,12 @@ it("replaces a password that stopped working, once the server takes it", async (
   await type("App-specific password", "right")
   fireEvent.click(within(dialog).getByRole("button", { name: "Replace password" }))
   await waitFor(() => expect(saved(update)).toEqual([family, { kind: "account", id: "a1", password: "right" }]))
+})
+
+it("keeps the accounts in order", () => {
+  const other = { ...icloud, id: "a2", label: "Nextcloud" }, work = { ...family, id: "w1", account: "a2" }
+  expect(JSON.parse(addressList([family, work], [icloud, other], [{ kind: "account", id: "a1", password: "right" }])))
+    .toEqual([family, work, { kind: "account", id: "a1", password: "right" }, { kind: "account", id: "a2" }])
 })
 
 it("connects with an account’s calendars", async () => {

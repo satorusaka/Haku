@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { studioApi, type Integration, type IntegrationProvider } from "@/api/client"
-import { CalendarRow } from "./calendar-row"
+import { integrationKeys } from "@/features/integrations/data"
+import { CalendarRow, SkippedCalendarRow } from "./calendar-row"
 
 Element.prototype.getAnimations ??= () => []
 beforeAll(() => { vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }) })
@@ -58,4 +59,22 @@ it("says so when a calendar can’t be read", async () => {
   has(family)
   draw({ ...connection, status: "offline" } as Integration)
   expect(await screen.findByText("Not connected. Check it in Integrations.")).toBeInTheDocument()
+})
+
+it("offers a calendar at the end of setup when it was skipped, and says when one is added", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(integrationKeys.providers, [provider])
+  client.setQueryData(integrationKeys.list, [])
+  vi.spyOn(studioApi, "integrationProviders").mockResolvedValue([provider])
+  const list = vi.spyOn(studioApi, "integrations").mockResolvedValue([])
+  vi.spyOn(studioApi, "createIntegration").mockImplementation(async () => { list.mockResolvedValue([connection]); return connection })
+  has({ ...family, label: "School" })
+  const draw = () => render(<QueryClientProvider client={client}><SkippedCalendarRow phone={false} /></QueryClientProvider>)
+  const { unmount } = draw()
+  await addSchool("Add a calendar")
+  expect(await screen.findByText("School")).toBeInTheDocument()
+  expect(await screen.findByRole("button", { name: "Add another calendar" })).toBeInTheDocument()
+  unmount()
+  draw()
+  expect(screen.queryByText("Calendar")).toBeNull()
 })

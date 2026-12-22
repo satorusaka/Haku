@@ -32,10 +32,11 @@ export function readSavedAddresses(stored: SavedConnectionSettings[string] | und
 
 /** The whole list to save: the saved calendars to keep, the sign-ins they use, and what's new or changed. */
 export function addressList(items: readonly AddressItem[], accounts: readonly SavedAddressAccount[], added: readonly AddressItem[] = []) {
-  const sent = new Set(added.flatMap(item => "kind" in item ? [item.id] : []))
+  const signIns = new Map(added.flatMap(item => "kind" in item ? [[item.id, item]] : []))
   const used = new Set([...items, ...added].flatMap(item => "kind" in item || !item.account ? [] : [item.account]))
   // An account with no calendars left is dropped, so Haku doesn't hold a password it has no use for.
-  return JSON.stringify([...items, ...accounts.filter(({ id }) => used.has(id) && !sent.has(id)).map(({ id }) => ({ kind: "account", id })), ...added])
+  const kept = accounts.filter(({ id }) => used.has(id)).map(({ id }) => signIns.get(id) ?? { kind: "account", id })
+  return JSON.stringify([...items, ...kept, ...added.filter(item => !("kind" in item) || !accounts.some(({ id }) => id === item.id))])
 }
 
 type Dialog = { phone: boolean; open: boolean; onOpenChange: (open: boolean) => void; finalFocus: () => HTMLElement | null }

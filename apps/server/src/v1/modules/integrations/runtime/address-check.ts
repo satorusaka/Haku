@@ -21,12 +21,12 @@ export type AddressCheckResult =
   /** It answered with a certificate only the Owner can vouch for, once the link is saved. */
   | { result: 'untrustedCertificate'; fingerprint: string }
 
-type Options = Pick<Parameters<typeof startRunner>[0], 'household' | 'timeZone' | 'reservedHosts' | 'resolve' | 'ca' | 'route' | 'limits'>
+type Options = Pick<Parameters<typeof startRunner>[0], 'household' | 'timeZone' | 'reservedHosts' | 'resolve' | 'ca' | 'route' | 'respond' | 'limits'>
 
 /** A broker for Haku's own requests to a calendar server, under the module's address rules. */
 const brokerFor = (module: RuntimeModuleDefinition, options: Options, trustedCertificates: Record<string, string> = {}) => createBroker({
   runtime: module.runtime, values: {}, nonce: randomBytes(12).toString('hex'), limits: options.limits ?? defaultRunnerLimits,
-  reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route, trustedCertificates,
+  reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route, respond: options.respond, trustedCertificates,
 })
 
 /** Signs in to a calendar server and lists what is there. */

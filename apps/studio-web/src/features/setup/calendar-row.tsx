@@ -6,7 +6,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
 import { addAddressTitle, AddressDialog, addressList, readSavedAddresses } from "@/features/integrations/addresses"
 import type { AddressItem } from "@/features/integrations/address-entry"
-import { integrationKeys, refreshIntegrations, useSaveIntegrationSettings } from "@/features/integrations/data"
+import { integrationKeys, refreshIntegrations, useIntegrations, useProviders, useSaveIntegrationSettings } from "@/features/integrations/data"
 import { SetupRow } from "./setup-layout"
 
 /** Haku's own Calendar extension (extensions/calendar-links), which setup gives a row of its own (HAK-555). */
@@ -52,4 +52,13 @@ export function CalendarRow({ provider, connection, phone }: { provider: Integra
       accounts={accounts} room={(setting.maxItems ?? 20) - calendars.length}
       save={added => connection ? change.mutateAsync({ [setting.key]: addressList(calendars, accounts, added) }) : connect.mutateAsync(added)} />}
   </>
+}
+
+/** The same row on setup's last page, for an Owner who came there without a calendar. It stays once they add one. */
+export function SkippedCalendarRow({ phone }: { phone: boolean }) {
+  const provider = useProviders().data?.find(isCalendar)
+  const connection = useIntegrations().data?.find(item => item.extensionId && item.extensionId === provider?.extensionId)
+  // Setup shows its steps once both lists are loaded, so the first answer is what the Owner came with.
+  const [skipped] = useState(Boolean(provider) && !connection)
+  return skipped && provider ? <CalendarRow provider={provider} connection={connection} phone={phone} /> : null
 }
