@@ -183,12 +183,12 @@ function Rail(props: LayoutProps) {
   </div>
 }
 
-/** A faint trend that fills what is left of the label column. It has no axis, and only the dot at the end, now, has colour. */
+/** A faint trend that sits in the bottom third of the label column. It has no axis, and only the dot at the end, now, has colour. */
 function QuietTrend({ values, max, id, warn }: { values: number[]; max: number; id: string; warn?: boolean }) {
   if (values.length < 2) return null
   const y = (value: number) => 100 - 100 * value / (max || 1)
   const path = values.map((value, index) => index ? `H${100 * index / (values.length - 1)}V${y(value)}` : `M0 ${y(value)}`).join("")
-  return <div aria-hidden className="relative mx-4 mt-6 mb-5 h-12 text-haku-tertiary sm:mx-6 md:mb-6 md:h-auto md:min-h-12 md:flex-1 lg:ms-10">
+  return <div aria-hidden className="relative mx-4 mt-6 mb-5 h-12 text-haku-tertiary sm:mx-6 md:mt-auto md:mb-6 md:h-20 lg:ms-10">
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
       <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox">
         <stop offset="0%" stopColor="currentColor" stopOpacity={0.12} /><stop offset="100%" stopColor="currentColor" stopOpacity={0} />
