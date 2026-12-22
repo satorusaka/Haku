@@ -183,14 +183,18 @@ function Rail(props: LayoutProps) {
   </div>
 }
 
-/** A hairline trend with no axis or fill: only the dot at the end, now, has colour. */
-function QuietTrend({ values, max, warn }: { values: number[]; max: number; warn?: boolean }) {
+/** A faint trend that fills what is left of the label column. It has no axis, and only the dot at the end, now, has colour. */
+function QuietTrend({ values, max, id, warn }: { values: number[]; max: number; id: string; warn?: boolean }) {
   if (values.length < 2) return null
   const y = (value: number) => 100 - 100 * value / (max || 1)
   const path = values.map((value, index) => index ? `H${100 * index / (values.length - 1)}V${y(value)}` : `M0 ${y(value)}`).join("")
-  return <div aria-hidden className="relative mt-5 h-6 w-full max-w-44 max-md:mb-1">
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="size-full overflow-visible text-haku-tertiary opacity-70">
-      <path d={path} fill="none" stroke="currentColor" strokeWidth={1.25} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+  return <div aria-hidden className="relative mx-4 mt-6 mb-5 h-12 text-haku-tertiary sm:mx-6 md:mb-6 md:h-auto md:min-h-12 md:flex-1 lg:ms-10">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+      <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox">
+        <stop offset="0%" stopColor="currentColor" stopOpacity={0.12} /><stop offset="100%" stopColor="currentColor" stopOpacity={0} />
+      </linearGradient></defs>
+      <path d={`${path}V100H0Z`} fill={`url(#${id})`} />
+      <path d={path} fill="none" stroke="currentColor" strokeOpacity={0.55} strokeWidth={1.25} vectorEffect="non-scaling-stroke" />
     </svg>
     <span className={cn("absolute right-0 size-1.5 translate-x-1/2 -translate-y-1/2 rounded-full", warn ? "bg-warning" : "bg-haku-positive")} style={{ top: `${y(values.at(-1)!)}%` }} />
   </div>
@@ -226,12 +230,14 @@ function Band({ title, value, detail, warn, action, children, flush, trend, max 
   title: string; value?: string; detail?: string; warn?: boolean; action?: ReactNode; children: ReactNode; flush?: boolean
 }) {
   return <section aria-label={title} className={cn("grid border-b md:grid-cols-[15rem_minmax(0,1fr)]", rule)}>
-    <header className={cn("flex flex-col items-start md:border-e", rule, "px-4 pt-4 sm:px-6 md:py-6 lg:ps-10")}>
-      <h2 className="text-sm font-medium">{title}</h2>
-      {value && <p className="mt-2 font-mono text-3xl tabular-nums">{value}</p>}
-      {detail && <p className={cn("mt-1 text-xs", warn ? "text-warning-foreground" : "text-haku-secondary")}>{detail}</p>}
-      {trend && <QuietTrend values={trend} max={max ?? 1} warn={warn} />}
-      {action && <div className="mt-4">{action}</div>}
+    <header className={cn("flex min-w-0 flex-col md:border-e", rule)}>
+      <div className={cn("px-4 pt-4 sm:px-6 md:pt-6 lg:ps-10", !trend && "md:pb-6")}>
+        <h2 className="text-sm font-medium">{title}</h2>
+        {value && <p className="mt-2 font-mono text-3xl tabular-nums">{value}</p>}
+        {detail && <p className={cn("mt-1 text-xs", warn ? "text-warning-foreground" : "text-haku-secondary")}>{detail}</p>}
+        {action && <div className="mt-4">{action}</div>}
+      </div>
+      {trend && <QuietTrend values={trend} max={max ?? 1} warn={warn} id={`quiet-${title.toLowerCase()}`} />}
     </header>
     <div className={cn("min-w-0", !flush && "px-4 py-4 sm:px-6 md:py-6 lg:pe-10")}>{children}</div>
   </section>
