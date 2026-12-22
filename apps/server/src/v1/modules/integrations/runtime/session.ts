@@ -160,7 +160,7 @@ export async function connectRuntimeModule(
   let emitting: Promise<unknown> = Promise.resolve()
   const startedAt = new Date().toISOString()
   let lastRefreshAt: string | null = null
-  const calls: RuntimeStatus['calls'] = { catalog: 0, refresh: 0, invoke: 0, message: 0, history: 0, calendar: 0, options: 0, browse: 0, search: 0, resolve: 0 }
+  const calls: RuntimeStatus['calls'] = { catalog: 0, refresh: 0, invoke: 0, message: 0, history: 0, calendar: 0, options: 0, check: 0, browse: 0, search: 0, resolve: 0 }
   let failedCalls = 0
   let budgetHits = 0
   let droppedTotal = 0

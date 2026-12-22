@@ -53,6 +53,7 @@ export function mergeGrant(grant: V1ExtensionRuntime | undefined, runtime: V1Ext
   return {
     ...runtime,
     network: [...grant.network, ...runtime.network.filter(entry => !grant.network.some(item => item.host === entry.host))],
+    addresses: [...grant.addresses, ...runtime.addresses.filter(entry => !grant.addresses.some(item => item.setting === entry.setting))],
     local, location, sendTo, oauth,
     storageBytes: Math.max(grant.storageBytes, runtime.storageBytes),
     actions: grant.actions || runtime.actions,

@@ -1,10 +1,10 @@
 // The testing kit: runs an extension's module in the sandbox Haku runs it in, with the same request checks and the same
 // CPU, time, size and rate limits. The test supplies the service's answers, the Owner's settings and the time.
 import { dirname, resolve } from 'node:path'
-import { v2StandardCapabilities } from '@haku/contracts'
+import { readAddresses, v2StandardCapabilities } from '@haku/contracts'
 import type { PhotoImage, PhotoPick, V2CapabilityContract } from '@haku/contracts'
 import type { CalendarRangeReport, HistoryReport, HistoryRequest } from '@haku/contracts/v3'
-import { askCalendar, askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
+import { askAddressCheck, askCalendar, askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
 import type { Checked } from '@haku/extension-host/check'
 import type { ConnectionEvent } from '@haku/extension-host/connections'
 import type { RaisedEvent } from '@haku/extension-host/events'
@@ -100,6 +100,9 @@ export async function startModule(options: StartModuleOptions = {}) {
   const events = new Map<string, RaisedEvent>()
   const arrived: ConnectionEvent[] = []
   const store = options.store ?? new Map<string, string>()
+  // A link over https is on the internet, and one over http on the Owner's network.
+  const linked = runtime.settings.flatMap(({ key, type }) => type === 'addresses' ? readAddresses(values[key] ?? '[]').map(({ url }) => new URL(url)) : [])
+  const onInternet = new Set([...runtime.network.map(({ host }) => host), ...linked.filter(({ protocol }) => protocol === 'https:').map(({ hostname }) => hostname)])
   const runner = await startRunner({
     code: release.module, runtime, values, household: options.household ?? null, store,
     limits: { ...defaultRunnerLimits, ...options.limits }, now: () => time,
@@ -107,8 +110,8 @@ export async function startModule(options: StartModuleOptions = {}) {
       : { accessToken: options.signedIn, refreshToken: 'test', expiresAt: Number.MAX_SAFE_INTEGER, signedInAt: new Date(time).toISOString() }, save: async () => {} },
     onLog: (level, message) => { logs.push({ level, message }) },
     events: { raise: event => { events.set(event.id, event); return undefined }, resolve: id => { events.delete(id) } },
-    // Names resolve to a made-up address that passes the checks: public for a declared host, local for a device.
-    resolve: async name => [runtime.network.some(({ host }) => host === name) ? '8.8.8.8' : '192.168.1.50'],
+    // Names resolve to a made-up address that passes the checks: public for a declared host or an https link, local for the rest.
+    resolve: async name => [onInternet.has(name) ? '8.8.8.8' : '192.168.1.50'],
     route: options.route,
     onConnectionEvent: event => { arrived.push(event) },
     respond: async sent => {
@@ -177,6 +180,16 @@ export async function startModule(options: StartModuleOptions = {}) {
     /** Searches a `choices` setting, as the Owner types. */
     async search(setting: string, query = '') {
       return await call('options', [setting, { query }]) as RuntimeSettingOption[]
+    },
+    /** Asks the module what a link in an `addresses` setting is, as when the Owner pastes it. */
+    async check(setting: string, id: string) {
+      const answer = await askAddressCheck({ call: async (handler, args) => {
+        const result = await runner.call(handler, args)
+        calls.push({ handler, cpuMs: result.cpuMs, wallMs: result.wallMs })
+        return result
+      } }, { key: setting, id })
+      if ('problem' in answer) throw new ModuleError(`check: ${answer.problem}`)
+      return answer
     },
     /** The photos the module offers with `runtime.photos`, read as Haku reads them. */
     photos: {

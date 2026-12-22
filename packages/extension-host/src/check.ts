@@ -48,6 +48,16 @@ export function checkReports(value: unknown, contracts: Contracts): Checked<Reco
   })
 }
 
+/** What a module makes of a link the Owner pasted (HAK-554): what it is called and holds, or why it can't be used. */
+export type AddressCheck = { label: string | null; detail: string | null } | { problem: string }
+export async function askAddressCheck(runner: Pick<Runner, 'call'>, { key, id }: { key: string; id: string }): Promise<AddressCheck> {
+  const { value, error } = await runner.call('check', [{ key, id }])
+  if (error !== undefined) return { problem: error.replace(/^(?:[A-Z]\w*)?Error: /, '').slice(0, 300) }
+  const text = (item: unknown) => typeof item === 'string' ? item.replace(/[\p{Cc}\p{Cs}]/gu, ' ').trim().slice(0, 120).trim() || null : null
+  const { label, detail } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  return { label: text(label), detail: text(detail) }
+}
+
 /** Asks a module for a calendar's events on some dates as Haku does, and shapes the answer. */
 export async function askCalendar(runner: Pick<Runner, 'call'>, { key, start, end, zone, maxItems }: { key: string; start: string; end: string; zone: string; maxItems: number }, now: number):
 Promise<Partial<CalendarDatesOutcome> & Omit<CallResult, 'value'>> {

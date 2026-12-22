@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { connectionSettingType, parseConnectionSettingValue, readLocation } from '@haku/contracts'
-import { createBroker } from './broker.ts'
+import { addressSecrets, createBroker, savedAddresses } from './broker.ts'
 import { createCalendars } from './calendar.ts'
 import { createConnections } from './connections.ts'
 import type { ConnectionEvent } from './connections.ts'
@@ -31,7 +31,7 @@ const runnerPath = `${here}/runner.${import.meta.url.endsWith('.ts') ? 'ts' : 'j
 const startDeadlineMs = 10_000
 /** Handlers that shape hundreds of items get more CPU time than the rest. */
 const cpuBudget: Partial<Record<RunnerHandler, 'catalogCpuMs' | 'resolveCpuMs'>> = {
-  catalog: 'catalogCpuMs', history: 'catalogCpuMs', calendar: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', resolve: 'resolveCpuMs',
+  catalog: 'catalogCpuMs', history: 'catalogCpuMs', calendar: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', check: 'catalogCpuMs', resolve: 'resolveCpuMs',
 }
 
 export type RunnerStore = Map<string, string>
@@ -90,7 +90,7 @@ export async function startRunner(options: {
   }))
   let settings = readSettings(options.values)
   // A service may repeat a key back in an error. What the module says about it is shown and logged without the key.
-  const secrets = options.runtime.settings.flatMap(setting => setting.secret && (options.values[setting.key]?.length ?? 0) >= 4 ? [options.values[setting.key]!] : [])
+  const secrets = [...addressSecrets(savedAddresses(options.runtime, options.values).values()), ...options.runtime.settings.flatMap(setting => setting.secret && (options.values[setting.key]?.length ?? 0) >= 4 ? [options.values[setting.key]!] : [])]
   const clean = (text: string) => secrets.reduce((cleaned, secret) => cleaned.replaceAll(secret, '•••'), text).slice(0, 500)
   function readResult({ value, error, keyRejected, cpuMs, wallMs }: Extract<RunnerReply, { type: 'result' }>): CallResult {
     if (error === undefined) return { value, cpuMs, wallMs }

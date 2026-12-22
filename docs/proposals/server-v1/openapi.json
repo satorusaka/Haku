@@ -2348,6 +2348,96 @@
         }
       }
     },
+    "/api/v1/integrations/address-check": {
+      "post": {
+        "operationId": "checkIntegrationAddress",
+        "summary": "Ask an extension what a pasted link is before saving it",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationAddressCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "extensionId",
+                  "key",
+                  "url"
+                ],
+                "properties": {
+                  "extensionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Owner only. Runs the extension's check on a link for one of its `addresses` settings, without saving it. The link is not logged or returned."
+      }
+    },
     "/api/v1/integrations/address-test": {
       "post": {
         "operationId": "testIntegrationAddress",
@@ -17168,6 +17258,67 @@
                     }
                   }
                 }
+              }
+            }
+          }
+        ]
+      },
+      "IntegrationAddressCheck": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "result",
+              "label",
+              "detail"
+            ],
+            "properties": {
+              "result": {
+                "const": "found"
+              },
+              "label": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 120
+              },
+              "detail": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 120
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "result",
+              "message"
+            ],
+            "properties": {
+              "result": {
+                "const": "refused"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "result",
+              "fingerprint"
+            ],
+            "properties": {
+              "result": {
+                "const": "untrustedCertificate"
+              },
+              "fingerprint": {
+                "type": "string"
               }
             }
           }

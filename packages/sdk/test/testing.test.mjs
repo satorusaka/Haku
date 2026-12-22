@@ -61,6 +61,24 @@ test('asks for a calendar’s events on any dates, and throws for an answer Haku
   await assert.rejects((await start(t, code)).calendar('family', '2027-03-01', '2027-04-01'), /declare runtime.calendar/)
 })
 
+test('fills in a saved address, and names one the Owner pasted', async t => {
+  const settings = [{ key: 'pages', label: 'Pages', type: 'addresses', maxItems: 5, addresses: { item: 'page', guides: [{ title: 'Any', steps: ['Copy the link'] }] } }]
+  const runtime = { addresses: [{ setting: 'pages', purpose: 'Reads your pages' }] }
+  const module = await start(t, `${catalog}export const refresh = async ctx => { await ctx.fetch(ctx.address('pages', 'home')); return [] }
+  export const check = async (ctx, { key, id }) => {
+    const answer = await ctx.fetch(ctx.address(key, id))
+    if (!answer.ok) throw new Error('Gone')
+    return { label: await answer.text(), detail: '1 page' }
+  }`, { settings, runtime }, {
+    settings: { pages: [{ id: 'home', label: 'Home', url: 'https://pages.example.com/secret' }, { id: 'nas', url: 'http://nas.local/gone' }] },
+    respond: ({ url }) => url.pathname === '/secret' ? new Response('Our page') : new Response('', { status: 404 }),
+  })
+  await module.refresh(['a'])
+  assert.equal(module.requests[0].url.href, 'https://pages.example.com/secret')
+  assert.deepEqual(await module.check('pages', 'home'), { label: 'Our page', detail: '1 page' })
+  await assert.rejects(module.check('pages', 'nas'), /check: Gone/)
+})
+
 test('refuses settings an Owner couldn’t save', async t => {
   await assert.rejects(start(t, `${catalog}export const refresh = () => []`, { settings: [{ key: 'apiKey', label: 'API key', secret: true }] }), /apiKey: /)
 })

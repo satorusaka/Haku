@@ -105,6 +105,7 @@ const ctx = {
     return r;
   },
   secret: key => host.secret(String(key)),
+  address: (key, id) => host.secret(String(key) + '.' + String(id)),
   keyRejected: message => Object.assign(new Error(message == null ? '' : String(message)), { name: 'KeyRejected' }),
   get settings() { return callData.settings },
   get household() { return callData.household },
@@ -184,7 +185,7 @@ function installHost() {
   define('store', asyncCall('store'))
   define('connection', asyncCall('connection'))
   define('event', asyncCall('event'))
-  define('secret', key => vm.newString(`⁣haku-secret:${nonce}:${vm.getString(key).slice(0, 32)}⁣`))
+  define('secret', key => vm.newString(`⁣haku-secret:${nonce}:${vm.getString(key).slice(0, 64)}⁣`))
   define('log', (level, message) => { log(vm.getString(level), vm.getString(message)) })
   vm.setProp(vm.global, '__host', host)
   host.dispose()
