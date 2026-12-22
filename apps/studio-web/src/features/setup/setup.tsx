@@ -33,7 +33,7 @@ import { SettingsForm } from "@/features/settings/household-settings"
 import { useSession } from "@/session/session"
 import { useMediaQuery } from "@/shell/use-media-query"
 import { AccountStep } from "./account-step"
-import { CalendarRow, isCalendar } from "./calendar-row"
+import { CalendarRow, isCalendar, SkippedCalendarRow } from "./calendar-row"
 import { SetupLayout, SetupRow, setupCard, setupSteps, type SetupStep } from "./setup-layout"
 import { plannedHome, starterConfiguration, type Sources, type Starter, type Tile } from "./starters"
 import { setupLook, WaitingScreen, Wall } from "./wall"
@@ -413,6 +413,7 @@ function PageStep({ display: found, sources, go, frame }: StepProps) {
 // ── Done ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 function DoneStep({ display: found, sources, leave, frame }: StepProps) {
+  const phone = useMediaQuery("(width < 768px)")
   const display = found!
   const integrations = useIntegrations()
   const weather = useProviders().data?.find(isWeather)
@@ -442,6 +443,7 @@ function DoneStep({ display: found, sources, leave, frame }: StepProps) {
       look={settings.data && { style: editorStyle(settings.data), background: settings.data.settings.background }} />,
     actions: <Next onClick={() => leave()}>Go to Overview</Next>,
     children: <div className={setupCard}>
+      <SkippedCalendarRow phone={phone} />
       {rows.map(row => <SetupRow key={row.title} icon={<StudioIcon icon={row.icon} />} title={row.title} note={row.note}>
         <Button variant="outline" size="sm" aria-label={row.title} onClick={() => leave(row.to)}>{row.action}</Button>
       </SetupRow>)}

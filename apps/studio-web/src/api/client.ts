@@ -4,6 +4,7 @@ import type { LabelledPick, V1IntegrationProvider } from "@haku/contracts"
 import {
   v1AboutSchema,
   v1AboutReleasesSchema,
+  v1IntegrationAddressAccountSchema,
   v1IntegrationAddressCheckSchema,
   v1IntegrationAddressTestSchema,
   v1IntegrationSettingOptionsSchema,
@@ -288,6 +289,9 @@ export const studioApi = {
   /** Asks an extension's code what a pasted link is, without saving it (HAK-554). */
   checkIntegrationAddress: (body: { extensionId: string; key: string; url: string }) =>
     apiV1("/integrations/address-check", v1IntegrationAddressCheckSchema, { method: "POST", body }),
+  /** Signs in to a calendar server and lists its calendars, without saving anything (HAK-557). */
+  checkAddressAccount: (body: { extensionId: string; key: string; url: string; username: string; password: string } | { integrationId: string; key: string; account: string; password?: string }) =>
+    apiV1("/integrations/address-account", v1IntegrationAddressAccountSchema, { method: "POST", body }),
   testIntegration: (body: ConnectionConfig) => apiV1("/integrations/test", v1IntegrationTestSchema, { method: "POST", body }),
   /** Connections start with device control on unless allowDeviceControl is false. */
   createIntegration: (body: Omit<ConnectionConfig, "name"> & { name?: string; allowDeviceControl: boolean }) => apiV1("/integrations", v1IntegrationSchema, { method: "POST", body }),

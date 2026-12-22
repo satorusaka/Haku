@@ -195,7 +195,7 @@ try {
   const fixtureAddress = Object.values(networkInterfaces()).flat().find(item =>
     item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
   integrations = createIntegrationLifecycle(pool, randomBytes(32), {
-    runtimeTesting: { ...fakeOpenMeteo, respond: async request => fakeCalendar(request.url) ?? fakeOpenMeteo.respond(request) },
+    runtimeTesting: { ...fakeOpenMeteo, respond: async request => fakeCalendar(request) ?? fakeOpenMeteo.respond(request) },
   })
   displayEvents = createDisplayEvents(pool, integrations.observations)
   commands = createRuntimeCommands(pool, integrations)
