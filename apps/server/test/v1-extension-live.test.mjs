@@ -30,6 +30,7 @@ async function start(t, { testing = {}, live = true, pong = true, states = { lam
   let server = await serve(0)
   const { port } = server.address()
   home.push = (key, value) => { states[key] = value; for (const socket of home.sockets) socket.send(JSON.stringify({ changed: { [key]: value } })) }
+  home.burst = messages => { for (const socket of home.sockets) for (const message of messages) socket.send(JSON.stringify(message)) }
   home.drop = () => { for (const socket of home.sockets) socket.terminate() }
   home.stop = () => new Promise(resolve => { home.drop(); server.close(() => resolve()) })
   home.start = async () => { server = await serve(port) }
@@ -40,7 +41,7 @@ let loaded = false
 const load = async ctx => { const { answer } = await ctx.connections.request('home', { type: 'states' }); if (answer.error) throw new Error(answer.error); states = answer.states; loaded = true }
 const report = keys => keys.filter(key => key in states).map(key => ({ key, capability: '${number}', value: { value: states[key], unit: '°C' } }))
 globalThis.__module = {
-  catalog: async ctx => { await ctx.connections.open('home', 'ws://home.lan:8123/'); await load(ctx); return Object.keys(states).map(key => ({ key, label: key, capabilities: ['${number}'] })) },
+  catalog: async ctx => { await ctx.connections.open('home', 'ws://home.lan:8123/'); await load(ctx); const list = Object.keys(states).map(key => ({ key, label: key, capabilities: ['${number}'] })); while (list.length) await ctx.resources.upsert(list.splice(0, 1000)) },
   refresh: async (ctx, keys) => { if (!loaded) await load(ctx); return report(keys) },
   message: async (ctx, events) => {
     const changed = {}
@@ -159,6 +160,17 @@ test('10,000 changes at once all arrive, and each value ends at its newest', asy
   await until(() => read('sensor.0')[1] === 10_000, 'the last change arrives')
   for (const [key, value] of Object.entries(home.states)) assert.deepEqual(read(key), ['ready', value])
   assert.equal((await session.status()).droppedMessages, 0)
+})
+
+test('large messages are handed over a few at a time, so what a module says about them fits one answer', async t => {
+  const names = Array.from({ length: 4000 }, (_, index) => `sensor_number_${index}`)
+  const { home, read, until, session } = await start(t, { states: Object.fromEntries(names.map(name => [name, 0])) })
+  // Eight messages of about 100 KB arrive at once. Reports on all of them together would be over 256 KiB.
+  home.burst(Array.from({ length: 8 }, (_, part) => ({
+    changed: Object.fromEntries(names.slice(part * 500, part * 500 + 500).map(name => [name, 7])), attributes: 'x'.repeat(80_000),
+  })))
+  await until(() => names.every(name => read(name)[1] === 7), 'every change arrives')
+  assert.equal((await session.status()).failedCalls, 0)
 })
 
 test('a module that falls too far behind reads everything again instead of catching up', async t => {

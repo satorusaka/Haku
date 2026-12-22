@@ -39,6 +39,8 @@ const eventQueue = 500
  */
 const liveQueue = { messages: 20_000, bytes: 16 * 1024 * 1024 }
 const rushMs = 500
+/** The most message data handed over in one call, unless one message alone is larger: what a module says about it all has to fit one answer. */
+const batchBytes = 128 * 1024
 /** The least time between two lists a module asks for with `ctx.resources.reload`. */
 const relistGapMs = 10_000
 const frameKinds = new Set(['catalog', 'resources.changed', 'observations', 'baseline.end', 'result', 'ready'])
@@ -334,8 +336,17 @@ export async function connectRuntimeModule(
       while ((events.length || (dropped && !rushing)) && !signal.aborted) {
         // What came before a connection opened again is not handed over with what came after.
         const reopened = events.findIndex(({ type }, index) => index > 0 && type === 'open')
-        const batch = events.splice(0, reopened < 0 ? eventsPerCall : Math.min(eventsPerCall, reopened))
-        queuedBytes -= batch.reduce((sum, event) => sum + messageBytes(event), 0)
+        const most = Math.min(eventsPerCall, events.length, reopened < 0 ? Infinity : reopened)
+        let count = 0
+        let bytes = 0
+        while (count < most) {
+          const size = messageBytes(events[count]!)
+          if (count && bytes + size > batchBytes) break
+          bytes += size
+          count++
+        }
+        const batch = events.splice(0, count)
+        queuedBytes -= bytes
         let again = batch[0]?.type === 'open' && follow()
         if (dropped && !rushing) {
           batch.unshift({ connection: '*', type: 'dropped', dropped })
