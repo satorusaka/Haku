@@ -3,9 +3,9 @@
 // while the fan is on, and holds still in Low power and under reduced motion. The state line reads "50% · Sleep" (the
 // speed and the preset). The More drawer holds power and speed, the preset, oscillation and direction (and a fan
 // group's fans); a long press opens it.
-import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget, preview } from '@haku/sdk/v3'
+import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
-import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
+import type { V3Node, V3Predicate, V3Ref } from 'haku-sdk/v3'
 import { groupState, membersSection, secondary, withFailure } from './switches.ts'
 
 // v2's compact named control: shallow block insets leave room for two name lines and the state.

@@ -5,7 +5,7 @@ This is the first working scene slice in the SDK v3 contract. It builds JSON at 
 ## Watch authoring
 
 ```ts
-import { clock, hand, line, mul, repeat, rotate, scene, stack, text, widget } from '@haku/sdk/v3'
+import { clock, hand, line, mul, repeat, rotate, scene, stack, text, widget } from 'haku-sdk/v3'
 
 const face = scene([100,100], [
   repeat(60, i => rotate(mul(i,6),50,50,line(50,5,50,9,1,'accent'))),

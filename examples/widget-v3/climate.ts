@@ -1,4 +1,4 @@
-import { bleed, capsule, cell, choice, choiceRow, disc, drawer, environment, fixed, flex, grid, icon, input, listSetting, modify, more, optionIconsSetting, padding, pairRow, preferred, rule, section, setting, stack, stepper, stepperRow, text, toggle, toggleRow, value, when, widget, preview } from '@haku/sdk/v3'
+import { bleed, capsule, cell, choice, choiceRow, disc, drawer, environment, fixed, flex, grid, icon, input, listSetting, modify, more, optionIconsSetting, padding, pairRow, preferred, rule, section, setting, stack, stepper, stepperRow, text, toggle, toggleRow, value, when, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
 import { adjustmentSettings, numericAdjustment } from './adjustment.ts'
 import { withFailure } from './switches.ts'

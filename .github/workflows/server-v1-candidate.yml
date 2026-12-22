@@ -75,6 +75,8 @@ jobs:
           done
           if (( scan_failed != 0 )); then exit "$scan_failed"; fi
           cp "$scanner_dir/cache/db/metadata.json" "$RUNNER_TEMP/haku-candidate/vulnerability-db.json"
+      # The live connection check below runs outside the images.
+      - run: npm ci
       - name: Exercise the scanned images through Compose
         run: |
           HAKU_VERIFY_APP_IMAGE="haku:$CANDIDATE_VERSION" HAKU_VERIFY_POSTGRES_IMAGE="haku-postgres:$CANDIDATE_VERSION" \

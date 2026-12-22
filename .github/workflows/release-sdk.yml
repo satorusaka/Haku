@@ -1,0 +1,27 @@
+name: Release haku-sdk
+
+on:
+  push:
+    tags: ['haku-sdk-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Check the tag matches the version
+        run: test "$GITHUB_REF_NAME" = "haku-sdk-v$(node -p "require('./packages/sdk/package.json').version")"
+      - run: npm ci
+      - run: node packages/sdk/scripts/pack.mjs "$RUNNER_TEMP/haku-sdk"
+      - run: node packages/sdk/scripts/try-package.mjs "$RUNNER_TEMP"/haku-sdk/*.tgz
+      - run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/haku-sdk/*.tgz --title "$GITHUB_REF_NAME" --latest=false --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

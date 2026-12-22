@@ -1,4 +1,4 @@
-import { chart, fit, historyInput, plot, verticalFade, widget, windowTime, preview } from '@haku/sdk/v3'
+import { chart, fit, historyInput, plot, verticalFade, widget, windowTime, preview } from 'haku-sdk/v3'
 import { moment, indoor } from './samples.ts'
 
 // Six hours of temperature with a comfort threshold (Widget Framework doc 17, plot 1). The 2×2 is a filled sparkline;

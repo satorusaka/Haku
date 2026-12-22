@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { allocateTracks, snapEdges } from '../src/v3/layout.ts'
 import { validateManifest } from '@haku/contracts/v3'
-import { widget, label, grid, flex, fixed, intrinsic, cell, value, alternatives, modify, frame, overlay } from '@haku/sdk/v3'
+import { widget, label, grid, flex, fixed, intrinsic, cell, value, alternatives, modify, frame, overlay } from 'haku-sdk/v3'
 
 const need = (start,span,minimum,preferred=minimum) => ({start,span,minimum,preferred})
 test('v3 tracks assign fixed, intrinsic and spanning flexible content in document 14 order',()=>{

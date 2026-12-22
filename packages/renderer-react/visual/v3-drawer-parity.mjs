@@ -3,7 +3,7 @@
 // one PNG per theme for side-by-side review.
 import { chromium } from 'playwright'
 import { build } from 'vite'
-import { choiceRow, drawer, input, levelRow, more, section, toggleRow, widget } from '@haku/sdk/v3'
+import { choiceRow, drawer, input, levelRow, more, section, toggleRow, widget } from 'haku-sdk/v3'
 
 const player = input('player', 'media.playback.v1')
 const manifest = widget('proof.media-drawer', '1.0.0', 'Media', [player], { '2x2': more() }, {}, undefined, drawer([

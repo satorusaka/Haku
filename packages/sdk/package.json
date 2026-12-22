@@ -1,22 +1,29 @@
 {
-  "name": "@haku/sdk",
+  "name": "haku-sdk",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": {
     "./v3": "./src/v3/index.ts",
-    "./runtime": "./src/runtime-module.ts"
+    "./runtime": "./src/runtime-module.ts",
+    "./extension": "./src/extension.ts",
+    "./testing": "./src/testing.ts"
   },
   "bin": {
-    "haku-widget": "./src/v3/cli.ts"
+    "haku": "./src/cli/main.ts"
+  },
+  "scripts": {
+    "pack:sdk": "node scripts/pack.mjs"
   },
   "dependencies": {
     "@haku/contracts": "*",
+    "@haku/extension-host": "*",
     "@haku/renderer-react": "*",
+    "esbuild": "0.28.2",
     "playwright-core": "1.65.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "6.3.0",
-    "esbuild": "0.28.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "vite": "8.3.8"

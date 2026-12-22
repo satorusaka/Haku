@@ -1,4 +1,4 @@
-import { chart, clock, historyInput, plot, stack, widget, windowTime, zeroBased, preview, presets } from '@haku/sdk/v3'
+import { chart, clock, historyInput, plot, stack, widget, windowTime, zeroBased, preview, presets } from 'haku-sdk/v3'
 import { changeChip, heading, metricSettings, note, noteText, reading } from './bar-parts.ts'
 import { fixedScale } from './chart-parts.ts'
 import { chartPresets } from './presets.ts'

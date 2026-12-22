@@ -1,7 +1,7 @@
 import {
   background, caption, choiceSetting, clip, historyInput, joined, modify, padding, preview, setting, stack, text, textSetting, tone, value, widget,
   type V3Node,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 import { periodSetting, perPeriod, nameCaption } from './chart-parts.ts'
 import { energyToday, moment } from './samples.ts'
 

@@ -5,7 +5,7 @@ import { effectiveReaction, isEventKind, v3DisplayReactionsSchema, v3EventKinds 
 import type { V3DisplayReactions, V3EventKind, V3Reaction } from '@haku/contracts/v3'
 import type { Pool } from 'pg'
 import type { ObservationCache } from '../integrations/observations.ts'
-import type { EventSink, RaisedEvent } from '../integrations/runtime/events.ts'
+import type { EventSink, RaisedEvent } from '@haku/extension-host/events'
 
 // Display events (doc 29, HAK-326; Smart rotate, ADR-026, before it). Occurrences of the host's event kinds come from
 // the reports the server already keeps (media playing, a calendar event starting) and from extension modules'

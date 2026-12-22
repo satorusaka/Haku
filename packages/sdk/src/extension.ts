@@ -1,0 +1,33 @@
+// What `haku.config.ts` exports: everything about an extension except its built files. `haku build` turns it into the
+// release Haku installs (haku-extension.json and the files it lists).
+import type { V2CapabilityDefinition, v1ExtensionManifestSchema } from '@haku/contracts'
+import type { V3Manifest } from '@haku/contracts/v3'
+import type { z } from 'zod'
+
+type ManifestInput = z.input<typeof v1ExtensionManifestSchema>
+/** One value the Owner enters for a connection, such as an API key. */
+export type ExtensionSetting = NonNullable<NonNullable<ManifestInput['connection']>['settings']>[number]
+/** A report shape the extension adds, named `<extension id>.<name>.v<number>`. */
+export type CapabilityDefinition = V2CapabilityDefinition
+
+export type ExtensionConfig = Pick<ManifestInput, 'id' | 'title' | 'description' | 'icon' | 'repository' | 'version'> & {
+  /** Widgets built with `haku-sdk/v3`. */
+  widgets?: V3Manifest[]
+  capabilities?: CapabilityDefinition[]
+  settings?: ExtensionSetting[]
+  /** Code Haku runs in its sandbox, and everything it may reach. The Owner approves this before installing. */
+  runtime?: Omit<NonNullable<ManifestInput['runtime']>, 'module'> & {
+    /** The module's entry file, relative to haku.config.ts. */
+    module: string
+  }
+}
+
+/** Describes an extension. Export it as the default of `haku.config.ts`. */
+export function defineExtension(config: ExtensionConfig): ExtensionConfig {
+  return config
+}
+
+/** Types a capability definition, so its schema is checked as you write it. */
+export function defineCapability<const Definition extends CapabilityDefinition>(definition: Definition): Definition {
+  return definition
+}

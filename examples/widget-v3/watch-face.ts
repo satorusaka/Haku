@@ -1,7 +1,7 @@
 import {
   type V3SceneMark, choiceSetting, circle, clock, compare, icon, select, glide, group, line, row, scene, sceneText, bleed, modify, setting, slot,
   level, slotDeclaration, stack, text, toggleSetting, when, widget,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 
 // A Full Page-ready analog face (doc 28 step 6). Three styles share one hand and pivot construction. Geometry is
 // computed here and shipped as literals, so the host resolves no expressions per tick. As a Full Page face (doc 29) it

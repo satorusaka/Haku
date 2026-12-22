@@ -1,5 +1,5 @@
-import { background, cell, clip, clock, flex, frame, grid, icon, level, modify, padding, preview, repeatList, rule, span, text, value, when, widget } from '@haku/sdk/v3'
-import type { V3Node, V3Ref } from '@haku/sdk/v3'
+import { background, cell, clip, clock, flex, frame, grid, icon, level, modify, padding, preview, repeatList, rule, span, text, value, when, widget } from 'haku-sdk/v3'
+import type { V3Node, V3Ref } from 'haku-sdk/v3'
 import { forecast, moment } from './samples.ts'
 import { column, conditionText, daily, degrees, field, glyph, hourly, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
 import type { Typography } from './weather-pages.ts'

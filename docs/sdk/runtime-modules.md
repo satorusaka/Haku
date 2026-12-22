@@ -6,7 +6,7 @@ A runtime module is a small JavaScript file that connects an outside service to 
 
 ## Ship a module in an extension
 
-Add the module to the release and a `runtime` block to `haku-extension.json`. Its settings are the extension's `connection.settings`:
+Declare the module and what it may reach under `runtime` in `haku.config.ts`, and what the Owner enters under `settings` ([getting started](getting-started.md)). `haku build` writes both into `haku-extension.json`, where the settings are `connection.settings` and `module` has the built file's digest:
 
 ```json
 "connection": {
@@ -36,22 +36,22 @@ Installing a release with a module needs `allowRuntime: true` in the request, wh
 
 ## Run a module on your machine
 
-From a Haku checkout, `npm run runtime:dev -- <extension folder>` runs the module in the same sandbox, with the same request checker and limits, as Haku does (HAK-214). The folder holds `haku-extension.json`, the built module and the capability files it names. Nothing is installed and no server is needed.
+`haku dev`, from [haku-sdk](getting-started.md), runs the module in the same sandbox, with the same request checker and limits, as Haku does (HAK-214). It builds the module from `haku.config.ts`, or takes a folder with a built release. Nothing is installed and no server is needed.
 
 ```sh
-npm run runtime:dev -- ../haku-sg-bus-arrivals --settings settings.json --household 1.2857,103.8269,Asia/Singapore --refreshes 2
+npx haku dev --settings settings.json --household 1.2857,103.8269,Asia/Singapore --refreshes 2
 ```
 
 - `--settings` is a JSON file of the values an Owner would type, secrets included. It stays on your machine. Values are checked against their setting types, and defaults fill the rest.
 - `--household` gives the location the module asks for.
 - `--refreshes` calls refresh up to 10 times. `--key` limits it to the resources you name.
 
-It prints the catalog and each report, with ✓ or ✗ by what Haku would accept, then the requests it refused by host and the module's log. It exits 1 when anything would be dropped. It also warns when the module no longer matches the sha256 in the manifest.
+It prints the catalog and each report, with ✓ or ✗ by what Haku would accept, then the requests it refused by host and the module's log. It exits 1 when anything would be dropped.
 
-For type checking, `@haku/sdk/runtime` exports `RuntimeModule`, `RuntimeContext` and `defineRuntimeModule`:
+For type checking, `haku-sdk/runtime` exports `RuntimeModule`, `RuntimeContext` and `defineRuntimeModule`:
 
 ```ts
-import { defineRuntimeModule } from '@haku/sdk/runtime'
+import { defineRuntimeModule } from 'haku-sdk/runtime'
 
 export const { catalog, refresh } = defineRuntimeModule<{ address: string; every: number }>({
   async catalog(ctx) { return [{ key: 'nas', label: 'NAS', capabilities: ['sensor.number.v1'] }] },
@@ -102,13 +102,7 @@ The registry's `runtime` block is the server's own shape: `household` holds the 
 
 ## The module
 
-The file is a script that sets `globalThis.__module`. Build it with esbuild and the SDK's preset, which bundles the entry's exports the way Haku loads them and stops at any Node-only import:
-
-```js
-import { build } from 'esbuild'
-import { runtimeModuleBuildOptions } from '@haku/sdk/runtime'
-await build(runtimeModuleBuildOptions('src/runtime.ts', 'release/runtime.js'))
-```
+The built file is a script that sets `globalThis.__module`. `haku build` bundles the entry's exports that way, and stops at any Node-only import. The preset it passes to esbuild is `runtimeModuleBuildOptions` in `haku-sdk/runtime`.
 
 The entry exports handlers, and Haku calls them:
 
@@ -208,7 +202,7 @@ A widget asks for a profile: a kind, a window (`6h`, `24h` and `7d` end now; `lo
 
 Haku sets the kind, window, zone, resolution, `maxItems`, `generatedAt` and `revision` itself, derives the summary (latest, low, high, known total), and checks the report against the contract: bad instants, reversed or overlapping spans, items outside the window, a future `asOf` or too many items refuse the whole report, and the refusal shows in the connection's status log. Return null for a resource without history.
 
-Reports are cached per resource and profile until their `freshUntil`, and every reader shares one call. When a later call fails, readers keep the last good report, which already reads as stale. Displays read history at `/api/v1/runtime/resource-history/{resourceId}` for resources their published revision binds, Studio at `/api/v1/spaces/{spaceId}/resource-history/{resourceId}` and `/api/v1/owner/resource-history/{resourceId}`, each with `kind`, `window`, `resolution` and `maxItems` in the query. Only v3 widgets have history inputs, and they run in the v3 lab for now, so nothing published reads these routes yet. Try a module's history with `npm run runtime:dev -- <folder> --history sample:6h:raw:72`.
+Reports are cached per resource and profile until their `freshUntil`, and every reader shares one call. When a later call fails, readers keep the last good report, which already reads as stale. Displays read history at `/api/v1/runtime/resource-history/{resourceId}` for resources their published revision binds, Studio at `/api/v1/spaces/{spaceId}/resource-history/{resourceId}` and `/api/v1/owner/resource-history/{resourceId}`, each with `kind`, `window`, `resolution` and `maxItems` in the query. Only v3 widgets have history inputs, and they run in the v3 lab for now, so nothing published reads these routes yet. Try a module's history with `haku dev --history sample:6h:raw:72`.
 
 ### Connections and exchanges
 

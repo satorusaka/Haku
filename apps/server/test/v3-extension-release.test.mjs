@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ExtensionReleaseError, sha256, validateExtensionRelease } from '../src/v1/modules/extensions/release.ts'
+import { ExtensionReleaseError, sha256, validateExtensionRelease } from '@haku/extension-host/release'
 import { checkWidgetCapabilities } from '../src/v1/modules/extensions/capabilities.ts'
 
 // Extensions may ship widget format 3 (ADR-042): the release check runs the shared v3 parser over the standard

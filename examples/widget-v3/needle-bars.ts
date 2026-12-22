@@ -1,7 +1,7 @@
 import {
   caption, chart, colorSetting, fit, historyInput, joined, level, numberSetting, plot, preview, setting, stack, text, textSetting,
   value, widget, windowTime,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 import { studyCo2 } from './chart-samples.ts'
 import { fixedScale, scaleSettings, nameCaption } from './chart-parts.ts'
 import { moment } from './samples.ts'

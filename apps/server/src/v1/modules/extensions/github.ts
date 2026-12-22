@@ -2,7 +2,7 @@ import { extensionRepositorySchema, extensionVersionSchema, v1ExtensionCatalogSc
 import { z } from 'zod'
 import { V1Problem } from '../../problem.ts'
 import { HttpReadError, readHttpBytes, readHttpJson } from '../integrations/bounded-http.ts'
-import { ExtensionReleaseError, manifestMaxBytes, manifestPath, releaseCompatibility, sha256, validateExtensionRelease } from './release.ts'
+import { ExtensionReleaseError, manifestMaxBytes, manifestPath, releaseCompatibility, sha256, validateExtensionRelease } from '@haku/extension-host/release'
 
 const commitSha = z.string().regex(/^[a-f0-9]{40}$/)
 const gitObject = z.object({ type: z.enum(['tag', 'commit']), sha: commitSha })

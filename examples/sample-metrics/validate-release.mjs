@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
 import { v1ExtensionCatalogSchema, v1ExtensionManifestSchema } from '@haku/contracts'
-import { manifestMaxBytes, validateExtensionRelease } from '../../apps/server/src/v1/modules/extensions/release.ts'
+import { manifestMaxBytes, validateExtensionRelease } from '@haku/extension-host/release'
 
 const [input, option] = process.argv.slice(2)
 const schemas = { catalog: v1ExtensionCatalogSchema, manifest: v1ExtensionManifestSchema }

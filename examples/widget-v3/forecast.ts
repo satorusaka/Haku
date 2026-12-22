@@ -1,4 +1,4 @@
-import { preview, setting, stack, widget } from '@haku/sdk/v3'
+import { preview, setting, stack, widget } from 'haku-sdk/v3'
 import { parts, settings as nameSettings, tinted, weather } from './weather-parts.ts'
 import { forecast, moment } from './samples.ts'
 

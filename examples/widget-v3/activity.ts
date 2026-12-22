@@ -1,6 +1,6 @@
 import {
   type V3Ref, arc, glide, group, input, mapClamp, numberSetting, scene, setting, stack, text, value, widget, preview
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 import { moment } from './samples.ts'
 
 // Three daily goals as concentric rings: a second geometry consumer after the Watch, using arcs with round caps.

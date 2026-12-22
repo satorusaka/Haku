@@ -5,34 +5,32 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { providerBatchSize, v2StandardCapabilities } from '@haku/contracts'
 import { historyWindowSpan, negotiateHistory } from '@haku/contracts/v3'
 import type { HistoryRequest } from '@haku/contracts/v3'
-import { shapeHistory } from './history.ts'
-import type { RuntimeHistoryOutcome } from './history.ts'
+import { shapeHistory } from '@haku/extension-host/history'
+import type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
 import type { ProviderFrame, ProviderInvocation, V2CapabilityRegistry } from '@haku/contracts'
 import { ProviderProtocolError, createProviderIngress } from '../provider-ingress.ts'
 import { EndpointError } from '../endpoint-policy.ts'
 import type { ConnectionContext } from '../connection-context.ts'
 import type { ProviderEvent, ProviderSessionOutcome } from '../provider-events.ts'
-import type { OAuthState } from './broker.ts'
-import { startRunner } from './host.ts'
-import type { Runner } from './host.ts'
-import type { ConnectionEvent } from './connections.ts'
-import type { RuntimeModuleDefinition, RuntimeModuleRegistry } from './registry.ts'
+import type { OAuthState } from '@haku/extension-host/broker'
+import { startRunner } from '@haku/extension-host/host'
+import { eventsPerCall, keysPerCall } from '@haku/extension-host/protocol'
+import type { Runner } from '@haku/extension-host/host'
+import type { ConnectionEvent } from '@haku/extension-host/connections'
+import type { RuntimeModuleDefinition, RuntimeModuleRegistry } from '@haku/extension-host/registry'
 import type { RuntimeStore } from './store.ts'
 
 /** Consecutive failed refreshes before the connection goes offline and the lifecycle backs off. */
 const breakerFailures = 5
-/** Keys per `refresh` call, so one call stays inside its CPU budget. */
-const keysPerCall = 20
-/** Connection events per `message` call, and the most Haku queues while the module catches up. */
-const eventsPerCall = 50
+/** The most connection events Haku queues while the module catches up. */
 const eventQueue = 500
 const frameKinds = new Set(['catalog', 'resources.changed', 'observations', 'baseline.end', 'result', 'ready'])
 /** The most capabilities a module's ready frame advertises. */
 const maxReadyCapabilities = 16
 /** The most search results a module's `options` handler returns (doc 12). */
 const optionsMax = 50
-export type { RuntimeHistoryOutcome } from './history.ts'
-import type { EventSink } from './events.ts'
+export type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
+import type { EventSink } from '@haku/extension-host/events'
 
 export type RuntimeOptions = {
   /** The kill switch: HAKU_V1_EXTENSION_RUNTIME=off refuses every module, installed or registered. */

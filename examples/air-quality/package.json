@@ -1,0 +1,12 @@
+{
+  "name": "haku-air-quality",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc && haku check",
+    "build": "haku build",
+    "preview": "haku preview",
+    "verify": "haku verify",
+    "test": "node --test"
+  }
+}

@@ -1,4 +1,4 @@
-import { caption, categories, chart, fit, input, plot, stack, widget, preview } from '@haku/sdk/v3'
+import { caption, categories, chart, fit, input, plot, stack, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
 
 // Rooms side by side (Chart Widgets N2, HAK-484): one column per bound sensor on a category scale, named under its bar,

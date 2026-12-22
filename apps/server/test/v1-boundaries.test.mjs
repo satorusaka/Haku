@@ -20,10 +20,9 @@ const isTransportFile = filename => {
   return transports.has(file) || file.startsWith(homeAssistant)
 }
 const sharedChannel = resolve(source, 'platform/home-assistant-socket.ts')
-// Pure history shaping (node:crypto and contracts only), shared by extension runtimes and Home Assistant history (HAK-328).
-const sharedHistory = resolve(integrations, 'runtime/history.ts')
-// The v3 contracts are pure: calendar ranges and history requests (HAK-327, HAK-328).
-const transportPackages = new Set(['@haku/contracts', '@haku/contracts/v3', 'ws', 'zod'])
+// The v3 contracts are pure: calendar ranges and history requests (HAK-327, HAK-328). So is history shaping (node:crypto
+// and contracts only), shared by extension runtimes and Home Assistant history.
+const transportPackages = new Set(['@haku/contracts', '@haku/contracts/v3', '@haku/extension-host/history', 'ws', 'zod'])
 
 test('v1 domain modules stay below composition and provider transports stay independent of application storage', async () => {
   const files = await readdir(modules, { recursive: true })
@@ -40,7 +39,6 @@ test('v1 domain modules stay below composition and provider transports stay inde
       }
       const destination = resolve(dirname(filename), specifier)
       if (destination === sharedChannel && file === `integrations/${homeAssistant}session.ts`) continue
-      if (destination === sharedHistory && isTransport) continue
       assert.ok(destination.startsWith(v1 + '/'), message)
       assert.ok(![resolve(v1, 'app.ts'), resolve(v1, 'main.ts')].includes(destination), message)
       // Only the lifecycle, which runs every provider's session, reaches into a provider's own code.

@@ -1,6 +1,7 @@
 // Starts and talks to one runner process per runtime module (ADR-041, HAK-205).
 import { fork } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { connectionSettingType, parseConnectionSettingValue, readLocation } from '@haku/contracts'
@@ -21,8 +22,11 @@ const packageRoot = (name: string) => {
   const marker = `node_modules/${name}/`
   return entry.slice(0, entry.lastIndexOf(marker) + marker.length - 1)
 }
-const engineTypes = packageRoot('@jitl/quickjs-wasmfile-release-sync').replace(/quickjs-wasmfile-release-sync$/, 'quickjs-ffi-types')
+// The engine's own dependency, found from the engine, wherever a package manager puts it.
+const engineTypes = dirname(dirname(createRequire(import.meta.resolve('quickjs-emscripten-core')).resolve('@jitl/quickjs-ffi-types')))
 const readable = [here, packageRoot('quickjs-emscripten-core'), packageRoot('@jitl/quickjs-wasmfile-release-sync'), engineTypes]
+// Source here, compiled in the `haku-sdk` package.
+const runnerPath = `${here}/runner.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`
 const startDeadlineMs = 10_000
 
 export type RunnerStore = Map<string, string>
@@ -52,16 +56,20 @@ export async function startRunner(options: {
   resolve?: BrokerOptions['resolve']
   ca?: string[]
   route?: BrokerOptions['route']
+  respond?: BrokerOptions['respond']
+  /** Tests only: the time the module reads, and that its rate budget, sign-in and events follow. */
+  now?: () => number
 }) {
   const limits = options.limits ?? defaultRunnerLimits
   const nonce = randomBytes(12).toString('hex')
   const broker = createBroker({
     runtime: options.runtime, values: options.values, trustedCertificates: options.trustedCertificates, nonce, limits,
     reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route, oauth: options.oauth,
+    respond: options.respond, now: options.now,
   })
   const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event))
   const store = options.store ?? new Map()
-  const events = createEventGate({ declared: options.runtime.events, sink: options.events })
+  const events = createEventGate({ declared: options.runtime.events, sink: options.events, now: options.now })
   const household = grantedHousehold(options.runtime.household, options.household)
   /** The plain settings as the module reads them in `ctx.settings`. A location comes through the location grant. */
   const readSettings = (values: Record<string, string>) => Object.fromEntries(options.runtime.settings.filter(setting => !setting.secret).map(setting => {
@@ -71,7 +79,7 @@ export async function startRunner(options: {
     return [setting.key, parseConnectionSettingValue(setting, value)]
   }))
   let settings = readSettings(options.values)
-  const child = fork(`${here}/runner.ts`, [], {
+  const child = fork(runnerPath, [], {
     execArgv: ['--permission', ...readable.map(path => `--allow-fs-read=${path}`), '--max-old-space-size=64', '--disable-wasm-trap-handler'],
     env: {}, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'json',
   })
@@ -152,7 +160,7 @@ export async function startRunner(options: {
       const done = new Promise<CallResult>(resolve => pending.set(id, resolve))
       const signIn = broker.oauth()
       const data = { settings: values ? readSettings(values) : settings, household, oauth: signIn ? { signedIn: signIn.signedIn } : null }
-      send({ type: 'call', id, handler, args, data, cpuMs })
+      send({ type: 'call', id, handler, args, data, cpuMs, now: options.now?.() })
       return done
     },
     /** New plain settings for the calls that follow. Secrets stay as the runner started with them. */

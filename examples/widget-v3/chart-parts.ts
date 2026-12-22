@@ -1,6 +1,6 @@
 // Shared pieces of the chart built-ins (P-HAK-18, Chart Widgets round 3): the Owner's period and scale settings and the
 // caption that names a period. Widgets are generic by data shape; the Owner names them and picks the colour.
-import { caption, choiceSetting, frame, modify, numberSetting, setting, text, toggleSetting, when, type V3Expr, type V3Node } from '@haku/sdk/v3'
+import { caption, choiceSetting, frame, modify, numberSetting, setting, text, toggleSetting, when, type V3Expr, type V3Node } from 'haku-sdk/v3'
 
 /** The periods a widget offers, as history windows, with the short words a caption uses. */
 export const periods = { '6h': '6 h', '24h': '24 h', '7d': '7 days', localDay: 'Today' } as const

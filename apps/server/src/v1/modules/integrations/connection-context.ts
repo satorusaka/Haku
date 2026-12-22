@@ -1,11 +1,11 @@
 import { isProviderKind, providerOf } from './providers.ts'
-import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue } from '@haku/contracts'
-import type { FieldIssue, V1ExtensionManifest, providerHouseholdSchema } from '@haku/contracts'
+import { checkSettings } from '@haku/extension-host/settings'
+import type { V1ExtensionManifest, providerHouseholdSchema } from '@haku/contracts'
 import type { Pool, PoolClient } from 'pg'
 import type { z } from 'zod'
 import { V1Problem } from '../../problem.ts'
-import { isRuntimeEndpoint, runtimeDeclarationFromManifest } from './runtime/registry.ts'
-import type { RuntimeModuleDefinition } from './runtime/registry.ts'
+import { isRuntimeEndpoint, runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
+import type { RuntimeModuleDefinition } from '@haku/extension-host/registry'
 
 /**
  * What a module gets from Haku: the household location when its extension asks for it, and the Owner's values for the
@@ -71,32 +71,9 @@ export async function readHouseholdLocation(db: Pool | PoolClient) {
     ? { latitude: row.latitude, longitude: row.longitude, timeZone: row.time_zone } : null
 }
 
-/**
- * Checks an Owner's connection settings against the declaration. A setting left out keeps its stored value, so editing a
- * connection needn't repeat a secret; a required setting with neither fails. Unknown keys and empty values fail too.
- */
+/** Checks an Owner's connection settings against the declaration, and answers 422 with every problem. */
 export function resolveConnectionSettings(declaration: ConnectionDeclaration | undefined, input: Record<string, string> | undefined, stored?: Record<string, string>) {
-  const declared = declaration?.settings ?? []
-  const values: Record<string, string> = {}
-  const issues: FieldIssue[] = []
-  for (const key of Object.keys(input ?? {})) {
-    if (!declared.some(setting => setting.key === key)) issues.push({ path: `/settings/${key}`, code: 'unrecognized_keys', message: 'The extension doesn’t declare this setting.' })
-  }
-  for (const setting of declared) {
-    const given = input?.[setting.key]?.trim()
-    // A choice, number or toggle the Owner never set takes the manifest's default; a toggle is off without one.
-    const value = given || stored?.[setting.key] || (connectionSettingType(setting) === 'text' || connectionSettingType(setting) === 'address' ? '' : connectionSettingDefault(setting))
-    if (!value) {
-      if (setting.required) issues.push({ path: `/settings/${setting.key}`, code: 'required', message: `Enter ${setting.label}.` })
-      continue
-    }
-    const problem = connectionSettingValueIssue(setting, value)
-    if (problem) {
-      issues.push({ path: `/settings/${setting.key}`, code: 'invalid', message: problem })
-      continue
-    }
-    values[setting.key] = connectionSettingType(setting) === 'number' ? String(Number(value)) : value
-  }
+  const { values, issues } = checkSettings(declaration, input, stored)
   if (issues.length) throw new V1Problem(422, 'INVALID_CONNECTION_SETTINGS', 'Unprocessable Content', undefined, { issues })
   return values
 }

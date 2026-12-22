@@ -1,4 +1,4 @@
-import { preview } from '@haku/sdk/v3'
+import { preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
 import { dimmable } from './dimmable.ts'
 const base = dimmable('demo.dimmer', 'Panel', 'demo.dimmer.v1', '#83B3FF')

@@ -1,8 +1,8 @@
 import {
   alternatives, artwork, button, choiceRow, optional, clip, drawer, frame, icon, image, input, joined, levelRow, marquee, modify, more, opensCover, padding,
   progress, range, section, setting, stack, text, textSetting, toggle, toggleRow, toggleSetting, widget, preview,
-} from '@haku/sdk/v3'
-import type { V3Node, V3Predicate } from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
+import type { V3Node, V3Predicate } from 'haku-sdk/v3'
 import { moment, nowPlaying } from './samples.ts'
 import { failed, noFailure } from './switches.ts'
 

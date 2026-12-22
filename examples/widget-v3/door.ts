@@ -1,4 +1,4 @@
-import { chart, historyInput, plot, widget, windowTime, preview } from '@haku/sdk/v3'
+import { chart, historyInput, plot, widget, windowTime, preview } from 'haku-sdk/v3'
 import { moment, door as doorHistory } from './samples.ts'
 
 // A door's last six hours as one lane (doc 17, plot 4). Known time is the lane, unknown time is hatched, open spans are

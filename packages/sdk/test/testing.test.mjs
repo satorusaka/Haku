@@ -1,0 +1,114 @@
+// The testing kit runs modules under the rules Haku applies, so what passes here passes there.
+import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { WebSocketServer } from 'ws'
+import { ModuleError, startModule } from '../src/testing.ts'
+
+/** Starts a module from its code. `about` is the rest of its haku.config.ts, `options` the rest of `startModule`. */
+async function start(t, code, { settings, runtime = {} } = {}, options = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'haku-kit-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, 'module.js'), code)
+  const module = await startModule({
+    ...options, root,
+    extension: { id: 'demo.kit', title: 'Kit', repository: 'demo/kit', version: '1.0.0', settings, runtime: { module: 'module.js', ...runtime } },
+  })
+  t.after(() => module.stop())
+  return module
+}
+const catalog = `export const catalog = () => [{ key: 'a', label: 'A', capabilities: ['sensor.number.v1'] }]\n`
+const report = value => `[{ key: 'a', capability: 'sensor.number.v1', value: ${value} }]`
+const network = [{ host: 'api.example.com', purpose: 'Readings' }]
+
+test('fills in secrets where they may go, and refuses hosts the extension doesn’t declare', async t => {
+  const module = await start(t, `${catalog}export async function refresh(ctx) {
+    await ctx.fetch('https://elsewhere.example/').catch(error => ctx.log('warn', error.message))
+    const answer = await ctx.fetch('https://api.example.com/now', { headers: { 'x-key': ctx.secret('apiKey') } })
+    return ${report('await answer.json()')}
+  }`, {
+    settings: [{ key: 'apiKey', label: 'API key', secret: true }], runtime: { network, sendTo: { apiKey: ['api.example.com'] } },
+  }, { settings: { apiKey: 'made-up-key' }, respond: () => Response.json({ value: 7 }) })
+  await module.catalog()
+  assert.deepEqual((await module.refresh())[0].value, { value: 7 })
+  assert.deepEqual(module.requests.map(({ url, headers }) => [url.href, headers['x-key']]), [['https://api.example.com/now', 'made-up-key']])
+  assert.equal(module.refused['elsewhere.example'], 1)
+  assert.equal(module.logs[0].level, 'warn')
+})
+
+test('refuses settings an Owner couldn’t save', async t => {
+  await assert.rejects(start(t, `${catalog}export const refresh = () => []`, { settings: [{ key: 'apiKey', label: 'API key', secret: true }] }), /apiKey: /)
+})
+
+test('throws on a report Haku would refuse, and on a handler that runs too long', async t => {
+  const wrong = await start(t, `${catalog}export const refresh = () => ${report("{ value: 'seven' }")}`)
+  await wrong.catalog()
+  await assert.rejects(wrong.refresh(), error => error instanceof ModuleError && /Haku would refuse a/.test(error.message))
+  const endless = await start(t, `${catalog}export const refresh = () => { for (;;); }`)
+  await endless.catalog()
+  await assert.rejects(endless.refresh(), ModuleError)
+})
+
+test('keeps the test’s time, and a store that survives a restart', async t => {
+  const code = `${catalog}export async function refresh(ctx) {
+    const first = await ctx.store.get('first') ?? ctx.now()
+    await ctx.store.set('first', first)
+    return ${report('{ value: (ctx.now() - first) / 1000 }')}
+  }`
+  const now = '2026-12-12T02:00:00Z'
+  const module = await start(t, code, {}, { now })
+  await module.catalog()
+  assert.equal((await module.refresh())[0].value.value, 0)
+  module.advance(90_000)
+  assert.equal((await module.refresh())[0].value.value, 90)
+  const restarted = await start(t, code, {}, { now: module.now + 10_000, store: module.store })
+  assert.equal((await restarted.refresh(['a']))[0].value.value, 100)
+})
+
+test('the request budget runs out as it does in Haku, and refills with time', async t => {
+  const module = await start(t, `${catalog}export async function refresh(ctx) {
+    let sent = 0
+    for (; sent < 5; sent++) try { await ctx.fetch('https://api.example.com/') } catch { break }
+    return ${report('{ value: sent }')}
+  }`, { runtime: { network } }, { now: '2026-12-12T02:00:00Z', limits: { burst: 3, perMinute: 60 }, respond: () => new Response('') })
+  await module.catalog()
+  assert.equal((await module.refresh())[0].value.value, 3)
+  module.advance(2000)
+  assert.equal((await module.refresh())[0].value.value, 2)
+})
+
+test('sends actions, and searches a choices setting', async t => {
+  const module = await start(t, `${catalog}export const refresh = () => []
+  export const invoke = (ctx, { action }) => action === 'press' ? 'accepted' : 'declined'
+  export const options = (ctx, key, { query }) => [{ value: query, label: key }]`, {
+    settings: [{ key: 'stops', label: 'Stops', type: 'choices', maxItems: 3, required: false }], runtime: { actions: true },
+  })
+  assert.equal(await module.invoke({ key: 'a', capability: 'control.press.v1', action: 'press' }), 'accepted')
+  assert.deepEqual(await module.search('stops', 'orchard'), [{ value: 'orchard', label: 'stops' }])
+})
+
+test('delivers what arrives on a connection', async t => {
+  const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+  t.after(() => server.close())
+  await new Promise(resolve => server.once('listening', resolve))
+  const sent = new Promise(resolve => server.on('connection', socket => { socket.send('21', resolve) }))
+  const module = await start(t, `${catalog}export async function refresh(ctx) {
+    await ctx.connections.open('live', ctx.settings.address)
+    return []
+  }
+  export const message = (ctx, events) => events.filter(({ type }) => type === 'message').map(({ data }) => (${report('{ value: Number(data) }')})[0])`, {
+    settings: [{ key: 'address', label: 'Address', type: 'address' }],
+    runtime: { local: [{ setting: 'address', protocols: ['ws'], purpose: 'The device' }] },
+  }, { settings: { address: 'ws://device.local:80' }, route: () => ({ address: '127.0.0.1', port: server.address().port }) })
+  await module.catalog()
+  await module.refresh()
+  await sent
+  let reports = []
+  for (let tries = 0; tries < 100 && !reports.length; tries++) {
+    reports = await module.deliver()
+    if (!reports.length) await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  assert.deepEqual(reports.map(({ value }) => value), [{ value: 21 }])
+})

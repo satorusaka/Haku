@@ -1,4 +1,4 @@
-import { chart, fit, historyInput, plot, setting, stack, value, widget, windowTime, preview } from '@haku/sdk/v3'
+import { chart, fit, historyInput, plot, setting, stack, value, widget, windowTime, preview } from 'haku-sdk/v3'
 import { heading, metricSettings, noteText, reading } from './bar-parts.ts'
 import { fixedScale } from './chart-parts.ts'
 import { moment, bedroomDays } from './samples.ts'

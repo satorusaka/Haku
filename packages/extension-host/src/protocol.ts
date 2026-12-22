@@ -30,7 +30,8 @@ export type RunnerHandler = 'catalog' | 'refresh' | 'invoke' | 'message' | 'hist
 /** Messages from the server to a runner. */
 export type RunnerRequest =
   | { type: 'load'; code: string; limits: RunnerLimits; nonce: string }
-  | { type: 'call'; id: string; handler: RunnerHandler; args: unknown[]; data: unknown; cpuMs: number }
+  /** `now` is for tests: the time the module reads during the call and after it. */
+  | { type: 'call'; id: string; handler: RunnerHandler; args: unknown[]; data: unknown; cpuMs: number; now?: number }
   | { type: 'reply'; id: number; payload: string }
   | { type: 'memory' }
 
@@ -43,3 +44,7 @@ export type RunnerReply =
   | { type: 'fetch' | 'store' | 'connection' | 'event'; id: number; payload: string }
   | { type: 'result'; id: string; cpuMs: number; wallMs: number; value?: unknown; error?: string }
   | { type: 'memory'; rss: number; engineBytes: number; cpuPercent: number }
+
+/** Resources in one `refresh` call, and connection events in one `message` call. Haku makes several calls for more. */
+export const keysPerCall = 20
+export const eventsPerCall = 50

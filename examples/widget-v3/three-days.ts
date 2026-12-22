@@ -1,6 +1,6 @@
-import { background, calendarInput, clip, dayColumns, modify, padding, stack, text, textSetting, tone, value, widget, preview } from '@haku/sdk/v3'
+import { background, calendarInput, clip, dayColumns, modify, padding, stack, text, textSetting, tone, value, widget, preview } from 'haku-sdk/v3'
 import { moment, calendarRange } from './samples.ts'
-import type { V3Ref } from '@haku/sdk/v3'
+import type { V3Ref } from 'haku-sdk/v3'
 import { eventChip, keep } from './calendar-chip.ts'
 
 type Fields = Readonly<Record<string,V3Ref>>

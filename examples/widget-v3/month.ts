@@ -1,4 +1,4 @@
-import { calendarInput, choiceSetting, textSetting, minical, monthGrid, setting, widget, preview } from '@haku/sdk/v3'
+import { calendarInput, choiceSetting, textSetting, minical, monthGrid, setting, widget, preview } from 'haku-sdk/v3'
 import { moment, calendarRange } from './samples.ts'
 import { eventChip } from './calendar-chip.ts'
 

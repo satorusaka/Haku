@@ -1,4 +1,4 @@
-import { preview } from '@haku/sdk/v3'
+import { preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
 import { capacity } from './adjustment.ts'
 const base = capacity()

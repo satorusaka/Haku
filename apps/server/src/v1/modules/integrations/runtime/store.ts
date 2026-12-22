@@ -2,7 +2,7 @@
 // for this purpose, bound to the connection and the entry's key, so one entry can't stand in for another.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import type { Pool } from 'pg'
-import type { OAuthState } from './broker.ts'
+import type { OAuthState } from '@haku/extension-host/broker'
 
 const purpose = 'haku:v1:runtime-module-store'
 

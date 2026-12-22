@@ -2,9 +2,9 @@
 // position. The whole tile is the track with an edge-lit level; a drag follows the finger from where it lands, and a
 // tap switches power where the device switches. The level reads "Off" at 0. Bound to a group (ADR-033 amendment,
 // groups) the level is the group's, and a long press opens a drawer with each member as a switch.
-import { capsule, drawer, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget, preview } from '@haku/sdk/v3'
+import { capsule, drawer, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
-import type { V3Node, V3Ref } from '@haku/sdk/v3'
+import type { V3Node, V3Ref } from 'haku-sdk/v3'
 import { membersSection, withFailure } from './switches.ts'
 
 // v2's compact named control: shallow block insets leave room for two name lines and the state.

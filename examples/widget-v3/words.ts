@@ -1,4 +1,4 @@
-import { backgroundSetting, hourCycleSetting, textSetting, caption, clock, level, modify, scaleToFill, stack, text, widget } from '@haku/sdk/v3'
+import { backgroundSetting, hourCycleSetting, textSetting, caption, clock, level, modify, scaleToFill, stack, text, widget } from 'haku-sdk/v3'
 import { pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
 
 // Word clock (HAK-273): the time in words, set in Fraunces, with the exact time in mono above it. The phrase

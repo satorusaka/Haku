@@ -1,4 +1,4 @@
-import { caption, chart, historyInput, plot, stack, text, value, widget, windowTime, zeroBased, preview } from '@haku/sdk/v3'
+import { caption, chart, historyInput, plot, stack, text, value, widget, windowTime, zeroBased, preview } from 'haku-sdk/v3'
 import { moment, energyToday } from './samples.ts'
 
 // Energy so far today, hour by hour (doc 17, plot 3; Chart Widgets B1). One colour for the metric: past hours in its

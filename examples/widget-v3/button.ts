@@ -2,9 +2,9 @@
 // presses it. A 1×1 circle shows the icon and a 2×1 pill the icon and name, as v2. At 2×2 (Jimmy's v3 redesign, 16 Dec)
 // the icon, the name and an optional caption (such as "Scene") sit centred together. The Owner names it, captions it
 // and picks the icon.
-import { button, capsule, icon, iconSetting, input, setting, stack, text, textSetting, widget, preview } from '@haku/sdk/v3'
+import { button, capsule, icon, iconSetting, input, setting, stack, text, textSetting, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
-import type { V3Node } from '@haku/sdk/v3'
+import type { V3Node } from 'haku-sdk/v3'
 import { secondary } from './switches.ts'
 
 // v2's compact named control: shallow block insets leave room for two name lines and the state.

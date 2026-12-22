@@ -1,4 +1,4 @@
-import { choiceSetting, iconSetting, input, modify, presets, preview, scaleToFill, setting, textSetting, value, widget } from '@haku/sdk/v3'
+import { choiceSetting, iconSetting, input, modify, presets, preview, scaleToFill, setting, textSetting, value, widget } from 'haku-sdk/v3'
 import { readoutLayouts } from './readouts.ts'
 import { moment } from './samples.ts'
 

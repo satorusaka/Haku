@@ -1,5 +1,5 @@
-import { clock, colorFrom, level, preview, repeatList, shader, text, value, widget } from '@haku/sdk/v3'
-import type { V3Node } from '@haku/sdk/v3'
+import { clock, colorFrom, level, preview, repeatList, shader, text, value, widget } from 'haku-sdk/v3'
+import type { V3Node } from 'haku-sdk/v3'
 import { forecast, moment } from './samples.ts'
 import { column, conditionText, daily, degrees, field, glyph, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
 

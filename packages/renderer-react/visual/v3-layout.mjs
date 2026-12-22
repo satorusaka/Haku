@@ -6,7 +6,7 @@ import blind from '../../../examples/widget-v3/blind.ts'
 import activity from '../../../examples/widget-v3/activity.ts'
 import { build } from 'vite'
 import { widget, baseline, grid, fixed, flex, cell, frame, padding, clip, background,
-  modify, overlay, label, text, value, optional, preferred, row, stack, bleed, alternatives, scene, sceneSize, rect, line, sub, repeat, div, mul } from '@haku/sdk/v3'
+  modify, overlay, label, text, value, optional, preferred, row, stack, bleed, alternatives, scene, sceneSize, rect, line, sub, repeat, div, mul } from 'haku-sdk/v3'
 
 const entry = 'packages/renderer-react/visual/v3-layout-entry.mjs'
 const result = await build({

@@ -1,4 +1,4 @@
-import { type V3Node, backgroundSetting, textSetting, caption, clock, level, modify, padding, paint, stack, text, widget } from '@haku/sdk/v3'
+import { type V3Node, backgroundSetting, textSetting, caption, clock, level, modify, padding, paint, stack, text, widget } from 'haku-sdk/v3'
 import { pageCaption, pageInset, pageLayouts, palette, pin } from './clock-date.ts'
 
 // Serif date (HAK-273): the date in Fraunces, set like a letterhead, the month in the key's secondary tone. Words only, so the serif's

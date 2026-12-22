@@ -1,8 +1,8 @@
 import {
   caption, chart, colorSetting, frame, historyInput, modify, setting, level, plot, preview, repeatList, scene, sceneSize, sceneText, stack, text, textSetting, value, when, widget,
   windowTime, type V3Node,
-} from '@haku/sdk/v3'
-import { add, clamp, clock, compare, div, group, max, mul, rect, select, sub } from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
+import { add, clamp, clock, compare, div, group, max, mul, rect, select, sub } from 'haku-sdk/v3'
 import { periodSetting } from './chart-parts.ts'
 import { todayLanes } from './chart-samples.ts'
 import { moment } from './samples.ts'

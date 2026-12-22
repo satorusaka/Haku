@@ -1,5 +1,5 @@
-import { cell, flex, grid, icon, input, row, setting, stack, stepper, text, textSetting, value, when, widget } from '@haku/sdk/v3'
-import type { V3Action, V3Policy, V3Ref } from '@haku/sdk/v3'
+import { cell, flex, grid, icon, input, row, setting, stack, stepper, text, textSetting, value, when, widget } from 'haku-sdk/v3'
+import type { V3Action, V3Policy, V3Ref } from 'haku-sdk/v3'
 
 export const adjustmentSettings = { label: textSetting('Name','Living Room') }
 type AdjustmentInput = {

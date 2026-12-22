@@ -1,4 +1,4 @@
-import { band, chart, input, plot, steps, widget, preview } from '@haku/sdk/v3'
+import { band, chart, input, plot, steps, widget, preview } from 'haku-sdk/v3'
 import { moment, contributions } from './samples.ts'
 
 // A year of daily counts as a contribution grid (doc 17, plot 5), the second consumer of band scales. Weeks run left to

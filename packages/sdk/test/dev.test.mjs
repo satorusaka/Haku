@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { runDev } from '../src/v1/modules/integrations/runtime/dev-cli.ts'
+import { runDev } from '../src/cli/dev.ts'
 
 test('the dev runner prints the catalog and reports, and flags what Haku would drop', async t => {
   const folder = mkdtempSync(join(tmpdir(), 'haku-runtime-dev-'))

@@ -2,7 +2,7 @@
 // Owner's order (or the device's, while they follow it) as flush segments with the current one lit; the drawer, which a
 // long press opens, holds every option the Owner shows. Names and icons come from the device (ADR-036), and the Owner may
 // pick other icons (HAK-151, HAK-352). A rounded rect at every size: mode tiles are not capsules.
-import { bleed, choice, choiceRow, choiceSetting, drawer, input, listSetting, modify, optionIconsSetting, section, setting, textSetting, widget, preview } from '@haku/sdk/v3'
+import { bleed, choice, choiceRow, choiceSetting, drawer, input, listSetting, modify, optionIconsSetting, section, setting, textSetting, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
 
 const control = input('control', 'control.mode.v1')

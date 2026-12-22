@@ -1,4 +1,4 @@
-import { preview } from '@haku/sdk/v3'
+import { preview } from 'haku-sdk/v3'
 import { moment, calendarRange } from './samples.ts'
 import { upcoming } from './upcoming.ts'
 const base = upcoming('demo.calendar', 'Up Next', 'calendar.range.v1',{one:'event',other:'events'})

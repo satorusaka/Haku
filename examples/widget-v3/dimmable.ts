@@ -1,5 +1,5 @@
-import { capsule, column, icon, input, range, setting, stack, text, textSetting, toggle, toggleSetting, value, widget } from '@haku/sdk/v3'
-import type { V3Layout, V3Node, V3Ref } from '@haku/sdk/v3'
+import { capsule, column, icon, input, range, setting, stack, text, textSetting, toggle, toggleSetting, value, widget } from 'haku-sdk/v3'
+import type { V3Layout, V3Node, V3Ref } from 'haku-sdk/v3'
 
 // The storage-neutral control can be reused independently of the device capability.
 export function dimmable(key: string, title: string, capability: 'light.power.v1' | 'demo.dimmer.v1', color: string, referenceFaces = false) {

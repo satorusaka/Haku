@@ -1,10 +1,12 @@
 // Opt-in at local CLI build only. No source location is serialized into a package.
 const locations = new WeakMap<object, string>()
 let enabled = false
+// This folder's own frames are the SDK's, not the author's.
+const here = new URL('.', import.meta.url).href
 export function captureSources() { enabled = true }
 export function record<T extends object>(object: T): T {
   if (enabled) {
-    const caller = new Error().stack?.split('\n').find(line => line.includes('file:') && !line.includes(import.meta.url) && !line.includes(new URL('index.ts', import.meta.url).href))
+    const caller = new Error().stack?.split('\n').find(line => line.includes('file:') && !line.includes(here))
     if (caller) locations.set(object, caller.trim())
   }
   return object

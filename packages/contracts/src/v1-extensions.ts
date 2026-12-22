@@ -187,6 +187,8 @@ export const v1ExtensionManifestSchema = z.strictObject({
   repository: extensionRepositorySchema,
   version: extensionVersionSchema,
   compatibility: z.strictObject({ serverMajor: z.literal(1) }),
+  /** The haku-sdk version that built the release. For information: Haku doesn't check it. */
+  sdk: extensionVersionSchema.optional(),
   widgets: z.array(artifact).max(8),
   /** Capability definitions (ADR-031) the extension adds; each name starts with the extension id. */
   capabilities: z.array(artifact).max(8).optional(),

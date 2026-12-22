@@ -1,0 +1,125 @@
+// The `haku` command on the sample extension, copied into a folder of its own.
+import assert from 'node:assert/strict'
+import { execFile, spawn } from 'node:child_process'
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { request } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { guideFiles } from '../scripts/guide.mjs'
+
+const repository = fileURLToPath(new URL('../../..', import.meta.url))
+const cli = join(repository, 'packages/sdk/src/cli/main.ts')
+const env = { ...process.env, HAKU_FIT_BROWSER: '/nowhere/chromium' }
+
+async function sample(t) {
+  const root = await mkdtemp(join(tmpdir(), 'haku-cli-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  for (const name of ['haku.config.ts', 'package.json', 'src']) await cp(join(repository, 'examples/air-quality', name), join(root, name), { recursive: true })
+  await mkdir(join(root, 'node_modules'))
+  await symlink(join(repository, 'packages/sdk'), join(root, 'node_modules/haku-sdk'))
+  return {
+    root,
+    haku: (...args) => new Promise(resolve => execFile(process.execPath, [cli, ...args], { cwd: root, env }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }))),
+    edit: async (name, from, to) => {
+      const text = await readFile(join(root, name), 'utf8')
+      assert.ok(text.includes(from), `${name} has ${from}`)
+      await writeFile(join(root, name), text.replace(from, to))
+    },
+  }
+}
+
+test('build writes the release, and removes only what an earlier build left', async t => {
+  const { root, haku } = await sample(t)
+  await mkdir(join(root, 'release'))
+  await writeFile(join(root, 'release/demo.air-quality.old.widget.json'), '{}')
+  await writeFile(join(root, 'release/NOTES.md'), 'mine')
+  assert.deepEqual(await haku('build'), { code: 0, stdout: '✓ Built Air quality 1.0.0 · 1 widget · module 4 KB\n', stderr: '' })
+  assert.deepEqual((await readdir(join(root, 'release'))).sort(), ['NOTES.md', 'demo.air-quality.level.widget.json', 'runtime.js'])
+  const first = await readFile(join(root, 'haku-extension.json'), 'utf8')
+  assert.equal(JSON.parse(first).sdk, JSON.parse(await readFile(join(repository, 'packages/sdk/package.json'), 'utf8')).version)
+  await haku('build')
+  assert.equal(await readFile(join(root, 'haku-extension.json'), 'utf8'), first)
+})
+
+test('check points at the author’s line, and writes nothing', async t => {
+  const { root, haku, edit } = await sample(t)
+  await edit('src/widget.ts', "level.field('value')", "level.field('nope')")
+  const { code, stderr } = await haku('check')
+  assert.equal(code, 1)
+  assert.match(stderr, /✗ demo\.air-quality\.level .*FIELD_MISSING/)
+  assert.match(stderr, /src\/widget\.ts:\d+:\d+/)
+  assert.ok(!(await readdir(root)).includes('release'))
+})
+
+test('check names a Node API in the module, and a wrong config, without a stack trace', async t => {
+  const { haku, edit } = await sample(t)
+  await edit('src/module.ts', 'import {', "import 'node:fs'\nimport {")
+  assert.match((await haku('check')).stderr, /^✗ src\/module\.ts:1:\d+ "node:fs" is a Node API/)
+  await edit('haku.config.ts', "purpose: 'Air quality'", "purpose: ''")
+  await edit('src/module.ts', "import 'node:fs'\n", '')
+  const { code, stderr } = await haku('check')
+  assert.equal(code, 1)
+  assert.match(stderr, /^✗ runtime\/network\/0\/purpose: /)
+  assert.doesNotMatch(stderr, /at .*\.ts/)
+})
+
+test('verify fails on files that don’t match the source, a module that can’t start and a missing browser', async t => {
+  const { haku, edit } = await sample(t)
+  await haku('build')
+  await edit('haku.config.ts', "version: '1.0.0'", "version: '1.0.1'")
+  await edit('src/module.ts', 'const levels', "throw new Error('broken at load')\nconst levels")
+  const { code, stdout } = await haku('verify')
+  assert.equal(code, 1)
+  assert.match(stdout, /✓ Haku accepts the release/)
+  assert.match(stdout, /✗ The built files match the source\n {4}release\/runtime\.js is out of date\. Run haku build\.\n {4}haku-extension\.json is out of date/)
+  assert.match(stdout, /✗ The module starts in the sandbox\n {4}.*broken at load/)
+  assert.match(stdout, /✗ Every widget fits at every size\n {4}No browser could start/)
+  assert.doesNotMatch(stdout, /ready to publish/)
+})
+
+test('preview serves the widgets to this machine only, and follows edits', async t => {
+  const { root, edit } = await sample(t)
+  const child = spawn(process.execPath, [cli, 'preview', '--port', '0'], { cwd: root, env })
+  t.after(async () => { child.kill(); if (child.exitCode === null && child.signalCode === null) await new Promise(resolve => child.once('exit', resolve)) })
+  const port = await new Promise((resolve, reject) => {
+    let text = ''
+    child.stdout.on('data', data => { text += data; const found = /127\.0\.0\.1:(\d+)/.exec(text); if (found) resolve(Number(found[1])) })
+    child.once('exit', () => reject(Error('preview stopped')))
+  })
+  const get = (path, host) => new Promise((resolve, reject) => request({ port, path, host: '127.0.0.1', headers: host ? { host } : {} }, response => { response.resume(); resolve(response.statusCode) }).on('error', reject).end())
+  assert.equal(await get('/'), 200)
+  assert.equal(await get('/page.js'), 200)
+  assert.equal(await get('/', 'elsewhere.example'), 403)
+
+  const updates = await fetch(`http://127.0.0.1:${port}/updates`)
+  const reader = updates.body.pipeThrough(new TextDecoderStream()).getReader()
+  let text = ''
+  const next = async () => {
+    while (!text.includes('\n\n')) text += (await reader.read()).value
+    const [event] = text.split('\n\n', 1)
+    text = text.slice(event.length + 2)
+    return JSON.parse(event.slice('data: '.length))
+  }
+  assert.equal((await next()).widgets[0].title, 'Air quality')
+  await edit('src/widget.ts', "'1.0.0', 'Air quality'", "'1.0.0', 'Dust'")
+  assert.equal((await next()).widgets[0].title, 'Dust')
+  await edit('src/widget.ts', "level.field('value')", "level.field('nope')")
+  const broken = await next()
+  assert.equal(broken.widgets[0].title, 'Dust', 'the last widgets that worked stay up')
+  assert.match(broken.problems[0], /FIELD_MISSING/)
+  await reader.cancel()
+})
+
+test('the getting started guide prints the sample extension', async () => {
+  const files = await guideFiles()
+  assert.deepEqual([...files.keys()].sort(), ['haku.config.ts', 'src/module.ts', 'src/widget.ts', 'test/module.test.ts', 'tsconfig.json'])
+  for (const [name, text] of files) assert.equal(text, await readFile(join(repository, 'examples/air-quality', name), 'utf8'), name)
+})
+
+test('an unknown command and a folder without a config say what to do', async t => {
+  const { haku } = await sample(t)
+  assert.match((await haku('biuld')).stderr, /There is no "haku biuld"/)
+  assert.match((await haku('check', 'src')).stderr, /There is no haku\.config\.ts/)
+})

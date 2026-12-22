@@ -341,6 +341,9 @@ process.on('message', (message: RunnerRequest) => {
         await load(message.code, message.limits, message.nonce)
         send({ type: 'loaded' })
       } else if (message.type === 'call') {
+        // Tests only: the engine reads the time from this process, so the module's Date and ctx.now() follow.
+        const { now } = message
+        if (now !== undefined) Date.now = () => now
         send(await call(message.id, message.handler, message.args, message.data, message.cpuMs))
       } else if (message.type === 'reply') {
         const waiting = pendingHost.get(message.id)

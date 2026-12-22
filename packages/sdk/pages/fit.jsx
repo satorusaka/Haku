@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom'
 import { previewData } from '@haku/contracts/v3'
 import { WidgetV3, inspectLayout, previewResources } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
-import { fitNow, fitReports, fitSettings, longLabel } from './data.ts'
+import { fitNow, fitReports, fitSettings, longLabel } from '../src/v3/fit/data.ts'
 
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
 

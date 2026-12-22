@@ -1,7 +1,7 @@
 import {
   type V3Node, type V3SceneMark, add, clock, clockWeekDay, compare, frame, glide, group, mul, overlay, scene, sceneText, select, text,
   when, modify, scaleToFill, stack,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 
 // Shared parts of the Clock and Date widgets (HAK-273, approved mock round 12).
 

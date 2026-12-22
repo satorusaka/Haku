@@ -3,8 +3,8 @@
 // bars, the condition glyphs filled: 24 in headers, 18 in lists. Day lists show the days ahead, never today; numbers are
 // tabular and one-digit ones padded, so columns line up on the last digit. Horizontal lists run flush with the content
 // edges. v2's spacing unit was 4 px, so its gap 1.5 is 6 here.
-import { alternatives, columns, frame, icon, input, modify, paint, repeatList, rule, setting, span, stack, text, textSetting, value, weatherCondition, weatherTint } from '@haku/sdk/v3'
-import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
+import { alternatives, columns, frame, icon, input, modify, paint, repeatList, rule, setting, span, stack, text, textSetting, value, weatherCondition, weatherTint } from 'haku-sdk/v3'
+import type { V3Node, V3Predicate, V3Ref } from 'haku-sdk/v3'
 
 export const weather = input('weather', 'weather.forecast.v1')
 export const settings = (name: string) => ({ label: textSetting('Name', name) })

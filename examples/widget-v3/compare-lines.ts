@@ -1,7 +1,7 @@
 import {
   caption, chart, fit, frame, historyInput, modify, plot, preview, repeatList, setting, stack, text, textSetting, tone, value, widget,
   windowTime,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 import { insideOutside } from './chart-samples.ts'
 import { fixedScale, periodSetting, scaleSettings } from './chart-parts.ts'
 import { moment } from './samples.ts'

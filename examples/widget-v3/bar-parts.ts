@@ -4,7 +4,7 @@
 import {
   background, caption, choiceSetting, clip, colorSetting, icon, iconSetting, joined, level, modify, padding, paint, setting, stack, text,
   textSetting, tone, value, type V3ColorSetting, type V3Node, type V3Ref,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 import { scaleSettings } from './chart-parts.ts'
 
 /**

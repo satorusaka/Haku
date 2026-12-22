@@ -1,7 +1,7 @@
 import {
   type V3SceneMark, type V3SceneNumber, type V3ScenePaint, bleed, choiceSetting, circle, clock, compare, glide, group, line, modify, mul,
   repeat, scene, sceneText, select, setting, stack, toggleSetting, when, widget,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 
 // A handless clock with a recessed dial, after a lit-dial desk clock. There are no hands: the current hour's numeral
 // lights up, and the minute ticks light one by one from 12, so the lit arc reads the minutes. The tile keeps Haku's

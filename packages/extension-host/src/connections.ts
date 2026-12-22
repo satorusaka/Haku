@@ -105,6 +105,8 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
         createConnection: () => socket, headers: connection.options.headers, maxPayload: connectionLimits.messageBytes,
         perMessageDeflate: false, followRedirects: false, handshakeTimeout: limits.requestMs,
       })
+      // Listening before it opens: a server's greeting can arrive in the same packet as the handshake.
+      ws.on('message', (data: Buffer, binary: boolean) => onEvent({ connection: connection.name, type: 'message', ...payload(data, binary) }))
       await new Promise<void>((resolve, reject) => {
         ws.once('open', () => resolve())
         ws.once('unexpected-response', (_request, response) => {
@@ -113,7 +115,6 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
         })
         ws.once('error', error => reject(new Error(`${connection.url.host}: ${(error as NodeJS.ErrnoException).code ?? error.message}`)))
       })
-      ws.on('message', (data: Buffer, binary: boolean) => onEvent({ connection: connection.name, type: 'message', ...payload(data, binary) }))
       ws.on('error', () => {})
       ws.on('close', code => closed(`The WebSocket closed (${code}).`))
       connection.ws = ws

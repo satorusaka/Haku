@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { v1ExtensionRuntimeSchema, v2StandardCapabilities } from '@haku/contracts'
-import { runtimeDeclarationSchema } from '../src/v1/modules/integrations/runtime/registry.ts'
+import { runtimeDeclarationSchema } from '@haku/extension-host/registry'
 import { connectRuntimeModule } from '../src/v1/modules/integrations/runtime/session.ts'
-import { shapeHistory } from '../src/v1/modules/integrations/runtime/history.ts'
+import { shapeHistory } from '@haku/extension-host/history'
 import { createHistoryCache, historyQuery } from '../src/v1/modules/runtime/history.ts'
 
 const iso = time => new Date(time).toISOString().replace('.000Z', 'Z')

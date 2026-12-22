@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+// The `haku` command for extension authors. It runs the author's own trusted code (haku.config.ts and what it imports).
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { parseArgs } from 'node:util'
+import { standardRegistry } from '@haku/contracts/v3'
+import type { V3Manifest, V3Registry } from '@haku/contracts/v3'
+import { ExtensionProblem, buildRelease, manifestPath, releaseFolder } from '../release-files.ts'
+import type { Release } from '../release-files.ts'
+import { sdkVersion } from '../version.ts'
+
+const usage = `haku ${sdkVersion}: build and test Haku extensions
+
+  haku check [folder]     Check haku.config.ts, widgets, capabilities and module
+  haku build [folder]     Write ${manifestPath} and ${releaseFolder}/
+  haku preview [folder]   Show the widgets in a browser, following your edits
+                          --port 5181
+  haku dev [folder]       Run the module in Haku's sandbox against the real service
+                          --settings settings.json  --household 1.30,103.83,Asia/Singapore
+                          --refreshes 2  --key <resource>  --search <setting>:<query>
+                          --history sample:6h:raw:72
+  haku verify [folder]    Check a release is ready to publish. Needs Chromium or Google Chrome
+
+The folder is the one with haku.config.ts: the current one by default.`
+
+const out = (line: string) => console.log(line)
+const generated = /\.(widget|capability)\.json$|^runtime\.js$/
+const summary = ({ manifest, widgets, capabilities, module }: Release) => [
+  `${manifest.title} ${manifest.version}`, `${widgets.length} widget${widgets.length === 1 ? '' : 's'}`,
+  ...(capabilities.length ? [`${capabilities.length} capabilit${capabilities.length === 1 ? 'y' : 'ies'}`] : []),
+  ...(module === undefined ? [] : [`module ${Math.ceil(Buffer.byteLength(module) / 1024)} KB`]),
+].join(' · ')
+
+async function check(root: string) {
+  const release = await buildRelease(root)
+  for (const hint of release.hints) out(`! ${hint}`)
+  return release
+}
+
+/** Files in release/ that an earlier build left and this one doesn't make. Anything else there is the author's. */
+async function stale(root: string, release: Release) {
+  const folder = join(root, releaseFolder)
+  if (!existsSync(folder)) return []
+  return (await readdir(folder)).filter(name => generated.test(name) && !release.files.has(`${releaseFolder}/${name}`)).map(name => `${releaseFolder}/${name}`)
+}
+
+async function build(root: string) {
+  const release = await check(root)
+  for (const path of await stale(root, release)) await rm(join(root, path))
+  for (const [path, bytes] of release.files) {
+    await mkdir(dirname(join(root, path)), { recursive: true })
+    await writeFile(join(root, path), bytes)
+  }
+  out(`✓ Built ${summary(release)}`)
+}
+
+async function verify(root: string) {
+  const release = await check(root)
+  const problems: string[] = []
+  const step = (name: string, found: string[]) => {
+    out(`${found.length ? '✗' : '✓'} ${name}`)
+    for (const line of found) out(`    ${line}`)
+    problems.push(...found)
+  }
+  step('Haku accepts the release', [])
+  step('The built files match the source', [
+    ...[...release.files].filter(([path, bytes]) => !existsSync(join(root, path)) || !readFileSync(join(root, path)).equals(bytes)).map(([path]) => `${path} is out of date. Run haku build.`),
+    ...(await stale(root, release)).map(path => `${path} is left over from an earlier build. Run haku build.`),
+  ])
+  if (release.module !== undefined) step('The module starts in the sandbox', await moduleProblems(release))
+  if (release.widgets.length) out('  Drawing the widgets at every size. This can take a few minutes.')
+  if (release.widgets.length) step('Every widget fits at every size', await fitProblems(release))
+  if (problems.length) return false
+  out(`✓ ${summary(release)} is ready to publish as v${release.manifest.version}`)
+  return true
+}
+
+async function moduleProblems({ manifest, module }: Release) {
+  const { startRunner } = await import('@haku/extension-host/host')
+  const { runtimeDeclarationFromManifest } = await import('@haku/extension-host/registry')
+  try {
+    const runner = await startRunner({ code: module!, runtime: runtimeDeclarationFromManifest(manifest)!, values: {}, household: null })
+    runner.stop()
+    return []
+  } catch (error) { return [error instanceof Error ? error.message : String(error)] }
+}
+
+async function fitProblems({ widgets, registry }: Release) {
+  const { FitBrowserError, checkFits, describeFinding } = await import('../v3/fit/fit.ts')
+  try { return (await checkFits(widgets, registry)).map(describeFinding) }
+  catch (error) {
+    if (!(error instanceof FitBrowserError)) throw error
+    return [`No browser could start: install Google Chrome, or set HAKU_FIT_BROWSER to a Chromium. (${error.message.split('\n')[0]})`]
+  }
+}
+
+/** For `haku preview`, in a process of its own: loads the widgets and sends them back. `target` may be one widget file. */
+async function describe(target: string, registry?: string) {
+  let state: { widgets: V3Manifest[]; capabilities: V3Registry; problems: string[] }
+  try {
+    if (/\.(json|m?[jt]s)$/.test(target)) {
+      const widget = target.endsWith('.json') ? JSON.parse(readFileSync(target, 'utf8')) as V3Manifest
+        : (await import(pathToFileURL(target).href) as { default: V3Manifest }).default
+      state = { widgets: [widget], capabilities: registry ? JSON.parse(readFileSync(registry, 'utf8')) as V3Registry : {}, problems: [] }
+    } else {
+      const release = await buildRelease(target)
+      state = { widgets: release.widgets, problems: [], capabilities: Object.fromEntries(Object.entries(release.registry).filter(([name]) => !Object.hasOwn(standardRegistry, name))) }
+    }
+  } catch (error) { state = { widgets: [], capabilities: {}, problems: reasons(error) } }
+  process.send!(state, () => process.exit())
+}
+
+const reasons = (error: unknown) => error instanceof ExtensionProblem ? error.problems : [error instanceof Error ? error.stack ?? error.message : String(error)]
+
+async function run([command, ...rest]: string[]) {
+  if (command === '--version' || command === '-v') return out(sdkVersion)
+  if (!command || command === 'help' || command === '--help' || rest.includes('--help')) return out(usage)
+  if (command === 'describe' && process.send) return describe(resolve(rest[0]!), rest[1])
+  if (command === 'dev') {
+    const { runDev } = await import('./dev.ts')
+    if (await runDev(rest, out)) process.exitCode = 1
+    return
+  }
+  if (command === 'preview') {
+    const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { port: { type: 'string', default: '5181' }, registry: { type: 'string' } } })
+    const { preview } = await import('./preview.ts')
+    await preview(resolve(positionals[0] ?? '.'), Number(values.port), out, values.registry && resolve(values.registry))
+    return
+  }
+  const { positionals } = parseArgs({ args: rest, allowPositionals: true, options: {} })
+  const root = resolve(positionals[0] ?? '.')
+  if (command === 'check') return out(`✓ ${summary(await check(root))}`)
+  if (command === 'build') return build(root)
+  if (command === 'verify') { if (!await verify(root)) process.exitCode = 1; return }
+  throw new ExtensionProblem([`There is no "haku ${command}".\n\n${usage}`])
+}
+
+run(process.argv.slice(2)).catch(error => {
+  for (const reason of reasons(error)) console.error(`✗ ${reason}`)
+  process.exitCode = 1
+})

@@ -4,9 +4,9 @@
 // finger travels (the tile's length is the whole range), from the light's warmth or, with none (off, or a colour), from
 // the warm end; the edge then stays where it was dropped. It reads "3,000 K", "Colour" while the light shows a colour,
 // or "Off".
-import { capsule, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget, preview } from '@haku/sdk/v3'
+import { capsule, icon, iconSetting, input, range, setting, stack, text, textSetting, value, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
-import type { V3Node, V3Ref } from '@haku/sdk/v3'
+import type { V3Node, V3Ref } from 'haku-sdk/v3'
 import { secondary, withFailure } from './switches.ts'
 
 // v2's compact named control: shallow block insets leave room for two name lines and the state.

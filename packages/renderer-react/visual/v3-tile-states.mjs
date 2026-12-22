@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { build } from 'vite'
-import { input, widget } from '@haku/sdk/v3'
+import { input, widget } from 'haku-sdk/v3'
 import readout from '../../../examples/widget-v3/readout.ts'
 import lastHeard from '../../../examples/widget-v3/last-heard.ts'
 

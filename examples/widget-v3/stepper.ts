@@ -1,9 +1,9 @@
 // Stepper (HAK-293): v2's haku.stepper (ADR-033) on v3, for control.number.v1: a target humidity, a timer, an
 // input_number. Tap − or + to step, hold to repeat; it keeps to the number's own range and step. A 2×1 pill holds − value
 // +; at 2×2 the name and value sit on the left with + over − on the right, split by a hairline.
-import { bleed, capsule, icon, input, modify, setting, stack, stepper, text, textSetting, value, widget, preview } from '@haku/sdk/v3'
+import { bleed, capsule, icon, input, modify, setting, stack, stepper, text, textSetting, value, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
-import type { V3Ref } from '@haku/sdk/v3'
+import type { V3Ref } from 'haku-sdk/v3'
 
 const control = input('control', 'control.number.v1')
 const fields = control as unknown as { field: (name: string) => V3Ref; action: (name: string) => { input: string; name: string } }

@@ -1,5 +1,5 @@
-import { icon, iconSetting, input, lit, preview, setting, stack, text, textSetting, widget } from '@haku/sdk/v3'
-import type { V3Node, V3Predicate } from '@haku/sdk/v3'
+import { icon, iconSetting, input, lit, preview, setting, stack, text, textSetting, widget } from 'haku-sdk/v3'
+import type { V3Node, V3Predicate } from 'haku-sdk/v3'
 import { readoutLayouts } from './readouts.ts'
 import { moment } from './samples.ts'
 

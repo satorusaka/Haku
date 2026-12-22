@@ -1,5 +1,5 @@
-import { scaleToFill, caption, choiceSetting, colorSetting, frame, gauge, icon, iconSetting, input, modify, numberSetting, overlay, preview, presets, setting, stack, text, textSetting, value, when, widget } from '@haku/sdk/v3'
-import type { V3Node, V3Predicate } from '@haku/sdk/v3'
+import { scaleToFill, caption, choiceSetting, colorSetting, frame, gauge, icon, iconSetting, input, modify, numberSetting, overlay, preview, presets, setting, stack, text, textSetting, value, when, widget } from 'haku-sdk/v3'
+import type { V3Node, V3Predicate } from 'haku-sdk/v3'
 import { readingPalette } from './reading-paints.ts'
 import { chartPresets } from './presets.ts'
 import { moment } from './samples.ts'

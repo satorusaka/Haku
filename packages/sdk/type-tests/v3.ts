@@ -1,5 +1,5 @@
 // Compile with the repository tsconfig, never imported by the CLI or public SDK.
-import { input, numberSetting, setting, value, widget } from '@haku/sdk/v3'
+import { input, numberSetting, setting, value, widget } from 'haku-sdk/v3'
 const sensor = input('sensor','sensor.number.v1')
 const config = { digits: numberSetting('Decimals',1,0,6) }
 const readout = value(sensor.field('value'), { digits: setting(config,'digits') })

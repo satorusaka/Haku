@@ -1,6 +1,6 @@
-import { attention, button, optional, disc, icon, iconSetting, setting, stack, textSetting, value, widget, preview } from '@haku/sdk/v3'
+import { attention, button, optional, disc, icon, iconSetting, setting, stack, textSetting, value, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
-import type { V3Node, V3Predicate } from '@haku/sdk/v3'
+import type { V3Node, V3Predicate } from 'haku-sdk/v3'
 import { chip, cover, coverButton, is, movingLine, moving, nameBlock, position, supports } from './covers.ts'
 import { secondary } from './switches.ts'
 

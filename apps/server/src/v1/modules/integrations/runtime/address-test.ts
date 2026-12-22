@@ -3,9 +3,9 @@
 import { readSettingAddress } from '@haku/contracts'
 import type { V1ExtensionManifest } from '@haku/contracts'
 import { V1Problem } from '../../../problem.ts'
-import { createDevices, isSecureProtocol, Refused } from './devices.ts'
-import type { DeviceOptions } from './devices.ts'
-import { runtimeDeclarationFromManifest } from './registry.ts'
+import { createDevices, isSecureProtocol, Refused } from '@haku/extension-host/devices'
+import type { DeviceOptions } from '@haku/extension-host/devices'
+import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
 
 export type AddressTestResult =
   /** `detail` says what answered, such as Home Assistant's version. */

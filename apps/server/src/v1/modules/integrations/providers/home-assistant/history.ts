@@ -7,7 +7,7 @@
 import { historyCaps, historyWindowSpan, negotiateHistory } from '@haku/contracts/v3'
 import type { HistoryKind, HistoryRequest } from '@haku/contracts/v3'
 import { z } from 'zod'
-import { shapeHistory, type RuntimeHistoryOutcome } from '../../runtime/history.ts'
+import { shapeHistory, type RuntimeHistoryOutcome } from '@haku/extension-host/history'
 
 export const historySample = 'history.sample.v1'
 export const historyEnvelope = 'history.envelope.v1'

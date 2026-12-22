@@ -1,7 +1,7 @@
 import {
   type V3Node, type V3SceneMark, backgroundSetting, textSetting, caption, clock, compare, div, group, level, mul, paint, rect, scene, sceneText,
   modify, scaleToFill, select, stack, text, widget,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 import { frameScene, pageCaption, pageInset, pageLayouts, palette, pin } from './clock-date.ts'
 
 // Year (HAK-273): the year in ISO weeks. 2x2 is a grid of rounded squares, 4x2 an uptime-style row of bars. Weeks gone

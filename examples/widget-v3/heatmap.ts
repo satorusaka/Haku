@@ -1,6 +1,6 @@
 import {
   caption, chart, colorSetting, historyInput, hourOfDay, joined, plot, preview, setting, stack, steps, textSetting, value, weekday, widget,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 import { hallWeek } from './chart-samples.ts'
 import { moment } from './samples.ts'
 import { nameCaption } from './chart-parts.ts'

@@ -1,4 +1,4 @@
-import { caption, gauge, input, stack, text, value, widget, preview } from '@haku/sdk/v3'
+import { caption, gauge, input, stack, text, value, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
 
 // One reading against its range (Chart Widgets I, I2 and J, HAK-486). The track always runs the whole arc or row and the
