@@ -146,7 +146,7 @@ test('leaves shared albums out when they are off', async () => {
 test('looks inside a collection, a page at a time', async () => {
   await using module = await start({ 'POST /search/metadata': (_, body) => body.page === 1 ? found([asset('p1')], '2') : found([asset('p2')]) })
   const first = await module.photos.browse('album/a-new')
-  assert.deepEqual(first.photos.map(({ id, width, height }) => [id, width, height]), [['p1', 1600, 1200]])
+  assert.deepEqual(first.photos.map(({ id, width, height, takenAt }) => [id, width, height, takenAt]), [['p1', 1600, 1200, '2024-07-02T10:00:00.000']])
   assert.match((first.photos[0]!.image as { url: string }).url, /\/api\/assets\/p1\/thumbnail\?size=thumbnail$/)
   const second = await module.photos.browse('album/a-new', first.next)
   assert.deepEqual([second.photos[0]!.id, second.next], ['p2', null])

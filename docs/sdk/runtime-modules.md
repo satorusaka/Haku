@@ -265,7 +265,7 @@ export const { catalog, refresh, browse, search, resolve } = defineRuntimeModule
     }
   },
   // Optional, with "search": true.
-  async search(ctx, { query, cursor }) { return { photos: [{ id: 'p1', image: thumbnail }], next: null } },
+  async search(ctx, { query, cursor }) { return { photos: [{ id: 'p1', image: thumbnail, takenAt: '2025-07-02T10:00:00' }], next: null } },
   // Every photo the picks hold now, a page at a time.
   async resolve(ctx, { picks, cursor }) {
     return {
@@ -279,6 +279,7 @@ export const { catalog, refresh, browse, search, resolve } = defineRuntimeModule
 
 - `next` is any text that finds the next page. Haku passes it back as `cursor`, and `null` ends the list. `browse` and `search` give up to 200 collections and 200 photos a page.
 - `today` in `browse` and `resolve` is the household's date, such as `2026-12-22`, for photos that change by the day.
+- Give a collection a `path` so people can look inside it and choose single photos. `browse` gets that path and answers with `photos`, whose `takenAt` puts them under their day.
 - `resolve` can hold up to 5,000 photos in all. Give about 250 to 500 a page, because one answer is at most 256 KiB. If a page fails, Haku keeps nothing from that round, so a busy service never shrinks an album.
 - List a pick that no longer exists, such as a deleted album, in `missing`. Don't throw for it.
 - `width` and `height` are the photo's size as shown, after any rotation. Haku crops photos to fill, around `focus` or the centre.

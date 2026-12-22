@@ -1,4 +1,4 @@
-import type { V1Background } from "@haku/contracts"
+import type { PhotoPageView, V1Background } from "@haku/contracts"
 import type { BackgroundPhoto } from "@haku/renderer-react"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { useEffect } from "react"
@@ -9,6 +9,8 @@ import { choosePhoto } from "./photos"
 const photoKeys = {
   sources: ["photo-sources"] as const,
   collections: (id: string) => ["photo-sources", id, "collections"] as const,
+  inside: (id: string, path: string) => ["photo-sources", id, "inside", path] as const,
+  search: (id: string, query: string) => ["photo-sources", id, "search", query] as const,
   preview: (id: string, picks: string[]) => ["photo-sources", id, "preview", ...picks] as const,
 }
 
@@ -17,14 +19,32 @@ export const usePhotoSources = () => useQuery({
   queryKey: photoKeys.sources, queryFn: ({ signal }) => studioApi.photoSources(signal), refetchInterval: fallbackPollMs,
 })
 
+/** A cursor the source gave before would go round for ever. */
+const nextCursor = (last: PhotoPageView, _pages: unknown, _param: unknown, used: (string | null)[]) =>
+  last.next !== null && !used.includes(last.next) ? last.next : undefined
+
+/** The photos of one collection, or what a search finds anywhere in the source, a page at a time. */
+export function usePhotos(integrationId: string, path: string | null, search: string) {
+  const query = useInfiniteQuery({
+    enabled: search !== "" || path !== null,
+    queryKey: search ? photoKeys.search(integrationId, search) : photoKeys.inside(integrationId, path ?? ""),
+    queryFn: ({ pageParam, signal }) => search ? studioApi.searchPhotos(integrationId, search, pageParam, signal)
+      : studioApi.photosInside(integrationId, path!, pageParam, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: nextCursor,
+  })
+  // A photo can come up twice when some are added between two pages.
+  const photos = new Map(query.data?.pages.flatMap(page => page.photos).map(photo => [photo.id, photo]))
+  return { ...query, photos: [...photos.values()] }
+}
+
 /** Everything a source lists. Later pages follow on their own, so search looks through all of it. */
 export function usePhotoCollections(integrationId: string) {
   const query = useInfiniteQuery({
     queryKey: photoKeys.collections(integrationId),
     queryFn: ({ pageParam, signal }) => studioApi.photoCollections(integrationId, pageParam, signal),
     initialPageParam: null as string | null,
-    // A cursor the source gave before would go round for ever.
-    getNextPageParam: (last, _pages, _param, used) => last.next !== null && !used.includes(last.next) ? last.next : undefined,
+    getNextPageParam: nextCursor,
   })
   const { hasNextPage, isFetching, isError, fetchNextPage } = query
   useEffect(() => { if (hasNextPage && !isFetching && !isError) void fetchNextPage() }, [hasNextPage, isFetching, isError, fetchNextPage])

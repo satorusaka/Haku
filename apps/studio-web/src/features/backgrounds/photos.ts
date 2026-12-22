@@ -1,20 +1,41 @@
+import { chosenPhotoKind } from "@haku/contracts"
 import type { LabelledPick, PhotoPageView, PhotoPick, PhotoPreview, PhotoSelection, V1Background } from "@haku/contracts"
 
-// Photos backgrounds in Studio (HAK-545): a source, the collections it shows and how they play. Pure helpers.
+// Photos backgrounds in Studio (HAK-545, HAK-547): a source, the collections or chosen photos it shows and how they play. Pure helpers.
 
 export type PhotosBackground = Extract<V1Background, { type: "photos" }>
 export type Collection = PhotoPageView["collections"][number]
+export type Photo = PhotoPageView["photos"][number]
+export type Show = PhotosBackground["source"]["show"]
 
-/** A background of these collections. It keeps how the last one played. */
-export function photosOf(integrationId: string, picks: LabelledPick[], previous: PhotosBackground | null): PhotosBackground {
+/** A background of these collections or photos. It keeps how the last one played. */
+export function photosOf(integrationId: string, show: Show, picks: LabelledPick[], previous: PhotosBackground | null): PhotosBackground {
   return {
     ...previous ?? { type: "photos", order: "shuffle", interval: 300, orientation: "match", dim: 0, blur: 0 },
-    source: { integrationId, show: "collections", picks },
+    source: { integrationId, show, picks },
   }
 }
 
 export const samePick = (a: PhotoPick, b: PhotoPick) => a.kind === b.kind && a.id === b.id
 export const pickOf = ({ kind, id, label }: Pick<Collection, "kind" | "id" | "label">): LabelledPick => ({ kind, ...(id === undefined ? {} : { id }), label })
+
+export const chosenPick = (id: string): LabelledPick => ({ kind: chosenPhotoKind, id })
+
+/** Photos in the order they came, under the day they were taken: "Thu 9 April", with the year when it isn't this one. */
+export function photoDays(photos: Photo[], thisYear: number) {
+  const days: { label: string | null; photos: Photo[] }[] = []
+  for (const photo of photos) {
+    // The date on the photo's own clock, so an offset must not move it to another day.
+    const date = photo.takenAt ? new Date(`${photo.takenAt.slice(0, 10)}T00:00:00Z`) : null
+    const label = date && new Intl.DateTimeFormat("en-GB", {
+      weekday: "short", day: "numeric", month: "long", timeZone: "UTC", ...(date.getUTCFullYear() === thisYear ? {} : { year: "numeric" }),
+    }).format(date).replace(",", "")
+    const last = days.at(-1)
+    if (last?.label === label) last!.photos.push(photo)
+    else days.push({ label, photos: [photo] })
+  }
+  return days
+}
 
 /** The collections whose name has `search` in it, under the source's own headings. */
 export function groupCollections(collections: Collection[], search: string) {
@@ -46,8 +67,10 @@ export function choosePhoto(photos: PhotoPreview["photos"], screen: { width: num
 
 /** "“Venice” was deleted", or null while the source still has everything. */
 export function missingLabels(picks: LabelledPick[], missing: PhotoPick[]) {
-  const names = picks.filter(pick => missing.some(gone => samePick(gone, pick))).map(pick => `“${pick.label}”`)
-  if (!names.length) return null
+  const lost = picks.filter(pick => missing.some(gone => samePick(gone, pick)))
+  if (!lost.length) return null
+  if (lost[0]!.kind === chosenPhotoKind) return `${photoCount(lost.length)} ${lost.length === 1 ? "was" : "were"} deleted`
+  const names = lost.map(pick => `“${pick.label}”`)
   return `${new Intl.ListFormat("en-GB").format(names)} ${names.length === 1 ? "was" : "were"} deleted`
 }
 

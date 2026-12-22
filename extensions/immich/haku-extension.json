@@ -42,7 +42,7 @@
   "runtime": {
     "module": {
       "path": "release/runtime.js",
-      "sha256": "14bdcc9cd9020211b2299da07da5c145be31c7d76dcb28b4d9a5cc5b66932ba9"
+      "sha256": "b6656bbc9553048f485237e280d6d32f418551688b966217fa12c3466aa23ade"
     },
     "refreshSeconds": 3600,
     "local": [

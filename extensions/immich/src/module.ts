@@ -73,15 +73,17 @@ const picture = (ctx: Context, id: string, size: 'thumbnail' | 'preview') => ima
 const showable = (asset: Asset): asset is Asset & { width: number; height: number } =>
   asset.type === 'IMAGE' && asset.visibility === 'timeline' && !asset.isTrashed && !asset.isOffline && Boolean(asset.width && asset.height)
 
-const thumbnails = (ctx: Context, assets: Asset[]) => assets.filter(showable).map(({ id, width, height }) => ({ id, width, height, image: picture(ctx, id, 'thumbnail') }))
+/** The clock where the photo was taken. Immich marks it as UTC, which it isn't. */
+const takenAt = ({ localDateTime }: Asset) => localDateTime.replace(/(Z|[+-]\d\d:\d\d)$/, '')
+const thumbnails = (ctx: Context, assets: Asset[]) => assets.filter(showable)
+  .map(asset => ({ id: asset.id, width: asset.width, height: asset.height, takenAt: takenAt(asset), image: picture(ctx, asset.id, 'thumbnail') }))
 function photos(ctx: Context, assets: Asset[], album?: string): RuntimePhoto[] {
-  return assets.filter(showable).map(({ id, width, height, localDateTime, exifInfo, people = [] }) => {
+  return assets.filter(showable).map(asset => {
+    const { id, width, height, exifInfo, people = [] } = asset
     const place = exifInfo?.city || exifInfo?.state || exifInfo?.country
     const names = people.flatMap(({ name, isHidden }) => name && !isHidden ? [name.slice(0, 120)] : []).slice(0, 20)
     return {
-      id, width, height, image: picture(ctx, id, 'preview'),
-      // The clock where the photo was taken. Immich marks it as UTC, which it isn't.
-      takenAt: localDateTime.replace(/(Z|[+-]\d\d:\d\d)$/, ''),
+      id, width, height, image: picture(ctx, id, 'preview'), takenAt: takenAt(asset),
       ...(place ? { place: place.slice(0, 200) } : {}), ...(album ? { album: album.slice(0, 200) } : {}), ...(names.length ? { people: names } : {}),
     }
   })
