@@ -366,7 +366,7 @@ export async function connectRuntimeModule(
       const persist = saved ? (key: string, value: string | null) => saved.write(connection.integrationId, key, value) : undefined
       runner = await startRunner({
         code: definition.code, runtime: grantedRuntime(definition.runtime, connection.runtimeLocation), values: connection.context?.settings ?? {},
-        household: connection.context?.household ?? null, trustedCertificates: { ...definition.trustedCertificates, ...connection.runtimeCertificates },
+        household: connection.context?.household ?? null, timeZone: connection.context?.timeZone, trustedCertificates: { ...definition.trustedCertificates, ...connection.runtimeCertificates },
         reservedHosts: options.runtimeReservedHosts, store, persist, onConnectionEvent: queue, onLog: log, oauth: await signIn(), events: options.runtimeEvents?.(connection.integrationId), ...options.runtimeTesting,
       })
       signal.throwIfAborted()

@@ -4,6 +4,7 @@ import type { V1ExtensionManifest, providerHouseholdSchema } from '@haku/contrac
 import type { Pool, PoolClient } from 'pg'
 import type { z } from 'zod'
 import { V1Problem } from '../../problem.ts'
+import { serverTimeZone } from '../displays/settings.ts'
 import { isRuntimeEndpoint, runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
 import type { RuntimeModuleDefinition } from '@haku/extension-host/registry'
 
@@ -11,7 +12,7 @@ import type { RuntimeModuleDefinition } from '@haku/extension-host/registry'
  * What a module gets from Haku: the household location when its extension asks for it, and the Owner's values for the
  * settings it declares.
  */
-export type ConnectionContext = { household?: z.infer<typeof providerHouseholdSchema>; settings?: Record<string, string> }
+export type ConnectionContext = { household?: z.infer<typeof providerHouseholdSchema>; settings?: Record<string, string>; timeZone?: string }
 /** An extension's `connection` declaration: the settings and household location its module asks for. */
 export type ConnectionDeclaration = NonNullable<V1ExtensionManifest['connection']>
 
@@ -71,6 +72,12 @@ export async function readHouseholdLocation(db: Pool | PoolClient) {
     ? { latitude: row.latitude, longitude: row.longitude, timeZone: row.time_zone } : null
 }
 
+/** The time zone the household's calendars and clocks follow. */
+export async function readHouseholdTimeZone(db: Pool | PoolClient) {
+  const { rows: [row] } = await db.query<{ zone: string | null }>('SELECT time_zone AS zone FROM haku_v1.household_settings WHERE singleton')
+  return row?.zone ?? serverTimeZone()
+}
+
 /** Checks an Owner's connection settings against the declaration, and answers 422 with every problem. */
 export function resolveConnectionSettings(declaration: ConnectionDeclaration | undefined, input: Record<string, string> | undefined, stored?: Record<string, string>) {
   const { values, issues } = checkSettings(declaration, input, stored)
@@ -79,7 +86,7 @@ export function resolveConnectionSettings(declaration: ConnectionDeclaration | u
 }
 
 export async function connectionContext(db: Pool | PoolClient, declaration: ConnectionDeclaration | undefined, settings: Record<string, string> | undefined): Promise<ConnectionContext> {
-  const context: ConnectionContext = {}
+  const context: ConnectionContext = { timeZone: await readHouseholdTimeZone(db) }
   if (declaration?.household) context.household = await readHouseholdLocation(db)
   if (declaration?.settings?.length) context.settings = settings ?? {}
   return context

@@ -30,7 +30,7 @@ test('each bundled extension’s built files match its source (run npm run haku 
 
 test('the server reads every bundled extension it ships', async () => {
   const releases = await readBundledExtensions()
-  assert.deepEqual(releases.map(({ manifest }) => manifest.id), ['haku.immich', 'haku.open-meteo'])
+  assert.deepEqual(releases.map(({ manifest }) => manifest.id), ['haku.calendar-links', 'haku.immich', 'haku.open-meteo'])
   assert.ok(releases.every(({ runtimeModule }) => runtimeModule))
 })
 

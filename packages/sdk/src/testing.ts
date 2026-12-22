@@ -31,6 +31,8 @@ export type StartModuleOptions = {
   settings?: Record<string, SettingInput>
   /** The household's location. Haku rounds it when the extension declares a coarse one. */
   household?: { latitude: number; longitude: number; timeZone: string } | null
+  /** The household's time zone, for an extension that doesn't ask for its location. */
+  timeZone?: string
   /** The time the module starts at. It moves only when the test moves it. Now, by default. */
   now?: string | number | Date
   /** Stored entries from an earlier run, to test a restart: pass that module's `store`. */
@@ -93,6 +95,7 @@ export async function startModule(options: StartModuleOptions = {}) {
 
   let time = options.now === undefined ? Date.now() : new Date(options.now).getTime()
   if (!Number.isFinite(time)) throw new TypeError('now is not a time.')
+  const timeZone = options.timeZone ?? options.household?.timeZone ?? 'UTC'
   const contracts = new Map<string, V2CapabilityContract>([...Object.entries(v2StandardCapabilities), ...release.capabilities.map(item => [item.name, item] as const)])
   const requests: ModuleRequest[] = []
   const logs: { level: string; message: string }[] = []
@@ -104,7 +107,7 @@ export async function startModule(options: StartModuleOptions = {}) {
   const linked = runtime.settings.flatMap(({ key, type }) => type === 'addresses' ? readAddresses(values[key] ?? '[]').map(({ url }) => new URL(url)) : [])
   const onInternet = new Set([...runtime.network.map(({ host }) => host), ...linked.filter(({ protocol }) => protocol === 'https:').map(({ hostname }) => hostname)])
   const runner = await startRunner({
-    code: release.module, runtime, values, household: options.household ?? null, store,
+    code: release.module, runtime, values, household: options.household ?? null, timeZone, store,
     limits: { ...defaultRunnerLimits, ...options.limits }, now: () => time,
     oauth: { state: options.signedIn === undefined ? null
       : { accessToken: options.signedIn, refreshToken: 'test', expiresAt: Number.MAX_SAFE_INTEGER, signedInAt: new Date(time).toISOString() }, save: async () => {} },
@@ -139,7 +142,7 @@ export async function startModule(options: StartModuleOptions = {}) {
     if (read.problems.length) throw new ModuleError(read.problems.map(problem => `${handler}: Haku would leave out ${problem}`).join('\n'))
     return read
   }
-  const today = () => householdDate(options.household?.timeZone ?? 'UTC', time)
+  const today = () => householdDate(timeZone, time)
   async function photoPage(handler: 'browse' | 'search', args: Record<string, unknown>) {
     const declared = runtime!.photos
     if (!declared || (handler === 'search' && !declared.search)) throw new ModuleError(`${handler}: declare runtime.photos${declared ? '.search' : ''} for Haku to call it.`)
@@ -220,7 +223,7 @@ export async function startModule(options: StartModuleOptions = {}) {
     /** Asks for a calendar's events between two dates, the end exclusive. Throws when Haku would refuse the answer. */
     async calendar(key: string, start: string, end: string, maxItems = 80): Promise<CalendarRangeReport> {
       if (!runtime.calendar) throw new ModuleError('calendar: declare runtime.calendar for Haku to call it.')
-      const answer = await askCalendar(runner, { key, start, end, maxItems, zone: options.household?.timeZone ?? 'UTC' }, time)
+      const answer = await askCalendar(runner, { key, start, end, maxItems, zone: timeZone }, time)
       calls.push({ handler: 'calendar', cpuMs: answer.cpuMs, wallMs: answer.wallMs })
       if (answer.error !== undefined) throw new ModuleError(`calendar: ${answer.error}`, answer.keyRejected)
       if (!answer.report) throw new ModuleError(`calendar: ${answer.issue!.code}${answer.issue!.path && ` at ${answer.issue!.path}`}: ${answer.issue!.message}`)
@@ -228,7 +231,7 @@ export async function startModule(options: StartModuleOptions = {}) {
     },
     /** Asks for a resource's history. Null when it has none; throws when Haku would refuse the report. */
     async history(key: string, request: HistoryRequest): Promise<HistoryReport | null> {
-      const answer = await askHistory(runner, runtime, key, request, time, options.household?.timeZone ?? 'UTC')
+      const answer = await askHistory(runner, runtime, key, request, time, timeZone)
       calls.push({ handler: 'history', cpuMs: answer.cpuMs, wallMs: answer.wallMs })
       if (answer.error !== undefined) throw new ModuleError(`history: ${answer.error}`)
       if (answer.report) return answer.report
