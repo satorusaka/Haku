@@ -7,6 +7,7 @@ import { networkInterfaces } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 import pg from 'pg'
+import { v1IntegrationConnectionSchema } from '@haku/contracts'
 import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
@@ -224,4 +225,21 @@ for (const extension of [false, true]) test(`an Owner signs in with Home Assista
     fixture.disconnect()
     return (await owner('GET', `/integrations/${id}`)).status === 'invalidCredentials'
   })
+  fixture.accepts = token => token === fixture.credential
+
+  // After a backup is restored the credential is gone (restore.ts), and the extension's address with it. Entering both
+  // under Edit connection, or signing in again, brings the same connection back.
+  const restore = () => pool.query(`UPDATE haku_v1.integrations SET enabled = false, status = 'disabled', connection_generation = NULL, catalog_sequence = 0,
+    secret_envelope = NULL, settings_envelope = NULL, runtime_oauth = NULL, configuration_version = configuration_version + 1`)
+  await restore()
+  const restored = v1IntegrationConnectionSchema.parse(await owner('GET', `/integrations/${id}/connection`))
+  assert.deepEqual([restored.endpoint, restored.signedIn], [extension ? '' : fixture.origin, false])
+  assert.equal((await owner('PUT', `/integrations/${id}/enabled`, { enabled: true }, 409)).code, 'INTEGRATION_CREDENTIAL_REQUIRED')
+  assert.equal((await owner('PUT', `/integrations/${id}`, { ...moved, endpoint: fixture.origin, credential: fixture.credential })).status, 'disabled')
+  await owner('PUT', `/integrations/${id}/enabled`, { enabled: true })
+  await waitFor(async () => (await owner('GET', `/integrations/${id}`)).status === 'ready')
+  await restore()
+  const after = authorize((await owner('POST', `/integrations/${id}/sign-in`, { endpoint: fixture.origin })).authorizeUrl)
+  assert.equal((await callback({ state: after.asked.state, code: after.code })).headers.location, `/studio/integrations/${id}?signIn=signed-in`)
+  assert.equal((await owner('GET', `/integrations/${id}/connection`)).signedIn, true)
 })

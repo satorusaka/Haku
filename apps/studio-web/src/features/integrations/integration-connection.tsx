@@ -27,7 +27,7 @@ export function IntegrationAddressRow({ integration, provider }: { integration: 
   if (!provider?.address) return null
   return <>
     <DetailRow label="Address" mono>
-      {connection.data?.endpoint ?? (connection.isError ? "Unavailable" : "Loading…")}
+      {connection.data ? connection.data.endpoint || "Not set" : (connection.isError ? "Unavailable" : "Loading…")}
     </DetailRow>
     {connection.data?.signedIn !== undefined && <DetailRow label="Sign-in">
       {connection.data.signedIn ? `Signed in with ${provider.title}` : provider.token?.label ?? "Token"}
@@ -164,8 +164,8 @@ export function EditIntegrationConnection({ integration, provider, endpoint, pho
         <FieldLabel>{provider.token?.label ?? "Token"}{!tokenRequired && <span className="text-haku-secondary"> (optional)</span>}</FieldLabel>
         <Input ref={tokenInput} type="password" value={form.token} onChange={event => change("token", event.target.value)}
           autoComplete="off" maxLength={4096} disabled={busy} required={tokenRequired} />
-        {submitted && !validToken ? <FieldError match>{moved ? "Enter the token again to use a new address." : signedIn && !token ? "Enter a token to use instead of the sign-in." : "Enter a valid token."}</FieldError>
-          : <FieldDescription>{moved
+        {submitted && !validToken ? <FieldError match>{moved && endpoint ? "Enter the token again to use a new address." : signedIn && !token ? "Enter a token to use instead of the sign-in." : "Enter a valid token."}</FieldError>
+          : <FieldDescription>{!endpoint ? provider.token?.help : moved
             ? "Haku never sends a saved token to a different address, so enter it again."
             : signedIn ? `Enter a token to use it instead of the ${title} sign-in, which Haku then ends.`
             : "Leave this empty to keep the saved token, or enter a new one to replace it."}</FieldDescription>}

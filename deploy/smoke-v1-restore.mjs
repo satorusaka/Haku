@@ -76,12 +76,14 @@ if (mode === 'prepare') {
   const snapshot = await expect(await request('/runtime/snapshot?revisionId=' + revisionId, 'GET', undefined, cookieFrom(newPairing)), 200)
   assert.equal(snapshot.revisionId, revisionId)
 
-  const { HAKU_SMOKE_PROVIDER_ID: integrationId, HAKU_SMOKE_RESOURCE_ID: resourceId, HAKU_SMOKE_PROVIDER_TOKEN: credential } = process.env
+  const { HAKU_SMOKE_PROVIDER_ID: integrationId, HAKU_SMOKE_RESOURCE_ID: resourceId, HAKU_SMOKE_PROVIDER_TOKEN: credential, HAKU_SMOKE_PROVIDER_ENDPOINT: endpoint } = process.env
   const integration = '/integrations/' + integrationId
   assert.equal((await expect(await owner(integration), 200)).status, 'disabled')
   const failed = await expect(await owner(integration + '/enabled', 'PUT', { enabled: true }), 409)
   assert.equal(failed.code, 'INTEGRATION_CREDENTIAL_REQUIRED')
-  assert.equal((await expect(await owner(integration + '/credential', 'PUT', { credential }), 200)).status, 'disabled')
+  // The address went with the credential, since Home Assistant runs as an extension.
+  const { kind, name } = await expect(await owner(integration), 200)
+  assert.equal((await expect(await owner(integration, 'PUT', { name, kind, endpoint, credential }), 200)).status, 'disabled')
   assert.equal((await owner(integration + '/enabled', 'PUT', { enabled: true })).status, 200)
   for (let attempt = 0; attempt < 60; attempt++) {
     if ((await expect(await owner(integration), 200)).status === 'ready') break

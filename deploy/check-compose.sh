@@ -367,7 +367,8 @@ restore_address=$(restore_compose port haku 8080)
 docker network connect "$provider_network" "$(restore_compose ps -q haku)"
 HAKU_SMOKE_RESTORE_FIXTURE="$v1_restore_fixture" HAKU_SMOKE_PROVIDER_ID="$enrolled_provider_id" \
   HAKU_SMOKE_RESOURCE_ID="$enrolled_resource_id" HAKU_SMOKE_PROVIDER_TOKEN="$provider_token" \
+  HAKU_SMOKE_PROVIDER_ENDPOINT=http://smoke-provider:8123 \
   restore_compose exec -T -e HAKU_SMOKE_OWNER_PASSWORD -e HAKU_SMOKE_RESTORE_FIXTURE -e HAKU_SMOKE_PROVIDER_ID \
-  -e HAKU_SMOKE_RESOURCE_ID -e HAKU_SMOKE_PROVIDER_TOKEN haku node --input-type=module - verify < deploy/smoke-v1-restore.mjs
+  -e HAKU_SMOKE_RESOURCE_ID -e HAKU_SMOKE_PROVIDER_TOKEN -e HAKU_SMOKE_PROVIDER_ENDPOINT haku node --input-type=module - verify < deploy/smoke-v1-restore.mjs
 test "$(docker volume inspect -f '{{index .Labels "haku.smoke"}}' "${project}_pg_data")" = preview
 echo 'V1 Compose install, upgrade, and isolated restoration passed.'

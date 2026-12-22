@@ -140,7 +140,7 @@ test('v1 forward migration preserves data and restore cancels prior authority an
 
     // Seed post-migration authority and work to exercise the restore independently of the forward migration.
     const policy = randomUUID()
-    await client.query('UPDATE haku_v1.integrations SET write_policy_id = $1 WHERE id = $2', [policy, integration])
+    await client.query(`UPDATE haku_v1.integrations SET write_policy_id = $1, runtime_oauth = 'v1.fixture' WHERE id = $2`, [policy, integration])
     await client.query(`UPDATE haku_v1.runtime_commands AS command SET write_policy_id = $1, enablement_id = resource.enablement_id,
       status = CASE command.status WHEN 'unknown' THEN 'dispatching' ELSE 'accepted' END
       FROM haku_v1.resources AS resource WHERE resource.id = command.resource_id AND command.status IN ('unknown', 'canceled')`, [policy])
@@ -158,8 +158,8 @@ test('v1 forward migration preserves data and restore cancels prior authority an
     assert.equal(await count('human_sessions'), 0)
     assert.deepEqual(await commandStatuses(), ['canceled', 'confirmed', 'unknown'])
     assert.equal((await client.query('SELECT revoked_at IS NOT NULL AS revoked FROM haku_v1.display_pairings')).rows[0].revoked, true)
-    assert.deepEqual((await client.query(`SELECT id, status, secret_envelope, connection_generation, configuration_version, write_policy_id
-      FROM haku_v1.integrations`)).rows, [{ id: integration, status: 'disabled', secret_envelope: null, connection_generation: null, configuration_version: '1', write_policy_id: null }])
+    assert.deepEqual((await client.query(`SELECT id, status, secret_envelope, runtime_oauth, connection_generation, configuration_version, write_policy_id
+      FROM haku_v1.integrations`)).rows, [{ id: integration, status: 'disabled', secret_envelope: null, runtime_oauth: null, connection_generation: null, configuration_version: '1', write_policy_id: null }])
     assert.equal((await client.query('SELECT active_revision_id FROM haku_v1.displays')).rows[0].active_revision_id, revision)
     assert.equal(await count('resources'), 3)
     assert.equal(await count('accounts'), 2)

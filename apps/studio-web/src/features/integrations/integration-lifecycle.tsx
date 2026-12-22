@@ -69,7 +69,8 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
     })}>
       <StudioIcon icon={Key01Icon} />Sign in again
     </Button>}
-    {!signedIn && provider?.token && <Button variant="outline" onClick={event => show("rotate", event.currentTarget)}>
+    {/* Without an address, as after a restored backup, Edit connection asks for both. */}
+    {!signedIn && provider?.token && connection.data?.endpoint !== "" && <Button variant="outline" onClick={event => show("rotate", event.currentTarget)}>
       <StudioIcon icon={Key01Icon} />Rotate token
     </Button>}
     <Button variant="destructive-outline" onClick={event => show("retire", event.currentTarget)}>
