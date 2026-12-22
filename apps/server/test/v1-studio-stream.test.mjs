@@ -9,7 +9,7 @@ import { createV1App } from '../src/v1/app.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { studioClose, studioTabsPerSession, visibleTo } from '../src/v1/modules/studio/stream.ts'
-import { auditNotices, integrationNotices, noticeStudioValues } from '../src/v1/modules/studio/changes.ts'
+import { auditNotices, integrationNotices, noticeStudio, noticeStudioValues } from '../src/v1/modules/studio/changes.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'
 import { migrateV1Schema, readV1Migrations } from '../src/v1/schema.ts'
 import { dropTestDatabase } from '../test-support/database.mjs'
@@ -151,12 +151,20 @@ test('the Studio stream tells each signed-in tab what changed, as it commits', {
   assert.ok(heard(owner.frames, 'notifications'))
   assert.ok(heard(owner.frames, 'activity', asked.id))
 
-  // Changes merge into one frame per quiet spell.
-  const before = owner.frames.length
-  await Promise.all(['A', 'B', 'C'].map(letter => body('PATCH', '/displays/' + study.id, { name: 'Study ' + letter })))
-  await until(() => heard(owner.frames.slice(before), 'display', study.id), 'renames reach the Owner')
+  // A rename reaches the Owner.
+  const renamed = owner.frames.length
+  await body('PATCH', '/displays/' + study.id, { name: 'Study A' })
+  await until(() => heard(owner.frames.slice(renamed), 'display', study.id), 'the rename reaches the Owner')
   await settle()
-  assert.equal(owner.frames.slice(before).filter(frame => frame.type === 'changed').length, 1)
+
+  // Changes close together merge into one frame. They are announced directly: separate requests can take longer than the
+  // stream's window on a busy machine, and then rightly arrive in two frames.
+  const before = owner.frames.length
+  for (const id of [study.id, kitchen.id, study.id]) noticeStudio(null, { topic: 'display', ids: [id] })
+  await until(() => heard(owner.frames.slice(before), 'display', study.id), 'the changes reach the Owner')
+  await settle()
+  assert.deepEqual(owner.frames.slice(before).filter(frame => frame.type === 'changed').map(frame => frame.topics),
+    [[{ topic: 'display', ids: [study.id, kitchen.id] }]])
 
   // Pairing a screen in the Editor's Space: the Owner hears the screen, the Editor its display and notification.
   const claimed = await pairDisplay(app, { origin, ownerCookie, displayId: kitchen.id })
