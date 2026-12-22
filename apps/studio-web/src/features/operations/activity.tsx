@@ -59,6 +59,8 @@ export const actionLabels: Record<string, string> = {
   "household.location.clear": "Household location removed",
   "household.timezone.set": "Household time zone changed",
   "household.formats.set": "Household formats changed",
+  "household.pin.set": "Settings PIN set",
+  "household.pin.clear": "Settings PIN removed",
   "household.defaults.set": "Household defaults changed",
   "background.upload": "Background image uploaded",
   "background.delete": "Background image deleted",
