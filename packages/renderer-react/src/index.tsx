@@ -1,6 +1,6 @@
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { gridPitch, gridRect } from '@haku/contracts'
-import { DisplayBackground, useBackdropTone, type BackgroundImageUrl } from './display/background.tsx'
+import { DisplayBackground, useBackdropTone, type BackgroundImageUrl, type BackgroundPhoto } from './display/background.tsx'
 import { StyleContext, StyledSurface, useDisplayStyle } from './display/surface.tsx'
 import { defaultDisplayStyle, styleVariables, type DisplayStyle } from './display/style.ts'
 import type { GridProfile, V1Background, V1Configuration } from '@haku/contracts'
@@ -15,7 +15,7 @@ export function DisplaySurface({ theme, style, children }: { theme?: 'dark' | 'l
   return <StyledSurface style={resolved}>{children}</StyledSurface>
 }
 
-export function DisplayGrid({ page, layout, profile, renderWidget, background = page.background, backdrop = background, imageUrl, transparent, backgroundPaused, blurInBrowser }: {
+export function DisplayGrid({ page, layout, profile, renderWidget, background = page.background, backdrop = background, imageUrl, photo, transparent, backgroundPaused, blurInBrowser }: {
   page: Page
   layout: Layout | undefined
   profile: GridProfile
@@ -29,6 +29,8 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
   backdrop?: V1Background | null
   /** Loads image backgrounds; without it they show the canvas colour. */
   imageUrl?: BackgroundImageUrl
+  /** The photo a Photos background shows now. */
+  photo?: BackgroundPhoto
   /** Leaves the canvas unpainted, for a background drawn behind the grid instead. */
   transparent?: boolean
   /** Holds a shader background on its frame while the page moves or is off screen. */
@@ -40,7 +42,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
   const placements = [...(layout?.placements ?? [])].sort((a, b) => a.row - b.row || a.col - b.col)
   // The grid sets the cell pitch (ADR-028): type, spacing and touch targets scale with this profile's cells.
   const surface = useDisplayStyle()
-  const tone = useBackdropTone(backdrop, imageUrl, surface)
+  const tone = useBackdropTone(backdrop, imageUrl, surface, photo)
   // The same object while nothing in it changes: a new one redraws every widget on the page, memoised or not.
   const pitch = gridPitch(profile)
   const style = useMemo(() => ({ ...surface, cellPitch: pitch, backdrop: tone }), [surface, pitch, tone])
@@ -48,7 +50,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
     ...styleVariables(style) as CSSProperties,
     width: profile.widthCssPx, height: profile.heightCssPx,
   }}>
-    <DisplayBackground background={background} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} paused={backgroundPaused} blurInBrowser={blurInBrowser} />
+    <DisplayBackground background={background} screenCssPx={{ width: profile.widthCssPx, height: profile.heightCssPx }} imageUrl={imageUrl} photo={photo} paused={backgroundPaused} blurInBrowser={blurInBrowser} />
     {/* A Full Page page's one widget fills the screen (doc 29); renderWidget gets 0×0 for it. */}
     {page.fullPage && widgets.get(page.fullPage.instanceId) && <div className="hd-placement" style={{ left: 0, top: 0, width: profile.widthCssPx, height: profile.heightCssPx }}>
       {renderWidget(widgets.get(page.fullPage.instanceId)!, 0, 0)}
@@ -68,7 +70,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
 export { clockTime, displayFirstWeekday, householdFormats, type DisplayFormats } from './display/formats.ts'
 export { StyledSurface, useDisplayStyle } from './display/surface.tsx'
 export { DisplayBackground, useBackdropTone } from './display/background.tsx'
-export type { BackgroundImageUrl } from './display/background.tsx'
+export type { BackgroundImageUrl, BackgroundPhoto } from './display/background.tsx'
 export type { ImageSize } from './display/background.ts'
 export { backdropTone, keyRamp, coverSize, paintedWidth, shaderAnimates, shaderFallback, shaderFrame } from './display/background.ts'
 export { defaultDisplayStyle, referenceCellPitch, squircleCornerBoost, styleVariables, supportsSquircleCorners, tintColor, typeRoles } from './display/style.ts'

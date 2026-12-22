@@ -63,10 +63,10 @@ export {
   photoThumbnailSchema, resolvedPhotosMax, runtimePhotosSchema, sourcePhotoSchema,
 } from './photos.ts'
 export {
-  chosenPhotosMax, displayPhotosSchema, labelledPickSchema, photoPageSchema, photoPlaylistSchema, photoSelectionSchema, photoSourceSchema, playlistPhotoSchema,
+  chosenPhotosMax, displayPhotosSchema, labelledPickSchema, photoPageSchema, photoPlaylistSchema, photoPreviewRequestSchema, photoPreviewSchema, photoSelectionSchema, photoSourceListSchema, photoSourceSchema, playlistPhotoSchema,
 } from './photos.ts'
 export type {
-  DisplayPhotos, LabelledPick, PhotoCollection, PhotoImage, PhotoPageView, PhotoPick, PhotoPlaylist, PhotoSelection, PhotoSource, PhotoThumbnail,
+  DisplayPhotos, LabelledPick, PhotoCollection, PhotoImage, PhotoPageView, PhotoPick, PhotoPlaylist, PhotoPreview, PhotoSelection, PhotoSource, PhotoThumbnail,
   PlaylistPhoto, SourcePhoto,
 } from './photos.ts'
 export {

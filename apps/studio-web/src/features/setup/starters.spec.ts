@@ -14,6 +14,9 @@ const households: Record<string, Sources> = {
   nothing: { catalog, resources: [], household: nothing },
   "a speaker and a calendar": { catalog, resources: [], household: { ...nothing, calendars: [id(801)], mediaPlayer: id(802) } },
   "one light": { catalog, resources: [device(1, "light.control.v1")], household: nothing },
+  "only weather": { catalog, resources: [], household: { ...nothing, weather: id(803) } },
+  "weather and a calendar": { catalog, resources: [], household: { ...nothing, calendars: [id(801)], weather: id(803) } },
+  "weather and a light": { catalog, resources: [device(1, "light.control.v1")], household: { ...nothing, weather: id(803) } },
   "a speaker and a light": { catalog, resources: [device(1, "light.control.v1")], household: { ...nothing, mediaPlayer: id(802) } },
   everything: {
     catalog, household: { calendars: [id(801)], holidayCalendar: null, weather: id(803), mediaPlayer: id(802) },
@@ -48,6 +51,21 @@ describe("starter pages", () => {
       }
     })
   }
+
+  const home = (household: string, orientation: "landscape" | "portrait" = "landscape") => starterLayouts("home", orientation, households[household]!)[0]!.map(tile => tile.entry.key)
+  it("shows the forecast and a month to a household with only weather", () => {
+    expect(home("only weather")).toEqual(["haku.stacked", "haku.month", "haku.forecast"])
+    expect(home("weather and a calendar")).toEqual(["haku.stacked", "haku.weather", "haku.up-next", "haku.month"])
+  })
+
+  it("leaves the agenda and repeats off Home without a calendar", () => {
+    for (const [name, { household }] of Object.entries(households)) for (const orientation of ["landscape", "portrait"] as const) {
+      const keys = home(name, orientation)
+      if (!household!.calendars.length) expect(keys, name).not.toContain("haku.up-next")
+      const views = keys.filter(key => /month|year|week|hourly|daily|date/.test(key))
+      expect(new Set(views).size, `${name}: ${keys}`).toBe(views.length)
+    }
+  })
 
   it("never puts one device on the page twice", () => {
     const bound = starterLayouts("home", "landscape", households.everything!)[0]!.flatMap(tile => Object.values(tile.widget.bindings)).flat().filter(value => value && value !== "household")

@@ -5,6 +5,7 @@ import "@haku/renderer-react/style.css"
 import { memo, useEffect, useMemo } from "react"
 import { backgroundImageUrl } from "@/api/client"
 import { useDisplaySettings, useHousehold, useHouseholdFormats } from "@/api/queries"
+import { useBackgroundPhoto } from "@/features/backgrounds/photo-data"
 import { HouseholdTile } from "@/features/editor/catalog"
 import { pageStyle } from "@/features/editor/model"
 import { editorStyle } from "./display-settings"
@@ -26,6 +27,8 @@ export const PageMiniature = memo(function PageMiniature({ displayId, snapshot, 
   const timeZone = useHousehold().data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const firstWeekday = displayFirstWeekday(useHouseholdFormats())
   const settings = useDisplaySettings(displayId)
+  const background = page?.background ?? settings.data?.settings.background ?? null
+  const photo = useBackgroundPhoto(background, profile ?? { widthCssPx: 0, heightCssPx: 0 })
   // The snapshot carries the drawings its icons need, as the display gets them.
   useEffect(() => { if (snapshot.icons) registerIcons(snapshot.icons) }, [snapshot.icons])
   if (!profile || !page || !layout) return <div className="grid aspect-[5/3] place-items-center text-xs text-haku-secondary">No page for this orientation</div>
@@ -39,8 +42,8 @@ export const PageMiniature = memo(function PageMiniature({ displayId, snapshot, 
     {!settings.isPending && <div style={{ width: profile.widthCssPx, height: profile.heightCssPx, transform: `scale(tan(atan2(100cqw, ${profile.widthCssPx}px)))` }}
       className="absolute top-0 left-0 origin-top-left [&>[data-haku-display-theme]]:size-full">
       <DisplaySurface style={style}>
-        <DisplayGrid page={page} layout={layout} profile={grid} background={page.background ?? settings.data?.settings.background ?? null}
-          imageUrl={backgroundImageUrl} backgroundPaused renderWidget={(widget, rows, cols) => {
+        <DisplayGrid page={page} layout={layout} profile={grid} background={background}
+          imageUrl={backgroundImageUrl} photo={photo} backgroundPaused renderWidget={(widget, rows, cols) => {
           const manifest = packages.get(widget.definitionId)
           return manifest ? <HouseholdTile manifest={manifest} settings={widget.settings} cols={cols} rows={rows} profile={grid}
             resources={widgetResources(manifest, states.get(widget.id), widget.bindings, {},
