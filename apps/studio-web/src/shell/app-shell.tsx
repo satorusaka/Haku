@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Kbd } from "@/components/ui/kbd"
 import {
-  Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem,
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem,
   SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarProvider, useSidebar,
 } from "@/components/ui/sidebar"
 import { Menu, MenuItem, MenuPopup, MenuPrimitive, MenuRadioGroup, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
@@ -27,6 +27,7 @@ import { useTheme, type ThemePreference } from "@/theme/theme"
 import { cn } from "@/lib/utils"
 import { visibleNav, type NavGroup, type NavItem } from "./nav"
 import mark from "./haku-mark.svg"
+import { InformationCircleIcon } from "@hugeicons/core-free-icons"
 
 interface ShellProps {
   children: ReactNode
@@ -235,6 +236,15 @@ function Shell({ children, groups, role = "editor", preview = false, title, work
             <Button variant="ghost" size="icon" aria-label="Close navigation" onClick={() => setOpenMobile(false)}><StudioIcon icon={CloseIcon} strokeWidth={1.5} /></Button>
           </SidebarHeader>}
           {navigation}
+          <SidebarFooter className="border-t border-haku-divider-subtle"><SidebarMenu><SidebarMenuItem>{(() => {
+            // Mock only: ?nav picks the label, ?update shows the dot.
+            const query = new URLSearchParams(location.search), nav = query.get("nav") ?? "1"
+            const label = nav === "1" ? "About Haku" : nav === "2" ? "Haku" : "About"
+            return <SidebarMenuButton isActive={active === "about"} tooltip={{ role: "tooltip", sideOffset: 10, children: label }} className={railItem} render={<Link to="/about" onClick={() => setOpenMobile(false)} />}>
+              {nav === "2" ? <img src={mark} alt="" className="size-[18px]" /> : <StudioIcon icon={InformationCircleIcon} strokeWidth={1.5} aria-hidden />}
+              <span className="flex flex-1 items-center">{label}{query.has("update") && <span className="ms-auto flex items-center gap-2 text-xs text-haku-tertiary"><i className="size-1.5 rounded-full bg-warning" />Update</span>}</span>
+            </SidebarMenuButton>
+          })()}</SidebarMenuItem></SidebarMenu></SidebarFooter>
         </Sidebar>
       </TooltipProvider>
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 bg-haku-canvas">{children}</main>

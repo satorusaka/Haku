@@ -39,6 +39,7 @@ const HouseholdCalendars = lazy(() => import("@/features/settings/household-cale
 const JoinStudio = lazy(() => import("@/features/auth/join-studio"))
 const AccountSettings = lazy(() => import("@/features/account/account-settings"))
 const OwnerDiagnostics = lazy(() => import("@/features/operations/diagnostics"))
+const AboutMock = lazy(() => import("@/features/about/about-mock"))
 const OwnerActivity = lazy(() => import("@/features/operations/activity"))
 
 function OwnerRoute({ screen: Screen }: { screen: typeof Integrations }) {
@@ -94,6 +95,7 @@ export function App() {
       <Route path="/setup" element={<Suspense fallback={null}><SetupEntry /></Suspense>} />
       <Route element={<AuthGate />}>
         <Route path="/setup/:step" element={<Suspense fallback={null}><Setup /></Suspense>} />
+        <Route path="/about" element={<Suspense fallback={null}><AboutMock /></Suspense>} />
         <Route path="/overview" element={<Suspense fallback={null}><Overview /></Suspense>} />
         <Route path="/displays" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
         <Route path="/displays/add" element={<Suspense fallback={null}><DisplayFleet /></Suspense>} />
