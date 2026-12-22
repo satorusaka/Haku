@@ -9,7 +9,7 @@ import type { V3Manifest, V3Registry } from '@haku/contracts/v3'
 import type { V3Intent } from '@haku/renderer-react/v3'
 import { close, emptyCovers, eventSignal, raise, tick, type CoverState } from './cover-runtime.ts'
 import { HandleBar } from './cover-layer.tsx'
-import { V3Tile, type TileHost } from './v3-tile.tsx'
+import { fullPageBackground, V3Tile, type TileHost } from './v3-tile.tsx'
 
 /** An occurrence across snapshots: the same id and start. */
 const occurrence = (item: V1DisplayEvent) => item.id + item.at
@@ -121,11 +121,12 @@ export function EventCover({ event, configuration, packages, registry, frames, p
     {handle}
   </>
   return <>
-    {/* Doc 35: a cover page is a page, so the grid draws its wallpaper (the page's, else the display's) under the widget,
-        and the widget takes the wallpaper's tone. A theme or own background paints over it. */}
+    {/* Doc 35: a cover page is a page, so the grid draws its background: what the widget asks for, else the page's, else
+        the display's, whose tone the widget takes. */}
     <div className="react-display-cover" data-cover-page={page!.id}>
-      <DisplayGrid page={page!} layout={undefined} profile={profile} background={page!.background ?? background} imageUrl={imageUrl} photo={photoFor?.(page!.background ? page!.id : '')}
-        renderWidget={() => <V3Tile widget={widget} manifest={manifest} registry={registry} profile={profile} cols={0} rows={0} state={frames.get(widget.id)}
+      <DisplayGrid page={page!} layout={undefined} profile={profile} background={page!.background ?? background}
+        widgetBackground={fullPageBackground(manifest, widget, frames.get(widget.id), profile, photoFor?.(widget.id))} imageUrl={imageUrl} photo={photoFor?.(page!.background ? page!.id : '')}
+        renderWidget={() => <V3Tile widget={widget} manifest={manifest} photo={photoFor?.(widget.id)} registry={registry} profile={profile} cols={0} rows={0} state={frames.get(widget.id)}
           host={host} ambient={resting && !critical} live onIntent={onIntent && (intent => onIntent(widget.id, intent))}
           cover={{ event: { kind: event.kind, title: event.title, at: event.at, source: event.source }, endsAt, returnTo, onDismiss }} />} />
     </div>

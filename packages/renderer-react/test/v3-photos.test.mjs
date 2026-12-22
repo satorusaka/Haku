@@ -5,7 +5,7 @@ import { register } from 'node:module'
 register('./tsx-hooks.mjs', import.meta.url)
 const { createElement } = await import('react')
 const { renderToStaticMarkup } = await import('react-dom/server')
-const { WidgetPreview, WidgetV3 } = await import('../src/v3/index.tsx')
+const { WidgetPage, WidgetPreview, WidgetV3 } = await import('../src/v3/index.tsx')
 
 const ref = name => ({ ref: name })
 const present = name => ({ field: ref(name), present: true })
@@ -35,8 +35,10 @@ test('the shade along the bottom shows only for a caption', () => {
   assert.doesNotMatch(draw(tile, '4x4', {}), /hv3-artwork/)
 })
 
-test('a page draws its own photo over the wallpaper, or shades the wallpaper photo', () => {
-  assert.match(draw(page, 'page', { photo }), /renditions\/640/)
+test('a page\'s own photo is drawn behind it by the host, or it shades the wallpaper photo', () => {
+  assert.doesNotMatch(draw(page, 'page', { photo }), /<img/)
+  assert.match(draw(page, 'page', { photo }), /data-scrim="bottom"/)
+  assert.match(renderToStaticMarkup(createElement(WidgetPage, { manifest: page, footprint: 'page', resources: {}, env, photo })), /data-widget-background="photo"[^>]*><img[^>]+renditions\/640/)
   const behind = draw(page, 'page', { backgroundPhoto: photo })
   assert.doesNotMatch(behind, /<img/)
   assert.match(behind, /data-scrim="bottom"/)

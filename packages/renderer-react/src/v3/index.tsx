@@ -20,10 +20,10 @@ import { entriesInput, entryIntent, entryResource } from './list-entries.ts'
 import { isListInput } from '@haku/contracts/v3'
 import { iconData, iconsVersion, subscribeIcons, transportIconViewBoxes } from '../display/icons.ts'
 import { NamedIconSvg } from '../display/haku-icon.tsx'
-import { DisplayBackground, PhotoLayers } from '../display/background.tsx'
-import { keyRamp } from '../display/background.ts'
-import { tuneForWhite, useImagePalette } from '../display/image-color.ts'
+import { PhotoLayers } from '../display/background.tsx'
+import { StyleContext, useDisplayStyle } from '../display/surface.tsx'
 import { photoFields } from './photo.ts'
+import { WidgetBackgroundLayer, widgetBackground } from './page-background.tsx'
 import { retryImage } from '../display/image-retry.ts'
 import { themedKey } from '../oklch.ts'
 import { AppearContext, FadingText, FrameClock, MotionProvider, RollingText, SwappingIcon, useMotionHost } from './motion.tsx'
@@ -95,58 +95,6 @@ class Boundary extends Component<{ children: ReactNode },{ failed:boolean }> {
   state = { failed:false }
   static getDerivedStateFromError() { return { failed:true } }
   render() { return this.state.failed ? <span className="hv3-fallback" data-render-failed="true" role="status">Unavailable</span> : this.props.children }
-}
-
-/**
- * Doc 35 (HAK-382): a page's own shader background. Colours come from the node, the artwork's palette, or the key
- * colour's ramp, all tuned for white text. A new palette (the next song) blends from the old one on the same canvas, so
- * there is one WebGL context and nothing flashes while a second one starts.
- */
-function ShaderBackdrop({ node, src, seed, keyColor }: { node: Extract<V3Node,{type:'shader'}>; src: string | undefined; seed: string | undefined; keyColor: string }) {
-  const sampled = useImagePalette(src)
-  // While the next artwork's palette is read (a song change), the previous one stays rather than flashing the key ramp.
-  const kept = useRef<string[] | undefined>(undefined)
-  if (sampled || !src) kept.current = sampled
-  const palette = sampled ?? (src ? kept.current : undefined)
-  // HAK-461: one colour (a value's, or the host's for it) ramps into shades the same way the key colour does.
-  const colors = Array.isArray(node.colors) ? node.colors : palette ?? tuneForWhite(keyRamp(seed ?? keyColor, 'dark'))
-  const { level } = useMotionHost()
-  const shown = useColorBlend(colors, level === 'off' ? 0 : 900)
-  return <div className="hv3-shader" data-colors={colors.join(',')}>
-    <div className="hv3-shader-layer">
-      <DisplayBackground background={{ type: 'shader', preset: node.preset, colors: shown, speed: node.speed ?? 1 }} screenCssPx={{ width: 0, height: 0 }} />
-    </div>
-  </div>
-}
-
-const hexChannels = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
-const mixHex = (a: string, b: string, t: number) => /^#[0-9a-f]{6}$/i.test(a) && /^#[0-9a-f]{6}$/i.test(b)
-  ? '#' + hexChannels(a).map((v, i) => Math.round(v + (hexChannels(b)[i]! - v) * t).toString(16).padStart(2, '0')).join('') : t < .5 ? a : b
-
-/** Colours that ease from the ones shown to `target` over `ms` (none at 0), about 30 times a second. */
-function useColorBlend(target: string[], ms: number) {
-  const [shown, setShown] = useState(target)
-  const current = useRef(target)
-  current.current = shown
-  const id = target.join(',')
-  useEffect(() => {
-    const from = current.current
-    if (!ms || from.join(',') === id) { setShown(target); return }
-    const start = performance.now()
-    let frame = 0, last = 0
-    const step = (now: number) => {
-      const k = Math.min(1, (now - start) / ms)
-      if (k === 1 || now - last >= 33) {
-        last = now
-        const eased = 1 - Math.pow(1 - k, 3)
-        setShown(target.map((color, i) => mixHex(from[i % from.length]!, color, eased)))
-      }
-      if (k < 1) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [id, ms])
-  return shown
 }
 
 /**
@@ -279,16 +227,6 @@ function render(node: V3Node, scope: Scope, context: Context, key: number|string
         style={node.arrange?.gap===undefined ? undefined : {gap:'calc('+node.arrange.gap+' * var(--u))','--hv3-gap':'calc('+node.arrange.gap+' * var(--u))'} as CSSProperties}>
         {node.children.map((child,i) => render(child,scope,inner,i,path+'/children/'+i))}
       </div>
-    }
-    case 'shader': {
-      const colors = node.colors && !Array.isArray(node.colors) ? node.colors : undefined
-      const source = colors && 'image' in colors ? read(colors.image,scope) : undefined
-      const src = typeof source === 'string' && source ? context.resolveAsset?.(source) : undefined
-      const value = colors && 'color' in colors ? read(colors.color,scope) : undefined
-      const seed = colors && 'color' in colors
-        ? colors.map ? mappedTint(colors.map, value) : typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined
-        : undefined
-      return <ShaderBackdrop key={key} node={node} src={src} seed={seed} keyColor={context.env.keyColor} />
     }
     case 'image': {
       const src = context.resolveAsset?.(read(node.source,scope))
@@ -615,6 +553,22 @@ export function WidgetV3(props: V3WidgetProps) {
   return <WidgetBody {...props} variant={props.variant === shown || quiet ? props.variant : shown} morph={morphs ? id : undefined}/>
 }
 
+/**
+ * A widget outside a display's page, such as a preview or the widget lab: a Full Page widget gets the background it asks
+ * for behind it, as the page's host would draw it. A tile is drawn as it is.
+ */
+export function WidgetPage(props: V3WidgetProps) {
+  const surface = useDisplayStyle()
+  if (props.footprint !== 'page') return <WidgetV3 {...props} />
+  const env = environment('page', props.env)
+  const background = widgetBackground({ ...props, env })
+  const style = { ...surface, appearance: env.theme, keyColor: env.keyColor, lowPower: env.lowPower }
+  return <div style={{ position: 'relative', isolation: 'isolate', overflow: 'hidden', width: env.width, height: env.height }}>
+    {background && <StyleContext.Provider value={style}><WidgetBackgroundLayer background={background} /></StyleContext.Provider>}
+    <WidgetV3 {...props} />
+  </div>
+}
+
 function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   const article = useRef<HTMLElement>(null)
   // Elements animating in this tile right now, shared by its motion components for the budget.
@@ -649,9 +603,10 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   const cycle = widgetHourCycle(manifest, props.settings, household.hourCycle)
   const supplied = cycle === household.hourCycle ? household : Object.freeze({...household,hourCycle:cycle})
   const layout = layoutFor(manifest,footprint,supplied.orientation,supplied.pageSize)
-  // Doc 35: a page never draws the tile surface. It shows the page's wallpaper (the default), the plain theme canvas, or
-  // its own backdrop. On the wallpaper it sits like a bare tile: it takes the wallpaper's tone and a legibility halo.
-  const pageBackground = footprint === 'page' ? layout?.background ?? 'page' : undefined
+  // Doc 35: a page never draws the tile surface, or any background: the host fills the screen behind it with the page's
+  // wallpaper (the default), the plain theme canvas or a shader (page-background.tsx). On the wallpaper it sits like a bare tile: it takes the wallpaper's tone and a legibility halo.
+  const wanted = footprint === 'page' ? layout?.background ?? 'page' : undefined
+  const pageBackground = typeof wanted === 'object' ? wanted.type : wanted
   // Doc 31 §3: an Owner can turn the surface off. A bare tile's content sits on the page, so it takes the page's tone.
   const bare = pageBackground === 'page' || (!pageBackground && !showsBackground(manifest, props.settings))
   // Doc 30: a bound input with no report yet is loading. After 300 ms the host draws the layout from the widget's
@@ -674,8 +629,8 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
       return resource ? [[alias, { ...resource, report: reports[alias] ?? null, availability: 'loading' as const, actions: [] }]] : []
     })) }
   }
-  // Doc 35 (HAK-382): a shader backdrop is tuned for white text, so the page's content draws in the dark theme on it.
-  const onShader = pageBackground === 'own' && layout?.backdrop?.type === 'shader'
+  // Doc 35 (HAK-382): a shader background is tuned for white text, so the page's content draws in the dark theme on it.
+  const onShader = pageBackground === 'shader'
   // HAK-548: words on a photo are white, on the widget's own or over the shade on the page's.
   const showsPhoto = layout?.artwork?.image.ref.startsWith('$photo.') === true
   const onPhoto = showsPhoto && !!(props.photo || (pageBackground === 'page' && props.backgroundPhoto && layout?.artwork?.scrim))
@@ -824,9 +779,9 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
     data-skeleton={skeleton ? loading.phase : undefined} data-reveal={loading.phase === 'ready' && loading.reveal && !own ? true : undefined} data-inset={typeof layout.padding==='string' ? layout.padding : typeof layout.padding==='object' ? 'split' : layout.padding!==undefined ? undefined : 'regular'}>
     <MotionProvider value={{level,active:animating.current,clock:frames.current}}><AppearContext.Provider value={settled}><MarqueeProvider value={marquees}>
     {/* The next song's artwork fades in over the last, as an image node's picture does (HAK-256). */}
-    {/* A photo crosses over more slowly, as a Photos background does, and covers a page's wallpaper. */}
+    {/* A photo crosses over more slowly, as a Photos background does. On a page the host draws it, and only its shade is here. */}
     {art && (art.scrim || art.image) && (showsPhoto || !bare) && <div className="hv3-artwork" aria-hidden="true" data-scrim={art.scrim}>
-      {!art.image ? null : showsPhoto ? <PhotoLayers photo={props.photo!} cut={!!(env.lowPower || env.reducedMotion)} /> : <ImageOrFallback src={art.image} alt="" fallback={null}/>}
+      {!art.image || (showsPhoto && pageBackground) ? null : showsPhoto ? <PhotoLayers photo={props.photo!} cut={!!(env.lowPower || env.reducedMotion)} /> : <ImageOrFallback src={art.image} alt="" fallback={null}/>}
     </div>}
     {nextPhoto && <button type="button" className="hv3-next-photo" aria-label="Next photo" />}
     {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
@@ -854,4 +809,5 @@ export { samplePhoto } from './photo.ts'
 export { inspectLayout } from './layout.ts'
 export { toneDark, toneLight } from './tones.ts'
 export { SceneRenderer, deriveSceneClock, deriveSweepAngles, sweepPeriods, type SceneRendererProps, type SweepAngles } from './scene-renderer.tsx'
+export { widgetBackground, type WidgetBackground } from './page-background.tsx'
 export { WidgetPreview, previewResources, type WidgetPreviewProps } from './preview.tsx'

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { SearchField } from "@/components/haku/search-field"
 import { referenceProfile } from "@haku/contracts"
-import { isEventKind, v3EventKinds, type V3EventKind } from "@haku/contracts/v3"
+import { isEventKind, v3EventKinds, type V3EventKind, type V3EventKindSpec } from "@haku/contracts/v3"
 import { GridViewIcon, Layers01Icon, Notification01Icon, SquareIcon } from "@hugeicons/core-free-icons"
 import { StudioIcon } from "@/components/haku/icon"
 import { Button } from "@/components/ui/button"
@@ -21,8 +21,8 @@ const cardScale = 0.3
 
 /**
  * Add page (doc 35, HAK-380): the widget picker's sheet, search and grouping for pages. A grid page, Full Page widgets
- * by catalog section, and covers, one per event a widget presents. One pick per open; the page goes after the selected
- * one. Screen-shaped cards draw each widget's preview on the dark theme canvas.
+ * by catalog section, and covers, one per event a widget presents besides the built-in ones. One pick per open; the
+ * page goes after the selected one. Screen-shaped cards draw each widget's preview on the dark theme canvas.
  */
 export function PagePicker({ open, onOpenChange, catalog, covers, onAdd }: {
   open: boolean
@@ -50,8 +50,9 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
   const term = query.trim().toLowerCase()
   const matches = (text: string) => !term || text.toLowerCase().includes(term)
   const fullChoices = pageEntries.map(entry => ({ type: "full" as const, entry }))
+  // Publishing adds a kind's built-in cover by itself, so only other widgets' covers are choices.
   const coverChoices = pageEntries.flatMap(entry => (entry.manifest.presents ?? []).flatMap(({ event }) =>
-    isEventKind(event) ? [{ type: "cover" as const, entry, kind: event }] : []))
+    isEventKind(event) && (v3EventKinds[event] as V3EventKindSpec).builtInCover !== entry.key ? [{ type: "cover" as const, entry, kind: event }] : []))
   const grid: PageChoice = { type: "grid" }
   // Full Page widgets group by the widget picker's sections; grid and covers are sections of their own.
   const fullSections = categories.map(item => ({ id: `full:${item.id}`, label: item.label, icon: item.icon,
@@ -79,7 +80,7 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
         </Button>)}
     </nav>
     <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto]">
-      <PickerHeader title="Add page" description="Choose a grid page, a Full Page widget, or a cover." />
+      <PickerHeader title="Add page" description={coverChoices.length ? "Choose a grid page, a Full Page widget, or a cover." : "Choose a grid page or a Full Page widget."} />
       <RadioGroup aria-label="Pages" value={chosen ?? ""} onValueChange={id => setChosen(id as string)} className="block min-h-0 overflow-y-auto px-7 py-4">
         {!ready ? null : sections.length ? sections.map(section => <section key={section.id} aria-label={section.label} className="mb-6">
           <h3 className="mb-3 font-mono text-xs tracking-wider text-haku-secondary uppercase">{section.label}</h3>
@@ -108,7 +109,7 @@ function PickerContents({ catalog, covers, add }: { catalog: WidgetCatalog; cove
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-haku-divider-subtle px-7 py-4">
         <p role="status" className="text-sm text-haku-secondary">{!picked ? "Choose a page."
           : picked.type === "cover" ? `Shows above your pages while ${v3EventKinds[picked.kind].title.toLowerCase()} lasts.`
-            : "Goes after the selected page."}</p>
+            : null}</p>
         <div className="flex gap-2">
           <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
           <Button variant="jade" disabled={!picked} onClick={() => picked && add(picked)}>{picked?.type === "cover" ? "Add cover" : "Add page"}</Button>

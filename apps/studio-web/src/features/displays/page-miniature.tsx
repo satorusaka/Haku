@@ -1,12 +1,14 @@
 import { gridPitch, pageProfile, type V1RuntimeSnapshot } from "@haku/contracts"
-import { packagesOf, widgetResources } from "@haku/browser/v3-runtime"
+import { chosenPhotos } from "@haku/contracts/v3"
+import { packagesOf, serverAsset, widgetResources } from "@haku/browser/v3-runtime"
 import { DisplayGrid, DisplaySurface, displayFirstWeekday, registerIcons } from "@haku/renderer-react"
+import { widgetBackground } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/style.css"
 import { memo, useEffect, useMemo } from "react"
 import { backgroundImageUrl } from "@/api/client"
 import { useDisplaySettings, useHousehold, useHouseholdFormats } from "@/api/queries"
-import { useBackgroundPhoto } from "@/features/backgrounds/photo-data"
-import { HouseholdTile } from "@/features/editor/catalog"
+import { useBackgroundPhoto, useSelectionPhoto } from "@/features/backgrounds/photo-data"
+import { HouseholdTile, tileEnvironment } from "@/features/editor/catalog"
 import { pageStyle } from "@/features/editor/model"
 import { editorStyle } from "./display-settings"
 
@@ -29,11 +31,18 @@ export const PageMiniature = memo(function PageMiniature({ displayId, snapshot, 
   const settings = useDisplaySettings(displayId)
   const background = page?.background ?? settings.data?.settings.background ?? null
   const photo = useBackgroundPhoto(background, profile ?? { widthCssPx: 0, heightCssPx: 0 })
+  // A Full Page widget's own background replaces the page's (HAK-569).
+  const filling = page?.fullPage && page.widgets.find(widget => widget.id === page.fullPage!.instanceId)
+  const fillingManifest = filling && packages.get(filling.definitionId)
+  const fillingPhoto = useSelectionPhoto(fillingManifest ? chosenPhotos(fillingManifest, filling.settings) : null,
+    { width: profile?.widthCssPx ?? 0, height: profile?.heightCssPx ?? 0 })
   // The snapshot carries the drawings its icons need, as the display gets them.
   useEffect(() => { if (snapshot.icons) registerIcons(snapshot.icons) }, [snapshot.icons])
   if (!profile || !page || !layout) return <div className="grid aspect-[5/3] place-items-center text-xs text-haku-secondary">No page for this orientation</div>
   const grid = pageProfile(configuration, page, orientation) ?? profile
   const style = settings.data && { ...pageStyle(editorStyle(settings.data), page), cellPitch: gridPitch(grid) }
+  const own = fillingManifest && widgetBackground({ manifest: fillingManifest, env: tileEnvironment(grid, 0, 0), settings: filling.settings,
+    resources: widgetResources(fillingManifest, states.get(filling.id), filling.bindings), photo: fillingPhoto, resolveAsset: serverAsset })
   // The page is laid out at full size and scaled down; absolute, so its size never widens the box. CSS works the scale
   // out from the box's own width: a measured width could go stale and leave the page narrower than its box. The
   // tangent of the arctangent divides one length by another, which calc() can't do in every browser yet.
@@ -42,7 +51,7 @@ export const PageMiniature = memo(function PageMiniature({ displayId, snapshot, 
     {!settings.isPending && <div style={{ width: profile.widthCssPx, height: profile.heightCssPx, transform: `scale(tan(atan2(100cqw, ${profile.widthCssPx}px)))` }}
       className="absolute top-0 left-0 origin-top-left [&>[data-haku-display-theme]]:size-full">
       <DisplaySurface style={style}>
-        <DisplayGrid page={page} layout={layout} profile={grid} background={background}
+        <DisplayGrid page={page} layout={layout} profile={grid} background={background} widgetBackground={own}
           imageUrl={backgroundImageUrl} photo={photo} backgroundPaused renderWidget={(widget, rows, cols) => {
           const manifest = packages.get(widget.definitionId)
           return manifest ? <HouseholdTile manifest={manifest} settings={widget.settings} cols={cols} rows={rows} profile={grid}

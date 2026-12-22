@@ -3,7 +3,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { connect, fixtureEnvironment, documentClock, slotContent, type Artifact, type Connection, type LabReactions as LabReactionsState, type PublishedSlot, type Resource } from "@haku/browser/v3"
 import { guidelineHints, isWidget, previewHints, resolveComplication, v3EventKinds, v3FootprintCovers, v3FootprintSpan, v3PagePresets, worstCaseComplication, type V3ComplicationManifest, type V3Manifest } from "@haku/contracts/v3"
-import { WidgetPreview, WidgetV3, sceneClockDemand } from "@haku/renderer-react/v3"
+import { WidgetPage, WidgetPreview, sceneClockDemand } from "@haku/renderer-react/v3"
 import "@haku/renderer-react/v3.css"
 import { IconPicker } from "./settings/icon-picker"
 import { Button } from "@/components/ui/button"
@@ -296,7 +296,7 @@ function PlacementEditor({ artifact, lab }: { artifact: Artifact & { manifest: V
       <div className="grid min-h-80 flex-1 place-items-center overflow-auto rounded-xl border bg-muted/25"
         style={{ backgroundImage: "radial-gradient(var(--border) 1px, transparent 1px)", backgroundSize: "16px 16px", placeItems: "safe center" }}>
         {ready ? <div ref={host} data-artifact={digest} className={page ? "studio-full-page" : undefined} style={{ width: env.width, height: env.height }}>
-          <WidgetV3 resolveAsset={assetSource} key={stamp} {...{ manifest, settings, footprint, env, resources, complications }} registry={session.registry} slotTargets={page}
+          <WidgetPage resolveAsset={assetSource} key={stamp} {...{ manifest, settings, footprint, env, resources, complications }} registry={session.registry} slotTargets={page}
             onIntent={async intent => {
               const current = resources[intent.input]
               if (!current || !current.actions.includes(intent.action)) throw Error("Unavailable action")

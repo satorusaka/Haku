@@ -8,8 +8,8 @@ import { position, settingsDrawer } from './media.ts'
 
 // Now playing (Milestone 6, doc 29): one Full Page package that is a page widget and the cover for media.playing.
 // As a cover the host fills `player` with the event's resource and adds "Back to Home in 0:42" once playback stops;
-// the system handle bar at the bottom closes it. The layout and controls are the same in both places. Doc 35: it draws
-// its own background, a mesh gradient from the artwork's colours (the key colour's without artwork).
+// the system handle bar at the bottom closes it. The layout and controls are the same in both places. Doc 35: its
+// background is a mesh gradient from the artwork's colours (the key colour's without artwork).
 //
 // The car dashboard layout (17 Dec): the artwork and a large title on top, Media's bar with its times across, then one
 // even row of five controls along the bottom, as a car player's. More sits in the page's top-right corner (on the line
@@ -77,14 +77,14 @@ const words = (title: number, top: V3Node = source(title), align: 'stretch' | 'c
       { field: field('artist'), present: true }))
 }
 
-const backdrop = shader('meshGradient', { colors: imageColors(field('artwork')), speed: 0.15 })
+const background = shader('meshGradient', { colors: imageColors(field('artwork')), speed: 0.15 })
 
 const coverLine = level(text(event.source, 'caption', { family: 'mono', size: 13, transform: 'uppercase', tracking: 'wide' }), 'tertiary')
 // Only on a cover: a page has no event, so the line takes no room.
 const heading = when(stack({ axis: 'horizontal', justify: 'between', align: 'center' }, coverLine, countdown({ size: 13 })), { field: event.source, present: true })
 
 type Inset = { vertical: number; start: number; end: number }
-const page = (inset: Inset, root: V3Node, ambient: V3Node) => ({ padding: inset, background: 'own' as const, backdrop, root, ambient })
+const page = (inset: Inset, root: V3Node, ambient: V3Node) => ({ padding: inset, background, root, ambient })
 
 /** Landscape: the artwork as tall as the top row, the words beside it and More in the corner; the bar; the row. */
 const landscape = (title: number, control: number, gap: number, inset: Inset) => page(inset,
