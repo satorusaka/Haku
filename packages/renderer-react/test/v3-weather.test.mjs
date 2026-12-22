@@ -57,3 +57,11 @@ test('times in a report that names its time zone read as clocks there', () => {
   assert.equal(text('hourOfDay', 'weather.rainAt', { weather: { ...away.weather, timeZone: 'Mars/Base' } }), '16:00')
   assert.equal(text('hourOfDay', 'weather.rainAt', { weather: { ...away.weather, timeZone: undefined } }), '16:00')
 })
+
+test('a value that rounds to zero has no minus sign', () => {
+  const text = (value, digits) => formatValue({ type: 'value', value: ref('$item.low'), unit: '°', ...(digits === undefined ? {} : { digits }) }, { $item: { low: value } }, env)
+  assert.equal(text(-0.4, 0), '0°')
+  assert.equal(text(-0.04, 1), '0.0°')
+  assert.equal(text(-0.6, 0), '-1°')
+  assert.equal(text(-0.4), '-0.4°')
+})

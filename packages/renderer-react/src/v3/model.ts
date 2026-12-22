@@ -328,6 +328,9 @@ export function valueOf(node: Extract<V3Node,{ type:'value' }>, scope: Scope, en
   return node.format === 'minutes' ? minutesUntil(value, env.now) : value
 }
 
+/** A number that rounds to zero as zero, so -0.4 reads 0 and never -0. Intl shows up to 3 digits by default. */
+const unsignedZero = (value: number, digits = 3) => Number(value.toFixed(digits)) === 0 ? 0 : value
+
 export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope, host: V3Environment) {
   const env = zoned(node.value, scope, host)
   const value = valueOf(node, scope, env)
@@ -375,7 +378,7 @@ export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope
   const digits = requested === -1 ? precision ?? 1 : requested ?? precision
   const format = typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 20
     ? { minimumFractionDigits: digits, maximumFractionDigits: digits } : {}
-  const text = padded(typeof value === 'number' ? new Intl.NumberFormat(env.locale, format).format(value) : String(value),node.pad)
+  const text = padded(typeof value === 'number' ? new Intl.NumberFormat(env.locale, format).format(unsignedZero(value, format.maximumFractionDigits)) : String(value),node.pad)
   const unit = read(node.unit, scope)
   return typeof unit === 'string' && unit ? text + (unit === '%' || unit === '°' ? '' : ' ') + unit : text
 }
