@@ -269,7 +269,7 @@ function Bands(props: LayoutProps) {
       </DisplayRow>
     </Band>
     <Band title="Integrations" value={health!.value} detail={health!.detail} trend={health!.trend} max={current.integrationsTotal} flush>
-      <dl className={cn("grid grid-cols-3 divide-x border-b divide-haku-divider-subtle", rule)}>
+      <dl className={cn("grid grid-cols-3 divide-x border-b divide-haku-divider-subtle max-md:border-t", rule)}>
         {([["Live", current.resourcesReady, series.online], ["Stale", current.resourcesStale, series.stale], ["No data", current.resourcesUnavailable, series.unavailable]] as const).map(([label, value, color]) =>
           <div key={label} className="px-4 py-3 sm:px-6"><dt className={cn("flex items-center gap-2", mono)}><span className="size-1.5 rounded-full" style={{ background: color }} />{label}</dt><dd className="mt-1 text-sm tabular-nums">{value}</dd></div>)}
       </dl>
@@ -286,7 +286,7 @@ function Bands(props: LayoutProps) {
     </Band>
     <Band title="Changes" value={published!.value} detail={`Publications over ${rangeLabels[range]}`} flush>
       <div className="grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className={cn("p-4 sm:p-6 lg:border-e", rule)}><ActivityChart data={data} height="h-44" /></div>
+        <div className={cn("p-4 max-lg:border-b sm:p-6 lg:border-e", rule)}><ActivityChart data={data} height="h-44" /></div>
         <div className="p-4 sm:px-6 sm:py-5 lg:pe-10"><RecentActivity /></div>
       </div>
     </Band>
