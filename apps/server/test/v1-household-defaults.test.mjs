@@ -147,6 +147,16 @@ test('household defaults start from connected calendars, follow new ones and dro
     resolved: { calendars: [family], holidayCalendar: null, weather: home, mediaPlayer: lounge },
   })
 
+  // One that comes back joins like a new calendar: not while Add new calendars is off, at the end while it is on.
+  const workCalendar = { key: 'calendar.work', label: 'Work', capabilities: ['calendar.range.v1'] }
+  await change([workCalendar])
+  assert.equal((await ids()).get('calendar.work'), work)
+  assert.deepEqual((await body('GET', '/household/defaults')).calendars, [family])
+  await change([], ['calendar.work'])
+  await body('PUT', '/household/defaults', { ...choice, calendars: [family], weather: null })
+  await change([workCalendar])
+  assert.deepEqual((await body('GET', '/household/defaults')).calendars, [family, work])
+
   const activity = await body('GET', '/owner/audit?limit=20')
   assert.ok(activity.items.some(item => item.action === 'household.defaults.set'))
 })

@@ -1607,6 +1607,13 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       })), true)
       assert.deepEqual(await impact(), [])
       assert.equal((await publish(activeRevision)).json().issues[0].code, 'RESOURCE_UNAVAILABLE')
+      // A light that comes back controls the published widget again, with nothing to choose or publish (HAK-550).
+      const change = (sequence, upserts, retiredKeys) => inV1Transaction(pool, db =>
+        applyResourceChanges(db, integration.id, generation, sequence, { upserts, retiredKeys }))
+      assert.equal(await change(5, [light], []), true)
+      assert.deepEqual((await impact())[0].controls, [target])
+      assert.equal(await change(6, [], [light.key]), true)
+      assert.deepEqual(await impact(), [])
 
       const publishStatic = async expectedRevisionId => {
         const staticSave = await request('PUT', display + '/draft', {
@@ -1621,7 +1628,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       const staticRevision = await publishStatic(activeRevision)
       assert.deepEqual((await provider('GET', '/impact')).json(), { displayIds: [], resourceCount: 1 })
       const newLight = { ...light, key: 'replacement', label: 'Replacement fixture light' }
-      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 5, {
+      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 7, {
         upserts: [newLight], retiredKeys: [],
       })), true)
       const newCatalog = (await provider('GET', '/resources')).json().items
@@ -1637,7 +1644,7 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
       assert.equal((await provider('GET')).statusCode, 404)
       assert.equal((await provider('GET', '/resources')).statusCode, 404)
       assert.equal((await provider('PUT', '/enabled', ownerSession, { enabled: true })).statusCode, 404)
-      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 6, {
+      assert.equal(await inV1Transaction(pool, db => applyResourceChanges(db, integration.id, generation, 8, {
         upserts: [newLight], retiredKeys: [],
       })), false)
       const { rows: [retired] } = await setupDb.query(
