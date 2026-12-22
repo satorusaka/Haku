@@ -62,7 +62,7 @@ test('asks for a calendar’s events on any dates, and throws for an answer Haku
 })
 
 test('fills in a saved address, and names one the Owner pasted', async t => {
-  const settings = [{ key: 'pages', label: 'Pages', type: 'addresses', maxItems: 5, addresses: { item: 'page' } }]
+  const settings = [{ key: 'pages', label: 'Pages', type: 'addresses', maxItems: 5, addresses: { item: 'page', guides: [{ title: 'Any', steps: ['Copy the link'] }] } }]
   const runtime = { addresses: [{ setting: 'pages', purpose: 'Reads your pages' }] }
   const module = await start(t, `${catalog}export const refresh = async ctx => { await ctx.fetch(ctx.address('pages', 'home')); return [] }
   export const check = async (ctx, { key, id }) => {

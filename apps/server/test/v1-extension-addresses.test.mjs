@@ -1,7 +1,7 @@
 // Settings that hold a list of secret addresses, such as private calendar links (HAK-554).
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
-import { connectionSettingValueIssue, parseConnectionSettingValue, runtimeWidening, shownAddresses, v1ExtensionManifestSchema, v1ExtensionRuntimeSchema } from '@haku/contracts'
+import { connectionSettingValueIssue, parseConnectionSettingValue, readGuideStep, runtimeWidening, shownAddresses, v1ExtensionManifestSchema, v1ExtensionRuntimeSchema } from '@haku/contracts'
 import { askAddressCheck } from '@haku/extension-host/check'
 import { startRunner } from '@haku/extension-host/host'
 import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
@@ -10,8 +10,8 @@ import { mergeGrant } from '../src/v1/modules/extensions/grants.ts'
 
 const calendars = {
   key: 'calendars', label: 'Calendars', type: 'addresses', maxItems: 3, required: true,
-  addresses: { item: 'calendar', field: 'Secret address', guides: [
-    { title: 'Google', steps: [{ text: 'Open Google Calendar settings', url: 'https://calendar.google.com/calendar/r/settings' }, { text: 'Copy **Secret address in iCal format**' }] },
+  addresses: { item: 'calendar', guides: [
+    { title: 'Google', field: 'Secret address', steps: ['Open [Google Calendar settings](https://calendar.google.com/calendar/r/settings)', 'Copy **Secret address in iCal format**'] },
   ] },
 }
 const manifest = (settings = [calendars], runtime = {}) => ({
@@ -34,6 +34,14 @@ test('a manifest declares a list of addresses, and the runtime that reads them',
   assert.match(problems(manifest([{ ...calendars, addresses: undefined }])).join(), /Say what one address is/)
   assert.match(problems(manifest([{ ...calendars, maxItems: undefined }])).join(), /Say how many items/)
   assert.match(problems(manifest([{ ...calendars, secret: true }])).join(), /Only a text setting can be secret/)
+})
+
+test('a guide’s steps have bold words and links to the web', () => {
+  assert.deepEqual(readGuideStep('Open [settings](https://example.com/a) and copy **the link**'),
+    [{ text: 'Open ' }, { text: 'settings', url: 'https://example.com/a' }, { text: ' and copy ' }, { text: 'the link', bold: true }])
+  const guide = step => problems(manifest([{ ...calendars, addresses: { item: 'calendar', guides: [{ title: 'Google', steps: [step] }] } }])).join()
+  assert.equal(guide('Copy **the link**'), '')
+  assert.match(guide('Open [settings](javascript:alert)'), /A link in a step/)
 })
 
 test('a pasted link becomes a stored item with its own id, and a calendar link opens over https', () => {

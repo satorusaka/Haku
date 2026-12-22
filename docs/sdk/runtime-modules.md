@@ -179,17 +179,15 @@ Some services give each person a secret link instead of a key, such as a calenda
 ```json
 "connection": { "settings": [{
   "key": "calendars", "label": "Calendars", "type": "addresses", "maxItems": 20,
-  "addresses": { "item": "calendar", "field": "Secret address", "guides": [
-    { "title": "Google", "steps": [
-      { "text": "Open Google Calendar settings", "url": "https://calendar.google.com/calendar/r/settings" },
-      { "text": "Copy **Secret address in iCal format**" }
-    ] }
-  ] }
+  "addresses": { "item": "calendar", "guides": [{
+    "title": "Google", "field": "Secret address",
+    "steps": ["Open [Google Calendar settings](https://calendar.google.com/calendar/r/settings)", "Copy **Secret address in iCal format**"]
+  }] }
 }] },
 "runtime": { "addresses": [{ "setting": "calendars", "purpose": "Reads your calendars" }] }
 ```
 
-`item` is what one link is, `field` labels the box it is pasted in, and each guide says where one service keeps it: up to 6 steps, where `**` makes words bold and a `url` opens a page.
+`item` is what one link is. Each guide says where one service keeps it, in up to 6 steps with `**bold**` words and `[links](https://example.com)`. `field` labels the box the link is pasted in, and `note` is a line under it.
 
 - `ctx.settings.calendars` is a list of `{ id, label, host }`. An `id` stays the same when the Owner renames the link or pastes a new one in its place, so use it as the resource's key.
 - `ctx.fetch(ctx.address('calendars', id))` asks for the link, and `ctx.readCalendar` takes it too. It must be the whole URL, with nothing added. The module never sees the link, and Haku removes it from errors and logs.

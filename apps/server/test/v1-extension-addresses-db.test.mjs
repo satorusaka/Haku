@@ -45,7 +45,7 @@ function githubFixture(repository) {
   const manifest = {
     formatVersion: 1, id: 'example.links', title: 'Links', repository, version: '1.0.0', compatibility: { serverMajor: 1 },
     widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }],
-    connection: { settings: [{ key: 'pages', label: 'Pages', type: 'addresses', maxItems: 5, addresses: { item: 'page' } }] },
+    connection: { settings: [{ key: 'pages', label: 'Pages', type: 'addresses', maxItems: 5, addresses: { item: 'page', guides: [{ title: 'Any', steps: ['Copy the link'] }] } }] },
     runtime: { module: { path: 'runtime/module.js', sha256: sha256(moduleBytes) }, refreshSeconds: 15,
       addresses: [{ setting: 'pages', purpose: 'Reads your pages.' }] },
   }

@@ -54,7 +54,7 @@ test('the dev runner checks saved addresses without printing them', async t => {
   writeFileSync(join(folder, 'runtime.js'), code)
   writeFileSync(join(folder, 'haku-extension.json'), JSON.stringify({
     formatVersion: 1, id: 'example.links', title: 'Links', repository: 'example/links', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
-    connection: { settings: [{ key: 'calendars', label: 'Calendars', type: 'addresses', maxItems: 5, addresses: { item: 'calendar' } }] },
+    connection: { settings: [{ key: 'calendars', label: 'Calendars', type: 'addresses', maxItems: 5, addresses: { item: 'calendar', guides: [{ title: 'Any', steps: ['Copy the link'] }] } }] },
     runtime: { module: { path: 'runtime.js', sha256: createHash('sha256').update(code).digest('hex') }, addresses: [{ setting: 'calendars', purpose: 'Reads them' }] },
   }))
   writeFileSync(join(folder, 'settings.json'), JSON.stringify({ calendars: [{ id: 'family', label: 'Ours', url: 'https://calendar.example.com/private' }, { id: 'work', url: 'https://work.example.com/private' }] }))

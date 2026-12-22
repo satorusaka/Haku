@@ -55,7 +55,7 @@ export {
   v1ExtensionConnectionSettingValueSchema, v1ExtensionCatalogSchema, v1ExtensionManifestSchema,
   v1ExtensionConnectionSettingTypes, connectionSettingType, connectionSettingDefault, connectionSettingValueIssue, parseConnectionSettingValue, readSettingAddress,
   apiKeyCreateSchema, apiKeyPage, apiKeyScheme, connectionSettingsMax, choicesMaxItems, readChoices, readLocation, settingChoiceSchema,
-  addressesMaxItems, readAddressEdits, readAddresses, readSecretAddress, shownAddresses,
+  addressesMaxItems, readAddressEdits, readAddresses, readGuideStep, readSecretAddress, shownAddresses,
 } from './v1-extensions.ts'
 export type { ApiKeyCreate, V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1ExtensionManifest, V1LocationSettingValue, V1SavedAddress, V1SettingChoice, V1ShownAddress } from './v1-extensions.ts'
 export {

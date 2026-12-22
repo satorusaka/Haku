@@ -16,17 +16,32 @@ const settingOptionSchema = z.strictObject({
   value: z.string().min(1).max(64).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value) && value.trim() === value),
   label: extensionLabelSchema.max(64),
 })
+/** A guide's step as plain, bold and linked words. */
+export function readGuideStep(step: string) {
+  const parts: { text: string; bold?: true; url?: string }[] = []
+  let end = 0
+  for (const match of step.matchAll(/\*\*(.+?)\*\*|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g)) {
+    if (match.index > end) parts.push({ text: step.slice(end, match.index) })
+    parts.push(match[1] !== undefined ? { text: match[1], bold: true } : { text: match[2]!, url: match[3]! })
+    end = match.index + match[0].length
+  }
+  if (end < step.length) parts.push({ text: step.slice(end) })
+  return parts
+}
 /** How Studio asks for one address of an `addresses` setting (HAK-554). */
 const addressesSchema = z.strictObject({
   /** What one address is, for buttons and titles: "calendar" gives "Add a calendar". */
   item: extensionLabelSchema.max(24),
-  /** The label of the box the address is pasted in, such as "Secret address". */
-  field: extensionLabelSchema.max(40).default('Address'),
-  /** Where to find the address, one tab per service. `**` around words makes them bold; a step with a `url` opens it. */
+  /** Where to find the address, one tab per service. A step takes `**bold**` and `[links](https://example.com)`. */
   guides: z.array(z.strictObject({
     title: extensionLabelSchema.max(24),
-    steps: z.array(z.strictObject({ text: extensionLabelSchema.max(160), url: z.url({ protocol: /^https$/ }).max(500).optional() })).min(1).max(6),
-  })).max(6).default([]),
+    steps: z.array(z.string().min(1).max(400).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
+      .refine(text => readGuideStep(text).every(part => part.url !== undefined || !part.text.includes('](')), 'A link in a step is [words](https://…).')).min(1).max(6),
+    /** The label of the box the address is pasted in, such as "Secret address". */
+    field: extensionLabelSchema.max(40).default('Address'),
+    /** One line under the box, such as who else can open the address. */
+    note: extensionLabelSchema.max(120).optional(),
+  })).min(1).max(6),
 })
 export function v1ExtensionConnectionSettingSchema() {
   return z.strictObject({
@@ -74,7 +89,7 @@ export function v1ExtensionConnectionSettingSchema() {
     if (setting.secret && type !== 'text') issue('secret', 'Only a text setting can be secret.')
     if (setting.maxItems !== undefined && type !== 'choices' && type !== 'addresses') issue('maxItems', 'Only a choices or addresses setting has maxItems.')
     if (setting.placeholder !== undefined && type !== 'choices') issue('placeholder', 'Only a choices setting has a placeholder.')
-    if ((setting.addresses !== undefined) !== (type === 'addresses')) issue('addresses', type === 'addresses' ? 'Say what one address is, such as { item: "calendar" }.' : 'Only an addresses setting has addresses.')
+    if ((setting.addresses !== undefined) !== (type === 'addresses')) issue('addresses', type === 'addresses' ? 'Say what one address is and where to find it.' : 'Only an addresses setting has addresses.')
     if (type === 'addresses' && (setting.maxItems ?? 0) > addressesMaxItems) issue('maxItems', `At most ${addressesMaxItems} addresses.`)
     if ((type === 'choices' || type === 'addresses') && setting.maxItems === undefined) issue('maxItems', 'Say how many items the Owner may add.')
     if (setting.allowNone !== undefined && type !== 'location') issue('allowNone', 'Only a location setting has allowNone.')
