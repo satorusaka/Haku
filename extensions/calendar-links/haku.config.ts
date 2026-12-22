@@ -6,7 +6,7 @@ export default defineExtension({
   description: 'Google, Apple, Outlook and other calendars.',
   icon: 'calendar_month',
   repository: 'satorusaka/haku',
-  version: '1.0.0',
+  version: '1.1.0',
   settings: [{
     key: 'calendars', label: 'Calendars', help: 'Haku only reads it.', type: 'addresses', maxItems: 20,
     addresses: { item: 'calendar', guides: [

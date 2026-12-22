@@ -5,8 +5,8 @@ import type { IncomingMessage, RequestOptions } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { createDevices, Refused } from './devices.ts'
 import type { Destination, DeviceOptions } from './devices.ts'
-import { connectionSettingType, readAddresses } from '@haku/contracts'
-import type { PhotoImage } from '@haku/contracts'
+import { connectionSettingType, readAddressAccounts, readAddresses } from '@haku/contracts'
+import type { PhotoImage, V1SavedAddressAccount } from '@haku/contracts'
 import type { RunnerLimits } from './protocol.ts'
 
 const headerName = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/
@@ -16,6 +16,8 @@ const methods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'])
 export { Refused }
 
 export type BrokerResponse = { status: number; headers: Record<string, string>; body: string }
+/** A sign-in to a CalDAV server (HAK-557). It never enters the sandbox. */
+export type SignIn = { username: string; password: string }
 export type RawResponse = { status: number; headers: Record<string, string>; body: Buffer }
 /** A connection's OAuth tokens (HAK-212). Kept sealed in the database; the module never sees them. */
 export type OAuthState = { refreshToken: string; accessToken?: string; expiresAt?: number; scope?: string; signedInAt: string }
@@ -24,6 +26,12 @@ export type BrokerOptions = DeviceOptions & {
   limits: RunnerLimits
   /** The connection's sign-in, and where to save tokens the provider rotates or revokes. */
   oauth?: { state: OAuthState | null; save: (state: OAuthState | null) => Promise<void> }
+  /**
+   * When each account's server last refused its password, by setting and id: `calendars.a1b2c3` (HAK-557). The caller keeps
+   * it, so a module that restarts doesn't try a wrong password again at once, which could lock the account.
+   */
+  refusedAccounts?: Map<string, number>
+  onAccounts?: () => void
   /** Tests only: the clock the rate budget and access tokens follow. */
   now?: () => number
   /** Tests only: answers a request that passed every check, with secrets filled in, instead of the network. */
@@ -35,12 +43,28 @@ export function savedAddresses(runtime: DeviceOptions['runtime'], values: Record
   return new Map(runtime.settings.filter(setting => connectionSettingType(setting) === 'addresses')
     .flatMap(({ key }) => readAddresses(values[key] ?? '[]').map(({ id, url }) => [`${key}.${id}`, new URL(url)] as const)))
 }
+/** The accounts those links are on, by setting and id. */
+function savedAccounts(runtime: DeviceOptions['runtime'], values: Record<string, string>) {
+  return new Map(runtime.settings.filter(setting => connectionSettingType(setting) === 'addresses').flatMap(({ key }) => {
+    const accounts = new Map(readAddressAccounts(values[key] ?? '[]').map(account => [account.id, account]))
+    return readAddresses(values[key] ?? '[]').flatMap(({ id, account }): [string, { key: string; account?: V1SavedAddressAccount }][] =>
+      account === undefined ? [] : [[`${key}.${id}`, { key: `${key}.${account}`, account: accounts.get(account) }]])
+  }))
+}
+/** The passwords and links in a connection's `addresses` settings, which must never be repeated. */
+export const addressesSecrets = (runtime: DeviceOptions['runtime'], values: Record<string, string>) => [
+  ...addressSecrets(savedAddresses(runtime, values).values()),
+  ...runtime.settings.flatMap(setting => connectionSettingType(setting) === 'addresses' ? readAddressAccounts(values[setting.key] ?? '[]').map(({ password }) => password) : []),
+]
 /** What of a link must never be repeated: all of it, and the part after the host, which holds the secret. */
-export const addressSecrets = (addresses: Iterable<URL>) => [...addresses].flatMap(({ href, pathname, search }) => {
+const addressSecrets = (addresses: Iterable<URL>) => [...addresses].flatMap(({ href, pathname, search }) => {
   const rest = pathname + search
   if (rest.length <= 4) return [href]
   try { return [href, rest, decodeURI(rest)] } catch { return [href, rest] }
 })
+
+/** How long after a refused password Haku waits before it tries it again. */
+const refusedMs = 15 * 60_000
 
 /** Haku refreshes an access token this long before the provider says it expires. */
 const refreshEarlyMs = 60_000
@@ -52,7 +76,9 @@ export function createBroker(options: BrokerOptions) {
   const secrets = new Map<string, { value: string | undefined; sendTo: Set<string> }>(runtime.settings.filter(setting => setting.secret)
     .map(setting => [setting.key, { value: values[setting.key], sendTo: new Set(setting.sendTo) }]))
   const addresses = savedAddresses(runtime, values)
-  const hidden = addressSecrets(addresses.values())
+  const accountOf = savedAccounts(runtime, values)
+  const refusedAccounts = options.refusedAccounts ?? new Map<string, number>()
+  const hidden = addressesSecrets(runtime, values)
   const wholeAddress = new RegExp(`^\\u2063haku-secret:${nonce}:([a-z][A-Za-z0-9]{0,31})\\.([a-z0-9]{1,16})\\u2063$`)
   const handle = new RegExp(`\\u2063haku-secret:${nonce}:([a-z][A-Za-z0-9]{0,31})\\u2063`, 'g')
   const encodedHandle = new RegExp(`%E2%81%A3haku-secret(?::|%3A)${nonce}(?::|%3A)([a-z][A-Za-z0-9]{0,31})%E2%81%A3`, 'gi')
@@ -137,6 +163,7 @@ export function createBroker(options: BrokerOptions) {
     const saved = wholeAddress.exec(given)
     const url = saved ? addressAt(given) ?? null : URL.parse(given)
     if (saved && !url) throw new Refused(`There is no address "${saved[2]}" in ${saved[1]}.`)
+    if (saved && accountOf.has(`${saved[1]}.${saved[2]}`)) throw new Refused('Read this calendar with ctx.readCalendar.')
     if (!url && /haku-secret/.test(given)) throw new Refused('Use ctx.address as the whole address, with nothing added.')
     if (!url) throw new Refused('Not a URL.')
     if (!['http:', 'https:'].includes(url.protocol)) throw new Refused(`Protocol ${url.protocol} is not allowed.`)
@@ -164,6 +191,38 @@ export function createBroker(options: BrokerOptions) {
       if (cookies?.size) headers.cookie = [...cookies].map(([key, value]) => `${key}=${value}`).join('; ')
       return await send(url, to, method, path, headers, body, maxBytes)
     } finally { if (!photo) inFlight-- }
+  }
+
+  /** A request to a CalDAV server, for Haku itself: the module only gets what `ctx.readCalendar` makes of it. */
+  async function dav(url: URL, setting: string, { method, depth, body }: { method: 'PROPFIND' | 'REPORT'; depth: 0 | 1; body: string }, signIn?: SignIn) {
+    stats.requests++
+    take()
+    const to = await devices.checkAddress(url, setting)
+    return send(url, to, method, url.pathname + url.search, {
+      depth: String(depth), 'content-type': 'application/xml; charset=utf-8', accept: 'application/xml, text/xml',
+      ...signIn ? { authorization: `Basic ${Buffer.from(`${signIn.username}:${signIn.password}`).toString('base64')}` } : {},
+    }, body, limits.calendarBytes)
+  }
+
+  /** The calendar a handle stands for when it is on an account, and how to ask it for events. */
+  function accountCalendar(given: unknown) {
+    const [, setting, id] = wholeAddress.exec(String(given)) ?? []
+    const at = accountOf.get(`${setting}.${id}`)
+    const url = addresses.get(`${setting}.${id}`)
+    if (!at || !url) return undefined
+    return {
+      async report(body: string): Promise<RawResponse> {
+        if (!at.account) throw new Refused('This calendar’s account is gone.')
+        const since = refusedAccounts.get(at.key)
+        if (since !== undefined && clock() - since < refusedMs) return { status: 401, headers: {}, body: Buffer.alloc(0) }
+        const response = await dav(url, setting!, { method: 'REPORT', depth: 1, body }, at.account)
+        const refused = response.status === 401
+        if (refused) refusedAccounts.set(at.key, clock())
+        else refusedAccounts.delete(at.key)
+        if (refused !== (since !== undefined)) options.onAccounts?.()
+        return response
+      },
+    }
   }
 
   async function send(url: URL, to: Destination, method: string, path: string, headers: Record<string, string>, body?: string, maxBytes = limits.responseBytes): Promise<RawResponse> {
@@ -380,6 +439,9 @@ export function createBroker(options: BrokerOptions) {
     },
     /** Fetches a calendar file for the module (HAK-551), under the same rules as `fetch` but up to `calendarBytes`. */
     calendar: (raw: string) => requestFor(raw, false, limits.calendarBytes),
+    accountCalendar,
+    dav,
     problem,
   }
 }
+export type Broker = ReturnType<typeof createBroker>

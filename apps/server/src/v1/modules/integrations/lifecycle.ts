@@ -1,8 +1,8 @@
 import { hakuRepository } from '@haku/extension-host/release'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { readAddresses, runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
-import type { ProviderInvocation, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V2CapabilityRegistry } from '@haku/contracts'
+import { readAddressAccounts, readAddresses, runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
+import type { ProviderInvocation, V1ExtensionConnectionSetting, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V2CapabilityRegistry } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
@@ -35,7 +35,7 @@ import type { CivilRange, HistoryRequest } from '@haku/contracts/v3'
 import type { CalendarRangeOutcome } from '../runtime/calendar-range.ts'
 import { createRuntimeStore } from './runtime/store.ts'
 import { createBroker } from '@haku/extension-host/broker'
-import { checkPastedAddress } from './runtime/address-check.ts'
+import { checkAccount, checkPastedAddress } from './runtime/address-check.ts'
 import { testDeviceAddress } from './runtime/address-test.ts'
 import { testEndpoint } from './endpoint-test.ts'
 import { defaultRunnerLimits } from '@haku/extension-host/protocol'
@@ -147,6 +147,8 @@ export function createIntegrationLifecycle(
   const omittedResources = new Map<string, number>()
   /** Why each extension's API key was refused, in the extension's words (HAK-540). Kept until its next session. */
   const keyProblems = new Map<string, string>()
+  /** When each connection's accounts last had their password refused (HAK-557), kept across its sessions. */
+  const refusedAccounts = new Map<string, Map<string, number>>()
   // The household location modules last heard about, to reconnect them only when it changes.
   /** The household's place and its time zone, as the running modules started with them. */
   let lastHousehold: [place: string, zone: string] | undefined
@@ -155,6 +157,24 @@ export function createIntegrationLifecycle(
   const signIns = createSignInCoordinator({ signal: closing.signal, devicePollMs: socketOptions?.runtimeTesting?.devicePollMs })
   // Setting searches running per connection (doc 12).
   const searches = new Map<string, number>()
+
+  /** Runs a check of something the Owner typed into an extension's list of addresses, a few at a time. */
+  async function addressCheck<T>(extensionId: string, key: string, check: (
+    module: RuntimeModuleDefinition, setting: V1ExtensionConnectionSetting, options: Parameters<typeof checkPastedAddress>[3],
+  ) => Promise<T>) {
+    if (addressTests >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
+    const manifest = await readActiveManifest(pool, extensionId)
+    const setting = manifest?.connection?.settings?.find(entry => entry.key === key && entry.type === 'addresses')
+    const module = manifest && setting && !socketOptions?.runtimeDisabled
+      ? await readRuntimeModule(pool, `${runtimeEndpointProtocol}//${manifest.id}`, extensionId) : undefined
+    if (!module || !setting) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    addressTests += 1
+    try {
+      return await check(module, setting, {
+        household: null, timeZone: await readHouseholdTimeZone(pool), reservedHosts: socketOptions?.runtimeReservedHosts, ...socketOptions?.runtimeTesting,
+      })
+    } finally { addressTests -= 1 }
+  }
 
   /** A runtime connection's module definition and the Owner's settings for it, or undefined for any other connection. */
   async function runtimeConnection(id: string) {
@@ -266,7 +286,8 @@ export function createIntegrationLifecycle(
           changed(id)
         }
       }
-      const connection = { integrationId: id, ...stored, capabilities, onRejected, context, runtimeModule, persistent: true }
+      if (!refusedAccounts.has(id)) refusedAccounts.set(id, new Map())
+      const connection = { integrationId: id, ...stored, capabilities, onRejected, refusedAccounts: refusedAccounts.get(id), onAccounts: () => changed(id), context, runtimeModule, persistent: true }
       const session: Session = await connectorFor(stored.kind)(connection, onUpdate, { ...socketOptions, runtimeStore })
       connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
@@ -838,7 +859,7 @@ export function createIntegrationLifecycle(
       const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}
       const settings = resolveConnectionSettings(declaration, input, stored)
       // The running module's requests use the secrets and links it started with, so a change to one starts it again.
-      const links = (value = '[]') => JSON.stringify(readAddresses(value).map(({ id, url }) => [id, url]).sort())
+      const links = (value = '[]') => JSON.stringify([...readAddresses(value).map(({ id, url, account }) => [id, url, account]), ...readAddressAccounts(value).map(({ id, url, username, password }) => [id, url, username, password])].sort())
       const secretChanged = declaration.settings.some(setting => setting.secret ? (settings[setting.key] ?? '') !== (stored[setting.key] ?? '')
         : setting.type === 'addresses' && links(settings[setting.key]) !== links(stored[setting.key]))
       // A new API key is tried first, so a mistyped one never takes the place of the stored one (HAK-540). Only a refusal
@@ -850,6 +871,8 @@ export function createIntegrationLifecycle(
       }
       const settingsEnvelope = Object.keys(settings).length ? cipher.seal(id, JSON.stringify(settings), 'settings') : null
       const updated = await auditedChange(pool, audit, 'integration.update', [id], db => replaceIntegrationSettings(db, id, current.version, settingsEnvelope))
+      // A new password gets its chance at once.
+      if (secretChanged) refusedAccounts.delete(id)
       const live = connected.get(id)
       const applied = !secretChanged && current.kind === 'extension' && live?.session.applySettings
         ? await live.session.applySettings(settings).catch(() => false) : false
@@ -921,20 +944,29 @@ export function createIntegrationLifecycle(
       } finally { addressTests -= 1 }
     },
     /** Asks an extension's module what a pasted link is, in a sandbox of its own that knows only that link (HAK-554). */
-    async checkAddress(extensionId: string, key: string, url: string) {
-      if (addressTests >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
-      const manifest = await readActiveManifest(pool, extensionId)
-      const setting = manifest?.connection?.settings?.find(entry => entry.key === key && entry.type === 'addresses')
-      const module = manifest && setting && !socketOptions?.runtimeDisabled
-        ? await readRuntimeModule(pool, `${runtimeEndpointProtocol}//${manifest.id}`, extensionId) : undefined
-      if (!module || !setting) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-      addressTests += 1
-      try {
-        return await checkPastedAddress(module, setting, url, {
-          household: null, timeZone: await readHouseholdTimeZone(pool), reservedHosts: socketOptions?.runtimeReservedHosts, ...socketOptions?.runtimeTesting,
-        })
-      } finally { addressTests -= 1 }
+    checkAddress: (extensionId: string, key: string, url: string) =>
+      addressCheck(extensionId, key, (module, setting, options) => checkPastedAddress(module, setting, url, options)),
+    /** Signs in to a calendar server the Owner typed, before anything is saved (HAK-557). */
+    checkAccount: (extensionId: string, key: string, account: { url: string; username: string; password: string }) =>
+      addressCheck(extensionId, key, (module, setting, options) => checkAccount(module, setting.key, account, options)),
+    /**
+     * Lists a saved account's calendars with its stored password, or a new one the Owner typed. Each says which saved
+     * one it is.
+     */
+    async checkSavedAccount(id: string, key: string, accountId: string, password?: string) {
+      const current = await readIntegrationConfiguration(pool, id)
+      const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}
+      const account = readAddressAccounts(stored[key] ?? '[]').find(entry => entry.id === accountId)
+      if (!account || !current.extensionId) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      const certificates = (await runtimeConnection(id))?.certificates
+      const answer = await addressCheck(current.extensionId, key, (module, setting, options) =>
+        checkAccount(module, setting.key, { ...account, ...password === undefined ? {} : { password } }, options, certificates))
+      if (answer.result !== 'found') return answer
+      const saved = new Map(readAddresses(stored[key]!).filter(item => item.account === accountId).map(item => [item.url, item.id]))
+      return { ...answer, calendars: answer.calendars.map(calendar => ({ ...calendar, ...saved.has(calendar.url) ? { id: saved.get(calendar.url) } : {} })) }
     },
+    /** The accounts whose server no longer takes the saved password, by id. */
+    refusedAccounts: (id: string, key: string) => new Set([...refusedAccounts.get(id)?.keys() ?? []].filter(at => at.startsWith(`${key}.`)).map(at => at.slice(key.length + 1))),
     /** Tests a Home Assistant address before the Owner enters its token. */
     async testEndpoint(endpoint: string) {
       if (addressTests >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)

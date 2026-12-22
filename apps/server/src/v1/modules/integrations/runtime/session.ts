@@ -59,6 +59,9 @@ type Connection = {
   endpoint: string
   capabilities?: V2CapabilityRegistry
   onRejected?: (count: number) => void
+  /** When accounts' passwords were refused, and who hears when that changes (HAK-557). */
+  refusedAccounts?: Map<string, number>
+  onAccounts?: () => void
   context?: ConnectionContext
   /** The linked extension's installed module, when the endpoint names that extension. */
   runtimeModule?: RuntimeModuleDefinition
@@ -371,7 +374,7 @@ export async function connectRuntimeModule(
       runner = await startRunner({
         code: definition.code, runtime: grantedRuntime(definition.runtime, connection.runtimeLocation), values: connection.context?.settings ?? {},
         household: connection.context?.household ?? null, timeZone: connection.context?.timeZone, trustedCertificates: { ...definition.trustedCertificates, ...connection.runtimeCertificates },
-        reservedHosts: options.runtimeReservedHosts, store, persist, onConnectionEvent: queue, onLog: log, oauth: await signIn(), events: options.runtimeEvents?.(connection.integrationId), ...options.runtimeTesting,
+        reservedHosts: options.runtimeReservedHosts, refusedAccounts: connection.refusedAccounts, onAccounts: connection.onAccounts, store, persist, onConnectionEvent: queue, onLog: log, oauth: await signIn(), events: options.runtimeEvents?.(connection.integrationId), ...options.runtimeTesting,
       })
       signal.throwIfAborted()
       const listed = await call('catalog', [])

@@ -84,11 +84,11 @@ var __module = (() => {
   };
   async function upcoming(ctx, id) {
     const { ok, status, events } = await read(ctx, id, 7, 40);
-    if (!ok) throw new Error(`its link answered ${status}.`);
+    if (!ok) throw new Error(status === 401 ? "its password no longer works." : `its link answered ${status}.`);
     return { events: events.map(({ title, start, end, allDay }) => ({ title: title.slice(0, 200), start, end, allDay })) };
   }
   var { catalog, refresh, calendar, check } = defineRuntimeModule({
-    catalog: (ctx) => (ctx.settings.calendars ?? []).map(({ id, label }, order) => ({ key: id, label, order, icon: "calendar_month", capabilities: ["calendar.events.v1"] })),
+    catalog: (ctx) => (ctx.settings.calendars ?? []).map(({ id, label, color }, order) => ({ key: id, label, order, ...color ? { color } : {}, icon: "calendar_month", capabilities: ["calendar.events.v1"] })),
     async refresh(ctx, keys) {
       const reports = [];
       const problems = [];

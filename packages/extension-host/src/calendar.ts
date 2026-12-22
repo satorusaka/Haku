@@ -2,16 +2,21 @@
 // rules as its other requests, and read in one process shared by every module, which stops when nobody uses it.
 import { fork } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { createBroker, RawResponse } from './broker.ts'
+import type { DavItem } from './calendar-dav.ts'
 import type { CalendarFile, CalendarQuery } from './calendar-file.ts'
 import type { CalendarAnswer, CalendarJob } from './calendar-worker.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // Source here, compiled in the `haku-sdk` package.
 const workerPath = `${here}/calendar-worker.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`
-const library = fileURLToPath(new URL('..', import.meta.resolve('ical.js')))
+const xml = import.meta.resolve('saxes')
+const libraries = [new URL('..', import.meta.resolve('ical.js')), new URL('.', xml)].map(url => fileURLToPath(url))
+  // The XML reader's own dependency, wherever a package manager puts it.
+  .concat(dirname(createRequire(xml).resolve('xmlchars/package.json')))
 
 /** The process that reads files: one at a time, each with a time limit. A file that breaks it fails alone. */
 export function createCalendarReader({ jobMs = 10_000, idleMs = 30_000, memoryMb = 256 } = {}) {
@@ -28,7 +33,7 @@ export function createCalendarReader({ jobMs = 10_000, idleMs = 30_000, memoryMb
   function started() {
     if (child) return child
     const next = fork(workerPath, [], {
-      execArgv: ['--permission', `--allow-fs-read=${here}`, `--allow-fs-read=${library}`, `--max-old-space-size=${memoryMb}`],
+      execArgv: ['--permission', `--allow-fs-read=${here}`, ...libraries.map(path => `--allow-fs-read=${path}`), `--max-old-space-size=${memoryMb}`],
       env: {}, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'advanced',
     })
     next.on('exit', () => { if (child === next) child = undefined })
@@ -44,12 +49,12 @@ export function createCalendarReader({ jobMs = 10_000, idleMs = 30_000, memoryMb
     // Only a job keeps the server or a test running, not the idle process.
     worker.ref()
     worker.channel?.ref()
-    return new Promise<CalendarFile | null>((resolve, reject) => {
+    return new Promise<Exclude<CalendarAnswer, { error: string }>>((resolve, reject) => {
       const deadline = setTimeout(() => {
         finish(() => reject(new Error('The calendar took too long to read.')))
         stop()
       }, jobMs)
-      const onMessage = (answer: CalendarAnswer) => finish(() => 'error' in answer ? reject(new Error(answer.error)) : resolve(answer.file))
+      const onMessage = (answer: CalendarAnswer) => finish(() => 'error' in answer ? reject(new Error(answer.error)) : resolve(answer))
       const onExit = () => finish(() => reject(new Error('The calendar took too much memory to read.')))
       function finish(settle: () => void) {
         clearTimeout(deadline)
@@ -67,19 +72,30 @@ export function createCalendarReader({ jobMs = 10_000, idleMs = 30_000, memoryMb
     })
   }
 
+  function turn(job: CalendarJob) {
+    const result = queue.then(() => run(job))
+    queue = result.catch(() => {})
+    return result
+  }
+
   return {
     get pid() { return child?.pid },
-    /** The file's events on the asked dates, or null when it isn't a calendar. */
-    read(bytes: Uint8Array, query: CalendarQuery): Promise<CalendarFile | null> {
-      const result = queue.then(() => run({ bytes, query }))
-      queue = result.catch(() => {})
-      return result
+    /** The file's events on the asked dates, or null when it isn't a calendar. `dav`: files inside a CalDAV answer. */
+    async read(bytes: Uint8Array, query: CalendarQuery, dav = false): Promise<CalendarFile | null> {
+      const answer = await turn({ bytes, query, dav })
+      return 'file' in answer ? answer.file : null
+    },
+    /** What a CalDAV answer lists, or null when it isn't one. */
+    async readDav(bytes: Uint8Array): Promise<DavItem[] | null> {
+      const answer = await turn({ bytes, dav: true })
+      return 'items' in answer ? answer.items : null
     },
     stop,
   }
 }
 
 const shared = createCalendarReader()
+export const readDavItems = (bytes: Uint8Array) => shared.readDav(bytes)
 
 /** How long a download serves further reads, such as another month of the same calendar, and how much is kept. */
 const keepMs = 2 * 60_000
@@ -99,20 +115,29 @@ function readQuery(given: Record<string, unknown>, zone: string): CalendarQuery 
   return { start: start as string, end: end as string, zone: wanted, maxItems: maxItems as number }
 }
 
+/**
+ * Asks a CalDAV server for the events on some dates (RFC 4791, 7.8). A day more on each side covers every time zone; the
+ * reader keeps to the asked dates.
+ */
+function reportBody({ start, end }: CalendarQuery) {
+  const at = (value: string, days: number) => new Date(Date.parse(value) + days * 86_400_000).toISOString().replace(/[-:]|\.\d{3}/g, '')
+  return `<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${at(start, -1)}" end="${at(end, 1)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`
+}
+
 /** Answers one module's `ctx.readCalendar` calls. */
 export function createCalendars(broker: ReturnType<typeof createBroker>, options: { zone: string; now?: () => number }) {
   const clock = options.now ?? Date.now
   const kept = new Map<string, { at: number; response: Promise<RawResponse>; bytes: number }>()
 
-  function download(request: string) {
+  function download(request: string, fetch: () => Promise<RawResponse>) {
     for (const [key, { at }] of kept) if (clock() - at >= keepMs) kept.delete(key)
     const known = kept.get(request)
     if (known) return known.response
-    const entry = { at: clock(), response: broker.calendar(request), bytes: 0 }
+    const entry = { at: clock(), response: fetch(), bytes: 0 }
     kept.set(request, entry)
     const drop = () => { if (kept.get(request) === entry) kept.delete(request) }
     entry.response.then(({ status, body }) => {
-      if (status !== 200) return drop()
+      if (status !== 200 && status !== 207) return drop()
       entry.bytes = body.length
       let total = 0
       for (const [key, { bytes }] of [...kept].reverse()) if ((total += bytes) > keptBytes) kept.delete(key)
@@ -127,9 +152,15 @@ export function createCalendars(broker: ReturnType<typeof createBroker>, options
       const request = JSON.stringify({ url, headers })
       try {
         const query = readQuery(given, options.zone)
-        const { status, headers: answered, body } = await download(request)
-        const ok = status >= 200 && status < 300
-        const file = ok ? await shared.read(body, query) : { name: null, events: [], truncated: false }
+        // A calendar of an account is asked for its dates; a link is the whole file.
+        const calendar = broker.accountCalendar(url)
+        const report = calendar && reportBody(query)
+        const { status: answeredWith, headers: answered, body } = await (report === undefined ? download(request, () => broker.calendar(request))
+          : download(JSON.stringify({ url, report }), () => calendar!.report(report)))
+        const ok = answeredWith >= 200 && answeredWith < 300
+        // How CalDAV says 200 is its own business.
+        const status = ok ? 200 : answeredWith
+        const file = ok ? await shared.read(body, query, report !== undefined) : { name: null, events: [], truncated: false }
         if (!file) throw new Error(`${URL.parse(String(url))?.host ?? 'The address'} didn't answer with a calendar.`)
         return JSON.stringify({ status, ok, headers: answered, ...file })
       } catch (error) {

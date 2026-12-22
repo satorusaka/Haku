@@ -29,19 +29,35 @@ export function readGuideStep(step: string) {
   return parts
 }
 /** How Studio asks for one address of an `addresses` setting (HAK-554). */
+const guideStepsSchema = z.array(z.string().min(1).max(400).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
+  .refine(text => readGuideStep(text).every(part => part.url !== undefined || !part.text.includes('](')), 'A link in a step is [words](https://…).')).max(6)
+/** The box an address is pasted in: its label, such as "Secret address", and a line under it, such as who else can open it. */
+const guideFieldSchema = { field: extensionLabelSchema.max(40).default('Address'), note: extensionLabelSchema.max(120).optional() }
 const addressesSchema = z.strictObject({
   /** What one address is, for buttons and titles: "calendar" gives "Add a calendar". */
   item: extensionLabelSchema.max(24),
   /** Where to find the address, one tab per service. A step takes `**bold**` and `[links](https://example.com)`. */
   guides: z.array(z.strictObject({
     title: extensionLabelSchema.max(24),
-    steps: z.array(z.string().min(1).max(400).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
-      .refine(text => readGuideStep(text).every(part => part.url !== undefined || !part.text.includes('](')), 'A link in a step is [words](https://…).')).min(1).max(6),
-    /** The label of the box the address is pasted in, such as "Secret address". */
-    field: extensionLabelSchema.max(40).default('Address'),
-    /** One line under the box, such as who else can open the address. */
-    note: extensionLabelSchema.max(120).optional(),
-  })).min(1).max(6),
+    steps: guideStepsSchema.default([]),
+    ...guideFieldSchema,
+    /**
+     * For calendars (HAK-557): Haku signs in to a CalDAV server and the Owner chooses from the calendars it has. With a
+     * `server`, the guide asks for the sign-in; without one, only when the pasted address turns out to be a server.
+     */
+    account: z.strictObject({
+      server: z.url({ protocol: /^https$/ }).max(200).optional(),
+      /** What to call the account, such as "iCloud". The server's host without one. */
+      title: extensionLabelSchema.max(40).optional(),
+      username: extensionLabelSchema.max(40).default('Username'),
+      password: extensionLabelSchema.max(40).default('Password'),
+      note: extensionLabelSchema.max(120).optional(),
+      /** What to say when the server refuses the sign-in, such as which password it wants. */
+      refused: extensionLabelSchema.max(120).optional(),
+    }).optional(),
+    /** For a guide with a `server`: how to paste a link instead of signing in. */
+    link: z.strictObject({ label: extensionLabelSchema.max(40), steps: guideStepsSchema.min(1), ...guideFieldSchema }).optional(),
+  }).refine(guide => !guide.link || guide.account?.server, { path: ['link'], message: 'Only a guide that signs in to a server has a link instead.' })).min(1).max(6),
 })
 export function v1ExtensionConnectionSettingSchema() {
   return z.strictObject({
@@ -185,7 +201,7 @@ export function connectionSettingValueIssue(setting: SettingRules, value: string
     case 'addresses': {
       const items = readAddressEdits(value)
       const most = setting.maxItems ?? addressesMaxItems
-      return !items ? `${setting.label} is a list of addresses.` : items.length > most ? `${setting.label} has at most ${most} items.` : undefined
+      return !items ? `${setting.label} is a list of addresses.` : items.filter(item => item.kind === undefined).length > most ? `${setting.label} has at most ${most} items.` : undefined
     }
     case 'location': {
       const place = readLocation(value)
@@ -227,24 +243,46 @@ export function readChoices(value: string): V1SettingChoice[] | undefined {
 /** The most links an `addresses` setting holds. */
 export const addressesMaxItems = 20
 const addressIdSchema = z.string().regex(/^[a-z0-9]{1,16}$/)
-const savedAddressSchema = z.object({ id: addressIdSchema, label: choiceText(120), url: z.string().min(1).max(2000) })
+const addressUrl = z.string().min(1).max(2000)
+/** One link as the server keeps it. A link with an `account` is a calendar on that account's server. */
+const savedAddressSchema = z.object({
+  id: addressIdSchema, label: choiceText(120), url: addressUrl,
+  account: addressIdSchema.optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+})
+/** One sign-in as the server keeps it (HAK-557), in the same list. `url` is where the account's calendars are. */
+const accountUsername = z.string().min(1).max(254).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
+const accountPassword = z.string().min(1).max(256).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
+const savedAccountSchema = z.object({
+  kind: z.literal('account'), id: addressIdSchema, label: choiceText(120), url: addressUrl, username: accountUsername, password: accountPassword,
+})
 /** One link as the server keeps it. The `url` is a secret: only the server's own requests use it. */
 export type V1SavedAddress = z.infer<typeof savedAddressSchema>
+export type V1SavedAddressAccount = z.infer<typeof savedAccountSchema>
 /** One link as Studio and the module see it. */
-export type V1ShownAddress = { id: string; label: string; host: string }
+export type V1ShownAddress = { id: string; label: string; host: string; account?: string; color?: string }
+/** One sign-in as Studio sees it. A module only sees its calendars. */
+export type V1ShownAddressAccount = { id: string; label: string; host: string; username: string }
 /**
  * One link as the Owner saves it: a new one has a `url`; a saved one has its `id`, with a `url` only to replace the
  * link. A `host` from what Studio was shown is ignored.
  */
-const addressEditSchema = z.object({ id: addressIdSchema.optional(), label: choiceText(120).optional(), url: z.string().min(1).max(2000).optional() })
+const addressEditSchema = savedAddressSchema.partial().extend({ kind: z.undefined().optional() })
+/** One sign-in as the Owner saves it: a saved one needs only its `id`, with a `password` to replace the old one. */
+const accountEditSchema = savedAccountSchema.partial().required({ kind: true, id: true })
 function readList<T>(item: z.ZodType<T>, value: string): T[] | undefined {
   try { return z.array(item).max(choicesMaxItems).safeParse(JSON.parse(value)).data } catch { return undefined }
 }
-export const readAddresses = (value: string) => readList(savedAddressSchema, value) ?? []
-export const readAddressEdits = (value: string) => readList(addressEditSchema, value)
-/** A stored `addresses` value without its links. */
+const readSaved = (value: string) => readList(z.union([savedAccountSchema, savedAddressSchema]), value) ?? []
+export const readAddresses = (value: string) => readSaved(value).filter((item): item is V1SavedAddress => !('kind' in item))
+export const readAddressAccounts = (value: string) => readSaved(value).filter((item): item is V1SavedAddressAccount => 'kind' in item)
+export const readAddressEdits = (value: string) => readList(z.union([accountEditSchema, addressEditSchema]), value)
+const hostOf = (url: string) => URL.parse(url)?.host ?? ''
+/** A stored `addresses` value without its links and sign-ins. */
 export const shownAddresses = (value: string): V1ShownAddress[] =>
-  readAddresses(value).map(({ id, label, url }) => ({ id, label, host: URL.parse(url)?.host ?? '' }))
+  readAddresses(value).map(({ id, label, url, account, color }) => ({ id, label, host: hostOf(url), ...account ? { account } : {}, ...color ? { color } : {} }))
+/** The sign-ins in a stored `addresses` value, without their passwords. */
+export const shownAddressAccounts = (value: string): V1ShownAddressAccount[] =>
+  readAddressAccounts(value).map(({ id, label, url, username }) => ({ id, label, host: hostOf(url), username }))
 /** The link in what the Owner pasted, or undefined when it isn't one. `webcal` is how calendar apps write https. */
 export function readSecretAddress(pasted: string) {
   const text = pasted.trim()

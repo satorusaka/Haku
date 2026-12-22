@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
-import { shownAddresses } from '@haku/contracts'
+import { shownAddressAccounts, shownAddresses } from '@haku/contracts'
 import { createPaging, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { requireOwner } from '../identity/http.ts'
@@ -39,6 +39,12 @@ const oauthCallbackQuery = z.object({
   error: z.string().max(200).optional(),
 })
 const addressCheckInput = z.strictObject({ extensionId: z.uuid().toLowerCase(), key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), url: z.string().min(1).max(2000) })
+const settingKey = z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/)
+// Signing in to a calendar server (HAK-557): a new one, or a saved account by its id, with a new password to try.
+const addressAccountInput = z.union([
+  z.strictObject({ extensionId: z.uuid().toLowerCase(), key: settingKey, url: z.string().min(1).max(2000), username: z.string().min(1).max(254), password: z.string().min(1).max(256) }),
+  z.strictObject({ integrationId: z.uuid().toLowerCase(), key: settingKey, account: z.string().regex(/^[a-z0-9]{1,16}$/), password: z.string().min(1).max(256).optional() }),
+])
 const addressTestInput = z.union([
   z.strictObject({
     extensionId: z.uuid().toLowerCase(),
@@ -147,6 +153,14 @@ export function registerIntegrationRoutes(
     return lifecycle.checkAddress(extensionId, key, url)
   })
 
+  // Signs in to a calendar server and lists its calendars, saving nothing (HAK-557).
+  app.post('/api/v1/integrations/address-account', { bodyLimit: 8192 }, async request => {
+    await requireOwner(pool, request)
+    const input = validate(addressAccountInput, request.body)
+    return 'account' in input ? lifecycle.checkSavedAccount(input.integrationId, input.key, input.account, input.password)
+      : lifecycle.checkAccount(input.extensionId, input.key, input)
+  })
+
   // The endpoint stays out of integration summaries and diagnostics; the Owner reads it here to edit the connection.
   app.get('/api/v1/integrations/:integrationId/connection', async request => {
     await requireOwner(pool, request)
@@ -155,9 +169,13 @@ export function registerIntegrationRoutes(
     // The linked extension's settings: plain values to edit, only whether each secret one is set, and links without their address.
     const declared = (await readSettingsDeclaration(pool, current.kind, current.extensionId))?.settings ?? []
     const stored: Record<string, string> = current.settingsEnvelope ? lifecycle.openSettings(integrationId, current.settingsEnvelope) : {}
+    const shownList = (key: string) => {
+      const refused = lifecycle.refusedAccounts(integrationId, key)
+      return { value: JSON.stringify(shownAddresses(stored[key] ?? '[]')), accounts: shownAddressAccounts(stored[key] ?? '[]').map(account => ({ ...account, refused: refused.has(account.id) })) }
+    }
     const settings = declared.length ? Object.fromEntries(declared.map(setting =>
       [setting.key, setting.secret ? { set: Boolean(stored[setting.key]) }
-        : { value: setting.type === 'addresses' ? JSON.stringify(shownAddresses(stored[setting.key] ?? '[]')) : stored[setting.key] ?? null }])) : undefined
+        : setting.type === 'addresses' ? shownList(setting.key) : { value: stored[setting.key] ?? null }])) : undefined
     // A Home Assistant connection says whether it signed in or uses a long-lived token, never the credential itself.
     const signIn = current.kind === 'home-assistant' ? { signedIn: lifecycle.homeAssistantSignedIn(integrationId, current.secretEnvelope) } : {}
     return { id: integrationId, name: current.name, kind: current.kind, endpoint: current.endpoint, ...signIn, ...(settings ? { settings } : {}) }
