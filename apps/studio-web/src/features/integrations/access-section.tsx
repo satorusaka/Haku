@@ -14,7 +14,7 @@ export function AccessSection({ integration, compact }: { integration: Integrati
     queryKey: integrationKeys.access(integration.id),
     queryFn: ({ signal }) => studioApi.integrationAccess(integration.id, signal),
   })
-  if (!access.data?.publisher) return null
+  if (!access.data?.approvedAt) return null
   const { items, publisher, approvedVersion, approvedAt } = access.data
   return <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1"><DetailSection title="Access" compact={compact}>
     <ul>
@@ -22,8 +22,8 @@ export function AccessSection({ integration, compact }: { integration: Integrati
       {!items.length && <li className="px-4 py-2.5 text-sm text-haku-secondary">Runs code with no extra access.</li>}
     </ul>
     <p className="border-t border-haku-divider-subtle px-4 py-3 text-sm text-haku-secondary">
-      You approved this for <span className="font-mono text-xs">{publisher}</span>{approvedVersion ? ` ${approvedVersion}` : ""}
-      {approvedAt ? ` on ${date.format(new Date(approvedAt))}` : ""}. Updates that need more ask first.
+      {publisher ? <>You approved this for <span className="font-mono text-xs">{publisher}</span>{approvedVersion ? ` ${approvedVersion}` : ""} on {date.format(new Date(approvedAt))}. Updates that need more ask first.</>
+        : "This comes with Haku and updates with it."}
     </p>
   </DetailSection></div>
 }

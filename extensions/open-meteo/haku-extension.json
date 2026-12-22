@@ -1,0 +1,38 @@
+{
+  "formatVersion": 1,
+  "id": "haku.open-meteo",
+  "title": "Weather",
+  "description": "The weather where you live, from Open-Meteo.",
+  "icon": "partly_cloudy_day",
+  "credit": {
+    "label": "Open-Meteo",
+    "url": "https://open-meteo.com/"
+  },
+  "repository": "satorusaka/haku",
+  "version": "1.0.0",
+  "compatibility": {
+    "serverMajor": 1
+  },
+  "sdk": "0.1.0",
+  "widgets": [],
+  "connection": {
+    "household": true
+  },
+  "runtime": {
+    "module": {
+      "path": "release/runtime.js",
+      "sha256": "d792cc7636fa6f89289ba3c75a7ec396fce5a495886303db13bb208f37a3c47a"
+    },
+    "refreshSeconds": 900,
+    "network": [
+      {
+        "host": "api.open-meteo.com",
+        "purpose": "Weather forecasts"
+      }
+    ],
+    "location": {
+      "precision": "coarse",
+      "purpose": "The weather around your home"
+    }
+  }
+}

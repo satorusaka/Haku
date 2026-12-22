@@ -1,3 +1,4 @@
+import { hakuRepository } from '@haku/extension-host/release'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
@@ -568,6 +569,8 @@ export function createIntegrationLifecycle(
       const approximate = (await this.runtimeLocation(id))?.approximate
       const items = runtimeWidening(nothing, grant.runtime, labels).map(item =>
         item.kind === 'location' && approximate ? { ...item, text: 'Uses the household’s approximate location' } : item)
+      // Code that comes with Haku has no publisher of its own to name.
+      if (grant.publisher === hakuRepository) return { publisher: null, approvedVersion: null, approvedAt: grant.approvedAt, items }
       return { publisher: grant.publisher, approvedVersion: grant.approvedVersion, approvedAt: grant.approvedAt, items }
     },
     /**

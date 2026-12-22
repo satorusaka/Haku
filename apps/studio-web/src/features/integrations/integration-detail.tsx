@@ -177,7 +177,10 @@ function IntegrationContent({ integration, heading, error }: {
                 {`${integration.resourcesOmitted} over the 2,000-resource limit`}
               </DetailRow> : null}
               {cap.length > 0 && <DetailRow label="Capabilities" mono>{cap.join(", ")}</DetailRow>}
-              {integration.extensionId && <LinkedExtension id={integration.extensionId} />}
+              {provider?.credit && <DetailRow label="Data from">
+                <a className="underline underline-offset-2" href={provider.credit.url} target="_blank" rel="noreferrer">{provider.credit.label}</a>
+              </DetailRow>}
+              {integration.extensionId && provider && !provider.builtIn && <LinkedExtension id={integration.extensionId} />}
               {integration.rejectedReports ? <DetailRow label="Rejected reports">
                 {`${integration.rejectedReports} since the server started. The extension sent data that doesn’t match its capability.`}
               </DetailRow> : null}

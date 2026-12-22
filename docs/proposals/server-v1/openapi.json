@@ -18580,7 +18580,8 @@
           "settings",
           "testableSettings",
           "controls",
-          "household"
+          "household",
+          "credit"
         ],
         "properties": {
           "id": {
@@ -18705,6 +18706,30 @@
           },
           "household": {
             "type": "boolean"
+          },
+          "credit": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "label",
+                  "url"
+                ],
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The service its data must be credited to, with a link."
           }
         },
         "description": "What the Owner can connect: how it looks, where it connects, how it signs in and what it asks for."

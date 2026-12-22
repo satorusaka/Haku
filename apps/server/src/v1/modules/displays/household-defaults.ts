@@ -20,7 +20,7 @@ export async function readHouseholdDefaultsDocument(db: Queryable): Promise<V1Ho
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
     WHERE resource.retired_at IS NULL AND $1 = ANY(resource.capabilities)
-    ORDER BY resource.catalog_order NULLS LAST, lower(resource.label), resource.id
+    ORDER BY integration.created_at, resource.catalog_order NULLS LAST, lower(resource.label), resource.id
   `, [capability])).rows.map(({ color, ...source }) => color ? { ...source, color } : source)
   return {
     ...await readHouseholdDefaults(db),
@@ -60,14 +60,14 @@ async function usable(db: Queryable, capability: string, ids: string[] | null) {
       AND integration.retired_at IS NULL AND integration.enabled
     WHERE resource.retired_at IS NULL AND resource.enablement_id IS NOT NULL AND $1 = ANY(resource.capabilities)
       AND ($2::uuid[] IS NULL OR resource.id = ANY($2::uuid[]))
-    ORDER BY resource.catalog_order NULLS LAST, lower(resource.label), resource.id
+    ORDER BY integration.created_at, resource.catalog_order NULLS LAST, lower(resource.label), resource.id
   `, [capability, ids])
   return rows.map(row => row.id)
 }
 
 /**
  * What the defaults stand for now. A disabled calendar stays in the list but is left out until it is enabled again;
- * Automatic, or a chosen source that can't be used, is the first usable source.
+ * Automatic, or a chosen source that can't be used, is the first usable source of the connection added first.
  */
 export async function resolveHouseholdDefaults(db: Queryable, chosen: V1HouseholdDefaults): Promise<V1ResolvedHouseholdDefaults> {
   const calendars = new Set(await usable(db, householdDefaultCapabilities.calendars, chosen.calendars))

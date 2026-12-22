@@ -1,7 +1,7 @@
 import { clock, colorFrom, level, preview, repeatList, shader, text, value, widget } from 'haku-sdk/v3'
 import type { V3Node } from 'haku-sdk/v3'
 import { forecast, moment } from './samples.ts'
-import { column, conditionText, daily, degrees, field, glyph, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
+import { column, conditionText, credit, daily, degrees, field, glyph, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
 
 // Weather 1 (HAK-460): the weather as iOS StandBy shows it, on a slow sky. The condition and today's high and low sit top
 // left, the clock top right, a huge temperature bottom left and as many days ahead as fit bottom right. The temperature's
@@ -25,7 +25,7 @@ function page(k: number, portrait: boolean) {
       row({ gap: r(7), align: 'center' },
         level(text('H:', 'title', { size: r(18), weight: 'semibold' }), 'secondary'), degrees(field('high'), { size: r(18), weight: 'semibold' }, 'secondary'),
         level(text('L:', 'title', { size: r(18), weight: 'semibold' }), 'secondary'), degrees(field('low'), { size: r(18), weight: 'semibold' }, 'secondary'))),
-    text(clock.shortTime, 'title', { size: r(32), weight: 'bold', numerals: 'tabular' }))
+    column({ gap: r(2), align: 'end' }, text(clock.shortTime, 'title', { size: r(32), weight: 'bold', numerals: 'tabular' }), credit({ size: r(11) }, 'secondary')))
   const temperature = degrees(field('temperature'), { size: Math.min(200, r(portrait ? 150 : 104)), weight: 'semibold', leading: 'tight' }, 'secondary')
   const root: V3Node = portrait
     ? column({ justify: 'between', align: 'stretch', fill: true }, header, column({ gap: r(24), align: 'start' }, temperature, days))

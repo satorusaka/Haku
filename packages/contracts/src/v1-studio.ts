@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { v2ActionNameSchema } from './v2-capabilities.ts'
 import { providerCapabilityNameSchema } from './v1-provider.ts'
-import { connectionSettingsMax, v1ExtensionConnectionSettingSchema } from './v1-extensions.ts'
+import { connectionSettingsMax, extensionCreditSchema, v1ExtensionConnectionSettingSchema } from './v1-extensions.ts'
 import { iconNameSchema } from './icons.ts'
 import { calendarColors } from './v3/calendar-range.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
@@ -96,6 +96,8 @@ export const v1IntegrationProviderSchema = z.object({
   id: z.string().min(1).max(64), kind: z.enum(['home-assistant', 'extension']), extensionId: id.nullable(),
   title: name, description: z.string().max(200).nullable(), icon: iconNameSchema.nullable().catch(null),
   builtIn: z.boolean(), connections: z.int().nonnegative(),
+  /** The service its data must be credited to, with a link. */
+  credit: extensionCreditSchema.nullable(),
   /** The address of a provider that runs on the Haku server, and so asks for none. */
   endpoint: z.string().max(2048).nullable(),
   /** The address the Owner types otherwise, with what it looks like. */

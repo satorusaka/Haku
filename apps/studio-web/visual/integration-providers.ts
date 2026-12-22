@@ -4,7 +4,7 @@ type Installed = { id: string; manifest: { title: string; id: string; descriptio
 
 const homeAssistant = {
   id: "home-assistant", kind: "home-assistant", extensionId: null, title: "Home Assistant",
-  description: "Lights, climate, media, sensors and calendars from your Home Assistant server.", icon: "home", builtIn: true,
+  description: "Lights, climate, media, sensors and calendars from your Home Assistant server.", icon: "home", builtIn: true, credit: null,
   endpoint: null, address: { placeholder: "http://192.168.1.20:8123" }, signsInAtAddress: true,
   token: { label: "Long-lived access token", help: "Create one under Security in your Home Assistant profile." },
   settings: [] as unknown[], testableSettings: [], controls: true, household: false,
@@ -13,7 +13,7 @@ const homeAssistant = {
 export const integrationProviders = (installed: unknown[] = [], homeAssistantConnections = 0, settings: readonly unknown[] = []) => ({ items: [
   { ...homeAssistant, settings, connections: homeAssistantConnections },
   ...(installed as Installed[]).filter(item => item.manifest.runtime).map(({ id, manifest }) => ({
-    id, kind: "extension", extensionId: id, title: manifest.title, description: manifest.description ?? null, icon: manifest.icon ?? null, builtIn: false,
+    id, kind: "extension", extensionId: id, title: manifest.title, description: manifest.description ?? null, icon: manifest.icon ?? null, builtIn: false, credit: null,
     connections: 0, endpoint: `haku-runtime://${manifest.id}`, address: null, signsInAtAddress: false, token: null, settings: manifest.connection?.settings ?? [],
     testableSettings: (manifest.runtime?.local ?? []).map(device => (device as { setting: string }).setting),
     controls: manifest.runtime?.actions !== false, household: Boolean(manifest.connection?.household),

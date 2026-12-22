@@ -60,3 +60,13 @@ test('v3 widgets keep the extension key rules and may not be complications', asy
   await rejected(release([v3Widget({ key: 'other.board' })]), 'INVALID_EXTENSION_ARTIFACT')
   await rejected(release([v3Widget(), v3Widget()]), 'INVALID_EXTENSION_ARTIFACT')
 })
+
+test('only Haku’s own repository can ship an extension named haku.', async () => {
+  const module = Buffer.from('globalThis.__module = {}')
+  const bundled = from => validateExtensionRelease(Buffer.from(JSON.stringify({
+    formatVersion: 1, id: 'haku.weather', title: 'Weather', repository: from, version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
+    runtime: { module: { path: 'release/runtime.js', sha256: sha256(module) } },
+  })), from, '1.0.0', async () => module)
+  assert.equal((await bundled('satorusaka/haku')).manifest.id, 'haku.weather')
+  await rejected(bundled('example/bus'), 'INVALID_EXTENSION_MANIFEST')
+})

@@ -15,7 +15,7 @@ import type { GitHubDeviceTransport } from './github-account.ts'
 import { createGitHubExtensions, parseRepositoryUrl } from './github.ts'
 import type { GitHubRawReader, GitHubReader, StagedExtension } from './github.ts'
 import {
-  addExtensionSource, extensionImpact, getExtension, getExtensionRelease, installExtension, listExtensionSources,
+  addExtensionSource, extensionImpact, getInstalledExtension, getExtensionRelease, installExtension, listExtensionSources,
   listInstalledExtensions, removeExtension, removeExtensionSource, rollbackExtension, updateExtension,
 } from './store.ts'
 import { createExtensionUpdates } from './updates.ts'
@@ -222,7 +222,7 @@ export function registerExtensionRoutes(
     const { packageId } = validate(packageParams, request.params)
     const { policy } = validate(extensionPolicyRequest, request.body)
     await auditedChange(pool, humanAudit(owner, request.id), 'extension.update-policy', [packageId], async db => {
-      await getExtension(db, packageId)
+      await getInstalledExtension(db, packageId)
       await db.query('UPDATE haku_v1.extensions SET update_policy = $2 WHERE id = $1', [packageId, policy])
       noticeStudio(db, { topic: 'extensions', ids: [packageId], audience: 'owner' }, { topic: 'notifications', ids: [], audience: 'owner' })
     })
@@ -242,7 +242,7 @@ export function registerExtensionRoutes(
     const { packageId } = validate(packageParams, request.params)
     const { version } = validate(requiredVersionQuery, request.body)
     await auditedChange(pool, humanAudit(owner, request.id), 'extension.skip', [packageId], async db => {
-      await getExtension(db, packageId)
+      await getInstalledExtension(db, packageId)
       await updates.skip(db, packageId, version)
       noticeStudio(db, { topic: 'extensions', ids: [packageId], audience: 'owner' }, { topic: 'notifications', ids: [], audience: 'owner' })
     })
@@ -253,7 +253,7 @@ export function registerExtensionRoutes(
     const owner = await requireOwner(pool, request)
     const { packageId, version } = validate(skipParams, request.params)
     await auditedChange(pool, humanAudit(owner, request.id), 'extension.skip', [packageId], async db => {
-      await getExtension(db, packageId)
+      await getInstalledExtension(db, packageId)
       await db.query(`
         UPDATE haku_v1.extensions SET skipped_versions = array_remove(skipped_versions, $2), next_check_at = NULL WHERE id = $1
       `, [packageId, version])
@@ -282,7 +282,7 @@ export function registerExtensionRoutes(
   app.get(base + '/installed/:packageId', async request => {
     await requireOwner(pool, request)
     const { packageId } = validate(packageParams, request.params)
-    const extension = await getExtension(pool, packageId)
+    const extension = await getInstalledExtension(pool, packageId)
     const [release, rollback] = await Promise.all([
       getExtensionRelease(pool, packageId, extension.activeVersion),
       getExtensionRelease(pool, packageId, extension.previousVersion),
@@ -290,7 +290,7 @@ export function registerExtensionRoutes(
     return { extension, release, rollback: rollback ?? null }
   })
 
-  async function presentInstalled(extension: Awaited<ReturnType<typeof getExtension>>, version: string) {
+  async function presentInstalled(extension: Awaited<ReturnType<typeof getInstalledExtension>>, version: string) {
     const staged = await github.stage(extension.repository, version)
     if (staged.source.githubId !== extension.githubId || staged.manifest.id !== extension.packageKey) throw conflict()
     if (staged.pin === 'mismatch') throw pinMismatch()
@@ -300,7 +300,7 @@ export function registerExtensionRoutes(
   app.get(base + '/installed/:packageId/update', async request => {
     await requireOwner(pool, request)
     const { packageId } = validate(packageParams, request.params)
-    const extension = await getExtension(pool, packageId)
+    const extension = await getInstalledExtension(pool, packageId)
     const state = await readUpdateState(pool, packageId)
     const version = await updates.target(extension, state?.skipped)
     return { update: version ? await presentInstalled(extension, version) : null }
@@ -310,14 +310,14 @@ export function registerExtensionRoutes(
     await requireOwner(pool, request)
     const { packageId } = validate(packageParams, request.params)
     const { version } = validate(requiredVersionQuery, request.query)
-    return presentInstalled(await getExtension(pool, packageId), version)
+    return presentInstalled(await getInstalledExtension(pool, packageId), version)
   })
 
   app.put(base + '/installed/:packageId/release', { bodyLimit: 4096 }, async request => {
     const owner = await requireOwner(pool, request)
     const { packageId } = validate(packageParams, request.params)
     const input = validate(updateRequest, request.body)
-    const extension = await getExtension(pool, packageId)
+    const extension = await getInstalledExtension(pool, packageId)
     if (extension.activeVersion !== input.expectedVersion) throw new V1Problem(409, 'EXTENSION_VERSION_CHANGED', 'Conflict')
     const staged = await github.stage(extension.repository, input.version, input.manifestDigest)
     verifyApproval(staged, input, await wideningFor(staged, extension))
@@ -348,7 +348,7 @@ export function registerExtensionRoutes(
   app.get(base + '/installed/:packageId/impact', async request => {
     await requireOwner(pool, request)
     const { packageId } = validate(packageParams, request.params)
-    return inV1Transaction(pool, async db => extensionImpact(db, await getExtension(db, packageId)))
+    return inV1Transaction(pool, async db => extensionImpact(db, await getInstalledExtension(db, packageId)))
   })
 
   app.delete(base + '/installed/:packageId', async (request, reply) => {

@@ -648,12 +648,13 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     // ahead when rain is likely (a wet condition or a 50% chance), null when it is raining now or none is forecast.
     // location names the place the forecast is for, when the provider knows it. daily (optional) is today and up to 9 days
     // after, earliest first: each time falls within its day (midday where the forecast is), with its high, low and
-    // chance of rain.
+    // chance of rain. credit names the service the forecast must be credited to, for providers whose licence asks for it.
     name: 'weather.forecast.v1',
     report: {
       type: 'object',
       properties: {
         location: { type: 'string', maxLength: 80, nullable: true },
+        credit: { type: 'string', maxLength: 24, nullable: true },
         condition: { type: 'string', maxLength: 24, enum: [...weatherConditions], nullable: true },
         temperature: { type: 'number', minimum: -100, maximum: 200, nullable: true },
         unit: { type: 'string', maxLength: 4, enum: ['°C', '°F'] },

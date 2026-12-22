@@ -41,11 +41,16 @@ export const tinted = (root: V3Node) => weatherTint(root, field('condition'))
 export function parts(name: V3Ref) {
   const hourly = field('hourly'), daily = field('daily')
   const rainAt = field('rainAt')
-  const place = (lines: 1 | 2): V3Node[] => [
-    shown(text(field('location'), 'caption', { lines }), present(field('location'))),
-    shown(text(name, 'caption', { lines }), present(field('location'), false)),
+  const placeName = (lines: 1 | 2, ...when: V3Predicate[]): V3Node[] => [
+    shown(text(field('location'), 'caption', { lines }), present(field('location')), ...when),
+    shown(text(name, 'caption', { lines }), present(field('location'), false), ...when),
   ]
-  const placeColumn = (lines: 1 | 2) => stack({ axis: 'vertical', gap: 0, align: 'stretch', fill: true }, ...place(lines))
+  const credited = present(field('credit')), uncredited = present(field('credit'), false)
+  const credit = text(field('credit'), 'caption', { lines: 1 })
+  /** The place, with the forecast's credit beside it, or under it (`under`) where the tile is narrow. */
+  const place = (lines: 1 | 2, under = lines === 2): V3Node[] => [...placeName(lines, uncredited),
+    shown(under ? column(0, 'start', ...placeName(1), credit) : line(4, ...placeName(1), text('·', 'caption', { lines: 1 }), credit), credited)]
+  const placeColumn = (lines: 1 | 2) => stack({ axis: 'vertical', gap: 0, align: 'stretch', fill: true }, ...place(lines, true))
   const glyphNow = glyph(field('condition'), 24)
   const condition = (): V3Node[] => weatherWords.map(([id, words]) => shown(label(words), { field: field('condition'), equals: id }))
   const conditionLine = stack({ axis: 'vertical', gap: 0, align: 'start' }, ...condition())

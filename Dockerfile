@@ -30,6 +30,7 @@ COPY --from=dependencies /app/apps/server/src ./apps/server/src
 COPY --from=dependencies /app/apps/server/migrations ./apps/server/migrations
 COPY --from=dependencies /app/packages/contracts ./packages/contracts
 COPY --from=dependencies /app/packages/extension-host ./packages/extension-host
+COPY extensions ./extensions
 COPY --from=build /app/apps/studio-web/dist ./apps/studio-web/dist
 COPY --from=build /app/apps/display/dist ./apps/display/dist
 USER node
