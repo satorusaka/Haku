@@ -7921,6 +7921,184 @@
         }
       }
     },
+    "/api/v1/photo-sources/{integrationId}/preview": {
+      "post": {
+        "operationId": "previewPhotoSource",
+        "summary": "See a few of the photos some picks would show, before they are saved",
+        "tags": [
+          "backgrounds"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "parameters": [
+          {
+            "name": "integrationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "picks"
+                ],
+                "properties": {
+                  "picks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One photo of each shape from each of the first 20 picks, and the picks the source no longer has. Images are paths on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/photo-sources/{integrationId}/previews/{key}": {
+      "get": {
+        "operationId": "getPhotoSourcePreview",
+        "summary": "Download a photo a preview named",
+        "tags": [
+          "backgrounds"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Human",
+        "parameters": [
+          {
+            "name": "integrationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\w-]{43}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "At most 1280 px wide. Ask for the preview again when its images are no longer found.",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/api/v1/runtime/photo-playlists/{playlistId}": {
       "get": {
         "operationId": "getRuntimePhotoPlaylist",
@@ -19627,7 +19805,8 @@
         "required": [
           "resources",
           "candidates",
-          "displays"
+          "displays",
+          "photoDisplays"
         ],
         "properties": {
           "resources": {
@@ -19764,6 +19943,11 @@
                 }
               }
             }
+          },
+          "photoDisplays": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many displays show this connection's photos behind their pages. Replacing leaves them."
           }
         },
         "description": "What uses a connection. With a replacement chosen, each resource's best match and every candidate."
@@ -20125,6 +20309,83 @@
           "photos",
           "next"
         ],
+        "additionalProperties": false
+      },
+      "PhotoPreview": {
+        "type": "object",
+        "required": [
+          "photos",
+          "missing"
+        ],
+        "properties": {
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "width",
+                "height",
+                "image"
+              ],
+              "properties": {
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "focus": {
+                  "type": "object",
+                  "required": [
+                    "x",
+                    "y"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                },
+                "image": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
         "additionalProperties": false
       },
       "PhotoPlaylist": {

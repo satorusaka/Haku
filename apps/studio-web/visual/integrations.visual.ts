@@ -132,8 +132,8 @@ async function mockIntegrations(page: Page) {
     if (path.endsWith("/replacement")) {
       const front = { id: resourceId, label: "Front light", needs: ["light.power.v1"], widgetCount: 1, householdDefault: false, match: null }
       return ok(item.id === incumbent ? { resources: [front], candidates: [],
-        displays: [{ id: "67cadc45-e21b-4288-bec2-5b00b3a32d21", name: "Hallway clock", published: true, unpublishedEdits: false, widgets: [[resourceId]] }] }
-        : { resources: [], candidates: [], displays: [] })
+        displays: [{ id: "67cadc45-e21b-4288-bec2-5b00b3a32d21", name: "Hallway clock", published: true, unpublishedEdits: false, widgets: [[resourceId]] }], photoDisplays: 0 }
+        : { resources: [], candidates: [], displays: [], photoDisplays: 0 })
     }
     if (path.endsWith("/runtime/certificates")) {
       const { origin, fingerprint } = route.request().postDataJSON()
@@ -699,7 +699,7 @@ test("an extension signs in with an API key, explains a refusal, and takes a new
   await page.route(`**/api/v1/integrations/${id}/*`, async route => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith("/resources")) return route.fulfill({ json: { items: [], nextCursor: null } })
-    if (path.endsWith("/replacement")) return route.fulfill({ json: { resources: [], candidates: [], displays: [] } })
+    if (path.endsWith("/replacement")) return route.fulfill({ json: { resources: [], candidates: [], displays: [], photoDisplays: 0 } })
     if (path.endsWith("/access")) return route.fulfill({ json: { publisher: null, approvedVersion: null, approvedAt: null, items: [] } })
     if (path.endsWith("/runtime")) return route.fulfill({ json: { running: false, restarts: 0, location: { asked: "none", approximate: false }, trustedCertificates: [] } })
     if (path.endsWith("/sign-in")) return route.fulfill({ json: { signIn: null } })
@@ -971,6 +971,7 @@ function replacementPlan(matched: boolean) {
       { id: "67cadc45-e21b-4288-bec2-5b00b3a32d22", name: "Kitchen", published: true, unpublishedEdits: false, widgets: uses(1, 5, 4) },
       { id: "67cadc45-e21b-4288-bec2-5b00b3a32d23", name: "Bedroom", published: true, unpublishedEdits: true, widgets: uses(2, 3, 7) },
     ],
+    photoDisplays: 0,
   }
 }
 

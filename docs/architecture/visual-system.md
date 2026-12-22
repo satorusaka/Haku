@@ -23,7 +23,9 @@
 - Photos are fetched when a display first needs them, turned upright, stripped of metadata and made at the same widths and quality as uploaded images. They always fill the screen, cropped around the photo's own focus point or the centre. They are kept in a cache on disk, up to 2 GiB, least recently used first out, and not backed up.
 - Editors can pick from any connection that offers photos. A connection can't be removed while a display shows its photos, and an extension update that drops a kind of pick in use is refused.
 
-Displays don't play photos yet (HAK-546): a Photos background shows a gradient of the key colour. Studio's controls follow in HAK-545 and HAK-547.
+- Studio shows one photo in place of the slideshow: in the settings, on the editor's canvas and in page previews. It asks `POST /api/v1/photo-sources/{id}/preview` with the picks, saved or not, and gets up to one landscape and one portrait photo from each of the first 20, plus the picks that no longer exist. Nothing is recorded, and the photos stay in the source's order.
+
+Displays don't play photos yet (HAK-546): a Photos background shows a gradient of the key colour. Studio picks collections; choosing single photos follows in HAK-547.
 
 **Shaders** are capped at 30 fps, show a still frame in Low power, under reduced motion and behind the screen saver, and fall back to their first colour without WebGL.
 

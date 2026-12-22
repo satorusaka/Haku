@@ -1,0 +1,127 @@
+import type { LabelledPick, V1Background } from "@haku/contracts"
+import { AlbumIcon, Alert02Icon, Clock01Icon } from "@hugeicons/core-free-icons"
+import { useState, type ReactNode } from "react"
+import { Link } from "react-router"
+import { problemMessage } from "@/api/errors"
+import { StudioIcon } from "@/components/haku/icon"
+import { SettingsBlock, SettingsLinkRow, SettingsSelectRow, SettingsSubRow } from "@/components/haku/settings-card"
+import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
+import { useIsOwner } from "@/session/session"
+import { BackdropImage } from "./backdrop-image"
+import { describeBackground } from "./backgrounds"
+import { CollectionPicker } from "./collection-picker"
+import { Level } from "./level"
+import { usePhotoPreview, usePhotoSources } from "./photo-data"
+import { choosePhoto, intervalItems, missingLabels, orderItems, photosOf, samePick, type PhotosBackground } from "./photos"
+
+const percent = (value: number) => `${value}%`
+
+/**
+ * What a Photos background shows and how it plays: rows of a settings card, or stacked fields in the page inspector.
+ * Without a value it only offers the source and its collections; picking some makes the background.
+ */
+export function PhotoOptions({ value, readOnly, onChange, rows }: {
+  value: PhotosBackground | null; readOnly?: boolean; onChange: (value: V1Background) => void; rows?: boolean
+}) {
+  const owner = useIsOwner()
+  const sources = usePhotoSources()
+  const preview = usePhotoPreview(value)
+  // Another source holds here until something of it is picked, so the display never goes without photos in between.
+  const [otherId, setOtherId] = useState<string | null>(null)
+  const [picking, setPicking] = useState(false)
+  // The background as a slider being dragged would leave it.
+  const [draft, setDraft] = useState<PhotosBackground | null>(null)
+  const block = (children: ReactNode) => rows ? <SettingsBlock>{children}</SettingsBlock> : children
+
+  if (sources.isPending) return block(<p role="status" className="flex items-center gap-2 text-sm"><Spinner />Loading sources…</p>)
+  if (sources.isError) return block(<Alert variant="error">{problemMessage(sources.error)}</Alert>)
+  if (!sources.data.length) return block(<div className="grid justify-items-center gap-3 py-4 text-center text-sm">
+    <StudioIcon icon={AlbumIcon} size={22} className="text-haku-secondary" />
+    <p>{owner ? "No photo source" : "Ask an Owner to add a photo source"}</p>
+    {owner && <Button variant="outline" size="sm" render={<Link to="/integrations/new" />}>Add integration</Button>}
+  </div>)
+
+  const sourceId = otherId ?? value?.source.integrationId ?? (sources.data.find(item => item.ready) ?? sources.data[0]!).integrationId
+  const source = sources.data.find(item => item.integrationId === sourceId)
+  const kept = value?.source.integrationId === sourceId ? value : null
+  const picks = kept?.source.show === "collections" ? kept.source.picks : []
+  const gone = kept ? preview.data?.missing ?? [] : []
+  const left = picks.filter(pick => !gone.some(item => samePick(item, pick)))
+  const deleted = missingLabels(picks, gone)
+  const set = (change: Partial<PhotosBackground>) => { if (kept) onChange({ ...kept, ...change }) }
+
+  const warnings = [
+    source && !source.ready && <Alert key="offline" variant="warning"><StudioIcon icon={Alert02Icon} aria-hidden /><AlertTitle>{source.name} is offline</AlertTitle></Alert>,
+    source?.ready && kept && preview.isError && <Alert key="problem" variant="warning"><StudioIcon icon={Alert02Icon} aria-hidden /><AlertTitle>{problemMessage(preview.error)}</AlertTitle></Alert>,
+    deleted && <Alert key="deleted" variant="warning"><StudioIcon icon={Alert02Icon} aria-hidden /><AlertTitle>{deleted}</AlertTitle>
+      {left.length > 0 && !readOnly && <AlertAction><Button variant="outline" size="sm" onClick={() => onChange(photosOf(sourceId, left, kept))}>Remove</Button></AlertAction>}
+    </Alert>,
+  ].filter(Boolean)
+  const photo = kept && preview.data && choosePhoto(preview.data.photos, { width: 16, height: 9 }, kept.orientation)
+  const shown = draft ?? kept
+  const picture = kept && (preview.isPending || preview.data) && <div className="relative grid aspect-video w-full overflow-hidden rounded-md border border-haku-divider bg-haku-raised">
+    {preview.isPending ? <Skeleton className="size-full rounded-none" />
+      : photo ? <BackdropImage key={photo.image} src={photo.image} fit="fill" focus={photo.focus} dim={shown!.dim} blur={shown!.blur} />
+      : <p className="place-self-center text-sm text-haku-secondary">No photos</p>}
+  </div>
+  const names = kept ? describeBackground(kept) : "Choose"
+  const level = (label: string, key: "dim" | "blur", max: number) => kept && <Level inline label={label} min={0} max={max} step={5} value={kept[key]}
+    readOnly={readOnly} className={rows ? "max-sm:w-48" : "w-full"} format={percent}
+    onDraft={next => setDraft(next === null ? null : { ...kept, [key]: next })} onCommit={next => set({ [key]: next })} />
+  const sourceItems = sources.data.map(item => ({ value: item.integrationId, label: item.name }))
+  const fits = kept && <Switch aria-label="Prefer photos that fit" checked={kept.orientation === "match"} disabled={readOnly}
+    onCheckedChange={match => set({ orientation: match ? "match" : "any" })} />
+  const picker = source && <CollectionPicker key={sourceId} integrationId={sourceId} open={picking} onOpenChange={setPicking} value={left}
+    onDone={(chosen: LabelledPick[]) => { setPicking(false); setOtherId(null); onChange(photosOf(sourceId, chosen, value)) }} />
+
+  if (rows) return <>
+    <SettingsSelectRow label="Source" value={source ? sourceId : null} items={sourceItems} disabled={readOnly} onChange={setOtherId} />
+    {warnings.length > 0 && <SettingsBlock className="grid gap-2">{warnings}</SettingsBlock>}
+    {source && (readOnly ? <SettingsSubRow label="Collections"><span className="truncate text-haku-secondary">{names}</span></SettingsSubRow>
+      : <SettingsLinkRow label="Collections" value={names} onClick={() => setPicking(true)} />)}
+    {picture && <SettingsBlock>{picture}</SettingsBlock>}
+    {kept && <>
+      <SettingsSelectRow icon={Clock01Icon} label="Change every" value={kept.interval} items={intervalItems(kept.interval)} disabled={readOnly} onChange={interval => set({ interval })} />
+      <SettingsSelectRow label="Order" value={kept.order} items={orderItems} disabled={readOnly} onChange={order => set({ order })} />
+      <SettingsSubRow label="Prefer photos that fit">{fits}</SettingsSubRow>
+      <SettingsSubRow label="Dim">{level("Dim", "dim", 80)}</SettingsSubRow>
+      <SettingsSubRow label="Blur">{level("Blur", "blur", 100)}</SettingsSubRow>
+    </>}
+    {picker}
+  </>
+
+  return <div className="grid grid-cols-1 gap-4">
+    <Pick label="Source" value={source ? sourceId : null} items={sourceItems} disabled={readOnly} onChange={setOtherId} />
+    {warnings}
+    {picture}
+    {source && <Button variant="outline" size="sm" className="justify-between" disabled={readOnly} aria-label={`Collections: ${names}`} onClick={() => setPicking(true)}>
+      <span className="truncate">{kept ? names : "Collections"}</span><span className="text-haku-secondary">{kept ? "Change…" : "Choose…"}</span>
+    </Button>}
+    {kept && <>
+      <Pick label="Change every" value={kept.interval} items={intervalItems(kept.interval)} disabled={readOnly} onChange={interval => set({ interval })} />
+      <Pick label="Order" value={kept.order} items={orderItems} disabled={readOnly} onChange={order => set({ order })} />
+      <div className="flex items-center justify-between gap-3 text-sm"><span>Prefer photos that fit</span>{fits}</div>
+      <div className="flex items-center gap-3 text-sm"><span className="w-10 shrink-0">Dim</span>{level("Dim", "dim", 80)}</div>
+      <div className="flex items-center gap-3 text-sm"><span className="w-10 shrink-0">Blur</span>{level("Blur", "blur", 100)}</div>
+    </>}
+    {picker}
+  </div>
+}
+
+/** A label and its menu, as the inspector lines them up. */
+function Pick<T extends string | number>({ label, value, items, disabled, onChange }: {
+  label: string; value: T | null; items: readonly { value: T; label: string }[]; disabled?: boolean; onChange: (value: T) => void
+}) {
+  return <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3">
+    <span className="text-sm text-haku-secondary">{label}</span>
+    <Select items={items as { value: T; label: string }[]} value={value} disabled={disabled} onValueChange={next => { if (next !== null && next !== value) onChange(next as T) }}>
+      <SelectTrigger aria-label={label} size="sm"><SelectValue placeholder="Choose" /></SelectTrigger>
+      <SelectPopup alignItemWithTrigger={false}>{items.map(item => <SelectItem key={String(item.value)} value={item.value}>{item.label}</SelectItem>)}</SelectPopup>
+    </Select>
+  </div>
+}

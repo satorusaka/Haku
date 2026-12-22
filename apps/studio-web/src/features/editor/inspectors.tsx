@@ -185,7 +185,6 @@ export function PageInspector({ page, index, profile, orientation, readOnly, cat
             onChange={surface => appearance({ ...page.appearance, surface })} />}
           <Override label="Widget colour" value={page.appearance?.rendering} inherited={preview.rendering} options={renderingLabels} readOnly={readOnly}
             onChange={rendering => appearance({ ...page.appearance, rendering })} />
-          <p className="text-xs text-haku-secondary">Page choices replace the display's settings on this page once you publish.</p>
         </>}
       </div>
     </InspectorSection>
