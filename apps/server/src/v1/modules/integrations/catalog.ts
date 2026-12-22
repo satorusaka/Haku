@@ -112,7 +112,25 @@ function verifyDistinctKeys(keys: string[]) {
   if (new Set(keys).size !== keys.length) throw new Error('Catalog update contains repeated resource keys.')
 }
 
+// A key that returns is the same resource (HAK-550), so widgets, defaults and rules that name it work again. One the
+// Owner turned off stays off. Otherwise it gets a new enablement, so commands queued before it went away can't run.
+async function returnRetiredResources(db: PoolClient, integrationId: string, keys: string[]) {
+  await db.query(`
+    UPDATE haku_v1.resources SET retired_at = NULL,
+      enablement_id = CASE WHEN enablement_id IS NULL THEN NULL ELSE gen_random_uuid() END
+    WHERE id IN (
+      SELECT DISTINCT ON (external_key) id FROM haku_v1.resources AS retired
+      WHERE integration_id = $1 AND external_key = ANY($2::text[]) AND NOT EXISTS (
+        SELECT 1 FROM haku_v1.resources AS live
+        WHERE live.integration_id = $1 AND live.external_key = retired.external_key AND live.retired_at IS NULL
+      )
+      ORDER BY external_key, retired_at DESC
+    )
+  `, [integrationId, keys])
+}
+
 async function upsertResources(db: PoolClient, integrationId: string, resources: ProviderResource[]) {
+  await returnRetiredResources(db, integrationId, resources.map(resource => resource.key))
   // The picker order (0089) is only written by providers that send one, so catalogs without it work on any schema.
   const ordered = resources.some(resource => resource.order !== undefined)
   // Requested icons (0100) are written whenever the schema has them, so one that now translates is cleared.
