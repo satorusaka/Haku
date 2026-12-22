@@ -28,7 +28,7 @@ export function SetupLayout({ step, title, note, actions, screen, onSkip, childr
   return <main className="studio-shell-type flex h-dvh flex-col-reverse text-haku-primary lg:flex-row">
     <section aria-labelledby="setup-title" className="flex min-h-0 flex-1 flex-col bg-background lg:w-[46%] lg:max-w-[600px] lg:flex-none lg:border-e lg:border-haku-divider-subtle">
       <div className="flex h-16 shrink-0 items-center gap-4 px-10 pt-4 max-lg:hidden"><Brand label="Haku" /><span className="me-auto" />{skip}<Progress step={step} /></div>
-      <div key={step} className="setup-step grid min-h-0 flex-1 content-start gap-7 overflow-y-auto px-5 py-6 lg:px-10 lg:pt-[9vh]">
+      <div key={step} className="setup-step grid min-h-0 flex-1 auto-rows-max content-start gap-7 overflow-y-auto px-5 py-6 lg:px-10 lg:pt-[9vh]">
         <div className="grid gap-2">
           <h1 id="setup-title" className="text-[28px] leading-9 font-normal tracking-[-0.01em]">{title}</h1>
           <p className="text-sm text-haku-secondary">{note}</p>
