@@ -1,7 +1,7 @@
 import { chosenPhotosMax } from "@haku/contracts"
 import type { LabelledPick, PhotoPreview } from "@haku/contracts"
 import { AlbumIcon, Tick02Icon } from "@hugeicons/core-free-icons"
-import { useEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { problemMessage } from "@/api/errors"
 import { StudioIcon } from "@/components/haku/icon"
 import { SearchField } from "@/components/haku/search-field"
@@ -53,6 +53,17 @@ function useSettled(text: string) {
   return text ? settled : ""
 }
 
+/**
+ * A day's place in the grid. The browser skips days out of view (`content-visibility`), which keeps an album of
+ * thousands quick, so each says about how tall it is. Skipping rules out a subgrid and clips to the padding, where a
+ * chosen photo's ring is drawn.
+ */
+function daySize(photos: number, across: number, labelled: boolean) {
+  const columns = Math.min(photos, across), tile = across === 3 ? 116 : 177
+  return { gridColumn: `span ${columns}`, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+    containIntrinsicBlockSize: `auto ${Math.ceil(photos / columns) * tile + (labelled ? 28 : 0)}px` }
+}
+
 function Body({ integrationId, value, phone, search: searchable, thumbnails = [], onDone, onCancel }: Props & { phone?: boolean; onCancel: () => void }) {
   const [ids, setIds] = useState(() => value.map(pick => pick.id!))
   // Photos ticked here, so the strip can draw them after another collection is opened.
@@ -68,27 +79,29 @@ function Body({ integrationId, value, phone, search: searchable, thumbnails = []
 
   const picture = (id: string) => seen[id] ?? thumbnails.find(item => item.id === id)?.thumbnail
   const full = ids.length >= chosenPhotosMax
-  const toggle = ({ id, thumbnail }: Pick<Photo, "id" | "thumbnail">) => {
+  // Kept the same between renders, so a tick draws one tile again and not an album of thousands.
+  const toggle = useCallback(({ id, thumbnail }: Photo) => {
     setSeen(now => ({ ...now, [id]: thumbnail }))
     setIds(now => now.includes(id) ? now.filter(item => item !== id) : [...now, id])
-  }
+  }, [])
+  const on = useMemo(() => new Set(ids), [ids])
   const openCollection = (next: string) => { setPath(next); setTyped("") }
 
   const field = searchable && <SearchField label="Search photos" value={typed} onSearch={setTyped} />
   const waiting = listed.isPending && !search || found.isPending && (search !== "" || path !== null) || typed.trim() !== "" && search !== typed.trim()
   const problem = !search && listed.isError ? listed : found.isError ? found : null
   // What a search finds comes best match first, so days would only break it up.
-  const days = search ? [{ label: null, photos: found.photos }] : photoDays(found.photos, new Date().getFullYear())
+  const days = useMemo(() => search ? [{ label: null, photos: found.photos }] : photoDays(found.photos, new Date().getFullYear()), [search, found.photos])
   const across = phone ? 3 : 4, columns = phone ? "grid-cols-3 gap-x-1.5" : "grid-cols-4 gap-x-2"
   const grid = <div className="grid gap-5">
     {waiting ? <div role="status" aria-label="Loading photos" className={cn("grid", columns, phone ? "gap-y-1.5" : "gap-y-2")}>
       {Array.from({ length: 12 }, (_, index) => <Skeleton key={index} className="aspect-square rounded-lg" />)}
     </div> : found.photos.length > 0 && <div className={cn("grid gap-y-5", columns)}>
       {/* A day with few photos takes only the columns it needs, so quiet days share a row. */}
-      {days.map(({ label, photos }, index) => <section key={index} aria-label={label ?? "Photos"} style={{ gridColumn: `span ${Math.min(photos.length, across)}` }}
-        className={cn("grid grid-cols-subgrid content-start", phone ? "gap-y-1.5" : "gap-y-2")}>
+      {days.map(({ label, photos }, index) => <section key={index} aria-label={label ?? "Photos"} style={daySize(photos.length, across, label !== null)}
+        className={cn("-m-1 grid content-start p-1 [content-visibility:auto]", phone ? "gap-1.5" : "gap-2")}>
         {label && <h3 className={cn("col-span-full truncate text-haku-secondary", phone ? "text-xs" : "text-sm")} title={label}>{label}</h3>}
-        {photos.map(photo => <Tile key={photo.id} photo={photo} day={label} on={ids.includes(photo.id)} disabled={full && !ids.includes(photo.id)} onToggle={() => toggle(photo)} />)}
+        {photos.map(photo => <Tile key={photo.id} photo={photo} day={label} on={on.has(photo.id)} disabled={full && !on.has(photo.id)} onToggle={toggle} />)}
       </section>)}
     </div>}
     {!waiting && problem && <Alert variant="error"><AlertTitle>{problemMessage(problem.error)}</AlertTitle>
@@ -160,8 +173,8 @@ function CollectionSelect({ collections, path, onOpen }: { collections: Collecti
   </Select>
 }
 
-function Tile({ photo, day, on, disabled, onToggle }: { photo: Photo; day: string | null; on: boolean; disabled: boolean; onToggle: () => void }) {
-  return <button type="button" role="checkbox" aria-checked={on} aria-label={photo.label ?? (day ? `Photo, ${day}` : "Photo")} disabled={disabled} onClick={onToggle}
+const Tile = memo(function Tile({ photo, day, on, disabled, onToggle }: { photo: Photo; day: string | null; on: boolean; disabled: boolean; onToggle: (photo: Photo) => void }) {
+  return <button type="button" role="checkbox" aria-checked={on} aria-label={photo.label ?? (day ? `Photo, ${day}` : "Photo")} disabled={disabled} onClick={() => onToggle(photo)}
     className={cn("relative grid aspect-square cursor-pointer place-items-center overflow-hidden rounded-lg bg-haku-raised ring-offset-2 ring-offset-popover outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-64",
       on && "ring-2 ring-foreground")}>
     <Picture src={photo.thumbnail} size={22} />
@@ -169,7 +182,7 @@ function Tile({ photo, day, on, disabled, onToggle }: { photo: Photo; day: strin
       {on && <StudioIcon icon={Tick02Icon} size={14} strokeWidth={3} />}
     </span>
   </button>
-}
+})
 
 /** The next page, on its own once the end comes near, or on a click. */
 function More({ busy, onMore }: { busy: boolean; onMore: () => void }) {

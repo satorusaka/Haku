@@ -158,6 +158,25 @@ test('the request checker allows declared hosts and puts secrets only where they
   assert.equal(api.seen.filter(entry => entry.url.startsWith('/redirect')).length, 1)
 })
 
+test('photos take turns instead of using up the module\u2019s own requests', async () => {
+  let together = 0, most = 0
+  const net = createBroker({
+    runtime: runtimeDeclarationSchema.parse({ network: [{ host: 'photos.example.com', purpose: 'Photos' }] }),
+    values: {}, nonce: 'n'.repeat(24), limits: { ...defaultRunnerLimits, burst: 3, perMinute: 1 }, resolve: async () => ['93.184.216.34'],
+    respond: async () => {
+      most = Math.max(most, ++together)
+      await new Promise(resolve => setTimeout(resolve, 1))
+      together--
+      return { status: 200, headers: { 'content-type': 'image/jpeg' }, body: Buffer.from('a photo') }
+    },
+  })
+  const photos = await Promise.all(Array.from({ length: 40 }, (_, index) => net.photo(`https://photos.example.com/${index}`, new AbortController().signal)))
+  assert.equal(photos.filter(Boolean).length, 40, 'none is refused')
+  assert.equal(most, defaultRunnerLimits.photosInFlight)
+  for (let index = 0; index < 3; index++) assert.equal((await ask(net, { url: 'https://photos.example.com/list' })).status, 200)
+  assert.match((await ask(net, { url: 'https://photos.example.com/list' })).error, /over its rate limit/, 'the module still has its limit')
+})
+
 test('OAuth: a current access token goes only to sendTo hosts, refreshed once, rotated and saved, and a revoked sign-in is forgotten', { skip: !hasOpenssl }, async () => {
   const signed = runtimeDeclarationSchema.parse({
     network: [{ host: 'api.example.com', purpose: 'Data' }, { host: 'other.example.com', purpose: 'Other data' }],

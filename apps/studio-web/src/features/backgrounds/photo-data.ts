@@ -34,8 +34,8 @@ export function usePhotos(integrationId: string, path: string | null, search: st
     getNextPageParam: nextCursor,
   })
   // A photo can come up twice when some are added between two pages.
-  const photos = new Map(query.data?.pages.flatMap(page => page.photos).map(photo => [photo.id, photo]))
-  return { ...query, photos: [...photos.values()] }
+  const photos = useMemo(() => [...new Map(query.data?.pages.flatMap(page => page.photos).map(photo => [photo.id, photo])).values()], [query.data])
+  return { ...query, photos }
 }
 
 /** Everything a source lists. Later pages follow on their own, so search looks through all of it. */
