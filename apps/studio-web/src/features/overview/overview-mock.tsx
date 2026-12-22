@@ -225,14 +225,19 @@ function DisplayRow({ children }: { children: ReactNode }) {
   </div>
 }
 
-function Band({ title, value, detail, warn, action, children, flush, trend, max }: {
+function Band({ title, value, detail, warn, action, children, flush, trend, max, to }: {
+  /** Where the whole label cell leads. */
+  to?: string;
   trend?: number[]; max?: number
   title: string; value?: string; detail?: string; warn?: boolean; action?: ReactNode; children: ReactNode; flush?: boolean
 }) {
   return <section aria-label={title} className={cn("grid border-b md:grid-cols-[15rem_minmax(0,1fr)]", rule)}>
-    <header className={cn("flex min-w-0 flex-col md:border-e", rule)}>
+    <header className={cn("group relative isolate flex min-w-0 flex-col md:border-e", to && "transition-colors hover:bg-haku-raised", rule)}>
       <div className={cn("px-4 pt-4 sm:px-6 md:pt-6 lg:ps-10", !trend && "md:pb-6")}>
-        <h2 className="text-sm font-medium">{title}</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-medium">{to ? <Link to={to} className="outline-none after:absolute after:inset-0 after:z-10 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">{title}</Link> : title}</h2>
+          {to && <StudioIcon icon={ArrowRight01Icon} aria-hidden className="size-4 text-haku-tertiary transition-colors group-hover:text-foreground" />}
+        </div>
         {value && <p className="mt-2 font-mono text-3xl tabular-nums">{value}</p>}
         {detail && <p className={cn("mt-1 text-xs", warn ? "text-warning-foreground" : "text-haku-secondary")}>{detail}</p>}
         {action && <div className="mt-4">{action}</div>}
@@ -256,7 +261,7 @@ function Bands(props: LayoutProps) {
         <span className="text-xs text-haku-secondary">Last seen {new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeStyle: undefined, hour: "numeric", minute: "2-digit" }).format(new Date(display.lastSeenAt!))}</span>
         <StudioIcon icon={ArrowRight01Icon} className="ms-auto size-4 text-haku-tertiary" />
       </Link></li>)}</ul>}
-    <Band title="Displays" value={online!.value} detail={online!.detail} warn={online!.warn} trend={online!.trend} max={current.displaysTotal} flush>
+    <Band title="Displays" to="/displays" value={online!.value} detail={online!.detail} warn={online!.warn} trend={online!.trend} max={current.displaysTotal} flush>
       <DisplayRow>
         {displays.map(display => {
           const ratio = display.profile ? display.profile.widthCssPx / display.profile.heightCssPx : 5 / 3
@@ -268,7 +273,7 @@ function Bands(props: LayoutProps) {
         })}
       </DisplayRow>
     </Band>
-    <Band title="Integrations" value={health!.value} detail={health!.detail} trend={health!.trend} max={current.integrationsTotal} flush>
+    <Band title="Integrations" to="/integrations" value={health!.value} detail={health!.detail} trend={health!.trend} max={current.integrationsTotal} flush>
       <dl className={cn("grid grid-cols-3 divide-x border-b divide-haku-divider-subtle max-md:border-t", rule)}>
         {([["Live", current.resourcesReady, series.online], ["Stale", current.resourcesStale, series.stale], ["No data", current.resourcesUnavailable, series.unavailable]] as const).map(([label, value, color]) =>
           <div key={label} className="px-4 py-3 sm:px-6"><dt className={cn("flex items-center gap-2", mono)}><span className="size-1.5 rounded-full" style={{ background: color }} />{label}</dt><dd className="mt-1 text-sm tabular-nums">{value}</dd></div>)}
