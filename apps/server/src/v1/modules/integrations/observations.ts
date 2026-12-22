@@ -62,6 +62,22 @@ export function createObservationCache(monotonic = () => performance.now(), wall
         else for (const capability of reports.keys()) if (!entry.capabilities.includes(capability)) reports.delete(capability)
       }
     },
+    /** Adds, changes and retires single resources, leaving the others alone. */
+    changeCatalog(integrationId: string, generation: string, entries: CatalogResourceIdentity[], retiredKeys: string[]) {
+      const source = sources.get(integrationId)
+      if (!source || source.generation !== generation) return
+      for (const key of retiredKeys) {
+        const entry = source.byKey.get(key)
+        if (!entry) continue
+        source.byKey.delete(key)
+        source.reports.delete(entry.id)
+      }
+      for (const entry of entries) {
+        source.byKey.set(entry.key, entry)
+        const reports = source.reports.get(entry.id)
+        for (const capability of reports?.keys() ?? []) if (!entry.capabilities.includes(capability)) reports!.delete(capability)
+      }
+    },
     /** Keeps the newer reports and answers the resources whose reports it kept. */
     record(integrationId: string, generation: string, observations: ProviderObservation[]) {
       const source = sources.get(integrationId)

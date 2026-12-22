@@ -125,6 +125,24 @@ globalThis.__module = {
 
 A catalog resource takes `key`, `label`, `capabilities`, and optionally `icon` (a Material Symbols name), `order` (for pickers) and `partOf`. `partOf` names the key of the device the resource belongs to, such as a NAS's disks or a player's volume, so pickers list parts under their device as they do for Home Assistant (ADR-036, HAK-234).
 
+### Long and changing lists
+
+A connection lists up to 10,000 resources. `ctx.resources` adds to the list in pages and changes single resources, so a module never has to hand Haku everything at once:
+
+```js
+async catalog(ctx) {
+  // While catalog runs, each upsert adds a page. What catalog returns, if anything, joins them.
+  for await (const page of pages) await ctx.resources.upsert(page.map(toResource))
+},
+async message(ctx, events) {
+  // At any other time it changes the resources it names and leaves the rest alone.
+  await ctx.resources.upsert(renamed)
+  await ctx.resources.retire(['light.gone'])
+},
+```
+
+Haku saves changes within about a quarter of a second, keeps the newest for each key, skips a resource that stayed the same, and refreshes a new one at once. A change it can't take, such as an unknown capability or one resource too many, throws and changes nothing. The testing kit's `module.resources` is what Haku lists after the changes so far.
+
 `ctx` is the module's only way out:
 
 - `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku doesn't follow them. Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.

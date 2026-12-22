@@ -4,9 +4,9 @@ import { z } from 'zod'
 import { V1Problem } from './problem.ts'
 
 export const namedEntity = z.strictObject({ name: z.string().trim().min(1).max(120).refine(value => !/\p{Cc}/u.test(value)) })
-const pageQuery = z.strictObject({
+const pageQuery = (largest: number) => z.strictObject({
   cursor: z.string().max(128).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  limit: z.coerce.number().int().min(1).max(largest).default(50),
 })
 const cursorFormat = /^([a-f0-9-]{36})\.([A-Za-z0-9_-]{43})$/
 
@@ -21,8 +21,9 @@ export function createPaging(cursorKey: Buffer) {
     return createHmac('sha256', cursorKey).update(`${scope}:${id}`).digest()
   }
 
-  function readPage(scope: string, request: FastifyRequest, input: unknown = request.query) {
-    const query = validate(pageQuery, input)
+  /** `largest` is the longest page a list gives. */
+  function readPage(scope: string, request: FastifyRequest, input: unknown = request.query, largest = 100) {
+    const query = validate(pageQuery(largest), input)
     let after: string | null = null
     if (query.cursor) {
       const cursor = cursorFormat.exec(query.cursor)

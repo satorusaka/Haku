@@ -34,6 +34,8 @@ const cpuBudget: Partial<Record<RunnerHandler, 'catalogCpuMs' | 'resolveCpuMs'>>
   catalog: 'catalogCpuMs', history: 'catalogCpuMs', calendar: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', check: 'catalogCpuMs', resolve: 'resolveCpuMs',
 }
 
+/** What a module says about its resources, not yet checked. */
+export type ResourceChange = { upsert?: unknown[]; retire?: string[] }
 export type RunnerStore = Map<string, string>
 export type CallResult = {
   value?: unknown; error?: string; cpuMs: number; wallMs: number
@@ -59,6 +61,8 @@ export async function startRunner(options: {
   onLog?: (level: string, message: string) => void
   /** Receives what happens on the module's WebSocket and MQTT connections. */
   onConnectionEvent?: (event: ConnectionEvent) => void
+  /** Takes resources the module adds, changes or retires with `ctx.resources`, answering why it can't, if so (HAK-561). */
+  onResources?: (change: ResourceChange) => string | undefined
   /** Where events the module raises with `ctx.events` go (HAK-264). Without one, raises are checked and dropped. */
   events?: EventSink
   /** The connection's OAuth sign-in, when the module declares one (HAK-212). */
@@ -132,7 +136,10 @@ export async function startRunner(options: {
       else if (message.type === 'calendar') send({ type: 'reply', id: message.id, payload: await calendars.handle(message.payload) })
       else if (message.type === 'connection') send({ type: 'reply', id: message.id, payload: await connections.handle(message.payload) })
       else if (message.type === 'store') send({ type: 'reply', id: message.id, payload: await storeOperation(store, message.payload, options.runtime.storageBytes, options.persist) })
-      else if (message.type === 'event') send({ type: 'reply', id: message.id, payload: await events.handle(message.payload) })
+      else if (message.type === 'resources') {
+        const error = options.onResources ? options.onResources(JSON.parse(message.payload) as ResourceChange) : 'Resources can only change on a running connection.'
+        send({ type: 'reply', id: message.id, payload: error ? JSON.stringify({ error: error.slice(0, 500) }) : '' })
+      } else if (message.type === 'event') send({ type: 'reply', id: message.id, payload: await events.handle(message.payload) })
       else if (message.type === 'log') options.onLog?.(message.level, clean(message.message))
       else if (message.type === 'result') {
         pending.get(message.id)?.(readResult(message))

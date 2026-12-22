@@ -136,6 +136,10 @@ const ctx = {
       maxBytes: options.maxBytes, timeoutMs: options.timeoutMs, binary: options.binary === true });
     return Object.freeze({ data: decode(r), complete: r.complete });
   },
+  resources: Object.freeze({
+    upsert: async resources => { const r = await host.resources(JSON.stringify({ upsert: [].concat(resources) })); if (r) throw new Error(JSON.parse(r).error) },
+    retire: async keys => { const r = await host.resources(JSON.stringify({ retire: [].concat(keys).map(String) })); if (r) throw new Error(JSON.parse(r).error) },
+  }),
   events: Object.freeze({
     raise: async (kind, options = {}) => {
       const r = JSON.parse(await host.event(JSON.stringify({ op: 'raise', kind: String(kind), key: String(options.key),
@@ -177,7 +181,7 @@ function installHost() {
     fn.dispose()
   }
   // Async host calls hand back a QuickJS promise, resolved when the server answers.
-  const asyncCall = (kind: 'fetch' | 'calendar' | 'store' | 'connection' | 'event') => (payload: QuickJSHandle) => {
+  const asyncCall = (kind: 'fetch' | 'calendar' | 'store' | 'connection' | 'event' | 'resources') => (payload: QuickJSHandle) => {
     const callId = current
     if (callId === null) throw new Error('Host calls are only allowed during a call.')
     const id = nextRequest++
@@ -192,6 +196,7 @@ function installHost() {
   define('store', asyncCall('store'))
   define('connection', asyncCall('connection'))
   define('event', asyncCall('event'))
+  define('resources', asyncCall('resources'))
   define('secret', key => vm.newString(`⁣haku-secret:${nonce}:${vm.getString(key).slice(0, 64)}⁣`))
   define('log', (level, message) => { log(vm.getString(level), vm.getString(message)) })
   vm.setProp(vm.global, '__host', host)

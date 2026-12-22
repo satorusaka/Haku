@@ -24,13 +24,16 @@ const filterQuery = z.looseObject({
   values: z.enum(['true', 'false']).optional().transform(value => value === 'true'),
 })
 
+/** A connection can list 10,000 resources (HAK-561), so Studio reads them in larger pages than other lists. */
+const largestResourcePage = 1000
+
 export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorKey: Buffer, changes: RuntimeChanges, observations?: ObservationCache) {
   const { readPage, pageOf } = createPaging(cursorKey)
 
   app.get('/api/v1/integrations/:integrationId/resources', async request => {
     const owner = await requireOwner(pool, request)
     const { integrationId } = validate(integrationParams, request.params)
-    const page = readPage(`catalog:${owner.id}:${integrationId}`, request)
+    const page = readPage(`catalog:${owner.id}:${integrationId}`, request, request.query, largestResourcePage)
     const rows = await inV1Transaction(pool, db => listIntegrationResources(db, integrationId, page.after, page.count, observations))
     return pageOf(page, rows)
   })
@@ -68,7 +71,7 @@ export function registerResourceRoutes(app: FastifyInstance, pool: Pool, cursorK
     const actor = await requireSession(pool, request)
     const { spaceId } = validate(spaceParams, request.params)
     const { q, capability, values, ...paging } = validate(filterQuery, request.query)
-    const page = readPage(`resources:${actor.id}:${spaceId}:${capability ?? ''}:${q ?? ''}:${values}`, request, paging)
+    const page = readPage(`resources:${actor.id}:${spaceId}:${capability ?? ''}:${q ?? ''}:${values}`, request, paging, largestResourcePage)
     const rows = await inV1Transaction(pool, db =>
       listSpaceResources(db, actor.id, spaceId, page.after, page.count, { q, capability, values }, observations))
     return pageOf(page, rows)

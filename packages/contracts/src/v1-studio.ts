@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { v2ActionNameSchema } from './v2-capabilities.ts'
-import { providerCapabilityNameSchema } from './v1-provider.ts'
+import { providerCapabilityNameSchema, providerMaxResources } from './v1-provider.ts'
 import { apiKeyCreateSchema, connectionSettingsMax, extensionCreditSchema, v1ExtensionConnectionSettingSchema } from './v1-extensions.ts'
 import { iconNameSchema } from './icons.ts'
 import { calendarColors } from './v3/calendar-range.ts'
@@ -132,8 +132,8 @@ export const v1IntegrationReplacementPlanSchema = z.object({
     householdDefault: z.boolean(),
     /** `doubt` says why to check it: another name, another kind of sensor, or several resources with that name. */
     match: z.object({ resourceId: id, doubt: z.enum(['name', 'kind', 'several']).nullable() }).nullable(),
-  })).max(2000),
-  candidates: z.array(z.object({ id, label: name, capabilities: z.array(providerCapabilityNameSchema) })).max(2000),
+  })).max(providerMaxResources),
+  candidates: z.array(z.object({ id, label: name, capabilities: z.array(providerCapabilityNameSchema) })).max(providerMaxResources),
   displays: z.array(z.object({
     id, name, published: z.boolean(), unpublishedEdits: z.boolean(),
     /** Each widget that uses the connection, as the ids of the resources it uses. */

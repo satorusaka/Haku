@@ -5,7 +5,7 @@ import { iconNameSchema } from './icons.ts'
 /** The most JSON one frame may hold, whatever produced it. */
 export const providerFrameBytes = 256 * 1024
 export const providerBatchSize = 100
-export const providerMaxResources = 2000
+export const providerMaxResources = 10_000
 
 const text = (maximum: number) => z.string().min(1).max(maximum).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value))
 const encoder = new TextEncoder()

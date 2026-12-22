@@ -206,6 +206,14 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
     subscribe(name: string, topics: string | string[]): Promise<unknown>
     close(name: string): Promise<unknown>
   }
+  /**
+   * Changes the resources without listing them all again. During `catalog` it adds a page to the list, for a catalog too
+   * long for one result. After that it adds, changes or retires single resources, and new ones are refreshed at once.
+   */
+  resources: {
+    upsert(resources: RuntimeResource | RuntimeResource[]): Promise<void>
+    retire(keys: string | string[]): Promise<void>
+  }
   /** One request and answer over raw TCP or UDP to a local device. */
   exchange(url: string, data: string | Uint8Array | ArrayBuffer, options?: { until?: string; maxBytes?: number; timeoutMs?: number; binary?: boolean }): Promise<{ data: string | Uint8Array; complete: boolean }>
   /**

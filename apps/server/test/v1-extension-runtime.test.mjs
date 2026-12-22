@@ -401,12 +401,14 @@ test('a runtime module becomes a connection: catalog, reports, actions and the s
 })
 
 test('a large module lists the most resources a connection may have and reports them all inside its budgets (HAK-235)', async () => {
-  // The scale an HTTP JSON connector capped at 100 values, now from extension code: 2,000 resources, each refreshed.
+  // The scale an HTTP JSON connector capped at 100 values, now from extension code: 10,000 resources, listed in pages and each refreshed.
   const count = providerMaxResources
   const code = `globalThis.__module = {
-    catalog: async () => Array.from({ length: ${count} }, (_, index) => ({
-      key: 'sensor-' + index, label: 'Sensor ' + index, capabilities: ['sensor.number.v1'], order: index,
-    })),
+    catalog: async ctx => {
+      for (let start = 0; start < ${count}; start += 250) await ctx.resources.upsert(Array.from({ length: 250 }, (_, index) => ({
+        key: 'sensor-' + (start + index), label: 'Sensor ' + (start + index), capabilities: ['sensor.number.v1'], order: start + index,
+      })))
+    },
     refresh: async (ctx, keys) => keys.map(key => ({ key, capability: 'sensor.number.v1', value: { value: Number(key.slice(7)) / 10, unit: '°C' } })),
   }`
   const registry = new Map([['many', { name: 'many', code, runtime: runtimeDeclarationSchema.parse({}), trustedCertificates: {} }]])
@@ -424,7 +426,7 @@ test('a large module lists the most resources a connection may have and reports 
   assert.equal(await session.closed, 'stopped')
   assert.equal(updates.find(update => update.type === 'catalog.complete').resources.length, count)
   assert.equal(reported().size, count, 'every resource has a report after the first refresh')
-  // 100 refresh calls of 20 keys each, none over the 250 ms CPU budget, and the baseline well inside a refresh interval.
+  // 500 refresh calls of 20 keys each, none over the 250 ms CPU budget, and the baseline well inside a refresh interval.
   assert.equal(status.calls.refresh, count / 20)
   assert.equal(status.failedCalls, 0)
   assert.equal(status.budgetHits, 0)

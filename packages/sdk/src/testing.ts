@@ -12,6 +12,7 @@ import { startRunner } from '@haku/extension-host/host'
 import { defaultRunnerLimits, eventsPerCall, keysPerCall } from '@haku/extension-host/protocol'
 import type { RunnerHandler, RunnerLimits } from '@haku/extension-host/protocol'
 import { PhotoSourceError, householdDate, readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
+import { createResourceList } from '@haku/extension-host/resources'
 import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
 import { checkSettings } from '@haku/extension-host/settings'
 import { ExtensionProblem, buildRelease, configPath } from './release-files.ts'
@@ -106,6 +107,16 @@ export async function startModule(options: StartModuleOptions = {}) {
   // A link over https is on the internet, and one over http on the Owner's network.
   const linked = runtime.settings.flatMap(({ key, type }) => type === 'addresses' ? readAddresses(values[key] ?? '[]').map(({ url }) => new URL(url)) : [])
   const onInternet = new Set([...runtime.network.map(({ host }) => host), ...linked.filter(({ protocol }) => protocol === 'https:').map(({ hostname }) => hostname)])
+  /** What Haku lists for the connection now, by key. */
+  let listed = new Map<string, RuntimeResource>()
+  const list = createResourceList({
+    capability: name => contracts.has(name) ? undefined : `This extension has no capability ${name}.`,
+    others: keys => [...listed.keys()].filter(key => !keys.has(key)).length,
+    onChange({ upsert, retire }) {
+      for (const resource of upsert) listed.set(resource.key, resource)
+      for (const key of retire) listed.delete(key)
+    },
+  })
   const runner = await startRunner({
     code: release.module, runtime, values, household: options.household ?? null, timeZone, store,
     limits: { ...defaultRunnerLimits, ...options.limits }, now: () => time,
@@ -116,6 +127,7 @@ export async function startModule(options: StartModuleOptions = {}) {
     // Names resolve to a made-up address that passes the checks: public for a declared host or an https link, local for the rest.
     resolve: async name => [onInternet.has(name) ? '8.8.8.8' : '192.168.1.50'],
     route: options.route,
+    onResources: list.change,
     onConnectionEvent: event => { arrived.push(event) },
     respond: async sent => {
       const request = { ...sent, url: new URL(sent.url), headers: Object.fromEntries(Object.entries(sent.headers).map(([name, value]) => [name.toLowerCase(), value])) }
@@ -150,17 +162,24 @@ export async function startModule(options: StartModuleOptions = {}) {
     try { return whole(handler, readPhotoPage(handler, value, declared.picks)).page }
     catch (error) { throw error instanceof PhotoSourceError ? new ModuleError(`${handler}: ${error.message}`) : error }
   }
-  let listed: string[] = []
-
   return {
     /** What Haku lists for the connection. Throws `ModuleError` when it would refuse a resource. */
     async catalog() {
-      const resources = accept<RuntimeResource>('catalog', checkCatalog(await call('catalog', []), contracts))
-      listed = resources.map(({ key }) => key)
+      list.begin()
+      let value: unknown
+      try { value = await call('catalog', []) }
+      catch (error) {
+        list.finish([])
+        throw error
+      }
+      const resources = accept<RuntimeResource>('catalog', checkCatalog(list.finish(value), contracts))
+      listed = new Map(resources.map(resource => [resource.key, resource]))
       return resources
     },
-    /** Reads the given resources, or everything the last `catalog()` listed. Throws when Haku would refuse a report. */
-    async refresh(keys = listed) {
+    /** What Haku lists now: the last `catalog()` and what the module changed with `ctx.resources` since. */
+    get resources() { return [...listed.values()] },
+    /** Reads the given resources, or everything listed. Throws when Haku would refuse a report. */
+    async refresh(keys = [...listed.keys()]) {
       const reports: RuntimeReport[] = []
       for (let start = 0; start < keys.length; start += keysPerCall) {
         reports.push(...accept<RuntimeReport>('refresh', checkReports(await call('refresh', [keys.slice(start, start + keysPerCall)]), contracts)))

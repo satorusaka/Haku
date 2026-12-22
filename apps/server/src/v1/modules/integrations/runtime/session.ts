@@ -9,7 +9,7 @@ import { shapeCalendarRange } from '@haku/extension-host/calendar-dates'
 import type { CalendarDatesOutcome } from '@haku/extension-host/calendar-dates'
 import { shapeHistory } from '@haku/extension-host/history'
 import type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
-import type { PhotoImage, PhotoPick, ProviderFrame, ProviderInvocation, V2CapabilityRegistry } from '@haku/contracts'
+import type { PhotoImage, PhotoPick, ProviderFrame, ProviderInvocation, ProviderResource, V2CapabilityRegistry } from '@haku/contracts'
 import { ProviderProtocolError, createProviderIngress } from '../provider-ingress.ts'
 import { EndpointError } from '../endpoint-policy.ts'
 import type { ConnectionContext } from '../connection-context.ts'
@@ -19,6 +19,7 @@ import { startRunner } from '@haku/extension-host/host'
 import { eventsPerCall, keysPerCall } from '@haku/extension-host/protocol'
 import type { RunnerHandler } from '@haku/extension-host/protocol'
 import type { Runner } from '@haku/extension-host/host'
+import { CatalogError, createResourceList } from '@haku/extension-host/resources'
 import { PhotoSourceError, readPhotoPage, resolvePhotos, samplePhotos } from '@haku/extension-host/photos'
 import type { ConnectionEvent } from '@haku/extension-host/connections'
 import type { RuntimeModuleDefinition, RuntimeModuleRegistry } from '@haku/extension-host/registry'
@@ -26,11 +27,13 @@ import type { RuntimeStore } from './store.ts'
 
 /** Consecutive failed refreshes before the connection goes offline and the lifecycle backs off. */
 const breakerFailures = 5
+/** The least time between two writes of single resource changes, so a busy module's changes are saved together. */
+const changeIntervalMs = 250
 /** The most connection events Haku queues while the module catches up. */
 const eventQueue = 500
 const frameKinds = new Set(['catalog', 'resources.changed', 'observations', 'baseline.end', 'result', 'ready'])
 /** The most capabilities a module's ready frame advertises. */
-const maxReadyCapabilities = 16
+const maxReadyCapabilities = 64
 /** The most search results a module's `options` handler returns (doc 12). */
 const optionsMax = 50
 export type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
@@ -292,12 +295,85 @@ export async function connectRuntimeModule(
   /** The resource keys the module listed last, refreshed in turn. A settings change can list others (doc 12). */
   let keys: string[] = []
   let labels = new Map<string, string>()
-  /** The resources the catalog listed, as the module described them. */
-  function listedResources(value: unknown) {
-    if (!Array.isArray(value)) throw new RuntimeModuleError('catalog must return a list.')
-    const resources = value as { key: string; label?: unknown; capabilities?: unknown }[]
+  /** Every listed resource as Haku last recorded it, to leave out changes that change nothing. */
+  let recorded = new Map<string, string>()
+  /** Single changes not recorded yet, the newest for each key; null retires it. */
+  const changes = new Map<string, ProviderResource | null>()
+  let changing = false
+  /** One catalog write at a time: a single change waits for a whole list, and the other way round. */
+  let writing: Promise<unknown> = Promise.resolve()
+  function write<T>(work: () => Promise<T>): Promise<T> {
+    const done = writing.then(work)
+    writing = done.catch(() => {})
+    return done
+  }
+  let advertised = new Set<string>()
+  const list = createResourceList({
+    capability: name => advertised.size && !advertised.has(name) ? `This extension has no capability ${name.slice(0, 128)}.` : undefined,
+    others: named => [...new Set([...recorded.keys(), ...changes.keys()])].filter(key => !named.has(key) && (changes.has(key) ? changes.get(key) !== null : true)).length,
+    onChange({ upsert, retire }) {
+      for (const resource of upsert) changes.set(resource.key, resource)
+      for (const key of retire) changes.set(key, null)
+      void applyChanges()
+    },
+  })
+  /** Calls `catalog` and answers its resources, as the module described them. */
+  async function readCatalog() {
+    list.begin()
+    const listed = await call('catalog', [])
+    // Finished even after a failure, so later changes are single changes again.
+    try {
+      const resources = list.finish(listed.error ? [] : listed.value)
+      return listed.error ? { error: listed.error } : { resources }
+    } catch (error) {
+      if (error instanceof CatalogError) return { error: error.message }
+      throw error
+    }
+  }
+  function record(resources: { key: string; label?: unknown }[]) {
     labels = new Map(resources.map(resource => [resource?.key, String(resource?.label ?? '')]))
-    return resources
+    recorded = new Map(resources.map(resource => [resource?.key, JSON.stringify(resource)]))
+    keys = [...recorded.keys()]
+  }
+
+  /** Records up to one batch of the waiting changes, and answers which resources are new; nothing when none differed. */
+  async function applyBatch() {
+    const upserts: ProviderResource[] = []
+    const retiredKeys: string[] = []
+    for (const [key, resource] of changes) {
+      if (upserts.length + retiredKeys.length === providerBatchSize) break
+      changes.delete(key)
+      if (!resource) {
+        if (recorded.has(key)) retiredKeys.push(key)
+      } else if (recorded.get(key) !== JSON.stringify(resource)) upserts.push(resource)
+    }
+    if (!upserts.length && !retiredKeys.length) return undefined
+    await emit({ type: 'resources.changed', upserts, retiredKeys })
+    const added = upserts.filter(({ key }) => !recorded.has(key)).map(({ key }) => key)
+    for (const resource of upserts) {
+      recorded.set(resource.key, JSON.stringify(resource))
+      labels.set(resource.key, resource.label)
+    }
+    for (const key of retiredKeys) {
+      recorded.delete(key)
+      labels.delete(key)
+    }
+    keys = [...recorded.keys()]
+    return added
+  }
+
+  /** Records the module's single changes, touching only the resources they name, and refreshes new ones. */
+  async function applyChanges() {
+    if (changing || !baseline) return
+    changing = true
+    try {
+      while (changes.size && !signal.aborted) {
+        const added = await write(applyBatch)
+        if (!added) continue
+        if (added.length) await refresh(added)
+        await sleep(changeIntervalMs, undefined, { signal })
+      }
+    } catch { lifetime.abort() } finally { changing = false }
   }
 
   /** A calendar's events for exact dates (HAK-553), from the module's `calendar` handler. */
@@ -374,12 +450,12 @@ export async function connectRuntimeModule(
       runner = await startRunner({
         code: definition.code, runtime: grantedRuntime(definition.runtime, connection.runtimeLocation), values: connection.context?.settings ?? {},
         household: connection.context?.household ?? null, timeZone: connection.context?.timeZone, trustedCertificates: { ...definition.trustedCertificates, ...connection.runtimeCertificates },
-        reservedHosts: options.runtimeReservedHosts, refusedAccounts: connection.refusedAccounts, onAccounts: connection.onAccounts, store, persist, onConnectionEvent: queue, onLog: log, oauth: await signIn(), events: options.runtimeEvents?.(connection.integrationId), ...options.runtimeTesting,
+        reservedHosts: options.runtimeReservedHosts, refusedAccounts: connection.refusedAccounts, onAccounts: connection.onAccounts, store, persist, onConnectionEvent: queue, onResources: list.change, onLog: log, oauth: await signIn(), events: options.runtimeEvents?.(connection.integrationId), ...options.runtimeTesting,
       })
       signal.throwIfAborted()
-      const listed = await call('catalog', [])
-      if (listed.error) throw refused ?? new RuntimeModuleError(listed.error)
-      const resources = listedResources(listed.value)
+      const listed = await readCatalog()
+      if (!listed.resources) throw refused ?? new RuntimeModuleError(listed.error)
+      const { resources } = listed
       const named = resources.flatMap(resource => Array.isArray(resource?.capabilities) ? resource.capabilities : [])
       // The module advertises what it lists now, its extension's own capabilities, and then standard ones as room
       // allows: a module with nothing to list yet, such as one waiting for the Owner to sign in or to add stops in
@@ -387,6 +463,7 @@ export async function connectRuntimeModule(
       const offered = Object.keys(connection.capabilities ?? {})
       const own = offered.filter(name => !Object.hasOwn(v2StandardCapabilities, name))
       const capabilities = [...new Set([...own, ...named, ...offered])].filter(name => typeof name === 'string').slice(0, maxReadyCapabilities)
+      advertised = new Set(capabilities)
       await emit({
         type: 'ready', providerInstanceId: providerInstanceFor(definition.name), capabilities,
       })
@@ -395,12 +472,13 @@ export async function connectRuntimeModule(
         const slice = resources.slice(batch * providerBatchSize, (batch + 1) * providerBatchSize)
         await emit({ type: 'catalog', snapshotId, batch, final: (batch + 1) * providerBatchSize >= resources.length, resources: slice })
       }
-      keys = resources.map(resource => resource.key)
+      record(resources)
       await refresh(keys)
       if (refused) throw refused
       await emit({ type: 'baseline.end', snapshotId })
       baseline = true
       void deliver()
+      void applyChanges()
       let failures = 0
       const intervalMs = options.runtimeTesting?.refreshMs ?? definition.runtime.refreshSeconds * 1000
       const exited = runner.stopped.then(() => { throw new RuntimeModuleError('The runner stopped.') })
@@ -457,20 +535,25 @@ export async function connectRuntimeModule(
     async applySettings(values: Record<string, string>) {
       if (!baseline || signal.aborted || !runner || runner.exited) return false
       runner.setValues(values)
-      const listed = await call('catalog', [])
-      if (listed.error) return false
-      let resources
-      try { resources = listedResources(listed.value) } catch { return false }
-      const next = resources.map(resource => resource.key)
-      const retiredKeys = keys.filter(key => !next.includes(key))
+      const { resources } = await readCatalog()
+      if (!resources) return false
+      // What the module changed before it listed everything again is in that list.
+      changes.clear()
       try {
-        for (let start = 0; start === 0 || start < resources.length; start += providerBatchSize) {
-          const upserts = resources.slice(start, start + providerBatchSize)
-          await emit({ type: 'resources.changed', upserts, retiredKeys: start === 0 ? retiredKeys : [] })
-        }
+        await write(async () => {
+          const next = new Set(resources.map(resource => resource.key))
+          const retired = keys.filter(key => !next.has(key))
+          // Retired keys go first, so their places are free. A batch holds both, up to its limit together.
+          for (let start = 0; start < retired.length + resources.length; start += providerBatchSize) {
+            const retiredKeys = retired.slice(start, start + providerBatchSize)
+            const from = Math.max(0, start - retired.length)
+            await emit({ type: 'resources.changed', upserts: resources.slice(from, from + providerBatchSize - retiredKeys.length), retiredKeys })
+          }
+          record(resources)
+        })
       } catch { return false }
+      void applyChanges()
       // A changed resource reads again from its next report, so every listed one reports now.
-      keys = next
       if (keys.length) await refresh(keys)
       return true
     },

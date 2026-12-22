@@ -46,6 +46,24 @@ test('the dev runner prints the catalog and reports, and flags what Haku would d
   assert.equal(problems, 2)
 })
 
+test('the dev runner prints resources listed in pages, and single changes', async t => {
+  const folder = mkdtempSync(join(tmpdir(), 'haku-runtime-dev-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const code = `const resource = key => ({ key, label: key, capabilities: ['sensor.number.v1'] })
+    globalThis.__module = { catalog: ctx => ctx.resources.upsert([resource('a'), resource('b')]),
+      refresh: async ctx => { await ctx.resources.upsert(resource('c')); await ctx.resources.retire('a'); return [] } }`
+  writeFileSync(join(folder, 'runtime.js'), code)
+  writeFileSync(join(folder, 'haku-extension.json'), JSON.stringify({
+    formatVersion: 1, id: 'example.pages', title: 'Pages', repository: 'example/pages', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
+    runtime: { module: { path: 'runtime.js', sha256: createHash('sha256').update(code).digest('hex') } },
+  }))
+  const lines = []
+  assert.equal(await runDev([folder], line => lines.push(line)), 0)
+  assert.ok(lines.some(line => /^catalog: 2 resources/.test(line)), lines.join('\n'))
+  assert.ok(lines.includes('  resources: added or changed c'), lines.join('\n'))
+  assert.ok(lines.includes('  resources: retired a'))
+})
+
 test('the dev runner checks saved addresses without printing them', async t => {
   const folder = mkdtempSync(join(tmpdir(), 'haku-runtime-dev-'))
   t.after(() => rmSync(folder, { recursive: true, force: true }))

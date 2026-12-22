@@ -17,6 +17,7 @@ import { startRunner } from '@haku/extension-host/host'
 import type { Runner, RunnerStore } from '@haku/extension-host/host'
 import { keysPerCall } from '@haku/extension-host/protocol'
 import { householdDate, readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
+import { createResourceList } from '@haku/extension-host/resources'
 import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
 import type { RuntimeDeclaration } from '@haku/extension-host/registry'
 import { checkSettings } from '@haku/extension-host/settings'
@@ -42,8 +43,20 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
   if (runtime.household !== 'none' && !household) out('! The module asks for the household location. Pass --household latitude,longitude,timeZone.')
 
   const store: RunnerStore = new Map()
+  const current = new Set<string>()
+  const list = createResourceList({
+    capability: name => contracts.has(name) ? undefined : `no capability file for ${name}`,
+    others: keys => [...current].filter(key => !keys.has(key)).length,
+    onChange({ upsert, retire }) {
+      for (const { key } of upsert) current.add(key)
+      for (const key of retire) current.delete(key)
+      if (upsert.length) out(`  resources: added or changed ${upsert.map(({ key }) => key).join(', ')}`)
+      if (retire.length) out(`  resources: retired ${retire.join(', ')}`)
+    },
+  })
   const runner = await startRunner({
     code, runtime, values: settings, household, store, persist: async () => {},
+    onResources: list.change,
     onLog: (level, message) => out(`  log ${level}: ${message}`),
     events: {
       raise: event => { out(`  event ${event.kind} for ${event.key} (${event.id})`); return undefined },
@@ -53,10 +66,12 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
   let problems = 0
   try {
     out(`${manifest.title} ${manifest.version}`)
+    list.begin()
     const listed = await runner.call('catalog', [])
     if (listed.keyRejected !== undefined) throw new ExtensionProblem([`The service refused the API key: ${listed.error}`])
     if (listed.error) throw new Error(`catalog failed: ${listed.error}`)
-    const resources = checkCatalog(listed.value, contracts)
+    const resources = checkCatalog(list.finish(listed.value), contracts)
+    for (const { value } of resources) if (typeof value?.key === 'string') current.add(value.key)
     out(`catalog: ${resources.length} resources in ${listed.cpuMs} ms CPU`)
     for (const { value: resource, problem } of resources) {
       const name = typeof resource?.key === 'string' ? resource.key : JSON.stringify(resource).slice(0, 60)
