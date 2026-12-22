@@ -41,10 +41,13 @@ export function ResourceStatus({ availability }: { availability: IntegrationReso
  */
 export function withParts(resources: IntegrationResource[]): { resource: IntegrationResource; part: boolean }[] {
   const ids = new Set(resources.map(resource => resource.id))
-  const isPart = (resource: IntegrationResource) => resource.partOf !== undefined && ids.has(resource.partOf)
-  return resources.filter(resource => !isPart(resource)).flatMap(device => [
+  const parts = new Map<string, IntegrationResource[]>()
+  for (const resource of resources) {
+    if (resource.partOf !== undefined && ids.has(resource.partOf)) parts.set(resource.partOf, [...parts.get(resource.partOf) ?? [], resource])
+  }
+  return resources.filter(resource => resource.partOf === undefined || !ids.has(resource.partOf)).flatMap(device => [
     { resource: device, part: false },
-    ...resources.filter(resource => isPart(resource) && resource.partOf === device.id).map(resource => ({ resource, part: true })),
+    ...(parts.get(device.id) ?? []).map(resource => ({ resource, part: true })),
   ])
 }
 

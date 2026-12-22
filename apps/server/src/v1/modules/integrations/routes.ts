@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
-import { shownAddressAccounts, shownAddresses } from '@haku/contracts'
+import { providerMaxResources, shownAddressAccounts, shownAddresses } from '@haku/contracts'
 import { createPaging, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { requireOwner } from '../identity/http.ts'
@@ -69,7 +69,7 @@ const signInAgainInput = z.strictObject({
 const replacementQuery = z.strictObject({ with: z.uuid().toLowerCase().optional() })
 const replacementInput = z.strictObject({
   with: z.uuid().toLowerCase(),
-  resources: z.array(z.strictObject({ from: z.uuid().toLowerCase(), to: z.uuid().toLowerCase() })).min(1).max(2000)
+  resources: z.array(z.strictObject({ from: z.uuid().toLowerCase(), to: z.uuid().toLowerCase() })).min(1).max(providerMaxResources)
     .refine(items => new Set(items.map(item => item.from)).size === items.length, 'Replace each resource once.'),
 })
 const undoParams = z.strictObject({ replacementId: z.uuid().toLowerCase() })

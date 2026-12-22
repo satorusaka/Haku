@@ -116,7 +116,11 @@ const path = (...parts: string[]) => parts.map(encodeURIComponent).join("/")
 const integrationPath = (id: string) => `/integrations/${path(id)}`
 
 /** Reads every page of a cursor-paginated list. A repeated cursor means an incompatible server. */
-async function all<T>(base: string, schema: { parse(value: unknown): Page<T> }, signal?: AbortSignal): Promise<T[]> {
+/** Resources come in the longest pages the server gives: a connection can have 10,000 (HAK-561). */
+const resourcePage = 1000
+
+async function all<T>(list: string, schema: { parse(value: unknown): Page<T> }, signal?: AbortSignal, limit?: number): Promise<T[]> {
+  const base = limit ? `${list}${list.includes("?") ? "&" : "?"}limit=${limit}` : list
   const rows: T[] = []
   const seen = new Set<string>()
   let cursor: string | null = null
@@ -273,10 +277,10 @@ export const studioApi = {
     apiV1(`/integration-replacements/${path(id)}/undo`, v1IntegrationReplacementUndoSchema, { method: "POST" }),
   integrations: (signal?: AbortSignal) => all("/integrations", v1IntegrationPageSchema, signal),
   integration: (id: string, signal?: AbortSignal) => apiV1(integrationPath(id), v1IntegrationSchema, { signal }),
-  integrationResources: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/resources`, v1ResourcePageSchema, signal),
-  spaceResources: (id: string, signal?: AbortSignal) => all(`/spaces/${path(id)}/resources`, v1SpaceResourcePageSchema, signal),
+  integrationResources: (id: string, signal?: AbortSignal) => all(`${integrationPath(id)}/resources`, v1ResourcePageSchema, signal, resourcePage),
+  spaceResources: (id: string, signal?: AbortSignal) => all(`/spaces/${path(id)}/resources`, v1SpaceResourcePageSchema, signal, resourcePage),
   /** The Space's resources with each capability's current report, for the editor's live preview. */
-  spaceResourceValues: (id: string, signal?: AbortSignal) => all(`/spaces/${path(id)}/resources?values=true`, v1SpaceResourcePageSchema, signal),
+  spaceResourceValues: (id: string, signal?: AbortSignal) => all(`/spaces/${path(id)}/resources?values=true`, v1SpaceResourcePageSchema, signal, resourcePage),
   /** Owner only. A disabled resource leaves every picker and shows as unavailable wherever it is published. */
   setResourceEnabled: (integrationId: string, resourceId: string, enabled: boolean) =>
     apiV1(`${integrationPath(integrationId)}/resources/${path(resourceId)}/enabled`, v1ResourceEnablementSchema, { method: "PUT", body: { enabled } }),

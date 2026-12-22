@@ -264,7 +264,7 @@ export function createIntegrationLifecycle(
           const upserts = derivedRanges ? update.upserts.map(withCalendarRange) : update.upserts
           const { retiredKeys } = update
           identities = await inV1Transaction(pool, async db =>
-            (await applyResourceChanges(db, id, generation, update.seq, { upserts, retiredKeys })) ? activeCatalogIdentities(db, id) : null)
+            (await applyResourceChanges(db, id, generation, update.seq, { upserts, retiredKeys })) ? activeCatalogIdentities(db, id, upserts.map(resource => resource.key)) : null)
         } else if (update.type === 'observations') {
           const resourceIds = observations.record(id, generation, update.observations)
           if (resourceIds.size) changed(id, { kind: 'values', resourceIds: [...resourceIds] })
@@ -282,7 +282,8 @@ export function createIntegrationLifecycle(
             if (update.resourcesOmitted) omittedResources.set(id, update.resourcesOmitted)
             else omittedResources.delete(id)
           }
-          observations.setCatalog(id, generation, identities)
+          if (update.type === 'resources.changed') observations.changeCatalog(id, generation, identities, update.retiredKeys)
+          else observations.setCatalog(id, generation, identities)
           changed(id)
         }
       }

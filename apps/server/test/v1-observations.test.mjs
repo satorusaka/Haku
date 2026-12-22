@@ -66,3 +66,24 @@ test('a report stays fresh until a minute after the next one is due', () => {
   now = 960_000
   assert.equal(availability(), 'stale')
 })
+
+test('changing single resources leaves the reports of the others alone', () => {
+  const observations = createObservationCache(() => 0)
+  const both = ['sensor.number.v1', 'sensor.state.v1']
+  const report = (key, capability) => ({ key, capability, availability: 'ready', reportedAt: '2026-01-01T00:00:00.000Z', value: { value: key } })
+  observations.begin('house', 'a')
+  observations.setCatalog('house', 'a', ['kept', 'changed', 'gone'].map(key => ({ id: `${key}-id`, key, capabilities: both })))
+  observations.setConnected('house', 'a', true)
+  observations.record('house', 'a', ['kept', 'changed', 'gone'].flatMap(key => both.map(capability => report(key, capability))))
+  const available = (key, capability = both[0]) => observations.read('house', 'a', `${key}-id`, capability, true).availability
+
+  const change = [{ id: 'changed-id', key: 'changed', capabilities: [both[0]] }, { id: 'added-id', key: 'added', capabilities: both }]
+  observations.changeCatalog('house', 'before', change, ['kept'])
+  assert.equal(available('kept'), 'ready', 'a change from an earlier connection is ignored')
+  observations.changeCatalog('house', 'a', change, ['gone'])
+  assert.equal(available('kept'), 'ready')
+  assert.equal(available('changed'), 'ready')
+  assert.equal(available('changed', both[1]), 'unavailable', 'a capability it lost is forgotten')
+  assert.equal(available('gone'), 'unavailable')
+  assert.deepEqual([...observations.record('house', 'a', [report('added', both[0]), report('gone', both[0])])], ['added-id'])
+})

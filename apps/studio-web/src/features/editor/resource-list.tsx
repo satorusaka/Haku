@@ -40,20 +40,23 @@ export const suggestedGroup = "Suggested"
  * hints), the resources it matches lead in a Suggested group of their own; every other one still follows.
  */
 export function resourceGroups(items: readonly BindableLight[], suggested?: (item: BindableLight) => boolean): ResourceGroup[] {
-  const matching = suggested ? items.filter(suggested) : []
-  const lead: ResourceGroup[] = matching.length ? [{ value: suggestedGroup, items: [...matching].sort(byCatalogOrder) }] : []
+  const matching = new Set(suggested ? items.filter(suggested) : [])
+  const lead: ResourceGroup[] = matching.size ? [{ value: suggestedGroup, items: [...matching].sort(byCatalogOrder) }] : []
   const byIntegration = new Map<string, BindableLight[]>()
   for (const item of items) {
-    if (matching.includes(item)) continue
+    if (matching.has(item)) continue
     const name = item.integrationName ?? "Resources"
-    byIntegration.set(name, [...(byIntegration.get(name) ?? []), item])
+    const members = byIntegration.get(name)
+    if (members) members.push(item)
+    else byIntegration.set(name, [item])
   }
   return [...lead, ...[...byIntegration].sort(([first], [second]) => first.localeCompare(second))
     .map(([value, members]): ResourceGroup => ({ value, items: [...members].sort(byCatalogOrder) }))]
 }
+const byLabel = new Intl.Collator()
 /** The provider's order first, when it gives one, then by label. */
 function byCatalogOrder(a: BindableLight, b: BindableLight) {
-  return (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || a.label.localeCompare(b.label)
+  return (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || byLabel.compare(a.label, b.label)
 }
 
 /** Overrides kept only for bound resources, without empty records. */

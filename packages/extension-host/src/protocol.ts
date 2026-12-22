@@ -47,7 +47,7 @@ export type RunnerReply =
   | { type: 'loaded' }
   | { type: 'fatal'; message: string }
   | { type: 'log'; level: 'debug' | 'info' | 'warn' | 'error'; message: string }
-  | { type: 'fetch' | 'calendar' | 'store' | 'connection' | 'event'; id: number; payload: string }
+  | { type: 'fetch' | 'calendar' | 'store' | 'connection' | 'event' | 'resources'; id: number; payload: string }
   /** `keyRejected` is the module's reason for refusing the Owner's API key, or empty when it gave none (HAK-540). */
   | { type: 'result'; id: string; cpuMs: number; wallMs: number; value?: unknown; error?: string; keyRejected?: string }
   | { type: 'memory'; rss: number; engineBytes: number; cpuPercent: number }

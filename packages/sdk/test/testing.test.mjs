@@ -38,6 +38,21 @@ test('fills in secrets where they may go, and refuses hosts the extension doesnâ
   assert.equal(module.logs[0].level, 'warn')
 })
 
+test('lists resources a module adds in pages, and follows single changes', async t => {
+  const module = await start(t, `const resource = (key, label) => ({ key, label: label ?? key, capabilities: ['sensor.number.v1'] })
+  export async function catalog(ctx) { await ctx.resources.upsert([resource('a'), resource('b')]); return [resource('c')] }
+  export async function refresh(ctx, keys) {
+    if (keys.includes('a')) { await ctx.resources.upsert(resource('b', 'Renamed')); await ctx.resources.retire('a') }
+    if (keys.includes('b')) await ctx.resources.upsert({ key: 'd', label: 'D', capabilities: ['demo.unknown.v1'] }).catch(error => ctx.log('warn', error.message))
+    return keys.map(key => ({ key, capability: 'sensor.number.v1', value: { value: 1 } }))
+  }`)
+  assert.deepEqual((await module.catalog()).map(({ key }) => key), ['a', 'b', 'c'])
+  assert.equal((await module.refresh()).length, 3)
+  assert.deepEqual(module.resources.map(({ key, label }) => [key, label]), [['b', 'Renamed'], ['c', 'c']])
+  assert.match(module.logs[0].message, /no capability demo\.unknown\.v1/)
+  assert.equal((await module.refresh()).length, 2, 'refresh reads what is listed now')
+})
+
 test('reads a calendar file as Haku does', async t => {
   const module = await start(t, `${catalog}export async function refresh(ctx) {
     const { events } = await ctx.readCalendar('https://api.example.com/' + ctx.secret('address'), { start: '2026-12-22', end: '2026-12-29' })

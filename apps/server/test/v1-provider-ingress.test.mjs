@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { providerFrameBytes, providerFrameSchema, providerInvocationSchema, providerResourceSchema, v2StandardCapabilities } from '@haku/contracts'
+import { providerFrameBytes, providerFrameSchema, providerInvocationSchema, providerMaxResources, providerResourceSchema, v2StandardCapabilities } from '@haku/contracts'
 import { ProviderProtocolError, createProviderIngress } from '../src/v1/modules/integrations/provider-ingress.ts'
 
 const snapshotId = randomUUID()
@@ -117,9 +117,9 @@ test('provider ingress rejects incomplete, malformed, oversized and out-of-order
   bad(ingress(ready, catalog), { type: 'resources.changed', upserts: [light], retiredKeys: [] }, /complete baseline/)
 
   const accept = ingress(ready)
-  for (let batch = 0; batch < 20; batch++) {
+  for (let batch = 0; batch < providerMaxResources / 100; batch++) {
     const resources = Array.from({ length: 100 }, (_, index) => ({ ...sensor, key: 'sensor.' + (100 * batch + index) }))
     assert.equal(accept({ ...catalog, batch, final: false, resources }), null)
   }
-  bad(accept, { ...catalog, batch: 20, resources: [light] }, /resource limit/)
+  bad(accept, { ...catalog, batch: providerMaxResources / 100, resources: [light] }, /resource limit/)
 })

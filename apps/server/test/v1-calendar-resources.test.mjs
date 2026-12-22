@@ -183,6 +183,10 @@ test('resources carry their device class to Studio, and a widget keeps the prese
     await inV1Transaction(pool, db => setResourceEnabled(db, source.id, identity.id, true))
   const spaceId = (await body('GET', '/spaces')).items[0].id
   const listed = (await body('GET', '/spaces/' + spaceId + '/resources?limit=100')).items
+  // Studio reads resources in pages of 1,000 (HAK-561); other lists stay at 100.
+  assert.equal((await body('GET', '/spaces/' + spaceId + '/resources?limit=1000')).items.length, listed.length)
+  await call('GET', '/spaces/' + spaceId + '/resources?limit=1001', undefined, 400)
+  await call('GET', '/spaces/' + spaceId + '/displays?limit=1000', undefined, 400)
   assert.equal(listed.find(item => item.label === 'Phone battery').deviceClass, 'battery')
   assert.equal('deviceClass' in listed.find(item => item.label === 'Hall'), false, 'no class, no field')
 

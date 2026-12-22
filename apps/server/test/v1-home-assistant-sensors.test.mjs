@@ -189,7 +189,7 @@ test('a full Home Assistant catalog drops sensors first and keeps accepting cont
   const fixture = await fakeHomeAssistant(t, address)
   const fan = entity('fan.indoor', 'on')
   const fanEntry = entry(fan)
-  const sensors = Array.from({ length: providerMaxResources + 2 }, (_, index) => entity('sensor.sample_' + String(index).padStart(4, '0'), '25'))
+  const sensors = Array.from({ length: providerMaxResources + 2 }, (_, index) => entity('sensor.sample_' + String(index).padStart(5, '0'), '25'))
   const registry = sensors.map(item => entry(item))
   fixture.displayRegistry = { entities: sensors.map(({ entity_id }) => ({ ei: entity_id, dp: 0 })) }
   fixture.states = [...sensors, fan, ...fixture.states]

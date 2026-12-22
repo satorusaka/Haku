@@ -178,7 +178,7 @@ function IntegrationContent({ integration, heading, error }: {
               <DetailRow label="Resources">{catalog.isError ? "Unavailable" : catalog.isPending ? "Loading…" : resourceCount(catalog.data)}</DetailRow>
               <DetailRow label="Used by">{usage.data ? usedBy(usage.data) ?? "Nothing yet" : usage.isError ? "Unavailable" : "Loading…"}</DetailRow>
               {integration.resourcesOmitted ? <DetailRow label="Left out">
-                {`${integration.resourcesOmitted} over the 2,000-resource limit`}
+                {`${integration.resourcesOmitted} over the 10,000-resource limit`}
               </DetailRow> : null}
               {cap.length > 0 && <DetailRow label="Capabilities" mono>{cap.join(", ")}</DetailRow>}
               {provider?.credit && <DetailRow label="Data from">
@@ -238,6 +238,25 @@ const editorReach = "Editors can use every enabled resource on displays in their
 
 const widgetCount = (count: number | undefined) => count === undefined ? "—" : count === 1 ? "1 widget" : `${count} widgets`
 
+const byLabel = new Intl.Collator()
+const rowsAtOnce = 200
+/** A switch's hidden checkbox is fixed to the screen, and hundreds of those make every scroll slow, so each stays in its row. */
+const scrollsQuickly = "[&_input]:absolute!"
+
+/** Sits after the rows drawn so far and asks for more before the reader gets there. */
+function MoreRows({ onNear }: { onNear: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const near = useRef(onNear)
+  useEffect(() => { near.current = onNear })
+  useEffect(() => {
+    const observer = new IntersectionObserver(entries => { if (entries.at(-1)!.isIntersecting) near.current() },
+      { root: ref.current!.closest("[data-slot=scroll-area-viewport]"), rootMargin: "200% 0px" })
+    observer.observe(ref.current!)
+    return () => observer.disconnect()
+  }, [])
+  return <div ref={ref} aria-hidden="true" className="h-px" />
+}
+
 export function ResourceList({ integration, resources, search, clearSearch, phone, empty }: {
   integration: Integration
   resources: IntegrationResource[]
@@ -254,8 +273,11 @@ export function ResourceList({ integration, resources, search, clearSearch, phon
   // The table and the phone list each render a switch; focus returns to the one on screen.
   const switches = useRef(new Map<string, Set<HTMLElement>>())
   const visible = resources.filter(resource => `${resource.label} ${resource.capabilities.join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()))
-    .sort((first, second) => first.label.localeCompare(second.label))
-  const rows = withParts(visible)
+    .sort((first, second) => byLabel.compare(first.label, second.label))
+  const all = withParts(visible)
+  // A catalog can be 10,000 long (HAK-561), so rows are drawn as they near the screen; search still covers them all.
+  const [drawn, setDrawn] = useState(rowsAtOnce)
+  const rows = typeof IntersectionObserver === "undefined" ? all : all.slice(0, drawn)
   // Under its device, a part reads by its own name: "Fan mode" rather than "Bedroom AC · Fan mode".
   const byId = new Map(resources.map(resource => [resource.id, resource]))
   const shown = ({ resource, part }: { resource: IntegrationResource; part: boolean }) => {
@@ -311,7 +333,7 @@ export function ResourceList({ integration, resources, search, clearSearch, phon
           <TableHead scope="col" className={`pe-6 text-end lg:pe-10 ${columnLabel}`}>Enabled</TableHead>
         </TableRow>
       </TableHeader>
-      <TableBody className={tableBodyClasses}>
+      <TableBody className={`${tableBodyClasses} ${scrollsQuickly}`}>
         {rows.map(row => { const { resource, part } = row; return <TableRow key={resource.id} data-disabled={!resource.enabled || undefined} data-part={part || undefined}>
           <TableCell className={`wrap-anywhere whitespace-normal ${part ? "ps-10 lg:ps-14" : "ps-6 lg:ps-10"} ${resource.enabled ? "" : "text-haku-secondary"}`}>{named(row)}</TableCell>
           <TableCell className="wrap-anywhere font-mono text-xs whitespace-normal text-haku-secondary">{resource.capabilities.join(", ")}</TableCell>
@@ -321,9 +343,9 @@ export function ResourceList({ integration, resources, search, clearSearch, phon
         </TableRow> })}
       </TableBody>
     </Table>
-    <ul aria-label="Resources" className="px-4 md:hidden">
+    <ul aria-label="Resources" className={`px-4 md:hidden ${scrollsQuickly}`}>
       {rows.map(row => { const { resource, part } = row; return <li key={resource.id} data-part={part || undefined}
-        className={`flex min-h-16 items-center justify-between gap-3 border-b border-haku-divider-subtle py-2 ${part ? "ps-4" : ""}`}>
+        className={`relative flex min-h-16 items-center justify-between gap-3 border-b border-haku-divider-subtle py-2 ${part ? "ps-4" : ""}`}>
         <div className="min-w-0 wrap-anywhere">
           <div className={resource.enabled ? undefined : "text-haku-secondary"}>{named(row)}</div>
           <p className="text-xs text-haku-secondary">{resource.capabilities.join(", ")} · {widgetCount(resource.publishedWidgetCount)}</p>
@@ -332,6 +354,7 @@ export function ResourceList({ integration, resources, search, clearSearch, phon
         {control(resource)}
       </li> })}
     </ul>
+    {rows.length < all.length && <MoreRows key={rows.length} onNear={() => setDrawn(count => count + rowsAtOnce)} />}
     {confirming && <DisableResourceDialog resource={confirming} phone={phone} open={confirmOpen} onOpenChange={setConfirmOpen}
       pending={toggle.isPending} error={toggle.error}
       onConfirm={() => toggle.mutate({ resourceId: confirming.id, enabled: false }, { onSuccess: () => setConfirmOpen(false) })}
