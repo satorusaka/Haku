@@ -61,7 +61,8 @@ before(async () => {
     else if (req.url.startsWith('/cover.png')) {
       // Cover art that needs the API key, like Jellyfin or Plex.
       const authorized = new URL(req.url, 'https://x').searchParams.get('key') === sentinel
-      res.writeHead(authorized ? 200 : 401, { 'content-type': authorized ? 'image/png' : 'text/plain' }).end(authorized ? cover : 'no')
+      const type = new URL(req.url, 'https://x').searchParams.get('type')
+      res.writeHead(authorized ? 200 : 401, type === 'none' ? {} : { 'content-type': type ?? (authorized ? 'image/png' : 'text/plain') }).end(authorized ? cover : 'no')
     }
     else if (req.url.startsWith('/redirect')) res.writeHead(302, { location: 'https://elsewhere.example.com/' }).end()
     else if (req.url === '/token') {
@@ -276,6 +277,9 @@ test('a media report’s artwork is fetched under the module’s rules, and only
   const net = broker()
   const signal = AbortSignal.timeout(5000)
   assert.deepEqual(await net.image(`https://api.example.com/cover.png?key=${handle('apiKey')}`, signal), cover, 'a secret handle in the URL is filled in')
+  // Home Assistant can send a cover without saying it is an image (HAK-537). Decoding it decides then.
+  for (const type of ['none', 'application/octet-stream']) assert.deepEqual(await net.image(`https://api.example.com/cover.png?key=${handle('apiKey')}&type=${type}`, signal), cover, type)
+  assert.equal(await net.image(`https://api.example.com/cover.png?key=${handle('apiKey')}&type=text/html`, signal), undefined)
   assert.equal(await net.image('https://api.example.com/cover.png?key=wrong', signal), undefined, 'a refused picture is no picture')
   assert.equal(await net.image('https://api.example.com/info', signal), undefined, 'JSON is not a picture')
   const refused = net.stats.refused

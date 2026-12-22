@@ -316,7 +316,7 @@ Haku keeps, for each connection, what the Owner approved for its code (HAK-511):
 
 ### Cover art and other pictures
 
-A `media.playback.v1` report's `artwork` is a URL the module chooses, such as an album cover on Jellyfin or Plex (HAK-210). Displays never load it: they get a path on the Haku server, and Haku fetches the picture itself when a display asks, under the same rules as the module's own requests. The host must be a declared `network` host or a `local` device, and a secret handle in the URL, such as `?api_key=${ctx.secret('apiKey')}`, is filled in only where that setting may go. The fetch counts against the module's rate limit. Haku keeps the picture only when it answers 200 with an `image/` type, re-encodes it as a 512-pixel WebP, and caches it for an hour. Report a new URL when the picture changes. The bytes never pass through the sandbox.
+A `media.playback.v1` report's `artwork` is a URL the module chooses, such as an album cover on Jellyfin or Plex (HAK-210). Displays never load it: they get a path on the Haku server, and Haku fetches the picture itself when a display asks, under the same rules as the module's own requests. The host must be a declared `network` host or a `local` device, and a secret handle in the URL, such as `?api_key=${ctx.secret('apiKey')}`, is filled in only where that setting may go. The fetch counts against the module's rate limit. Haku keeps the picture only when it answers 200 with an `image/` type, or without saying what it is, re-encodes it as a 512-pixel WebP, and caches it for an hour. Report a new URL when the picture changes. The bytes never pass through the sandbox.
 
 ### History from the provider
 
