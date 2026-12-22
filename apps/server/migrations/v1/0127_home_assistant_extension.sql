@@ -1,4 +1,4 @@
--- HAK-572: the server moves a Home Assistant connection to the bundled extension that replaces the built-in one, and
+-- HAK-573: the server moves a Home Assistant connection to the bundled extension that replaces the built-in one, and
 -- back, in place: its resources, widgets, settings and controls stay as they are.
 DO $grant$
 DECLARE

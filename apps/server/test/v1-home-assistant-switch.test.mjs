@@ -1,4 +1,4 @@
-// Moving a Home Assistant connection to the bundled extension that replaces the built-in one, and back (HAK-572): the
+// Moving a Home Assistant connection to the bundled extension that replaces the built-in one, and back (HAK-573): the
 // connection, its resources, settings and controls stay the same, and nobody signs in again.
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'

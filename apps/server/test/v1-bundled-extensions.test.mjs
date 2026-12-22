@@ -34,7 +34,7 @@ test('the server reads every bundled extension it ships', async () => {
   assert.ok(releases.every(({ runtimeModule }) => runtimeModule))
 })
 
-test('the Home Assistant extension is left out of a server that keeps the built-in connection (HAK-572)', async () => {
+test('the Home Assistant extension is left out of a server that keeps the built-in connection (HAK-573)', async () => {
   const ids = async options => (await readBundledExtensions(options)).map(({ manifest }) => manifest.id)
   assert.equal((await ids({ homeAssistant: false })).includes('haku.home-assistant'), false)
   assert.equal((await ids()).includes('haku.home-assistant'), true)

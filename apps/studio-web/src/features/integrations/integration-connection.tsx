@@ -114,7 +114,7 @@ export function EditIntegrationConnection({ integration, provider, endpoint, pho
     pending.current = true
     try {
       if (needsSignIn) {
-        await signIn.mutateAsync({ kind: provider.kind, endpoint: address, name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl })
+        await signIn.mutateAsync({ provider: provider.id, endpoint: address, name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl })
       } else await save.mutateAsync()
     } catch {
       // The dialog renders the server error so the Owner can retry.
@@ -146,7 +146,7 @@ export function EditIntegrationConnection({ integration, provider, endpoint, pho
       <Field invalid={submitted && !validUrl}>
         <FieldLabel>Address</FieldLabel>
         <TestableAddress label="Address" value={form.endpoint} disabled={busy}
-          run={typed => studioApi.testIntegrationAddress({ kind: provider.kind, endpoint: typed })}>
+          run={typed => studioApi.testProviderAddress(provider, typed)}>
           <Input ref={endpointInput} type="url" value={form.endpoint} onChange={event => change("endpoint", event.target.value)}
             placeholder={addressed.placeholder}
             maxLength={2048} spellCheck={false} autoCapitalize="off" disabled={busy} required />

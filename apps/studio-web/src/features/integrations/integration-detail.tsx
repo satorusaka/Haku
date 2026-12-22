@@ -115,8 +115,9 @@ function IntegrationContent({ integration, heading, error }: {
   const listSetting = provider?.builtIn ? undefined : declared.find(setting => setting.type === "choices")
   // Back from signing in at the provider's address: say how it went once, then drop it from the page's address.
   // An extension's sign-in reads its own outcome beside its Sign in button.
-  const signsInHere = integration.kind !== "extension"
-  const [returned] = useState(() => signsInHere ? readSignInReturn(params) : null)
+  const signsInHere = integration.kind !== "extension" || provider?.signsInAtAddress === true
+  const [back] = useState(() => readSignInReturn(params))
+  const returned = signsInHere ? back : null
   const signedIn = returned && signInOutcome(returned, provider?.title ?? "the provider")
   useEffect(() => {
     if (!signsInHere || !params.has("signIn")) return
@@ -196,7 +197,7 @@ function IntegrationContent({ integration, heading, error }: {
           </DetailSection>
           {integration.kind === "extension" && <>
             <AccessSection integration={integration} compact={phone} />
-            <RuntimeStatusSection integration={integration} compact={phone} />
+            <RuntimeStatusSection integration={integration} provider={provider} compact={phone} />
           </>}
         </div>
       </TabsPanel>

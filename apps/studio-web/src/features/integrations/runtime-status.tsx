@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { useRef, useState, type ReactNode } from "react"
-import { studioApi, type Integration, type IntegrationRuntime } from "@/api/client"
+import { studioApi, type Integration, type IntegrationProvider, type IntegrationRuntime } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { Switch } from "@/components/ui/switch"
 import { Button } from "@/components/ui/button"
@@ -23,7 +23,7 @@ const shownLogLines = 12
  * "Extension code" (HAK-207): what the module running for this connection is doing, refreshed every 10 seconds while
  * the page is open. Owner-only. Log lines are the module's own and Haku's errors; secrets never reach them.
  */
-export function RuntimeStatusSection({ integration, compact }: { integration: Integration; compact: boolean }) {
+export function RuntimeStatusSection({ integration, provider, compact }: { integration: Integration; provider: IntegrationProvider | undefined; compact: boolean }) {
   // An extension connection runs its code on this server (ADR-041).
   const runtime = integration.kind === "extension"
   const status = useQuery({
@@ -34,7 +34,8 @@ export function RuntimeStatusSection({ integration, compact }: { integration: In
   return <DetailSection title="Extension code" compact={compact}>
     {status.data ? <RuntimeRows status={status.data} enabled={integration.enabled}
       location={<>
-        <SignInRow integration={integration} />
+        {/* One that signs in at its address does so from the connection above. */}
+        {!provider?.signsInAtAddress && <SignInRow integration={integration} />}
         <LocationRow integration={integration} location={status.data.location} />
         <CertificateRows integration={integration} status={status.data} />
       </>} /> : <dl><DetailRow label="State">{status.isError ? "Unavailable" : "Loading…"}</DetailRow></dl>}

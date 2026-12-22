@@ -286,7 +286,7 @@ export function createIntegrationLifecycle(
         let current = true
         let identities: CatalogResourceIdentity[] | null | undefined
         if (update.type === 'ready') {
-          // One that went back from its extension learns which Home Assistant it is here (HAK-572).
+          // One that went back from its extension learns which Home Assistant it is here (HAK-573).
           if (!providerInstanceId && await adoptProviderInstance(pool, id, generation, update.providerInstanceId)) providerInstanceId = update.providerInstanceId
           // The ingress keeps only the capabilities this connection may serve.
           if (update.providerInstanceId !== providerInstanceId || !update.capabilities.length) {

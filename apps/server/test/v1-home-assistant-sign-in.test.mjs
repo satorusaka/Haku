@@ -128,6 +128,16 @@ for (const extension of [false, true]) test(`an Owner signs in with Home Assista
   const refused = await owner('POST', '/integrations/sign-in', { provider, endpoint: 'http://93.184.216.34:8123' }, 422)
   assert.equal(refused.testResult, 'restrictedEndpoint')
 
+  // So is a typed address or token that doesn't work, saying which it is.
+  const typed = { kind: extension ? 'extension' : 'home-assistant', ...extension ? { extensionId: provider } : {}, endpoint: fixture.origin, credential: fixture.credential }
+  const failed = async change => (await owner('POST', '/integrations', { ...typed, ...change }, 422)).testResult
+  assert.equal(await failed({ credential: 'not-the-token' }), 'invalidCredentials')
+  assert.equal(await failed({ endpoint: `http://${address}:9` }), 'unreachable')
+  if (extension) assert.match((await owner('POST', '/integrations', { ...typed, endpoint: 'http://93.184.216.34:8123' }, 422)).testMessage, /needs https/)
+  await owner('POST', '/integrations', { ...typed, credential: undefined }, 400)
+  const probe = async endpoint => (await owner('POST', '/integrations/address-test', { kind: typed.kind, ...extension ? { extensionId: provider } : {}, endpoint })).result
+  assert.deepEqual([await probe(fixture.origin), await probe(`http://${address}:9`)], ['reachable', 'unreachable'])
+
   // During first-time setup the Owner goes back to it, whatever came of the sign-in (HAK-531).
   const early = authorize((await owner('POST', '/integrations/sign-in', { provider, endpoint: fixture.origin })).authorizeUrl)
   assert.equal((await callback({ state: early.asked.state, error: 'access_denied' })).headers.location,

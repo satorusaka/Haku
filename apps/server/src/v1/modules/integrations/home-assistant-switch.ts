@@ -1,5 +1,5 @@
 // Moves Home Assistant connections between the built-in connection and the bundled extension that replaces it
-// (HAK-572). A connection keeps its row, so its resources, widgets, settings and controls stay as they are.
+// (HAK-573). A connection keeps its row, so its resources, widgets, settings and controls stay as they are.
 import type { Pool, PoolClient } from 'pg'
 import { v1ExtensionRuntimeSchema } from '@haku/contracts'
 import type { OAuthState } from '@haku/extension-host/broker'

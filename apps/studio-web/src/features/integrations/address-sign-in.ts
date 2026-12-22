@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import { studioApi, type IntegrationProvider } from "@/api/client"
+import { studioApi } from "@/api/client"
 
 /**
  * Sign in on the provider's own page, at the address the Owner typed: Haku sends their browser to that login page, and
@@ -8,12 +8,13 @@ import { studioApi, type IntegrationProvider } from "@/api/client"
  */
 const draftKey = "haku.address-sign-in"
 
-export type AddressSignInDraft = { kind: IntegrationProvider["kind"]; endpoint: string; name: string; allowDeviceControl: boolean; integrationId?: string }
+/** `provider` is its id in the list of what can be connected. */
+export type AddressSignInDraft = { provider: string; endpoint: string; name: string; allowDeviceControl: boolean; integrationId?: string }
 
 export function readSignInDraft(): AddressSignInDraft | null {
   try {
     const draft = JSON.parse(sessionStorage.getItem(draftKey) ?? "null") as AddressSignInDraft | null
-    return draft && typeof draft.endpoint === "string" && typeof draft.kind === "string" ? draft : null
+    return draft && typeof draft.endpoint === "string" && typeof draft.provider === "string" ? draft : null
   } catch {
     return null
   }
@@ -32,7 +33,7 @@ export function useAddressSignIn() {
       const name = draft.name.trim() ? { name: draft.name.trim() } : {}
       return draft.integrationId
         ? studioApi.startIntegrationSignIn(draft.integrationId, { endpoint: draft.endpoint, ...name })
-        : studioApi.startNewIntegrationSignIn({ provider: draft.kind, endpoint: draft.endpoint, allowDeviceControl: draft.allowDeviceControl, ...name })
+        : studioApi.startNewIntegrationSignIn({ provider: draft.provider, endpoint: draft.endpoint, allowDeviceControl: draft.allowDeviceControl, ...name })
     },
     onSuccess: (started, draft) => {
       if (!("authorizeUrl" in started)) return

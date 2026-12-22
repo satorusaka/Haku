@@ -64,8 +64,8 @@ export function IntegrationLifecycle({ integration, phone, fallbackFocus }: {
     <Button variant="outline" onClick={event => show(toggle, event.currentTarget)}>
       <StudioIcon icon={PowerIcon} />{actions[toggle].label}
     </Button>
-    {signedIn && connection.data && <Button variant="outline" loading={signIn.isPending || signIn.isSuccess} onClick={() => signIn.mutate({
-      kind: integration.kind, endpoint: connection.data.endpoint, name: integration.name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl,
+    {signedIn && provider && connection.data && <Button variant="outline" loading={signIn.isPending || signIn.isSuccess} onClick={() => signIn.mutate({
+      provider: provider.id, endpoint: connection.data.endpoint, name: integration.name, integrationId: integration.id, allowDeviceControl: integration.allowDeviceControl,
     })}>
       <StudioIcon icon={Key01Icon} />Sign in again
     </Button>}
