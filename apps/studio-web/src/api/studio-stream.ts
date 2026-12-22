@@ -167,11 +167,23 @@ const spacesList = (key: QueryKey) => key.length === 1 && key[0] === "spaces"
 /** The Overview's summary for a time range: ["overview", range]. Not its activity or its Now showing. */
 const overviewSummary = (key: QueryKey) => key[0] === "overview" && key.length === 2 && key[1] !== "activity"
 
+/**
+ * Reads the matching queries again. A query's very first read can't be restarted, and it may have read before the
+ * change was there, so that one is read again once it is done. */
+export function refreshQueries(client: QueryClient, matches: (key: QueryKey) => boolean = () => true) {
+  const first = client.getQueryCache().findAll({ fetchStatus: "fetching", predicate: query => query.state.data === undefined && matches(query.queryKey) })
+  void client.invalidateQueries({ predicate: query => matches(query.queryKey) })
+  for (const query of first) {
+    // Joins the read already under way.
+    void query.fetch().catch(() => undefined).then(() => client.invalidateQueries({ queryKey: query.queryKey, exact: true }))
+  }
+}
+
 function invalidate(client: QueryClient, changes: V1StudioChange[]) {
   eventListeners.forEach(listener => listener({ type: "changed", changes }))
   const matchers = changes.flatMap(queriesFor)
   if (!matchers.length) return
-  void client.invalidateQueries({ predicate: query => matchers.some(matches => matches(query.queryKey)) })
+  refreshQueries(client, key => matchers.some(matches => matches(key)))
 }
 
 /** Opens the connection and keeps it open until the returned function is called. */
@@ -231,7 +243,7 @@ export function connectStudioStream(client: QueryClient) {
           setState("live")
           // The server doesn't replay what a closed connection missed, so refetch what's on screen.
           if (connections++ > 0) {
-            void client.invalidateQueries()
+            refreshQueries(client)
             eventListeners.forEach(listener => listener({ type: "sync" }))
           }
           sendWatch()
@@ -243,7 +255,7 @@ export function connectStudioStream(client: QueryClient) {
           invalidate(client, frame.topics)
           break
         case "access":
-          void client.invalidateQueries()
+          refreshQueries(client)
           break
         case "session.ended":
           stopped = true

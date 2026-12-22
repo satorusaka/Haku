@@ -48,7 +48,8 @@ export type Device = {
   ports: ReadonlySet<number>
   topics: readonly string[]
 }
-export type Destination = { address: string; family: 4 | 6; port: number; hostname: string; destination: string; device?: Device }
+/** Where a checked request goes. `trustable`: a self-signed certificate there may be one the Owner trusted. */
+export type Destination = { address: string; family: 4 | 6; port: number; hostname: string; destination: string; device?: Device; trustable?: boolean }
 
 export type DeviceOptions = {
   runtime: RuntimeDeclaration
@@ -106,18 +107,37 @@ export function createDevices(options: DeviceOptions) {
       && port !== undefined && (port === device.port || device.ports.has(port)))
   }
 
+  /** The addresses a host name has, none of them Haku's own or this machine's. */
+  async function ownersAddresses(url: URL, used: string) {
+    const hostname = bare(url.hostname)
+    const addresses = isIP(hostname) ? [hostname] : await resolveAll(hostname).catch(() => [])
+    if (!addresses.length) throw new Refused(`${url.host} could not be found.`)
+    if (reserved.has(hostname) || addresses.some(address => isNeverLocal(address) || reserved.has(address))) {
+      throw new Refused(`${url.host} is reserved for Haku and can't be used as ${used}.`)
+    }
+    return addresses
+  }
+
+  /**
+   * Checks a link the Owner entered in an `addresses` setting (HAK-554). They chose it, so it may be anywhere but
+   * Haku itself: on the internet over https, or on their own network like a local device.
+   */
+  async function checkAddress(url: URL, setting: string): Promise<Destination> {
+    const addresses = await ownersAddresses(url, 'an address')
+    const own = addresses.every(isNonPublic)
+    if (!own && addresses.some(isNonPublic)) throw new Refused(`${url.host} resolves to both public and private addresses.`)
+    if (!own && url.protocol !== 'https:') throw new Refused(`${url.host} is on the internet, so its address needs https.`)
+    return { address: addresses[0], family: isIP(addresses[0]) as 4 | 6, port: portOf(url)!, hostname: bare(url.hostname), destination: `address:${setting}`, trustable: own }
+  }
+
   /** Checks a URL and resolves the one address it may use. Throws `Refused` with a reason the module can read. */
   async function check(url: URL, publicProtocols: readonly string[] = ['https:']): Promise<Destination> {
     if (url.username || url.password) throw new Refused('Credentials in URLs are not allowed.')
     const hostname = bare(url.hostname)
     const device = deviceFor(url)
     if (device) {
-      const addresses = isIP(hostname) ? [hostname] : await resolveAll(hostname).catch(() => [])
-      if (!addresses.length) throw new Refused(`${url.host} could not be found.`)
-      if (reserved.has(hostname) || addresses.some(address => isNeverLocal(address) || reserved.has(address))) {
-        throw new Refused(`${url.host} is reserved for Haku and can't be used as a device.`)
-      }
-      return { address: addresses[0], family: isIP(addresses[0]) as 4 | 6, port: portOf(url)!, hostname, destination: `local:${device.setting}`, device }
+      const addresses = await ownersAddresses(url, 'a device')
+      return { address: addresses[0], family: isIP(addresses[0]) as 4 | 6, port: portOf(url)!, hostname, destination: `local:${device.setting}`, device, trustable: true }
     }
     if (!publicProtocols.includes(url.protocol)) {
       throw new Refused(`${url.protocol.slice(0, -1)} is allowed only to the address typed in one of the extension's device settings: ${url.host}`)
@@ -164,7 +184,7 @@ export function createDevices(options: DeviceOptions) {
         const tls = tlsConnect({
           host: address, port, servername: isIP(to.hostname) ? undefined : to.hostname, ca: options.ca,
           // A local device may use a self-signed certificate: the check after the handshake decides.
-          rejectUnauthorized: !to.device,
+          rejectUnauthorized: !to.trustable,
         })
         socket = tls
         tls.once('secureConnect', () => {
@@ -190,7 +210,7 @@ export function createDevices(options: DeviceOptions) {
     })
   }
 
-  return { devices, deviceFor, check, open, addressOf, untrusted }
+  return { devices, deviceFor, check, checkAddress, open, addressOf, untrusted }
 }
 export type Devices = ReturnType<typeof createDevices>
 

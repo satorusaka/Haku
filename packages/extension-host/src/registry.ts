@@ -31,6 +31,8 @@ export const runtimeDeclarationSchema = z.strictObject({
   oauth: runtimeOAuthSchema.optional(),
   /** Bounded history the module can fetch from its provider (HAK-211). */
   history: runtimeHistorySchema.default([]),
+  /** Whether the module answers for any calendar dates (HAK-553). */
+  calendar: z.boolean().default(false),
   /** Host event kinds the module may raise (HAK-264). */
   events: runtimeEventsSchema.default([]),
   /** Photos the module offers (HAK-542). */
@@ -69,7 +71,7 @@ export function runtimeDeclarationFromManifest(manifest: V1ExtensionManifest): R
     refreshSeconds: runtime.refreshSeconds, network: runtime.network, local: runtime.local,
     household: runtime.location?.precision ?? 'none',
     settings: (manifest.connection?.settings ?? []).map(setting => ({ key: setting.key, type: setting.type ?? 'text', secret: setting.secret, sendTo: runtime.sendTo[setting.key] ?? [] })),
-    storageBytes: runtime.storageBytes, actions: runtime.actions, apiKey: manifest.connection?.apiKey?.setting, oauth: runtime.oauth, history: runtime.history, events: runtime.events, photos: runtime.photos,
+    storageBytes: runtime.storageBytes, actions: runtime.actions, apiKey: manifest.connection?.apiKey?.setting, oauth: runtime.oauth, history: runtime.history, calendar: runtime.calendar, events: runtime.events, photos: runtime.photos,
   })
 }
 

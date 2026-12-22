@@ -240,6 +240,9 @@ async function readOneHistory(paths: Paths, manifest: V3Manifest, inputKey: stri
   }
 }
 
+/** How soon a host reads an input's own request again when it couldn't be read, such as from a connection still starting. */
+export const readAgainMs = 10_000
+
 /** The civil dates a calendar range input of a placed widget needs today, in the household zone. */
 export function calendarRangeFor(manifest: V3Manifest, inputKey: string, settings: Record<string, unknown>, now: number, timeZone: string, firstWeekday: number): CivilRange | undefined {
   return calendarRequestRange(manifest, inputKey, settings, civilDateOf(now, timeZone), firstWeekday)

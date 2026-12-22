@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { v1ShaderPresets, type GridProfile, type V1Background, type V1DisplaySettings, type V1RuntimeSettings } from '@haku/contracts'
 import { v3EventKindNames, v3EventKinds, type V3Reaction } from '@haku/contracts/v3'
 import { clockTime, householdFormats, keyRamp, shaderFallback } from '@haku/renderer-react'
@@ -7,7 +7,7 @@ import {
   LockPasswordIcon, Moon02Icon, PaintBoardIcon, PaintBrush01Icon, RefreshIcon, ServerStack01Icon, Shield01Icon,
   SlidersHorizontalIcon, SparklesIcon, SquareRoundCornerIcon, Sun03Icon, Tablet01Icon, Tag01Icon, Unlink03Icon, Wifi01Icon,
 } from '@hugeicons/core-free-icons'
-import { pinMatches } from './pin.ts'
+import { PinPad } from './pin-pad.tsx'
 import {
   AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogPopup, AlertDialogTitle,
 } from './ui/alert-dialog.tsx'
@@ -21,8 +21,8 @@ import { ShellIcon, type ShellGlyph } from './ui/icons.tsx'
 import { cn } from './ui/utils.ts'
 import './ui/display-ui.css'
 
-// Settings is the last page (ADR-029): reached by swiping past the last page or from the edge bar. With a PIN set in
-// Studio it opens behind a keypad, checked on the display so it works offline. The sections and their order match
+// Settings is the last page (ADR-029): reached by swiping past the last page or from the edge bar. With the household's
+// PIN set in Studio it opens behind a keypad (pin-pad.tsx), checked on the display so it works offline. The sections and their order match
 // Studio's settings sheet (ADR-030): one card each, in one column, with a section list beside it on wide screens.
 // Unpair asks for confirmation. Controls are coss UI, at their touch sizes, with Hugeicons (ADR-037).
 
@@ -38,6 +38,8 @@ export type SettingsPageProps = {
   revision: string | null
   /** Connected to the server and showing fresh state. */
   live: boolean
+  /** Settings is the page on screen, not a neighbour kept ready beside it. */
+  active: boolean
   server: string
   /** The appearance on screen now, for the shader pictures. */
   appearance: 'light' | 'dark'
@@ -52,14 +54,25 @@ export type SettingsPageProps = {
 export function SettingsPage(props: SettingsPageProps) {
   const [unlocked, setUnlocked] = useState(false)
   const pin = props.runtime?.pin
+  // Leaving Settings locks it again, once its page has slid away.
+  const { active } = props
+  useEffect(() => {
+    if (active) return
+    const timer = window.setTimeout(() => setUnlocked(false), 1000)
+    return () => window.clearTimeout(timer)
+  }, [active])
+  const unlock = useCallback(() => setUnlocked(true), [])
   // The page follows the display zoom like the grid does (ADR-028): its contents are drawn at zoom / 100 and lay out
   // for the width that leaves, so 150% on a 1280-wide screen gets the 853-wide layout, without the section list.
   const zoom = (props.profile?.zoom ?? 100) / 100
   const width = props.bounds.width / zoom
+  if (pin && !unlocked) return <section className="react-display-settings-page font-sans text-foreground" data-locked aria-label="Display settings">
+    <PinPad verifier={pin} bounds={props.bounds} zoom={zoom} active={active} onUnlock={unlock} />
+  </section>
   return <section className="react-display-settings-page font-sans text-foreground" aria-label="Display settings"
     data-settings-width={width < 480 ? 'narrow' : width >= 960 ? 'wide' : 'regular'} style={{ '--settings-zoom': zoom } as CSSProperties}>
     <div className="react-display-settings-zoom">
-      <SettingsZoom value={zoom}>{pin && !unlocked ? <PinPad verifier={pin} onUnlock={() => setUnlocked(true)} /> : <SettingsList {...props} />}</SettingsZoom>
+      <SettingsZoom value={zoom}><SettingsList {...props} /></SettingsZoom>
     </div>
   </section>
 }
@@ -195,7 +208,7 @@ function SettingsList({ settings, runtime, save, saving, error, displayName, rev
 
       <Section id="security">
         <Row icon={LockPasswordIcon} label="Settings PIN">
-          <span className="font-mono text-sm text-muted-foreground">{runtime?.pin ? 'On · change in Studio' : 'Off · set in Studio'}</span>
+          <span className="font-mono text-sm text-muted-foreground">{runtime?.pin ? 'On · set in Studio' : 'Off · set in Studio'}</span>
         </Row>
       </Section>
 
@@ -421,48 +434,5 @@ function Level({ label, min, max, step, value, format, onCommit }: {
       onValueChange={next => setDraft(first(next))}
       onValueCommitted={next => { const level = first(next); setDraft(null); if (level !== value) onCommit(level) }} />
     <span className="w-12 text-end font-mono text-sm tabular-nums">{format(shown)}</span>
-  </div>
-}
-
-function PinPad({ verifier, onUnlock }: { verifier: NonNullable<V1RuntimeSettings['pin']>; onUnlock: () => void }) {
-  const [digits, setDigits] = useState('')
-  const [state, setState] = useState<'idle' | 'checking' | 'wrong'>('idle')
-  const latest = useRef('')
-  // The PIN can be 4 to 8 digits, so from the fourth digit on each entry is tried quietly; the right PIN opens
-  // settings without OK. OK, or an eighth digit, says when a wrong PIN is wrong.
-  async function check(value: string, quiet: boolean) {
-    if (!quiet) setState('checking')
-    const matches = await pinMatches(value, verifier)
-    if (latest.current !== value) return
-    if (matches) onUnlock()
-    else if (!quiet) { setState('wrong'); setDigits(''); latest.current = '' }
-  }
-  function press(key: string) {
-    if (state === 'checking') return
-    if (key === 'delete') { setDigits(value => { latest.current = value.slice(0, -1); return latest.current }); return }
-    if (key === 'enter') { if (digits.length >= 4) void check(digits, false); return }
-    if (digits.length >= 8) return
-    const next = digits + key
-    latest.current = next
-    setDigits(next)
-    setState('idle')
-    if (next.length >= 4) void check(next, next.length < 8)
-  }
-  return <div className="mx-auto grid w-[min(340px,100%)] justify-items-center gap-3 pt-[4vh] text-center">
-    <p className="m-0 font-mono text-xs tracking-widest text-muted-foreground uppercase">Display settings</p>
-    <h2 className="m-0 text-2xl font-normal">Enter the PIN</h2>
-    <p className="m-0 my-1 flex min-h-3.5 gap-3" aria-live="polite" aria-label={`${digits.length} digits entered`}>
-      {Array.from({ length: Math.max(4, digits.length) }, (_, index) => <span key={index}
-        className={index < digits.length ? 'size-3.5 rounded-full border-[1.5px] border-primary bg-primary' : 'size-3.5 rounded-full border-[1.5px] border-muted-foreground'} />)}
-    </p>
-    <p className={state === 'wrong' ? 'm-0 text-sm text-destructive-foreground' : 'm-0 font-mono text-xs text-muted-foreground'} role={state === 'wrong' ? 'alert' : undefined}>
-      {state === 'wrong' ? 'That PIN didn’t match. Try again.' : state === 'checking' ? 'Checking…' : 'The Owner sets this PIN in Studio.'}
-    </p>
-    <div className="grid w-full grid-cols-3 gap-2.5">
-      {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'delete', '0', 'enter'].map(key =>
-        <Button key={key} variant={key === 'enter' ? 'default' : 'outline'} className="h-16 font-mono text-2xl font-normal"
-          aria-label={key === 'delete' ? 'Delete' : key === 'enter' ? 'Open settings' : key}
-          disabled={key === 'enter' && digits.length < 4} onClick={() => press(key)}>{key === 'delete' ? '⌫' : key === 'enter' ? 'OK' : key}</Button>)}
-    </div>
   </div>
 }

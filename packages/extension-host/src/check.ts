@@ -4,8 +4,10 @@ import { providerResourceSchema, v2ReportValidator } from '@haku/contracts'
 import type { V2CapabilityContract } from '@haku/contracts'
 import { historyWindowSpan, negotiateHistory } from '@haku/contracts/v3'
 import type { HistoryIssue, HistoryReport, HistoryRequest } from '@haku/contracts/v3'
+import { shapeCalendarRange } from './calendar-dates.ts'
+import type { CalendarDatesOutcome } from './calendar-dates.ts'
 import { shapeHistory } from './history.ts'
-import type { Runner } from './host.ts'
+import type { CallResult, Runner } from './host.ts'
 import type { RuntimeDeclaration } from './registry.ts'
 
 export type Contracts = ReadonlyMap<string, V2CapabilityContract>
@@ -44,6 +46,23 @@ export function checkReports(value: unknown, contracts: Contracts): Checked<Reco
     const parsed = v2ReportValidator(contract).safeParse(report.value)
     return { value: report, problem: parsed.success ? undefined : reasons(parsed.error) }
   })
+}
+
+/** What a module makes of a link the Owner pasted (HAK-554): what it is called and holds, or why it can't be used. */
+export type AddressCheck = { label: string | null; detail: string | null } | { problem: string }
+export async function askAddressCheck(runner: Pick<Runner, 'call'>, { key, id }: { key: string; id: string }): Promise<AddressCheck> {
+  const { value, error } = await runner.call('check', [{ key, id }])
+  if (error !== undefined) return { problem: error.replace(/^(?:[A-Z]\w*)?Error: /, '').slice(0, 300) }
+  const text = (item: unknown) => typeof item === 'string' ? item.replace(/[\p{Cc}\p{Cs}]/gu, ' ').trim().slice(0, 120).trim() || null : null
+  const { label, detail } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  return { label: text(label), detail: text(detail) }
+}
+
+/** Asks a module for a calendar's events on some dates as Haku does, and shapes the answer. */
+export async function askCalendar(runner: Pick<Runner, 'call'>, { key, start, end, zone, maxItems }: { key: string; start: string; end: string; zone: string; maxItems: number }, now: number):
+Promise<Partial<CalendarDatesOutcome> & Omit<CallResult, 'value'>> {
+  const { value, ...rest } = await runner.call('calendar', [{ key, start, end, zone, maxItems }])
+  return rest.error === undefined ? { ...shapeCalendarRange(value, { label: key, range: { start, end }, maxItems, zone, now }), ...rest } : rest
 }
 
 /** Asks a module for one resource's history as Haku does, and shapes the answer. */

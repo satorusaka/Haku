@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
+import { shownAddresses } from '@haku/contracts'
 import { createPaging, validate } from '../../http.ts'
 import { V1Problem } from '../../problem.ts'
 import { requireOwner } from '../identity/http.ts'
@@ -37,6 +38,7 @@ const oauthCallbackQuery = z.object({
   code: z.string().min(1).max(4096).optional(),
   error: z.string().max(200).optional(),
 })
+const addressCheckInput = z.strictObject({ extensionId: z.uuid().toLowerCase(), key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), url: z.string().min(1).max(2000) })
 const addressTestInput = z.union([
   z.strictObject({
     extensionId: z.uuid().toLowerCase(),
@@ -138,16 +140,24 @@ export function registerIntegrationRoutes(
     return lifecycle.update(integrationId, validate(integrationUpdateSchema, request.body), humanAudit(owner, request.id))
   })
 
+  // What a link the Owner pasted for an extension's list of addresses is, before saving it (HAK-554).
+  app.post('/api/v1/integrations/address-check', { bodyLimit: 8192 }, async request => {
+    await requireOwner(pool, request)
+    const { extensionId, key, url } = validate(addressCheckInput, request.body)
+    return lifecycle.checkAddress(extensionId, key, url)
+  })
+
   // The endpoint stays out of integration summaries and diagnostics; the Owner reads it here to edit the connection.
   app.get('/api/v1/integrations/:integrationId/connection', async request => {
     await requireOwner(pool, request)
     const { integrationId } = validate(params, request.params)
     const current = await readIntegrationConfiguration(pool, integrationId)
-    // The linked extension's settings: plain values to edit, and only whether each secret one is set.
+    // The linked extension's settings: plain values to edit, only whether each secret one is set, and links without their address.
     const declared = (await readSettingsDeclaration(pool, current.kind, current.extensionId))?.settings ?? []
     const stored: Record<string, string> = current.settingsEnvelope ? lifecycle.openSettings(integrationId, current.settingsEnvelope) : {}
     const settings = declared.length ? Object.fromEntries(declared.map(setting =>
-      [setting.key, setting.secret ? { set: Boolean(stored[setting.key]) } : { value: stored[setting.key] ?? null }])) : undefined
+      [setting.key, setting.secret ? { set: Boolean(stored[setting.key]) }
+        : { value: setting.type === 'addresses' ? JSON.stringify(shownAddresses(stored[setting.key] ?? '[]')) : stored[setting.key] ?? null }])) : undefined
     // A Home Assistant connection says whether it signed in or uses a long-lived token, never the credential itself.
     const signIn = current.kind === 'home-assistant' ? { signedIn: lifecycle.homeAssistantSignedIn(integrationId, current.secretEnvelope) } : {}
     return { id: integrationId, name: current.name, kind: current.kind, endpoint: current.endpoint, ...signIn, ...(settings ? { settings } : {}) }

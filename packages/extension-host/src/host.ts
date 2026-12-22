@@ -5,7 +5,8 @@ import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { connectionSettingType, parseConnectionSettingValue, readLocation } from '@haku/contracts'
-import { createBroker } from './broker.ts'
+import { addressSecrets, createBroker, savedAddresses } from './broker.ts'
+import { createCalendars } from './calendar.ts'
 import { createConnections } from './connections.ts'
 import type { ConnectionEvent } from './connections.ts'
 import type { BrokerOptions } from './broker.ts'
@@ -30,7 +31,7 @@ const runnerPath = `${here}/runner.${import.meta.url.endsWith('.ts') ? 'ts' : 'j
 const startDeadlineMs = 10_000
 /** Handlers that shape hundreds of items get more CPU time than the rest. */
 const cpuBudget: Partial<Record<RunnerHandler, 'catalogCpuMs' | 'resolveCpuMs'>> = {
-  catalog: 'catalogCpuMs', history: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', resolve: 'resolveCpuMs',
+  catalog: 'catalogCpuMs', history: 'catalogCpuMs', calendar: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', check: 'catalogCpuMs', resolve: 'resolveCpuMs',
 }
 
 export type RunnerStore = Map<string, string>
@@ -46,6 +47,8 @@ export async function startRunner(options: {
   runtime: RuntimeDeclaration
   values: Record<string, string>
   household: { latitude: number; longitude: number; timeZone: string } | null
+  /** The household's time zone, for the dates of calendar files. The household's place needs a permission; this doesn't. */
+  timeZone?: string
   trustedCertificates?: Record<string, string>
   reservedHosts?: ReadonlySet<string>
   /** The module's stored entries, kept by the caller so they survive a restart of its runner. */
@@ -75,6 +78,7 @@ export async function startRunner(options: {
     reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route, oauth: options.oauth,
     respond: options.respond, now: options.now,
   })
+  const calendars = createCalendars(broker, { zone: options.timeZone ?? options.household?.timeZone ?? 'UTC', now: options.now })
   const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event))
   const store = options.store ?? new Map()
   const events = createEventGate({ declared: options.runtime.events, sink: options.events, now: options.now })
@@ -88,7 +92,7 @@ export async function startRunner(options: {
   }))
   let settings = readSettings(options.values)
   // A service may repeat a key back in an error. What the module says about it is shown and logged without the key.
-  const secrets = options.runtime.settings.flatMap(setting => setting.secret && (options.values[setting.key]?.length ?? 0) >= 4 ? [options.values[setting.key]!] : [])
+  const secrets = [...addressSecrets(savedAddresses(options.runtime, options.values).values()), ...options.runtime.settings.flatMap(setting => setting.secret && (options.values[setting.key]?.length ?? 0) >= 4 ? [options.values[setting.key]!] : [])]
   const clean = (text: string) => secrets.reduce((cleaned, secret) => cleaned.replaceAll(secret, '•••'), text).slice(0, 500)
   function readResult({ value, error, keyRejected, cpuMs, wallMs }: Extract<RunnerReply, { type: 'result' }>): CallResult {
     if (error === undefined) return { value, cpuMs, wallMs }
@@ -122,6 +126,7 @@ export async function startRunner(options: {
   child.on('message', (message: RunnerReply) => {
     void (async () => {
       if (message.type === 'fetch') send({ type: 'reply', id: message.id, payload: await broker.fetch(message.payload) })
+      else if (message.type === 'calendar') send({ type: 'reply', id: message.id, payload: await calendars.handle(message.payload) })
       else if (message.type === 'connection') send({ type: 'reply', id: message.id, payload: await connections.handle(message.payload) })
       else if (message.type === 'store') send({ type: 'reply', id: message.id, payload: await storeOperation(store, message.payload, options.runtime.storageBytes, options.persist) })
       else if (message.type === 'event') send({ type: 'reply', id: message.id, payload: await events.handle(message.payload) })

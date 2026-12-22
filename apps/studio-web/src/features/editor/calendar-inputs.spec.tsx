@@ -1,5 +1,5 @@
 // HAK-353: calendars are optional, and a calendar input takes any number of calendars in order (P-HAK-17).
-import { cleanup, fireEvent, render as renderBase, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render as renderBase, screen, waitFor } from "@testing-library/react"
 import type { ReactElement, ReactNode } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
@@ -8,7 +8,7 @@ import { SessionProvider } from "@/session/session"
 import { referenceProfile } from "@haku/contracts"
 import { rangeCoverage } from "@haku/contracts/v3"
 import type { DraftWidget } from "./model"
-import { needsSetup, newWidget, studioResources, type CatalogEntry } from "./catalog"
+import { needsSetup, newWidget, StudioSpaceContext, studioResources, WidgetPreview, type CatalogEntry } from "./catalog"
 import { WidgetInspector, type BindableLight } from "./widget-inspector"
 import { builtin } from "./sample"
 
@@ -54,6 +54,23 @@ it("draws an unbound calendar as the display does: its dates, known and empty, n
   // Bound to several calendars it waits for their one merged read.
   const bound = studioResources({ ...newWidget(month), bindings: { calendar: ["family", "work"] } }, month, calendars, "4x4", undefined, {}, context)
   expect(bound.calendar).toMatchObject({ id: "family,work", availability: "loading" })
+})
+
+it("asks again for a calendar that couldn't be read yet, until it can", async () => {
+  vi.useFakeTimers()
+  const asked = vi.fn(async () => new Response(JSON.stringify({ type: "about:blank", title: "Unavailable", status: 503, code: "CALENDAR_UNAVAILABLE", detail: "Not yet", requestId: "r" }),
+    { status: 503, headers: { "content-type": "application/problem+json" } }))
+  vi.stubGlobal("fetch", (url: string) => String(url).includes("/calendar-range/") ? asked() : Promise.reject(new Error("offline")))
+  const widget = { ...newWidget(month), bindings: { calendar: ["family"] } }
+  const { unmount } = render(<StudioSpaceContext.Provider value="space"><WidgetPreview widget={widget} entry={month} cols={4} rows={4} resources={calendars} /></StudioSpaceContext.Provider>)
+  await act(() => vi.advanceTimersByTimeAsync(100))
+  expect(asked).toHaveBeenCalledTimes(1)
+  await act(() => vi.advanceTimersByTimeAsync(10_000))
+  expect(asked).toHaveBeenCalledTimes(2)
+  unmount()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(asked).toHaveBeenCalledTimes(2)
+  vi.useRealTimers()
 })
 
 it("picks calendars as ordered rows, removes one, and adds in order (HAK-483)", async () => {
