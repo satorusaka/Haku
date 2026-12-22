@@ -1,7 +1,7 @@
 // MOCK for design review: three Overview directions without cards (?layout=a|b|c). Not for merging.
-import { Add01Icon, Alert02Icon, ArrowRight01Icon, UserAdd01Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, Alert02Icon, ArrowLeft01Icon, ArrowRight01Icon, UserAdd01Icon } from "@hugeicons/core-free-icons"
 import { useQuery } from "@tanstack/react-query"
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, XAxis, YAxis } from "recharts"
 import type { V1OwnerOverview } from "@haku/contracts"
@@ -41,7 +41,7 @@ export function OverviewMock(props: Props) {
         <p className="mt-1 text-sm text-haku-secondary sm:mt-2">{props.summary}</p>
       </div>
       <div className="mt-3 flex shrink-0 flex-wrap items-center gap-2 sm:mt-0">
-        {variant === "c" && <div className="me-2">{picker}</div>}
+        {variant === "c" && <div className="max-sm:order-last max-sm:mt-2 max-sm:w-full sm:me-2">{picker}</div>}
         <Button variant="outline" render={<Link to="/people" />}><StudioIcon icon={UserAdd01Icon} />Invite Editor</Button>
         <Button variant="jade" render={<Link to="/displays" />}><StudioIcon icon={Add01Icon} />New display</Button>
       </div>
@@ -181,7 +181,46 @@ function Rail(props: LayoutProps) {
   </div>
 }
 
-function Band({ title, value, detail, warn, action, children, flush }: {
+/** A hairline trend with no axis or fill: only the dot at the end, now, has colour. */
+function QuietTrend({ values, max, warn }: { values: number[]; max: number; warn?: boolean }) {
+  if (values.length < 2) return null
+  const y = (value: number) => 100 - 100 * value / (max || 1)
+  const path = values.map((value, index) => index ? `H${100 * index / (values.length - 1)}V${y(value)}` : `M0 ${y(value)}`).join("")
+  return <div aria-hidden className="relative mt-5 h-6 w-full max-w-44 max-md:mb-1">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="size-full overflow-visible text-haku-tertiary opacity-70">
+      <path d={path} fill="none" stroke="currentColor" strokeWidth={1.25} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+    <span className={cn("absolute right-0 size-1.5 translate-x-1/2 -translate-y-1/2 rounded-full", warn ? "bg-warning" : "bg-haku-positive")} style={{ top: `${y(values.at(-1)!)}%` }} />
+  </div>
+}
+
+/** A row that fades out on whichever side has more, with a button to move there. Touch screens swipe instead. */
+function DisplayRow({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLUListElement>(null)
+  const [more, setMore] = useState({ start: false, end: false })
+  useEffect(() => {
+    const row = ref.current!
+    const update = () => setMore({ start: row.scrollLeft > 4, end: row.scrollLeft + row.clientWidth < row.scrollWidth - 4 })
+    const observer = new ResizeObserver(update)
+    observer.observe(row); for (const item of row.children) observer.observe(item)
+    row.addEventListener("scroll", update, { passive: true })
+    return () => { observer.disconnect(); row.removeEventListener("scroll", update) }
+  }, [children])
+  const move = (direction: 1 | -1) => {
+    const row = ref.current!
+    row.scrollBy({ left: direction * row.clientWidth * 0.7, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+  }
+  const mask = `linear-gradient(to right, ${more.start ? "transparent, #000 var(--fade)" : "#000, #000"}, ${more.end ? "#000 calc(100% - var(--fade)), transparent" : "#000"})`
+  const button = "absolute top-[calc(1.5rem+7px+6.5rem)] z-10 -translate-y-1/2 rounded-full bg-background! shadow-md pointer-coarse:hidden"
+  return <div className="relative">
+    <ul ref={ref} aria-label="Displays" className="flex gap-10 overflow-x-auto px-6 py-6 [--fade:3rem] [scrollbar-width:none] sm:[--fade:9rem] lg:pe-10" style={{ maskImage: mask }}>{children}</ul>
+    {more.start && <Button variant="outline" size="icon" aria-label="Previous displays" className={cn(button, "left-4")} onClick={() => move(-1)}><StudioIcon icon={ArrowLeft01Icon} /></Button>}
+    {more.end && <Button variant="outline" size="icon" aria-label="More displays" className={cn(button, "right-4")} onClick={() => move(1)}><StudioIcon icon={ArrowRight01Icon} /></Button>}
+  </div>
+}
+
+function Band({ title, value, detail, warn, action, children, flush, trend, max }: {
+  trend?: number[]; max?: number
   title: string; value?: string; detail?: string; warn?: boolean; action?: ReactNode; children: ReactNode; flush?: boolean
 }) {
   return <section aria-label={title} className={cn("grid border-b md:grid-cols-[15rem_minmax(0,1fr)]", rule)}>
@@ -189,6 +228,7 @@ function Band({ title, value, detail, warn, action, children, flush }: {
       <h2 className="text-sm font-medium">{title}</h2>
       {value && <p className="mt-2 font-mono text-3xl tabular-nums">{value}</p>}
       {detail && <p className={cn("mt-1 text-xs", warn ? "text-warning-foreground" : "text-haku-secondary")}>{detail}</p>}
+      {trend && <QuietTrend values={trend} max={max ?? 1} warn={warn} />}
       {action && <div className="mt-4">{action}</div>}
     </header>
     <div className={cn("min-w-0", !flush && "px-4 py-4 sm:px-6 md:py-6 lg:pe-10")}>{children}</div>
@@ -208,19 +248,19 @@ function Bands(props: LayoutProps) {
         <span className="text-xs text-haku-secondary">Last seen {new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeStyle: undefined, hour: "numeric", minute: "2-digit" }).format(new Date(display.lastSeenAt!))}</span>
         <StudioIcon icon={ArrowRight01Icon} className="ms-auto size-4 text-haku-tertiary" />
       </Link></li>)}</ul>}
-    <Band title="Displays" value={online!.value} detail={online!.detail} warn={online!.warn} flush>
-      <ul aria-label="Displays" className="flex gap-10 overflow-x-auto px-6 py-6 lg:pe-10">
+    <Band title="Displays" value={online!.value} detail={online!.detail} warn={online!.warn} trend={online!.trend} max={current.displaysTotal} flush>
+      <DisplayRow>
         {displays.map(display => {
           const ratio = display.profile ? display.profile.widthCssPx / display.profile.heightCssPx : 5 / 3
-          return <li key={display.id} className="relative shrink-0" style={{ width: `max(${13 * ratio}rem + 14px, 9rem)` }}>
+          return <li key={display.id} className="relative shrink-0" style={{ width: `min(max(${13 * ratio}rem + 14px, 9rem), 76vw)` }}>
             <div className="grid h-[calc(13rem+14px)] place-items-center"><Preview display={display} isOwner /></div>
             <Link to={`/displays/${display.id}`} className="mt-3 block truncate text-sm leading-5 after:absolute after:inset-0">{display.name}</Link>
             <Status display={display} />
           </li>
         })}
-      </ul>
+      </DisplayRow>
     </Band>
-    <Band title="Integrations" value={health!.value} detail={health!.detail} flush>
+    <Band title="Integrations" value={health!.value} detail={health!.detail} trend={health!.trend} max={current.integrationsTotal} flush>
       <dl className={cn("grid grid-cols-3 divide-x border-b divide-haku-divider-subtle", rule)}>
         {([["Live", current.resourcesReady, series.online], ["Stale", current.resourcesStale, series.stale], ["No data", current.resourcesUnavailable, series.unavailable]] as const).map(([label, value, color]) =>
           <div key={label} className="px-4 py-3 sm:px-6"><dt className={cn("flex items-center gap-2", mono)}><span className="size-1.5 rounded-full" style={{ background: color }} />{label}</dt><dd className="mt-1 text-sm tabular-nums">{value}</dd></div>)}
