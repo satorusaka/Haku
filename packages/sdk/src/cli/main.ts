@@ -2,7 +2,6 @@
 // The `haku` command for extension authors. It runs the author's own trusted code (haku.config.ts and what it imports).
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
-import { availableParallelism } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -88,23 +87,13 @@ async function moduleProblems({ manifest, module }: Release) {
   } catch (error) { return [error instanceof Error ? error.message : String(error)] }
 }
 
-/** Draws every widget at every size a display can give it, a few widgets at a time. */
 async function fitProblems({ widgets, registry }: Release) {
-  const { startFitChecker, describeFinding } = await import('../v3/fit/fit.ts')
-  const waiting = [...widgets.entries()]
-  const found: string[][] = widgets.map(() => [])
-  async function work() {
-    const checker = await startFitChecker()
-    try {
-      for (let next = waiting.shift(); next; next = waiting.shift()) found[next[0]] = (await checker.check(next[1], registry)).map(describeFinding)
-    } finally { await checker.close() }
-  }
-  try { await Promise.all(Array.from({ length: Math.min(widgets.length, Math.max(1, availableParallelism() - 1), 4) }, work)) }
+  const { FitBrowserError, checkFits, describeFinding } = await import('../v3/fit/fit.ts')
+  try { return (await checkFits(widgets, registry)).map(describeFinding) }
   catch (error) {
-    if (waiting.length < widgets.length) throw error
-    return [`No browser could start: install Google Chrome, or set HAKU_FIT_BROWSER to a Chromium. (${String(error instanceof Error ? error.message : error).split('\n')[0]})`]
+    if (!(error instanceof FitBrowserError)) throw error
+    return [`No browser could start: install Google Chrome, or set HAKU_FIT_BROWSER to a Chromium. (${error.message.split('\n')[0]})`]
   }
-  return found.flat()
 }
 
 /** For `haku preview`, in a process of its own: loads the widgets and sends them back. `target` may be one widget file. */

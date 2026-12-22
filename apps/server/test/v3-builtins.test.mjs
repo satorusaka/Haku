@@ -8,7 +8,7 @@ test('the seeded v3 built-ins match their SDK sources (run node dev/v3/build-bui
 })
 
 // Fit is checked when the built-ins are built, never when a household publishes. Outside CI a machine without a
-// Chromium skips it; in CI it must run. Range layouts check each range at its corners, so a run takes about 4 minutes.
+// Chromium skips it; in CI it must run. Range layouts check each range at its corners, so a run takes a few minutes.
 test('every v3 built-in fits every size it offers, apart from the known findings in dev/v3/fit-baseline.json', { timeout: 600_000 }, async t => {
   let result
   try { result = await checkBuiltinsFit() } catch (error) {

@@ -104,12 +104,8 @@ export const fitFindingId = finding => [finding.key, finding.footprint === 'page
  * `fixed` are baseline lines that no longer turn up (remove them with --accept-fit).
  */
 export async function checkBuiltinsFit(file = builtinsFile) {
-  const { startFitChecker, describeFinding } = await import('../../packages/sdk/src/v3/fit/fit.ts')
-  const checker = await startFitChecker()
-  const findings = []
-  try {
-    for (const manifest of JSON.parse(readFileSync(file, 'utf8'))) findings.push(...await checker.check(manifest))
-  } finally { await checker.close() }
+  const { checkFits, describeFinding } = await import('../../packages/sdk/src/v3/fit/fit.ts')
+  const findings = await checkFits(JSON.parse(readFileSync(file, 'utf8')))
   const baseline = new Set(existsSync(fitBaselineFile) ? JSON.parse(readFileSync(fitBaselineFile, 'utf8')) : [])
   const ids = new Set(findings.map(fitFindingId))
   const fresh = findings.filter(finding => !baseline.has(fitFindingId(finding)))

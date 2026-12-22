@@ -5,6 +5,7 @@
 //
 // Built-ins fail CI on a finding (dev/v3/build-builtins.mjs). The SDK CLI prints findings as warnings when an author
 // builds a widget. Nothing here runs when a household publishes: a display never refuses a widget for its fit.
+import { availableParallelism } from 'node:os'
 import {
   v3FootprintCorners, v3IsFootprintRange,
   v3LayoutFor, v3PageShapes, v3PageSizes, v3PagePresets, v3TileGeometry, standardRegistry,
@@ -139,6 +140,26 @@ export async function startFitChecker(options: { executablePath?: string } = {})
     await browser.close()
     throw error
   }
+}
+
+/** No Chromium could start, so nothing was checked. */
+export class FitBrowserError extends Error {}
+
+/** Checks several widgets, a few at a time in browsers of their own. Findings come back in the widgets' order. */
+export async function checkFits(widgets: readonly V3Manifest[], registry: V3Registry = standardRegistry): Promise<FitFinding[]> {
+  const waiting = [...widgets.entries()]
+  const found: FitFinding[][] = widgets.map(() => [])
+  const count = Math.min(widgets.length, Math.max(1, availableParallelism() - 1), 4)
+  const started = await Promise.allSettled(Array.from({ length: count }, () => startFitChecker()))
+  const checkers = started.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
+  try {
+    const failed = started.find(result => result.status === 'rejected')
+    if (failed) throw new FitBrowserError(String(failed.reason instanceof Error ? failed.reason.message : failed.reason))
+    await Promise.all(checkers.map(async checker => {
+      for (let next = waiting.shift(); next; next = waiting.shift()) found[next[0]] = await checker.check(next[1], registry)
+    }))
+  } finally { await Promise.all(checkers.map(checker => checker.close())) }
+  return found.flat()
 }
 
 /** One line per finding, for a terminal or a CI log. */
