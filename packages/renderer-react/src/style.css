@@ -41,4 +41,7 @@
 /* Backgrounds sit under the placements and never take touches (ADR-005). */
 [data-haku-display-theme] .hd-background { position: absolute; inset: 0; overflow: hidden; contain: paint; pointer-events: none; }
 [data-haku-display-theme] .hd-background img { width: 100%; height: 100%; display: block; user-select: none; }
+/* A display's next photo (HAK-546): held clear until it is decoded, then faded in over the last. */
+[data-haku-display-theme] .hd-background img[data-entering] { opacity: 0; will-change: opacity; }
+[data-haku-display-theme] .hd-background img[data-entering="shown"] { opacity: 1; transition: opacity 1.2s linear; }
 [data-haku-display-theme] .hd-background-dim { position: absolute; inset: 0; background: #000; }

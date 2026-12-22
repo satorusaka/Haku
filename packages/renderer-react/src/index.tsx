@@ -70,6 +70,7 @@ export function DisplayGrid({ page, layout, profile, renderWidget, background = 
 export { clockTime, displayFirstWeekday, householdFormats, type DisplayFormats } from './display/formats.ts'
 export { StyledSurface, useDisplayStyle } from './display/surface.tsx'
 export { DisplayBackground, useBackdropTone } from './display/background.tsx'
+export { sampleImageColor } from './display/image-color.ts'
 export type { BackgroundImageUrl, BackgroundPhoto } from './display/background.tsx'
 export type { ImageSize } from './display/background.ts'
 export { backdropTone, keyRamp, coverSize, paintedWidth, shaderAnimates, shaderFallback, shaderFrame } from './display/background.ts'

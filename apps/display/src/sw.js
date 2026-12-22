@@ -7,6 +7,10 @@ const assets = /* HAKU_ASSETS */ []
 const images = 'haku-display-images'
 const imagePath = /^\/api\/v1\/runtime\/background-images\/[0-9a-f-]{36}\/renditions\/\d+$/
 const imageLimit = 48
+// The photos of Photos backgrounds (HAK-546), and the lists they come from. The page keeps what it plays next and drops the rest.
+const photos = 'haku-display-photos'
+const photoPath = /^\/api\/v1\/runtime\/photos\/[0-9a-f-]{36}\/renditions\/\d+$/
+const playlistPath = /^\/api\/v1\/runtime\/photo-playlists\/[0-9a-f-]{36}$/
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(version).then((cache) => cache.addAll([shell, ...assets])))
@@ -46,6 +50,26 @@ self.addEventListener('fetch', (event) => {
         await Promise.all(keys.slice(0, Math.max(0, keys.length - imageLimit)).map(key => cache.delete(key)))
       }
       return response
+    })())
+  } else if (photoPath.test(url.pathname)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(photos)
+      const saved = await cache.match(request.url)
+      if (saved) return saved
+      const response = await fetch(request)
+      if (response.ok) await cache.put(request.url, response.clone())
+      return response
+    })())
+  } else if (playlistPath.test(url.pathname)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(photos)
+      try {
+        const response = await fetch(request)
+        if (response.ok) await cache.put(request.url, response.clone())
+        // Haku answered: a list this display no longer shows is gone, saved or not.
+        if (response.status < 500) return response
+      } catch { /* The saved list plays offline. */ }
+      return (await cache.match(request.url)) ?? Response.error()
     })())
   } else if (assets.includes(url.pathname)) {
     event.respondWith((async () => (await (await caches.open(version)).match(url.pathname)) ?? fetch(request))())

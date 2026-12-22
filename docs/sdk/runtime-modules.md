@@ -326,7 +326,7 @@ export const { catalog, refresh, browse, search, resolve } = defineRuntimeModule
 - Studio's preview also asks `resolve`, one pick at a time and for the first page only, so put photos worth showing first and mark a pick that no longer exists as missing.
 - A release that stops declaring a kind of pick a display shows can't be installed as an update (`EXTENSION_UPDATE_BLOCKED`). Keep understanding old kinds.
 
-The server keeps photo lists and serves the photos ([Backgrounds](../architecture/visual-system.md)). Displays don't play them yet (HAK-546).
+The server keeps photo lists and serves the photos ([Backgrounds](../architecture/visual-system.md)).
 
 ### Calendars
 

@@ -3,10 +3,10 @@ import { RequestError } from "@haku/browser"
 import type { PhotoSource, V1Background } from "@haku/contracts"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { DisplayBackground } from "@haku/renderer-react"
+import { DisplayBackground, DisplaySurface, defaultDisplayStyle } from "@haku/renderer-react"
 import { useState } from "react"
 import { MemoryRouter } from "react-router"
-import { beforeEach, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { studioApi } from "@/api/client"
 import { SessionProvider } from "@/session/session"
 import { BackgroundPicker } from "./background-picker"
@@ -132,4 +132,34 @@ it("draws the photo on the canvas around its focus point, and the key colour unt
   const image = container.querySelector("img")!
   expect([image.getAttribute("src"), image.style.objectFit, image.style.objectPosition]).toEqual(["/photo.webp", "cover", "20% 40%"])
   expect((container.querySelector(".hd-background-dim") as HTMLElement).style.opacity).toBe("0.2")
+})
+
+describe("a display's photos", () => {
+  const screenCssPx = { width: 800, height: 480 }
+  const decoded = () => Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: () => Promise.resolve() })
+  const draw = (src: string, lowPower = false) => <DisplaySurface style={{ ...defaultDisplayStyle, lowPower }}>
+    <DisplayBackground background={{ ...saved(japan), blur: 40 }} screenCssPx={screenCssPx} photo={{ src, playing: true }} />
+  </DisplaySurface>
+  const layers = (container: HTMLElement) => [...container.querySelectorAll("img")].map(image => [image.getAttribute("src"), image.dataset.entering])
+
+  it("fades a new photo in once it is decoded, then drops the last one", async () => {
+    decoded()
+    const { container, rerender } = render(draw("/1"))
+    expect(layers(container)).toEqual([["/1", undefined]])
+    expect(container.querySelector("img")!.style.filter).toBe("")
+    rerender(draw("/2"))
+    expect(layers(container)).toEqual([["/1", undefined], ["/2", "waiting"]])
+    fireEvent.load(container.querySelectorAll("img")[1]!)
+    await waitFor(() => expect(layers(container)).toEqual([["/1", undefined], ["/2", "shown"]]))
+    fireEvent.transitionEnd(container.querySelectorAll("img")[1]!)
+    expect(layers(container)).toEqual([["/2", undefined]])
+  })
+
+  it("cuts to it in Low power", async () => {
+    decoded()
+    const { container, rerender } = render(draw("/1", true))
+    rerender(draw("/2", true))
+    fireEvent.load(container.querySelectorAll("img")[1]!)
+    await waitFor(() => expect(layers(container)).toEqual([["/2", undefined]]))
+  })
 })
