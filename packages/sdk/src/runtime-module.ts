@@ -84,6 +84,48 @@ export type RuntimeResponse = {
   text(): Promise<string>
   json<T = unknown>(): Promise<T>
 }
+export type RuntimeCalendarQuery = {
+  /** Dates such as `2026-12-22`, midnight in `zone`, or times with an offset. The end is exclusive, at most 400 days on. */
+  start: string
+  end: string
+  /** An IANA time zone. The household's by default. */
+  zone?: string
+  /** 1 to 500, which is the default. */
+  maxItems?: number
+  headers?: Record<string, string>
+}
+export type RuntimeCalendarEvent = {
+  /** The same for the same event on the same date each time the file is read. */
+  id: string
+  /** "Busy" for an event without one. */
+  title: string
+  /** UTC times. An all-day event runs from midnight to midnight in `zone`, and has its dates too. Ends are exclusive. */
+  start: string
+  end: string
+  allDay: boolean
+  startDate?: string
+  endDate?: string
+  location: string | null
+}
+export type RuntimeCalendar = {
+  status: number
+  ok: boolean
+  headers: Record<string, string>
+  /** The calendar's own name, when the file has one. */
+  name: string | null
+  events: RuntimeCalendarEvent[]
+  /** Whether there were more than `maxItems`. */
+  truncated: boolean
+}
+/** What `calendar` is asked for: one resource and civil dates in `zone`, the end exclusive, at most 160 days. */
+export type RuntimeCalendarDates = { key: string; start: string; end: string; zone: string; maxItems: number }
+/** An all-day event runs between the household's midnights, or names its dates in `startDate` and `endDate`. */
+export type RuntimeCalendarAnswer = {
+  events: (Pick<RuntimeCalendarEvent, 'title' | 'start' | 'end' | 'allDay'> & Partial<RuntimeCalendarEvent>)[]
+  /** Whether there were more events than `maxItems`. */
+  truncated?: boolean
+  ok?: boolean
+}
 /**
  * What happened on a connection the module opened. `open` comes after Haku reconnects. `dropped` has the connection
  * `*` and says how many messages were discarded while the module was busy.
@@ -98,13 +140,18 @@ export type RuntimeConnectionEvent = {
 }
 /** One item of a `choices` setting, as the Owner saved it. */
 export type RuntimeSettingChoice = { value: string; label: string; detail?: string }
+/** One link of an `addresses` setting: `ctx.address(key, id)` asks for it. The link itself stays with Haku. */
+export type RuntimeSettingAddress = { id: string; label: string; host: string }
 /** A `location` setting at the precision Haku granted. */
 export type RuntimeSettingPlace = { latitude: number; longitude: number }
 /**
  * A setting's value: text, a number for a `number` setting, a boolean for a `toggle`, the saved items of a `choices`
- * setting, a place (or null for None) for a `location` setting, or null when unset. Secrets are absent.
+ * or `addresses` setting, a place (or null for None) for a `location` setting, or null when unset. Secrets are absent.
  */
-export type RuntimeSettingValue = string | number | boolean | null | readonly RuntimeSettingChoice[] | RuntimeSettingPlace
+export type RuntimeSettingValue = string | number | boolean | null | readonly RuntimeSettingChoice[] | readonly RuntimeSettingAddress[] | RuntimeSettingPlace
+
+/** What `check` found at a link. Both are optional, up to 120 characters. */
+export type RuntimeAddressCheck = { label?: string | null; detail?: string | null }
 
 /** One search result for a `choices` setting. `group` heads a run of results, such as "Nearest first". At most 50. */
 export type RuntimeSettingOption = { value: string; label: string; detail?: string; meta?: string; group?: string }
@@ -112,8 +159,20 @@ export type RuntimeSettingOption = { value: string; label: string; detail?: stri
 export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
   /** Requests a declared host or local device. Redirects come back to the module; they are never followed. */
   fetch(url: string | URL, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<RuntimeResponse>
+  /**
+   * Reads a calendar file (iCalendar, `.ics`) of up to 10 MiB, under the same rules as `fetch`, and returns its events
+   * between `start` and `end`, earliest first. Repeating events come as one event per date. Throws when the answer isn't
+   * a calendar; any other answer than success has `ok: false` and no events. Haku keeps the file for two minutes, so
+   * asking for other dates costs no second download.
+   */
+  readCalendar(url: string | URL, options: RuntimeCalendarQuery): Promise<RuntimeCalendar>
   /** A handle for a secret setting, or `oauth` for the sign-in's access token. Haku puts the value in only where it may go. */
   secret(key: string): string
+  /**
+   * Stands for a link the Owner saved in an `addresses` setting. Pass it to `fetch` or `readCalendar` as the whole URL,
+   * with nothing added; Haku fills the link in, and it goes nowhere else.
+   */
+  address(key: string, id: string): string
   /**
    * An error to throw when the service refuses the Owner's API key, for an extension that declares `apiKey`. `reason` is
    * one sentence the Owner can act on, such as the permission the key is missing. The connection stops until they
@@ -202,7 +261,7 @@ export type RuntimeResolvedPhotos = { photos: RuntimePhoto[]; missing?: RuntimeP
 /**
  * The handlers a module's entry exports. `invoke` needs `actions: true`; `message` hears its connections; `history`
  * needs a `runtime.history` offer and returns null for a resource without history; `options` searches a `choices`
- * setting; `browse`, `search` and `resolve` need `runtime.photos`.
+ * setting; `check` names a link pasted for an `addresses` setting; `calendar` needs `runtime.calendar`; `browse`, `search` and `resolve` need `runtime.photos`.
  */
 export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
   catalog(ctx: RuntimeContext<Settings>): RuntimeResource[] | Promise<RuntimeResource[]>
@@ -210,8 +269,18 @@ export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> =
   invoke?(ctx: RuntimeContext<Settings>, request: { key: string; capability: string; action: string; args: Record<string, unknown> }): 'accepted' | 'declined' | Promise<'accepted' | 'declined'>
   message?(ctx: RuntimeContext<Settings>, events: RuntimeConnectionEvent[]): RuntimeReport[] | Promise<RuntimeReport[]>
   history?(ctx: RuntimeContext<Settings>, request: RuntimeHistoryRequest): RuntimeHistory | null | Promise<RuntimeHistory | null>
+  /**
+   * A calendar's events for the dates a widget shows, which can be months away. Return `ctx.readCalendar`'s answer as it
+   * is, or a list of events, or null when it can't be read now. Haku leaves out events on other dates.
+   */
+  calendar?(ctx: RuntimeContext<Settings>, request: RuntimeCalendarDates): RuntimeCalendarAnswer | null | Promise<RuntimeCalendarAnswer | null>
   /** Answers the search for a `choices` setting. `ctx.settings` holds the Owner's unsaved values. */
   options?(ctx: RuntimeContext<Settings>, key: string, request: { query: string }): RuntimeSettingOption[] | Promise<RuntimeSettingOption[]>
+  /**
+   * Reads a link the Owner pasted for an `addresses` setting, before Haku saves it. `label` is the name to save it
+   * under, and `detail` says what it holds, such as "42 events". Throw a sentence the Owner can act on when it is wrong.
+   */
+  check?(ctx: RuntimeContext<Settings>, request: { key: string; id: string }): RuntimeAddressCheck | Promise<RuntimeAddressCheck>
   /** What the Owner can pick: the top of the source for a null `path`, or what a collection's `path` holds. `today` is the household's date, such as 2026-12-22. */
   browse?(ctx: RuntimeContext<Settings>, request: { path: string | null; cursor: string | null; today: string }): RuntimePhotoPage | Promise<RuntimePhotoPage>
   /** Finds photos by text, with `runtime.photos.search`. */

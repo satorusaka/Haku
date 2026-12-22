@@ -16,14 +16,14 @@ import type { RuntimeChanges } from '../runtime/changes.ts'
 import { displayCookie, readDisplaySession } from './pairings.ts'
 import {
   importLocalSettings, readDisplaySettings, readHousehold, readRuntimeSettings, reportViewport, saveDisplaySettings,
-  saveHouseholdFormats, saveHouseholdLocation, saveHouseholdTimeZone, saveRuntimeSettings, setSettingsPin,
+  saveHouseholdFormats, saveHouseholdLocation, saveHouseholdPin, saveHouseholdTimeZone, saveRuntimeSettings,
 } from './settings.ts'
 
 /** Room for a background of 500 photos chosen one by one. */
 const settingsBytes = 256 * 1024
 const displayParams = z.strictObject({ displayId: z.uuid().toLowerCase() })
 
-/** Display settings (ADR-030), the settings PIN (ADR-029) and the household location for sunrise and sunset (ADR-027). */
+/** Display settings (ADR-030), the household's settings PIN (ADR-029) and the household location for sunrise and sunset (ADR-027). */
 export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, changes: RuntimeChanges) {
   // Connections adding, enabling or retiring resources can change the household's defaults (HAK-473).
   const followers = serveHouseholdFollowers(pool, ids => { for (const id of ids) changes.emit('display', id) })
@@ -41,25 +41,6 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
     const { expectedVersion, settings } = validate(v1DisplaySettingsWriteSchema, request.body)
     const saved = await auditedChange(pool, humanAudit(actor, request.id), 'display.settings', [displayId],
       db => saveDisplaySettings(db, actor.id, displayId, expectedVersion, settings))
-    changes.emit('display', displayId)
-    return saved
-  })
-
-  app.put('/api/v1/displays/:displayId/settings/pin', { bodyLimit: 1024 }, async request => {
-    const owner = await requireOwner(pool, request)
-    const { displayId } = validate(displayParams, request.params)
-    const { pin } = validate(v1SettingsPinWriteSchema, request.body)
-    const saved = await auditedChange(pool, humanAudit(owner, request.id), 'display.pin.set', [displayId],
-      db => setSettingsPin(db, owner.id, displayId, pin))
-    changes.emit('display', displayId)
-    return saved
-  })
-
-  app.delete('/api/v1/displays/:displayId/settings/pin', async request => {
-    const owner = await requireOwner(pool, request)
-    const { displayId } = validate(displayParams, request.params)
-    const saved = await auditedChange(pool, humanAudit(owner, request.id), 'display.pin.clear', [displayId],
-      db => setSettingsPin(db, owner.id, displayId, null))
     changes.emit('display', displayId)
     return saved
   })
@@ -92,6 +73,21 @@ export function registerDisplaySettingsRoutes(app: FastifyInstance, pool: Pool, 
     const formats = validate(v1HouseholdFormatsSchema, request.body)
     const saved = await auditedChange(pool, humanAudit(owner, request.id), 'household.formats.set', [],
       db => saveHouseholdFormats(db, formats))
+    changes.emit('household', '')
+    return saved
+  })
+
+  app.put('/api/v1/household/pin', { bodyLimit: 1024 }, async request => {
+    const owner = await requireOwner(pool, request)
+    const { pin } = validate(v1SettingsPinWriteSchema, request.body)
+    const saved = await auditedChange(pool, humanAudit(owner, request.id), 'household.pin.set', [], db => saveHouseholdPin(db, pin))
+    changes.emit('household', '')
+    return saved
+  })
+
+  app.delete('/api/v1/household/pin', async request => {
+    const owner = await requireOwner(pool, request)
+    const saved = await auditedChange(pool, humanAudit(owner, request.id), 'household.pin.clear', [], db => saveHouseholdPin(db, null))
     changes.emit('household', '')
     return saved
   })

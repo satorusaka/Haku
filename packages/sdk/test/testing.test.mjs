@@ -38,6 +38,47 @@ test('fills in secrets where they may go, and refuses hosts the extension doesn�
   assert.equal(module.logs[0].level, 'warn')
 })
 
+test('reads a calendar file as Haku does', async t => {
+  const module = await start(t, `${catalog}export async function refresh(ctx) {
+    const { events } = await ctx.readCalendar('https://api.example.com/' + ctx.secret('address'), { start: '2026-12-22', end: '2026-12-29' })
+    return ${report('{ value: events.length }')}
+  }`, {
+    settings: [{ key: 'address', label: 'Address', secret: true }], runtime: { network, sendTo: { address: ['api.example.com'] } },
+  }, { settings: { address: 'private.ics' }, household: { latitude: 1, longitude: 2, timeZone: 'Asia/Singapore' },
+    respond: ({ url }) => new Response(url.pathname === '/private.ics'
+      ? 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261201T010000Z\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR' : 'no') })
+  await module.catalog()
+  assert.deepEqual((await module.refresh())[0].value, { value: 7 })
+})
+
+test('asks for a calendar’s events on any dates, and throws for an answer Haku would refuse', async t => {
+  const code = `${catalog}export const refresh = () => []
+  export const calendar = (ctx, { key, start }) => ({ events: [{ title: key, start: key === 'bad' ? 'soon' : start + 'T01:00:00Z', end: start + 'T02:00:00Z', allDay: false }] })`
+  const module = await start(t, code, { runtime: { calendar: true } })
+  const report = await module.calendar('family', '2027-03-01', '2027-04-01')
+  assert.deepEqual([report.events[0].title, report.events[0].start], ['family', '2027-03-01T01:00:00.000Z'])
+  await assert.rejects(module.calendar('bad', '2027-03-01', '2027-04-01'), /CALENDAR_INVALID at \/events\/0/)
+  await assert.rejects((await start(t, code)).calendar('family', '2027-03-01', '2027-04-01'), /declare runtime.calendar/)
+})
+
+test('fills in a saved address, and names one the Owner pasted', async t => {
+  const settings = [{ key: 'pages', label: 'Pages', type: 'addresses', maxItems: 5, addresses: { item: 'page', guides: [{ title: 'Any', steps: ['Copy the link'] }] } }]
+  const runtime = { addresses: [{ setting: 'pages', purpose: 'Reads your pages' }] }
+  const module = await start(t, `${catalog}export const refresh = async ctx => { await ctx.fetch(ctx.address('pages', 'home')); return [] }
+  export const check = async (ctx, { key, id }) => {
+    const answer = await ctx.fetch(ctx.address(key, id))
+    if (!answer.ok) throw new Error('Gone')
+    return { label: await answer.text(), detail: '1 page' }
+  }`, { settings, runtime }, {
+    settings: { pages: [{ id: 'home', label: 'Home', url: 'https://pages.example.com/secret' }, { id: 'nas', url: 'http://nas.local/gone' }] },
+    respond: ({ url }) => url.pathname === '/secret' ? new Response('Our page') : new Response('', { status: 404 }),
+  })
+  await module.refresh(['a'])
+  assert.equal(module.requests[0].url.href, 'https://pages.example.com/secret')
+  assert.deepEqual(await module.check('pages', 'home'), { label: 'Our page', detail: '1 page' })
+  await assert.rejects(module.check('pages', 'nas'), /check: Gone/)
+})
+
 test('refuses settings an Owner couldn’t save', async t => {
   await assert.rejects(start(t, `${catalog}export const refresh = () => []`, { settings: [{ key: 'apiKey', label: 'API key', secret: true }] }), /apiKey: /)
 })

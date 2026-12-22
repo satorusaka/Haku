@@ -5,6 +5,7 @@ import type { IncomingMessage, RequestOptions } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { createDevices, Refused } from './devices.ts'
 import type { Destination, DeviceOptions } from './devices.ts'
+import { connectionSettingType, readAddresses } from '@haku/contracts'
 import type { PhotoImage } from '@haku/contracts'
 import type { RunnerLimits } from './protocol.ts'
 
@@ -29,6 +30,18 @@ export type BrokerOptions = DeviceOptions & {
   respond?: (request: { url: string; method: string; headers: Record<string, string>; body?: string }) => Promise<RawResponse>
 }
 
+/** The links in a connection's `addresses` settings, by setting and id: `calendars.a1b2c3` (HAK-554). */
+export function savedAddresses(runtime: DeviceOptions['runtime'], values: Record<string, string>) {
+  return new Map(runtime.settings.filter(setting => connectionSettingType(setting) === 'addresses')
+    .flatMap(({ key }) => readAddresses(values[key] ?? '[]').map(({ id, url }) => [`${key}.${id}`, new URL(url)] as const)))
+}
+/** What of a link must never be repeated: all of it, and the part after the host, which holds the secret. */
+export const addressSecrets = (addresses: Iterable<URL>) => [...addresses].flatMap(({ href, pathname, search }) => {
+  const rest = pathname + search
+  if (rest.length <= 4) return [href]
+  try { return [href, rest, decodeURI(rest)] } catch { return [href, rest] }
+})
+
 /** Haku refreshes an access token this long before the provider says it expires. */
 const refreshEarlyMs = 60_000
 
@@ -38,6 +51,9 @@ export function createBroker(options: BrokerOptions) {
   const devices = createDevices(options)
   const secrets = new Map<string, { value: string | undefined; sendTo: Set<string> }>(runtime.settings.filter(setting => setting.secret)
     .map(setting => [setting.key, { value: values[setting.key], sendTo: new Set(setting.sendTo) }]))
+  const addresses = savedAddresses(runtime, values)
+  const hidden = addressSecrets(addresses.values())
+  const wholeAddress = new RegExp(`^\\u2063haku-secret:${nonce}:([a-z][A-Za-z0-9]{0,31})\\.([a-z0-9]{1,16})\\u2063$`)
   const handle = new RegExp(`\\u2063haku-secret:${nonce}:([a-z][A-Za-z0-9]{0,31})\\u2063`, 'g')
   const encodedHandle = new RegExp(`%E2%81%A3haku-secret(?::|%3A)${nonce}(?::|%3A)([a-z][A-Za-z0-9]{0,31})%E2%81%A3`, 'gi')
   const signIn = runtime.oauth
@@ -55,6 +71,12 @@ export function createBroker(options: BrokerOptions) {
   let tokens = limits.burst
   let refilled = clock()
   const stats = { requests: 0, refused: 0, bytesIn: 0, refusedBy: Object.create(null) as Record<string, number> }
+
+  /** The saved link a request's URL stands for, when it is one. */
+  function addressAt(url: string) {
+    const [, key, id] = wholeAddress.exec(url) ?? []
+    return key === undefined ? undefined : addresses.get(`${key}.${id}`)
+  }
 
   /** Puts secret values in place of handles, refusing any handle this destination may not receive. */
   function substitute(text: string, destination: string, inUrl = false) {
@@ -108,10 +130,14 @@ export function createBroker(options: BrokerOptions) {
     }
   }
 
-  async function requestFor(raw: string, photo = false): Promise<RawResponse> {
+  async function requestFor(raw: string, photo = false, maxBytes = photo ? limits.photoBytes : limits.responseBytes): Promise<RawResponse> {
     const request = JSON.parse(raw) as { url?: unknown; method?: unknown; headers?: unknown; body?: unknown }
     stats.requests++
-    const url = typeof request.url === 'string' ? URL.parse(request.url) : null
+    const given = typeof request.url === 'string' ? request.url : ''
+    const saved = wholeAddress.exec(given)
+    const url = saved ? addressAt(given) ?? null : URL.parse(given)
+    if (saved && !url) throw new Refused(`There is no address "${saved[2]}" in ${saved[1]}.`)
+    if (!url && /haku-secret/.test(given)) throw new Refused('Use ctx.address as the whole address, with nothing added.')
     if (!url) throw new Refused('Not a URL.')
     if (!['http:', 'https:'].includes(url.protocol)) throw new Refused(`Protocol ${url.protocol} is not allowed.`)
     const method = String(request.method ?? 'GET').toUpperCase()
@@ -120,13 +146,13 @@ export function createBroker(options: BrokerOptions) {
     take()
     if (!photo) inFlight++
     try {
-      const to = await devices.check(url)
+      const to = saved ? await devices.checkAddress(url, saved[1]!) : await devices.check(url)
       if (signIn && oauthHandle.test(raw)) secrets.get('oauth')!.value = await accessToken()
       // URL parsing percent-encodes the handle's separator, so decode it before substituting, then encode the value.
-      const path = substitute((url.pathname + url.search).replace(encodedHandle, (_match, key: string) => `⁣haku-secret:${nonce}:${key}⁣`), to.destination, true)
+      const path = saved ? url.pathname + url.search : substitute((url.pathname + url.search).replace(encodedHandle, (_match, key: string) => `⁣haku-secret:${nonce}:${key}⁣`), to.destination, true)
       const headers: Record<string, string> = {}
-      const given = request.headers && typeof request.headers === 'object' ? request.headers as Record<string, unknown> : {}
-      for (const [name, value] of Object.entries(given)) {
+      const sent = request.headers && typeof request.headers === 'object' ? request.headers as Record<string, unknown> : {}
+      for (const [name, value] of Object.entries(sent)) {
         if (!headerName.test(name)) throw new Refused(`Header ${name.slice(0, 64)} is not allowed.`)
         if (handled.test(name)) continue
         const text = substitute(String(value), to.destination)
@@ -136,7 +162,7 @@ export function createBroker(options: BrokerOptions) {
       const body = typeof request.body === 'string' ? substitute(request.body, to.destination) : undefined
       const cookies = jar.get(url.origin)
       if (cookies?.size) headers.cookie = [...cookies].map(([key, value]) => `${key}=${value}`).join('; ')
-      return await send(url, to, method, path, headers, body, photo ? limits.photoBytes : limits.responseBytes)
+      return await send(url, to, method, path, headers, body, maxBytes)
     } finally { if (!photo) inFlight-- }
   }
 
@@ -263,12 +289,22 @@ export function createBroker(options: BrokerOptions) {
   function refuse(raw: string) {
     stats.refused++
     let host = 'unknown'
-    try { host = URL.parse(String((JSON.parse(raw) as { url?: unknown }).url))?.host || 'unknown' } catch { /* not JSON */ }
+    try {
+      const url = String((JSON.parse(raw) as { url?: unknown }).url)
+      host = (addressAt(url) ?? URL.parse(url))?.host || 'unknown'
+    } catch { /* not JSON */ }
     if (Object.hasOwn(stats.refusedBy, host) || Object.keys(stats.refusedBy).length < 32) stats.refusedBy[host] = (stats.refusedBy[host] ?? 0) + 1
+  }
+
+  /** What a module hears about a request that failed, counted when Haku refused it. */
+  function problem(raw: string, error: unknown) {
+    if (error instanceof Refused) refuse(raw)
+    return redact(error instanceof Error ? error.message : 'The request failed.')
   }
 
   /** Removes secret values from a message the module will read. */
   function redact(message: string) {
+    for (const text of hidden) message = message.split(text).join('…')
     for (const { value } of secrets.values()) if (value) message = message.split(value).join('…')
     for (const token of [oauthState?.accessToken, oauthState?.refreshToken]) if (token) message = message.split(token).join('…')
     return message
@@ -340,10 +376,10 @@ export function createBroker(options: BrokerOptions) {
     /** Answers a module's request as JSON: the response, or `{ error }`. Never echoes a secret value back. */
     async fetch(raw: string) {
       try { return JSON.stringify(await fetchFor(raw)) }
-      catch (error) {
-        if (error instanceof Refused) refuse(raw)
-        return JSON.stringify({ error: redact(error instanceof Error ? error.message : 'The request failed.') })
-      }
+      catch (error) { return JSON.stringify({ error: problem(raw, error) }) }
     },
+    /** Fetches a calendar file for the module (HAK-551), under the same rules as `fetch` but up to `calendarBytes`. */
+    calendar: (raw: string) => requestFor(raw, false, limits.calendarBytes),
+    problem,
   }
 }

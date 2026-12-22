@@ -47,7 +47,7 @@ async function mockOverview(page: Page, { role = "owner", seen = {} as Record<st
     }
     const display = displays.find(item => path.includes(item.id))
     if (display && path.endsWith("/live")) return ok({ displayId: display.id, snapshot: { revisionId: display.activeRevisionId, projectionVersion: 1, configuration, definitions: [], widgets: [], navigation: null } })
-    if (display && path.endsWith("/settings")) return ok({ version: 1, settings: defaultDisplaySettings, pinSet: false, viewport: null, schedule: { source: "custom", timeZone: "Asia/Singapore", days: [] } })
+    if (display && path.endsWith("/settings")) return ok({ version: 1, settings: defaultDisplaySettings, viewport: null, schedule: { source: "custom", timeZone: "Asia/Singapore", days: [] } })
     return route.fulfill({ status: 404, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Not found", status: 404, code: "NOT_FOUND" }) })
   })
   return asked

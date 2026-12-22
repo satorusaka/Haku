@@ -1,6 +1,6 @@
 import "@haku/renderer-react/v3.css"
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
-import { boundIds, calendarRangeFor, policiesFor, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
+import { boundIds, calendarRangeFor, policiesFor, readAgainMs, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
 import { alignListUnits, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, v3FootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Preset, type V3Registry } from "@haku/contracts/v3"
 import { useSelectionPhoto } from "@/features/backgrounds/photo-data"
@@ -290,7 +290,8 @@ function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, time
     if (!manifest || !spaceId || !keys.length) return
     const abort = new AbortController()
     const paths = spacePaths(spaceId)
-    void Promise.all(keys.map(async (key): Promise<[string, RuntimeResource]> => {
+    let timer: number | undefined
+    const read = () => void Promise.all(keys.map(async (key): Promise<[string, RuntimeResource]> => {
       const ids = boundIds(widget.bindings[key])
       // An input may read another window at this size (HAK-488) or the Owner's period (P-HAK-18).
       if (manifest.inputs[key]!.history) return [key, await readHistory(paths, manifest, key, ids, abort.signal, names(key), { footprint, settings: widget.settings })]
@@ -298,8 +299,13 @@ function useRequested(entry: CatalogEntry | undefined, widget: DraftWidget, time
       // Several calendars (HAK-353) read in one request, merged by the server in binding order.
       return [key, range ? await readCalendarRange(paths, manifest, key, ids, range, abort.signal)
         : { id: ids.join(","), label: "", capability: manifest.inputs[key]!.capability, report: null, availability: "unavailable", actions: [], complete: false }]
-    })).then(entries => { if (!abort.signal.aborted) setRequested(Object.fromEntries(entries)) }).catch(() => undefined)
-    return () => abort.abort()
+    })).then(entries => {
+      if (abort.signal.aborted) return
+      setRequested(Object.fromEntries(entries))
+      if (entries.some(([key, resource]) => !manifest.inputs[key]!.history && resource.availability === "unavailable")) timer = window.setTimeout(read, readAgainMs)
+    }).catch(() => undefined)
+    read()
+    return () => { abort.abort(); window.clearTimeout(timer) }
     // The signature covers everything the reads depend on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature, manifest])

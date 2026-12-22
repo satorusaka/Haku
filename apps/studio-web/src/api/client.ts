@@ -4,6 +4,7 @@ import type { LabelledPick, V1IntegrationProvider } from "@haku/contracts"
 import {
   v1AboutSchema,
   v1AboutReleasesSchema,
+  v1IntegrationAddressCheckSchema,
   v1IntegrationAddressTestSchema,
   v1IntegrationSettingOptionsSchema,
   v1AccountSchema,
@@ -210,17 +211,15 @@ export const studioApi = {
     apiV1(`/displays/${path(displayId)}/settings`, v1DisplaySettingsDocumentSchema, { signal }),
   saveDisplaySettings: (displayId: string, expectedVersion: number, settings: V1DisplaySettings) =>
     apiV1(`/displays/${path(displayId)}/settings`, v1DisplaySettingsDocumentSchema, { method: "PUT", body: { expectedVersion, settings } }),
-  /** Owner only. The display checks the PIN itself, so it works offline (ADR-029). */
-  setSettingsPin: (displayId: string, pin: string) =>
-    apiV1(`/displays/${path(displayId)}/settings/pin`, v1DisplaySettingsDocumentSchema, { method: "PUT", body: { pin } }),
-  clearSettingsPin: (displayId: string) =>
-    apiV1(`/displays/${path(displayId)}/settings/pin`, v1DisplaySettingsDocumentSchema, { method: "DELETE" }),
   household: (signal?: AbortSignal) => apiV1("/household", v1HouseholdSchema, { signal }),
   /** Owner only. Sunrise and sunset for Automatic appearance come from this location (ADR-027). */
   setHouseholdLocation: (location: V1HouseholdLocation) => apiV1("/household/location", v1HouseholdSchema, { method: "PUT", body: location }),
   clearHouseholdLocation: () => apiV1("/household/location", v1HouseholdSchema, { method: "DELETE" }),
   setHouseholdTimeZone: (timeZone: string | null) => apiV1("/household/time-zone", v1HouseholdSchema, { method: "PUT", body: { timeZone } }),
   setHouseholdFormats: (formats: V1HouseholdFormats) => apiV1("/household/formats", v1HouseholdSchema, { method: "PUT", body: formats }),
+  /** Owner only. Displays check the PIN themselves, so it works offline (ADR-029). */
+  setHouseholdPin: (pin: string) => apiV1("/household/pin", v1HouseholdSchema, { method: "PUT", body: { pin } }),
+  clearHouseholdPin: () => apiV1("/household/pin", v1HouseholdSchema, { method: "DELETE" }),
   /** The sources widgets that follow the household use (P-HAK-17). */
   householdDefaults: (signal?: AbortSignal) => apiV1("/household/defaults", v1HouseholdDefaultsDocumentSchema, { signal }),
   setHouseholdDefaults: (defaults: V1HouseholdDefaults) => apiV1("/household/defaults", v1HouseholdDefaultsDocumentSchema, { method: "PUT", body: defaults }),
@@ -286,6 +285,9 @@ export const studioApi = {
   /** Tests an address typed for an extension's device setting, without saving it (HAK-233). */
   testIntegrationAddress: (body: { extensionId: string; key: string; value: string } | { kind: ConnectionKind; endpoint: string }) =>
     apiV1("/integrations/address-test", v1IntegrationAddressTestSchema, { method: "POST", body }),
+  /** Asks an extension's code what a pasted link is, without saving it (HAK-554). */
+  checkIntegrationAddress: (body: { extensionId: string; key: string; url: string }) =>
+    apiV1("/integrations/address-check", v1IntegrationAddressCheckSchema, { method: "POST", body }),
   testIntegration: (body: ConnectionConfig) => apiV1("/integrations/test", v1IntegrationTestSchema, { method: "POST", body }),
   /** Connections start with device control on unless allowDeviceControl is false. */
   createIntegration: (body: Omit<ConnectionConfig, "name"> & { name?: string; allowDeviceControl: boolean }) => apiV1("/integrations", v1IntegrationSchema, { method: "POST", body }),

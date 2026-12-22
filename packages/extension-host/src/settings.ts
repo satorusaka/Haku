@@ -1,5 +1,26 @@
-import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue } from '@haku/contracts'
-import type { FieldIssue, V1ExtensionManifest } from '@haku/contracts'
+import { randomBytes } from 'node:crypto'
+import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue, readAddressEdits, readAddresses, readSecretAddress } from '@haku/contracts'
+import type { FieldIssue, V1ExtensionConnectionSetting, V1ExtensionManifest, V1SavedAddress } from '@haku/contracts'
+
+/**
+ * The list an Owner saves for an `addresses` setting (HAK-554): a new link gets an id, and a saved one keeps its link
+ * unless they paste another. The reasons never repeat a link.
+ */
+function mergeAddresses(setting: V1ExtensionConnectionSetting, value: string, stored: string | undefined): V1SavedAddress[] | string {
+  const before = new Map(readAddresses(stored ?? '[]').map(item => [item.id, item]))
+  const out: V1SavedAddress[] = []
+  for (const edit of readAddressEdits(value) ?? []) {
+    const known = edit.id === undefined ? undefined : before.get(edit.id)
+    if (edit.url === undefined && !known) return `Paste the address of ${edit.label ?? 'each item'} in ${setting.label}.`
+    const url = readSecretAddress(edit.url ?? known!.url)
+    if (!url) return `${edit.label ?? 'What you pasted'} isn’t a web address.`
+    const item = { id: edit.id ?? randomBytes(6).toString('hex'), label: edit.label ?? known?.label ?? url.host.slice(0, 120), url: url.href }
+    const same = out.find(other => other.url === item.url || other.id === item.id)
+    if (same) return `${same.label} is already in ${setting.label}.`
+    out.push(item)
+  }
+  return out
+}
 
 /**
  * Checks an Owner's connection settings against the manifest's `connection` declaration. A setting left out keeps its
@@ -25,6 +46,13 @@ export function checkSettings(declaration: V1ExtensionManifest['connection'], in
     const problem = connectionSettingValueIssue(setting, value)
     if (problem) {
       issues.push({ path: `/settings/${setting.key}`, code: 'invalid', message: problem })
+      continue
+    }
+    if (type === 'addresses') {
+      const items = mergeAddresses(setting, value, stored?.[setting.key])
+      if (typeof items === 'string') issues.push({ path: `/settings/${setting.key}`, code: 'invalid', message: items })
+      else if (items.length) values[setting.key] = JSON.stringify(items)
+      else if (setting.required) issues.push({ path: `/settings/${setting.key}`, code: 'required', message: `Enter ${setting.label}.` })
       continue
     }
     values[setting.key] = type === 'number' ? String(Number(value)) : value

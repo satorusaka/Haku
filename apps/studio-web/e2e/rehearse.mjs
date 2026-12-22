@@ -24,6 +24,8 @@ import { migrateV1Schema, readV1Migrations } from '../../../apps/server/src/v1/s
 import { seedV3Builtins } from '../../../apps/server/src/v1/modules/widgets/v3-builtins.ts'
 import { fakeGitHubDevice, fakeGitHubExtensions, githubRawFromContents } from '../../../apps/server/test-support/fake-github-extensions.mjs'
 import { fakeHomeAssistant } from '../../../apps/server/test-support/fake-ha-v1.mjs'
+import { fakeCalendar } from './fake-calendars.mjs'
+import { fakeOpenMeteo } from './fake-open-meteo.mjs'
 import { createTemperatureFixture } from '../../../examples/sample-temperature/provider.mjs'
 
 const root = process.env.HAKU_REHEARSAL_DIR
@@ -192,7 +194,9 @@ try {
   // The Home Assistant connector permits cleartext only to private addresses.
   const fixtureAddress = Object.values(networkInterfaces()).flat().find(item =>
     item?.family === 'IPv4' && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(item.address))?.address
-  integrations = createIntegrationLifecycle(pool, randomBytes(32))
+  integrations = createIntegrationLifecycle(pool, randomBytes(32), {
+    runtimeTesting: { ...fakeOpenMeteo, respond: async request => fakeCalendar(request.url) ?? fakeOpenMeteo.respond(request) },
+  })
   displayEvents = createDisplayEvents(pool, integrations.observations)
   commands = createRuntimeCommands(pool, integrations)
   const code = opaqueToken()

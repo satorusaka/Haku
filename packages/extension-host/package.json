@@ -2,10 +2,13 @@
   "name": "@haku/extension-host",
   "private": true,
   "type": "module",
-  "exports": { "./*": "./src/*.ts" },
+  "exports": {
+    "./*": "./src/*.ts"
+  },
   "dependencies": {
     "@haku/contracts": "*",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "ical.js": "2.2.1",
     "quickjs-emscripten-core": "0.32.0",
     "ws": "8.23.0",
     "zod": "4.6.7"
