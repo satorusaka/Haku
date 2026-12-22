@@ -1,16 +1,30 @@
 import type { PhotoPageView } from "@haku/contracts"
 import { describe, expect, it } from "vitest"
-import { choosePhoto, groupCollections, intervalItems, missingLabels, photosOf, picksSummary, samePick } from "./photos"
+import { choosePhoto, groupCollections, intervalItems, missingLabels, photoDays, photosOf, picksSummary, samePick } from "./photos"
 
 const album = (id: string, count?: number) => ({ kind: "album", id, label: id, group: "Albums", ...(count === undefined ? {} : { count }) })
 const picks = [{ kind: "album", id: "a", label: "Japan 2026" }, { kind: "favourites", label: "Favourites" }]
 
 describe("Photos backgrounds in Studio", () => {
   it("starts with the usual playback and keeps what was set when the picks change", () => {
-    const first = photosOf("one", picks, null)
+    const first = photosOf("one", "collections", picks, null)
     expect(first).toEqual({ type: "photos", source: { integrationId: "one", show: "collections", picks }, order: "shuffle", interval: 300, orientation: "match", dim: 0, blur: 0 })
-    const next = photosOf("two", picks.slice(1), { ...first, order: "newest", dim: 20 })
+    const next = photosOf("two", "collections", picks.slice(1), { ...first, order: "newest", dim: 20 })
     expect([next.source.integrationId, next.source.picks.length, next.order, next.dim]).toEqual(["two", 1, "newest", 20])
+  })
+
+  it("puts photos under the day they were taken, with the year when it isn't this one", () => {
+    const photo = (id: string, takenAt?: string) => ({ id, thumbnail: `/${id}`, ...(takenAt ? { takenAt } : {}) })
+    const days = photoDays([photo("a", "2026-04-09T23:50:00"), photo("b", "2026-04-09T08:00:00"), photo("c", "2025-04-08T08:00:00"), photo("d"), photo("e", "2026-04-09T01:00:00Z")], 2026)
+    expect(days.map(({ label, photos }) => [label, photos.map(({ id }) => id)])).toEqual([
+      ["Thu 9 April", ["a", "b"]], ["Tue 8 April 2025", ["c"]], [null, ["d"]], ["Thu 9 April", ["e"]],
+    ])
+  })
+
+  it("counts chosen photos that were deleted, since they have no names", () => {
+    const chosen = ["a", "b", "c"].map(id => ({ kind: "photo", id }))
+    expect(missingLabels(chosen, chosen.slice(0, 1))).toBe("1 photo was deleted")
+    expect(missingLabels(chosen, chosen.slice(1))).toBe("2 photos were deleted")
   })
 
   it("tells picks apart by kind and id", () => {

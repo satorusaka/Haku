@@ -14,7 +14,8 @@ const imageParams = sourceParams.extend({ key: z.string().regex(/^[\w-]{43}$/) }
 const browseQuery = z.strictObject({ path: photoPathSchema.optional(), cursor: photoCursorSchema.optional() })
 const searchQuery = z.strictObject({ query: z.string().trim().min(1).max(200), cursor: photoCursorSchema.optional() })
 const playlistParams = z.strictObject({ playlistId: z.uuid().toLowerCase() })
-const playlistQuery = z.strictObject({ order: z.enum(['shuffle', 'newest', 'oldest']).default('shuffle') })
+// Each Photos widget has a shuffle of its own, so two on one album don't show the same photos.
+const playlistQuery = z.strictObject({ order: z.enum(['shuffle', 'newest', 'oldest']).default('shuffle'), widget: z.uuid().toLowerCase().optional() })
 const photoParams = z.strictObject({ photoId: z.uuid().toLowerCase(), width: screenPixels })
 
 /** Photos from connections (HAK-543): Studio's pickers, for Editors too, and what paired displays show. */
@@ -60,7 +61,8 @@ export function registerPhotoRoutes(app: FastifyInstance, pool: Pool, photos: Ph
   app.get('/api/v1/runtime/photo-playlists/:playlistId', async request => {
     const session = await readDisplaySession(pool, request.cookies[displayCookie])
     const { playlistId } = validate(playlistParams, request.params)
-    return readDisplayPlaylist(pool, session.displayId, playlistId, validate(playlistQuery, request.query).order)
+    const { order, widget } = validate(playlistQuery, request.query)
+    return readDisplayPlaylist(pool, session.displayId, playlistId, order, widget)
   })
 
   // A paired display may load only the photos in its own lists.

@@ -1,6 +1,7 @@
 import { v2StandardCapabilities } from '../v2-capabilities.ts'
 import type { V3ComplicationManifest, V3Diagnostic, V3Manifest, V3Package, V3Registry } from './types.ts'
 import { byteLimit, bytes, complicationSchema, developmentEnvelope, duplicateKey, error, guardData, manifestSchema, pointerPart } from './wire.ts'
+import type { PhotoSelection } from '../photos.ts'
 import { checkComplication } from './complication.ts'
 import { checkBindings } from './semantics.ts'
 import { checkDrawer } from './drawer.ts'
@@ -50,6 +51,12 @@ export {
 /** True for a widget package; complications have no layouts and can't be placed on a page by themselves. */
 export const isWidget = (manifest: V3Package): manifest is V3Manifest => manifest.kind === 'widget'
 export const isComplication = (manifest: V3Package): manifest is V3ComplicationManifest => manifest.kind === 'complication'
+
+/** What a placed widget's photos setting shows (HAK-548), or null while nothing is chosen or without such a setting. */
+export function chosenPhotos(manifest: Pick<V3Manifest, 'settings'>, settings: Record<string, unknown> | undefined): PhotoSelection | null {
+  const key = Object.keys(manifest.settings).find(name => manifest.settings[name]!.kind === 'photos')
+  return key ? settings?.[key] as PhotoSelection | null | undefined ?? null : null
+}
 
 /** Validate a widget or complication package. Every diagnostic carries a shared code for the CLI, Studio and server. */
 export function validateManifest(raw: unknown, registry: V3Registry = standardRegistry): V3Diagnostic[] {

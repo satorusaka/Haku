@@ -26,12 +26,14 @@ export const photoImageSchema = z.union([
 export type PhotoImage = z.infer<typeof photoImageSchema>
 
 const pixels = z.int().min(1).max(100_000)
+/** When a photo was taken. Without an offset it is the clock where it was taken. */
+const takenAt = z.iso.datetime({ offset: true, local: true })
 /** A photo as `resolve` gives it. Its size is as shown, after any rotation the file asks for. */
 export const sourcePhotoSchema = z.object({
   id: text(300), width: pixels, height: pixels, image: photoImageSchema,
   /** The point to keep in view when the photo is cropped, from 0 to 1 on each axis. The centre when left out. */
   focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
-  takenAt: z.iso.datetime({ offset: true, local: true }).optional(),
+  takenAt: takenAt.optional(),
   place: text(200).optional(), album: text(200).optional(), people: z.array(text(120)).max(20).optional(),
 })
 export type SourcePhoto = z.infer<typeof sourcePhotoSchema>
@@ -44,7 +46,7 @@ export const photoCollectionSchema = photoPickSchema.extend({
 })
 export type PhotoCollection = z.infer<typeof photoCollectionSchema>
 /** A photo in the picker, small enough to show in a grid. */
-export const photoThumbnailSchema = z.object({ id: text(300), image: photoImageSchema, label: text(200).optional(), width: pixels.optional(), height: pixels.optional() })
+export const photoThumbnailSchema = z.object({ id: text(300), image: photoImageSchema, label: text(200).optional(), width: pixels.optional(), height: pixels.optional(), takenAt: takenAt.optional() })
 export type PhotoThumbnail = z.infer<typeof photoThumbnailSchema>
 
 /** The most collections and photos in one answer to `browse` or `search`. */
@@ -94,10 +96,12 @@ export const photoPlaylistSchema = z.strictObject({
   id: z.uuid(), version: z.int().nonnegative(), photos: z.array(playlistPhotoSchema).max(resolvedPhotosMax),
 })
 export type PhotoPlaylist = z.infer<typeof photoPlaylistSchema>
-/** The photo lists behind a display's backgrounds: its own (`pageId` null) and its published pages'. */
+const listed = { playlistId: z.uuid(), version: z.int().nonnegative(), count: z.int().nonnegative() }
+/** The photo lists behind a display's backgrounds, its own (`pageId` null) and its published pages', and behind its Photos widgets. */
 export const displayPhotosSchema = z.strictObject({
   version: z.string().max(64),
-  backgrounds: z.array(z.strictObject({ pageId: z.uuid().nullable(), playlistId: z.uuid(), version: z.int().nonnegative(), count: z.int().nonnegative() })),
+  backgrounds: z.array(z.strictObject({ pageId: z.uuid().nullable(), ...listed })),
+  widgets: z.array(z.strictObject({ widgetId: z.uuid(), ...listed })),
 })
 export type DisplayPhotos = z.infer<typeof displayPhotosSchema>
 
@@ -119,7 +123,9 @@ export type PhotoPageView = z.infer<typeof photoPageSchema>
 export const photoPreviewRequestSchema = z.strictObject({ picks: z.array(labelledPickSchema).min(1).max(chosenPhotosMax) })
 /** A few of the photos the picks would show, of either shape, and the picks the source no longer has. Images are Haku's own paths. */
 export const photoPreviewSchema = z.strictObject({
-  photos: z.array(sourcePhotoSchema.pick({ width: true, height: true, focus: true }).extend({ image: z.string() })),
+  photos: z.array(sourcePhotoSchema.pick({ width: true, height: true, focus: true, takenAt: true, place: true, album: true }).extend({ image: z.string() })),
   missing: z.array(photoPickSchema),
+  /** The first of the chosen photos, by the source's own ids. Empty for collections. */
+  chosen: z.array(photoThumbnailSchema.pick({ id: true }).extend({ thumbnail: z.string() })),
 })
 export type PhotoPreview = z.infer<typeof photoPreviewSchema>

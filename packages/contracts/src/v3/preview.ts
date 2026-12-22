@@ -1,6 +1,7 @@
 // Widget previews (doc 30, HAK-278). A package can carry made-up sample data that the catalog, the gallery and the CLI
 // draw it with, and that the host redacts into a loading skeleton. Previews never hold the household's real data.
 import { v3FootprintCovers, v3FootprintKey, v3IsFootprintRange } from './footprints.ts'
+import { photoSelectionSchema } from '../photos.ts'
 import { v2ReportValidator, v2SampleValue } from '../v2-capabilities.ts'
 import type { V3Diagnostic, V3Manifest, V3Preview, V3PreviewSample, V3Registry } from './types.ts'
 import { validSetting } from './semantics.ts'
@@ -13,6 +14,7 @@ import { isListInput, listEntrySchema, listInputLimit, listReport } from './list
 /** The moment a preview shows unless it pins its own: 10:09:30 on Saturday 12 December 2026, in UTC. */
 export const previewDefaults = { at: '2026-12-12T10:09:30', zone: 'UTC' } as const
 
+const samplePhotos = photoSelectionSchema.parse({ source: { integrationId: '00000000-0000-4000-8000-000000000000', show: 'collections', picks: [{ kind: 'sample', label: 'Photos' }] } })
 const civil = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/
 const validZone = (zone: string) => {
   try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true } catch { return false }
@@ -99,7 +101,9 @@ export function previewData(manifest: V3Manifest, footprint: string, registry: V
   const now = previewInstant(preview.at, timeZone)
   const authored = { ...preview.reports, ...own?.reports }
   const generated: string[] = []
-  const settings = { ...preview.settings, ...own?.settings }
+  // A photos setting previews as chosen, with the host's sample photo.
+  const chosen = Object.fromEntries(Object.entries(manifest.settings).flatMap(([key, setting]) => setting.kind === 'photos' ? [[key, samplePhotos]] : []))
+  const settings = { ...chosen, ...preview.settings, ...own?.settings }
   const reports = Object.fromEntries(Object.entries(manifest.inputs).map(([alias, input]) => {
     if (Object.hasOwn(authored, alias)) return [alias, authored[alias]!]
     generated.push(alias)

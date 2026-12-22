@@ -217,6 +217,8 @@ const setting = z.discriminatedUnion('kind', [
     .refine(s => Array.isArray(s.options) || s.offeredBy === undefined, 'offeredBy narrows fixed options; options from an input are already what it offers.')
     .refine(s => !Array.isArray(s.options) || new Set(s.options.map(o => o.value)).size === s.options.length, 'Use distinct option values.'),
   z.strictObject({ kind: z.literal('optionIcons'), label: title, default: z.record(optionValue, iconNameSchema), options: ref }),
+  // HAK-548: photos from a connection. The Owner's choice is the only value it can hold.
+  z.strictObject({ kind: z.literal('photos'), label: title, default: z.null() }),
 ])
 const packageKey = z.string().max(128).regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/)
 const release = z.string().max(64).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/)
@@ -275,7 +277,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
     shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose']), z.strictObject({vertical:length,start:length,end:length})]).optional(),
     lit: z.strictObject({ when: conditions.min(1), mixed: conditions.optional(), tint: ref.optional() }).optional(),
     attention: conditions.min(1).optional(),
-    artwork: z.strictObject({ image:ref, when:conditions.min(1).optional(), fill:z.enum(['tint','image']).optional() }).optional(),
+    artwork: z.strictObject({ image:ref, when:conditions.min(1).optional(), fill:z.enum(['tint','image']).optional(), scrim:conditions.min(1).optional() }).optional(),
     tint: z.strictObject({ map: z.literal('weather'), value: ref }).optional(),
     // Doc 35: where a page layout's background comes from. Pages never draw the tile surface.
     background: z.enum(['page','theme','own']).optional(),

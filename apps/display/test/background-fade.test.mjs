@@ -15,6 +15,7 @@ test('at rest the current page background is fully shown', () => {
 test('only image and shader backgrounds fade; a solid colour slides with its page', () => {
   assert.equal(blends({ type: 'image', imageId: 'x', fit: 'fill', focus: { x: 0.5, y: 0.5 }, dim: 0 }), true)
   assert.equal(blends({ type: 'shader', preset: 'meshGradient', colors: null, speed: 1 }), true)
+  assert.equal(blends({ type: 'photos' }), true)
   assert.equal(blends({ type: 'solid', color: '#123456' }), false)
   assert.equal(blends(null), false)
   assert.equal(blends(undefined), false)

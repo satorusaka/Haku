@@ -4,6 +4,7 @@ import { previewData, standardRegistry, type V3Manifest, type V3Registry } from 
 import type { V3Environment } from './model.ts'
 import { previewResources } from './preview-resources.ts'
 export { previewResources }
+import { samplePhoto } from './photo.ts'
 import { WidgetV3 } from './index.tsx'
 
 export type WidgetPreviewProps = {
@@ -21,6 +22,6 @@ export type WidgetPreviewProps = {
 export function WidgetPreview({ manifest, footprint, registry = standardRegistry, env, resolveAsset, settings }: WidgetPreviewProps) {
   const data = previewData(manifest, footprint, registry)
   return <WidgetV3 manifest={manifest} footprint={footprint} registry={registry} settings={{ ...data.settings, ...settings }}
-    resources={previewResources(manifest, data, registry)} {...(resolveAsset ? { resolveAsset } : {})}
+    photo={samplePhoto} resources={previewResources(manifest, data, registry)} {...(resolveAsset ? { resolveAsset } : {})}
     env={{ ...env, now: data.now, timeZone: data.timeZone, sceneNow: undefined, active: false }} />
 }

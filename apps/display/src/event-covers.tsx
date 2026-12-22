@@ -4,7 +4,7 @@
 // arrive as navigation and never enter this layer.
 import { useEffect, useRef, useState } from 'react'
 import type { V1Background, V1Configuration, V1DisplayEvent, V1RuntimeWidgetState, GridProfile } from '@haku/contracts'
-import { DisplayGrid, type BackgroundImageUrl } from '@haku/renderer-react'
+import { DisplayGrid, type BackgroundImageUrl, type BackgroundPhoto } from '@haku/renderer-react'
 import type { V3Manifest, V3Registry } from '@haku/contracts/v3'
 import type { V3Intent } from '@haku/renderer-react/v3'
 import { close, emptyCovers, eventSignal, raise, tick, type CoverState } from './cover-runtime.ts'
@@ -86,7 +86,7 @@ export function useEventCovers(events: readonly V1DisplayEvent[], configuration:
  * event's resource, or the plain built-in cover when no cover page presents the kind. A critical cover has no handle
  * bar: it stays until its integration resolves it.
  */
-export function EventCover({ event, configuration, packages, registry, frames, profile, host, returnTo, background, imageUrl, resting = false, onDismiss, onIntent }: {
+export function EventCover({ event, configuration, packages, registry, frames, profile, host, returnTo, background, photoFor, imageUrl, resting = false, onDismiss, onIntent }: {
   event: V1DisplayEvent
   configuration: V1Configuration
   packages: Map<string, V3Manifest>
@@ -97,6 +97,8 @@ export function EventCover({ event, configuration, packages, registry, frames, p
   returnTo: string
   /** The display's background, shown under a cover page without its own (doc 35). */
   background: V1Background | null
+  /** The photo a Photos background shows now: a page's by its id, the display's own by ''. */
+  photoFor?: (owner: string) => BackgroundPhoto | undefined
   imageUrl?: BackgroundImageUrl
   /** Nobody is using the display: the cover draws its widget's ambient variant until the first touch (doc 35). */
   resting?: boolean
@@ -122,7 +124,7 @@ export function EventCover({ event, configuration, packages, registry, frames, p
     {/* Doc 35: a cover page is a page, so the grid draws its wallpaper (the page's, else the display's) under the widget,
         and the widget takes the wallpaper's tone. A theme or own background paints over it. */}
     <div className="react-display-cover" data-cover-page={page!.id}>
-      <DisplayGrid page={page!} layout={undefined} profile={profile} background={page!.background ?? background} imageUrl={imageUrl}
+      <DisplayGrid page={page!} layout={undefined} profile={profile} background={page!.background ?? background} imageUrl={imageUrl} photo={photoFor?.(page!.background ? page!.id : '')}
         renderWidget={() => <V3Tile widget={widget} manifest={manifest} registry={registry} profile={profile} cols={0} rows={0} state={frames.get(widget.id)}
           host={host} ambient={resting && !critical} live onIntent={onIntent && (intent => onIntent(widget.id, intent))}
           cover={{ event: { kind: event.kind, title: event.title, at: event.at, source: event.source }, endsAt, returnTo, onDismiss }} />} />

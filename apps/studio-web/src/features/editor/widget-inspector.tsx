@@ -8,10 +8,11 @@ import { StudioIcon } from "@/components/haku/icon"
 import { targetFloor, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type V1Binding } from "@haku/contracts"
 import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { useHouseholdDefaults } from "@/api/queries"
-import { alignListUnits, findPreset, isListInput, listInputLimit, listReport, v3EventKinds } from "@haku/contracts/v3"
+import { alignListUnits, chosenPhotos, findPreset, isListInput, listInputLimit, listReport, v3EventKinds } from "@haku/contracts/v3"
 import { fieldLabel, isIconName, SettingField, type SettingContext } from "./settings/setting-field"
 import { InspectorSections } from "./inspector-sections"
-import { builtInIcons, fieldDeclaration, fieldValue, settingDefaults, settingInput, settingValue } from "./settings/v3-setting"
+import { WidgetPhotos } from "@/features/backgrounds/photo-options"
+import { builtInIcons, fieldDeclaration, fieldValue, placedSettings, settingDefaults, settingInput, settingValue } from "./settings/v3-setting"
 import type { DraftWidget, EditorPage, GridPlacement, Point } from "./model"
 import type { Footprint, Target } from "./placement"
 import { ComplicationCatalogContext, controlInputs, defaultFootprint, footprintsFor, presentedInput, presetEntry, sizeChoicesFor, type CatalogEntry, type SizeChoice, type WidgetCatalog } from "./catalog"
@@ -102,7 +103,9 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
   const declaredInputs = entry?.manifest.inputs ?? {}
   const inputs = Object.entries(declaredInputs).map(([key, input]) => [key, input.capability] as const)
   const controls = entry ? controlInputs(entry.manifest) : new Set<string>()
-  const declared = entry?.manifest.settings ?? {}
+  // A Full Page widget fills its page (doc 29): no size or position, and its slots take complications.
+  const fullPage = page.fullPage?.instanceId === widget.id
+  const declared = Object.fromEntries(entry ? placedSettings(entry.manifest, fullPage) : [])
   // A background setting (ADR-032 amendment, bare tiles) is a switch under Size, with the tile's shape, not in Settings.
   const settings = Object.entries(declared).filter(([key, declaration]) => key !== "label" && declaration.kind !== "background")
   const background = Object.entries(declared).find(([, declaration]) => declaration.kind === "background")
@@ -132,8 +135,6 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
     else if (parkedAt) onMove({ parking: parkedAt, size })
   }
   const kind = entry?.manifest.title ?? "Widget"
-  // A Full Page widget fills its page (doc 29): no size or position, and its slots take complications.
-  const fullPage = page.fullPage?.instanceId === widget.id
   const presented = presentedInput(page, widget, entry)
   return <InspectorSections>
     {!headless && <div>
@@ -276,7 +277,10 @@ export function WidgetInspector({ widget, page, placement, parked, parkedAt, pro
     </Field>}
     {settings.length > 0 && <section aria-labelledby="editor-settings-label" className="grid grid-cols-1 gap-3 wrap-anywhere">
       <h3 id="editor-settings-label" className={fieldLabel}>Settings</h3>
-      {settings.map(([key, declaration]) => <SettingField key={key} name={key} declaration={fieldDeclaration(declaration)} context={context}
+      {settings.map(([key, declaration]) => declaration.kind === "photos"
+        ? <WidgetPhotos key={widget.id} value={entry ? chosenPhotos(entry.manifest, widget.settings) : null}
+          onChange={photos => onEdit({ ...widget, settings: { ...widget.settings, [key]: photos } })} />
+        : <SettingField key={key} name={key} declaration={fieldDeclaration(declaration)} context={context}
         value={fieldValue(declaration, widget.settings[key])}
         onChange={next => onEdit({ ...widget, settings: { ...widget.settings, [key]: settingValue(declaration, next) } })} />)}
     </section>}

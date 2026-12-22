@@ -229,6 +229,11 @@ export const studioApi = {
   photoSources: async (signal?: AbortSignal) => (await apiV1("/photo-sources", photoSourceListSchema, { signal })).items,
   photoCollections: (integrationId: string, cursor: string | null, signal?: AbortSignal) =>
     apiV1(`/photo-sources/${path(integrationId)}/browse${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, photoPageSchema, { signal }),
+  /** The photos of one collection, by the path it was listed with. */
+  photosInside: (integrationId: string, collection: string, cursor: string | null, signal?: AbortSignal) =>
+    apiV1(`/photo-sources/${path(integrationId)}/browse?${new URLSearchParams({ path: collection, ...(cursor ? { cursor } : {}) })}`, photoPageSchema, { signal }),
+  searchPhotos: (integrationId: string, query: string, cursor: string | null, signal?: AbortSignal) =>
+    apiV1(`/photo-sources/${path(integrationId)}/search?${new URLSearchParams({ query, ...(cursor ? { cursor } : {}) })}`, photoPageSchema, { signal }),
   photoPreview: (integrationId: string, picks: LabelledPick[], signal?: AbortSignal) =>
     apiV1(`/photo-sources/${path(integrationId)}/preview`, photoPreviewSchema, { method: "POST", body: { picks }, signal }),
   backgroundImageUsage: (signal?: AbortSignal) => apiV1("/background-images/usage", v1BackgroundImageUsageSchema, { signal }),

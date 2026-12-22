@@ -5,9 +5,9 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { previewData } from '@haku/contracts/v3'
-import { WidgetV3, inspectLayout, previewResources } from '@haku/renderer-react/v3'
+import { WidgetV3, inspectLayout, previewResources, samplePhoto } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
-import { fitNow, fitReports, fitSettings, longLabel } from '../src/v3/fit/data.ts'
+import { fitNow, fitReports, fitSettings, longLabel, longPhoto } from '../src/v3/fit/data.ts'
 
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
 
@@ -23,7 +23,7 @@ window.fitTargets = async ({ manifest, registry, footprint, data, targets }) => 
   flushSync(() => root.render(targets.map(({ variant, env }, index) =>
     <section key={index}>
       <WidgetV3 manifest={manifest} footprint={footprint} registry={registry} settings={settings} resources={resources}
-        variant={variant} env={{ ...env, now, timeZone: sample.timeZone, active: false }}
+        variant={variant} photo={data === 'long' ? { ...samplePhoto, ...longPhoto } : samplePhoto} env={{ ...env, now, timeZone: sample.timeZone, active: false }}
         resolveAsset={() => undefined} onIntent={async () => { throw Error('A fit check is read-only') }} />
     </section>)))
   await frame()

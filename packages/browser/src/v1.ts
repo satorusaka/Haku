@@ -3,9 +3,9 @@ import {
   v1DisplaySettingsWriteSchema, v1LocalSettingsImportSchema, v1OidcRedirectSchema, v1PairingSessionSchema, v1RuntimeSettingsSchema,
   v1RuntimeSnapshotSchema, v1SpacePageSchema, v1CalibrationSchema, v1CalibrationRequestSchema, v1ViewportSchema,
   displayRequestSecretHeader, v1DisplayPresenceReportSchema, v1DisplayRequestCheckInSchema, v1DisplayRequestCreateSchema,
-  v1DisplayRequestCreatedSchema,
+  v1DisplayRequestCreatedSchema, photoPlaylistSchema,
 } from '@haku/contracts'
-import type { V1CommandRequest, V1DisplayPresenceReport, V1DisplaySettings, V1ManualNavigation, V1ScreenReport } from '@haku/contracts'
+import type { PhotoSelection, V1CommandRequest, V1DisplayPresenceReport, V1DisplaySettings, V1ManualNavigation, V1ScreenReport } from '@haku/contracts'
 import { api, apiV1 } from './index.ts'
 
 export const studioV1 = {
@@ -63,6 +63,12 @@ export const displayV1 = {
   /** The address of a background image rendition this display's active revision shows, blurred by the server when asked. */
   imageUrl: (imageId: string, size: { width: number; height: number }, blur = 0) =>
     `/api/v1/runtime/background-images/${encodeURIComponent(imageId)}/renditions/${size.width}?height=${size.height}${blur > 0 ? `&blur=${blur}` : ''}`,
+  /** The photos behind one of this display's Photos backgrounds, in the order they play. */
+  photoPlaylist: (playlistId: string, order: PhotoSelection['order'], widgetId?: string, signal?: AbortSignal) =>
+    apiV1(`/runtime/photo-playlists/${encodeURIComponent(playlistId)}?order=${order}${widgetId ? `&widget=${widgetId}` : ''}`, photoPlaylistSchema, { signal }),
+  /** The address of a photo in one of those lists, at the size of this screen. */
+  photoUrl: (photoId: string, size: { width: number; height: number }, blur = 0) =>
+    `/api/v1/runtime/photos/${encodeURIComponent(photoId)}/renditions/${size.width}?height=${size.height}${blur > 0 ? `&blur=${blur}` : ''}`,
 }
 
 export { extensionsV1 } from './extensions-v1.ts'

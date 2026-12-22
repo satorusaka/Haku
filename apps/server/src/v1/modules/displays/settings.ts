@@ -8,7 +8,7 @@ import { isDeepStrictEqual, promisify } from 'node:util'
 import type { PoolClient } from 'pg'
 import { V1Problem } from '../../problem.ts'
 import { missingImages } from '../backgrounds/images.ts'
-import { photoSourceIssue, readDisplayPhotos, readDisplayPhotosVersion, recordDisplayPhotos } from '../photos/playlists.ts'
+import { backgroundPhotos, photoSourceIssue, readDisplayPhotos, readDisplayPhotosVersion, recordDisplayPhotos } from '../photos/playlists.ts'
 import { appearanceSchedule, sunTable } from './solar.ts'
 import { readDisplay } from './store.ts'
 
@@ -116,7 +116,7 @@ async function writeSettings(db: PoolClient, displayId: string, expectedVersion:
   }
   // Only a background that changes is checked, so other settings still save while its connection is being fixed.
   if (!isDeepStrictEqual(background, current.settings.background)) {
-    const issue = await photoSourceIssue(db, background, '/settings/background')
+    const issue = await photoSourceIssue(db, backgroundPhotos(background), '/settings/background')
     if (issue) throw invalid(issue.path, issue.code, issue.message)
   }
   const { rowCount } = await db.query(`

@@ -280,6 +280,23 @@ Media additions (HAK-312, as v2's Media widget):
 - `padding({horizontal, vertical})` insets across and down differently; `padding(n)` still insets every side.
 - In a row, a square image is as tall as the row, reaching 2 units past it (v2's cover art).
 - Play, pause and skip glyphs draw from v2's tighter transport crops.
-- `artwork(layout, {image, when?, fill?})` tints the tile from the artwork's colour (`fill: 'tint'`, the default) or draws the artwork full bleed under a scrim (`fill: 'image'`).
+- `artwork(layout, {image, when?, fill?})` tints the tile from the artwork's colour (`fill: 'tint'`, the default) or draws the artwork full bleed under a scrim (`fill: 'image'`). `scrim` takes conditions like `when`: while they fail the artwork shows as it is.
 
 A layout's `padding` may also be `{vertical, start, end}`: v2's compact named control (2×1 Switch, Icon switch, Light, Fan, Slider, Button, Warmth and Climate) uses `{vertical: 6, start: 16, end: 12}`, so the name wraps to two lines above its state. Beside a glyph, a column of text now gives way instead of running past the tile, so its text wraps to its `lines`.
+
+### Photos
+
+`photosSetting()` lets the Owner choose photos from a connection such as Immich (HAK-548). Studio shows the same choices as a Photos background: collections or single photos, order, how often they change and **Prefer photos that fit**, which compares photos with the tile's shape. Haku plays them, so a widget only draws the current photo:
+
+```ts
+const settings = { photos: photosSetting(), caption: toggleSetting('Date and place', false) }
+const captioned = [{ field: setting(settings, 'caption'), equals: true }, { field: photo('place'), present: true }]
+const tile = artwork(stack({ axis: 'vertical', justify: 'end', fill: true }, when(text(photo('place'), 'body'), ...captioned)),
+  { image: photo('image'), fill: 'image', scrim: captioned })
+```
+
+- `photo(field)` reads `image`, `date` (the day it was taken, in the household's words), `place` and `album`. Each is missing when the source doesn't say, and all are missing with nothing chosen or nothing to show yet.
+- Ask whether the Owner has chosen anything with `{ field: setting(settings, 'photos'), present: false }`. The setting has no other readable value.
+- A package can have one photos setting (`PHOTOS_SETTING`). Without one, `photo(…)` fails with `SCOPE_INVALID`.
+- Photos fade into each other. Low power and reduced motion cut. Text over a photo draws in the dark theme.
+- The fit check draws a long date and place over a sample photo.
