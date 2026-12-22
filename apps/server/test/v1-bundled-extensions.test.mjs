@@ -127,7 +127,7 @@ test('a new build keeps connections and may ask for more, since the Owner chose 
   const network = [...weather.manifest.runtime.network, { host: 'air-quality-api.open-meteo.com', purpose: 'Air quality' }]
   await syncBundledExtension(pool, edited(weather, 'globalThis.__module = {}', { network }))
   const { rows: [grant] } = await pool.query('SELECT runtime FROM haku_v1.integration_grants WHERE integration_id = $1', [connection.id])
-  assert.deepEqual(grant.runtime.network.map(({ host }) => host), ['api.open-meteo.com', 'air-quality-api.open-meteo.com'])
+  assert.deepEqual(grant.runtime.network.map(({ host }) => host), ['api.open-meteo.com', 'geocoding-api.open-meteo.com', 'air-quality-api.open-meteo.com'])
   // Haku comes with it, so its Access list names no publisher to trust.
   const access = await body('GET', `/integrations/${connection.id}/access`)
   assert.equal(access.publisher, null)

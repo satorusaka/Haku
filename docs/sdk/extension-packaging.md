@@ -10,6 +10,6 @@ Candidate package responsibilities include schema and validation, authoring buil
 
 Extensions that come with Haku live in [`extensions/`](../../extensions), built with the same SDK. Their built files are committed and ship in the server image, and the server makes them its active build at every start, so they update with Haku. Studio offers them as built in, and only Haku's repository may use an id that starts with `haku.`. After changing one, run `npm run haku -- build extensions/<name>`.
 
-An extension whose data must be credited names the service in `credit: { label, url }`, which Studio links on the connection's page. A `weather.forecast.v1` report's `credit` shows the name on weather widgets.
+An extension whose data must be credited names the service in `credit: { label, url }`, which Studio links on the connection's page. A `weather.forecast.v1` report's `credit` shows the name on weather widgets. For a forecast somewhere else, such as a city the Owner added, the report's `timeZone` names that place's time zone, and widgets show its hours and days as clocks there do.
 
 Community extensions can live in independent repositories and use compatible packages. Package discovery and a marketplace are future work.

@@ -1,6 +1,6 @@
 import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { V3Node } from '@haku/contracts/v3'
-import { read, type Scope, type V3Environment } from './model.ts'
+import { itemScope, read, type Scope, type V3Environment } from './model.ts'
 import { repeatedItems, repeatFitCount } from './repeat-model.ts'
 import { layoutRect, observeResize, screenScale } from './measure.ts'
 
@@ -59,7 +59,7 @@ function Items({node,shown,scope,path,render,count,setCount}:{node:RepeatNode; s
         {render(node.separator, scope, path + '/separator')}
       </div>}
       <div className="hv3-repeat-item" data-index={$index} hidden={node.fit && $index >= count}>
-        {render(node.item, {...scope, $item, $index, $list: shown.list}, path + '/item')}
+        {render(node.item, {...itemScope(node.source, scope), $item, $index, $list: shown.list}, path + '/item')}
       </div>
     </Fragment>)}
   </div>
