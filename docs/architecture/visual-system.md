@@ -25,7 +25,14 @@
 
 - Studio shows one photo in place of the slideshow: in the settings, on the editor's canvas and in page previews. It asks `POST /api/v1/photo-sources/{id}/preview` with the picks, saved or not, and gets up to one landscape and one portrait photo from each of the first 20, plus the picks that no longer exist. Nothing is recorded, and the photos stay in the source's order.
 
-Displays don't play photos yet (HAK-546): a Photos background shows a gradient of the key colour. Studio picks collections; choosing single photos follows in HAK-547.
+On the display (HAK-546):
+
+- The next photo loads and gives its average colour before it shows, so bare tiles take the right text colour with it. It then fades in over the last one in 1.2 s on the compositor.
+- Time counts only while the background is on screen and the pages rest. A page keeps its photo while you're away, and nothing changes during a swipe. A restart carries on with the photo it showed, or the next one if its time was up.
+- The service worker keeps the photo on screen, the next 20 and the list. Out of reach of Haku or the photo source, the display goes round the photos it has. With none, it shows a gradient of the key colour.
+- Low power changes photos every ten minutes at most, loads them at CSS-pixel size and cuts instead of fading. Reduced motion cuts too.
+
+Studio picks collections; choosing single photos follows in HAK-547.
 
 **Shaders** are capped at 30 fps, show a still frame in Low power, under reduced motion and behind the screen saver, and fall back to their first colour without WebGL.
 
