@@ -46,7 +46,7 @@ export async function clearPhotos() {
 }
 
 function createDisplayPhotos(displayId: string) {
-  type Entry = { player: ReturnType<typeof createPhotoPlayer>; list?: PhotoPlaylist; listKey?: string; look?: string; shown?: PhotosShown; kept?: string[]; retry?: ReturnType<typeof setTimeout> }
+  type Entry = { player: ReturnType<typeof createPhotoPlayer>; next: () => void; list?: PhotoPlaylist; listKey?: string; look?: string; shown?: PhotosShown; kept?: string[]; retry?: ReturnType<typeof setTimeout> }
   const entries = new Map<PhotoOwner, Entry>()
   /** The same object while a photo shows, so a widget isn't drawn again for nothing. */
   const photos = new WeakMap<ShownPhoto, BackgroundPhoto>()
@@ -74,7 +74,7 @@ function createDisplayPhotos(displayId: string) {
       const created: Entry = { player: createPhotoPlayer({
         key: `haku-photos:${displayId}:${owner}`, storage: localStorage, show, fetchAhead,
         keep: srcs => { created.kept = srcs; void prune() },
-      }) }
+      }), next: () => created.player.next() }
       created.player.subscribe(changed)
       entries.set(owner, entry = created)
     }
@@ -95,6 +95,7 @@ function createDisplayPhotos(displayId: string) {
       look: JSON.stringify([size, blur]),
       src: photo => displayV1.photoUrl(photo.id, size, blur),
     } satisfies PhotoPlay)
+    changed()
   }
 
   function update() {
@@ -144,9 +145,14 @@ function createDisplayPhotos(displayId: string) {
     photo(owner: PhotoOwner): BackgroundPhoto | undefined {
       const shown = entries.get(owner)?.player.getSnapshot()
       if (!shown) return undefined
-      const { src, photo: { focus, takenAt, place, album } } = shown
-      if (!photos.has(shown)) photos.set(shown, { src, focus, takenAt, place, album, playing: true })
+      const { src, asked, photo: { focus, takenAt, place, album } } = shown
+      if (!photos.has(shown)) photos.set(shown, { src, focus, takenAt, place, album, playing: true, quick: asked })
       return photos.get(shown)
+    },
+    /** Shows an owner's next photo (HAK-566), while it has more than one. The same function each time. */
+    next(owner: PhotoOwner) {
+      const entry = entries.get(owner)
+      return entry?.player.hasNext() ? entry.next : undefined
     },
     stop() {
       for (const entry of entries.values()) { clearTimeout(entry.retry); entry.player.stop() }
@@ -156,8 +162,8 @@ function createDisplayPhotos(displayId: string) {
 }
 
 /**
- * Plays everything on the display that shows photos. Returns the photo one of them shows now, by its owner. `shown` is
- * undefined until the pages are known, and `current` lists whose photos are on screen.
+ * Plays everything on the display that shows photos. Returns the photo one of them shows now and what shows its next, by
+ * its owner. `shown` is undefined until the pages are known, and `current` lists whose photos are on screen.
  */
 export function useDisplayPhotos({ displayId, shown, look, current, motion }: {
   displayId: string
@@ -181,5 +187,5 @@ export function useDisplayPhotos({ displayId, shown, look, current, motion }: {
     return motion.subscribe(update)
   }, [photos, onScreen, motion])
   useEffect(() => () => photos.stop(), [photos])
-  return (owner: PhotoOwner) => photos.photo(owner)
+  return { photoFor: (owner: PhotoOwner) => photos.photo(owner), nextPhotoFor: (owner: PhotoOwner) => photos.next(owner) }
 }

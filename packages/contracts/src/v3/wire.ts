@@ -277,7 +277,7 @@ export const manifestSchema: z.ZodType<V3Manifest> = z.strictObject({
     shape:z.enum(['standard','capsule']).optional(), surface:z.literal('brand').optional(), padding:z.union([length, z.enum(['tight','regular','loose']), z.strictObject({vertical:length,start:length,end:length})]).optional(),
     lit: z.strictObject({ when: conditions.min(1), mixed: conditions.optional(), tint: ref.optional() }).optional(),
     attention: conditions.min(1).optional(),
-    artwork: z.strictObject({ image:ref, when:conditions.min(1).optional(), fill:z.enum(['tint','image']).optional(), scrim:conditions.min(1).optional() }).optional(),
+    artwork: z.strictObject({ image:ref, when:conditions.min(1).optional(), fill:z.enum(['tint','image']).optional(), scrim:conditions.min(1).optional(), tap:z.literal('next').optional() }).optional(),
     tint: z.strictObject({ map: z.literal('weather'), value: ref }).optional(),
     // Doc 35: where a page layout's background comes from. Pages never draw the tile surface.
     background: z.enum(['page','theme','own']).optional(),

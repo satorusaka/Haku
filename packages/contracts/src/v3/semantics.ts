@@ -932,6 +932,8 @@ export function checkBindings(manifest: V3Manifest, registry: V3Registry) {
     // The condition tint (HAK-313): a string the host maps to a colour, checked as a mapped icon's name.
     if (layout.tint) visit({ type:'icon', name:{ ...layout.tint.value, map:layout.tint.map } },base+'/tint',{decoration:true})
     if (layout.artwork) {
+      if (layout.artwork.tap && (layout.artwork.image.ref !== '$photo.image' || layout.artwork.fill !== 'image'))
+        fail('ARTWORK_TAP',base+'/artwork/tap',"image: photo('image'), fill: 'image'",`${layout.artwork.image.ref}, ${layout.artwork.fill ?? 'tint'}`,'Only a tile that draws its photos setting can show the next photo.')
       const from = issues.length
       visit({ type:'image', source:layout.artwork.image, fallback:{ type:'rule', axis:'horizontal' }, ...(layout.artwork.when ? { when:layout.artwork.when } : {}) },base+'/artwork',{decoration:true})
       for (const item of issues.slice(from)) item.path = item.path.replace(base+'/artwork/source',base+'/artwork/image')
