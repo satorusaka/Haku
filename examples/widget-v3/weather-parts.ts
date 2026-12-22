@@ -3,7 +3,7 @@
 // bars, the condition glyphs filled: 24 in headers, 18 in lists. Day lists show the days ahead, never today; numbers are
 // tabular and one-digit ones padded, so columns line up on the last digit. Horizontal lists run flush with the content
 // edges. v2's spacing unit was 4 px, so its gap 1.5 is 6 here.
-import { alternatives, columns, frame, icon, input, modify, paint, repeatList, rule, setting, span, stack, text, textSetting, value, weatherCondition, weatherTint } from 'haku-sdk/v3'
+import { alternatives, columns, frame, icon, input, layoutPriority, modify, paint, repeatList, rule, setting, span, stack, text, textSetting, value, weatherCondition, weatherTint } from 'haku-sdk/v3'
 import type { V3Node, V3Predicate, V3Ref } from 'haku-sdk/v3'
 
 export const weather = input('weather', 'weather.forecast.v1')
@@ -47,9 +47,9 @@ export function parts(name: V3Ref) {
   ]
   const credited = present(field('credit')), uncredited = present(field('credit'), false)
   const credit = text(field('credit'), 'caption', { lines: 1 })
-  /** The place, with the forecast's credit beside it, or under it (`under`) where the tile is narrow. */
+  /** The place, with the forecast's credit beside it (the credit shortens first), or under it (`under`) where the tile is narrow. */
   const place = (lines: 1 | 2, under = lines === 2): V3Node[] => [...placeName(lines, uncredited),
-    shown(under ? column(0, 'start', ...placeName(1), credit) : line(4, ...placeName(1), text('·', 'caption', { lines: 1 }), credit), credited)]
+    shown(under ? column(0, 'start', ...placeName(1), credit) : line(4, ...placeName(1), text('·', 'caption', { lines: 1 }), modify(credit, layoutPriority(-1))), credited)]
   const placeColumn = (lines: 1 | 2) => stack({ axis: 'vertical', gap: 0, align: 'stretch', fill: true }, ...place(lines, true))
   const glyphNow = glyph(field('condition'), 24)
   const condition = (): V3Node[] => weatherWords.map(([id, words]) => shown(label(words), { field: field('condition'), equals: id }))
