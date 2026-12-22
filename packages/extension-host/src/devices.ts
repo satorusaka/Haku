@@ -33,6 +33,8 @@ export const isNeverLocal = (address: string) => isIP(address) === 6 ? mapped(ad
 export const bare = (hostname: string) => hostname.replace(/^\[|\]$/g, '').toLowerCase()
 
 export class Refused extends Error {}
+/** The host name has no address. */
+export class NotFound extends Refused {}
 
 export type DeviceProtocol = RuntimeDeclaration['local'][number]['protocols'][number]
 const defaultPorts: Partial<Record<DeviceProtocol, number>> = { http: 80, https: 443, ws: 80, wss: 443, mqtt: 1883, mqtts: 8883 }
@@ -56,7 +58,7 @@ export type DeviceOptions = {
   values: Record<string, string>
   /** SHA-256 fingerprints the Owner trusted for local devices with self-signed certificates, by origin. */
   trustedCertificates?: Record<string, string>
-  /** Host names and addresses a local device may never be, such as Haku's own database. */
+  /** What a local device may never be, such as Haku's own database: a host name or address, or only one port there (`host:port`). */
   reservedHosts?: ReadonlySet<string>
   /**
    * Tests only: resolves host names instead of DNS, trusts the given certificate authorities, and connects sockets that
@@ -111,8 +113,9 @@ export function createDevices(options: DeviceOptions) {
   async function ownersAddresses(url: URL, used: string) {
     const hostname = bare(url.hostname)
     const addresses = isIP(hostname) ? [hostname] : await resolveAll(hostname).catch(() => [])
-    if (!addresses.length) throw new Refused(`${url.host} could not be found.`)
-    if (reserved.has(hostname) || addresses.some(address => isNeverLocal(address) || reserved.has(address))) {
+    if (!addresses.length) throw new NotFound(`${url.host} could not be found.`)
+    const taken = (host: string) => reserved.has(host) || reserved.has(`${host}:${portOf(url)}`)
+    if (taken(hostname) || addresses.some(address => isNeverLocal(address) || taken(address))) {
       throw new Refused(`${url.host} is reserved for Haku and can't be used as ${used}.`)
     }
     return addresses
@@ -137,6 +140,9 @@ export function createDevices(options: DeviceOptions) {
     const device = deviceFor(url)
     if (device) {
       const addresses = await ownersAddresses(url, 'a device')
+      if (['http:', 'ws:'].includes(url.protocol) && !addresses.every(isNonPublic)) {
+        throw new Refused(`${url.host} is on the internet, so its address needs https.`)
+      }
       return { address: addresses[0], family: isIP(addresses[0]) as 4 | 6, port: portOf(url)!, hostname, destination: `local:${device.setting}`, device, trustable: true }
     }
     if (!publicProtocols.includes(url.protocol)) {

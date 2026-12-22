@@ -6,13 +6,13 @@ const windows = ['6h', '24h', '7d', 'localDay', 'local7d', 'local14d', 'localMon
 export default defineExtension({
   id: 'haku.home-assistant',
   title: 'Home Assistant',
-  description: 'Shows and controls the devices in your Home Assistant.',
+  description: 'Lights, climate, media, sensors and calendars from your Home Assistant server.',
   icon: 'home',
   repository: 'satorusaka/haku',
   version: '1.0.0',
   settings: [
-    { key: 'url', label: 'Home Assistant address', type: 'address' },
-    { key: 'token', label: 'Access token', secret: true, required: false },
+    { key: 'url', label: 'Address', type: 'address', placeholder: 'http://192.168.1.20:8123', maxLength: 512 },
+    { key: 'token', label: 'Long-lived access token', help: 'Create one under Security in your Home Assistant profile.', secret: true, required: false, maxLength: 512 },
     ...homeAssistantSettings,
   ],
   apiKey: { setting: 'token', create: { setting: 'url', path: '/profile/security' } },

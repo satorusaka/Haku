@@ -43,8 +43,6 @@ type Binding = {
   allowsControl: boolean
   /** Home Assistant and extension code fetch media artwork for displays (HAK-132, HAK-210). */
   servesArtwork: boolean
-  /** The integration's kind, for its command interval (HAK-349). */
-  integrationKind: string
 }
 
 async function readAuthorizedBindings(db: PoolClient, displayId: string, revisionId: string) {
@@ -55,7 +53,7 @@ async function readAuthorizedBindings(db: PoolClient, displayId: string, revisio
       (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
       binding.capability, binding.actions, integration.write_policy_id IS NOT NULL AS "allowsControl",
-      ${servesArtworkSql} AS "servesArtwork", integration.kind AS "integrationKind"
+      ${servesArtworkSql} AS "servesArtwork"
     FROM haku_v1.display_revision_bindings AS binding
     JOIN haku_v1.resources AS resource ON resource.id = binding.resource_id AND resource.retired_at IS NULL
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
@@ -79,7 +77,7 @@ async function readPresentedBinding(db: PoolClient, instanceId: string, inputKey
       (integration.enabled AND resource.enablement_id IS NOT NULL) AS enabled,
       integration.status = 'ready' AS connected, integration.connection_generation AS generation,
       $4::text AS capability, $5::text[] AS actions, integration.write_policy_id IS NOT NULL AS "allowsControl",
-      ${servesArtworkSql} AS "servesArtwork", integration.kind AS "integrationKind"
+      ${servesArtworkSql} AS "servesArtwork"
     FROM haku_v1.resources AS resource
     JOIN haku_v1.integrations AS integration ON integration.id = resource.integration_id AND integration.retired_at IS NULL
     WHERE resource.id = $1 AND resource.retired_at IS NULL
@@ -163,7 +161,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
           for (const { binding, state } of states) {
             if (state.availability !== 'ready' || !binding.allowsControl || binding.capability !== capability) continue
             for (const action of binding.actions) availableActions.push({ inputKey, action, resourceId: binding.resourceId })
-            if (binding.actions.length) commandIntervals[inputKey] = Math.max(commandIntervals[inputKey] ?? 0, commandIntervalMs(binding.integrationKind, capability))
+            if (binding.actions.length) commandIntervals[inputKey] = Math.max(commandIntervals[inputKey] ?? 0, commandIntervalMs(capability))
           }
           continue
         }
@@ -197,7 +195,7 @@ async function projectRevision(db: PoolClient, displayId: string, revisionId: st
         // Controls work only on a fresh report from a resource whose integration allows device control (ADR-025).
         if (state?.availability === 'ready' && binding?.allowsControl && binding.capability === capability) {
           for (const action of binding.actions) availableActions.push({ inputKey, action })
-          if (binding.actions.length) commandIntervals[inputKey] = commandIntervalMs(binding.integrationKind, capability)
+          if (binding.actions.length) commandIntervals[inputKey] = commandIntervalMs(capability)
         }
       }
       widgets.push({ instanceId: instance.id, inputs: Object.fromEntries(inputs), availableActions,

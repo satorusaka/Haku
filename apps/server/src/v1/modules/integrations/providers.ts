@@ -6,6 +6,11 @@
 import { homeAssistantSettings } from '@haku/contracts'
 import type { IconName, V1ExtensionConnectionSetting } from '@haku/contracts'
 
+/** The bundled extension that takes the place of the built-in Home Assistant connection (HAK-524). */
+export const homeAssistantExtension = 'haku.home-assistant'
+/** What stands in for a credential on a connection that runs extension code, whose secrets are settings. */
+export const runtimeCredential = 'haku-runtime'
+
 export const providerKinds = ['home-assistant', 'extension'] as const
 export type ProviderKind = typeof providerKinds[number]
 
@@ -40,12 +45,16 @@ export type ProviderDescriptor = {
     /** Starts slowly on first run (a module may download what it lists), so tests wait longer. */
     slowFirstStart: boolean
   }
-  /** The least ms between two commands from one display to one device, by capability; others get the default. */
-  commandIntervals: Readonly<Record<string, number>>
 }
 
-/** Anything not listed by a provider: an extension's or a capability its table doesn't know yet (HAK-349). */
+/** A capability not in the table below, such as an extension's own (HAK-349). */
 export const defaultCommandIntervalMs = 500
+/** The least ms between two commands from one display to one device. Covers, climate and fans are slow to answer. */
+const commandIntervals: Readonly<Record<string, number>> = {
+  'light.control.v1': 250, 'light.power.v1': 250, 'light.warmth.v1': 250, 'control.power.v1': 250, 'control.level.v1': 250,
+  'control.number.v1': 250, 'control.mode.v1': 250, 'control.press.v1': 250, 'media.playback.v1': 250,
+  'cover.position.v1': 500, 'climate.control.v1': 500, 'fan.control.v1': 400,
+}
 
 const providers: Record<ProviderKind, ProviderDescriptor> = {
   'home-assistant': {
@@ -56,18 +65,11 @@ const providers: Record<ProviderKind, ProviderDescriptor> = {
     token: { label: 'Long-lived access token', help: 'Create one under Security in your Home Assistant profile.' },
     capabilities: 'standard', settings: homeAssistantSettings,
     features: { artwork: true, history: 'capability', calendarRanges: 'native', photos: false, slowFirstStart: false },
-    // Home Assistant's own calls are cheap and its lights, players and switches answer fast; covers, climate and fans are slow.
-    commandIntervals: {
-      'light.control.v1': 250, 'light.power.v1': 250, 'light.warmth.v1': 250, 'control.power.v1': 250, 'control.level.v1': 250,
-      'control.number.v1': 250, 'control.mode.v1': 250, 'control.press.v1': 250, 'media.playback.v1': 250,
-      'cover.position.v1': 500, 'climate.control.v1': 500, 'fan.control.v1': 400,
-    },
   },
   extension: {
     kind: 'extension', title: 'Extension', execution: 'sandbox', description: null, icon: null, address: null,
     signIn: ['module'], token: null, capabilities: 'extension', settings: 'extension',
     features: { artwork: true, history: 'module', calendarRanges: 'derived', photos: 'module', slowFirstStart: true },
-    commandIntervals: {},
   },
 }
 
@@ -97,7 +99,7 @@ export const reportsHistorySql = `(integration.kind IN (${kindsWith(provider => 
   OR (integration.kind IN (${kindsWith(provider => provider.features.history === 'capability')})
     AND resource.capabilities && ARRAY[${historyCapabilities.map(name => `'${name}'`).join(', ')}]))`
 
-/** The least time between two commands from one display to one device of a connection of `kind`, in ms (HAK-349). */
-export function commandIntervalMs(kind: string | null | undefined, capability: string) {
-  return (isProviderKind(kind) ? providers[kind].commandIntervals[capability] : undefined) ?? defaultCommandIntervalMs
+/** The least time between two commands from one display to one device, in ms (HAK-349). */
+export function commandIntervalMs(capability: string) {
+  return Object.hasOwn(commandIntervals, capability) ? commandIntervals[capability]! : defaultCommandIntervalMs
 }

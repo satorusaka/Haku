@@ -8,13 +8,10 @@ import type { ExtensionRelease } from './store.ts'
 /** The first-party extensions in the server image, each built with `npm run haku -- build extensions/<name>`. */
 export const bundledExtensionsFolder = new URL('../../../../../../extensions/', import.meta.url)
 
-/**
- * Reads and checks every extension that comes with Haku, by folder name. Home Assistant's is still on trial beside the
- * built-in connection (HAK-568), so a server has it only with HAKU_HOME_ASSISTANT_EXTENSION=on.
- */
-export async function readBundledExtensions(env: NodeJS.ProcessEnv = process.env): Promise<ExtensionRelease[]> {
+/** Reads and checks every extension that comes with Haku, by folder name. */
+export async function readBundledExtensions({ homeAssistant = true } = {}): Promise<ExtensionRelease[]> {
   const names = (await readdir(bundledExtensionsFolder, { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name)
-    .filter(name => name !== 'home-assistant' || env.HAKU_HOME_ASSISTANT_EXTENSION === 'on').sort()
+    .filter(name => name !== 'home-assistant' || homeAssistant).sort()
   return Promise.all(names.map(async name => {
     const folder = new URL(`${name}/`, bundledExtensionsFolder)
     const manifest = await readFile(new URL(manifestPath, folder))
@@ -29,8 +26,8 @@ export async function syncBundledExtension(pool: Pool, release: ExtensionRelease
 }
 
 /** Stores the extensions that come with Haku when the server starts. One that fails keeps the build it had. */
-export async function syncBundledExtensions(pool: Pool, report: (id: string, error: unknown) => void) {
-  for (const release of await readBundledExtensions()) {
+export async function syncBundledExtensions(pool: Pool, report: (id: string, error: unknown) => void, options?: { homeAssistant: boolean }) {
+  for (const release of await readBundledExtensions(options)) {
     try { await syncBundledExtension(pool, release) } catch (error) { report(release.manifest.id, error) }
   }
 }

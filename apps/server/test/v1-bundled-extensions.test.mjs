@@ -30,14 +30,14 @@ test('each bundled extension’s built files match its source (run npm run haku 
 
 test('the server reads every bundled extension it ships', async () => {
   const releases = await readBundledExtensions()
-  assert.deepEqual(releases.map(({ manifest }) => manifest.id), ['haku.calendar-links', 'haku.immich', 'haku.open-meteo'])
+  assert.deepEqual(releases.map(({ manifest }) => manifest.id), ['haku.calendar-links', 'haku.home-assistant', 'haku.immich', 'haku.open-meteo'])
   assert.ok(releases.every(({ runtimeModule }) => runtimeModule))
 })
 
-test('the Home Assistant extension stays out until this server is told to try it (HAK-568)', async () => {
-  const ids = async env => (await readBundledExtensions(env)).map(({ manifest }) => manifest.id)
-  assert.equal((await ids({ HAKU_HOME_ASSISTANT_EXTENSION: 'off' })).includes('haku.home-assistant'), false)
-  assert.equal((await ids({ HAKU_HOME_ASSISTANT_EXTENSION: 'on' })).includes('haku.home-assistant'), true)
+test('the Home Assistant extension is left out of a server that keeps the built-in connection (HAK-572)', async () => {
+  const ids = async options => (await readBundledExtensions(options)).map(({ manifest }) => manifest.id)
+  assert.equal((await ids({ homeAssistant: false })).includes('haku.home-assistant'), false)
+  assert.equal((await ids()).includes('haku.home-assistant'), true)
 })
 
 const readWeather = async () => (await readBundledExtensions()).find(({ manifest }) => manifest.id === 'haku.open-meteo')

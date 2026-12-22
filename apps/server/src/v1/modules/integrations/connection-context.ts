@@ -26,6 +26,15 @@ export async function readActiveManifest(db: Pool | PoolClient, extensionId: str
   return row?.manifest
 }
 
+/**
+ * For an extension that signs in at an address the Owner types, the settings that hold the address and a token to use
+ * instead of the sign-in. Studio shows those two as the connection's address and token, not as settings.
+ */
+export function addressSettings(manifest: V1ExtensionManifest | undefined) {
+  const address = manifest?.runtime?.oauth?.address
+  return address ? { address, token: manifest!.connection?.apiKey?.setting } : undefined
+}
+
 /** The connection declaration of an installed extension's active release, if any. */
 export async function readConnectionDeclaration(db: Pool | PoolClient, extensionId: string | null | undefined) {
   if (!extensionId) return undefined
