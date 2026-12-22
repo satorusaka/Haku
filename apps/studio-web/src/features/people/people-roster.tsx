@@ -5,6 +5,7 @@ import {
   UserBlock01Icon,
   UserCheck01Icon,
 } from "@hugeicons/core-free-icons"
+import { Avatar, AvatarPlaceholder } from "@/components/haku/avatar"
 import { StudioIcon } from "@/components/haku/icon"
 import { useRef } from "react"
 import type { HouseholdAccount, PendingInvitation } from "@/api/client"
@@ -50,7 +51,9 @@ export function PeopleRoster({ people, sort, onSort, onAction }: {
       </TableHeader>
       <TableBody className="[&_td]:h-14 [&_td]:border-b [&_td]:border-haku-divider-subtle">
         {people.map(person => <TableRow key={personId(person)}>
-          <TableCell className="whitespace-normal wrap-anywhere ps-6 lg:ps-10"><PersonName person={person} /></TableCell>
+          <TableCell className="whitespace-normal wrap-anywhere ps-6 lg:ps-10">
+            <div className="flex items-center gap-3"><PersonAvatar person={person} /><div className="min-w-0"><PersonName person={person} /></div></div>
+          </TableCell>
           <TableCell className={cell}>{role(person)}</TableCell>
           <TableCell className={cell}>{person.spaces}</TableCell>
           <TableCell className={cn(cell, "font-mono text-xs")}>{signIn(person)}</TableCell>
@@ -61,12 +64,15 @@ export function PeopleRoster({ people, sort, onSort, onAction }: {
     </Table>
     <ul aria-label="People" className="divide-y border-y border-haku-divider-subtle md:hidden">
       {people.map(person => <li key={personId(person)} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-4 py-3 text-sm sm:px-6">
-        <div className="min-w-0 wrap-anywhere">
-          <PersonName person={person} />
-          <p className="text-xs text-haku-secondary">{role(person)}{person.kind === "account" && ` · ${signIn(person)}`}</p>
+        <div className="flex min-w-0 gap-3 wrap-anywhere">
+          <PersonAvatar person={person} />
+          <div className="min-w-0">
+            <PersonName person={person} />
+            <p className="text-xs text-haku-secondary">{role(person)}{person.kind === "account" && ` · ${signIn(person)}`}</p>
+          </div>
         </div>
         <div className="flex items-center gap-2"><PersonStatus person={person} /><PersonMenu person={person} onAction={onAction} /></div>
-        <p className="col-span-full min-w-0 wrap-anywhere text-xs text-haku-secondary">{person.spaces}</p>
+        <p className="col-span-full min-w-0 ps-11 wrap-anywhere text-xs text-haku-secondary">{person.spaces}</p>
       </li>)}
     </ul>
   </>
@@ -83,6 +89,10 @@ function role(person: Person) {
 function signIn(person: Person) {
   if (person.kind === "invitation") return "—"
   return person.account.oidcLinked ? "Local · OIDC" : "Local"
+}
+
+function PersonAvatar({ person }: { person: Person }) {
+  return person.kind === "account" ? <Avatar username={person.account.username} disabled={!person.account.active} /> : <AvatarPlaceholder />
 }
 
 function PersonName({ person }: { person: Person }) {
