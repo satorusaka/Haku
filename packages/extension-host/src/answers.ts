@@ -14,7 +14,7 @@ export const answerLimits = {
   readMs: 10_000,
 }
 
-/** What a request wants from its answer. `list` is a path such as `result.items`. */
+/** What a request wants from its answer. `list` is a path such as `result.items`. A name on the way may have dots in it. */
 export type AnswerWanted = { list?: string; fields?: string[] }
 export type Answer = {
   /** The answer as JSON, its list emptied. */
@@ -32,13 +32,23 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 /** Takes the list at `path` out of the answer, leaving an empty one. */
 function takeList(message: Record<string, unknown>, path: string) {
   const names = path.split('.')
-  const last = names.pop()!
-  let at: unknown = message
-  for (const name of names) at = isObject(at) && Object.hasOwn(at, name) ? at[name] : undefined
-  if (!isObject(at) || !Object.hasOwn(at, last) || !Array.isArray(at[last])) return undefined
-  const list = at[last] as unknown[]
-  at[last] = []
-  return list
+  const find = (at: unknown, from: number): unknown[] | undefined => {
+    if (!isObject(at)) return undefined
+    for (let to = from + 1; to <= names.length; to++) {
+      const name = names.slice(from, to).join('.')
+      if (!Object.hasOwn(at, name)) continue
+      if (to < names.length) {
+        const list = find(at[name], to)
+        if (list) return list
+      } else if (Array.isArray(at[name])) {
+        const list = at[name] as unknown[]
+        at[name] = []
+        return list
+      }
+    }
+    return undefined
+  }
+  return find(message, 0)
 }
 
 function paged(list: unknown[], fields: string[] | undefined) {

@@ -377,7 +377,8 @@ export const v1ExtensionManifestSchema = z.strictObject({
   if (apiKey) {
     const refuse = (path: string[], message: string) => context.addIssue({ code: 'custom', path: ['connection', 'apiKey', ...path], message })
     const key = settings.get(apiKey.setting)
-    if (!key?.secret || !key.required) refuse(['setting'], `Declare ${apiKey.setting} in connection.settings as a required secret.`)
+    // A service that also takes a sign-in can do without the key.
+    if (!key?.secret || (!key.required && !runtime.oauth)) refuse(['setting'], `Declare ${apiKey.setting} in connection.settings as a required secret.`)
     else if (!runtime.sendTo[apiKey.setting]?.length) refuse(['setting'], `Say in runtime.sendTo where ${apiKey.setting} may go.`)
     if (apiKey.create && 'path' in apiKey.create && !apiKeyScheme(runtime.local, apiKey.create.setting)) {
       refuse(['create', 'setting'], `${apiKey.create.setting} is not a runtime.local address the module reaches over http or https.`)

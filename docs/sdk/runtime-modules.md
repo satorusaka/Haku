@@ -139,10 +139,12 @@ async message(ctx, events) {
   // At any other time it changes the resources it names and leaves the rest alone.
   await ctx.resources.upsert(renamed)
   await ctx.resources.retire(['light.gone'])
+  // Or, when a lot changed: Haku calls `catalog` again and takes its answer as the new list.
+  await ctx.resources.reload()
 },
 ```
 
-Haku saves changes within about a quarter of a second, keeps the newest for each key, skips a resource that stayed the same, and refreshes a new one at once. A change it can't take, such as an unknown capability or one resource too many, throws and changes nothing. The testing kit's `module.resources` is what Haku lists after the changes so far.
+Haku saves changes within about a quarter of a second, keeps the newest for each key, skips a resource that stayed the same, and refreshes a new one at once. A change it can't take, such as an unknown capability or one resource too many, throws and changes nothing. The testing kit's `module.resources` is what Haku lists after the changes so far. `module.reloads` counts the times it asked for a new list.
 
 `ctx` is the module's only way out:
 
@@ -151,7 +153,7 @@ Haku saves changes within about a quarter of a second, keeps the newest for each
 - `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations.
 - `ctx.address(key, id)` stands for a private link the Owner saved. See [Private links](#private-links).
 - `ctx.keyRejected(reason)` is an error to throw when the service refuses the Owner's API key. See [Signing in with an API key](#signing-in-with-an-api-key).
-- `ctx.settings` (a `number` setting as a number, a `toggle` as a boolean, the rest as text), `ctx.household`, `ctx.oauth` (`{ signedIn, renew() }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)` and `ctx.now()`.
+- `ctx.settings` (a `number` setting as a number, a `toggle` as a boolean, the rest as text), `ctx.household`, `ctx.oauth` (`{ signedIn, renew() }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)`, `ctx.now()` and `ctx.time`: `ctx.time.date(at, zone)` is the date somewhere at a time, and `ctx.time.midnight('2026-12-22', zone)` is when a date starts there, as a UTC time. The zone is the household's by default. A module has no `Intl`.
 
 `ctx.store` keeps JSON values under keys of 1 to 128 characters. For a saved connection, Haku encrypts each value (AES-256-GCM, with a key derived from the server's primary key) and saves it in the database before the write resolves, so it survives restarts and reconnects. It is deleted when the connection is deleted. A connection test gets an empty store that is thrown away afterwards. Use it for session tokens, cursors and caches, not for history.
 
@@ -173,7 +175,7 @@ For a service that signs apps in with a key the Owner creates, such as Immich (H
 }
 ```
 
-- `setting` is a required secret setting with a `sendTo`. The module still gets only a handle, `ctx.secret('apiKey')`.
+- `setting` is a secret setting with a `sendTo`. It is required, unless the extension also has a sign-in. The module still gets only a handle, `ctx.secret('apiKey')`.
 - `create` is optional: the page where the Owner creates a key. Studio links to it as **Create a key in** your extension's title. Give `{ "url": "https://…" }` for a page on the web, or the address setting and a `path` for a page on the Owner's own server. That link shows once the address is filled in. An address typed without a scheme takes the first of `http` and `https` in that device's `protocols`, as the module's requests do.
 
 In the module, check the key in `catalog`, and throw `ctx.keyRejected(reason)` when the service refuses it:
@@ -440,7 +442,7 @@ const got = await ctx.connections.request('hub', { type: 'get_items' }, { list: 
 for await (const page of got.pages()) for (const item of page) add(item)
 ```
 
-`answer` is the message with that list empty, so an error the service sends is there to read. Each page is read once, and within 30 seconds of the one before. An answer without a named list is at most 256 KiB.
+`answer` is the message with that list empty, so an error the service sends is there to read. Each page is read once, and within 30 seconds of the one before. A name on the way to the list may have dots in it, such as `result.sensor.power`. An answer without a named list is at most 256 KiB.
 
 Data is a string or bytes (`Uint8Array`). Secret handles are replaced in text data, headers, and MQTT usernames and passwords, under the same `sendTo` rules; put a secret in text, because Haku can't rewrite a binary message without breaking its lengths. Each open, request, send, publish and exchange counts against the request rate. Messages from a device are at most 256 KiB, and arrive at `message(ctx, events)` as `{ connection, type, topic?, data?, reason? }` with `type` one of `open`, `message`, `closed` (with the reason; Haku is reconnecting) or `dropped` (how many messages Haku dropped because the module fell behind; it keeps up to 500, or more for [live values](#live-values)). A `wss` or `mqtts` device with a self-signed certificate needs its fingerprint trusted, and Haku checks it before sending anything, the same as for `https`.
 
@@ -452,6 +454,8 @@ With `runtime.live`, the module follows its service over a WebSocket or MQTT con
 - When it is back, `message` gets `open`, where the module signs in and subscribes again. Haku then calls `refresh` for every resource. A value is fresh again once it is reported, so answer from what the service said since the connection opened, and throw while it isn't ready. Haku tries again after 1, 2, 4 and 8 seconds.
 - Up to 20,000 messages (16 MiB) wait while the module is busy. Past that Haku drops all of them, waits half a second for the rush to pass, and sends one `dropped` event followed by `refresh` for every resource. Forget what you know on `dropped`, as on `closed`, and ask the service again.
 - Haku also calls `refresh` for one resource when a command's outcome is unknown.
+- Give a resource `timed: true` when the service doesn't push its value, such as a calendar's events. Haku then also reads it with `refresh` every `refreshSeconds`, while it is in use.
+- When the service's own list may have changed, such as after a reconnect, call `ctx.resources.reload()` in `message`. Haku lists everything again first and then asks for the values. A `catalog` that throws is tried again, and nothing retires meanwhile. Lists come at most every 10 seconds, however often you ask.
 - Haku pings a WebSocket every 30 seconds and closes one that stays silent for two pings. After a minute away, the integration shows as offline and starts over.
 
 A service with thousands of resources sends a lot that no display shows. With `live: 'used'`, Haku says which ones are in use, and the module asks its service for only those:
