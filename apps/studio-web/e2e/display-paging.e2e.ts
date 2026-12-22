@@ -3,6 +3,7 @@ import { addScreen } from "./add-screen.ts"
 import { expect, test, type Page } from "@playwright/test"
 import sharp from "sharp"
 import type { V1Configuration } from "@haku/contracts"
+import { homeAssistant } from "./home-assistant"
 
 // Paging on one published display, the same in every run (docs/superpowers/plans/2026-12-05-display-paging-parallax.md):
 // Home holds a playing Media 4×4 with its cover, Photo has its own image background, Glow its own shader. Each viewport
@@ -136,7 +137,7 @@ test("the Media cover stays the same loaded element and no snapshot is fetched t
   }
 
   const { id: integration } = await request("POST", "/integrations", 201,
-    { name: "Paging speaker", kind: "home-assistant", endpoint, credential, allowDeviceControl: true })
+    { name: "Paging speaker", ...await homeAssistant(page.request, origin), endpoint, credential, allowDeviceControl: true })
   await expect.poll(async () => (await request("GET", `/integrations/${integration}`, 200)).status).toBe("ready")
   const { items: resources } = await request("GET", `/integrations/${integration}/resources`, 200)
   const speaker = resources.find((item: { label: string }) => item.label === "Paging speaker")

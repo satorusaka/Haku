@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test"
 import { referenceProfile, type DisplayZoom, type V1Configuration } from "@haku/contracts"
 import { addScreen } from "./add-screen.ts"
+import { homeAssistant } from "./home-assistant"
 
 const origin = process.env.HAKU_E2E_ORIGIN ?? ""
 const session = process.env.HAKU_E2E_OWNER_SESSION
@@ -44,7 +45,7 @@ test("Home Assistant sensor tiles stay live on the paired display at every footp
   await state("binary_sensor.front_door", "off")
 
   const { id: integration } = await request("POST", "/integrations", 201,
-    { name: "Sensor fixture", kind: "home-assistant", endpoint, credential, allowDeviceControl: false })
+    { name: "Sensor fixture", ...await homeAssistant(page.request, origin), endpoint, credential, allowDeviceControl: false })
   const provider = `/integrations/${integration}`
   await expect.poll(async () => (await request("GET", provider, 200)).status).toBe("ready")
   const { items: catalog } = await request("GET", "/widgets?limit=100", 200)
@@ -143,7 +144,7 @@ test("Studio and the paired display fit two-line switch names at the calibrated 
   }
 
   const { id: integration } = await request("POST", "/integrations", 201,
-    { name: "Two-line names fixture", kind: "home-assistant", endpoint, credential, allowDeviceControl: true })
+    { name: "Two-line names fixture", ...await homeAssistant(page.request, origin), endpoint, credential, allowDeviceControl: true })
   const provider = `/integrations/${integration}`
   await expect.poll(async () => (await request("GET", provider, 200)).status).toBe("ready")
   const { items: resources } = await request("GET", provider + "/resources", 200)
@@ -289,7 +290,7 @@ test("React Display renders a published Light and reports device state without r
   }
   const { items: spaces } = await send("GET", "/spaces", 200)
   const space = spaces.find((item: { name: string }) => item.name === "Home")
-  const { id: connection } = await send("POST", "/integrations", 201, { name: "React fixture", kind: "home-assistant", endpoint, credential, allowDeviceControl: false })
+  const { id: connection } = await send("POST", "/integrations", 201, { name: "React fixture", ...await homeAssistant(page.request, origin), endpoint, credential, allowDeviceControl: false })
   const provider = `/integrations/${connection}`
   await expect.poll(async () => (await send("GET", provider, 200)).status).toBe("ready")
   const { items: resources } = await send("GET", provider + "/resources", 200)

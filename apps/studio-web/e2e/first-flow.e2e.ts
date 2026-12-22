@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto"
 import type { V1Configuration } from "@haku/contracts"
 import { PNG } from "pngjs"
 import { addScreen } from "./add-screen"
+import { homeAssistant } from "./home-assistant"
 
 const env = (name: string) => process.env[name] ?? ""
 const origin = env("HAKU_E2E_ORIGIN")
@@ -893,7 +894,7 @@ test("Owner manages Spaces, resources are server-wide and Editors see only their
   const credential = env("HAKU_E2E_HOME_ASSISTANT_TOKEN")
   if (endpoint && credential) {
     const response = await page.request.post(`${api}/integrations`, { headers: { Origin: origin },
-      data: { name: "Server-wide provider", kind: "home-assistant", endpoint, credential } })
+      data: { name: "Server-wide provider", ...await homeAssistant(page.request, origin), endpoint, credential } })
     expect(response.status()).toBe(201)
     const { id, allowDeviceControl } = await response.json()
     // ADR-025: a new writable connection allows device control, and its resources reach every Space without sharing.
@@ -1324,7 +1325,7 @@ test("Owner can inspect diagnostics and page through activity while Editors are 
   let { items: integrations } = await (await page.request.get(api + "/integrations")).json()
   if (!integrations.length && endpoint && credential) {
     const response = await page.request.post(api + "/integrations", { headers,
-      data: { name: "Diagnostics provider", kind: "home-assistant", endpoint, credential } })
+      data: { name: "Diagnostics provider", ...await homeAssistant(page.request, origin), endpoint, credential } })
     expect(response.status()).toBe(201)
     integrations = [await response.json()]
   }
@@ -1497,7 +1498,7 @@ test("an assigned Editor publishes a Light to the paired reference display", asy
   const { items: spaces } = await ownerCall("GET", "/spaces", 200)
   const home = spaces.find((space: { name: string }) => space.name === "Home")
   const { id: integrationId } = await ownerCall("POST", "/integrations", 201,
-    { name: "Editor publication fixture", kind: "home-assistant", endpoint, credential, allowDeviceControl: false })
+    { name: "Editor publication fixture", ...await homeAssistant(page.request, origin), endpoint, credential, allowDeviceControl: false })
   const provider = `/integrations/${integrationId}`
   await expect.poll(async () => (await ownerCall("GET", provider, 200)).status).toBe("ready")
   const { items } = await ownerCall("GET", provider + "/resources", 200)

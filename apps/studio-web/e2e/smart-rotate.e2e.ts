@@ -1,6 +1,7 @@
 import { addScreen } from "./add-screen.ts"
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
 import type { V1Configuration } from "@haku/contracts"
+import { homeAssistant } from "./home-assistant"
 
 // Display events set to Rotate (HAK-326, replacing ADR-026 Smart rotate) end to end: the rehearsal's speaker
 // and calendar start playback and an event, a paired display rotates to the Music and Agenda pages and
@@ -30,7 +31,7 @@ test("Rotate reactions show the Music and Agenda pages while the fixture plays a
 
   // Connect the fixture and find its player and calendar.
   const connected = await page.request.post(api("/integrations"), {
-    headers, data: { name: "Media and calendar fixture", kind: "home-assistant", endpoint, credential: token },
+    headers, data: { name: "Media and calendar fixture", ...await homeAssistant(page.request, origin), endpoint, credential: token },
   })
   expect(connected.status(), await connected.text()).toBe(201)
   const integration = await connected.json()
