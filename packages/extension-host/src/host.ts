@@ -71,6 +71,7 @@ export async function startRunner(options: {
   refusedAccounts?: BrokerOptions['refusedAccounts']
   onAccounts?: BrokerOptions['onAccounts']
   /** Tests only. */
+  pingMs?: number
   resolve?: BrokerOptions['resolve']
   ca?: string[]
   route?: BrokerOptions['route']
@@ -86,7 +87,7 @@ export async function startRunner(options: {
     respond: options.respond, now: options.now, refusedAccounts: options.refusedAccounts, onAccounts: options.onAccounts,
   })
   const calendars = createCalendars(broker, { zone: options.timeZone ?? options.household?.timeZone ?? 'UTC', now: options.now })
-  const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event))
+  const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event), { pingMs: options.runtime.live ? options.pingMs ?? 30_000 : undefined })
   const store = options.store ?? new Map()
   const events = createEventGate({ declared: options.runtime.events, sink: options.events, now: options.now })
   const household = grantedHousehold(options.runtime.household, options.household)

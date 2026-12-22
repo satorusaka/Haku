@@ -151,6 +151,8 @@ export const v1ExtensionRuntimeSchema = z.strictObject({
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
   }),
   refreshSeconds: runtimeRefreshSecondsSchema.default(30),
+  /** Values arrive over the module's connections (HAK-562): fresh while those are up, with no timed refresh. */
+  live: z.boolean().optional(),
   network: runtimeNetworkSchema.default([]),
   local: runtimeLocalSchema.default([]),
   addresses: runtimeAddressesSchema.default([]),

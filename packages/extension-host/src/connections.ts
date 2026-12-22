@@ -60,6 +60,8 @@ type Held = {
   waiting: Map<number, Waiting>
   kept: Map<number, Kept>
   failures: number
+  /** It opened once, so while it has no socket it is reconnecting. */
+  established: boolean
   timer?: NodeJS.Timeout
   ws?: WebSocket
   mqtt?: ReturnType<typeof startMqtt>
@@ -79,7 +81,8 @@ function payload(data: Buffer, binary?: boolean): Pick<ConnectionEvent, 'text' |
   return { bytes: [...data] }
 }
 
-export function createConnections(broker: Broker, limits: RunnerLimits, onEvent: (event: ConnectionEvent) => void) {
+/** With `pingMs`, a WebSocket that says nothing for two pings counts as closed, for a module whose values rely on it. */
+export function createConnections(broker: Broker, limits: RunnerLimits, onEvent: (event: ConnectionEvent) => void, { pingMs }: { pingMs?: number } = {}) {
   const held = new Map<string, Held>()
   let exchanging = 0
   let keptBytes = 0
@@ -173,6 +176,18 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
       ws.on('error', error => {
         if ((error as NodeJS.ErrnoException).code === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH') connection.closing = 'The device sent a message larger than this connection takes.'
       })
+      if (pingMs) {
+        let unanswered = 0
+        const heard = () => { unanswered = 0 }
+        ws.on('pong', heard)
+        ws.on('message', heard)
+        const ping = setInterval(() => {
+          if (unanswered++ < 2) return ws.ping()
+          connection.closing = 'The device stopped answering.'
+          ws.terminate()
+        }, pingMs)
+        ws.on('close', () => clearInterval(ping))
+      }
       ws.on('close', code => closed(`The WebSocket closed (${code}).`))
       connection.ws = ws
     } else {
@@ -190,6 +205,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
       connection.mqtt = mqtt
     }
     connection.failures = 0
+    connection.established = true
   }
 
   function retry(connection: Held) {
@@ -228,7 +244,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     const answerBytes = request.answerBytes === undefined ? connectionLimits.messageBytes : Number(request.answerBytes)
     if (!Number.isInteger(answerBytes) || answerBytes < 1 || answerBytes > answerLimits.answerBytes) throw new Refused('answerBytes is at most 32 MiB.')
     const connection: Held = {
-      name, url, to, filters: new Set(), wanted: true, failures: 0, answerBytes, nextId: 1, waiting: new Map(), kept: new Map(),
+      name, url, to, filters: new Set(), wanted: true, failures: 0, established: false, answerBytes, nextId: 1, waiting: new Map(), kept: new Map(),
       options: { headers, protocols, username: credential(request.username), password: credential(request.password) },
     }
     for (const filter of Array.isArray(request.subscribe) ? request.subscribe.map(String) : []) {
@@ -434,6 +450,11 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
       }
     },
     get open() { return held.size },
+    /** Whether there is a connection and none is reconnecting. */
+    get up() {
+      const established = [...held.values()].filter(connection => connection.established)
+      return established.length > 0 && established.every(connection => connection.ws || connection.mqtt)
+    },
     closeAll() {
       stopped = true
       for (const connection of held.values()) {

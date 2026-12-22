@@ -80,7 +80,7 @@ export function RuntimePermissions({ manifest }: { manifest: Manifest }) {
         Signs in to your <strong>{runtime.oauth.provider} account</strong> ({runtimeOAuthHost(runtime.oauth)})
       </Line>}
       {runtime.actions && <Line>Responds when someone uses its <strong>widgets’ controls</strong>, such as play or a switch</Line>}
-      <Line>Checks for new data every {runtime.refreshSeconds} seconds and stores up to <strong>{bytes(runtime.storageBytes)}</strong> on this server</Line>
+      <Line>{runtime.live ? "Stays connected for new data" : `Checks for new data every ${runtime.refreshSeconds} seconds`} and stores up to <strong>{bytes(runtime.storageBytes)}</strong> on this server</Line>
     </ul>
     <p className="mt-2 text-sm text-haku-secondary">Haku runs it in a sandbox and refuses anything not listed here.</p>
   </section>

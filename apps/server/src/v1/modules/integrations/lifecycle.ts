@@ -55,6 +55,8 @@ type Session = {
   closed: Promise<ProviderSessionOutcome>
   invoke: (invocation: ProviderInvocation) => boolean
   close: () => void
+  /** Reads one resource again, from a provider whose values otherwise only arrive when they change. */
+  reread?: (key: string) => void
   fetchArtwork?: (key: string, reference: string, signal: AbortSignal) => Promise<Buffer | undefined>
   /** Live diagnostics for an extension runtime module (HAK-207). */
   status?: () => Promise<RuntimeStatus>
@@ -237,7 +239,7 @@ export function createIntegrationLifecycle(
       ? await connectionContext(pool, await readConnectionDeclaration(pool, stored.extensionId), stored.settings) : undefined
     const runtimeModule = provider.execution === 'sandbox' ? await readRuntimeModule(pool, stored.endpoint, stored.extensionId)
       ?? socketOptions?.runtimeModules?.get(URL.parse(stored.endpoint)?.hostname ?? '') : undefined
-    observations.begin(id, generation, runtimeModule && runtimeModule.runtime.refreshSeconds * 1000)
+    observations.begin(id, generation, runtimeModule && runtimeModule.runtime.refreshSeconds * 1000, runtimeModule?.runtime.live)
     // A provider that doesn't answer calendar ranges itself gets them derived from the events its calendars report.
     const derivedRanges = provider.features.calendarRanges === 'derived'
     const onRejected = (count: number) => { rejected.set(id, Math.min((rejected.get(id) ?? 0) + count, Number.MAX_SAFE_INTEGER)) }
@@ -288,7 +290,12 @@ export function createIntegrationLifecycle(
         }
       }
       if (!refusedAccounts.has(id)) refusedAccounts.set(id, new Map())
-      const connection = { integrationId: id, ...stored, capabilities, onRejected, refusedAccounts: refusedAccounts.get(id), onAccounts: () => changed(id), context, runtimeModule, persistent: true }
+      const onLive = (up: boolean) => {
+        observations.setLive(id, generation, up)
+        // Coming up shows once values are reported again.
+        if (!up) changed(id)
+      }
+      const connection = { integrationId: id, ...stored, capabilities, onRejected, refusedAccounts: refusedAccounts.get(id), onAccounts: () => changed(id), onLive, context, runtimeModule, persistent: true }
       const session: Session = await connectorFor(stored.kind)(connection, onUpdate, { ...socketOptions, runtimeStore })
       connected.set(id, { generation, session, pending })
       if (signal.aborted) session.close()
@@ -506,7 +513,11 @@ export function createIntegrationLifecycle(
   return {
     observations,
     markStale(id: string, generation: string, resourceId: string, capability: string) {
-      if (observations.markStale(id, generation, resourceId, capability)) changed(id, { kind: 'values', resourceIds: [resourceId] })
+      const key = observations.markStale(id, generation, resourceId, capability)
+      if (key === undefined) return
+      changed(id, { kind: 'values', resourceIds: [resourceId] })
+      const connection = connected.get(id)
+      if (connection?.generation === generation) connection.session.reread?.(key)
     },
     /** A media resource's cover art from its connection, or undefined when the connection can't serve it. */
     async artwork(id: string, generation: string, key: string, reference: string, signal: AbortSignal) {
