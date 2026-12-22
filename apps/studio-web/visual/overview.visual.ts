@@ -13,7 +13,7 @@ const configuration: V1Configuration = {
 }
 
 /** Displays by name, each with the minutes since it was last seen. */
-async function mockOverview(page: Page, { role = "owner", seen = {} as Record<string, number> } = {}) {
+async function mockOverview(page: Page, { role = "owner", seen = {} as Record<string, number>, stale = [1, 1, 1] } = {}) {
   await page.clock.setFixedTime(now)
   const displays = Object.entries(seen).map(([name, minutes], index) => ({
     id: uid(2, index + 1), spaceId: space.id, name, activeRevisionId: uid(3, index + 1), lastSeenAt: ago(minutes),
@@ -40,7 +40,7 @@ async function mockOverview(page: Page, { role = "owner", seen = {} as Record<st
       return ok({
         range, generatedAt: now,
         current: { displaysTotal: displays.length, displaysOnline: online, integrationsTotal: 1, integrationsReady: 1, resourcesReady: 12, resourcesStale: 1, resourcesUnavailable: 3 },
-        samples: [600, 300, 5].map(minutes => ({ at: ago(minutes), displaysTotal: displays.length, displaysOnline: online, integrationsTotal: 1, integrationsReady: 1, resourcesReady: 12, resourcesStale: 1, resourcesUnavailable: 3 })),
+        samples: stale.map((resourcesStale, index) => ({ at: ago(5 + 300 * (stale.length - 1 - index)), displaysTotal: displays.length, displaysOnline: online, integrationsTotal: 1, integrationsReady: 1, resourcesReady: 12 - resourcesStale, resourcesStale, resourcesUnavailable: 3 })),
         activity: [{ day: "2026-12-21", publishing: 4, sharing: 0, people: 0, integrations: 1, displays: 1, other: 0 }],
         commands: { confirmed: 3, different: 0, failed: 0, unknown: 1, canceled: 0, pending: 0 },
       })
@@ -78,6 +78,27 @@ test("Overview answers each topic, and its cells open their pages", async ({ pag
     await expect(page).toHaveURL(new RegExp(`/studio/${path}$`))
     await page.goBack()
   }
+})
+
+test("an empty band leaves no line or dot over the one below", async ({ page }) => {
+  await mockOverview(page, { seen: { Desk: 0 }, stale: [0, 0, 5, 5, 0, 0, 0] })
+  await page.goto("overview")
+  const chart = page.getByRole("img", { name: /^Live, stale and missing resources/ })
+  const stops = (band: string) => chart.locator(`linearGradient[id$="${band}"] stop`)
+    .evaluateAll(all => all.map(stop => [Math.round(Number(stop.getAttribute("offset")) * 6), Number(stop.getAttribute("stop-opacity"))]))
+  await expect.poll(() => stops("resourcesReady")).toEqual([[0, 1]])
+  // Drawn from the last empty sample to the next one, so the band's sloping ends keep their line.
+  expect(await stops("resourcesStale")).toEqual([[0, 0], [1, 0], [1, 1], [4, 1], [4, 0]])
+
+  await chart.scrollIntoViewIfNeeded()
+  const plot = (await chart.locator(".recharts-cartesian-grid").boundingBox())!
+  const hover = (sample: number) => page.mouse.move(plot.x + plot.width * sample / 6 + (sample ? -2 : 2), plot.y + plot.height / 2)
+  await hover(2)
+  await expect(chart.locator("circle[data-band]")).toHaveCount(3)
+  await hover(6)
+  await expect(chart.locator("circle[data-band]")).toHaveCount(2)
+  await expect(chart.locator('circle[data-band="resourcesStale"]')).toHaveCount(0)
+  await expect(chart).toContainText("Stale0")
 })
 
 test("displays that don't fit fade out, with a button to reach them", async ({ page }, info) => {

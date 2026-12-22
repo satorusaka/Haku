@@ -7,9 +7,9 @@ import {
   Tv02Icon as DisplayIcon,
 } from "@hugeicons/core-free-icons"
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query"
-import type { ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import { Link } from "react-router"
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, usePlotArea, XAxis, YAxis } from "recharts"
 import { studioApi, type Display, type Integration } from "@/api/client"
 import { problemMessage } from "@/api/errors"
 import { useWatchSpaceValues } from "@/api/studio-stream"
@@ -67,13 +67,13 @@ function tick(range: Range) {
 }
 
 function ChartTooltip({ active, payload, label, format }: {
-  active?: boolean; payload?: { name?: string; value?: number; color?: string }[]; label?: string; format?: (value: string) => string
+  active?: boolean; payload?: { name?: string; value?: number; fill?: string }[]; label?: string; format?: (value: string) => string
 }) {
   if (!active || !payload?.length) return null
   return <div className="rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
     {label && <p className="mb-1 text-haku-secondary">{format ? format(label) : label}</p>}
     {payload.map(item => <p key={item.name} className="flex items-center gap-2">
-      <span aria-hidden className="size-2 rounded-full" style={{ background: item.color }} />{item.name}
+      <span aria-hidden className="size-2 rounded-full" style={{ background: item.fill }} />{item.name}
       <span className="ms-auto ps-3 font-mono tabular-nums">{typeof item.value === "number" ? Math.round(item.value * 10) / 10 : item.value}</span>
     </p>)}
   </div>
@@ -131,11 +131,42 @@ function DisplayItem({ display }: { display: Display }) {
   </li>
 }
 
+type Sample = V1OwnerOverview["samples"][number]
+type ResourceKey = (typeof resources)[number]["now"]
+
+/**
+ * The stroke of one stacked band, clear between samples where the band is empty. Its line would otherwise lie exactly on
+ * the band below and hide that one's.
+ */
+function BandStroke({ id, samples, band, color }: { id: string; samples: Sample[]; band: ResourceKey; color: string }) {
+  const plot = usePlotArea()
+  if (!plot) return null
+  const last = samples.length - 1
+  const shown = (index: number) => samples[index]![band] > 0 || samples[index + 1]![band] > 0
+  // Samples are evenly spaced, so a hard stop at a sample's share of the width falls on that sample.
+  const stops = samples.slice(0, last).flatMap((_, index) => index > 0 && shown(index) === shown(index - 1) ? [] : [
+    ...(index > 0 ? [{ at: index / last, opacity: shown(index - 1) ? 1 : 0 }] : []),
+    { at: index / last, opacity: shown(index) ? 1 : 0 },
+  ])
+  // In plot coordinates, because a flat line has no height for a gradient sized to its own box.
+  return <defs>
+    <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={plot.x} x2={plot.x + plot.width} y1={0} y2={0}>
+      {stops.map((stop, index) => <stop key={index} offset={stop.at} stopColor={color} stopOpacity={stop.opacity} />)}
+    </linearGradient>
+  </defs>
+}
+
+/** The hovered sample's dot, left out where the band is empty. */
+function BandDot({ cx, cy, payload, band, color }: { cx?: number; cy?: number; payload?: Sample; band: ResourceKey; color: string }) {
+  return payload && payload[band] > 0 ? <circle data-band={band} cx={cx} cy={cy} r={4} fill={color} stroke="#fff" strokeWidth={2} /> : null
+}
+
 /** How many integrations are healthy, and how much of what they report is live. */
 function IntegrationsBand({ data }: { data: V1OwnerOverview }) {
   const { current, samples, range } = data
   const uptime = average(samples.filter(sample => sample.integrationsTotal > 0).map(sample => sample.integrationsReady / sample.integrationsTotal))
   const format = tick(range)
+  const strokes = useId()
   return <Band title="Integrations" to="/integrations" value={`${current.integrationsReady} / ${current.integrationsTotal}`}
     detail={uptime === undefined ? "Collecting history" : `${percent(uptime)} uptime over ${rangeLabels[range]}`}
     warn={current.integrationsReady < current.integrationsTotal}
@@ -158,8 +189,10 @@ function IntegrationsBand({ data }: { data: V1OwnerOverview }) {
               <XAxis dataKey="at" tickFormatter={format} minTickGap={48} {...axis} />
               <YAxis allowDecimals={false} {...axis} />
               <Tooltip content={<ChartTooltip format={format} />} />
+              {resources.map(({ now, color }) => <BandStroke key={now} id={`${strokes}-${now}`} samples={samples} band={now} color={color} />)}
               {resources.map(({ label, now, color }) => <Area key={label} name={label} dataKey={now} stackId="resources" type="monotone"
-                stroke={color} fill={color} fillOpacity={0.25} isAnimationActive={false} />)}
+                stroke={`url(#${strokes}-${now})`} fill={color} fillOpacity={0.25} isAnimationActive={false}
+                activeDot={({ cx, cy, payload }: { cx?: number; cy?: number; payload?: Sample }) => <BandDot cx={cx} cy={cy} payload={payload} band={now} color={color} />} />)}
             </AreaChart>
           </ResponsiveContainer>
         </div>}
