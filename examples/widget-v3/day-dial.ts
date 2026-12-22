@@ -2,7 +2,7 @@ import {
   type V3Node, type V3SceneMark, type V3SceneNumber, add, arc, backgroundSetting, hourCycleSetting, textSetting, caption, circle, clock, coalesce, compare, cosDeg,
   div, glide, group, level, line, modify, mul, paint, path, rect, scale, scene, sceneSize, sceneText, select, stack, sub, sun, text,
   transform, value, when, widget,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 import { MONO_ADVANCE, TERTIARY, dayPeriod, frameScene, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
 
 // Day dial (HAK-273): the day as a 24-hour picture with the sun on it. 2x1 is a ruler, 2x2 a dial with noon at the top

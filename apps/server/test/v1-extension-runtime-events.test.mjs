@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
-import { createEventGate } from '../src/v1/modules/integrations/runtime/events.ts'
-import { startRunner } from '../src/v1/modules/integrations/runtime/host.ts'
-import { defaultRunnerLimits } from '../src/v1/modules/integrations/runtime/protocol.ts'
-import { runtimeDeclarationSchema } from '../src/v1/modules/integrations/runtime/registry.ts'
+import { createEventGate } from '@haku/extension-host/events'
+import { startRunner } from '@haku/extension-host/host'
+import { defaultRunnerLimits } from '@haku/extension-host/protocol'
+import { runtimeDeclarationSchema } from '@haku/extension-host/registry'
 
 const raise = (gate, kind, key, extra = {}) => gate.handle(JSON.stringify({ op: 'raise', kind, key, ...extra })).then(JSON.parse)
 

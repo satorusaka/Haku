@@ -333,7 +333,7 @@ test('range travel conditions are checked like when conditions', async () => {
 
 test('spacing and type guideline: named insets, bleed and backdrop validate; off-guideline values only hint', async () => {
   const { guidelineHints } = await import('@haku/contracts/v3')
-  const sdk = await import('@haku/sdk/v3')
+  const sdk = await import('haku-sdk/v3')
   const { widget, text, value, stack, modify, bleed, scene, rect, caption } = sdk
   const art = scene('fill', [rect(0, 0, 10, 10, 'accent')], { equivalent: 'Art' })
   const good = widget('demo.guide', '1.0.0', 'Guide', [], {
@@ -357,7 +357,7 @@ test('spacing and type guideline: named insets, bleed and backdrop validate; off
 })
 
 test('type picks a curated family, weight and width by name or number, and numerals', async () => {
-  const { widget, text, value, stack } = await import('@haku/sdk/v3')
+  const { widget, text, value, stack } = await import('haku-sdk/v3')
   const { fontWeight, fontWidth, v3FontFamilies } = await import('@haku/contracts/v3')
   const tile = (...nodes) => widget('demo.type', '1.0.0', 'Type', [], { '2x2': { root: stack({ axis: 'vertical' }, ...nodes) } })
   const good = tile(text('Dentist', 'name', { family: 'serif', weight: 'semibold' }), text('Groceries', 'body', { family: 'rounded', weight: 720 }),
@@ -399,7 +399,7 @@ test('type picks a curated family, weight and width by name or number, and numer
 })
 
 test('an overlay can sit beside its node, past the trailing edge (HAK-288)', async () => {
-  const { widget, text, modify, overlay } = await import('@haku/sdk/v3')
+  const { widget, text, modify, overlay } = await import('haku-sdk/v3')
   const tile = node => widget('demo.overlay', '1.0.0', 'Overlay', [], { '2x2': { root: node } })
   for (const anchor of ['trailingTop', 'trailingBottom'])
     assert.deepEqual(validateManifest(tile(modify(text('3:42'), overlay(text('PM', 'caption'), anchor, 4)))), [])
@@ -407,7 +407,7 @@ test('an overlay can sit beside its node, past the trailing edge (HAK-288)', asy
 })
 
 test('text and values paint in the key colour or a palette colour (HAK-273)', async () => {
-  const { widget, text, value, stack, paint } = await import('@haku/sdk/v3')
+  const { widget, text, value, stack, paint } = await import('haku-sdk/v3')
   const tile = (...nodes) => widget('demo.paint', '1.0.0', 'Paint', [], { '2x2': { root: stack({ axis: 'vertical' }, ...nodes) } }, {},
     { sage: { light: '#3f7a62', dark: '#619882' } })
   assert.deepEqual(validateManifest(tile(paint(text('Dec'), 'sage'), paint(value(42), 'accent'))), [])
@@ -416,7 +416,7 @@ test('text and values paint in the key colour or a palette colour (HAK-273)', as
 })
 
 test('an icon standing in for a word takes an ink level or a palette paint (HAK-330)', async () => {
-  const { widget, icon, stack, paint, level } = await import('@haku/sdk/v3')
+  const { widget, icon, stack, paint, level } = await import('haku-sdk/v3')
   const tile = (...nodes) => widget('demo.icons', '1.0.0', 'Icons', [], { '2x2': { root: stack({ axis: 'vertical' }, ...nodes) } }, {},
     { sage: { light: '#3f7a62', dark: '#619882' } })
   const loop = icon('repeat', 'Loop', 14)
@@ -436,7 +436,7 @@ test('the Clock and Date built-ins validate on every layout (HAK-273)', async ()
 })
 
 test('text and values trim to cap height (HAK-286)', async () => {
-  const { widget, text, value, stack } = await import('@haku/sdk/v3')
+  const { widget, text, value, stack } = await import('haku-sdk/v3')
   const { guidelineHints } = await import('@haku/contracts/v3')
   const tile = (...nodes) => widget('demo.trim', '1.0.0', 'Trim', [], { '2x2': { root: stack({ axis: 'vertical' }, ...nodes) } })
   const good = tile(value(42, { typography: { trim: 'cap', size: 168, family: 'rounded' } }), text('10', 'body', { trim: 'cap', size: 84 }),
@@ -454,7 +454,7 @@ test('text and values trim to cap height (HAK-286)', async () => {
 })
 
 test('motion is declared by kind: values, icons and text snap or auto; scene marks move', async () => {
-  const { snap, glide, line, group, repeat, scene, value, icon, text } = await import('@haku/sdk/v3')
+  const { snap, glide, line, group, repeat, scene, value, icon, text } = await import('haku-sdk/v3')
   const ok = root => assert.deepEqual(validateManifest(withRoot(readout,root)),[])
   const fails = (root,code) => assert.equal(validateManifest(withRoot(readout,root))[0]?.code,code)
   ok({type:'value',value:1,transition:'auto'})
@@ -594,7 +594,7 @@ test('a value among the words of a text setting: matching and checks (HAK-346)',
   assert.equal(isAmong(85, '858 85'), true)
   assert.equal(isAmong('', ' , '), false)
   assert.equal(isAmong('858', undefined), false)
-  const { widget, text, stack, fitList, among, textSetting, setting } = await import('@haku/sdk/v3')
+  const { widget, text, stack, fitList, among, textSetting, setting } = await import('haku-sdk/v3')
   const settings = { favourites: textSetting('Favourite services', '') }
   const tile = (filter) => widget('demo.among', '1.0.0', 'Among', [{ alias:'arrivals', capability:'demo.list.v1' }], { '2x2': { root: stack({ axis:'vertical' },
     fitList({ ref:'arrivals.items' }, { limit:4, row: item => text(item.no), filter }),
@@ -615,7 +615,7 @@ test('favourites from a list setting: among a list, pinned in its order, named c
   const pin = [{ field: { ref: '$item.no' }, among: { ref: '$settings.favourites' } }]
   assert.equal(pinRank(pin, { $item: { no: '85' }, $settings: { favourites: ['858', '85'] } }), 1)
   assert.equal(pinRank(pin, { $item: { no: '1' }, $settings: { favourites: ['858'] } }), Number.MAX_SAFE_INTEGER)
-  const { widget, text, stack, fitList, among, listSetting, setting } = await import('@haku/sdk/v3')
+  const { widget, text, stack, fitList, among, listSetting, setting } = await import('haku-sdk/v3')
   const settings = { favourites: listSetting('Favourites', { ref: 'arrivals.numbers' }, { max: 12, initial: [], cards: ['Favourites', 'Other services'] }) }
   assert.deepEqual(settings.favourites.names, { shown: 'Favourites', hidden: 'Other services' })
   assert.deepEqual(settings.favourites.default, [])
@@ -629,7 +629,7 @@ test('favourites from a list setting: among a list, pinned in its order, named c
 })
 
 test('a list that scrolls: fitList overflow scroll is accepted, and nothing else (HAK-347)', async () => {
-  const { widget, text, stack, fitList } = await import('@haku/sdk/v3')
+  const { widget, text, stack, fitList } = await import('haku-sdk/v3')
   const tile = (overflow) => widget('demo.scroll', '1.0.0', 'Scroll', [{ alias:'arrivals', capability:'demo.list.v1' }], { '2x2': { root: stack({ axis:'vertical' },
     fitList({ ref:'arrivals.items' }, { limit:8, row: item => text(item.no), overflow }),
   ) } }, {})
@@ -675,7 +675,7 @@ test('v2 parity settings: text maxLength, one hourCycle setting, a range meter a
 })
 
 test('scaleToFill grows a node into its stack, outermost and once per branch (doc 36)', async () => {
-  const { widget, value, stack, modify, padding, scaleToFill } = await import('@haku/sdk/v3')
+  const { widget, value, stack, modify, padding, scaleToFill } = await import('haku-sdk/v3')
   const tile = root => widget('demo.fill', '1.0.0', 'Fill', [], { '2x2': { root } })
   const digits = value(42, { typography: { size: 40, trim: 'cap' } })
   const codes = root => validateManifest(tile(root)).map(d => [d.code, d.path])
@@ -689,7 +689,7 @@ test('scaleToFill grows a node into its stack, outermost and once per branch (do
 })
 
 test('range layouts cover every size between their corners, and no two layouts share a size (doc 36)', async () => {
-  const { widget, text, capsule } = await import('@haku/sdk/v3')
+  const { widget, text, capsule } = await import('haku-sdk/v3')
   const { v3LayoutFor, v3FootprintCovers, v3FootprintCorners, v3FootprintLabel, previewData } = await import('@haku/contracts/v3')
   const face = label => text(label, 'body')
   const good = widget('demo.range', '1.0.0', 'Range', [], { '2x2': face('small'), '3x2..8x3': face('list'), '3x4..8x10': face('groups'),

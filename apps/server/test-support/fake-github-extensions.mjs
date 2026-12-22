@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { sha256 } from '../src/v1/modules/extensions/release.ts'
+import { sha256 } from '@haku/extension-host/release'
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 
 /**

@@ -2,11 +2,25 @@
 
 See the [v3 UI contract](v3/README.md) for the isolated SDK redesign.
 
-**Implemented in part.** [`@haku/sdk`](getting-started.md) has builders and a `haku-widget` command that checks, previews and builds version 2 packages. The preview renders every layout in every display style with the production renderer.
+[`haku-sdk`](getting-started.md) is one package with everything an extension's author needs, and nothing from a Haku checkout.
 
-**Proposed.** A fuller Component Playground should use the production renderer to preview supported footprints and slots, orientations, light and dark themes, surface styles, touch target sizes, translations, long text, missing data, and loading, stale, unavailable, or failed states.
+| Command | What it does |
+| --- | --- |
+| `haku check` | Builds in memory and runs the server's own release check, with the line of your source each widget problem comes from |
+| `haku build` | Writes `haku-extension.json` and `release/`, digests included |
+| `haku preview` | Draws every widget at every size with Haku's renderer in dark, light and tinted, and follows edits |
+| `haku dev` | Runs the module in the sandbox against its real service |
+| `haku verify` | Checks the committed files match the source, the release is valid, the module starts and every widget fits |
 
-Useful checks cover schema and primitive compatibility, bindings and expressions, slots and footprints, action contracts, render limits, and compatibility across schema versions. First-party samples should run through the same validators as community packages. Some should be tested as independently installable artifacts using only public exports.
+`haku-sdk/testing` runs a module in the same sandbox inside a test, with made-up answers and a clock the test sets.
+
+## How it is packed
+
+The SDK lives in `packages/sdk`. The sandbox, request checker and release check are `packages/extension-host`, which the server runs too, so the tools and a Haku server can't disagree. `node packages/sdk/scripts/pack.mjs` compiles both, with the contracts and the browser pages, into one package. CI installs that package in an empty folder and follows the getting started guide with it (`packages/sdk/scripts/try-package.mjs`).
+
+To release it, raise `version` in `packages/sdk/package.json` and push a tag `haku-sdk-v<version>`. The workflow attaches the package to a GitHub release.
+
+## Reference components
 
 | Reference component | What it exercises |
 | --- | --- |

@@ -10,7 +10,7 @@ A chart is one leaf. It binds bounded lists as `sources`, declares the `scales` 
 paint order. There is no second grammar: `sparkline` and `lineChart` expand into the same JSON.
 
 ```ts
-import { chart, fit, historyInput, plot, verticalFade, widget, windowTime } from '@haku/sdk/v3'
+import { chart, fit, historyInput, plot, verticalFade, widget, windowTime } from 'haku-sdk/v3'
 
 const indoor = historyInput('indoor', 'history.sample.v1', { window: '6h', resolution: 'raw', maxItems: 72 })
 
@@ -121,7 +121,7 @@ total one more.
 
 ## Gauges
 
-A gauge is one value against a range, so it is a scene, not a chart: `gauge(value, options)` (HAK-486, `@haku/sdk/v3`)
+A gauge is one value against a range, so it is a scene, not a chart: `gauge(value, options)` (HAK-486, `haku-sdk/v3`)
 builds it from ordinary arcs, rects and repeats, like SwiftUI's `Gauge` with its circular and linear capacity styles.
 
 ```ts

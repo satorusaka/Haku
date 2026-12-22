@@ -1,8 +1,8 @@
 // The pieces the three Full Page weather widgets share (HAK-460): Weather 1, Weather 2 and Weather 3 replace the Weather station.
 // Each reads one weather.forecast.v1 input. Their page layouts are drawn once at the compact size and stepped up by size
 // class (doc 32), as the Clock and Date pages are: `k` scales every size, inset and gap.
-import { icon, input, level, stack, text, textSetting, value, weatherCondition, when } from '@haku/sdk/v3'
-import type { V3Node, V3Ref } from '@haku/sdk/v3'
+import { icon, input, level, stack, text, textSetting, value, weatherCondition, when } from 'haku-sdk/v3'
+import type { V3Node, V3Ref } from 'haku-sdk/v3'
 import { pageLayouts } from './clock-date.ts'
 
 export const weather = input('weather', 'weather.forecast.v1')

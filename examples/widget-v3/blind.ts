@@ -1,7 +1,7 @@
 import {
   add, button, disc, div, group, icon, input, line, mapClamp,
   bleed, frame, modify, mul, overlay, padding, range, rect, repeat, scene, sceneSize, setting, stack, sub, text, textSetting, value, when, widget, preview,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 import { moment } from './samples.ts'
 
 const cover = input('cover', 'cover.position.v1')

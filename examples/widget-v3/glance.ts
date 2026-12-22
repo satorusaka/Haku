@@ -1,4 +1,4 @@
-import { bleed, caption, chart, fit, historyInput, modify, overlay, plot, stack, value, verticalFade, widget, windowTime, preview } from '@haku/sdk/v3'
+import { bleed, caption, chart, fit, historyInput, modify, overlay, plot, stack, value, verticalFade, widget, windowTime, preview } from 'haku-sdk/v3'
 import { moment, indoor } from './samples.ts'
 
 // One history input as a glance: the latest reading large, the trend underneath edge to edge, and the low and high in

@@ -7,8 +7,8 @@ import { conditionMatches, drawerControls, rangeLimits, v3FootprintCovers, readB
 import { measure } from './measurement.mjs'
 import { clock, fixtures, labDisplays, registry, spaceOf, spaces, sun, zone } from './fixtures.mjs'
 import { readFileSync } from 'node:fs'
-import { startRunner } from '../../src/v1/modules/integrations/runtime/host.ts'
-import { runtimeDeclarationSchema } from '../../src/v1/modules/integrations/runtime/registry.ts'
+import { startRunner } from '@haku/extension-host/host'
+import { runtimeDeclarationSchema } from '@haku/extension-host/registry'
 
 const digestOf = data => createHash('sha256').update(canonicalJson(data)).digest('hex')
 const profile = 'development'

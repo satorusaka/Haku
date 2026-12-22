@@ -1,5 +1,5 @@
-import { background, calendarInput, choiceSetting, clip, fitList, input, level, modify, optional, padding, paint, setting, stack, strip, text, textSetting, tone, value, when, widget } from '@haku/sdk/v3'
-import type { V3Ref } from '@haku/sdk/v3'
+import { background, calendarInput, choiceSetting, clip, fitList, input, level, modify, optional, padding, paint, setting, stack, strip, text, textSetting, tone, value, when, widget } from 'haku-sdk/v3'
+import type { V3Ref } from 'haku-sdk/v3'
 import { keep } from './calendar-chip.ts'
 
 type V3Typography = NonNullable<Parameters<typeof text>[2]>

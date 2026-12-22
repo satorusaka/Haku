@@ -1,4 +1,4 @@
-import { type V3Node, backgroundSetting, textSetting, caption, clock, level, paint, stack, text, value, widget } from '@haku/sdk/v3'
+import { type V3Node, backgroundSetting, textSetting, caption, clock, level, paint, stack, text, value, widget } from 'haku-sdk/v3'
 import { pageNumeral, pageCaption, pageInset, pageLayouts, palette, grow } from './clock-date.ts'
 
 // Big date (HAK-273): the day of the month large and zero-padded at regular weight, with the weekday and the month

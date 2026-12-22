@@ -1,4 +1,4 @@
-import { caption, icon, input, stack, status, value, when, widget, preview } from '@haku/sdk/v3'
+import { caption, icon, input, stack, status, value, when, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
 
 // Doc 27: the host already fades the tile when the sensor is stale or unavailable. This widget also says when it last

@@ -1,4 +1,4 @@
-import { caption, chart, fit, historyInput, plot, stack, value, widget, windowTime, preview } from '@haku/sdk/v3'
+import { caption, chart, fit, historyInput, plot, stack, value, widget, windowTime, preview } from 'haku-sdk/v3'
 import { moment, bedroomWeek } from './samples.ts'
 
 // A week of a room's lows and highs (Chart Widgets C, HAK-484): each day a range bar from its low to its high in a

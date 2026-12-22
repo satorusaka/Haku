@@ -2,7 +2,7 @@
 // sandbox. Pass these options to esbuild's `build`:
 //
 //   import { build } from 'esbuild'
-//   import { runtimeModuleBuildOptions } from '@haku/sdk/runtime'
+//   import { runtimeModuleBuildOptions } from 'haku-sdk/runtime'
 //   await build(runtimeModuleBuildOptions('src/runtime.ts', 'release/runtime.js'))
 //
 // The entry exports `catalog`, `refresh` and optionally `invoke`. The sandbox has web-standard globals (fetch, URL,
@@ -52,6 +52,8 @@ export function runtimeModuleBuildOptions(entryPoint: string, outfile: string) {
     mainFields: ['browser', 'module', 'main'],
     conditions: ['worker', 'browser', 'import', 'default'],
     minify: false,
+    // The same module whatever the folder's tsconfig.json says.
+    tsconfigRaw: {},
     legalComments: 'inline' as const,
     plugins: [refuseNodeBuiltins()],
     logLevel: 'warning' as const,
@@ -82,9 +84,13 @@ export type RuntimeResponse = {
   text(): Promise<string>
   json<T = unknown>(): Promise<T>
 }
+/**
+ * What happened on a connection the module opened. `open` comes after Haku reconnects. `dropped` has the connection
+ * `*` and says how many messages were discarded while the module was busy.
+ */
 export type RuntimeConnectionEvent = {
   connection: string
-  type: 'open' | 'message' | 'close' | 'error'
+  type: 'open' | 'message' | 'closed' | 'dropped'
   topic?: string
   reason?: string
   dropped?: number

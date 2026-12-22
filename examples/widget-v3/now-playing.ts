@@ -1,8 +1,8 @@
 import {
   alternatives, imageColors, shader, button, clip, countdown, event, icon, image, input, joined, level, marquee, modify, more, presents, setting, stack, text,
   textSetting, when, widget, preview,
-} from '@haku/sdk/v3'
-import type { V3Node, V3Predicate } from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
+import type { V3Node, V3Predicate } from 'haku-sdk/v3'
 import { nowPlaying, moment } from './samples.ts'
 import { position, settingsDrawer } from './media.ts'
 

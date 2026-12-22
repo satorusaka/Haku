@@ -29,7 +29,7 @@ The default port is 8780 and the endpoint is `/metrics`. Use `HAKU_METRICS_PORT`
 
 ```sh
 echo '{ "address": "http://192.168.1.20:8780/metrics", "token": "fixture-token" }' > settings.json
-npm run runtime:dev -- examples/sample-metrics/releases/1.1.0 --settings settings.json
+npm run haku -- dev examples/sample-metrics/releases/1.1.0 --settings settings.json
 ```
 
 ## Publish to a repository you control

@@ -6,7 +6,7 @@ import type { CalendarIssue, CalendarRangeEvent, CalendarRangeReport, CivilRange
 import { z, ZodError } from 'zod'
 import type { HistoryRequest } from '@haku/contracts/v3'
 import { historyCapabilitiesOf, historyDelta, historyEnvelope, historySample, historyState, homeAssistantHistory } from './history.ts'
-import type { RuntimeHistoryOutcome } from '../../runtime/history.ts'
+import type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
 import { HaRejected, HaSocket } from '../../../../../platform/home-assistant-socket.ts'
 import { ProviderProtocolError } from '../../provider-ingress.ts'
 import { dialHomeAssistantSocket, resolveHomeAssistantHttp } from '../../endpoint-policy.ts'

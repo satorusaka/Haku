@@ -1,4 +1,4 @@
-import { concat, defineComplication, fmt, sun } from '@haku/sdk/v3'
+import { concat, defineComplication, fmt, sun } from 'haku-sdk/v3'
 
 // Sunset (doc 29): an inline complication from the host's $sun scope, so it needs no input or grant.
 export default defineComplication({

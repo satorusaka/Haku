@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { connectionSettingDefault, connectionSettingValueIssue, readChoices, readLocation, v1ExtensionManifestSchema, v2StandardCapabilities } from '@haku/contracts'
-import { startRunner } from '../src/v1/modules/integrations/runtime/host.ts'
-import { defaultRunnerLimits } from '../src/v1/modules/integrations/runtime/protocol.ts'
-import { runtimeDeclarationSchema } from '../src/v1/modules/integrations/runtime/registry.ts'
+import { startRunner } from '@haku/extension-host/host'
+import { defaultRunnerLimits } from '@haku/extension-host/protocol'
+import { runtimeDeclarationSchema } from '@haku/extension-host/registry'
 import { connectRuntimeModule } from '../src/v1/modules/integrations/runtime/session.ts'
 
 const manifest = (connection, runtime = { module: { path: 'release/runtime.js', sha256: 'a'.repeat(64) }, network: [], location: { precision: 'precise', purpose: 'Sorts stops by distance' } }) => ({

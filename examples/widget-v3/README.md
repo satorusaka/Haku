@@ -1,6 +1,6 @@
 # Build a widget with SDK v3
 
-Use a separate development checkout with the workspace dependencies available. This folder is an independent TypeScript consumer. It imports only `@haku/sdk/v3`. No kiosk, paired browser or real provider is required. Run commands from the repository root.
+To write widgets for an extension of your own, start with [Make an extension](../../docs/sdk/getting-started.md) instead. These examples run from a Haku checkout. This folder is an independent TypeScript consumer. It imports only `haku-sdk/v3`. No kiosk, paired browser or real provider is required. Run commands from the repository root.
 
 ## From Readout source to Display
 
@@ -9,8 +9,8 @@ Use a separate development checkout with the workspace dependencies available. T
 
    ```sh
    node_modules/.bin/tsc -p examples/widget-v3
-   node packages/sdk/src/v3/cli.ts build examples/widget-v3/readout.ts --out examples/widget-v3/dist/readout.json
-   node packages/sdk/src/v3/cli.ts check examples/widget-v3/dist/readout.json
+   node dev/v3/widget-cli.ts build examples/widget-v3/readout.ts --out examples/widget-v3/dist/readout.json
+   node dev/v3/widget-cli.ts check examples/widget-v3/dist/readout.json
    ```
 
    The CLI executes trusted local TypeScript at build time and writes canonical JSON with `.sha256` and `.map.json` sidecars. Compare the package with [the expected JSON](../../packages/sdk/test/v3-readout.json). `build` then checks the widget's fit at every size, zoom and orientation in a headless Chromium and prints any findings on stderr as `{"fit": [...]}`. They are warnings: Haku never refuses a widget for its fit when it is published ([production](../../docs/sdk/v3/production.md#fit-is-checked-at-build-time)).
@@ -20,7 +20,7 @@ Use a separate development checkout with the workspace dependencies available. T
 
 ## Previews
 
-Each example ends with `preview(widget, sample)`: made-up reports for its inputs and friendly setting values, shown at 10:09:30 on 12 December 2026 in Singapore ([samples.ts](samples.ts) holds the shared history and calendar data). The lab catalog, the catalog board and `node packages/sdk/src/v3/cli.ts preview examples/widget-v3/readout.ts` draw the widget from it (HAK-279), and the display redacts it into the loading skeleton (HAK-282). A widget without one still builds; the CLI prints a `PREVIEW_MISSING` hint and the host draws a sample generated from the report schema. See P8 in the [v3 SDK README](../../docs/sdk/v3/README.md). The development lab serves the same history and calendar data as simulated devices.
+Each example ends with `preview(widget, sample)`: made-up reports for its inputs and friendly setting values, shown at 10:09:30 on 12 December 2026 in Singapore ([samples.ts](samples.ts) holds the shared history and calendar data). The lab catalog, the catalog board and `node packages/sdk/src/cli/main.ts preview examples/widget-v3/readout.ts` draw the widget from it (HAK-279), and the display redacts it into the loading skeleton (HAK-282). A widget without one still builds; the CLI prints a `PREVIEW_MISSING` hint and the host draws a sample generated from the report schema. See P8 in the [v3 SDK README](../../docs/sdk/v3/README.md). The development lab serves the same history and calendar data as simulated devices.
 
 ## Milestone 1 examples
 
@@ -67,7 +67,7 @@ These five draw bounded history (see [Charts](../../docs/sdk/v3/charts.md) and [
 ## Controls and layout
 
 ```ts
-import { input, stepper, text, value } from '@haku/sdk/v3'
+import { input, stepper, text, value } from 'haku-sdk/v3'
 
 const room = input('zone', 'climate.control.v1')
 const adjust = stepper(room.field('target'), room.action('setTarget'), {

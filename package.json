@@ -16,7 +16,7 @@
     "build": "npm run build --workspaces --if-present",
     "test": "node --test && npm run test --workspace @haku/studio-web",
     "start": "npm run start --workspace @haku/server -- serve-v1",
-    "runtime:dev": "node apps/server/src/v1/modules/integrations/runtime/dev-cli.ts"
+    "haku": "node packages/sdk/src/cli/main.ts"
   },
   "devDependencies": {
     "@types/node": "22.20.1",

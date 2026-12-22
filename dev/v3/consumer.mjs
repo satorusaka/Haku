@@ -8,13 +8,13 @@ import { buildExamples } from './build-examples.mjs'
 
 const source = resolve('examples/widget-v3')
 const fresh = mkdtempSync(join(tmpdir(),'haku-consumer-'))
-const bin = resolve('packages/sdk/src/v3/cli.ts')
-mkdirSync(join(fresh,'node_modules/@haku'),{recursive:true})
-symlinkSync(resolve('packages/sdk'),join(fresh,'node_modules/@haku/sdk'),'dir')
+const bin = resolve('dev/v3/widget-cli.ts')
+mkdirSync(join(fresh,'node_modules'),{recursive:true})
+symlinkSync(resolve('packages/sdk'),join(fresh,'node_modules/haku-sdk'),'dir')
 for (const f of readdirSync(source).filter(name=>/\.ts$|^(tsconfig|package)\.json$/.test(name))) {
   if (f.endsWith('.ts')) {
     for (const [,spec] of readFileSync(join(source,f),'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g))
-      assert.ok(spec==='@haku/sdk/v3' || /^\.\/[\w-]+\.ts$/.test(spec),spec)
+      assert.ok(spec==='haku-sdk/v3' || /^\.\/[\w-]+\.ts$/.test(spec),spec)
   }
   copyFileSync(join(source,f),join(fresh,f))
 }

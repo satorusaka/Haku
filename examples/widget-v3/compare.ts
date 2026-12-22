@@ -1,4 +1,4 @@
-import { chart, fit, historyInput, plot, widget, windowTime, preview } from '@haku/sdk/v3'
+import { chart, fit, historyInput, plot, widget, windowTime, preview } from 'haku-sdk/v3'
 import { moment, indoor, outdoor } from './samples.ts'
 
 // Inside and outside on one time axis and one value domain (doc 17, plot 2). Both request the same window; a missing hour

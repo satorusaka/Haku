@@ -1,4 +1,4 @@
-import { type V3Node, background, backgroundSetting, textSetting, bleed, clock, frame, modify, paint, stack, text, value, widget } from '@haku/sdk/v3'
+import { type V3Node, background, backgroundSetting, textSetting, bleed, clock, frame, modify, paint, stack, text, value, widget } from 'haku-sdk/v3'
 import { pageLayouts, pageNumeral, palette } from './clock-date.ts'
 
 // Date page (HAK-273): a tear-off calendar page. A key-colour band bleeds to the tile edge with the month on it; the day

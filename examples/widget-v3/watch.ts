@@ -1,4 +1,4 @@
-import { backgroundSetting, clock, glide, hand, line, mul, repeat, rotate, scene, stack, text, widget } from '@haku/sdk/v3'
+import { backgroundSetting, clock, glide, hand, line, mul, repeat, rotate, scene, stack, text, widget } from 'haku-sdk/v3'
 
 const watchFace = scene([100,100], [
   repeat(60, i => rotate(mul(i,6),50,50,line(50,5,50,9,1,'accent'))),

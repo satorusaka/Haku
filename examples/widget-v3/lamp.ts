@@ -3,9 +3,9 @@
 // on, the tile is lit in the light's own warmth: amber at 2700 K through neutral to a cool tint at 6500 K. The state line
 // reads "64% · 3,000 K", or "Colour" while the light shows a colour. The drawer holds power, brightness, warmth and
 // effects (and a group's lights); a long press opens it.
-import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, optional, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget, preview } from '@haku/sdk/v3'
+import { capsule, choiceRow, drawer, icon, iconSetting, input, levelRow, lit, optional, range, section, setting, stack, text, textSetting, toggle, toggleRow, value, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
-import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
+import type { V3Node, V3Predicate, V3Ref } from 'haku-sdk/v3'
 import { groupState, membersSection, secondary, withFailure } from './switches.ts'
 
 // v2's compact named control: shallow block insets leave room for two name lines and the state.

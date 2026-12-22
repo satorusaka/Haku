@@ -12,7 +12,7 @@ A complication can't be placed on a page by itself. The lab server refuses to pu
 ## Declaring a complication
 
 ```ts
-import { concat, defineComplication, fmt, sun } from '@haku/sdk/v3'
+import { concat, defineComplication, fmt, sun } from 'haku-sdk/v3'
 
 export default defineComplication({
   key: 'demo.sunset', release: '1.0.0', title: 'Sunset', shape: 'inline',

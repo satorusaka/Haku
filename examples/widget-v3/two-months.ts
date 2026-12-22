@@ -1,4 +1,4 @@
-import { calendarInput, minical, stack, textSetting, widget, preview } from '@haku/sdk/v3'
+import { calendarInput, minical, stack, textSetting, widget, preview } from 'haku-sdk/v3'
 import { moment, calendarRange } from './samples.ts'
 
 // Two Months (Calendar Round 3): this month and next side by side, each with its own heading.

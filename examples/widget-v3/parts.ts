@@ -1,4 +1,4 @@
-import { chart, frame, icon, iconSetting, input, modify, plot, preview, rect, repeatList, scene, setting, stack, text, textSetting, tone, value, widget } from '@haku/sdk/v3'
+import { chart, frame, icon, iconSetting, input, modify, plot, preview, rect, repeatList, scene, setting, stack, text, textSetting, tone, value, widget } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
 
 // Split bar and donut (Chart Widgets K and L, HAK-490): numbers that are parts of a whole, such as what each circuit

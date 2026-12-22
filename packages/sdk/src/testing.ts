@@ -1,0 +1,187 @@
+// The testing kit: runs an extension's module in the sandbox Haku runs it in, with the same request checks and the same
+// CPU, time, size and rate limits. The test supplies the service's answers, the Owner's settings and the time.
+import { dirname, resolve } from 'node:path'
+import { v2StandardCapabilities } from '@haku/contracts'
+import type { V2CapabilityContract } from '@haku/contracts'
+import type { HistoryReport, HistoryRequest } from '@haku/contracts/v3'
+import { askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
+import type { Checked } from '@haku/extension-host/check'
+import type { ConnectionEvent } from '@haku/extension-host/connections'
+import type { RaisedEvent } from '@haku/extension-host/events'
+import { startRunner } from '@haku/extension-host/host'
+import { defaultRunnerLimits, eventsPerCall, keysPerCall } from '@haku/extension-host/protocol'
+import type { RunnerHandler, RunnerLimits } from '@haku/extension-host/protocol'
+import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
+import { checkSettings } from '@haku/extension-host/settings'
+import { ExtensionProblem, buildRelease, configPath } from './release-files.ts'
+import type { CapabilityDefinition, ExtensionConfig } from './extension.ts'
+import type { RuntimeReport, RuntimeResource, RuntimeSettingOption } from './runtime-module.ts'
+
+/** A request as the service gets it. Header names are in lower case. */
+export type ModuleRequest = { url: URL; method: string; headers: Record<string, string>; body?: string }
+export type SettingInput = string | number | boolean | object
+
+export type StartModuleOptions = {
+  /** The folder with haku.config.ts. By default the nearest one above the test file. */
+  root?: string
+  /** An extension to test instead of the folder's haku.config.ts. Its module path is still relative to `root`. */
+  extension?: ExtensionConfig
+  /** What the Owner entered, secrets included. A list or a location is given as an object. */
+  settings?: Record<string, SettingInput>
+  /** The household's location. Haku rounds it when the extension declares a coarse one. */
+  household?: { latitude: number; longitude: number; timeZone: string } | null
+  /** The time the module starts at. It moves only when the test moves it. Now, by default. */
+  now?: string | number | Date
+  /** Stored entries from an earlier run, to test a restart: pass that module's `store`. */
+  store?: Map<string, string>
+  /** The access token of a signed-in Owner, for an extension with `runtime.oauth`. */
+  signedIn?: string
+  /**
+   * Answers the module's HTTP requests. Each one already passed Haku's checks, and has the secrets it may carry filled
+   * in. Throw to act out a service that can't be reached. Without it, every request fails.
+   */
+  respond?: (request: ModuleRequest) => Response | Promise<Response>
+  /** Where sockets go, for a module that uses `ctx.connections` or `ctx.exchange`: a server the test runs. */
+  route?: (hostname: string) => { address: string; port: number } | undefined
+  /** Limits to change. Haku's own apply by default, and a test that lifts one no longer proves it. */
+  limits?: Partial<RunnerLimits>
+}
+
+/** A handler failed, or answered with something Haku would refuse. */
+export class ModuleError extends Error {}
+
+export type TestModule = Awaited<ReturnType<typeof startModule>>
+
+const headers = (response: Response) => {
+  const found: Record<string, string> = {}
+  response.headers.forEach((value, name) => { found[name] = value })
+  return found
+}
+const settingText = (value: SettingInput) => typeof value === 'object' ? JSON.stringify(value) : String(value)
+
+/** What Haku would refuse in one report for a capability, or undefined when it takes it. */
+export function reportProblem(definition: CapabilityDefinition, value: unknown) {
+  const [checked] = checkReports([{ key: 'report', capability: definition.name, value }], new Map([[definition.name, definition]]))
+  return checked!.problem
+}
+
+function nearestConfig() {
+  let folder = dirname(resolve(process.argv[1] ?? '.'))
+  while (!configPath(folder)) {
+    if (dirname(folder) === folder) return '.'
+    folder = dirname(folder)
+  }
+  return folder
+}
+
+/** Builds the extension's module and starts it. Call `stop()` when the test ends, or use `await using`. */
+export async function startModule(options: StartModuleOptions = {}) {
+  const release = await buildRelease(resolve(options.root ?? nearestConfig()), options.extension)
+  const runtime = runtimeDeclarationFromManifest(release.manifest)
+  if (!runtime || release.module === undefined) throw new ExtensionProblem(['This extension has no runtime module to test.'])
+  const { values, issues } = checkSettings(release.manifest.connection,
+    Object.fromEntries(Object.entries(options.settings ?? {}).map(([key, value]) => [key, settingText(value)])))
+  if (issues.length) throw new ExtensionProblem(issues.map(({ path, message }) => `${path.slice(1)}: ${message}`))
+
+  let time = options.now === undefined ? Date.now() : new Date(options.now).getTime()
+  if (!Number.isFinite(time)) throw new TypeError('now is not a time.')
+  const contracts = new Map<string, V2CapabilityContract>([...Object.entries(v2StandardCapabilities), ...release.capabilities.map(item => [item.name, item] as const)])
+  const requests: ModuleRequest[] = []
+  const logs: { level: string; message: string }[] = []
+  const calls: { handler: RunnerHandler; cpuMs: number; wallMs: number }[] = []
+  const events = new Map<string, RaisedEvent>()
+  const arrived: ConnectionEvent[] = []
+  const store = options.store ?? new Map<string, string>()
+  const runner = await startRunner({
+    code: release.module, runtime, values, household: options.household ?? null, store,
+    limits: { ...defaultRunnerLimits, ...options.limits }, now: () => time,
+    oauth: { state: options.signedIn === undefined ? null
+      : { accessToken: options.signedIn, refreshToken: 'test', expiresAt: Number.MAX_SAFE_INTEGER, signedInAt: new Date(time).toISOString() }, save: async () => {} },
+    onLog: (level, message) => { logs.push({ level, message }) },
+    events: { raise: event => { events.set(event.id, event); return undefined }, resolve: id => { events.delete(id) } },
+    // Names resolve to a made-up address that passes the checks: public for a declared host, local for a device.
+    resolve: async name => [runtime.network.some(({ host }) => host === name) ? '8.8.8.8' : '192.168.1.50'],
+    route: options.route,
+    onConnectionEvent: event => { arrived.push(event) },
+    respond: async sent => {
+      const request = { ...sent, url: new URL(sent.url), headers: Object.fromEntries(Object.entries(sent.headers).map(([name, value]) => [name.toLowerCase(), value])) }
+      requests.push(request)
+      if (!options.respond) throw new Error(`${request.url.host}: this test gives no answers (respond).`)
+      const response = await options.respond(request)
+      return { status: response.status, headers: headers(response), body: Buffer.from(await response.arrayBuffer()) }
+    },
+  })
+
+  async function call(handler: RunnerHandler, args: unknown[]) {
+    const { value, error, cpuMs, wallMs } = await runner.call(handler, args)
+    calls.push({ handler, cpuMs, wallMs })
+    if (error !== undefined) throw new ModuleError(`${handler}: ${error}`)
+    return value
+  }
+  function accept<T>(handler: string, checked: Checked<Record<string, unknown>>[]) {
+    const refused = checked.filter(({ problem }) => problem)
+    if (refused.length) throw new ModuleError(refused.map(({ value, problem }) => `${handler}: Haku would refuse ${String(value.key ?? 'the answer')}: ${problem}`).join('\n'))
+    return checked.map(({ value }) => value as T)
+  }
+  let listed: string[] = []
+
+  return {
+    /** What Haku lists for the connection. Throws `ModuleError` when it would refuse a resource. */
+    async catalog() {
+      const resources = accept<RuntimeResource>('catalog', checkCatalog(await call('catalog', []), contracts))
+      listed = resources.map(({ key }) => key)
+      return resources
+    },
+    /** Reads the given resources, or everything the last `catalog()` listed. Throws when Haku would refuse a report. */
+    async refresh(keys = listed) {
+      const reports: RuntimeReport[] = []
+      for (let start = 0; start < keys.length; start += keysPerCall) {
+        reports.push(...accept<RuntimeReport>('refresh', checkReports(await call('refresh', [keys.slice(start, start + keysPerCall)]), contracts)))
+      }
+      return reports
+    },
+    /** Hands the module what arrived on its connections since the last call, and returns what it reports. */
+    async deliver() {
+      const reports: RuntimeReport[] = []
+      while (arrived.length) {
+        reports.push(...accept<RuntimeReport>('message', checkReports(await call('message', [arrived.splice(0, eventsPerCall)]), contracts)))
+      }
+      return reports
+    },
+    /** Sends an action, as when someone taps a control. */
+    async invoke(request: { key: string; capability: string; action: string; args?: Record<string, unknown> }) {
+      if (!runtime.actions) throw new ModuleError('invoke: Haku sends no actions unless runtime.actions is true.')
+      return await call('invoke', [{ args: {}, ...request }]) as 'accepted' | 'declined'
+    },
+    /** Searches a `choices` setting, as the Owner types. */
+    async search(setting: string, query = '') {
+      return await call('options', [setting, { query }]) as RuntimeSettingOption[]
+    },
+    /** Asks for a resource's history. Null when it has none; throws when Haku would refuse the report. */
+    async history(key: string, request: HistoryRequest): Promise<HistoryReport | null> {
+      const answer = await askHistory(runner, runtime, key, request, time, options.household?.timeZone ?? 'UTC')
+      calls.push({ handler: 'history', cpuMs: answer.cpuMs, wallMs: answer.wallMs })
+      if (answer.error !== undefined) throw new ModuleError(`history: ${answer.error}`)
+      if (answer.report) return answer.report
+      if (answer.issue!.code === 'HISTORY_NONE') return null
+      throw new ModuleError(`history: ${answer.issue!.code} at ${answer.issue!.path || '/'}: ${answer.issue!.message}`)
+    },
+    /** Every request that passed Haku's checks, oldest first, with secrets filled in. */
+    requests,
+    /** What Haku refused to send, by host. */
+    get refused() { return { ...runner.broker.stats.refusedBy } },
+    logs,
+    /** CPU and wall time of each call so far. */
+    calls,
+    /** Events the module raised and hasn't resolved. */
+    events,
+    /** What the module keeps between restarts. */
+    store,
+    /** The time, in milliseconds. */
+    get now() { return time },
+    /** Moves the time forward. Stored data ages and the request budget refills as they would. */
+    advance(ms: number) { time += ms },
+    stop() { runner.stop() },
+    [Symbol.asyncDispose]: async () => { runner.stop() },
+  }
+}

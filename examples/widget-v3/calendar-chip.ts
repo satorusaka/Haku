@@ -1,5 +1,5 @@
-import { background, clip, modify, padding, stack, strip, text, tone } from '@haku/sdk/v3'
-import type { V3Ref } from '@haku/sdk/v3'
+import { background, clip, modify, padding, stack, strip, text, tone } from 'haku-sdk/v3'
+import type { V3Ref } from 'haku-sdk/v3'
 
 type Fields = Readonly<Record<string,V3Ref>>
 /** A calendar's colour tells its events apart, so it stays in tinted appearance too (HAK-439). */

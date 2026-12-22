@@ -11,7 +11,7 @@ import { createMetricsFixture } from '../../../examples/sample-metrics/provider.
 import { createV1App } from '../src/v1/app.ts'
 import { seedV3Builtins } from '../src/v1/modules/widgets/v3-builtins.ts'
 import { acquireV1Database } from '../src/v1/database.ts'
-import { sha256 } from '../src/v1/modules/extensions/release.ts'
+import { sha256 } from '@haku/extension-host/release'
 import { digestToken, opaqueToken } from '../src/v1/modules/identity/sessions.ts'
 import { HttpReadError } from '../src/v1/modules/integrations/bounded-http.ts'
 import { createIntegrationLifecycle } from '../src/v1/modules/integrations/lifecycle.ts'

@@ -1,4 +1,4 @@
-import { clock, concat, defineComplication } from '@haku/sdk/v3'
+import { clock, concat, defineComplication } from 'haku-sdk/v3'
 
 // Date (doc 29): a text complication, such as "Tue 15" with the month as its label. A face may set it in capitals.
 export default defineComplication({

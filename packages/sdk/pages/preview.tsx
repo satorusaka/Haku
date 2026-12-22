@@ -1,23 +1,19 @@
-// `cli.ts preview`: every layout of a v3 widget, drawn from its own preview (doc 30), in dark, light and tinted at 100%
-// and 75%. A missing preview is listed with the sample the host generates instead. Edits reload as you save.
+// `haku preview`: every layout of each widget, drawn from its own preview (doc 30), in dark, light and tinted at 100% and
+// 75%. A missing preview is listed with the sample the host generates instead. The page follows the author's edits.
+import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { guidelineHints, isWidget, v3FootprintCorners, previewData, previewHints, standardRegistry, type V3Package, type V3Registry } from '@haku/contracts/v3'
 import { WidgetPreview } from '@haku/renderer-react/v3'
 import '@haku/renderer-react/v3.css'
-// @ts-expect-error: provided by the preview server, the author's widget (source or built JSON).
-import entry from 'virtual:haku-widget-v3'
-// @ts-expect-error: provided by the preview server, the extension registry named with --registry.
-import extension from 'virtual:haku-registry-v3'
+import type { PreviewState } from '../src/cli/preview.ts'
 
-const registry: V3Registry = { ...standardRegistry, ...extension }
-const manifest = entry as V3Package
 const looks = [
   { name: 'Dark', theme: 'dark', tinted: false, page: '#101113', ink: '#bfc0c6' },
   { name: 'Light', theme: 'light', tinted: false, page: '#e8e8eb', ink: '#4a4b50' },
   { name: 'Tinted', theme: 'dark', tinted: true, page: '#101113', ink: '#bfc0c6' },
 ] as const
 
-function Preview() {
+function Widget({ manifest, registry }: { manifest: V3Package; registry: V3Registry }) {
   if (!isWidget(manifest)) return <p style={{ color: '#ccc', font: '14px system-ui', padding: 24 }}>{manifest.title} is a complication. Complications have no layout of their own; preview them in a Full Page widget.</p>
   const hints = [...previewHints(manifest), ...guidelineHints(manifest)]
   return <div style={{ font: '12px system-ui' }}>
@@ -45,6 +41,30 @@ function Preview() {
       </div>)}
     </section>)}
   </div>
+}
+
+function Preview() {
+  const [state, setState] = useState<PreviewState>()
+  const [chosen, setChosen] = useState(() => decodeURIComponent(location.hash.slice(1)))
+  useEffect(() => {
+    // The server sends the whole state on connect and after each edit.
+    const updates = new EventSource('/updates')
+    updates.onmessage = event => setState(JSON.parse(event.data) as PreviewState)
+    const follow = () => setChosen(decodeURIComponent(location.hash.slice(1)))
+    addEventListener('hashchange', follow)
+    return () => { updates.close(); removeEventListener('hashchange', follow) }
+  }, [])
+  if (!state) return null
+  const widget = state.widgets.find(({ key }) => key === chosen) ?? state.widgets[0]
+  return <>
+    {state.widgets.length > 1 && <nav style={{ display: 'flex', flexWrap: 'wrap', gap: 16, padding: '16px 24px 0', font: '13px system-ui' }}>
+      {state.widgets.map(({ key, title }) => <a key={key} href={'#' + encodeURIComponent(key)} aria-current={key === widget?.key ? 'page' : undefined}
+        style={{ color: key === widget?.key ? '#fff' : '#9a9ba1', textDecoration: 'none' }}>{title}</a>)}
+    </nav>}
+    {state.problems.map((problem, i) => <pre key={i} role="alert" style={{ margin: 0, padding: '12px 24px 0', color: '#ff8a80', font: '12px ui-monospace, monospace', whiteSpace: 'pre-wrap' }}>{problem}</pre>)}
+    {widget ? <Widget key={widget.key} manifest={widget} registry={{ ...standardRegistry, ...state.capabilities }} />
+      : !state.problems.length && <p style={{ color: '#ccc', font: '14px system-ui', padding: 24 }}>This extension has no widgets.</p>}
+  </>
 }
 
 createRoot(document.getElementById('app')!).render(<Preview />)

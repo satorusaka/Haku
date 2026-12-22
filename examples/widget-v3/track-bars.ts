@@ -1,4 +1,4 @@
-import { chart, historyInput, numberSetting, plot, setting, stack, value, widget, windowTime, zeroBased, preview } from '@haku/sdk/v3'
+import { chart, historyInput, numberSetting, plot, setting, stack, value, widget, windowTime, zeroBased, preview } from 'haku-sdk/v3'
 import { heading, metricSettings, note, noteText, reading } from './bar-parts.ts'
 import { fixedScale } from './chart-parts.ts'
 import { moment, waterTwoWeeks } from './samples.ts'

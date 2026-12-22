@@ -1,4 +1,4 @@
-import { caption, chart, frame, input, modify, plot, repeatList, stack, strip, text, widget, preview } from '@haku/sdk/v3'
+import { caption, chart, frame, input, modify, plot, repeatList, stack, strip, text, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
 
 // Power now, as parts of a whole (Chart Widgets K and L, HAK-486): each bound meter is one part in its entry colour, with

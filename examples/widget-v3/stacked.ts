@@ -1,4 +1,4 @@
-import { scene, sceneText, type V3Node, backgroundSetting, hourCycleSetting, textSetting, clock, modify, paint, scaleToFill, stack, text, value, when, widget } from '@haku/sdk/v3'
+import { scene, sceneText, type V3Node, backgroundSetting, hourCycleSetting, textSetting, clock, modify, paint, scaleToFill, stack, text, value, when, widget } from 'haku-sdk/v3'
 import { dayPeriod, pageInset, pageLayouts, palette, weekColumn } from './clock-date.ts'
 
 // Stacked (HAK-273): tall StandBy-style numerals in Google Sans Flex at roundness 40, minutes in the key colour, no

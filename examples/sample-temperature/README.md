@@ -20,4 +20,4 @@ Set `HAKU_TEMPERATURE_HOST` to a private LAN address Haku can reach, then run:
 node examples/sample-temperature/provider.mjs
 ```
 
-The default port is 8781 and the endpoint is `/temperature`. Try the module with `npm run runtime:dev -- examples/sample-temperature/releases/1.0.0 --settings settings.json`, where `settings.json` holds `{ "address": "http://<host>:8781/temperature" }`. Publishing works as for the [storage metrics sample](../sample-metrics/README.md).
+The default port is 8781 and the endpoint is `/temperature`. Try the module with `npm run haku -- dev examples/sample-temperature/releases/1.0.0 --settings settings.json`, where `settings.json` holds `{ "address": "http://<host>:8781/temperature" }`. Publishing works as for the [storage metrics sample](../sample-metrics/README.md).

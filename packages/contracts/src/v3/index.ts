@@ -54,7 +54,7 @@ export const isComplication = (manifest: V3Package): manifest is V3ComplicationM
 /** Validate a widget or complication package. Every diagnostic carries a shared code for the CLI, Studio and server. */
 export function validateManifest(raw: unknown, registry: V3Registry = standardRegistry): V3Diagnostic[] {
   if (raw && typeof raw === 'object' && 'formatVersion' in raw && raw.formatVersion !== 3) {
-    return [error('WIDGET_FORMAT_UNSUPPORTED','/formatVersion','3',typeof raw.formatVersion === 'number' ? String(raw.formatVersion) : typeof raw.formatVersion,'Rebuild using @haku/sdk/v3.')]
+    return [error('WIDGET_FORMAT_UNSUPPORTED','/formatVersion','3',typeof raw.formatVersion === 'number' ? String(raw.formatVersion) : typeof raw.formatVersion,'Rebuild using haku-sdk/v3.')]
   }
   const invalid = guardData(raw)
   if (invalid) return [invalid]
@@ -63,7 +63,7 @@ export function validateManifest(raw: unknown, registry: V3Registry = standardRe
   const kind = raw && typeof raw === 'object' && 'kind' in raw ? raw.kind : undefined
   if (kind !== 'widget' && kind !== 'complication') {
     return [error('PACKAGE_KIND','/kind','widget or complication',kind === undefined ? 'missing' : String(kind),
-      "Declare kind: 'widget' or 'complication'. Rebuild with @haku/sdk/v3.")]
+      "Declare kind: 'widget' or 'complication'. Rebuild with haku-sdk/v3.")]
   }
   const result = kind === 'widget' ? manifestSchema.safeParse(raw) : complicationSchema.safeParse(raw)
   const issues = result.success

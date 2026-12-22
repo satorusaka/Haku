@@ -2,8 +2,8 @@
 // repeats a cell per entry, each with the light's name, a strip in its entry colour and a switch that acts on that light
 // alone. The host keeps each cell's pressed, pending and failed state apart, and grants each light's actions on its own.
 // An example only: not a built-in.
-import { input, modify, padding, preview, repeatList, rule, stack, text, toggle, tone, frame, widget } from '@haku/sdk/v3'
-import type { V3Node, V3Ref } from '@haku/sdk/v3'
+import { input, modify, padding, preview, repeatList, rule, stack, text, toggle, tone, frame, widget } from 'haku-sdk/v3'
+import type { V3Node, V3Ref } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
 
 const lights = input('lights', 'light.power.v1', { multiple: { max: 8 } })

@@ -1,4 +1,4 @@
-import { preview } from '@haku/sdk/v3'
+import { preview } from 'haku-sdk/v3'
 import { moment, tasks } from './samples.ts'
 import { upcoming } from './upcoming.ts'
 const base = upcoming('demo.tasks', 'Deadlines', 'demo.tasks.v1',{one:'task',other:'tasks'})

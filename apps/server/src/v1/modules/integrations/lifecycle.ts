@@ -17,7 +17,7 @@ import { EndpointError, resolveHomeAssistantSocket } from './endpoint-policy.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
 import type { ExternalEnrollment, IntegrationConfiguration, IntegrationUpdate } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
-import type { RuntimeModuleDefinition } from './runtime/registry.ts'
+import type { RuntimeModuleDefinition } from '@haku/extension-host/registry'
 import type { ProviderEvent, ProviderSessionOutcome } from './provider-events.ts'
 import { connectHomeAssistant } from './providers/home-assistant/session.ts'
 import {
@@ -32,10 +32,10 @@ import { standardRegistry } from '@haku/contracts/v3'
 import type { CivilRange, HistoryRequest } from '@haku/contracts/v3'
 import type { CalendarRangeOutcome } from '../runtime/calendar-range.ts'
 import { createRuntimeStore } from './runtime/store.ts'
-import { createBroker } from './runtime/broker.ts'
+import { createBroker } from '@haku/extension-host/broker'
 import { testDeviceAddress } from './runtime/address-test.ts'
 import { testEndpoint } from './endpoint-test.ts'
-import { defaultRunnerLimits } from './runtime/protocol.ts'
+import { defaultRunnerLimits } from '@haku/extension-host/protocol'
 import {
   createIntegration, readIntegration, readIntegrationConfiguration, recordIntegrationStatus, renameIntegration, replaceIntegrationConfiguration, replaceIntegrationSettings,
   requestIntegrationReconnect, resetIntegrations, retireIntegration, setIntegrationEnabled,

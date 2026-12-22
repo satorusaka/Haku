@@ -22,6 +22,10 @@ export type BrokerOptions = DeviceOptions & {
   limits: RunnerLimits
   /** The connection's sign-in, and where to save tokens the provider rotates or revokes. */
   oauth?: { state: OAuthState | null; save: (state: OAuthState | null) => Promise<void> }
+  /** Tests only: the clock the rate budget and access tokens follow. */
+  now?: () => number
+  /** Tests only: answers a request that passed every check, with secrets filled in, instead of the network. */
+  respond?: (request: { url: string; method: string; headers: Record<string, string>; body?: string }) => Promise<RawResponse>
 }
 
 /** Haku refreshes an access token this long before the provider says it expires. */
@@ -29,6 +33,7 @@ const refreshEarlyMs = 60_000
 
 export function createBroker(options: BrokerOptions) {
   const { runtime, values, nonce, limits } = options
+  const clock = options.now ?? Date.now
   const devices = createDevices(options)
   const secrets = new Map<string, { value: string | undefined; sendTo: Set<string> }>(runtime.settings.filter(setting => setting.secret)
     .map(setting => [setting.key, { value: values[setting.key], sendTo: new Set(setting.sendTo) }]))
@@ -44,7 +49,7 @@ export function createBroker(options: BrokerOptions) {
   const jar = new Map<string, Map<string, string>>()
   let inFlight = 0
   let tokens = limits.burst
-  let refilled = Date.now()
+  let refilled = clock()
   const stats = { requests: 0, refused: 0, bytesIn: 0, refusedBy: Object.create(null) as Record<string, number> }
 
   /** Puts secret values in place of handles, refusing any handle this destination may not receive. */
@@ -63,7 +68,7 @@ export function createBroker(options: BrokerOptions) {
 
   /** Takes one request from the module's rate budget, shared by requests and connections. */
   function take() {
-    const now = Date.now()
+    const now = clock()
     tokens = Math.min(limits.burst, tokens + ((now - refilled) / 60_000) * limits.perMinute)
     refilled = now
     if (tokens < 1) throw new Refused('Too many requests: the extension is over its rate limit.')
@@ -109,6 +114,12 @@ export function createBroker(options: BrokerOptions) {
 
   async function send(url: URL, to: Destination, method: string, path: string, headers: Record<string, string>, body?: string): Promise<RawResponse> {
     const secure = url.protocol === 'https:'
+    if (options.respond) {
+      const response = await options.respond({ url: url.origin + path, method, headers, body })
+      if (response.body.length > limits.responseBytes) throw new Refused(`The response from ${url.host} is over ${limits.responseBytes} bytes.`)
+      stats.bytesIn += response.body.length
+      return response
+    }
     // The socket goes to the checked address, and for TLS the certificate is verified before the request is written.
     const socket = await devices.open(to, secure, limits.requestMs)
     return new Promise<RawResponse>((resolve, reject) => {
@@ -184,7 +195,7 @@ export function createBroker(options: BrokerOptions) {
     }
     const expiresIn = typeof body.expires_in === 'number' && body.expires_in > 0 ? body.expires_in : 3600
     return {
-      accessToken: body.access_token, expiresAt: Date.now() + expiresIn * 1000,
+      accessToken: body.access_token, expiresAt: clock() + expiresIn * 1000,
       refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : undefined,
       scope: typeof body.scope === 'string' ? body.scope.slice(0, 2000) : undefined,
     }
@@ -198,7 +209,7 @@ export function createBroker(options: BrokerOptions) {
   /** A current access token, refreshed once at a time when it is about to expire. */
   async function accessToken(): Promise<string> {
     if (!oauthState) throw new Refused(`Not signed in to ${signIn!.provider}: the Owner signs in on the connection's page.`)
-    if (oauthState.accessToken && (oauthState.expiresAt ?? 0) - refreshEarlyMs > Date.now()) return oauthState.accessToken
+    if (oauthState.accessToken && (oauthState.expiresAt ?? 0) - refreshEarlyMs > clock()) return oauthState.accessToken
     refreshing ??= (async () => {
       try {
         const tokens = await tokenRequest({ grant_type: 'refresh_token', refresh_token: oauthState!.refreshToken })

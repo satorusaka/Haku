@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { build } from 'vite'
-import { capsule, input, text, value, widget, backgroundSetting } from '@haku/sdk/v3'
+import { capsule, input, text, value, widget, backgroundSetting } from 'haku-sdk/v3'
 import light from '../../../examples/widget-v3/light.ts'
 
 const lamp = (isOn, level) => ({ device: { id: 'l', label: 'Desk', capability: 'light.power.v1', report: { isOn, level }, actions: ['setPower', 'setLevel'], availability: 'ready', complete: true } })

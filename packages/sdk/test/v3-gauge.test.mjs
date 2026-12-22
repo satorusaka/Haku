@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validateManifest } from '@haku/contracts/v3'
-import { gauge, input, widget } from '@haku/sdk/v3'
+import { gauge, input, widget } from 'haku-sdk/v3'
 
 const level = input('level', 'sensor.number.v1')
 const value = level.field('value')

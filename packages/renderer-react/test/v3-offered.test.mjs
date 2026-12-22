@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { giveOf, offerAttributes, drawsModifiers } from '../src/v3/offered.ts'
 import { validateManifest } from '@haku/contracts/v3'
-import { widget, text, label, value, icon, stack, modify, padding, frame, fixedSize, layoutPriority, scaleToFill } from '@haku/sdk/v3'
+import { widget, text, label, value, icon, stack, modify, padding, frame, fixedSize, layoutPriority, scaleToFill } from 'haku-sdk/v3'
 
 const name = text({ ref: 'name' }, 'title')
 const row = (...children) => stack({ axis: 'horizontal' }, ...children)

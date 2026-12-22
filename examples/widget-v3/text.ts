@@ -1,6 +1,6 @@
-import { preview, setting, stack, text, textSetting, widget } from '@haku/sdk/v3'
+import { preview, setting, stack, text, textSetting, widget } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
-import type { V3Node } from '@haku/sdk/v3'
+import type { V3Node } from 'haku-sdk/v3'
 
 // Text (HAK-309): a short note the Owner writes, such as wifi details for guests. A title over the body on two rows
 // and more, and the title alone on one row. It reads no device.

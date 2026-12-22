@@ -5,12 +5,12 @@
 //
 // Built-ins fail CI on a finding (dev/v3/build-builtins.mjs). The SDK CLI prints findings as warnings when an author
 // builds a widget. Nothing here runs when a household publishes: a display never refuses a widget for its fit.
-import { fileURLToPath } from 'node:url'
 import {
   v3FootprintCorners, v3IsFootprintRange,
   v3LayoutFor, v3PageShapes, v3PageSizes, v3PagePresets, v3TileGeometry, standardRegistry,
   type V3Manifest, type V3PageSize, type V3Registry,
 } from '@haku/contracts/v3'
+import { pageAssets } from '../../pages.ts'
 import { fitData, type FitData } from './data.ts'
 
 export const fitVariants = ['interactive', 'ambient'] as const
@@ -89,23 +89,6 @@ export function fitTargets(manifest: Pick<V3Manifest, 'layouts'>, footprint: str
   return targets
 }
 
-/** The renderer, styles and fonts as one script and stylesheet, built from the checked-out source. */
-export async function buildFitPage(): Promise<{ js: string; css: string }> {
-  const { build } = await import('vite')
-  const bundle = await build({
-    configFile: false, envFile: false, logLevel: 'error',
-    root: fileURLToPath(new URL('../../../../../', import.meta.url)),
-    oxc: { jsx: { development: false } },
-    define: { 'process.env.NODE_ENV': '"production"' },
-    build: { write: false, lib: { entry: fileURLToPath(new URL('page.jsx', import.meta.url)), formats: ['iife'], name: 'HakuFit' } },
-  } as never) as unknown
-  const entries = ([bundle].flat() as Array<{ output: Array<{ fileName: string; type: string; source?: string; code?: string }> }>).flatMap(result => result.output)
-  const css = entries.find(item => item.fileName.endsWith('.css'))?.source
-  const js = entries.find(item => item.type === 'chunk')?.code
-  if (!js || !css || !css.includes('data:font/')) throw Error('The fit check page is missing its script, styles or fonts.')
-  return { js, css }
-}
-
 type Page = { evaluate<T>(fn: (input: never) => T | Promise<T>, input: unknown): Promise<T> }
 export type FitChecker = { check(manifest: V3Manifest, registry?: V3Registry): Promise<FitFinding[]>; close(): Promise<void> }
 
@@ -122,7 +105,7 @@ async function launch(executablePath = process.env.HAKU_FIT_BROWSER || undefined
 
 /** Starts a fit checker: one browser page, network blocked, reused for every widget. */
 export async function startFitChecker(options: { executablePath?: string } = {}): Promise<FitChecker> {
-  const [{ js, css }, browser] = await Promise.all([buildFitPage(), launch(options.executablePath)])
+  const [{ js, css }, browser] = await Promise.all([pageAssets('fit'), launch(options.executablePath)])
   try {
     const page = await browser.newPage({ serviceWorkers: 'block', deviceScaleFactor: 1, viewport: { width: 2000, height: 1200 } })
     await page.route('**/*', route => route.abort())

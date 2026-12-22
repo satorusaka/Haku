@@ -1,7 +1,7 @@
 import {
   bleed, caption, level, chart, colorSetting, fit, historyInput, joined, modify, plot, preview, setting, stack, text, textSetting, value,
   verticalFade, widget, windowTime,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 import { livingRoom } from './chart-samples.ts'
 import { fixedScale, periodSetting, perPeriod, scaleSettings, nameCaption } from './chart-parts.ts'
 import { moment } from './samples.ts'

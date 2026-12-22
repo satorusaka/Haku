@@ -1,7 +1,7 @@
 import {
   type V3Node, background, backgroundSetting, textSetting, caption, cell, clip, clock, clockWeekDay, flex, frame, grid, intrinsic, level, modify,
   paint, stack, text, value, when, widget,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 import { pageNumeral, pageCaption, pageInset, pageLayouts, palette } from './clock-date.ts'
 
 // This week (HAK-273): today inside its week. A strip of seven days in the household's week order, today in a key-colour

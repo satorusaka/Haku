@@ -3,8 +3,8 @@
 // lights its icon chip instead, for things that don't suit a lit tile, such as a lock. The Owner names it and picks its
 // icon. Bound to a group (ADR-033 amendment, groups) a tap switches the whole group, a group partly on is half lit and
 // reads "2 of 4 on", and a long press opens a drawer with each member as a switch. Other switches have no drawer.
-import { capsule, disc, drawer, icon, iconSetting, input, lit, section, setting, stack, status, text, textSetting, toggle, togglesRow, value, widget } from '@haku/sdk/v3'
-import type { V3Node, V3Predicate, V3Ref } from '@haku/sdk/v3'
+import { capsule, disc, drawer, icon, iconSetting, input, lit, section, setting, stack, status, text, textSetting, toggle, togglesRow, value, widget } from 'haku-sdk/v3'
+import type { V3Node, V3Predicate, V3Ref } from 'haku-sdk/v3'
 
 // v2's compact named control: shallow block insets leave room for two name lines and the state.
 const named = { padding: { vertical: 6, start: 16, end: 12 } }

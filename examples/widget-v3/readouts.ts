@@ -1,8 +1,8 @@
 // Readout and Status (ADR-033) share v2's readout template: a mono caption naming the thing with its icon at the end,
 // over the reading. At 2×1 the reading sits under the caption; at 2×2 it drops to the foot of the tile, and the name may
 // take two lines. Readout's reading is a Thin number with its unit; Status reads a word, such as Open, in the title type.
-import { icon, stack, text } from '@haku/sdk/v3'
-import type { V3Node, V3Ref } from '@haku/sdk/v3'
+import { icon, stack, text } from 'haku-sdk/v3'
+import type { V3Node, V3Ref } from 'haku-sdk/v3'
 
 /** The caption over the reading: the name, then the Owner's icon at 14 at the end, as v2. */
 const heading = (name: V3Ref, glyph: V3Ref, lines: number, filled?: V3Ref): V3Node => stack({ axis: 'horizontal', align: 'start', justify: 'between', gap: 8 },

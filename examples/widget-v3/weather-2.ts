@@ -1,5 +1,5 @@
-import { chart, clock, columns, fit, frame, itemsTime, level, modify, overlay, padding, paint, plot, preview, rule, text, value, verticalFade, widget } from '@haku/sdk/v3'
-import type { V3Node } from '@haku/sdk/v3'
+import { chart, clock, columns, fit, frame, itemsTime, level, modify, overlay, padding, paint, plot, preview, rule, text, value, verticalFade, widget } from 'haku-sdk/v3'
+import type { V3Node } from 'haku-sdk/v3'
 import { forecast, moment } from './samples.ts'
 import { column, conditionText, degrees, field, glyph, hourly, pageLayouts, row, scaler, settings, weather } from './weather-pages.ts'
 

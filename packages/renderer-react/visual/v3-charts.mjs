@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { build } from 'vite'
 import { validateManifest } from '@haku/contracts/v3'
-import { bleed, chart, fit, modify, historyInput, plot, verticalFade, widget, windowTime, zeroBased } from '@haku/sdk/v3'
+import { bleed, chart, fit, modify, historyInput, plot, verticalFade, widget, windowTime, zeroBased } from 'haku-sdk/v3'
 import { clock, fixtures } from '../../../apps/server/dev/v3/history-fixtures-bridge.mjs'
 
 const six = { window: '6h', resolution: 'raw', maxItems: 72 }

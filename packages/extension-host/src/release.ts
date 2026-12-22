@@ -1,9 +1,10 @@
+// Checks an extension release: the manifest, its file digests, widgets, capabilities and module. The server runs this
+// before it installs anything, and `haku-sdk` runs the same code for authors.
 import { createHash } from 'node:crypto'
 import { fieldIssues, v1ExtensionManifestSchema, v2CapabilityDefinitionSchema, v2CapabilityRegistry, v2StandardCapabilities } from '@haku/contracts'
 import type { FieldIssue, V1ExtensionManifest, V2CapabilityDefinition } from '@haku/contracts'
 import { developmentEnvelope, isWidget, parseManifest, standardRegistry } from '@haku/contracts/v3'
-import type { V3Diagnostic } from '@haku/contracts/v3'
-import type { WidgetPackage } from '../widgets/catalog.ts'
+import type { V3Diagnostic, V3Manifest } from '@haku/contracts/v3'
 
 export const manifestPath = 'haku-extension.json'
 export const manifestMaxBytes = 32 * 1024
@@ -125,7 +126,7 @@ export async function validateExtensionRelease(
   // Widgets get the shared v3 parser over the standard capabilities and this release's own, so a widget may read only
   // those (ADR-042). Its fit is checked when its author builds it (SDK CLI), never here.
   const registry = { ...v2CapabilityRegistry(capabilities), ...standardRegistry }
-  const widgets: WidgetPackage[] = []
+  const widgets: V3Manifest[] = []
   for (const ref of manifest.widgets) {
     const data = await verified(ref, developmentEnvelope.bytes)
     if ((json(data) as { formatVersion?: unknown } | undefined)?.formatVersion !== 3) {
@@ -135,7 +136,7 @@ export async function validateExtensionRelease(
     const errors = parsed.diagnostics.filter(diagnostic => diagnostic.severity === 'error')
     if (errors.length || !parsed.manifest) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssues(ref.path, errors.map(diagnosticIssue)))
     if (!isWidget(parsed.manifest)) throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, 'An extension ships widgets, not complications.'))
-    const widget: WidgetPackage = parsed.manifest
+    const widget: V3Manifest = parsed.manifest
     if (!widget.key.startsWith(manifest.id + '.') || widgets.some(item => item.key === widget.key)) {
       throw new ExtensionReleaseError('INVALID_EXTENSION_ARTIFACT', undefined, fileIssue(ref.path, `Give each widget a distinct key that starts with ${manifest.id}.`))
     }

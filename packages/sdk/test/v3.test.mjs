@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { canonicalJson, validateManifest } from '@haku/contracts/v3'
-import { choice, input, label, listSetting, repeatList, numberSetting, optionIconsSetting, row, setting, status, textSetting, value, widget } from '@haku/sdk/v3'
+import { choice, input, label, listSetting, repeatList, numberSetting, optionIconsSetting, row, setting, status, textSetting, value, widget } from 'haku-sdk/v3'
 import readout from '../../../examples/widget-v3/readout.ts'
 
 test('the published SDK surface emits the same JSON as P1 without any author functions', () => {
@@ -39,7 +39,7 @@ test('the published SDK surface emits the same JSON as P1 without any author fun
 test('CLI emits stable canonical bytes, digest and a separate pointer map and shares the diagnostic contract', t => {
   const dir = mkdtempSync(join(tmpdir(),'haku-sdk-test-'))
   t.after(() => rmSync(dir,{recursive:true,force:true}))
-  const cli = fileURLToPath(new URL('../src/v3/cli.ts',import.meta.url))
+  const cli = fileURLToPath(new URL('../../../dev/v3/widget-cli.ts',import.meta.url))
   const source = fileURLToPath(new URL('../../../examples/widget-v3/readout.ts',import.meta.url))
   const run = (...args) => spawnSync(process.execPath,[cli,...args],{encoding:'utf8'})
   const expected = readFileSync(new URL('./v3-readout.json',import.meta.url),'utf8')
@@ -82,7 +82,7 @@ test('sun names every host sun field (HAK-302)', async () => {
 })
 
 test('capsule() declares the layout shape and keeps the other layout fields (HAK-270)', async () => {
-  const { capsule } = await import('@haku/sdk/v3')
+  const { capsule } = await import('haku-sdk/v3')
   const root = value(input('sensor','sensor.number.v1').field('value'))
   const manifest = widget('demo.capsule','1.0.0','Capsule',[input('sensor','sensor.number.v1')],{
     '4x1':capsule(root,{padding:'tight'}),'4x2':root,
@@ -93,7 +93,7 @@ test('capsule() declares the layout shape and keeps the other layout fields (HAK
 })
 
 test('backgroundSetting() and surface() spell the bare-tile contract (HAK-272)', async () => {
-  const { backgroundSetting, surface, text } = await import('@haku/sdk/v3')
+  const { backgroundSetting, surface, text } = await import('haku-sdk/v3')
   assert.deepEqual(backgroundSetting(), { kind:'background', label:'Background', default:true })
   assert.deepEqual(surface('bare'), { ref:'$surface.bare' })
   const manifest = widget('demo.bare','1.0.0','Bare',[],{ '2x2':text('Hi') },{ background:backgroundSetting('Tile',false) })
@@ -101,7 +101,7 @@ test('backgroundSetting() and surface() spell the bare-tile contract (HAK-272)',
 })
 
 test('calendar inputs are optional unless required and may combine several calendars (HAK-353)', async () => {
-  const { calendarInput, monthGrid } = await import('@haku/sdk/v3')
+  const { calendarInput, monthGrid } = await import('haku-sdk/v3')
   const plain = calendarInput('cal', { span: 'month', maxItems: 60 })
   const several = calendarInput('cal', { span: 'month', maxItems: 60 }, { multiple: { max: 8 } })
   const needed = calendarInput('cal', { span: 'month', maxItems: 60 }, { required: true })
@@ -137,7 +137,7 @@ test('list and optionIcons settings declare the Owner\'s options and icons, and 
 
 test('the fit check draws a range layout at its corners, each as its placed size (doc 36)', async () => {
   const { fitTargets } = await import('../src/v3/fit/fit.ts')
-  const { widget: build, text: words } = await import('@haku/sdk/v3')
+  const { widget: build, text: words } = await import('haku-sdk/v3')
   const manifest = build('demo.range', '1.0.0', 'Range', [], { '3x2..8x3': words('list', 'body') })
   const placed = new Set(fitTargets(manifest, '3x2..8x3').map(target => target.footprint))
   assert.deepEqual([...placed], ['3x2', '8x2', '3x3', '8x3'])

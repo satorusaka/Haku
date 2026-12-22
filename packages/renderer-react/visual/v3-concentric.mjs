@@ -8,7 +8,7 @@ import { build } from 'vite'
 import {
   backgroundSetting, bleed, capsule, clip, background, frame, group, input, modify, padding, rect, repeat, scene, stack, text, value, widget,
   mul,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 
 const sensor = input('sensor', 'sensor.number.v1')
 const reading = value(sensor.field('value'), { unit: sensor.field('unit') })

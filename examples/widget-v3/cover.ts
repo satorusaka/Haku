@@ -1,6 +1,6 @@
-import { iconSetting, setting, stack, textSetting, widget, preview } from '@haku/sdk/v3'
+import { iconSetting, setting, stack, textSetting, widget, preview } from 'haku-sdk/v3'
 import { moment } from './samples.ts'
-import type { V3Node, V3Predicate } from '@haku/sdk/v3'
+import type { V3Node, V3Predicate } from 'haku-sdk/v3'
 import { chip, cover, coverButton, is, movingLine, nameBlock, restLines, supports } from './covers.ts'
 
 // Cover (direction C, HAK-310): Up and Down for blinds, shades and awnings you open and close more than you position.

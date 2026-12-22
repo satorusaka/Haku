@@ -1,10 +1,10 @@
-import type { V3Preset } from '@haku/sdk/v3'
+import type { V3Preset } from 'haku-sdk/v3'
 
 // Chart presets (HAK-491): ready-made uses of the chart built-ins that the Add widget panel lists as their own entries.
 // A preset is the same widget with other setting defaults and hints at the resources that suit it (any resource with the
 // input's capability can still be bound). Attach a widget's list with `presets()` on its finished package:
 //
-//   import { presets } from '@haku/sdk/v3'
+//   import { presets } from 'haku-sdk/v3'
 //   import { chartPresets } from './presets.ts'
 //   export default presets(preview(base, sample), chartPresets['haku.category-bars'])
 //

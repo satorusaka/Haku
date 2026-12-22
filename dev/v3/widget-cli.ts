@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+// Checks and builds one widget, for Haku's own examples and lab. Extensions use the `haku` command (../cli/main.ts).
 // Execute only trusted local TypeScript entrypoints. Importers accept JSON data only.
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
@@ -9,10 +9,10 @@ import {
   canonicalJson, developmentEnvelope, guidelineHints, isWidget, parseManifest, previewHints, standardRegistry, validateManifest,
   type V3Registry,
 } from '@haku/contracts/v3'
-import { captureSources, sourceMap } from './sources.ts'
-import type { FitChecker } from './fit/fit.ts'
+import { captureSources, sourceMap } from '../../packages/sdk/src/v3/sources.ts'
+import type { FitChecker } from '../../packages/sdk/src/v3/fit/fit.ts'
 
-async function loadRegistry(file?: string): Promise<V3Registry> {
+export async function loadRegistry(file?: string): Promise<V3Registry> {
   if (!file) return standardRegistry
   const registry = JSON.parse(await readFile(file, 'utf8'))
   if (registry === null || typeof registry !== 'object' || Array.isArray(registry)) throw new Error('Expected a registry object.')
@@ -27,7 +27,7 @@ async function loadRegistry(file?: string): Promise<V3Registry> {
 
 /** The widget's fit findings, one line each, or why the check was skipped. */
 async function checkFit(manifest: Parameters<FitChecker['check']>[0], registry: V3Registry): Promise<string[] | { skipped: string }> {
-  const { startFitChecker, describeFinding } = await import('./fit/fit.ts')
+  const { startFitChecker, describeFinding } = await import('../../packages/sdk/src/v3/fit/fit.ts')
   let checker: FitChecker
   try { checker = await startFitChecker() }
   catch { return { skipped: 'No Chromium found. Install Google Chrome or set HAKU_FIT_BROWSER to check fit.' } }
@@ -41,18 +41,11 @@ async function run([command = '', entry = '', ...options]: string[]) {
     return index < 0 ? undefined : options[index + 1]
   }
   const output = option('--out')
-  if (!entry || !['check','build','preview'].includes(command) || (command === 'build' && !output) ||
-    options.some((flag,i) => i % 2 === 0 && (!['--registry','--out','--port'].includes(flag) || !options[i+1]))) {
-    throw new Error('Usage: node packages/sdk/src/v3/cli.ts check|build|preview <widget.ts|widget.json> [--registry registry.json] [--out widget.json] [--port 5181]')
+  if (!entry || !['check','build'].includes(command) || (command === 'build' && !output) ||
+    options.some((flag,i) => i % 2 === 0 && (!['--registry','--out'].includes(flag) || !options[i+1]))) {
+    throw new Error('Usage: node dev/v3/widget-cli.ts check|build <widget.ts|widget.json> [--registry registry.json] [--out widget.json]')
   }
   const registry = await loadRegistry(option('--registry'))
-  // Preview (doc 30): a local page drawing every layout from the widget's own sample data.
-  if (command === 'preview') {
-    const { previewServer } = await import('./preview.ts')
-    const extension = Object.fromEntries(Object.entries(registry).filter(([name]) => !Object.hasOwn(standardRegistry, name)))
-    await previewServer(resolve(entry), Number(option('--port') ?? 5181), extension)
-    return
-  }
   captureSources()
   async function load() {
     if (entry.endsWith('.json')) {

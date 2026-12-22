@@ -11,7 +11,7 @@ Presets live in the widget package, so any widget, built-in or from an extension
 `presets()` on the finished package, after `preview()`:
 
 ```ts
-import { presets, preview } from '@haku/sdk/v3'
+import { presets, preview } from 'haku-sdk/v3'
 
 export default presets(preview(base, sample), [{
   key: 'humidity', title: 'Humidity',

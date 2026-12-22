@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { canonicalJson, measureChartCost, standardRegistry, validateManifest } from '@haku/contracts/v3'
 import {
   band, categories, chart, fit, gauge, historyInput, input, lineChart, plot, sparkline, stack, steps, value, verticalFade, widget, windowTime, zeroBased,
-} from '@haku/sdk/v3'
+} from 'haku-sdk/v3'
 
 // The five reference plots of doc 17, written with the public SDK.
 const six = { window: '6h', resolution: 'raw', maxItems: 72 }
@@ -225,7 +225,7 @@ test('new marks are charged for everything they draw', () => {
 
 test('a chart reads the Owner\'s goal and fixed scale from settings, checked like any setting (P-HAK-18)', async () => {
   const { chartWithSettings } = await import('@haku/contracts/v3')
-  const { numberSetting, setting, toggleSetting } = await import('@haku/sdk/v3')
+  const { numberSetting, setting, toggleSetting } = await import('haku-sdk/v3')
   const days = historyInput('days', 'history.delta.v1', { window: 'local14d', resolution: 'day', maxItems: 14 })
   const settings = { goal: numberSetting('Goal', 250, 0, 1000), fixed: toggleSetting('Fixed scale', false), high: numberSetting('High', 400, 0, 1000) }
   const drawn = chart({ sources: { d: days.series }, scales: { x: windowTime(), y: zeroBased('L', { fixed: { when: setting(settings, 'fixed'), min: 0, max: setting(settings, 'high') } }) }, summary: 'sum' },
