@@ -149,6 +149,7 @@ export async function runV1(command: 'migrate-v1' | 'serve-v1' | 'recover-owner-
       reportFailure: () => app?.log.warn('Display events could not read the displays they move'),
       resolveKey: (integrationId, key, capability) => resolveEventResource(pool!, integrationId, key, capability),
     })
+    integrations.use.events(displayEvents.resources)
     commands = createRuntimeCommands(pool, integrations, () => app?.log.warn('A display command worker could not update its state'),
       (displayId, revisionId) => displayEvents?.covers(displayId, revisionId) ?? [])
     const catalogUrl = env.HAKU_V1_EXTENSION_CATALOG

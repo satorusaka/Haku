@@ -3,7 +3,7 @@ import type { ProviderFrame, V1RuntimeInputState } from '@haku/contracts'
 export type ProviderObservation = Extract<ProviderFrame, { type: 'observations' }>['observations'][number]
 export type CatalogResourceIdentity = { id: string; key: string; capabilities: string[] }
 type Report = { value: ProviderObservation['value']; generation: string; sourceTime: string; receivedAt: string; acceptedAt: number; epoch: number; version: number }
-type Source = { generation: string; connected: boolean; freshMs: number; live?: { up: boolean; epoch: number }; byKey: Map<string, CatalogResourceIdentity>; reports: Map<string, Map<string, Report>> }
+type Source = { generation: string; connected: boolean; freshMs: number; live?: { up: boolean; epoch: number }; followed?: { keys: Set<string>; ids: Set<string> }; byKey: Map<string, CatalogResourceIdentity>; reports: Map<string, Map<string, Report>> }
 /** How long a report may be late before it is stale. */
 const graceMs = 60000
 export const unavailableObservation = { availability: 'unavailable', receivedAt: null, value: null } as const satisfies V1RuntimeInputState
@@ -36,17 +36,34 @@ export function createObservationCache(monotonic = () => performance.now(), wall
   return {
     /**
      * `refreshMs` is how often the provider reports on its own schedule; without one, a report lasts a minute.
-     * With `live`, reports last as long as the provider's connection does instead (HAK-562); see setLive.
+     * With `live`, reports last as long as the provider's connection does instead (HAK-562); see setLive. With `used`,
+     * only the resources it follows have any (HAK-564); see setFollowed.
      */
-    begin(integrationId: string, generation: string, refreshMs = 0, live = false) {
+    begin(integrationId: string, generation: string, refreshMs = 0, live: boolean | 'used' = false) {
       const reports = sources.get(integrationId)?.reports ?? new Map<string, Map<string, Report>>()
-      sources.set(integrationId, { generation, connected: false, freshMs: refreshMs + graceMs, ...(live ? { live: { up: false, epoch: 0 } } : {}), byKey: new Map(), reports })
+      sources.set(integrationId, { generation, connected: false, freshMs: refreshMs + graceMs, ...(live ? { live: { up: false, epoch: 0 } } : {}), ...(live === 'used' ? { followed: { keys: new Set<string>(), ids: new Set<string>() } } : {}), byKey: new Map(), reports })
     },
     /** Whether a live provider's connection is up. Each time it comes up, only what is reported from then on is fresh. */
     setLive(integrationId: string, generation: string, up: boolean) {
       const source = sources.get(integrationId)
       if (source?.generation !== generation || !source.live) return
       source.live = { up, epoch: source.live.epoch + (up ? 1 : 0) }
+    },
+    /** The resources a provider that follows only what is in use follows now, by its keys. The others keep no report. */
+    setFollowed(integrationId: string, generation: string, keys: Iterable<string>) {
+      const source = sources.get(integrationId)
+      if (source?.generation !== generation || !source.followed) return
+      const followed = { keys: new Set(keys), ids: new Set<string>() }
+      for (const { key, id } of source.byKey.values()) {
+        if (followed.keys.has(key)) followed.ids.add(id)
+        else source.reports.delete(id)
+      }
+      source.followed = followed
+    },
+    /** Whether a connected provider has no report of a resource only because nothing uses it. */
+    idle(integrationId: string, generation: string | null, resourceId: string) {
+      const source = sources.get(integrationId)
+      return Boolean(source?.followed && source.connected && source.live?.up && source.generation === generation && !source.followed.ids.has(resourceId))
     },
     setConnected(integrationId: string, generation: string, connected: boolean) {
       const source = sources.get(integrationId)
@@ -97,6 +114,7 @@ export function createObservationCache(monotonic = () => performance.now(), wall
       for (const observation of observations) {
         const identity = source.byKey.get(observation.key)
         if (!identity || !identity.capabilities.includes(observation.capability)) continue
+        if (source.followed && !source.followed.keys.has(observation.key)) continue
         const reports = source.reports.get(identity.id) ?? new Map<string, Report>()
         const previous = reports.get(observation.capability)
         const sourceTime = chronologicalTime(observation.reportedAt)

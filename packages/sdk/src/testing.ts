@@ -186,6 +186,12 @@ export async function startModule(options: StartModuleOptions = {}) {
       }
       return reports
     },
+    /** Says which resources are in use, for a module with `live: 'used'`, and reads those. */
+    async follow(keys: string[]) {
+      if (runtime.live !== 'used') throw new ModuleError("follow: declare runtime.live 'used' for Haku to call it.")
+      await call('follow', [keys])
+      return this.refresh(keys)
+    },
     /** Hands the module what arrived on its connections since the last call, and returns what it reports. */
     async deliver() {
       const reports: RuntimeReport[] = []

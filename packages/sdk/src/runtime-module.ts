@@ -291,13 +291,19 @@ export type RuntimePhoto = {
 export type RuntimeResolvedPhotos = { photos: RuntimePhoto[]; missing?: RuntimePhotoPick[]; next?: string | null }
 
 /**
- * The handlers a module's entry exports. `invoke` needs `actions: true`; `message` hears its connections; `history`
- * needs a `runtime.history` offer and returns null for a resource without history; `options` searches a `choices`
- * setting; `check` names a link pasted for an `addresses` setting; `calendar` needs `runtime.calendar`; `browse`, `search` and `resolve` need `runtime.photos`.
+ * The handlers a module's entry exports. `invoke` needs `actions: true`; `message` hears its connections; `follow` needs
+ * `live: 'used'`; `history` needs a `runtime.history` offer and returns null for a resource without history; `options`
+ * searches a `choices` setting; `check` names a link pasted for an `addresses` setting; `calendar` needs `runtime.calendar`; `browse`, `search` and `resolve` need `runtime.photos`.
  */
 export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
   catalog(ctx: RuntimeContext<Settings>): RuntimeResource[] | Promise<RuntimeResource[]>
   refresh(ctx: RuntimeContext<Settings>, keys: string[]): RuntimeReport[] | Promise<RuntimeReport[]>
+  /**
+   * With `live: 'used'`, hears the keys of every resource in use, whenever that changes and each time the connections are
+   * back. Ask the service for those and stop the rest. Haku then calls `refresh` for the new ones, or for all of them
+   * after a reconnect.
+   */
+  follow?(ctx: RuntimeContext<Settings>, keys: string[]): void | Promise<void>
   invoke?(ctx: RuntimeContext<Settings>, request: { key: string; capability: string; action: string; args: Record<string, unknown> }): 'accepted' | 'declined' | Promise<'accepted' | 'declined'>
   message?(ctx: RuntimeContext<Settings>, events: RuntimeConnectionEvent[]): RuntimeReport[] | Promise<RuntimeReport[]>
   history?(ctx: RuntimeContext<Settings>, request: RuntimeHistoryRequest): RuntimeHistory | null | Promise<RuntimeHistory | null>
