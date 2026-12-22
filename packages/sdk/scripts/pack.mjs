@@ -30,7 +30,7 @@ await mkdir(join(folder, 'lib/pages'), { recursive: true })
 // Everything lands flat in lib/, because the sandbox and calendar processes may read only the folder it starts from.
 await build({
   absWorkingDir: sdk,
-  entryPoints: { ...entries, runner: '../extension-host/src/runner.ts', 'calendar-worker': '../extension-host/src/calendar-worker.ts' },
+  entryPoints: { ...entries, runner: '../extension-host/src/runner.ts', 'calendar-worker': '../extension-host/src/calendar-worker.ts', 'answer-worker': '../extension-host/src/answer-worker.ts' },
   outdir: join(folder, 'lib'), entryNames: '[name]', chunkNames: 'chunk-[hash]',
   bundle: true, splitting: true, format: 'esm', platform: 'node', target: 'node22.18',
   external: [...Object.keys(dependencies), 'vite'],

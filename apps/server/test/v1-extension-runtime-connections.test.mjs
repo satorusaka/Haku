@@ -342,3 +342,121 @@ test('the runner closes its connections when it stops', async () => {
   assert.equal(runner.connections.open, 0)
   await until(() => plainWs.wss.clients.size < before, 'the device to see the close')
 })
+
+/** A server that answers requests by id, with lists of any size, and pushes messages that carry a request's id too. */
+async function lists(t, overrides = {}, onEvent = () => {}) {
+  const server = createHttpServer()
+  const wss = new WebSocketServer({ server })
+  const requests = []
+  wss.on('connection', socket => socket.on('message', raw => {
+    const message = JSON.parse(raw)
+    requests.push(message)
+    const reply = body => socket.send(JSON.stringify({ id: message.id, ...body }))
+    if (message.type === 'items') {
+      const { count, pad = 0, huge } = message
+      reply({ ok: true, result: { items: Array.from({ length: count }, (_, at) => ({ at, name: `Item ${at}`, note: 'x'.repeat(at === huge ? 300 * 1024 : pad) })), more: false } })
+    }
+    if (message.type === 'subscribe') {
+      reply({ ok: true })
+      reply({ event: 'first' })
+    }
+    if (message.type === 'burst') {
+      socket.send(JSON.stringify({ event: 'before' }))
+      reply({ ok: true, secret: message.secret === sentinel })
+    }
+    if (message.type === 'flood') socket.send(JSON.stringify({ event: 'x'.repeat(300 * 1024) }))
+    if (message.type === 'drop') socket.terminate()
+  }))
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => { for (const socket of wss.clients) socket.terminate(); wss.close(); server.close() })
+  const route = () => ({ address: '127.0.0.1', port: server.address().port })
+  const events = []
+  const { ask, held } = connections({ route, ...overrides }, event => { events.push(event); onEvent(event) })
+  const open = options => ask({ op: 'open', name: 'nas', url: 'ws://truenas.lan:6000/', ...options })
+  const request = (message, options) => ask({ op: 'request', name: 'nas', text: JSON.stringify(message), ...options })
+  return { ask, held, open, request, events, requests, route }
+}
+
+test('a request over a WebSocket gets the answer with its id, and later messages with that id are events', async t => {
+  const { open, request, events, requests } = await lists(t)
+  await open()
+  const [subscribed, burst] = await Promise.all([request({ type: 'subscribe' }), request({ type: 'burst', secret: handle('apiKey') })])
+  assert.deepEqual(subscribed.answer, { id: subscribed.id, ok: true })
+  assert.deepEqual(burst.answer, { id: burst.id, ok: true, secret: true }, 'the secret was filled in, and the pushed message was not taken for the answer')
+  assert.ok(burst.id > subscribed.id, 'ids go up, as Home Assistant asks')
+  assert.deepEqual(requests.map(({ id }) => id), [subscribed.id, burst.id])
+  await until(() => events.length >= 2, 'the events')
+  assert.deepEqual(events.map(event => JSON.parse(event.text)), [{ id: subscribed.id, event: 'first' }, { event: 'before' }])
+})
+
+test('a request fails when nothing answers, the connection drops, or it is not a message with an id of its own', async t => {
+  const { ask, open, request, events } = await lists(t)
+  await open()
+  assert.match((await request({ type: 'silence' }, { timeoutMs: 100 })).error, /No answer .* within 100 ms/)
+  assert.match((await request({ type: 'drop' })).error, /closed before it answered/)
+  await until(() => events.some(event => event.type === 'open'), 'the reconnect')
+  assert.match((await ask({ op: 'request', name: 'nas', text: '[]' })).error, /JSON object/)
+  assert.match((await ask({ op: 'request', name: 'nas', text: '{"id":4}' })).error, /Haku sets the id/)
+})
+
+test('a long list in an answer arrives in pages, with only the fields asked for', async t => {
+  const { ask, open, request } = await lists(t)
+  await open({ answerBytes: 32 * 1024 * 1024 })
+  const got = await request({ type: 'items', count: 10_001, pad: 400 }, { list: 'result.items', fields: ['at', 'name', 'missing'] })
+  assert.deepEqual(got.answer, { id: got.id, ok: true, result: { items: [], more: false } }, 'the answer comes without its list')
+  assert.deepEqual([got.total, got.skipped, got.pages], [10_001, 0, 41])
+  const items = []
+  for (let page = 0; page < got.pages; page++) items.push(...(await ask({ op: 'page', name: 'nas', id: got.id, page })).items)
+  assert.equal(items.length, 10_001)
+  assert.deepEqual(items[10_000], { at: 10_000, name: 'Item 10000' })
+  assert.match((await ask({ op: 'page', name: 'nas', id: got.id, page: 0 })).error, /already read/)
+})
+
+test('pages also stop at 256 KiB, and an item over that is skipped and counted', async t => {
+  const { ask, open, request } = await lists(t)
+  await open({ answerBytes: 32 * 1024 * 1024 })
+  const got = await request({ type: 'items', count: 40, pad: 20 * 1024, huge: 5 }, { list: 'result.items' })
+  assert.equal(got.skipped, 1)
+  assert.equal(got.total, 40)
+  assert.ok(got.pages > 1)
+  const seen = []
+  for (let page = 0; page < got.pages; page++) {
+    const answer = await ask({ op: 'page', name: 'nas', id: got.id, page })
+    assert.ok(Buffer.byteLength(JSON.stringify(answer)) <= 256 * 1024 + 20)
+    seen.push(...answer.items.map(item => item.at))
+  }
+  assert.deepEqual(seen, Array.from({ length: 40 }, (_, at) => at).filter(at => at !== 5))
+})
+
+test('an answer is only as large as the connection asked for, and what is not a page stays under 256 KiB', async t => {
+  const { ask, open, request, events } = await lists(t)
+  assert.match((await open({ answerBytes: 33 * 1024 * 1024 })).error, /at most 32 MiB/)
+  await open({ answerBytes: 1024 * 1024 })
+  assert.match((await request({ type: 'items', count: 400, pad: 1024 })).error, /name its list/)
+  assert.deepEqual((await request({ type: 'items', count: 2, pad: 1 }, { list: 'result.nothing' })).answer.result.items.length, 2, 'an answer without the list comes whole')
+  assert.match((await request({ type: 'flood' })).error, /closed before it answered/, 'a pushed message keeps the ordinary limit')
+  await until(() => events.some(event => event.type === 'closed'), 'the close')
+  assert.match(events.find(event => event.type === 'closed').reason, /over 256 KiB/)
+  await until(() => events.some(event => event.type === 'open'), 'the reconnect')
+  assert.match((await request({ type: 'items', count: 2000, pad: 1024 }, { list: 'result.items' })).error, /closed before it answered/)
+  await ask({ op: 'close', name: 'nas' })
+})
+
+test('a module reads 10,000 items in the sandbox at the limits every module has', async t => {
+  const { route } = await lists(t)
+  const code = `globalThis.__module = {
+    catalog: async ctx => {
+      await ctx.connections.open('nas', 'ws://truenas.lan:6000/', { answerBytes: 32 * 1024 * 1024 });
+      const got = await ctx.connections.request('nas', { type: 'items', count: 10000, pad: 600 }, { list: 'result.items', fields: ['at', 'name'] });
+      let sum = 0, pages = 0;
+      for await (const page of got.pages()) { pages++; for (const item of page) sum += item.at }
+      return [{ id: got.id, ok: got.answer.ok, total: got.total, skipped: got.skipped, pages, sum }];
+    },
+    refresh: async () => [],
+  }`
+  const runner = await startRunner({ code, runtime: runtime(), values: values(), household: null, ...fixtures(), route })
+  t.after(() => runner.stop())
+  const { value, error } = await runner.call('catalog', [])
+  assert.equal(error, undefined)
+  assert.deepEqual(value, [{ id: 1, ok: true, total: 10_000, skipped: 0, pages: 40, sum: 49_995_000 }])
+})

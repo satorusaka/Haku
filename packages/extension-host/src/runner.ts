@@ -117,8 +117,15 @@ const ctx = {
   }),
   connections: Object.freeze({
     open: (name, url, options = {}) => connection({ op: 'open', name: String(name), url: String(url), headers: options.headers || {},
-      protocols: options.protocols || [], subscribe: options.subscribe || [],
+      protocols: options.protocols || [], subscribe: options.subscribe || [], answerBytes: options.answerBytes,
       username: options.username == null ? undefined : String(options.username), password: options.password == null ? undefined : String(options.password) }),
+    request: async (name, message, options = {}) => {
+      const { id, answer, total, skipped, pages } = await connection({ op: 'request', name: String(name), text: JSON.stringify(message),
+        list: options.list, fields: options.fields, timeoutMs: options.timeoutMs });
+      return Object.freeze({ id, answer, total, skipped, pages: async function* () {
+        for (let page = 0; page < pages; page++) yield (await connection({ op: 'page', name: String(name), id, page })).items;
+      } });
+    },
     send: (name, data) => connection({ op: 'send', name: String(name), ...encode(data) }),
     publish: (name, topic, data, options = {}) => connection({ op: 'publish', name: String(name), topic: String(topic), ...encode(data), retain: options.retain === true }),
     subscribe: (name, topics) => connection({ op: 'subscribe', name: String(name), topics: [].concat(topics).map(String) }),

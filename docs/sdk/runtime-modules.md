@@ -384,10 +384,21 @@ const { ok, status, name, events } = await ctx.readCalendar(ctx.secret('address'
 For devices that push updates or speak their own protocol (HAK-208, HAK-209), Haku holds the socket and the module sees messages:
 
 - `ctx.connections.open(name, url, { headers, protocols, subscribe, username, password })` opens a `ws`, `wss`, `mqtt` or `mqtts` connection to a declared device. Haku keeps it open and reconnects with backoff (1 s to 60 s), resubscribing MQTT topics. Up to 4 connections a module.
+- `ctx.connections.request(name, message, { list, fields, timeoutMs })` sends a JSON object over a WebSocket and waits for the message that carries its `id` back, up to 10 s. Haku sets the `id`, counting up from 1. It returns `{ id, answer, total, skipped, pages }`. Other messages, and later ones with the same `id`, go to `message` as usual. Up to 16 requests can wait at once.
 - `ctx.connections.send(name, data)` sends a WebSocket message. `ctx.connections.publish(name, topic, data, { retain })` publishes at QoS 0 on a declared topic, and `ctx.connections.subscribe(name, topics)` adds declared topic filters. `ctx.connections.close(name)` closes one.
 - `ctx.exchange(url, data, { until, maxBytes, timeoutMs, binary })` sends to a `tcp://` or `udp://` device and returns `{ data, complete }`. TCP reads until the `until` text, the device closes, `maxBytes` (64 KiB by default, at most 1 MiB) or the time limit; UDP returns the first datagram. This covers NUT on port 3493 or an SNMP read on port 161.
 
-Data is a string or bytes (`Uint8Array`). Secret handles are replaced in text data, headers, and MQTT usernames and passwords, under the same `sendTo` rules; put a secret in text, because Haku can't rewrite a binary message without breaking its lengths. Each open, send, publish and exchange counts against the request rate. Messages from a device are at most 256 KiB, and arrive at `message(ctx, events)` as `{ connection, type, topic?, data?, reason? }` with `type` one of `open`, `message`, `closed` (with the reason; Haku is reconnecting) or `dropped` (how many messages Haku dropped because the module fell behind; it keeps up to 500). A `wss` or `mqtts` device with a self-signed certificate needs its fingerprint trusted, and Haku checks it before sending anything, the same as for `https`.
+For an answer with a long list, open the connection with `answerBytes` (up to 32 MiB) and name the list. Haku reads the answer outside the sandbox and hands over pages of up to 250 items or 256 KiB, with only the fields you ask for:
+
+```ts
+await ctx.connections.open('hub', ctx.settings.hub, { answerBytes: 32 * 1024 * 1024 })
+const got = await ctx.connections.request('hub', { type: 'get_items' }, { list: 'result', fields: ['id', 'name'] })
+for await (const page of got.pages()) for (const item of page) add(item)
+```
+
+`answer` is the message with that list empty, so an error the service sends is there to read. Each page is read once, and within 30 seconds of the one before. An answer without a named list is at most 256 KiB.
+
+Data is a string or bytes (`Uint8Array`). Secret handles are replaced in text data, headers, and MQTT usernames and passwords, under the same `sendTo` rules; put a secret in text, because Haku can't rewrite a binary message without breaking its lengths. Each open, request, send, publish and exchange counts against the request rate. Messages from a device are at most 256 KiB, and arrive at `message(ctx, events)` as `{ connection, type, topic?, data?, reason? }` with `type` one of `open`, `message`, `closed` (with the reason; Haku is reconnecting) or `dropped` (how many messages Haku dropped because the module fell behind; it keeps up to 500). A `wss` or `mqtts` device with a self-signed certificate needs its fingerprint trusted, and Haku checks it before sending anything, the same as for `https`.
 
 Limits per call: 2 s of CPU for `catalog`, `history`, `browse` and `search`, 5 s for each page of `resolve`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results pass the same checks as any provider's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
 

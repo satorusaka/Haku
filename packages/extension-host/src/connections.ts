@@ -4,6 +4,8 @@
 // Messages that arrive are handed to the session, which delivers them to the module's `message` handler in batches.
 import { createSocket } from 'node:dgram'
 import { WebSocket } from 'ws'
+import { answerLimits, readAnswer, readLargeAnswer } from './answers.ts'
+import type { Answer, AnswerRead, AnswerWanted } from './answers.ts'
 import type { createBroker } from './broker.ts'
 import { Refused, topicMatches } from './devices.ts'
 import type { Destination } from './devices.ts'
@@ -16,6 +18,11 @@ export const connectionLimits = {
   /** The largest message Haku accepts from a device, and the largest the module may send. */
   messageBytes: 256 * 1024,
   sendBytes: 64 * 1024,
+  /** Requests one connection may have waiting for an answer. */
+  requests: 16,
+  /** Pages kept for the module to read, over all its connections, and how long it may take over the next one. */
+  keptBytes: 64 * 1024 * 1024,
+  keepMs: 30_000,
   /** The most an exchange may read, and its default. */
   exchangeBytes: 1024 * 1024,
   defaultExchangeBytes: 64 * 1024,
@@ -36,6 +43,8 @@ export type ConnectionEvent = {
 }
 type Broker = ReturnType<typeof createBroker>
 type Data = { text?: unknown; bytes?: unknown }
+type Waiting = AnswerWanted & { settle: (read: Answer | Error) => void }
+type Kept = { pages: (string | undefined)[]; left: number; bytes: number; timer: NodeJS.Timeout }
 type Held = {
   name: string
   url: URL
@@ -43,6 +52,13 @@ type Held = {
   options: { headers: Record<string, string>; protocols: string[]; username?: string; password?: string }
   filters: Set<string>
   wanted: boolean
+  /** Why Haku itself is closing it. */
+  closing?: string
+  /** The largest answer the module expects here. Any other message keeps `messageBytes`. */
+  answerBytes: number
+  nextId: number
+  waiting: Map<number, Waiting>
+  kept: Map<number, Kept>
   failures: number
   timer?: NodeJS.Timeout
   ws?: WebSocket
@@ -66,6 +82,7 @@ function payload(data: Buffer, binary?: boolean): Pick<ConnectionEvent, 'text' |
 export function createConnections(broker: Broker, limits: RunnerLimits, onEvent: (event: ConnectionEvent) => void) {
   const held = new Map<string, Held>()
   let exchanging = 0
+  let keptBytes = 0
   let stopped = false
 
   /** The module's data as bytes, with secret handles replaced in text for this destination only. */
@@ -86,6 +103,42 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     return declared.some(entry => topicMatches(entry, filter))
   }
 
+  function drop(connection: Held, id: number) {
+    const kept = connection.kept.get(id)
+    if (!kept) return
+    clearTimeout(kept.timer)
+    keptBytes -= kept.bytes
+    connection.kept.delete(id)
+  }
+
+  /** Forgets what the module asked a connection that is gone. */
+  function release(connection: Held) {
+    for (const waiting of [...connection.waiting.values()]) waiting.settle(new Error(`The ${connection.name} connection closed before it answered.`))
+    for (const id of [...connection.kept.keys()]) drop(connection, id)
+  }
+
+  /** Hands an answer to the request that waits for it. */
+  function answered(connection: Held, found: AnswerRead) {
+    if (!found) return false
+    connection.waiting.get(found.id)?.settle('error' in found.read ? new Refused(found.read.error) : found.read)
+    return true
+  }
+
+  function received(connection: Held, ws: WebSocket, data: Buffer, binary: boolean) {
+    if (data.length > connectionLimits.messageBytes) {
+      const tooLarge = () => {
+        connection.closing = 'The device sent a message over 256 KiB that answers no request.'
+        ws.terminate()
+      }
+      if (!connection.waiting.size || binary) return tooLarge()
+      const wanted = new Map([...connection.waiting].map(([id, { list, fields }]) => [id, { list, fields }]))
+      void readLargeAnswer({ bytes: data, waiting: wanted }).then(found => { if (!answered(connection, found) && connection.ws === ws) tooLarge() })
+      return
+    }
+    if (connection.waiting.size && !binary && answered(connection, readAnswer(data.toString('utf8'), connection.waiting))) return
+    onEvent({ connection: connection.name, type: 'message', ...payload(data, binary) })
+  }
+
   async function connect(connection: Held) {
     const secure = connection.url.protocol === 'wss:' || connection.url.protocol === 'mqtts:'
     const socket = await broker.devices.open(connection.to, secure, limits.requestMs)
@@ -96,17 +149,19 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     const closed = (reason: string) => {
       connection.ws = undefined
       connection.mqtt = undefined
+      release(connection)
       if (stopped) return
-      onEvent({ connection: connection.name, type: 'closed', reason: broker.redact(reason) })
+      onEvent({ connection: connection.name, type: 'closed', reason: broker.redact(connection.closing ?? reason) })
+      connection.closing = undefined
       if (connection.wanted) retry(connection)
     }
     if (connection.url.protocol === 'ws:' || connection.url.protocol === 'wss:') {
       const ws = new WebSocket(connection.url, connection.options.protocols, {
-        createConnection: () => socket, headers: connection.options.headers, maxPayload: connectionLimits.messageBytes,
+        createConnection: () => socket, headers: connection.options.headers, maxPayload: Math.max(connection.answerBytes, connectionLimits.messageBytes),
         perMessageDeflate: false, followRedirects: false, handshakeTimeout: limits.requestMs,
       })
       // Listening before it opens: a server's greeting can arrive in the same packet as the handshake.
-      ws.on('message', (data: Buffer, binary: boolean) => onEvent({ connection: connection.name, type: 'message', ...payload(data, binary) }))
+      ws.on('message', (data: Buffer, binary: boolean) => received(connection, ws, data, binary))
       await new Promise<void>((resolve, reject) => {
         ws.once('open', () => resolve())
         ws.once('unexpected-response', (_request, response) => {
@@ -115,7 +170,9 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
         })
         ws.once('error', error => reject(new Error(`${connection.url.host}: ${(error as NodeJS.ErrnoException).code ?? error.message}`)))
       })
-      ws.on('error', () => {})
+      ws.on('error', error => {
+        if ((error as NodeJS.ErrnoException).code === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH') connection.closing = 'The device sent a message larger than this connection takes.'
+      })
       ws.on('close', code => closed(`The WebSocket closed (${code}).`))
       connection.ws = ws
     } else {
@@ -168,8 +225,10 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     const protocols = Array.isArray(request.protocols) ? request.protocols.map(String) : []
     if (protocols.length > 8 || protocols.some(entry => !token.test(entry))) throw new Refused('Invalid WebSocket protocols.')
     const credential = (value: unknown) => typeof value === 'string' ? broker.substitute(value, to.destination) : undefined
+    const answerBytes = request.answerBytes === undefined ? connectionLimits.messageBytes : Number(request.answerBytes)
+    if (!Number.isInteger(answerBytes) || answerBytes < 1 || answerBytes > answerLimits.answerBytes) throw new Refused('answerBytes is at most 32 MiB.')
     const connection: Held = {
-      name, url, to, filters: new Set(), wanted: true, failures: 0,
+      name, url, to, filters: new Set(), wanted: true, failures: 0, answerBytes, nextId: 1, waiting: new Map(), kept: new Map(),
       options: { headers, protocols, username: credential(request.username), password: credential(request.password) },
     }
     for (const filter of Array.isArray(request.subscribe) ? request.subscribe.map(String) : []) {
@@ -189,6 +248,62 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     if (!connection) throw new Refused(`There is no ${String(request.name ?? '').slice(0, 32)} connection.`)
     if (!connection.ws && !connection.mqtt) throw new Refused(`The ${connection.name} connection is reconnecting.`)
     return connection
+  }
+
+  /** Sends a request with an id of Haku's own and waits for the message that carries it back. */
+  async function ask(request: Record<string, unknown>) {
+    const connection = opened(request)
+    const { ws } = connection
+    if (!ws) throw new Refused(`${connection.name} is not a WebSocket.`)
+    if (connection.waiting.size >= connectionLimits.requests) throw new Refused(`${connection.name} has ${connectionLimits.requests} requests waiting already.`)
+    let body: unknown
+    try { body = JSON.parse(String(request.text)) } catch { /* refused below */ }
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Refused('A request is a JSON object.')
+    if ('id' in body) throw new Refused('Haku sets the id of a request.')
+    const list = typeof request.list === 'string' ? request.list : undefined
+    const fields = Array.isArray(request.fields) ? request.fields.map(String) : undefined
+    if ((list?.length ?? 0) > 256 || (fields?.length ?? 0) > 64) throw new Refused('A request names a list by a path of up to 256 characters, and up to 64 fields.')
+    broker.take()
+    const id = connection.nextId++
+    const data = encode({ text: JSON.stringify({ id, ...body }) }, connection.to.destination, connectionLimits.sendBytes)
+    const timeoutMs = Math.min(limits.requestMs, Math.max(1, Number(request.timeoutMs) || limits.requestMs))
+    const { answer, pages, total, skipped } = await new Promise<Answer>((resolve, reject) => {
+      const settle = (read: Answer | Error) => {
+        clearTimeout(timer)
+        connection.waiting.delete(id)
+        if (read instanceof Error) reject(read)
+        else resolve(read)
+      }
+      const timer = setTimeout(() => settle(new Error(`No answer from ${connection.name} within ${timeoutMs} ms.`)), timeoutMs)
+      connection.waiting.set(id, { list, fields, settle })
+      ws.send(data, { binary: false })
+    })
+    if (pages.length) {
+      const bytes = pages.reduce((sum, page) => sum + page.length, 0)
+      if (keptBytes + bytes > connectionLimits.keptBytes) throw new Refused('Too many answers are waiting to be read: read the pages of one before asking for the next.')
+      keptBytes += bytes
+      connection.kept.set(id, { pages, left: pages.length, bytes, timer: keepTimer(connection, id) })
+    }
+    return `{"id":${id},"answer":${answer},"total":${total},"skipped":${skipped},"pages":${pages.length}}`
+  }
+
+  function keepTimer(connection: Held, id: number) {
+    return setTimeout(() => drop(connection, id), connectionLimits.keepMs).unref()
+  }
+
+  /** One page of an answer's list. Each is read once, then forgotten. */
+  function readPage(request: Record<string, unknown>) {
+    const connection = held.get(String(request.name ?? ''))
+    const id = Number(request.id)
+    const page = Number(request.page)
+    const kept = connection?.kept.get(id)
+    const items = kept?.pages[page]
+    if (!connection || !kept || items === undefined) throw new Refused('That page was already read, or waited too long.')
+    kept.pages[page] = undefined
+    clearTimeout(kept.timer)
+    if (--kept.left === 0) drop(connection, id)
+    else kept.timer = keepTimer(connection, id)
+    return `{"items":${items}}`
   }
 
   async function exchange(request: Record<string, unknown>) {
@@ -257,10 +372,12 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     })
   }
 
-  async function operate(request: Record<string, unknown>): Promise<object> {
+  async function operate(request: Record<string, unknown>): Promise<object | string> {
     switch (request.op) {
       case 'open': return open(request)
       case 'exchange': return exchange(request)
+      case 'request': return ask(request)
+      case 'page': return readPage(request)
       case 'close': {
         const connection = held.get(String(request.name ?? ''))
         if (!connection) return {}
@@ -269,6 +386,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
         connection.ws?.close()
         connection.mqtt?.close()
         held.delete(connection.name)
+        release(connection)
         return {}
       }
       case 'send': {
@@ -308,7 +426,8 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
     async handle(raw: string) {
       try {
         if (stopped) throw new Refused('The extension is stopping.')
-        return JSON.stringify(await operate(JSON.parse(raw) as Record<string, unknown>))
+        const answer = await operate(JSON.parse(raw) as Record<string, unknown>)
+        return typeof answer === 'string' ? answer : JSON.stringify(answer)
       } catch (error) {
         if (error instanceof Refused) broker.refuse(raw)
         return JSON.stringify({ error: broker.redact(error instanceof Error ? error.message : 'The connection failed.') })
@@ -319,6 +438,7 @@ export function createConnections(broker: Broker, limits: RunnerLimits, onEvent:
       stopped = true
       for (const connection of held.values()) {
         clearTimeout(connection.timer)
+        release(connection)
         connection.ws?.terminate()
         connection.mqtt?.close()
       }

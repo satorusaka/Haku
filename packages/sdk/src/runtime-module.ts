@@ -195,7 +195,12 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
     delete(key: string): Promise<void>
   }
   connections: {
-    open(name: string, url: string, options?: { headers?: Record<string, string>; protocols?: string[]; subscribe?: string[]; username?: string; password?: string }): Promise<unknown>
+    open(name: string, url: string, options?: { headers?: Record<string, string>; protocols?: string[]; subscribe?: string[]; username?: string; password?: string; answerBytes?: number }): Promise<unknown>
+    /**
+     * Sends a JSON request over a WebSocket and waits for the message that carries its id back. Haku sets the `id`.
+     * Name a long `list` by its path, such as `result.items`, to read it in pages of up to 250 items with only `fields`.
+     */
+    request<Item = Record<string, unknown>>(name: string, message: Record<string, unknown>, options?: { list?: string; fields?: string[]; timeoutMs?: number }): Promise<RuntimeAnswer<Item>>
     send(name: string, data: string | Uint8Array | ArrayBuffer): Promise<unknown>
     publish(name: string, topic: string, data: string | Uint8Array | ArrayBuffer, options?: { retain?: boolean }): Promise<unknown>
     subscribe(name: string, topics: string | string[]): Promise<unknown>
@@ -215,6 +220,19 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
   log(level: 'debug' | 'info' | 'warn' | 'error', message: string): void
   /** The time, to the second. */
   now(): number
+}
+
+/** The answer to `ctx.connections.request`. */
+export type RuntimeAnswer<Item = Record<string, unknown>> = {
+  /** The request's id. A service that streams, such as Home Assistant, repeats it on every message of a subscription. */
+  readonly id: number
+  /** The whole message, without the items of the list it was asked to page. */
+  readonly answer: any
+  /** How many items the list had, and how many were left out because one alone is over 256 KiB. */
+  readonly total: number
+  readonly skipped: number
+  /** The list, a page at a time. It can be read once. */
+  pages(): AsyncIterable<Item[]>
 }
 
 /** What `history` is asked for: one resource and a profile Haku already negotiated against `runtime.history` (HAK-211). */
