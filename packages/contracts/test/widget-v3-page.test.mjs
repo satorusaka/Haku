@@ -119,36 +119,37 @@ test('every page has a compact layout in each orientation, and only pages choose
   assert.deepEqual(codes({ ...bare, layouts: [{ footprint: '4x2', size: 'compact', root: text }] }), ['SIZE_PAGE_ONLY /layouts/0/size'])
 })
 
-test('only pages choose a background, and only an own background draws a backdrop (doc 35)', () => {
+test('only pages choose a background, and they draw no backdrop of their own (doc 35, HAK-569)', () => {
   const { slots: _unused, ...bare } = face(placed)
   const backdrop = { type: 'text', text: '' }
+  const shader = { type: 'shader', preset: 'meshGradient', colors: ['#112233', '#445566'] }
   const layouts = layout => codes({ ...bare, layouts: [{ footprint: 'page', root: text, ...layout }] })
   assert.deepEqual(layouts({}), [])
   assert.deepEqual(layouts({ background: 'theme' }), [])
-  assert.deepEqual(layouts({ background: 'own', backdrop }), [])
-  assert.deepEqual(layouts({ background: 'own' }), ['BACKGROUND_OWN_BACKDROP /layouts/0/background'])
+  assert.deepEqual(layouts({ background: shader }), [])
   assert.deepEqual(layouts({ backdrop }), ['PAGE_BACKDROP /layouts/0/backdrop'])
+  assert.deepEqual(layouts({ background: shader, backdrop }), ['PAGE_BACKDROP /layouts/0/backdrop'])
   assert.deepEqual(layouts({ surface: 'brand' }), ['PAGE_SURFACE /layouts/0/surface'])
-  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: '4x2', background: 'theme', root: text }] }), ['BACKGROUND_PAGE_ONLY /layouts/0/background'])
+  for (const background of ['theme', shader])
+    assert.deepEqual(codes({ ...bare, layouts: [{ footprint: '4x2', background, root: text }] }), ['BACKGROUND_PAGE_ONLY /layouts/0/background'])
 })
 
-test('a shader is only a page layout\'s whole backdrop (HAK-382)', () => {
+test('a shader is a background, never a node (HAK-569)', () => {
   const { slots: _unused, ...bare } = face(placed)
   const shader = { type: 'shader', preset: 'meshGradient', colors: ['#112233', '#445566'] }
-  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: 'page', background: 'own', backdrop: shader, root: text }] }), [])
-  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: 'page', background: 'own', backdrop: { type: 'column', children: [shader, text] }, root: text }] }),
-    ['SHADER_BACKDROP_ONLY /layouts/0/backdrop/children/0'])
-  assert.deepEqual(codes({ ...bare, layouts: [{ footprint: 'page', root: { type: 'column', children: [shader, text] } }] }), ['SHADER_BACKDROP_ONLY /layouts/0/root/children/0'])
+  assert.ok(codes({ ...bare, layouts: [{ footprint: 'page', root: { type: 'column', children: [shader, text] } }] }).length > 0)
+  assert.ok(codes({ ...bare, layouts: [{ footprint: 'page', background: 'own', root: text }] }).length > 0)
 })
 
 test('a shader takes its colours from an image or one value, mapped or not (HAK-461)', () => {
   const { slots: _unused, ...bare } = face(placed)
   const weather = { ...bare, inputs: { weather: { capability: 'weather.forecast.v1' } } }
-  const page = (colors, manifest = weather) => codes({ ...manifest, layouts: [{ footprint: 'page', background: 'own', root: text,
-    backdrop: { type: 'shader', preset: 'meshGradient', colors } }] })
+  const page = (colors, manifest = weather) => codes({ ...manifest, layouts: [{ footprint: 'page', root: text,
+    background: { type: 'shader', preset: 'meshGradient', colors } }] })
   assert.deepEqual(page({ color: { ref: 'weather.condition' }, map: 'weather' }), [])
   assert.deepEqual(page({ image: { ref: 'weather.location' } }), [])
   assert.deepEqual(page({ color: { ref: 'weather.location' } }), [])
+  assert.ok(page({ color: { ref: 'weather.temperature' } }).every(code => code.endsWith('/layouts/0/background/colors/color')))
   assert.ok(page({ color: { ref: 'weather.temperature' } }).length > 0, 'a number is no colour')
   assert.ok(page({ color: { ref: 'weather.missing' }, map: 'weather' }).length > 0, 'an unknown field is reported')
 })

@@ -1,11 +1,11 @@
 import "@haku/renderer-react/v3.css"
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { boundIds, calendarRangeFor, policiesFor, readAgainMs, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, spacePaths, unboundCalendar, type CalendarContext, type RuntimeResource, type SlotFill } from "@haku/browser/v3-runtime"
 import { gridPitch, gridRect, referenceProfile, v1BoundResourceIds, v1FollowsHousehold, v1HouseholdBinding, v1HouseholdBindingFor, v1HouseholdFollows, type GridProfile, type Orientation, type V1Configuration, type V1ResolvedHouseholdDefaults } from "@haku/contracts"
 import { alignListUnits, calendarRangeCapability, chosenPhotos, findPreset, presetManifest, civilDateOf, isListInput, listAvailability, listReport, v3FootprintSpan, isWidget, layoutActions, paintCalendarRange, previewData, standardRegistry, type CalendarRangeReport, v3GridScale, v3PageSize, type V3ComplicationManifest, type V3Manifest, type V3Package, type V3Preset, type V3Registry } from "@haku/contracts/v3"
 import { useSelectionPhoto } from "@/features/backgrounds/photo-data"
-import { displayFirstWeekday, useDisplayStyle, usePagePhoto } from "@haku/renderer-react"
-import { WidgetV3, type V3Environment } from "@haku/renderer-react/v3"
+import { DisplayGrid, displayFirstWeekday, useDisplayStyle, usePagePhoto } from "@haku/renderer-react"
+import { WidgetV3, widgetBackground, type V3Environment } from "@haku/renderer-react/v3"
 import { useHousehold, useHouseholdDefaults, useHouseholdFormats } from "@/api/queries"
 import type { DraftWidget, EditorPage, ParkedPosition, Point } from "./model"
 import { lightFootprint, parkedFootprint, parkingSpots, unplacedWidgets, type Footprint } from "./placement"
@@ -150,12 +150,12 @@ export function isFullPageWidget(entry?: CatalogEntry) {
 }
 
 /**
- * Who paints a Full Page widget's background (doc 35): `theme` or `own` when its page layouts say so, else the
+ * What replaces the page's wallpaper behind a Full Page widget's background (doc 35): `theme` or `shader` when its page layouts ask for one, else the
  * page's wallpaper (undefined). The first page layout that sets one decides, as size classes share one choice.
  */
 export function pageBackgroundOf(entry?: CatalogEntry) {
   const set = entry?.manifest.layouts.find(layout => layout.footprint === "page" && layout.background && layout.background !== "page")
-  return set?.background as "theme" | "own" | undefined
+  return typeof set?.background === "object" ? "shader" as const : set?.background === "theme" ? "theme" as const : undefined
 }
 
 /** The footprint a Full Page widget is drawn at: 0×0, the whole screen. */
@@ -359,9 +359,8 @@ export function useOwnResources(widget: DraftWidget, resources: readonly Bindabl
   return kept.current
 }
 
-export function WidgetPreview({ widget: placed, entry: own, rows, cols = 2, resources = [], profile = referenceProfile }: {
-  widget: DraftWidget; entry?: CatalogEntry; rows: number; cols?: number; resources?: readonly BindableLight[]; profile?: GridProfile
-}) {
+/** A placed widget with its preset, household defaults and current reports, ready to draw. */
+function usePlaced(placed: DraftWidget, own: CatalogEntry | undefined, footprint: string, resources: readonly BindableLight[]) {
   // A widget added from a preset (HAK-491) draws an unbound input from the preset's sample, as its card in the picker did.
   const entry = useMemo(() => {
     const preset = own && findPreset(own.manifest, placed.preset)
@@ -375,7 +374,6 @@ export function WidgetPreview({ widget: placed, entry: own, rows, cols = 2, reso
   const formats = useHouseholdFormats()
   const timeZone = useHousehold().data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const firstWeekday = displayFirstWeekday(formats)
-  const footprint = footprintKey(cols, rows)
   const requested = useRequested(entry, widget, timeZone, firstWeekday, resources, footprint)
   const registry = useWidgetRegistry()
   const day = civilDateOf(Date.now(), timeZone)
@@ -384,6 +382,37 @@ export function WidgetPreview({ widget: placed, entry: own, rows, cols = 2, reso
   // The day keeps an unbound calendar on today's dates.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [widget, entry, resources, footprint, registry, requested, timeZone, firstWeekday, day])
+  return { widget, entry, drawn, registry }
+}
+
+/** The widget that fills a Full Page page, with its catalog entry; undefined on a grid page. */
+export function fullPageWidgetOf(page: Pick<EditorPage, "fullPage" | "widgets">, catalog: WidgetCatalog) {
+  const widget = page.fullPage && page.widgets.find(item => item.id === page.fullPage!.instanceId)
+  return widget && { widget, entry: catalog.get(widget.definitionId) }
+}
+
+const noWidget: DraftWidget = { id: "", definitionId: "", settings: {}, bindings: {} }
+
+/**
+ * A page's grid with its background: what its Full Page widget asks for (HAK-569), else the page's. The widget itself
+ * is drawn by `renderWidget`, or by the canvas over the grid.
+ */
+export function PageGrid({ fullPage, resources, ...grid }: Omit<ComponentProps<typeof DisplayGrid>, "widgetBackground"> & {
+  fullPage?: { widget: DraftWidget; entry?: CatalogEntry }; resources: readonly BindableLight[]
+}) {
+  const own = useOwnResources(fullPage?.widget ?? noWidget, resources)
+  const { widget, entry, drawn } = usePlaced(fullPage?.widget ?? noWidget, fullPage?.entry, "page", own)
+  const env = tileEnvironment(grid.profile, 0, 0)
+  const photo = useSelectionPhoto(entry ? chosenPhotos(entry.manifest, widget.settings) : null, env)
+  const background = entry && widgetBackground({ manifest: entry.manifest, env, resources: drawn, settings: widget.settings, photo, resolveAsset: serverAsset })
+  return <DisplayGrid {...grid} widgetBackground={background} />
+}
+
+export function WidgetPreview({ widget: placed, entry: own, rows, cols = 2, resources = [], profile = referenceProfile }: {
+  widget: DraftWidget; entry?: CatalogEntry; rows: number; cols?: number; resources?: readonly BindableLight[]; profile?: GridProfile
+}) {
+  const footprint = footprintKey(cols, rows)
+  const { widget, entry, drawn, registry } = usePlaced(placed, own, footprint, resources)
   // A widget drawn wholly from its preview draws at the preview's moment, as the picker does: its sample forecast,
   // calendar and history are dated then, so at today's date they would read as past and show one day or none (HAK-364).
   // An unbound optional calendar isn't drawn from its preview: it shows today's dates, empty, as the Display will (HAK-353).

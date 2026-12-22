@@ -30,7 +30,7 @@ function page(k: number, portrait: boolean) {
   const root: V3Node = portrait
     ? column({ justify: 'between', align: 'stretch', fill: true }, header, column({ gap: r(24), align: 'start' }, temperature, days))
     : column({ justify: 'between', align: 'stretch', fill: true }, header, row({ justify: 'between', align: 'end', gap: r(24) }, column({ fill: true, align: 'start' }, temperature), days))
-  return { padding: { vertical: r(24), start: r(34), end: r(34) }, background: 'own' as const, backdrop: sky, root }
+  return { padding: { vertical: r(24), start: r(34), end: r(34) }, background: sky, root }
 }
 
 const base = widget('haku.weather-1', '1.0.0', 'Weather 1', [weather], pageLayouts(k => page(k, false), k => page(k, true)), settings('Weather 1'))

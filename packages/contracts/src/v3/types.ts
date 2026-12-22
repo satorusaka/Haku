@@ -225,14 +225,6 @@ export type V3Node = V3Common & (
    * `16 / 9`) or a `"16:9"` ratio, between 1:10 and 10:1 (HAK-356). Media's album art is `1`.
    */
   | { type:'image'; source:V3Ref; fallback:V3Node; label?:string; aspect?:V3Aspect }
-  /**
-   * Doc 35 (HAK-382): one of the page background's Paper shaders, only as a page layout's whole `backdrop`. `colors`
-   * are up to four hex colours; `{ image }`, the image's sampled colours; or `{ color }` (HAK-461), one colour the value
-   * holds, or with `map` the host's colour for it (a weather condition's), ramped into shades. The host tunes them so
-   * white text reads, and cross-fades when they change. Without colours, or until an image loads, the key-colour ramp. The content
-   * on it draws in the dark theme. Still under reduced motion and Low power.
-   */
-  | { type:'shader'; preset:V3ShaderPreset; colors?:string[] | V3ShaderColors; speed?:number }
   | ({ type: 'stepper'; /** v2's surface stepper: the tile's halves are the targets, plain glyphs, a hairline between. */ plain?: boolean; controls?:'leading'|'trailing'; axis?:'horizontal'|'vertical'; domain: { min: number | V3Ref; max: number | V3Ref; step: number | V3Ref } | { choices: V3Ref }; decrement?: V3Node; increment?: V3Node } & Control)
   | ({ type: 'toggle'; plain?:boolean; emphasis?:'accent'|'muted'|'subdued'; /** As a button's. */ outset?: boolean } & Control)
   /**
@@ -341,13 +333,24 @@ export type V3Lit = { when: V3Predicate[]; mixed?: V3Predicate[]; tint?: V3Ref }
 /** An image's width-to-height ratio: a number such as `1` or `16 / 9`, or a `"16:9"` ratio (HAK-356). */
 export type V3Aspect = number | `${number}:${number}`
 
-/** Where a Full Page layout's background comes from (doc 35). */
-export type V3PageBackground = 'page' | 'theme' | 'own'
+/**
+ * What fills the screen behind a Full Page layout (doc 35, HAK-569): the page's wallpaper, the plain theme canvas, or a
+ * shader. The host draws it in the page background's place, so there is only ever one background.
+ */
+export type V3PageBackground = 'page' | 'theme' | V3ShaderBackground
+/**
+ * One of the page background's Paper shaders (HAK-382). `colors` are up to four hex colours; `{ image }`, the image's
+ * sampled colours; or `{ color }` (HAK-461), one colour the value holds, or with `map` the host's colour for it (a
+ * weather condition's), ramped into shades. The host tunes them so white text reads, and cross-fades when they change.
+ * Without colours, or until an image loads, the key-colour ramp. The content on it draws in the dark theme. Still under
+ * reduced motion and Low power.
+ */
+export type V3ShaderBackground = { type:'shader'; preset:V3ShaderPreset; colors?:string[] | V3ShaderColors; speed?:number }
 export type V3ShaderPreset = 'meshGradient' | 'grainGradient' | 'warp' | 'dotOrbit'
 /** A shader's colours from one value (HAK-461): an image's sampled colours, or one colour (`map`: the host's for the value). */
 export type V3ShaderColors = { image:V3Ref } | { color:V3Ref; map?:'weather' }
 
-export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; size?: 'compact' | 'regular' | 'expanded'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; /** An inset in units, a named one, or v2's compact named control's: shallow block insets and a shorter end (HAK-274). */ padding?:number | V3Inset | { vertical:number; start:number; end:number }; /** Fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; /** Page layouts only (doc 35): the page's wallpaper (default), the plain theme canvas, or the layout's own backdrop. Pages never draw the tile surface. */ background?: V3PageBackground;
+export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrait'; size?: 'compact' | 'regular' | 'expanded'; /** Default `standard`. */ shape?: V3Shape; surface?:'brand'; /** An inset in units, a named one, or v2's compact named control's: shallow block insets and a shorter end (HAK-274). */ padding?:number | V3Inset | { vertical:number; start:number; end:number }; /** Tiles only: fills the whole tile under the content, ignoring the inset. */ backdrop?: V3Node; /** Page layouts only (doc 35): the page's wallpaper (default), the plain theme canvas, or a shader. Pages never draw the tile surface. */ background?: V3PageBackground;
   /**
    * v2's lit tile (HAK-291): while `when` holds the host lights the surface in the key colour, or in the warmth of `tint`
    * (kelvin), with dark lit ink; while `mixed` holds instead (a group partly on) it draws v2's half-lit wash and outline.

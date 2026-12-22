@@ -43,6 +43,14 @@ export function photosShown<P extends Page>({ background, pages, packages, sourc
   })])]
 }
 
-/** Whose photos are on screen with a page, or with the display's settings when there is none. */
-export const photosOnPage = (page: Page | undefined): PhotoOwner[] =>
-  page ? [page.background ? page.id : '', ...page.widgets.map(widget => widget.id)] : ['']
+/**
+ * Whose photos are on screen with a page, or with the display's settings when there is none. A Full Page widget that
+ * asks for the theme or a shader behind it (HAK-569) replaces the page's background, so that one's photos rest.
+ */
+export function photosOnPage(page: Page | undefined, packages: ReadonlyMap<string, Pick<V3Manifest, 'layouts'>>): PhotoOwner[] {
+  if (!page) return ['']
+  const filling = page.widgets.find(widget => widget.id === page.fullPage?.instanceId)
+  const layouts = filling && packages.get(filling.definitionId)?.layouts.filter(layout => layout.footprint === 'page')
+  const replaced = !!layouts?.length && layouts.every(layout => layout.background && layout.background !== 'page')
+  return [...(replaced ? [] : [page.background ? page.id : '']), ...page.widgets.map(widget => widget.id)]
+}
