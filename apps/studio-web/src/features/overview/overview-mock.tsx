@@ -35,16 +35,18 @@ export function OverviewMock(props: Props) {
     options={(["24h", "7d", "30d"] as const).map(value => ({ value, label: value }))} />
   const Layout = variant === "b" ? Rail : variant === "c" ? Bands : Ruled
   return <div data-flat className="flex min-h-[calc(100dvh-3.5rem)] flex-1 flex-col">
-    <header className="px-4 pt-4 pb-6 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:px-6 lg:px-10 lg:pt-7">
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-4 px-4 pt-4 pb-4 sm:px-6 sm:pb-6 lg:px-10 lg:pt-7">
       <div className="min-w-0">
         <h1 className="text-2xl leading-8 font-normal">Overview</h1>
         <p className="mt-1 text-sm text-haku-secondary sm:mt-2">{props.summary}</p>
       </div>
-      <div className="mt-3 flex shrink-0 flex-wrap items-center gap-2 sm:mt-0">
-        {variant === "c" && <div className="max-sm:order-last max-sm:mt-2 max-sm:w-full sm:me-2">{picker}</div>}
-        <Button variant="outline" render={<Link to="/people" />}><StudioIcon icon={UserAdd01Icon} />Invite Editor</Button>
-        <Button variant="jade" render={<Link to="/displays" />}><StudioIcon icon={Add01Icon} />New display</Button>
+      {/* On a phone the actions are icons beside the title, and the range takes its own full-width row. */}
+      <div className="flex shrink-0 items-center gap-2">
+        {variant === "c" && <div className="me-2 max-sm:hidden">{picker}</div>}
+        <Button variant="outline" className="max-sm:size-10 max-sm:p-0" aria-label="Invite Editor" render={<Link to="/people" />}><StudioIcon icon={UserAdd01Icon} /><span className="max-sm:hidden">Invite Editor</span></Button>
+        <Button variant="jade" className="max-sm:size-10 max-sm:p-0" aria-label="New display" render={<Link to="/displays" />}><StudioIcon icon={Add01Icon} /><span className="max-sm:hidden">New display</span></Button>
       </div>
+      {variant === "c" && <div className="w-full sm:hidden [&>*]:flex [&>*]:w-full [&>*>*]:flex-1">{picker}</div>}
     </header>
     {query.data && <Layout {...props} data={query.data} range={range} picker={picker} />}
   </div>
@@ -213,7 +215,7 @@ function DisplayRow({ children }: { children: ReactNode }) {
   const mask = `linear-gradient(to right, ${more.start ? "transparent, #000 var(--fade)" : "#000, #000"}, ${more.end ? "#000 calc(100% - var(--fade)), transparent" : "#000"})`
   const button = "absolute top-[calc(1.5rem+7px+6.5rem)] z-10 -translate-y-1/2 rounded-full bg-background! shadow-md pointer-coarse:hidden"
   return <div className="relative">
-    <ul ref={ref} aria-label="Displays" className="flex gap-10 overflow-x-auto px-6 py-6 [--fade:3rem] [scrollbar-width:none] sm:[--fade:9rem] lg:pe-10" style={{ maskImage: mask }}>{children}</ul>
+    <ul ref={ref} aria-label="Displays" className="flex gap-6 overflow-x-auto px-4 py-6 sm:gap-10 sm:px-6 [--fade:3rem] [scrollbar-width:none] sm:[--fade:9rem] lg:pe-10" style={{ maskImage: mask }}>{children}</ul>
     {more.start && <Button variant="outline" size="icon" aria-label="Previous displays" className={cn(button, "left-4")} onClick={() => move(-1)}><StudioIcon icon={ArrowLeft01Icon} /></Button>}
     {more.end && <Button variant="outline" size="icon" aria-label="More displays" className={cn(button, "right-4")} onClick={() => move(1)}><StudioIcon icon={ArrowRight01Icon} /></Button>}
   </div>
