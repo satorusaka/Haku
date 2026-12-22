@@ -86,7 +86,7 @@ function widgetProblems(widget: V3Manifest, registry: V3Registry) {
 
 /** Builds and checks a release. Throws `ExtensionProblem` with everything Haku would refuse. */
 export async function buildRelease(root: string, given?: ExtensionConfig): Promise<Release> {
-  const { widgets = [], capabilities = [], settings, runtime, ...about } = given ?? await loadConfig(root)
+  const { widgets = [], capabilities = [], settings, apiKey, runtime, ...about } = given ?? await loadConfig(root)
   const notWidgets = widgets.filter(widget => !widget || typeof widget !== 'object' || !isWidget(widget))
   if (notWidgets.length) throw new ExtensionProblem(['widgets: list widgets made with haku-sdk/v3. A complication or anything else can’t ship in an extension.'])
   const registry: V3Registry = { ...v2CapabilityRegistry(capabilities), ...standardRegistry }
@@ -109,7 +109,8 @@ export async function buildRelease(root: string, given?: ExtensionConfig): Promi
   const manifestBytes = json({
     formatVersion: 1, ...about, compatibility: { serverMajor: 1 }, sdk: sdkVersion,
     widgets: listed.widgets, ...(capabilities.length ? { capabilities: listed.capabilities } : {}),
-    ...(settings?.length || runtime?.location ? { connection: { ...(runtime?.location ? { household: true } : {}), ...(settings?.length ? { settings } : {}) } } : {}),
+    ...(settings?.length || apiKey || runtime?.location
+      ? { connection: { ...(runtime?.location ? { household: true } : {}), ...(settings?.length ? { settings } : {}), ...(apiKey ? { apiKey } : {}) } } : {}),
     ...(runtime ? { runtime: { ...runtime, module: add('runtime.js', module!) } } : {}),
   })
   const checked = await checkRelease(manifestBytes, async path => files.get(path)!, about.repository, about.version)

@@ -664,6 +664,87 @@ test("extension settings ask for a choice, a number, a toggle and a testable add
   expect(state.tests.at(-1)).toMatchObject({ settings: { address: "https://nas.lan:5001", apiKey: "fixture-api-key", every: "90", history: "false" } })
 })
 
+// API key sign-in (HAK-540): the page that creates a key, a refusal at the field, and a key that stopped working.
+test("an extension signs in with an API key, explains a refusal, and takes a new key later", async ({ page }, info) => {
+  const state = await mockIntegrations(page)
+  const photos = structuredClone(busExtension)
+  Object.assign(photos, { id: "61e0b3a2-5c1d-4f7e-8a90-000000000063", packageKey: "example.photos" })
+  Object.assign(photos.manifest, { id: "example.photos", title: "Immich", description: "Your own photos.", icon: "photo_library" })
+  photos.manifest.connection = { settings: [
+    { key: "address", label: "Server address", type: "address", secret: false, required: true, maxLength: 256 },
+    { key: "apiKey", label: "API key", secret: true, required: true, maxLength: 256 },
+  ], apiKey: { setting: "apiKey", create: { setting: "address", path: "/user-settings?isOpen=api-keys" } } } as unknown as typeof photos.manifest.connection
+  Object.assign(photos.manifest.runtime, { network: [], location: undefined, sendTo: { apiKey: ["local:address"] },
+    local: [{ setting: "address", protocols: ["http", "https"], ports: [], topics: [], purpose: "Reads your photos" }] })
+  state.installed = [photos]
+  const id = "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e17"
+  const connection = { id, name: "Immich", kind: "extension", extensionId: photos.id, enabled: true, allowDeviceControl: false, lastGoodAt, status: "ready" as string, problem: undefined as string | undefined }
+  const refused = (testMessage: string) => ({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Unprocessable Content",
+    status: 422, code: "INTEGRATION_TEST_FAILED", testResult: "invalidCredentials", testMessage, requestId: "0f8e2c1a-7d4b-4e55-9a77-3f1c2b9d6e99" }) })
+  const good = "good-key"
+  await page.route("**/api/v1/integrations", async route => {
+    if (route.request().method() !== "POST") return route.fallback()
+    const { settings } = route.request().postDataJSON()
+    return settings.apiKey === good ? route.fulfill({ status: 201, json: connection }) : route.fulfill(refused("Turn on album.read and asset.view for this key."))
+  })
+  await page.route(`**/api/v1/integrations/${id}**`, async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith("/connection")) return route.fulfill({ json: { id, name: "Immich", kind: "extension", endpoint: "haku-runtime://example.photos", settings: { address: { value: "192.168.1.20:2283" }, apiKey: { set: true } } } })
+    if (path.endsWith("/settings")) {
+      if (route.request().postDataJSON().settings.apiKey !== good) return route.fulfill(refused("Immich doesn’t know this key."))
+      Object.assign(connection, { status: "ready", problem: undefined })
+    }
+    return route.fulfill({ json: connection })
+  })
+  await page.route(`**/api/v1/integrations/${id}/*`, async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith("/resources")) return route.fulfill({ json: { items: [], nextCursor: null } })
+    if (path.endsWith("/replacement")) return route.fulfill({ json: { resources: [], candidates: [], displays: [] } })
+    if (path.endsWith("/access")) return route.fulfill({ json: { publisher: null, approvedVersion: null, approvedAt: null, items: [] } })
+    if (path.endsWith("/runtime")) return route.fulfill({ json: { running: false, restarts: 0, location: { asked: "none", approximate: false }, trustedCertificates: [] } })
+    if (path.endsWith("/sign-in")) return route.fulfill({ json: { signIn: null } })
+    return route.fallback()
+  })
+
+  await page.goto("integrations/new")
+  await page.getByRole("list", { name: "Integrations to add" }).getByRole("button", { name: "Add Immich" }).click()
+  const dialog = page.getByRole("dialog", { name: "Connect Immich" })
+  const create = dialog.getByRole("link", { name: "Create a key in Immich" })
+  await expect(create).toHaveCount(0)
+  await capture(page, info, "K14a-api-key-no-address")
+  await dialog.getByRole("textbox", { name: "Server address" }).fill("192.168.1.20:2283")
+  await expect(create).toHaveAttribute("href", "http://192.168.1.20:2283/user-settings?isOpen=api-keys")
+  await dialog.getByLabel("API key").fill("narrow-key")
+  await capture(page, info, "K14b-api-key-create-link")
+  await dialog.getByRole("button", { name: "Add integration" }).click()
+  await expect(dialog.getByText("Turn on album.read and asset.view for this key.")).toBeVisible()
+  await expect(dialog.getByLabel("API key")).toBeFocused()
+  await capture(page, info, "K14c-api-key-missing-permission")
+  await dialog.getByLabel("API key").fill(good)
+  await dialog.getByRole("button", { name: "Add integration" }).click()
+  await expect(page.getByRole("dialog", { name: "Integration added" })).toBeVisible()
+
+  Object.assign(connection, { status: "invalidCredentials", problem: "Immich doesn’t know this key." })
+  await page.goto(`integrations/${id}`)
+  const alert = page.getByRole("alert").filter({ hasText: "The API key no longer works" })
+  await expect(alert).toContainText("Immich doesn’t know this key.")
+  await capture(page, info, "K14d-api-key-stopped-working")
+  await page.goto(`integrations/${id}?tab=settings`)
+  await expect(page.getByText("Not working")).toBeVisible()
+  await capture(page, info, "K14e-api-key-settings")
+  await page.getByRole("button", { name: "Replace key", exact: true }).click()
+  const replace = page.getByRole("dialog", { name: "Replace key" })
+  await expect(replace.getByRole("link", { name: "Create a key in Immich" })).toBeVisible()
+  await replace.getByLabel("API key").fill("wrong-key")
+  await replace.getByRole("button", { name: "Replace key" }).click()
+  await expect(replace.getByText("Immich doesn’t know this key.")).toBeVisible()
+  await capture(page, info, "K14f-api-key-replace")
+  await replace.getByLabel("API key").fill(good)
+  await replace.getByRole("button", { name: "Replace key" }).click()
+  await expect(replace).toHaveCount(0)
+  await expect(alert).toHaveCount(0)
+})
+
 // The Settings tab (doc 12, HAK-387): sections of settings, a location, and bus stops searched by the extension.
 test("an extension's Settings tab adds bus stops from a search and saves without a reconnect", async ({ page }, info) => {
   const state = await mockIntegrations(page)

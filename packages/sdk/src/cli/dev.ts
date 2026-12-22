@@ -51,6 +51,7 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
   try {
     out(`${manifest.title} ${manifest.version}`)
     const listed = await runner.call('catalog', [])
+    if (listed.keyRejected !== undefined) throw new ExtensionProblem([`The service refused the API key: ${listed.error}`])
     if (listed.error) throw new Error(`catalog failed: ${listed.error}`)
     const resources = checkCatalog(listed.value, contracts)
     out(`catalog: ${resources.length} resources in ${listed.cpuMs} ms CPU`)
@@ -63,7 +64,7 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
     const rounds = Math.max(1, Math.min(10, Number(flags.refreshes) || 1))
     for (let round = 1; round <= rounds; round++) {
       const result = await runner.call('refresh', [keys])
-      if (result.error) { problems++; out(`refresh ${round}: failed: ${result.error}`); continue }
+      if (result.error) { problems++; out(`refresh ${round}: ${result.keyRejected === undefined ? 'failed' : 'the service refused the API key'}: ${result.error}`); continue }
       const reports = checkReports(result.value, contracts)
       out(`refresh ${round}: ${reports.length} reports in ${result.cpuMs} ms CPU`)
       for (const { value: report, problem } of reports) {

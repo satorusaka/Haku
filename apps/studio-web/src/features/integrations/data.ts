@@ -43,6 +43,21 @@ export const useIntegrationReplacement = (id: string, target: string | null) => 
   placeholderData: keepPreviousData,
 })
 
+/** Saves a connection's settings and reads again what they change. */
+export function useSaveIntegrationSettings(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    gcTime: 0,
+    mutationFn: (settings: Record<string, string>) => studioApi.updateIntegrationSettings(id, settings),
+    onSuccess: async result => {
+      client.setQueryData(integrationKeys.detail(id), result)
+      await client.invalidateQueries({ queryKey: integrationKeys.connection(id) })
+      void client.invalidateQueries({ queryKey: integrationKeys.resources(id) })
+      void refreshIntegrations(client)
+    },
+  })
+}
+
 export const useIntegration = (id: string) =>
   useQuery({
     queryKey: integrationKeys.detail(id),

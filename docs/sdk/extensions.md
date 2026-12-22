@@ -58,6 +58,7 @@ An extension can ask Studio for what its module needs, so each household enters 
   | `address` | a text field for a URL or `host:port`, with a Test button when the runtime module reaches it as a `local` device | none | the address |
 
   Only `text` can be `secret`. A choice, number or toggle the Owner leaves alone takes its `default`. A runtime module reads a `number` as a number and a `toggle` as a boolean in `ctx.settings`. A `local` device in the `runtime` block must name a `text` or `address` setting. The Test button calls `POST /api/v1/integrations/address-test`, which checks the address under the same rules as the module's requests, then opens a connection to it, without saving anything.
+- `apiKey` says the connection signs in with an API key (HAK-540): which secret setting holds it, and where to create one. See [Signing in with an API key](runtime-modules.md#signing-in-with-an-api-key).
 - `household: true` sends the household's location and time zone, as set in Studio's Settings page, or null while unset.
 - The module reads both from `ctx`. Haku restarts it when the household location or time zone changes.
 

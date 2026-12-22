@@ -115,7 +115,7 @@ export default defineExtension({
 })
 ```
 
-`id` starts with a name of your own, and every widget key and capability name starts with it. `repository` is the GitHub repository people will install it from. Values the Owner has to enter, such as an API key, go in `settings`. `defineCapability` adds a report shape Haku doesn't have; list it in `capabilities`.
+`id` starts with a name of your own, and every widget key and capability name starts with it. `repository` is the GitHub repository people will install it from. Values the Owner has to enter go in `settings`. For an API key, add `apiKey` too, so Studio links to where one is created and explains a key that doesn't work: see [Signing in with an API key](runtime-modules.md#signing-in-with-an-api-key). `defineCapability` adds a report shape Haku doesn't have; list it in `capabilities`.
 
 ## 5. Look at it, and try it
 
@@ -170,7 +170,7 @@ npx tsc && node --test
 | `signedIn` | The access token of a signed-in Owner. |
 | `route` | Where sockets go: a server your test runs. |
 
-`module` has `catalog`, `refresh`, `deliver` (what arrived on its connections), `invoke`, `search` and `history`. They throw when Haku would refuse the answer. `requests`, `refused`, `logs`, `events` and `calls` show what happened.
+`module` has `catalog`, `refresh`, `deliver` (what arrived on its connections), `invoke`, `search` and `history`. They throw a `ModuleError` when Haku would refuse the answer. Its `keyRejected` is the reason a module gave with `ctx.keyRejected`. `requests`, `refused`, `logs`, `events` and `calls` show what happened.
 
 ## 7. Release it
 

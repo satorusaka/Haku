@@ -3,7 +3,7 @@
 // a dialog. Every change is a draft until Save, which applies plain changes to the running module without a reconnect.
 import { DragHandle } from "@/components/haku/drag-handle"
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
@@ -34,7 +34,8 @@ import { StatusBadge } from "@/shell/status-badge"
 import { parseCoordinates } from "@/features/displays/display-settings"
 import { cn } from "@/lib/utils"
 import { SettingField, testableBy, type ConnectionSetting, type SavedConnectionSettings } from "./connection-settings"
-import { integrationKeys, refreshIntegrations } from "./data"
+import { ApiKeyDialog } from "./api-key"
+import { integrationKeys, useSaveIntegrationSettings } from "./data"
 
 type Draft = Record<string, string>
 
@@ -91,7 +92,6 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
   /** Cards after the settings, such as device control. */
   children?: ReactNode
 }) {
-  const client = useQueryClient()
   // Extension-declared icons are Material Symbols, drawn once Studio's catalog loads.
   useIconCatalog()
   useEffect(() => { if (declared.some(setting => setting.icon)) void loadIconCatalog() }, [declared])
@@ -101,20 +101,12 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
   const set = (key: string, value: string) => { setDraft(current => ({ ...current, [key]: value })); setDone(false); save.reset() }
   const issue = declared.find(setting => setting.key in draft && visible(setting, declared, draft, saved) && draft[setting.key]!.trim()
     && connectionSettingValueIssue(setting, draft[setting.key]!.trim()))
-  const save = useMutation({
-    gcTime: 0,
-    mutationFn: () => studioApi.updateIntegrationSettings(integration.id,
-      Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value.trim()]))),
-    onSuccess: async result => {
-      client.setQueryData(integrationKeys.detail(integration.id), result)
-      await client.invalidateQueries({ queryKey: integrationKeys.connection(integration.id) })
-      void client.invalidateQueries({ queryKey: integrationKeys.resources(integration.id) })
-      void refreshIntegrations(client)
-      setDraft({})
-      setDone(true)
-    },
-  })
+  const save = useSaveIntegrationSettings(integration.id)
+  const saveDraft = () => save.mutate(Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value.trim()])),
+    { onSuccess: () => { setDraft({}); setDone(true) } })
   const blocks = settingBlocks(declared, title)
+  // A new API key is tried at once, so it is saved with the addresses the Owner changed and hasn't saved.
+  const addresses = declared.filter(setting => connectionSettingType(setting) === "address").map(setting => setting.key)
 
   return <div className="grid max-w-3xl gap-6 px-4 pt-4 pb-8 sm:px-6 lg:px-10">
     {blocks.map(block => {
@@ -126,7 +118,11 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
       const shown = block.settings.filter(setting => visible(setting, declared, draft, saved))
       if (!shown.length) return null
       return <SettingsSection key={block.title} title={block.title}>
-        {shown.map(setting => <SettingRow key={setting.key} setting={setting} value={currentValue(setting, draft, saved)}
+        {shown.map(setting => setting.key === provider.apiKey?.setting ? <ApiKeyRow key={setting.key} integration={integration} setting={setting}
+          provider={provider} phone={phone} values={Object.fromEntries(declared.filter(item => !item.secret).map(item => [item.key, currentValue(item, draft, saved)]))}
+          changes={Object.fromEntries(addresses.filter(key => key in draft).map(key => [key, draft[key]!.trim()]))}
+          onSaved={() => setDraft(current => Object.fromEntries(Object.entries(current).filter(([key]) => !addresses.includes(key))))} />
+          : <SettingRow key={setting.key} setting={setting} value={currentValue(setting, draft, saved)}
           edited={setting.key in draft} stored={saved?.[setting.key]} provider={provider} phone={phone}
           onChange={value => set(setting.key, value)} />)}
       </SettingsSection>
@@ -138,7 +134,7 @@ export function IntegrationSettings({ integration, declared, title, provider, sa
       {done && !dirty && <p role="status" className="me-auto text-sm text-haku-secondary">Saved</p>}
       {dirty && <>
         <Button variant="outline" disabled={save.isPending} onClick={() => { setDraft({}); save.reset() }}>Discard</Button>
-        <Button loading={save.isPending} disabled={Boolean(issue)} onClick={() => save.mutate()}>Save</Button>
+        <Button loading={save.isPending} disabled={Boolean(issue)} onClick={saveDraft}>Save</Button>
       </>}
     </div>}
   </div>
@@ -168,6 +164,24 @@ function SettingRow({ setting, value, edited, stored, provider, phone, onChange 
       problem={value.trim() ? connectionSettingValueIssue(setting, value.trim()) : undefined}
       extensionId={testableBy(provider, setting)} />
   </SettingsBlock>
+}
+
+/** The API key the connection signs in with: a new one is tried and saved from its dialog. */
+function ApiKeyRow({ integration, setting, provider, values, changes, phone, onSaved }: {
+  integration: Integration; setting: ConnectionSetting; provider: IntegrationProvider; values: Record<string, string>; changes: Record<string, string>
+  phone: boolean; onSaved: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const refused = integration.status === "invalidCredentials"
+  return <SettingsRow icon={setting.icon ?? Key01Icon} label={setting.label} note={setting.help}>
+    <div className="flex items-center gap-2">
+      <StatusBadge tone={refused ? "danger" : "positive"}>{refused ? "Not working" : "Set"}</StatusBadge>
+      <Button ref={button} variant="outline" size="sm" onClick={() => setOpen(true)}>Replace…</Button>
+    </div>
+    <ApiKeyDialog integration={integration} provider={provider} values={values} changes={changes} phone={phone} open={open} onOpenChange={setOpen}
+      onSaved={onSaved} finalFocus={() => button.current} />
+  </SettingsRow>
 }
 
 /** A secret shows only whether it's set; Replace asks for a new one, which reconnects on Save. */
