@@ -12,7 +12,7 @@ Use the example [nginx configuration](deploy/nginx.conf) inside nginx's `http` c
 
 ## Run Haku locally
 
-Run the same Compose stack on your machine. Follow the [Compose reference](docs/deployment/compose.md), with `HAKU_ORIGIN` set to a trusted HTTPS origin, such as a local reverse proxy. Studio and the display then share that origin. Connect Home Assistant and optional OpenID Connect from Studio.
+Run the same Compose stack on your machine. Follow the [Compose reference](docs/deployment/compose.md), with `HAKU_ORIGIN` set to a trusted HTTPS origin, such as a local reverse proxy. Studio and the display then share that origin. First-time setup offers [Weather and calendars](docs/deployment/weather-and-calendars.md), Home Assistant and other integrations. Connect optional OpenID Connect from Studio.
 
 To run the server outside Docker, start `npm start` (which runs `serve-v1`) against your own PostgreSQL after `migrate-v1`. [Server v1 delivery](docs/proposals/server-v1/delivery.md) lists the settings.
 
