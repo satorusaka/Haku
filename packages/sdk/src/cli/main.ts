@@ -20,7 +20,7 @@ const usage = `haku ${sdkVersion}: build and test Haku extensions
   haku dev [folder]       Run the module in Haku's sandbox against the real service
                           --settings settings.json  --household 1.30,103.83,Asia/Singapore
                           --refreshes 2  --key <resource>  --search <setting>:<query>
-                          --history sample:6h:raw:72
+                          --history sample:6h:raw:72  --photos <path, or '' for the top>
   haku verify [folder]    Check a release is ready to publish. Needs Chromium or Google Chrome
 
 The folder is the one with haku.config.ts: the current one by default.`

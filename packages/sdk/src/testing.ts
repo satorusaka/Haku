@@ -2,7 +2,7 @@
 // CPU, time, size and rate limits. The test supplies the service's answers, the Owner's settings and the time.
 import { dirname, resolve } from 'node:path'
 import { v2StandardCapabilities } from '@haku/contracts'
-import type { V2CapabilityContract } from '@haku/contracts'
+import type { PhotoImage, PhotoPick, V2CapabilityContract } from '@haku/contracts'
 import type { HistoryReport, HistoryRequest } from '@haku/contracts/v3'
 import { askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
 import type { Checked } from '@haku/extension-host/check'
@@ -11,6 +11,7 @@ import type { RaisedEvent } from '@haku/extension-host/events'
 import { startRunner } from '@haku/extension-host/host'
 import { defaultRunnerLimits, eventsPerCall, keysPerCall } from '@haku/extension-host/protocol'
 import type { RunnerHandler, RunnerLimits } from '@haku/extension-host/protocol'
+import { PhotoSourceError, readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
 import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
 import { checkSettings } from '@haku/extension-host/settings'
 import { ExtensionProblem, buildRelease, configPath } from './release-files.ts'
@@ -130,6 +131,18 @@ export async function startModule(options: StartModuleOptions = {}) {
     if (refused.length) throw new ModuleError(refused.map(({ value, problem }) => `${handler}: Haku would refuse ${String(value.key ?? 'the answer')}: ${problem}`).join('\n'))
     return checked.map(({ value }) => value as T)
   }
+  /** Reads what a photo source answered, throwing for anything Haku would leave out. */
+  function whole<T extends { problems: string[] }>(handler: string, read: T) {
+    if (read.problems.length) throw new ModuleError(read.problems.map(problem => `${handler}: Haku would leave out ${problem}`).join('\n'))
+    return read
+  }
+  async function photoPage(handler: 'browse' | 'search', args: Record<string, unknown>) {
+    const declared = runtime!.photos
+    if (!declared || (handler === 'search' && !declared.search)) throw new ModuleError(`${handler}: declare runtime.photos${declared ? '.search' : ''} for Haku to call it.`)
+    const value = await call(handler, [args])
+    try { return whole(handler, readPhotoPage(handler, value, declared.picks)).page }
+    catch (error) { throw error instanceof PhotoSourceError ? new ModuleError(`${handler}: ${error.message}`) : error }
+  }
   let listed: string[] = []
 
   return {
@@ -163,6 +176,32 @@ export async function startModule(options: StartModuleOptions = {}) {
     /** Searches a `choices` setting, as the Owner types. */
     async search(setting: string, query = '') {
       return await call('options', [setting, { query }]) as RuntimeSettingOption[]
+    },
+    /** The photos the module offers with `runtime.photos`, read as Haku reads them. */
+    photos: {
+      browse: (path: string | null = null, cursor: string | null = null) => photoPage('browse', { path, cursor }),
+      search: (query: string, cursor: string | null = null) => photoPage('search', { query, cursor }),
+      /** Every photo in a selection, page after page. */
+      async resolve(picks: PhotoPick[]) {
+        const undeclared = picks.find(({ kind }) => !runtime.photos?.picks.includes(kind))
+        if (undeclared) throw new ModuleError(`resolve: declare ${undeclared.kind} in runtime.photos.picks for Haku to ask for it.`)
+        let failure: unknown
+        try {
+          const { problems, ...resolved } = whole('resolve', await resolvePhotos(async cursor => {
+            try { return { value: await call('resolve', [{ picks, cursor }]) } }
+            catch (error) {
+              failure = error
+              return { error: 'failed' }
+            }
+          }))
+          return resolved
+        } catch (error) {
+          if (failure) throw failure
+          throw error instanceof PhotoSourceError ? new ModuleError(`resolve: ${error.message}`) : error
+        }
+      },
+      /** Fetches an image as Haku does: undefined when it isn't one, is over 25 MB or isn't allowed. */
+      fetch: (image: PhotoImage) => runner.broker.photo(image, new AbortController().signal),
     },
     /** Asks for a resource's history. Null when it has none; throws when Haku would refuse the report. */
     async history(key: string, request: HistoryRequest): Promise<HistoryReport | null> {

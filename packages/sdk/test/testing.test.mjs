@@ -112,3 +112,25 @@ test('delivers what arrives on a connection', async t => {
   }
   assert.deepEqual(reports.map(({ value }) => value), [{ value: 21 }])
 })
+
+test('checks a photo source as Haku does, and fetches a photo with its key', async t => {
+  const module = await start(t, `${catalog}export const refresh = () => []
+    const photo = (ctx, id) => ({ id, width: 40, height: 30, image: { url: 'https://api.example.com/' + id, headers: { 'x-key': ctx.secret('apiKey') } } })
+    export const browse = (ctx, { path }) => path === 'wrong' ? { collections: [{ kind: 'person', id: 'p', label: 'Ann' }] }
+      : { collections: [{ kind: 'album', id: 'a', label: 'Holidays' }], photos: [photo(ctx, 'one')] }
+    export const search = (ctx, { query }) => ({ photos: [{ ...photo(ctx, 'two'), label: query }] })
+    export const resolve = (ctx, { picks, cursor }) => picks[0].id === 'bad' ? { photos: [{ id: 'x' }] }
+      : cursor ? { photos: [photo(ctx, 'two')] } : { photos: [photo(ctx, 'one')], next: '2' }`, {
+    settings: [{ key: 'apiKey', label: 'API key', secret: true }],
+    runtime: { network, sendTo: { apiKey: ['api.example.com'] }, photos: { picks: ['album'], search: true } },
+  }, { settings: { apiKey: 'made-up-key' }, respond: () => new Response('jpeg', { headers: { 'content-type': 'image/jpeg' } }) })
+  const { photos } = module
+  assert.equal((await photos.browse()).collections[0].label, 'Holidays')
+  assert.equal((await photos.search('beach')).photos[0].label, 'beach')
+  const album = await photos.resolve([{ kind: 'album', id: 'a' }])
+  assert.deepEqual(album.photos.map(({ id }) => id), ['one', 'two'])
+  assert.equal(String(await photos.fetch(album.photos[0].image)), 'jpeg')
+  assert.equal(module.requests[0].headers['x-key'], 'made-up-key')
+  await assert.rejects(photos.browse('wrong'), error => error instanceof ModuleError && /declare person/.test(error.message))
+  await assert.rejects(photos.resolve([{ kind: 'album', id: 'bad' }]), error => error instanceof ModuleError && /photos\/0: width/.test(error.message))
+})
