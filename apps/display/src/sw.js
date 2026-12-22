@@ -3,6 +3,7 @@ const version = prefix + '__HAKU_VERSION__'
 const shell = '/display/shell'
 const assets = /* HAKU_ASSETS */ []
 // Background image renditions never change, so the display keeps the ones it has shown for offline use (HAK-126).
+// Kept by whole address: the query carries the height and blur, so one image can be sharp on one page and blurred on another.
 const images = 'haku-display-images'
 const imagePath = /^\/api\/v1\/runtime\/background-images\/[0-9a-f-]{36}\/renditions\/\d+$/
 const imageLimit = 48
@@ -36,11 +37,11 @@ self.addEventListener('fetch', (event) => {
   } else if (imagePath.test(url.pathname)) {
     event.respondWith((async () => {
       const cache = await caches.open(images)
-      const saved = await cache.match(url.pathname)
+      const saved = await cache.match(request.url)
       if (saved) return saved
       const response = await fetch(request)
       if (response.ok) {
-        await cache.put(url.pathname, response.clone())
+        await cache.put(request.url, response.clone())
         const keys = await cache.keys()
         await Promise.all(keys.slice(0, Math.max(0, keys.length - imageLimit)).map(key => cache.delete(key)))
       }

@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import vm from 'node:vm'
+
+const origin = 'https://haku.test'
+const image = '/api/v1/runtime/background-images/00000000-0000-4000-8000-0000000000a1/renditions/1280'
+
+/** Runs the service worker with in-memory caches, keyed by the whole address as a browser's are. */
+function serviceWorker() {
+  const listeners = {}
+  const stores = new Map()
+  const fetched = []
+  const address = key => new URL(typeof key === 'string' ? key : key.url, origin).href
+  const open = async name => {
+    if (!stores.has(name)) stores.set(name, new Map())
+    const entries = stores.get(name)
+    return {
+      match: async key => entries.get(address(key))?.clone(),
+      put: async (key, response) => void entries.set(address(key), response),
+      keys: async () => [...entries.keys()].map(url => ({ url })),
+      delete: async key => entries.delete(address(key)),
+    }
+  }
+  const network = { online: true }
+  vm.runInNewContext(readFileSync(new URL('../src/sw.js', import.meta.url), 'utf8'), {
+    self: { addEventListener: (type, listener) => { listeners[type] = listener }, location: { origin } },
+    caches: { open }, URL, Response,
+    fetch: async request => {
+      if (!network.online) throw new TypeError('offline')
+      fetched.push(request.url)
+      return new Response(request.url)
+    },
+  })
+  return {
+    fetched, network,
+    async load(path) {
+      let answer
+      listeners.fetch({ request: { url: origin + path, method: 'GET', mode: 'no-cors' }, respondWith: value => { answer = value } })
+      return (await answer).text()
+    },
+  }
+}
+
+test('pages sharing an image at different blurs each get their own copy', async () => {
+  const worker = serviceWorker()
+  const sharp = `${image}?height=800`
+  const blurred = `${image}?height=800&blur=20`
+  assert.equal(await worker.load(sharp), origin + sharp)
+  assert.equal(await worker.load(blurred), origin + blurred)
+  assert.equal(await worker.load(sharp), origin + sharp)
+})
+
+test('a background image that was shown is kept for offline use', async () => {
+  const worker = serviceWorker()
+  const blurred = `${image}?height=800&blur=20`
+  await worker.load(blurred)
+  worker.network.online = false
+  assert.equal(await worker.load(blurred), origin + blurred)
+  assert.equal(worker.fetched.length, 1)
+})
