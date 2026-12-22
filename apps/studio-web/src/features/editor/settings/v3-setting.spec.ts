@@ -1,7 +1,7 @@
 // v3 list and optionIcons settings (HAK-352) drawn with Studio's list and option icons fields, as v2's were.
 import { describe, expect, it } from "vitest"
 import { builtin } from "../sample"
-import { builtInIcons, fieldDeclaration, fieldValue, settingInput } from "./v3-setting"
+import { builtInIcons, fieldDeclaration, fieldValue, settingInput, placedSettings } from "./v3-setting"
 
 const segmented = builtin("haku.segmented-control")
 const climate = builtin("haku.climate")
@@ -36,4 +36,13 @@ describe("v3 list and optionIcons settings", () => {
     expect(icons.swingHorizontalIcons).toMatchObject({ left_left: "arrow_back" })
     expect(builtInIcons(segmented)).toEqual({})
   })
+})
+
+it("leaves out settings that only the other kind of layout reads (HAK-548)", () => {
+  const text = (setting: string) => ({ type: "text" as const, text: { ref: `$settings.${setting}` } })
+  const toggle = { kind: "toggle" as const, label: "Date and place", default: true }
+  const manifest = { settings: { both: toggle, tile: toggle, page: toggle, host: toggle },
+    layouts: [{ footprint: "2x2", root: { type: "column" as const, children: [text("both"), text("tile")] } }, { footprint: "page", root: { type: "column" as const, children: [text("both"), text("page")] } }] }
+  expect(placedSettings(manifest, false).map(([name]) => name)).toEqual(["both", "tile", "host"])
+  expect(placedSettings(manifest, true).map(([name]) => name)).toEqual(["both", "page", "host"])
 })

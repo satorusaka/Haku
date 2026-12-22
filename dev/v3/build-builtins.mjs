@@ -50,6 +50,8 @@ export const builtinSources = {
   'haku.this-week': 'examples/widget-v3/this-week.ts',
   'haku.serif-date': 'examples/widget-v3/serif-date.ts',
   'haku.year': 'examples/widget-v3/year.ts',
+  // Photos from a connection (HAK-548), and the Photo frame as its Full Page size.
+  'haku.photos': 'examples/widget-v3/photos.ts',
   // Chart Widgets (P-HAK-18): number history, several histories, a day of a level against a limit, a change against
   // the previous period, today's on and off lanes and a week by hour.
   'haku.sensor-graph': 'examples/widget-v3/sensor-graph.ts',

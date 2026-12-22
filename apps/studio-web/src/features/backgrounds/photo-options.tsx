@@ -1,9 +1,11 @@
-import type { LabelledPick, V1Background } from "@haku/contracts"
+import { chosenPhotoKind } from "@haku/contracts"
+import type { LabelledPick, PhotoSelection } from "@haku/contracts"
 import { AlbumIcon, Alert02Icon, Clock01Icon } from "@hugeicons/core-free-icons"
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { problemMessage } from "@/api/errors"
 import { StudioIcon } from "@/components/haku/icon"
+import { ChoiceSegments } from "@/components/haku/choice-segments"
 import { SettingsBlock, SettingsLinkRow, SettingsSelectRow, SettingsSubRow } from "@/components/haku/settings-card"
 import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -16,23 +18,27 @@ import { BackdropImage } from "./backdrop-image"
 import { describeBackground } from "./backgrounds"
 import { CollectionPicker } from "./collection-picker"
 import { Level } from "./level"
+import { PhotoPicker } from "./photo-picker"
 import { usePhotoPreview, usePhotoSources } from "./photo-data"
-import { choosePhoto, intervalItems, missingLabels, orderItems, photosOf, samePick, type PhotosBackground } from "./photos"
+import { choosePhoto, intervalItems, missingLabels, orderItems, photosOf, samePick, type PhotosBackground, type Show } from "./photos"
 
 const percent = (value: number) => `${value}%`
 
 /**
  * What a Photos background shows and how it plays: rows of a settings card, or stacked fields in the page inspector.
- * Without a value it only offers the source and its collections; picking some makes the background.
+ * Without a value it only offers the source and what to pick from it; picking some makes the background.
  */
-export function PhotoOptions({ value, readOnly, onChange, rows }: {
-  value: PhotosBackground | null; readOnly?: boolean; onChange: (value: V1Background) => void; rows?: boolean
+export function PhotoOptions({ value, readOnly, onChange, rows, widget }: {
+  value: PhotosBackground | null; readOnly?: boolean; onChange: (value: PhotosBackground) => void; rows?: boolean
+  /** For a Photos widget: the canvas shows its photo already, and it has no dim or blur. */
+  widget?: boolean
 }) {
   const owner = useIsOwner()
   const sources = usePhotoSources()
   const preview = usePhotoPreview(value)
-  // Another source holds here until something of it is picked, so the display never goes without photos in between.
+  // Another source, or its photos instead of its collections, holds here until something of it is picked, so the display never goes without photos in between.
   const [otherId, setOtherId] = useState<string | null>(null)
+  const [otherShow, setOtherShow] = useState<Show | null>(null)
   const [picking, setPicking] = useState(false)
   // The background as a slider being dragged would leave it.
   const [draft, setDraft] = useState<PhotosBackground | null>(null)
@@ -48,8 +54,16 @@ export function PhotoOptions({ value, readOnly, onChange, rows }: {
 
   const sourceId = otherId ?? value?.source.integrationId ?? (sources.data.find(item => item.ready) ?? sources.data[0]!).integrationId
   const source = sources.data.find(item => item.integrationId === sourceId)
-  const kept = value?.source.integrationId === sourceId ? value : null
-  const picks = kept?.source.show === "collections" ? kept.source.picks : []
+  const saved = value?.source.integrationId === sourceId ? value : null
+  const shows: Show[] = source ? [
+    ...source.picks.some(kind => kind !== chosenPhotoKind) ? ["collections" as const] : [], ...source.picks.includes(chosenPhotoKind) ? ["photos" as const] : [],
+  ] : []
+  const show = otherShow ?? saved?.source.show ?? shows[0] ?? "collections"
+  const kept = saved?.source.show === show ? saved : null
+  const noun = show === "photos" ? "Photos" : "Collections"
+  const picks = kept?.source.picks ?? []
+  // A single chosen photo never changes, so how photos follow each other has nothing to say.
+  const still = show === "photos" && picks.length === 1
   const gone = kept ? preview.data?.missing ?? [] : []
   const left = picks.filter(pick => !gone.some(item => samePick(item, pick)))
   const deleted = missingLabels(picks, gone)
@@ -59,7 +73,7 @@ export function PhotoOptions({ value, readOnly, onChange, rows }: {
     source && !source.ready && <Alert key="offline" variant="warning"><StudioIcon icon={Alert02Icon} aria-hidden /><AlertTitle>{source.name} is offline</AlertTitle></Alert>,
     source?.ready && kept && preview.isError && <Alert key="problem" variant="warning"><StudioIcon icon={Alert02Icon} aria-hidden /><AlertTitle>{problemMessage(preview.error)}</AlertTitle></Alert>,
     deleted && <Alert key="deleted" variant="warning"><StudioIcon icon={Alert02Icon} aria-hidden /><AlertTitle>{deleted}</AlertTitle>
-      {left.length > 0 && !readOnly && <AlertAction><Button variant="outline" size="sm" onClick={() => onChange(photosOf(sourceId, left, kept))}>Remove</Button></AlertAction>}
+      {left.length > 0 && !readOnly && <AlertAction><Button variant="outline" size="sm" onClick={() => onChange(photosOf(sourceId, show, left, kept))}>Remove</Button></AlertAction>}
     </Alert>,
   ].filter(Boolean)
   const photo = kept && preview.data && choosePhoto(preview.data.photos, { width: 16, height: 9 }, kept.orientation)
@@ -76,19 +90,28 @@ export function PhotoOptions({ value, readOnly, onChange, rows }: {
   const sourceItems = sources.data.map(item => ({ value: item.integrationId, label: item.name }))
   const fits = kept && <Switch aria-label="Prefer photos that fit" checked={kept.orientation === "match"} disabled={readOnly}
     onCheckedChange={match => set({ orientation: match ? "match" : "any" })} />
-  const picker = source && <CollectionPicker key={sourceId} integrationId={sourceId} open={picking} onOpenChange={setPicking} value={left}
-    onDone={(chosen: LabelledPick[]) => { setPicking(false); setOtherId(null); onChange(photosOf(sourceId, chosen, value)) }} />
+  const chooseSource = (id: string) => { setOtherId(id); setOtherShow(null) }
+  const showOptions = shows.length > 1 && <ChoiceSegments aria-label="Show" size="sm" value={show} disabled={readOnly} onChange={setOtherShow}
+    options={[{ value: "collections", label: "Collections" }, { value: "photos", label: "Photos" }]} />
+  const popup = { open: picking, onOpenChange: setPicking, integrationId: sourceId, value: left, onDone: (chosen: LabelledPick[]) => {
+    setPicking(false); setOtherId(null); setOtherShow(null); onChange(photosOf(sourceId, show, chosen, value))
+  } }
+  const picker = source && (show === "photos" ? <PhotoPicker key={sourceId} {...popup} search={source.search} thumbnails={kept ? preview.data?.chosen : undefined} />
+    : <CollectionPicker key={sourceId} {...popup} />)
 
   if (rows) return <>
-    <SettingsSelectRow label="Source" value={source ? sourceId : null} items={sourceItems} disabled={readOnly} onChange={setOtherId} />
+    <SettingsSelectRow label="Source" value={source ? sourceId : null} items={sourceItems} disabled={readOnly} onChange={chooseSource} />
+    {showOptions && <SettingsSubRow label="Show">{showOptions}</SettingsSubRow>}
     {warnings.length > 0 && <SettingsBlock className="grid gap-2">{warnings}</SettingsBlock>}
-    {source && (readOnly ? <SettingsSubRow label="Collections"><span className="truncate text-haku-secondary">{names}</span></SettingsSubRow>
-      : <SettingsLinkRow label="Collections" value={names} onClick={() => setPicking(true)} />)}
+    {source && (readOnly ? <SettingsSubRow label={noun}><span className="truncate text-haku-secondary">{names}</span></SettingsSubRow>
+      : <SettingsLinkRow label={noun} value={names} onClick={() => setPicking(true)} />)}
     {picture && <SettingsBlock>{picture}</SettingsBlock>}
-    {kept && <>
+    {kept && !still && <>
       <SettingsSelectRow icon={Clock01Icon} label="Change every" value={kept.interval} items={intervalItems(kept.interval)} disabled={readOnly} onChange={interval => set({ interval })} />
       <SettingsSelectRow label="Order" value={kept.order} items={orderItems} disabled={readOnly} onChange={order => set({ order })} />
       <SettingsSubRow label="Prefer photos that fit">{fits}</SettingsSubRow>
+    </>}
+    {kept && <>
       <SettingsSubRow label="Dim">{level("Dim", "dim", 80)}</SettingsSubRow>
       <SettingsSubRow label="Blur">{level("Blur", "blur", 100)}</SettingsSubRow>
     </>}
@@ -96,21 +119,30 @@ export function PhotoOptions({ value, readOnly, onChange, rows }: {
   </>
 
   return <div className="grid grid-cols-1 gap-4">
-    <Pick label="Source" value={source ? sourceId : null} items={sourceItems} disabled={readOnly} onChange={setOtherId} />
+    <Pick label="Source" value={source ? sourceId : null} items={sourceItems} disabled={readOnly} onChange={chooseSource} />
+    {showOptions && <div className="flex items-center justify-between gap-3"><span className="text-sm text-haku-secondary">Show</span>{showOptions}</div>}
     {warnings}
-    {picture}
-    {source && <Button variant="outline" size="sm" className="justify-between" disabled={readOnly} aria-label={`Collections: ${names}`} onClick={() => setPicking(true)}>
-      <span className="truncate">{kept ? names : "Collections"}</span><span className="text-haku-secondary">{kept ? "Change…" : "Choose…"}</span>
+    {!widget && picture}
+    {source && <Button variant="outline" size="sm" className="justify-between" disabled={readOnly} aria-label={`${noun}: ${names}`} onClick={() => setPicking(true)}>
+      <span className="truncate">{kept ? names : noun}</span><span className="text-haku-secondary">{kept ? "Change…" : "Choose…"}</span>
     </Button>}
-    {kept && <>
+    {kept && !still && <>
       <Pick label="Change every" value={kept.interval} items={intervalItems(kept.interval)} disabled={readOnly} onChange={interval => set({ interval })} />
       <Pick label="Order" value={kept.order} items={orderItems} disabled={readOnly} onChange={order => set({ order })} />
       <div className="flex items-center justify-between gap-3 text-sm"><span>Prefer photos that fit</span>{fits}</div>
+    </>}
+    {kept && !widget && <>
       <div className="flex items-center gap-3 text-sm"><span className="w-10 shrink-0">Dim</span>{level("Dim", "dim", 80)}</div>
       <div className="flex items-center gap-3 text-sm"><span className="w-10 shrink-0">Blur</span>{level("Blur", "blur", 100)}</div>
     </>}
     {picker}
   </div>
+}
+
+/** A Photos widget's photos (HAK-548), chosen and played as a Photos background's are. */
+export function WidgetPhotos({ value, onChange }: { value: PhotoSelection | null; onChange: (value: PhotoSelection) => void }) {
+  return <PhotoOptions widget value={value && { type: "photos", dim: 0, blur: 0, ...value }}
+    onChange={({ type: _type, dim: _dim, blur: _blur, ...selection }) => onChange(selection)} />
 }
 
 /** A label and its menu, as the inspector lines them up. */

@@ -1,6 +1,6 @@
 import { v3FootprintCovers } from "@haku/contracts/v3"
 import { ReactFlow, useReactFlow, useViewport, type Node, type NodeProps, type NodeChangeset, type OnNodeDrag, type Viewport } from "@xyflow/react"
-import { defaultDisplayStyle, DisplayGrid, DisplaySurface, referenceCellPitch, useBackdropTone, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
+import { defaultDisplayStyle, DisplayGrid, DisplaySurface, PagePhotoContext, referenceCellPitch, useBackdropTone, squircleCornerBoost, supportsSquircleCorners, type DisplayStyle } from "@haku/renderer-react"
 import { gridPitch, gridRect, gridMetrics, pageProfile, type GridProfile, type Orientation, type V1Background, type V1Configuration } from "@haku/contracts"
 import { cloneElement, Fragment, memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react"
 import type React from "react"
@@ -380,7 +380,8 @@ const WidgetTile = memo(function WidgetTile({ style, ...preview }: TileProps) {
 
 function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<WidgetNode>) {
   const corner: Corner = data.fullPage ? { radius: PAGE_BEZEL_SIZE, shape: "round" } : widgetCorner(data, width, height)
-  const tone = useBackdropTone(data.backdrop, backgroundImageUrl, data.style ?? defaultDisplayStyle, useBackgroundPhoto(data.backdrop, data.profile))
+  const photo = useBackgroundPhoto(data.backdrop, data.profile)
+  const tone = useBackdropTone(data.backdrop, backgroundImageUrl, data.style ?? defaultDisplayStyle, photo)
   const style = data.style && { ...data.style, backdrop: tone }
   const bare = !!data.entry && !showsBackground(data.entry.manifest, data.widget.settings)
   const showSelection = selected && !data.ghost && !data.dragging
@@ -390,7 +391,7 @@ function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<Widget
   return <NodeMenu label={`Actions for ${widgetName(data.widget, data.entry)}`} entries={data.ghost ? undefined : data.menu} onOpen={data.openMenu}
     trigger={<div className="editor-widget" data-full-page={data.fullPage || undefined} data-selected={showSelection} data-ghost={data.ghost} data-bare={bare || undefined} data-attention={data.attention && !data.ghost || undefined}
       style={{ "--editor-ring-offset": `${data.ringOffset ?? 4}px`, "--editor-widget-radius": `${corner.radius}px`, "--editor-corner-shape": corner.shape } as CSSProperties} />}>
-    <WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} />
+    <PagePhotoContext.Provider value={photo}><WidgetTile style={style} widget={data.widget} entry={data.entry} rows={data.rows} cols={data.cols} resources={own} profile={data.profile} /></PagePhotoContext.Provider>
     {data.resize && showSelection && <ResizeHandle resize={data.resize} offset={data.ringOffset ?? 4} corner={corner} />}
     {data.parked && !data.ghost && <div aria-hidden className="editor-parked-outline" style={{ borderRadius: corner.radius + 13, cornerShape: corner.shape } as CSSProperties} />}
   </NodeMenu>

@@ -2,6 +2,7 @@
 import type { V2CapabilityRegistry } from '../v2-capabilities.ts'
 
 import type { IconName } from '../icons.ts'
+import type { PhotoSelection } from '../photos.ts'
 import type { V3Scene } from './scene-types.ts'
 import type { V3Chart } from './chart-types.ts'
 import type { V3Font } from './fonts.ts'
@@ -63,10 +64,16 @@ export type V3Setting =
   | { kind: 'list'; default: string[] | null; label: string; max: number; options: V3Ref | V3SettingOption[]; offeredBy?: V3Ref; names?: { shown: string; hidden: string } }
   /** An icon the Owner picks for each option of an input's list of strings (HAK-352), drawn by a choice's `owner.icons`. */
   | { kind: 'optionIcons'; default: Record<string, IconName>; label: string; options: V3Ref }
+  /**
+   * Photos the Owner chooses from a connection, such as Immich (HAK-548), with the same choices as a Photos background:
+   * collections or single photos, how often they change and in which order. The host plays them and gives the widget the
+   * one to show as `$photo`. Null until the Owner chooses. At most one per package.
+   */
+  | { kind: 'photos'; default: null; label: string }
 /** A fixed option of a list setting: its value, its name in Studio and, optionally, its glyph there. */
 export type V3SettingOption = { value: string; label: string; icon?: IconName }
-/** A setting's value: a list setting holds strings (or null, following the device), an optionIcons setting a map. */
-export type V3SettingValue = V3Scalar | string[] | Record<string, string> | null
+/** A setting's value: a list setting holds strings (or null, following the device), an optionIcons setting a map, a photos setting a selection. */
+export type V3SettingValue = V3Scalar | string[] | Record<string, string> | PhotoSelection | null
 export type V3Track = { kind: 'fixed'; size: number } | { kind:'intrinsic' } | { kind:'flex'; weight:number }
 export type V3Cell = { row:number; column:number; rowSpan:number; columnSpan:number; child:V3Node }
 export type V3Modifier =
@@ -354,9 +361,11 @@ export type V3Layout = { footprint: string; orientation?: 'landscape' | 'portrai
   /**
    * v2's artwork surface (HAK-312): while `when` holds the host paints the tile from the image, white ink on it. `tint`
    * (default) takes the image's average colour, darkened and clamped as v2's, and a slate until it is known; `image`
-   * draws the image over the whole tile under v2's edge scrim, and the plain surface while there is none.
+   * draws the image over the whole tile under v2's edge scrim, and the plain surface while there is none. With `scrim`
+   * the image has no edge scrim, only a shade along the bottom while those conditions hold, for a caption there (HAK-548).
+   * On a page that shows the wallpaper the image covers it, and the shade alone draws over the wallpaper.
    */
-  artwork?: { image: V3Ref; when?: V3Predicate[]; fill?: 'tint' | 'image' }
+  artwork?: { image: V3Ref; when?: V3Predicate[]; fill?: 'tint' | 'image'; scrim?: V3Predicate[] }
   /** The tile takes the host's colour for a value, as v2's weather tiles take the condition's (HAK-313); a slate without one. */
   tint?: { map: 'weather'; value: V3Ref }
   root: V3Node; ambient?: V3Node; interactive?: V3Node }

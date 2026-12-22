@@ -22,14 +22,14 @@ function serviceWorker() {
       delete: async key => entries.delete(address(key)),
     }
   }
-  const network = { online: true }
+  const network = { online: true, status: 200, suffix: '' }
   vm.runInNewContext(readFileSync(new URL('../src/sw.js', import.meta.url), 'utf8'), {
     self: { addEventListener: (type, listener) => { listeners[type] = listener }, location: { origin } },
     caches: { open }, URL, Response,
     fetch: async request => {
       if (!network.online) throw new TypeError('offline')
       fetched.push(request.url)
-      return new Response(request.url)
+      return new Response(request.url + network.suffix, { status: network.status })
     },
   })
   return {
@@ -58,4 +58,20 @@ test('a background image that was shown is kept for offline use', async () => {
   worker.network.online = false
   assert.equal(await worker.load(blurred), origin + blurred)
   assert.equal(worker.fetched.length, 1)
+})
+
+test('photos are kept for offline use, and their list is read again while Haku answers', async () => {
+  const worker = serviceWorker()
+  const photo = '/api/v1/runtime/photos/00000000-0000-8000-8000-0000000000a1/renditions/1280?height=800'
+  const list = '/api/v1/runtime/photo-playlists/00000000-0000-4000-8000-0000000000b1?order=shuffle'
+  assert.equal(await worker.load(photo), origin + photo)
+  assert.equal(await worker.load(list), origin + list)
+  worker.network.suffix = '#new'
+  assert.equal(await worker.load(photo), origin + photo, 'a photo never changes')
+  assert.equal(await worker.load(list), origin + list + '#new')
+  worker.network.status = 502
+  assert.equal(await worker.load(list), origin + list + '#new', 'Haku is restarting')
+  worker.network.online = false
+  assert.equal(await worker.load(photo), origin + photo)
+  assert.equal(await worker.load(list), origin + list + '#new')
 })
