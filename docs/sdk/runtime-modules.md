@@ -336,7 +336,7 @@ export const { catalog, refresh, browse, search, resolve } = defineRuntimeModule
 - `resolve` can hold up to 5,000 photos in all. Give about 250 to 500 a page, because one answer is at most 256 KiB. If a page fails, Haku keeps nothing from that round, so a busy service never shrinks an album.
 - List a pick that no longer exists, such as a deleted album, in `missing`. Don't throw for it.
 - `width` and `height` are the photo's size as shown, after any rotation. Haku crops photos to fill, around `focus` or the centre.
-- Images are references, never bytes. An image is a URL, or `{ url, headers }` for a service that takes its key in a header. Haku fetches it under the module's network rules and rate budget, four at a time and up to 25 MB each. `ctx.secret` works in both, and the reference keeps working after a restart.
+- Images are references, never bytes. An image is a URL, or `{ url, headers }` for a service that takes its key in a header. Haku fetches it under the module's network rules, four at a time and up to 25 MB each. The rest wait their turn, and none count towards the module's 600 requests a minute. `ctx.secret` works in both, and the reference keeps working after a restart.
 - Haku leaves out an item with a wrong shape and says so in the connection's log. The testing kit's `module.photos` throws instead, and `haku dev --photos ''` tries the real service.
 
 - Haku asks `resolve` when a Photos background is saved or a page with a Photos widget is published, then every hour for collections, and again after the connection's settings or your extension's version change. A photo keeps its place in the cache as long as its `id`, `width` and `height` stay the same, so a link that expires is fine.

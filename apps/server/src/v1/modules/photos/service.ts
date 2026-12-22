@@ -25,7 +25,8 @@ export type PhotoOptions = {
 type Photos = Pick<ReturnType<typeof createIntegrationLifecycle>, 'photos'>
 type Source = NonNullable<ReturnType<Photos['photos']>>
 
-const fetchDeadlineMs = 20_000
+/** How long a photo may wait for its turn. Someone scrolling fast through an album can ask for hundreds. */
+const fetchDeadlineMs = 60_000
 /** Decoding a large photo takes a lot of memory, so few are made at once. */
 const rendersAtOnce = 2
 /** Thumbnails Studio may still ask for. It asks right after it gets a page. */

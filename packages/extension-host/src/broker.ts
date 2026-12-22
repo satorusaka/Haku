@@ -170,7 +170,8 @@ export function createBroker(options: BrokerOptions) {
     const method = String(request.method ?? 'GET').toUpperCase()
     if (!methods.has(method)) throw new Refused(`Method ${method} is not allowed.`)
     if (!photo && inFlight >= limits.inFlight) throw new Refused('Too many requests in flight.')
-    take()
+    // Haku asks for photos, not the module, as a grid scrolls or a display plays. Their turns pace them (HAK-558).
+    if (!photo) take()
     if (!photo) inFlight++
     try {
       const to = saved ? await devices.checkAddress(url, saved[1]!) : await devices.check(url)
