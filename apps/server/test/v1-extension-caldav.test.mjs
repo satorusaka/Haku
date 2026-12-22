@@ -133,6 +133,12 @@ test('never takes the sign-in to another site', async () => {
   assert.deepEqual(asked.filter(request => request.url.startsWith('https://evil')), [])
 })
 
+test('tries a wrong password once, so a server doesn’t lock the account', async () => {
+  const { list, asked } = server({ 'PROPFIND https://caldav.icloud.com/.well-known/caldav': signInFirst(), 'PROPFIND https://caldav.icloud.com/': signInFirst() })
+  assert.deepEqual(await list('https://caldav.icloud.com'), { result: 'rejected' })
+  assert.equal(asked.length, 1)
+})
+
 test('says when the password is wrong, and when there is no calendar server', async () => {
   assert.deepEqual(await server({ 'PROPFIND https://caldav.icloud.com/.well-known/caldav': signInFirst(), 'PROPFIND https://caldav.icloud.com/': signInFirst() }).list('https://caldav.icloud.com'), { result: 'rejected' })
   const nothing = server({})

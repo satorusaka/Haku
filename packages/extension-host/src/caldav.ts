@@ -70,13 +70,14 @@ const calendarsIn = (home: URL, items: DavItem[]): AccountCalendar[] => items.fl
 
 /** Signs in and lists the account's calendars. `typed` may be the server, or where its calendars were found before. */
 export async function listCalendars(broker: Broker, setting: string, typed: URL, signIn: SignIn): Promise<AccountCheck> {
-  let rejected = false, unsupported = false
+  let unsupported = false
   for (const start of starts(typed)) {
     const found = await ask(broker, setting, typed, start, 0, signIn)
     if (!found) continue
     if (found.response.status === 401) {
-      if (takesPasswords(found.response)) rejected = true
-      else unsupported = true
+      // Asking elsewhere on the server would try the same password again, and too many wrong ones lock an account.
+      if (takesPasswords(found.response)) return { result: 'rejected' }
+      unsupported = true
       continue
     }
     const items = await list(found)
@@ -99,6 +100,5 @@ export async function listCalendars(broker: Broker, setting: string, typed: URL,
     const calendars = calendarsIn(inside.at, await list(inside) ?? [])
     if (calendars.length || home) return { result: 'found', url: inside.at.href, calendars }
   }
-  if (rejected) return { result: 'rejected' }
   return { result: 'refused', message: unsupported ? 'This server asks for a kind of sign-in Haku doesn’t support.' : 'Haku found no calendar server here.' }
 }
