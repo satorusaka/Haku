@@ -114,6 +114,12 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
   fetch(url: string | URL, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<RuntimeResponse>
   /** A handle for a secret setting, or `oauth` for the sign-in's access token. Haku puts the value in only where it may go. */
   secret(key: string): string
+  /**
+   * An error to throw when the service refuses the Owner's API key, for an extension that declares `apiKey`. `reason` is
+   * one sentence the Owner can act on, such as the permission the key is missing. The connection stops until they
+   * replace the key, so throw an ordinary error when the service is only busy or down.
+   */
+  keyRejected(reason?: string): Error
   readonly settings: Settings
   /** The household location, rounded when the Owner chose approximate, or null without one. */
   readonly household: { latitude: number; longitude: number; timeZone: string } | null

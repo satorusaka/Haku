@@ -38,6 +38,7 @@ import {
   tableBodyClasses, tableClasses, tableHeadClasses,
 } from "./integration-state"
 import { IntegrationAddressRow, useIntegrationConnection } from "./integration-connection"
+import { ApiKeyDialog, ApiKeyProblem } from "./api-key"
 import { IntegrationSettings } from "./integration-settings"
 import { IntegrationLifecycle } from "./integration-lifecycle"
 import { RuntimeStatusSection } from "./runtime-status"
@@ -101,6 +102,8 @@ function IntegrationContent({ integration, heading, error }: {
     if ((location.state as { replaced?: Replaced } | null)?.replaced) navigate(location.pathname + location.search, { replace: true, state: null })
   }, [location, navigate])
   const connection = useIntegrationConnection(integration)
+  const [replacingKey, setReplacingKey] = useState(false)
+  const plainSettings = Object.fromEntries(Object.entries(connection.data?.settings ?? {}).flatMap(([key, saved]) => "value" in saved && saved.value ? [[key, saved.value]] : []))
   // Device control is a setting like any other (HAK-390): there whenever the connection has something to control.
   const controllable = provider?.controls || integration.allowDeviceControl ||
     Boolean(catalog.data?.some(supportsControl))
@@ -148,6 +151,7 @@ function IntegrationContent({ integration, heading, error }: {
       </div>
       {replaced && <ReplacedNotice replaced={replaced} />}
       {signedIn && <Alert variant={signedIn.ok ? "success" : "error"} className="mt-3" role={signedIn.ok ? "status" : "alert"}>{signedIn.text}</Alert>}
+      <ApiKeyProblem integration={integration} provider={provider} onReplace={() => setReplacingKey(true)} />
       {error && <Alert variant="error" className="mt-3">Couldn’t refresh connection status.</Alert>}
       {reconnect.isError && <Alert variant="error" className="mt-3">{problemMessage(reconnect.error)}</Alert>}
       {reconnect.isSuccess && <p className="mt-2 text-sm text-haku-secondary" role="status">Reconnect requested. Status updates when the provider responds.</p>}
@@ -220,6 +224,8 @@ function IntegrationContent({ integration, heading, error }: {
             empty={listSetting ? { title: `No ${listSetting.label.toLowerCase()} yet`, action: "Open Settings", onAction: () => openTab("settings") } : undefined} />}
       </TabsPanel>
     </Tabs>
+    {provider?.apiKey && <ApiKeyDialog integration={integration} provider={provider} values={plainSettings} phone={phone}
+      open={replacingKey} onOpenChange={setReplacingKey} finalFocus={() => heading.current} />}
     {policyTarget !== null && <PolicyDialog integration={integration} enabled={policyTarget} phone={phone}
       open={policyOpen} onOpenChange={setPolicyOpen} afterClose={() => setPolicyTarget(null)} finalFocus={() => policySwitch.current} />}
   </LiveShell>

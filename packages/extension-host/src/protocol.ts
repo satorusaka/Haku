@@ -42,7 +42,8 @@ export type RunnerReply =
   | { type: 'fatal'; message: string }
   | { type: 'log'; level: 'debug' | 'info' | 'warn' | 'error'; message: string }
   | { type: 'fetch' | 'store' | 'connection' | 'event'; id: number; payload: string }
-  | { type: 'result'; id: string; cpuMs: number; wallMs: number; value?: unknown; error?: string }
+  /** `keyRejected` is the module's reason for refusing the Owner's API key, or empty when it gave none (HAK-540). */
+  | { type: 'result'; id: string; cpuMs: number; wallMs: number; value?: unknown; error?: string; keyRejected?: string }
   | { type: 'memory'; rss: number; engineBytes: number; cpuPercent: number }
 
 /** Resources in one `refresh` call, and connection events in one `message` call. Haku makes several calls for more. */

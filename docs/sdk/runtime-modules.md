@@ -127,9 +127,46 @@ A catalog resource takes `key`, `label`, `capabilities`, and optionally `icon` (
 
 - `ctx.fetch(url, { method, headers, body })` returns `{ status, ok, headers, text(), json() }`. Redirects come back as responses; Haku doesn't follow them. Cookies are kept per origin inside Haku. Up to 4 requests in flight, 600 a minute with bursts of 300, 2 MiB and 10 s each.
 - `ctx.secret(key)` returns a handle. Put it anywhere in a request, and Haku substitutes the value only for that setting's `sendTo` destinations.
+- `ctx.keyRejected(reason)` is an error to throw when the service refuses the Owner's API key. See [Signing in with an API key](#signing-in-with-an-api-key).
 - `ctx.settings` (a `number` setting as a number, a `toggle` as a boolean, the rest as text), `ctx.household`, `ctx.oauth` (`{ signedIn }`, or null without a sign-in), `ctx.store` (`get`, `set`, `delete`), `ctx.log(level, message)` and `ctx.now()`.
 
 `ctx.store` keeps JSON values under keys of 1 to 128 characters. For a saved connection, Haku encrypts each value (AES-256-GCM, with a key derived from the server's primary key) and saves it in the database before the write resolves, so it survives restarts and reconnects. It is deleted when the connection is deleted. A connection test gets an empty store that is thrown away afterwards. Use it for session tokens, cursors and caches, not for history.
+
+### Signing in with an API key
+
+For a service that signs apps in with a key the Owner creates, such as Immich (HAK-540), declare `apiKey` in `connection` beside the settings. In `haku.config.ts` it is `apiKey` next to `settings`. [examples/read-later](../../examples/read-later) is a whole extension that does this.
+
+```json
+"connection": {
+  "settings": [
+    { "key": "address", "label": "Server address", "type": "address" },
+    { "key": "apiKey", "label": "API key", "secret": true }
+  ],
+  "apiKey": { "setting": "apiKey", "create": { "setting": "address", "path": "/settings/api-keys" } }
+},
+"runtime": {
+  "local": [{ "setting": "address", "protocols": ["http", "https"], "purpose": "Counts your saved articles" }],
+  "sendTo": { "apiKey": ["local:address"] }
+}
+```
+
+- `setting` is a required secret setting with a `sendTo`. The module still gets only a handle, `ctx.secret('apiKey')`.
+- `create` is optional: the page where the Owner creates a key. Studio links to it as **Create a key in** your extension's title. Give `{ "url": "https://…" }` for a page on the web, or the address setting and a `path` for a page on the Owner's own server. That link shows once the address is filled in. An address typed without a scheme takes the first of `http` and `https` in that device's `protocols`, as the module's requests do.
+
+In the module, check the key in `catalog`, and throw `ctx.keyRejected(reason)` when the service refuses it:
+
+```ts
+if (response.status === 401) throw ctx.keyRejected('The server doesn’t know this key.')
+if (response.status === 403) throw ctx.keyRejected('This key is missing the articles.read permission.')
+if (!response.ok) throw new Error(`The server answered ${response.status}.`)
+```
+
+- `reason` is one sentence the Owner can act on, up to 300 characters. Without one, Studio says the service didn't accept the key.
+- While the Owner adds the connection, or replaces the key, Studio shows the reason at the key's field and keeps nothing. If the server can't be reached while replacing, Haku saves the new key and keeps trying.
+- When a key stops working later, from any handler, the connection becomes **Invalid credentials** and its page offers **Replace key**. Haku stops the module and doesn't try the same key again until the Owner replaces it, reconnects, or the server restarts. So throw `ctx.keyRejected` only when the key is the problem, and an ordinary error when the service is busy or down.
+- `ctx.keyRejected` needs `apiKey` in the manifest. Without it, it is an ordinary error.
+
+Haku takes the values of secret settings out of errors and log lines before keeping them, in case a service repeats a key back.
 
 ### Signing in with OAuth
 

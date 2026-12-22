@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { gridProfileSchema } from './display.ts'
 import { v2ActionNameSchema } from './v2-capabilities.ts'
 import { providerCapabilityNameSchema } from './v1-provider.ts'
-import { connectionSettingsMax, v1ExtensionConnectionSettingSchema } from './v1-extensions.ts'
+import { apiKeyCreateSchema, connectionSettingsMax, v1ExtensionConnectionSettingSchema } from './v1-extensions.ts'
 import { iconNameSchema } from './icons.ts'
 import { calendarColors } from './v3/calendar-range.ts'
 import { v1ConfigurationSchema, v1DraftParkingSchema } from './v1-publication.ts'
@@ -85,6 +85,8 @@ export const v1IntegrationSchema = z.object({
   rejectedReports: z.int().nonnegative().optional(),
   /** Eligible Home Assistant sensors omitted to stay within the resource limit. */
   resourcesOmitted: z.int().nonnegative().optional(),
+  /** With `invalidCredentials`: the extension's reason, such as a permission its API key is missing (HAK-540). */
+  problem: z.string().max(500).optional(),
 })
 export const v1IntegrationPageSchema = page(v1IntegrationSchema)
 /**
@@ -104,6 +106,8 @@ export const v1IntegrationProviderSchema = z.object({
   signsInAtAddress: z.boolean(),
   /** A token the provider takes, instead of that sign-in when it has one. */
   token: z.object({ label: name, help: z.string().max(200) }).nullable(),
+  /** The API key the connection signs in with: which of `settings` holds it, and the page that creates one (HAK-540). */
+  apiKey: z.object({ setting: z.string().max(32), create: apiKeyCreateSchema.nullable() }).nullable(),
   /** The connection's settings. The connect form asks for the required ones. */
   settings: z.array(v1ExtensionConnectionSettingSchema()).max(connectionSettingsMax),
   /** The address settings Haku can test before they are saved, by key. */
@@ -172,7 +176,7 @@ export const v1IntegrationRuntimeCertificatePageSchema = z.object({ items: trust
 /**
  * How a connection signs in to its provider (HAK-510), from the one sign-in coordinator: Sign in with Home Assistant
  * at the Owner's address, OAuth with the provider's page (`oauth`) or a short code entered on the provider's site
- * (`device`). API keys and tokens are secret settings instead. Null when the connection has no sign-in.
+ * (`device`). An API key is a secret setting instead, which the provider's `apiKey` names (HAK-540). Null when the connection has no sign-in.
  */
 export const v1IntegrationDeviceSignInSchema = z.object({
   userCode: z.string().max(64), verificationUri: z.string().max(500), verificationUriComplete: z.string().max(1000).nullable(),

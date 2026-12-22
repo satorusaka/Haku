@@ -25,6 +25,8 @@ export const runtimeDeclarationSchema = z.strictObject({
   })).max(connectionSettingsMax).default([]),
   storageBytes: runtimeStorageBytesSchema.default(1024 * 1024),
   actions: z.boolean().default(false),
+  /** The secret setting that holds the API key the connection signs in with (HAK-540). */
+  apiKey: runtimeSettingKeySchema.optional(),
   /** OAuth 2 sign-in (HAK-212). The client settings are among `settings`. */
   oauth: runtimeOAuthSchema.optional(),
   /** Bounded history the module can fetch from its provider (HAK-211). */
@@ -35,6 +37,9 @@ export const runtimeDeclarationSchema = z.strictObject({
   runtime.settings.forEach((setting, index) => {
     if (!setting.secret && setting.sendTo.length) context.addIssue({ code: 'custom', path: ['settings', index, 'sendTo'], message: 'Only a secret setting has sendTo.' })
   })
+  if (runtime.apiKey && !runtime.settings.some(setting => setting.key === runtime.apiKey && setting.secret)) {
+    context.addIssue({ code: 'custom', path: ['apiKey'], message: `${runtime.apiKey} is not a secret setting.` })
+  }
   const sendTo = runtime.settings.map((setting, index) => [setting.key, setting.sendTo, ['settings', index, 'sendTo']] as [string, string[], (string | number)[]])
   for (const issue of runtimeIssues(runtime.network, runtime.local, sendTo)) context.addIssue({ code: 'custom', ...issue })
   for (const issue of runtimeOAuthIssues(runtime.oauth, runtime.network, runtime.settings)) context.addIssue({ code: 'custom', ...issue })
@@ -62,7 +67,7 @@ export function runtimeDeclarationFromManifest(manifest: V1ExtensionManifest): R
     refreshSeconds: runtime.refreshSeconds, network: runtime.network, local: runtime.local,
     household: runtime.location?.precision ?? 'none',
     settings: (manifest.connection?.settings ?? []).map(setting => ({ key: setting.key, type: setting.type ?? 'text', secret: setting.secret, sendTo: runtime.sendTo[setting.key] ?? [] })),
-    storageBytes: runtime.storageBytes, actions: runtime.actions, oauth: runtime.oauth, history: runtime.history, events: runtime.events,
+    storageBytes: runtime.storageBytes, actions: runtime.actions, apiKey: manifest.connection?.apiKey?.setting, oauth: runtime.oauth, history: runtime.history, events: runtime.events,
   })
 }
 

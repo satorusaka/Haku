@@ -30,7 +30,11 @@ const runnerPath = `${here}/runner.${import.meta.url.endsWith('.ts') ? 'ts' : 'j
 const startDeadlineMs = 10_000
 
 export type RunnerStore = Map<string, string>
-export type CallResult = { value?: unknown; error?: string; cpuMs: number; wallMs: number }
+export type CallResult = {
+  value?: unknown; error?: string; cpuMs: number; wallMs: number
+  /** The module says the service refused the Owner's API key, with its reason or an empty string (HAK-540). */
+  keyRejected?: string
+}
 export type Runner = Awaited<ReturnType<typeof startRunner>>
 
 export async function startRunner(options: {
@@ -79,6 +83,15 @@ export async function startRunner(options: {
     return [setting.key, parseConnectionSettingValue(setting, value)]
   }))
   let settings = readSettings(options.values)
+  // A service may repeat a key back in an error. What the module says about it is shown and logged without the key.
+  const secrets = options.runtime.settings.flatMap(setting => setting.secret && (options.values[setting.key]?.length ?? 0) >= 4 ? [options.values[setting.key]!] : [])
+  const clean = (text: string) => secrets.reduce((cleaned, secret) => cleaned.replaceAll(secret, '•••'), text).slice(0, 500)
+  function readResult({ value, error, keyRejected, cpuMs, wallMs }: Extract<RunnerReply, { type: 'result' }>): CallResult {
+    if (error === undefined) return { value, cpuMs, wallMs }
+    if (keyRejected === undefined) return { error: clean(error), cpuMs, wallMs }
+    if (!options.runtime.apiKey) return { error: `Declare apiKey to use ctx.keyRejected: ${clean(error)}`, cpuMs, wallMs }
+    return { error: clean(error), keyRejected: clean(keyRejected), cpuMs, wallMs }
+  }
   const child = fork(runnerPath, [], {
     execArgv: ['--permission', ...readable.map(path => `--allow-fs-read=${path}`), '--max-old-space-size=64', '--disable-wasm-trap-handler'],
     env: {}, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'json',
@@ -108,9 +121,9 @@ export async function startRunner(options: {
       else if (message.type === 'connection') send({ type: 'reply', id: message.id, payload: await connections.handle(message.payload) })
       else if (message.type === 'store') send({ type: 'reply', id: message.id, payload: await storeOperation(store, message.payload, options.runtime.storageBytes, options.persist) })
       else if (message.type === 'event') send({ type: 'reply', id: message.id, payload: await events.handle(message.payload) })
-      else if (message.type === 'log') options.onLog?.(message.level, message.message)
+      else if (message.type === 'log') options.onLog?.(message.level, clean(message.message))
       else if (message.type === 'result') {
-        pending.get(message.id)?.(message)
+        pending.get(message.id)?.(readResult(message))
         pending.delete(message.id)
       } else if (message.type === 'fatal') {
         // The runner failed outside the sandbox's own error handling: fail every open call.

@@ -35,16 +35,27 @@ function leave() {
   current = null
 }
 
+/** Room for a whole secret after the 500 characters the host keeps, so it can take the secret out before it cuts. */
+const messageLength = 1100
+
 function describe(error: unknown) {
   if (error && typeof error === 'object') {
     const { name, message } = error as { name?: unknown; message?: unknown }
-    return `${typeof name === 'string' ? name : 'Error'}: ${typeof message === 'string' ? message : JSON.stringify(error)}`.slice(0, 500)
+    return `${typeof name === 'string' ? name : 'Error'}: ${typeof message === 'string' ? message : JSON.stringify(error)}`.slice(0, messageLength)
   }
-  return String(error).slice(0, 500)
+  return String(error).slice(0, messageLength)
+}
+
+/** What a failed call answers: the error, and the module's reason when it threw `ctx.keyRejected()`. */
+function failure(error: unknown) {
+  const { name, message } = (error && typeof error === 'object' ? error : {}) as { name?: unknown; message?: unknown }
+  if (name !== 'KeyRejected') return { error: describe(error) }
+  const keyRejected = typeof message === 'string' ? message.slice(0, messageLength) : ''
+  return { error: keyRejected || 'The key was refused.', keyRejected }
 }
 
 function log(level: string, message: string) {
-  send({ type: 'log', level: ['debug', 'info', 'warn', 'error'].includes(level) ? level as 'info' : 'info', message: message.slice(0, 500) })
+  send({ type: 'log', level: ['debug', 'info', 'warn', 'error'].includes(level) ? level as 'info' : 'info', message: message.slice(0, messageLength) })
 }
 
 /** Runs queued promise reactions as part of a call, counting their time against that call's budget. */
@@ -88,6 +99,7 @@ const ctx = {
   fetch: async (url, init = {}) => response(await host.fetch(JSON.stringify({ url: String(url), method: String(init.method || 'GET'),
     headers: init.headers || {}, body: init.body == null ? null : String(init.body) }))),
   secret: key => host.secret(String(key)),
+  keyRejected: message => Object.assign(new Error(message == null ? '' : String(message)), { name: 'KeyRejected' }),
   get settings() { return callData.settings },
   get household() { return callData.household },
   get oauth() { return callData.oauth },
@@ -281,7 +293,7 @@ async function call(id: string, handler: string, args: unknown[], data: unknown,
   const started = performance.now()
   const record = { cpuMs: 0, budgetMs, started }
   calls.set(id, record)
-  const finish = (fields: { value?: unknown; error?: string }): RunnerReply => {
+  const finish = (fields: { value?: unknown; error?: string; keyRejected?: string }): RunnerReply => {
     calls.delete(id)
     for (const entry of unresolved) if (entry.callId === id) entry.deferred.dispose()
     unresolved = unresolved.filter(entry => entry.callId !== id)
@@ -293,9 +305,9 @@ async function call(id: string, handler: string, args: unknown[], data: unknown,
   fn.dispose()
   leave()
   if (result.error) {
-    const error = describe(vm.dump(result.error))
+    const failed = failure(vm.dump(result.error))
     result.error.dispose()
-    return finish({ error })
+    return finish(failed)
   }
   const settled = vm.resolvePromise(result.value)
   result.value.dispose()
@@ -305,9 +317,9 @@ async function call(id: string, handler: string, args: unknown[], data: unknown,
   clearTimeout(timer)
   if (outcome === 'timeout') return finish({ error: `No answer within ${limits.wallMs} ms` })
   if (outcome.error) {
-    const error = describe(vm.dump(outcome.error))
+    const failed = failure(vm.dump(outcome.error))
     outcome.error.dispose()
-    return finish({ error: record.cpuMs > budgetMs ? `Over the ${budgetMs} ms CPU budget` : error })
+    return finish(record.cpuMs > budgetMs ? { error: `Over the ${budgetMs} ms CPU budget` } : failed)
   }
   const text = vm.getString(outcome.value)
   outcome.value.dispose()
