@@ -791,6 +791,8 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
   const tint = lit && layout.lit?.tint ? read(layout.lit.tint,scope) : undefined
   if (typeof tint === 'number') (style as Record<string,string>)['--hv3-lit-key'] = warmthColor(tint)
   const art = artworkSurface(layout.artwork, scope, sampled, showsPhoto ? String : props.resolveAsset, pageBackground === 'page')
+  // HAK-566: a tap anywhere on the photo shows the next one, unless it lands on a control.
+  const nextPhoto = layout.artwork?.tap && showsPhoto && art?.image && env.active && variant !== 'ambient' ? props.nextPhoto : undefined
   // v2's artwork surface (HAK-312): the brand paint in the artwork's colour, or the artwork itself under the edge scrim.
   if (art?.brand) (style as Record<string,string>)['--hv3-brand'] = art.brand
   // v2's condition tint (HAK-313): the host's colour for the value, such as the weather now, else the map's slate.
@@ -807,7 +809,11 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
     {...longPress}
     data-quiet={env.lowPower || env.reducedMotion} data-motion={level} data-faded={faded}
     data-inert={inert || undefined} data-shake={notice && level === 'full' ? notice.id % 2 : undefined}
-    onClick={inert ? undefined : (event: ReactMouseEvent<HTMLElement>) => {
+    data-tap={nextPhoto ? true : undefined}
+    onClick={inert && !nextPhoto ? undefined : (event: ReactMouseEvent<HTMLElement>) => {
+      const control = (event.target as Element).closest?.('button, a, input, [role], .hv3-control')
+      if (nextPhoto && (!control || !article.current?.contains(control) || control.classList.contains('hv3-next-photo'))) { nextPhoto(); return }
+      if (inert) return
       // A dimmed control says why it can't act when tapped (Jimmy's option B). It never fires the action.
       const blocked = (event.target as Element).closest?.('[data-blocked]')
       if (!blocked || !article.current?.contains(blocked)) return
@@ -822,6 +828,7 @@ function WidgetBody(props: V3WidgetProps & { morph?: string }) {
     {art && (art.scrim || art.image) && (showsPhoto || !bare) && <div className="hv3-artwork" aria-hidden="true" data-scrim={art.scrim}>
       {!art.image ? null : showsPhoto ? <PhotoLayers photo={props.photo!} cut={!!(env.lowPower || env.reducedMotion)} /> : <ImageOrFallback src={art.image} alt="" fallback={null}/>}
     </div>}
+    {nextPhoto && <button type="button" className="hv3-next-photo" aria-label="Next photo" />}
     {layout.backdrop && !bare && <div className="hv3-backdrop" aria-hidden="true" data-path={'/layouts/'+manifest.layouts.indexOf(layout)+'/backdrop'}>
       <Boundary key={'backdrop:'+[manifest.key,manifest.release,footprint].join(':')}>
         <Tree root={layout.backdrop} scope={scope} context={{...props,onIntent:onIntent.send,resources,env,hasClockCaption,scenePaints,sweep,drawer,redaction,reports,morph:undefined}} />
