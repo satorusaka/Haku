@@ -12,8 +12,7 @@ const number = 'sensor.number.v1'
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 /** A home that says every state when asked and pushes changes, and a module that follows it as a real one would. */
-async function start(t, { testing = {}, live = true, pong = true } = {}) {
-  const states = { lamp: 1, fan: 2 }
+async function start(t, { testing = {}, live = true, pong = true, states = { lamp: 1, fan: 2 } } = {}) {
   const home = { states, sockets: new Set(), refuse: false, subscriptions: 0 }
   const serve = port => new Promise(resolve => {
     const server = new WebSocketServer({ host: '127.0.0.1', port, autoPong: pong })
@@ -37,15 +36,16 @@ async function start(t, { testing = {}, live = true, pong = true } = {}) {
   t.after(() => home.stop())
   const code = `
 let states = {}
-const load = async ctx => { const { answer } = await ctx.connections.request('home', { type: 'states' }); if (answer.error) throw new Error(answer.error); states = answer.states }
+let loaded = false
+const load = async ctx => { const { answer } = await ctx.connections.request('home', { type: 'states' }); if (answer.error) throw new Error(answer.error); states = answer.states; loaded = true }
 const report = keys => keys.filter(key => key in states).map(key => ({ key, capability: '${number}', value: { value: states[key], unit: '°C' } }))
 globalThis.__module = {
   catalog: async ctx => { await ctx.connections.open('home', 'ws://home.lan:8123/'); await load(ctx); return Object.keys(states).map(key => ({ key, label: key, capabilities: ['${number}'] })) },
-  refresh: async (ctx, keys) => { if (!Object.keys(states).length) await load(ctx); return report(keys) },
+  refresh: async (ctx, keys) => { if (!loaded) await load(ctx); return report(keys) },
   message: async (ctx, events) => {
     const changed = {}
     for (const event of events) {
-      if (event.type === 'closed' || event.type === 'dropped') states = {}
+      if (event.type === 'closed' || event.type === 'dropped') loaded = false
       if (event.type === 'message') Object.assign(changed, JSON.parse(event.data).changed)
     }
     Object.assign(states, changed)
@@ -150,4 +150,24 @@ test('a value left uncertain by a command is read again', async t => {
   assert.equal(read('lamp')[0], 'stale')
   session.reread(key)
   await until(() => read('lamp')[0] === 'ready', 'the value is read again')
+})
+
+test('10,000 changes at once all arrive, and each value ends at its newest', async t => {
+  const states = Object.fromEntries(Array.from({ length: 1000 }, (_, index) => [`sensor.${index}`, 0]))
+  const { home, session, until, read } = await start(t, { states })
+  for (let change = 1; change <= 10_000; change++) home.push(`sensor.${change % 1000}`, change)
+  await until(() => read('sensor.0')[1] === 10_000, 'the last change arrives')
+  for (const [key, value] of Object.entries(home.states)) assert.deepEqual(read(key), ['ready', value])
+  assert.equal((await session.status()).droppedMessages, 0)
+})
+
+test('a module that falls too far behind reads everything again instead of catching up', async t => {
+  const states = Object.fromEntries(Array.from({ length: 100 }, (_, index) => [`sensor.${index}`, 0]))
+  const { home, session, until, read, refreshes } = await start(t, { states, testing: { liveQueue: { messages: 200, bytes: 1024 * 1024 } } })
+  const before = await refreshes()
+  // Values whose last change is among the first messages are the ones a queue that drops its oldest would lose.
+  for (let change = 1; change <= 5000; change++) home.push(`sensor.${change <= 100 ? change - 1 : change % 10}`, change)
+  await until(() => Object.entries(home.states).every(([key, value]) => read(key)[1] === value && read(key)[0] === 'ready'), 'every value is right')
+  assert.ok((await session.status()).droppedMessages > 0)
+  assert.equal(await refreshes() - before, 5, 'one read of the 100 resources, 20 at a time')
 })

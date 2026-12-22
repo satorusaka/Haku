@@ -33,6 +33,12 @@ const changeIntervalMs = 250
 const liveAwayMs = 60_000
 /** The most connection events Haku queues while the module catches up. */
 const eventQueue = 500
+/**
+ * The most messages that wait for a live module (HAK-563). Past either limit Haku drops all of them, waits for the rush to
+ * pass and has the module read everything again: keeping only some would lose the last change of a value.
+ */
+const liveQueue = { messages: 20_000, bytes: 16 * 1024 * 1024 }
+const rushMs = 500
 const frameKinds = new Set(['catalog', 'resources.changed', 'observations', 'baseline.end', 'result', 'ready'])
 /** The most capabilities a module's ready frame advertises. */
 const maxReadyCapabilities = 64
@@ -56,7 +62,7 @@ export type RuntimeOptions = {
    */
   runtimeEvents?: (integrationId: string) => EventSink
   /** Tests only. */
-  runtimeTesting?: Pick<Parameters<typeof startRunner>[0], 'resolve' | 'ca' | 'route' | 'limits'> & { refreshMs?: number; pingMs?: number; awayMs?: number; devicePollMs?: number }
+  runtimeTesting?: Pick<Parameters<typeof startRunner>[0], 'resolve' | 'ca' | 'route' | 'limits'> & { refreshMs?: number; pingMs?: number; awayMs?: number; liveQueue?: { messages: number; bytes: number }; devicePollMs?: number }
 }
 type Connection = {
   integrationId: string
@@ -164,7 +170,7 @@ export async function connectRuntimeModule(
   let baseline = false
   let runner: Runner | undefined
   const saved = connection.persistent ? options.runtimeStore : undefined
-  const events: ConnectionEvent[] = []
+  let events: ConnectionEvent[] = []
   let dropped = 0
   let delivering = false
   let emitting: Promise<unknown> = Promise.resolve()
@@ -246,11 +252,40 @@ export async function connectRuntimeModule(
     return up
   }
 
+  let queuedBytes = 0
+  let rushing = false
+  const messageBytes = (event: ConnectionEvent) => event.type === 'message' ? event.text?.length ?? event.bytes?.length ?? 0 : 0
+  /** Queues a live module's event, or drops every message when it falls too far behind. */
+  function queueLive(event: ConnectionEvent) {
+    if (rushing && event.type === 'message') {
+      dropped++
+      droppedTotal++
+      return
+    }
+    events.push(event)
+    queuedBytes += messageBytes(event)
+    const most = options.runtimeTesting?.liveQueue ?? liveQueue
+    if (events.length <= most.messages && queuedBytes <= most.bytes) return
+    const kept = events.filter(({ type }) => type !== 'message')
+    dropped += events.length - kept.length
+    droppedTotal += events.length - kept.length
+    log('warn', `The extension fell behind by ${events.length} messages, so everything is read again.`)
+    events = kept
+    queuedBytes = 0
+    rushing = true
+    // Messages queue again before the module hears of it, so none is lost between its new reading and what follows.
+    setTimeout(() => {
+      rushing = false
+      void deliver()
+    }, rushMs).unref()
+  }
+
   /** Queues what happened on a connection. The oldest messages give way when the module falls behind. */
   function queue(event: ConnectionEvent) {
-    events.push(event)
+    if (live) queueLive(event)
+    else events.push(event)
     if (event.type === 'closed') follow(`The ${event.connection} connection closed and did not come back. ${event.reason ?? ''}`.trim())
-    while (events.length > eventQueue) {
+    while (!live && events.length > eventQueue) {
       const at = events.findIndex(entry => entry.type === 'message')
       events.splice(at < 0 ? 0 : at, 1)
       dropped++
@@ -264,12 +299,13 @@ export async function connectRuntimeModule(
     if (delivering || !baseline) return
     delivering = true
     try {
-      while (events.length && !signal.aborted) {
+      while ((events.length || (dropped && !rushing)) && !signal.aborted) {
         // What came before a connection opened again is not handed over with what came after.
         const reopened = events.findIndex(({ type }, index) => index > 0 && type === 'open')
         const batch = events.splice(0, reopened < 0 ? eventsPerCall : Math.min(eventsPerCall, reopened))
-        let again = batch[0].type === 'open' && follow()
-        if (dropped) {
+        queuedBytes -= batch.reduce((sum, event) => sum + messageBytes(event), 0)
+        let again = batch[0]?.type === 'open' && follow()
+        if (dropped && !rushing) {
           batch.unshift({ connection: '*', type: 'dropped', dropped })
           dropped = 0
           again = true

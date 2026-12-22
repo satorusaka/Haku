@@ -417,7 +417,7 @@ for await (const page of got.pages()) for (const item of page) add(item)
 
 `answer` is the message with that list empty, so an error the service sends is there to read. Each page is read once, and within 30 seconds of the one before. An answer without a named list is at most 256 KiB.
 
-Data is a string or bytes (`Uint8Array`). Secret handles are replaced in text data, headers, and MQTT usernames and passwords, under the same `sendTo` rules; put a secret in text, because Haku can't rewrite a binary message without breaking its lengths. Each open, request, send, publish and exchange counts against the request rate. Messages from a device are at most 256 KiB, and arrive at `message(ctx, events)` as `{ connection, type, topic?, data?, reason? }` with `type` one of `open`, `message`, `closed` (with the reason; Haku is reconnecting) or `dropped` (how many messages Haku dropped because the module fell behind; it keeps up to 500). A `wss` or `mqtts` device with a self-signed certificate needs its fingerprint trusted, and Haku checks it before sending anything, the same as for `https`.
+Data is a string or bytes (`Uint8Array`). Secret handles are replaced in text data, headers, and MQTT usernames and passwords, under the same `sendTo` rules; put a secret in text, because Haku can't rewrite a binary message without breaking its lengths. Each open, request, send, publish and exchange counts against the request rate. Messages from a device are at most 256 KiB, and arrive at `message(ctx, events)` as `{ connection, type, topic?, data?, reason? }` with `type` one of `open`, `message`, `closed` (with the reason; Haku is reconnecting) or `dropped` (how many messages Haku dropped because the module fell behind; it keeps up to 500, or more for [live values](#live-values)). A `wss` or `mqtts` device with a self-signed certificate needs its fingerprint trusted, and Haku checks it before sending anything, the same as for `https`.
 
 ### Live values
 
@@ -425,7 +425,8 @@ With `runtime.live`, the module follows its service over a WebSocket or MQTT con
 
 - Values stay fresh while every connection the module opened is up, however long nothing changes. They turn stale as soon as one drops.
 - When it is back, `message` gets `open`, where the module signs in and subscribes again. Haku then calls `refresh` for every resource. A value is fresh again once it is reported, so answer from what the service said since the connection opened, and throw while it isn't ready. Haku tries again after 1, 2, 4 and 8 seconds.
-- Haku also calls `refresh` for everything after a `dropped` event, and for one resource when a command's outcome is unknown.
+- Up to 20,000 messages (16 MiB) wait while the module is busy. Past that Haku drops all of them, waits half a second for the rush to pass, and sends one `dropped` event followed by `refresh` for every resource. Forget what you know on `dropped`, as on `closed`, and ask the service again.
+- Haku also calls `refresh` for one resource when a command's outcome is unknown.
 - Haku pings a WebSocket every 30 seconds and closes one that stays silent for two pings. After a minute away, the integration shows as offline and starts over.
 
 Limits per call: 2 s of CPU for `catalog`, `history`, `browse` and `search`, 5 s for each page of `resolve`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results pass the same checks as any provider's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
