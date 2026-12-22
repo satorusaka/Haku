@@ -135,7 +135,9 @@ test "$(docker inspect -f '{{len .NetworkSettings.Networks}}' "$app_id" "$db_id"
 test "$(docker inspect -f '{{.Config.User}}' "$app_id" "$migrate_id")" = "$(printf 'node\nnode')"
 test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' "$db_id")" = "${project}_v1_pg_data"
 test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$app_id" | awk NF | LC_ALL=C sort)" = \
-  "$(printf '/run/secrets/db_app_password\n/run/secrets/haku_encryption_key')"
+  "$(printf '/run/secrets/db_app_password\n/run/secrets/haku_encryption_key\n/var/cache/haku')"
+test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/cache/haku"}}{{.Name}}{{end}}{{end}}' "$app_id")" = "${project}_v1_cache"
+compose exec -T haku sh -ceu 'test "$(id -un)" = node && test -w /var/cache/haku'
 test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$migrate_id")" = /run/secrets/db_migration_password
 test "$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' "$app_id" "$db_id" "$migrate_id")" = "$(printf 'local\nlocal\nlocal')"
 compose exec -T haku sh -ceu 'command -v node && ! command -v npm && ! command -v yarn' >/dev/null
