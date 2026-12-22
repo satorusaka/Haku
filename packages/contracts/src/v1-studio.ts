@@ -240,6 +240,26 @@ export const v1OwnerDiagnosticsSchema = z.object({
   socketCount: z.int().nonnegative(), pendingCommands: z.int().nonnegative(), smartRotations: z.int().nonnegative(),
   integrations: z.array(v1IntegrationSchema).max(100),
 })
+/** The About page. `server` is for the Owner only; `commit` and `builtAt` are null when the image was built without them. */
+export const v1AboutSchema = z.object({
+  version: z.string().min(1).max(64),
+  server: z.object({
+    address: z.string().min(1).max(300), startedAt: date, commit: z.string().regex(/^[0-9a-f]{7,40}$/).nullable(), builtAt: date.nullable(),
+    database: z.string().max(100), platform: z.string().max(100),
+  }).nullable(),
+})
+export type V1About = z.infer<typeof v1AboutSchema>
+const aboutRelease = z.object({
+  version: z.string().min(1).max(64), publishedAt: date.nullable(), url: z.url(), notes: z.array(z.string().min(1).max(200)).max(6),
+})
+/**
+ * Haku's own releases. `source` is a build with no release to compare, `unknown` means GitHub couldn't be read.
+ * `running` is the release this server runs, when it's a published one.
+ */
+export const v1AboutReleasesSchema = z.object({
+  status: z.enum(['current', 'available', 'source', 'unknown']), running: aboutRelease.nullable(), latest: aboutRelease.nullable(),
+})
+export type V1AboutReleases = z.infer<typeof v1AboutReleasesSchema>
 export const v1OwnerAuditPageSchema = page(z.object({
   id, at: date, actorType: z.enum(["owner", "editor", "pairing", "rule", "integration", "system"]),
   actorId: id.nullable(), action: name, targetIds: z.array(id).max(32),

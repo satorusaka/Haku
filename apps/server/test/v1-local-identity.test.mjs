@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {
   generateGrid, v1CommandSchema, v1DisplayFrameMaxBytes, v1DisplayStreamSchema, v1DisplaySubprotocol,
   v1DisplayRequestCreatedSchema, v1DisplayRequestListSchema, v1DisplayScreenSchema, v1PairingPageSchema, v1RuntimeSnapshotSchema,
+  v1AboutSchema,
 } from '@haku/contracts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -69,7 +70,8 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
   const setupCode = opaqueToken()
   const announced = []
   const cursorKey = randomBytes(32)
-  const app = createV1App(() => true, false, { pool, origin, cursorKey, setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600000 },
+  const app = createV1App(() => true, false, { pool, origin, cursorKey, serverVersion: 'v0.2.0', serverBuild: { commit: 'f9ebfb8', builtAt: null },
+    releaseCheck: async () => ({ status: 'current', running: null, latest: null }), setup: { digest: digestToken(setupCode), expiresAt: Date.now() + 600000 },
     announceSetupCode: code => announced.push(code) })
   const expiredApp = createV1App(() => true, false, { pool, origin, cursorKey, setup: { digest: digestToken(setupCode), expiresAt: 1 },
     announceSetupCode: code => announced.push(code) })
@@ -142,6 +144,13 @@ test('v1 owner setup and local sessions enforce origin, scope and expiry', { ski
     assert.equal(await setupOpen(editorCookie), false)
     assert.equal((await request('POST', '/setup/finish')).statusCode, 401)
     assert.equal((await request('POST', '/setup/finish', { session: editorCookie })).statusCode, 403)
+    // Everyone sees which Haku this is; only the Owner sees the server's own details.
+    assert.deepEqual((await request('GET', '/about', { session: editorCookie })).json(), { version: 'v0.2.0', server: null })
+    const about = v1AboutSchema.parse((await request('GET', '/about', { session: ownerSession })).json())
+    assert.deepEqual([about.server.address, about.server.commit, about.server.builtAt], ['haku.test', 'f9ebfb8', null])
+    assert.match(about.server.database, /^PostgreSQL \d+/)
+    assert.equal((await request('GET', '/about/releases', { session: editorCookie })).json().status, 'current')
+    for (const path of ['/about', '/about/releases']) assert.equal((await request('GET', path)).statusCode, 401)
     assert.equal(await setupOpen(ownerSession), true)
     assert.equal((await request('POST', '/setup/finish', { session: ownerSession })).statusCode, 204)
     assert.equal((await request('POST', '/setup/finish', { session: ownerSession })).statusCode, 204)
