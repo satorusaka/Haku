@@ -10,7 +10,7 @@ import {
   Tv02Icon as DisplayIcon,
 } from "@hugeicons/core-free-icons"
 import { useQueries, useQuery } from "@tanstack/react-query"
-import { useState } from "react"
+import { createContext, useContext, useState } from "react"
 import { Link } from "react-router"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { studioApi, type Display, type Integration } from "@/api/client"
@@ -29,41 +29,49 @@ import { StatusBadge } from "@/shell/status-badge"
 import { PageMiniature } from "@/features/displays/page-miniature"
 
 export type Range = V1OwnerOverview["range"]
-const rangeLabels: Record<Range, string> = { "24h": "24 hours", "7d": "7 days", "30d": "30 days" }
+export const rangeLabels: Record<Range, string> = { "24h": "24 hours", "7d": "7 days", "30d": "30 days" }
 
 // Series colours come from the Studio tokens, so they follow light and dark themes. The Tailwind theme is inline, so
 // charts read the underlying custom properties directly.
 const cta = "var(--haku-studio-primary-cta)"
 const muted = "var(--haku-studio-text-tertiary)"
-const gridLine = "var(--haku-studio-divider-subtle)"
-const tickText = "var(--haku-studio-text-secondary)"
-const series = {
+export const gridLine = "var(--haku-studio-divider-subtle)"
+export const tickText = "var(--haku-studio-text-secondary)"
+export const series = {
   online: cta, ready: "var(--chart-1)", stale: "var(--warning)", unavailable: muted,
   publishing: cta, sharing: "var(--chart-1)", people: "var(--chart-4)", integrations: "var(--chart-3)",
   displays: "var(--chart-5)", other: muted,
 }
-const outcomes = [
+export const outcomes = [
   { key: "confirmed", label: "Confirmed", color: cta },
   { key: "different", label: "Mismatch", color: "var(--warning)" },
   { key: "unknown", label: "No reply", color: "var(--chart-4)" },
   { key: "failed", label: "Failed", color: "var(--destructive)" },
   { key: "canceled", label: "Canceled", color: muted },
 ] as const
-const activityKeys = ["publishing", "sharing", "people", "integrations", "displays", "other"] as const
-const activityLabels: Record<(typeof activityKeys)[number], string> = {
+export const activityKeys = ["publishing", "sharing", "people", "integrations", "displays", "other"] as const
+export const activityLabels: Record<(typeof activityKeys)[number], string> = {
   publishing: "Publishing", sharing: "Sharing", people: "People", integrations: "Integrations", displays: "Displays", other: "Other",
 }
 
-const percent = (value: number) => `${Math.round(value * 1000) / 10}%`
-function average(values: number[]) { return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : undefined }
-function tick(range: Range) {
+export const percent = (value: number) => `${Math.round(value * 1000) / 10}%`
+export function average(values: number[]) { return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : undefined }
+export function tick(range: Range) {
   const format = range === "24h"
     ? new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" })
     : new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" })
   return (value: string) => format.format(new Date(value))
 }
 
-function Panel({ title, action, children, className }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+/** MOCK: draws panels as flat ruled cells. */
+export const Flat = createContext<{ cell: string; rows: number } | null>(null)
+
+export function Panel({ title, action, children, className }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  const flat = useContext(Flat)
+  if (flat) return <section aria-label={title} className={`flex min-w-0 flex-col ${flat.cell} ${className ?? ""}`}>
+    <header className="flex min-h-8 items-center justify-between gap-3"><h2 className="text-sm font-medium">{title}</h2>{action}</header>
+    <div className="min-w-0 flex-1 pt-4">{children}</div>
+  </section>
   return <Card render={<section aria-label={title} />} className={className}>
     <header className="flex min-h-12 items-center justify-between gap-3 border-b border-haku-divider-subtle px-4 py-2">
       <h2 className="text-sm font-medium">{title}</h2>{action}
@@ -72,7 +80,7 @@ function Panel({ title, action, children, className }: { title: string; action?:
   </Card>
 }
 
-function ChartTooltip({ active, payload, label, format }: {
+export function ChartTooltip({ active, payload, label, format }: {
   active?: boolean; payload?: { name?: string; value?: number; color?: string }[]; label?: string; format?: (value: string) => string
 }) {
   if (!active || !payload?.length) return null
@@ -86,7 +94,7 @@ function ChartTooltip({ active, payload, label, format }: {
 }
 
 /** A summary number with a small trend underneath (KPI tile). */
-function Tile({ label, value, detail, trend, color, tone }: {
+export function Tile({ label, value, detail, trend, color, tone }: {
   label: string; value: string; detail: string; trend?: { at: string; value: number }[]; color: string; tone?: "warning"
 }) {
   const gradient = `trend-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
@@ -201,7 +209,7 @@ export function OwnerDashboard({ displays, spaceNames, integrations }: {
   </div>
 }
 
-function Legend({ items, wrap }: { items: [string, string][]; wrap?: boolean }) {
+export function Legend({ items, wrap }: { items: [string, string][]; wrap?: boolean }) {
   return <ul className={wrap ? "mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-haku-secondary"
     : "hidden flex-wrap justify-end gap-x-3 gap-y-1 text-xs text-haku-secondary sm:flex"} aria-label="Legend">
     {items.map(([label, color]) => <li key={label} className="flex items-center gap-1.5">
@@ -210,7 +218,7 @@ function Legend({ items, wrap }: { items: [string, string][]; wrap?: boolean }) 
   </ul>
 }
 
-function CommandDonut({ commands, total }: { commands: V1OwnerOverview["commands"]; total: number }) {
+export function CommandDonut({ commands, total }: { commands: V1OwnerOverview["commands"]; total: number }) {
   const slices = outcomes.map(outcome => ({ ...outcome, value: commands[outcome.key] })).filter(slice => slice.value > 0)
   return <div className="grid items-center gap-4 sm:grid-cols-[8rem_minmax(0,1fr)] lg:grid-cols-1 2xl:grid-cols-[8rem_minmax(0,1fr)]">
     <div className="relative mx-auto size-32" role="img" aria-label={total ? `${commands.confirmed} of ${total} commands confirmed` : "No commands in 24 hours"}>
@@ -237,7 +245,7 @@ function CommandDonut({ commands, total }: { commands: V1OwnerOverview["commands
 }
 
 /** What needs the Owner, worst first, each with the place to fix it. */
-function NeedsAttention({ displays, integrations }: { displays: Display[]; integrations: Integration[] }) {
+export function NeedsAttention({ displays, integrations }: { displays: Display[]; integrations: Integration[] }) {
   const readOnly = integrations.filter(item => !item.allowDeviceControl)
   const impacts = useQueries({
     queries: readOnly.map(item => ({
@@ -270,7 +278,7 @@ function NeedsAttention({ displays, integrations }: { displays: Display[]; integ
     }),
   ]
   return <Panel title="Needs attention" action={items.length ? <StatusBadge tone="warning">{items.length}</StatusBadge> : undefined}>
-    {items.length ? <ul className="-mx-4 -my-2 divide-y divide-haku-divider-subtle">
+    {items.length ? <ul className="-mx-4 -my-2 divide-y divide-haku-divider-subtle sm:in-data-[flat]:-mx-6 sm:in-data-[flat]:[&_a]:px-6">
       {items.slice(0, 6).map(item => <li key={item.key}>
         <Link to={item.to} className="flex items-center gap-3 px-4 py-2.5 hover:bg-haku-raised">
           <span aria-hidden className={item.tone === "danger" ? "text-destructive-foreground" : item.tone === "warning" ? "text-warning-foreground" : "text-haku-secondary"}>
@@ -288,9 +296,10 @@ function NeedsAttention({ displays, integrations }: { displays: Display[]; integ
   </Panel>
 }
 
-function RecentActivity() {
+export function RecentActivity() {
+  const rows = useContext(Flat)?.rows ?? 6
   const activity = useQuery({ queryKey: ["overview", "activity"], refetchInterval: 60_000, queryFn: ({ signal }) => studioApi.ownerActivity(null, signal) })
-  const events = activity.data?.items.slice(0, 6) ?? []
+  const events = activity.data?.items.slice(0, rows) ?? []
   const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" })
   return <Panel title="Recent activity" action={<Button variant="ghost" size="sm" render={<Link to="/activity" />}>All</Button>}>
     {activity.isError ? <p className="text-sm text-haku-secondary">{problemMessage(activity.error)}</p>

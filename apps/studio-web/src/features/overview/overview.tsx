@@ -19,6 +19,7 @@ import { StatusBadge } from "@/shell/status-badge"
 import { useMediaQuery } from "@/shell/use-media-query"
 
 import { OwnerDashboard } from "./dashboard"
+import { OverviewMock } from "./overview-mock"
 import { onlineWindowMs } from "@/lib/display-profile"
 
 function relative(timestamp: string) {
@@ -62,6 +63,10 @@ export default function Overview() {
 
   if (setupOpen) return <Navigate to="/setup" replace />
 
+  const layout = new URLSearchParams(location.search).get("layout")
+  if (owner && !loading && layout) return <LiveShell section="overview" title="Overview">
+    <OverviewMock variant={layout} summary={summary} displays={displays} spaceNames={spaceNames} integrations={integrations.data ?? []} />
+  </LiveShell>
   return <LiveShell section="overview" title="Overview">
     <div className="px-4 pt-4 pb-10 sm:px-6 lg:px-10 lg:pt-7">
       <header className="mb-6 sm:flex sm:items-center sm:justify-between sm:gap-4">

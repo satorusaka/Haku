@@ -88,7 +88,7 @@ function Fact({ label, className, children }: { label: string; className?: strin
   </div>
 }
 
-function Status({ display }: { display: Display }) {
+export function Status({ display }: { display: Display }) {
   const [tone, text] = !display.lastSeenAt ? ["bg-haku-tertiary", "Not paired"]
     : isOnline(display) ? ["bg-haku-positive", "Online"] : ["bg-warning", `Offline · ${ago(display.lastSeenAt)}`]
   return <p className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-haku-secondary">
@@ -97,7 +97,7 @@ function Status({ display }: { display: Display }) {
 }
 
 /** The Home page with live values. An offline screen dims toward black inside its bezel. */
-function Preview({ display, isOwner }: { display: Display; isOwner: boolean }) {
+export function Preview({ display, isOwner }: { display: Display; isOwner: boolean }) {
   const live = useDisplayLive(display, isOwner)
   const { profile } = display
   const ratio = profile ? profile.widthCssPx / profile.heightCssPx : 5 / 3
