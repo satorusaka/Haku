@@ -55,7 +55,7 @@ type ReleaseView = {
 }
 
 function runtimeSummary(runtime: NonNullable<V1ExtensionManifest["runtime"]>) {
-  return `Runs on your Haku server · refreshes every ${runtime.refreshSeconds} s`
+  return `Runs on your Haku server · ${runtime.live ? "stays connected" : `refreshes every ${runtime.refreshSeconds} s`}`
 }
 
 function fromPreview(preview: ExtensionPreview): ReleaseView {
@@ -303,7 +303,7 @@ function Contents({ view }: { view: ReleaseView }) {
       <dl>
         <DetailRow label="Name">{view.title}</DetailRow>
         <DetailRow label="Runs">Extension code in Haku’s sandbox, on this server</DetailRow>
-        <DetailRow label="Refreshes">Every {view.manifest.runtime.refreshSeconds} seconds</DetailRow>
+        <DetailRow label="Refreshes">{view.manifest.runtime.live ? "As things change" : `Every ${view.manifest.runtime.refreshSeconds} seconds`}</DetailRow>
       </dl>
     </DetailSection>}
     {view.widgets && view.widgets.length > 0 && <DetailSection title="Widgets">

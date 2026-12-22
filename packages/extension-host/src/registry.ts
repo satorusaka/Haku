@@ -12,6 +12,8 @@ import { z } from 'zod'
  */
 export const runtimeDeclarationSchema = z.strictObject({
   refreshSeconds: runtimeRefreshSecondsSchema.default(30),
+  /** Values arrive over the module's connections, so they are fresh while those are up and are not refreshed on a timer (HAK-562). */
+  live: z.boolean().default(false),
   network: runtimeNetworkSchema.default([]),
   local: runtimeLocalSchema.default([]),
   household: z.enum(['none', 'coarse', 'precise']).default('none'),
@@ -68,7 +70,7 @@ export function runtimeDeclarationFromManifest(manifest: V1ExtensionManifest): R
   const { runtime } = manifest
   if (!runtime) return undefined
   return runtimeDeclarationSchema.parse({
-    refreshSeconds: runtime.refreshSeconds, network: runtime.network, local: runtime.local,
+    refreshSeconds: runtime.refreshSeconds, live: runtime.live, network: runtime.network, local: runtime.local,
     household: runtime.location?.precision ?? 'none',
     settings: (manifest.connection?.settings ?? []).map(setting => ({ key: setting.key, type: setting.type ?? 'text', secret: setting.secret, sendTo: runtime.sendTo[setting.key] ?? [] })),
     storageBytes: runtime.storageBytes, actions: runtime.actions, apiKey: manifest.connection?.apiKey?.setting, oauth: runtime.oauth, history: runtime.history, calendar: runtime.calendar, events: runtime.events, photos: runtime.photos,

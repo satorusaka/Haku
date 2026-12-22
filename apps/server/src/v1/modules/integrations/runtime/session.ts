@@ -29,6 +29,8 @@ import type { RuntimeStore } from './store.ts'
 const breakerFailures = 5
 /** The least time between two writes of single resource changes, so a busy module's changes are saved together. */
 const changeIntervalMs = 250
+/** How long a live module's connection may be away before the integration counts as offline and starts over. */
+const liveAwayMs = 60_000
 /** The most connection events Haku queues while the module catches up. */
 const eventQueue = 500
 const frameKinds = new Set(['catalog', 'resources.changed', 'observations', 'baseline.end', 'result', 'ready'])
@@ -54,7 +56,7 @@ export type RuntimeOptions = {
    */
   runtimeEvents?: (integrationId: string) => EventSink
   /** Tests only. */
-  runtimeTesting?: Pick<Parameters<typeof startRunner>[0], 'resolve' | 'ca' | 'route' | 'limits'> & { refreshMs?: number; devicePollMs?: number }
+  runtimeTesting?: Pick<Parameters<typeof startRunner>[0], 'resolve' | 'ca' | 'route' | 'limits'> & { refreshMs?: number; pingMs?: number; awayMs?: number; devicePollMs?: number }
 }
 type Connection = {
   integrationId: string
@@ -65,6 +67,8 @@ type Connection = {
   /** When accounts' passwords were refused, and who hears when that changes (HAK-557). */
   refusedAccounts?: Map<string, number>
   onAccounts?: () => void
+  /** Hears when a live module's connections come up or go down (HAK-562). */
+  onLive?: (up: boolean) => void
   context?: ConnectionContext
   /** The linked extension's installed module, when the endpoint names that extension. */
   runtimeModule?: RuntimeModuleDefinition
@@ -219,9 +223,33 @@ export async function connectRuntimeModule(
     }
   }
 
+  /** A live module's values are fresh while its connections are up. After they were away, everything is read again. */
+  const { live } = definition.runtime
+  let up = false
+  let away: NodeJS.Timeout | undefined
+  let leave: (error: RuntimeModuleError) => void = () => {}
+  const gone = new Promise<never>((_, reject) => { leave = reject })
+  gone.catch(() => {})
+  let unread = false
+  let wake = () => {}
+  function readAgain() {
+    unread = true
+    wake()
+  }
+  /** Notices whether the connections are up now, and answers whether they just came up. */
+  function follow(reason?: string) {
+    if (!live || !runner || runner.connections.up === up) return false
+    up = !up
+    clearTimeout(away)
+    connection.onLive?.(up)
+    if (!up && runner.connections.open) away = setTimeout(() => leave(new RuntimeModuleError(reason ?? 'The connection closed and did not come back.')), options.runtimeTesting?.awayMs ?? liveAwayMs)
+    return up
+  }
+
   /** Queues what happened on a connection. The oldest messages give way when the module falls behind. */
   function queue(event: ConnectionEvent) {
     events.push(event)
+    if (event.type === 'closed') follow(`The ${event.connection} connection closed and did not come back. ${event.reason ?? ''}`.trim())
     while (events.length > eventQueue) {
       const at = events.findIndex(entry => entry.type === 'message')
       events.splice(at < 0 ? 0 : at, 1)
@@ -237,10 +265,14 @@ export async function connectRuntimeModule(
     delivering = true
     try {
       while (events.length && !signal.aborted) {
-        const batch = events.splice(0, eventsPerCall)
+        // What came before a connection opened again is not handed over with what came after.
+        const reopened = events.findIndex(({ type }, index) => index > 0 && type === 'open')
+        const batch = events.splice(0, reopened < 0 ? eventsPerCall : Math.min(eventsPerCall, reopened))
+        let again = batch[0].type === 'open' && follow()
         if (dropped) {
           batch.unshift({ connection: '*', type: 'dropped', dropped })
           dropped = 0
+          again = true
         }
         const result = await call('message', [batch])
         // A bad answer to one batch is the module's problem, not the connection's: count it and go on.
@@ -248,6 +280,9 @@ export async function connectRuntimeModule(
           if (!(error instanceof RuntimeModuleError)) throw error
           connection.onRejected?.(1)
         })
+        // The module may have opened a connection itself.
+        if (!events.some(({ type }) => type === 'open') && follow()) again = true
+        if (again) readAgain()
       }
     } catch { lifetime.abort() } finally { delivering = false }
   }
@@ -473,6 +508,7 @@ export async function connectRuntimeModule(
         await emit({ type: 'catalog', snapshotId, batch, final: (batch + 1) * providerBatchSize >= resources.length, resources: slice })
       }
       record(resources)
+      follow()
       await refresh(keys)
       if (refused) throw refused
       await emit({ type: 'baseline.end', snapshotId })
@@ -483,6 +519,21 @@ export async function connectRuntimeModule(
       const intervalMs = options.runtimeTesting?.refreshMs ?? definition.runtime.refreshSeconds * 1000
       const exited = runner.stopped.then(() => { throw new RuntimeModuleError('The runner stopped.') })
       exited.catch(() => {})
+      const aborted = new Promise<never>((_, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }) })
+      aborted.catch(() => {})
+      while (live && !signal.aborted) {
+        if (!unread) await Promise.race([new Promise<void>(resolve => { wake = resolve }), aborted, exited, refusal, gone])
+        unread = false
+        // Coming up asks again.
+        if (!up) continue
+        if (await Promise.race([refresh(keys), exited, refusal, gone])) {
+          failures = 0
+          continue
+        }
+        if (++failures >= breakerFailures) return 'offline'
+        await Promise.race([sleep(options.runtimeTesting?.refreshMs ?? 1000 * 2 ** (failures - 1), undefined, { signal }), exited, refusal, gone])
+        unread = true
+      }
       while (!signal.aborted) {
         await Promise.race([sleep(intervalMs, undefined, { signal }), exited, refusal])
         failures = (await Promise.race([refresh(keys), exited, refusal])) ? 0 : failures + 1
@@ -496,6 +547,7 @@ export async function connectRuntimeModule(
       // Trying the same key again won't help, and could lock the account: wait for the Owner to replace it.
       return error instanceof KeyRejected ? 'invalidCredentials' : 'offline'
     } finally {
+      clearTimeout(away)
       lifetime.abort()
       runner?.stop()
     }
@@ -527,6 +579,10 @@ export async function connectRuntimeModule(
       if (result.error) throw new RuntimeModuleError(moduleProblem(result.error) ?? 'The extension could not search.')
       return readOptions(result.value)
     },
+    /** Reads one of a live module's resources again, after a command left its value uncertain. */
+    reread(key: string) {
+      if (live && baseline && !signal.aborted) refresh([key]).catch(() => {})
+    },
     /**
      * Applies settings the Owner saved without reconnecting (doc 12): the module lists its resources again, the ones it
      * no longer lists retire, the rest report at once, and resources it keeps stay bound. False when the session
@@ -537,6 +593,7 @@ export async function connectRuntimeModule(
       runner.setValues(values)
       const { resources } = await readCatalog()
       if (!resources) return false
+      follow()
       // What the module changed before it listed everything again is in that list.
       changes.clear()
       try {

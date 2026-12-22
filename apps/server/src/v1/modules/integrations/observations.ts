@@ -2,8 +2,8 @@ import type { ProviderFrame, V1RuntimeInputState } from '@haku/contracts'
 
 export type ProviderObservation = Extract<ProviderFrame, { type: 'observations' }>['observations'][number]
 export type CatalogResourceIdentity = { id: string; key: string; capabilities: string[] }
-type Report = { value: ProviderObservation['value']; generation: string; sourceTime: string; receivedAt: string; acceptedAt: number; version: number }
-type Source = { generation: string; connected: boolean; freshMs: number; byKey: Map<string, CatalogResourceIdentity>; reports: Map<string, Map<string, Report>> }
+type Report = { value: ProviderObservation['value']; generation: string; sourceTime: string; receivedAt: string; acceptedAt: number; epoch: number; version: number }
+type Source = { generation: string; connected: boolean; freshMs: number; live?: { up: boolean; epoch: number }; byKey: Map<string, CatalogResourceIdentity>; reports: Map<string, Map<string, Report>> }
 /** How long a report may be late before it is stale. */
 const graceMs = 60000
 export const unavailableObservation = { availability: 'unavailable', receivedAt: null, value: null } as const satisfies V1RuntimeInputState
@@ -22,7 +22,7 @@ export function createObservationCache(monotonic = () => performance.now(), wall
     const source = sources.get(integrationId)
     const report = source?.reports.get(resourceId)?.get(capability)
     const fresh = report && connected && source?.connected && generation === source.generation && report.generation === generation
-      && monotonic() - report.acceptedAt < source.freshMs
+      && (source.live ? source.live.up && report.epoch === source.live.epoch : monotonic() - report.acceptedAt < source.freshMs)
     return { report, fresh }
   }
 
@@ -34,10 +34,19 @@ export function createObservationCache(monotonic = () => performance.now(), wall
   }
 
   return {
-    /** `refreshMs` is how often the provider reports on its own schedule; without one, a report lasts a minute. */
-    begin(integrationId: string, generation: string, refreshMs = 0) {
+    /**
+     * `refreshMs` is how often the provider reports on its own schedule; without one, a report lasts a minute.
+     * With `live`, reports last as long as the provider's connection does instead (HAK-562); see setLive.
+     */
+    begin(integrationId: string, generation: string, refreshMs = 0, live = false) {
       const reports = sources.get(integrationId)?.reports ?? new Map<string, Map<string, Report>>()
-      sources.set(integrationId, { generation, connected: false, freshMs: refreshMs + graceMs, byKey: new Map(), reports })
+      sources.set(integrationId, { generation, connected: false, freshMs: refreshMs + graceMs, ...(live ? { live: { up: false, epoch: 0 } } : {}), byKey: new Map(), reports })
+    },
+    /** Whether a live provider's connection is up. Each time it comes up, only what is reported from then on is fresh. */
+    setLive(integrationId: string, generation: string, up: boolean) {
+      const source = sources.get(integrationId)
+      if (source?.generation !== generation || !source.live) return
+      source.live = { up, epoch: source.live.epoch + (up ? 1 : 0) }
     },
     setConnected(integrationId: string, generation: string, connected: boolean) {
       const source = sources.get(integrationId)
@@ -93,7 +102,7 @@ export function createObservationCache(monotonic = () => performance.now(), wall
         const sourceTime = chronologicalTime(observation.reportedAt)
         if (previous?.generation === generation && sourceTime < previous.sourceTime) continue
         const observationVersion = previous?.generation === generation && sourceTime === previous.sourceTime ? previous.version : ++version
-        reports.set(observation.capability, { value: observation.value, generation, sourceTime, receivedAt, acceptedAt, version: observationVersion })
+        reports.set(observation.capability, { value: observation.value, generation, sourceTime, receivedAt, acceptedAt, epoch: source.live?.epoch ?? 0, version: observationVersion })
         source.reports.set(identity.id, reports)
         recorded.add(identity.id)
       }
@@ -114,12 +123,13 @@ export function createObservationCache(monotonic = () => performance.now(), wall
       if (!fresh || !report?.value) return undefined
       return { version: report.version, value: report.value as unknown, receivedAt: Date.parse(report.receivedAt) }
     },
-    /** Marks a capability's report stale after a command whose outcome is unknown. */
+    /** Marks a capability's report stale after a command whose outcome is unknown, and answers the resource's provider key. */
     markStale(integrationId: string, generation: string, resourceId: string, capability: string) {
       const { fresh, report } = current(integrationId, generation, resourceId, capability, true)
-      if (!fresh || !report) return false
+      if (!fresh || !report) return undefined
       report.acceptedAt = -Infinity
-      return true
+      report.epoch = -1
+      return [...sources.get(integrationId)!.byKey.values()].find(entry => entry.id === resourceId)?.key
     },
     forget(integrationId: string) {
       sources.delete(integrationId)
