@@ -274,6 +274,28 @@ export function read(expr: V3Expr | undefined, scope: Scope): unknown {
   return value
 }
 
+const zones = new Map<string, boolean>()
+function known(zone: string) {
+  let valid = zones.get(zone)
+  if (valid === undefined) {
+    try { new Intl.DateTimeFormat('en', { timeZone: zone }); valid = true } catch { valid = false }
+    zones.set(zone, valid)
+  }
+  return valid
+}
+/** The environment a source's times read in: the report's own `timeZone` when it names one, such as a forecast elsewhere. */
+export function zoned(expr: V3Expr | undefined, scope: Scope, env: V3Environment): V3Environment {
+  if (typeof expr !== 'object') return env
+  const alias = expr.ref.split('.')[0]!
+  const zone = alias === '$item' ? scope.$zone : (scope[alias] as { timeZone?: unknown } | null | undefined)?.timeZone
+  return typeof zone === 'string' && zone !== env.timeZone && known(zone) ? { ...env, timeZone: zone } : env
+}
+/** The scope a list's items draw in: it remembers the time zone of the report they came from. */
+export function itemScope(source: V3Expr, scope: Scope): Scope {
+  const alias = typeof source === 'object' ? source.ref.split('.')[0]! : ''
+  return alias === '$item' ? scope : { ...scope, $zone: (scope[alias] as { timeZone?: unknown } | null | undefined)?.timeZone }
+}
+
 const civilDate = /^\d{4}-\d{2}-\d{2}$/
 export function localDay(value:number|string, env:V3Environment): string | undefined {
   if (typeof value === 'string' && civilDate.test(value)) return value
@@ -306,7 +328,11 @@ export function valueOf(node: Extract<V3Node,{ type:'value' }>, scope: Scope, en
   return node.format === 'minutes' ? minutesUntil(value, env.now) : value
 }
 
-export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope, env: V3Environment) {
+/** A number that rounds to zero as zero, so -0.4 reads 0 and never -0. Intl shows up to 3 digits by default. */
+const unsignedZero = (value: number, digits = 3) => Number(value.toFixed(digits)) === 0 ? 0 : value
+
+export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope, host: V3Environment) {
+  const env = zoned(node.value, scope, host)
   const value = valueOf(node, scope, env)
   const fallback = node.fallback ?? '—'
   if (value == null) return fallback
@@ -352,7 +378,7 @@ export function formatValue(node: Extract<V3Node,{ type:'value' }>, scope: Scope
   const digits = requested === -1 ? precision ?? 1 : requested ?? precision
   const format = typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 20
     ? { minimumFractionDigits: digits, maximumFractionDigits: digits } : {}
-  const text = padded(typeof value === 'number' ? new Intl.NumberFormat(env.locale, format).format(value) : String(value),node.pad)
+  const text = padded(typeof value === 'number' ? new Intl.NumberFormat(env.locale, format).format(unsignedZero(value, format.maximumFractionDigits)) : String(value),node.pad)
   const unit = read(node.unit, scope)
   return typeof unit === 'string' && unit ? text + (unit === '%' || unit === '°' ? '' : ' ') + unit : text
 }

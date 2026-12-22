@@ -648,12 +648,14 @@ export const v2StandardCapabilityDefinitions: readonly V2CapabilityDefinition[] 
     // ahead when rain is likely (a wet condition or a 50% chance), null when it is raining now or none is forecast.
     // location names the place the forecast is for, when the provider knows it. daily (optional) is today and up to 9 days
     // after, earliest first: each time falls within its day (midday where the forecast is), with its high, low and
-    // chance of rain. credit names the service the forecast must be credited to, for providers whose licence asks for it.
+    // chance of rain. timeZone is the forecast's IANA time zone when it isn't the household's: widgets then show its times
+    // and days as clocks there do. credit names the service the forecast must be credited to, for providers whose licence asks for it.
     name: 'weather.forecast.v1',
     report: {
       type: 'object',
       properties: {
         location: { type: 'string', maxLength: 80, nullable: true },
+        timeZone: { type: 'string', maxLength: 64, nullable: true },
         credit: { type: 'string', maxLength: 24, nullable: true },
         condition: { type: 'string', maxLength: 24, enum: [...weatherConditions], nullable: true },
         temperature: { type: 'number', minimum: -100, maximum: 200, nullable: true },

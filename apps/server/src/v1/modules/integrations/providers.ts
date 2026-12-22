@@ -35,6 +35,8 @@ export type ProviderDescriptor = {
     history: 'module' | 'capability' | false
     /** Answers calendar.range.v1 itself; otherwise Haku derives ranges from calendar.events.v1 reports. */
     calendarRanges: 'native' | 'derived'
+    /** Offers photos to backgrounds and Photos widgets, when its module declares `runtime.photos` (HAK-543). */
+    photos: 'module' | false
     /** Starts slowly on first run (a module may download what it lists), so tests wait longer. */
     slowFirstStart: boolean
   }
@@ -53,7 +55,7 @@ const providers: Record<ProviderKind, ProviderDescriptor> = {
     signIn: ['oauth-at-address', 'token'],
     token: { label: 'Long-lived access token', help: 'Create one under Security in your Home Assistant profile.' },
     capabilities: 'standard', settings: homeAssistantSettings,
-    features: { artwork: true, history: 'capability', calendarRanges: 'native', slowFirstStart: false },
+    features: { artwork: true, history: 'capability', calendarRanges: 'native', photos: false, slowFirstStart: false },
     // Home Assistant's own calls are cheap and its lights, players and switches answer fast; covers, climate and fans are slow.
     commandIntervals: {
       'light.control.v1': 250, 'light.power.v1': 250, 'light.warmth.v1': 250, 'control.power.v1': 250, 'control.level.v1': 250,
@@ -64,7 +66,7 @@ const providers: Record<ProviderKind, ProviderDescriptor> = {
   extension: {
     kind: 'extension', title: 'Extension', execution: 'sandbox', description: null, icon: null, address: null,
     signIn: ['module'], token: null, capabilities: 'extension', settings: 'extension',
-    features: { artwork: true, history: 'module', calendarRanges: 'derived', slowFirstStart: true },
+    features: { artwork: true, history: 'module', calendarRanges: 'derived', photos: 'module', slowFirstStart: true },
     commandIntervals: {},
   },
 }
@@ -85,6 +87,9 @@ const kindsWith = (has: (provider: ProviderDescriptor) => boolean) =>
  * snapshots, Studio's resources and the artwork routes, so a report never names artwork its route then refuses.
  */
 export const servesArtworkSql = `(integration.kind IN (${kindsWith(provider => provider.features.artwork)}))`
+
+/** SQL over `integration`: whether the kind of connection can offer photos. Its release's manifest says if it does. */
+export const offersPhotosSql = `(integration.kind IN (${kindsWith(provider => provider.features.photos === 'module')}))`
 
 const historyCapabilities = ['history.sample.v1', 'history.envelope.v1', 'history.delta.v1', 'history.state.v1']
 /** SQL over `integration` and `resource`: whether the resource's connection can report its bounded history. */

@@ -9,25 +9,39 @@
     "url": "https://open-meteo.com/"
   },
   "repository": "satorusaka/haku",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "compatibility": {
     "serverMajor": 1
   },
   "sdk": "0.1.0",
   "widgets": [],
   "connection": {
-    "household": true
+    "household": true,
+    "settings": [
+      {
+        "key": "places",
+        "label": "Other places",
+        "type": "choices",
+        "maxItems": 10,
+        "placeholder": "Add a city",
+        "required": false
+      }
+    ]
   },
   "runtime": {
     "module": {
       "path": "release/runtime.js",
-      "sha256": "d792cc7636fa6f89289ba3c75a7ec396fce5a495886303db13bb208f37a3c47a"
+      "sha256": "677670512993e0e016993bcdb26683a6be1d7c844bc26da64b7d95d7630e453a"
     },
     "refreshSeconds": 900,
     "network": [
       {
         "host": "api.open-meteo.com",
         "purpose": "Weather forecasts"
+      },
+      {
+        "host": "geocoding-api.open-meteo.com",
+        "purpose": "City search"
       }
     ],
     "location": {

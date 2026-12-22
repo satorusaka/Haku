@@ -65,10 +65,13 @@ services:
       HAKU_V1_GITHUB_CLIENT_ID: ${HAKU_V1_GITHUB_CLIENT_ID:-}
       HAKU_V1_EXTENSION_AUTO_UPDATES: ${HAKU_V1_EXTENSION_AUTO_UPDATES:-}
       HAKU_TRUSTED_PROXIES: ${HAKU_TRUSTED_PROXIES:-}
+      HAKU_CACHE_DIR: /var/cache/haku
       HAKU_HOST: "0.0.0.0"
       HAKU_PORT: "8080"
       HAKU_SECRET_FILE: /run/secrets/haku_encryption_key
     secrets: [db_app_password, haku_encryption_key]
+    volumes:
+      - v1_cache:/var/cache/haku
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health/ready', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s
@@ -87,6 +90,8 @@ networks:
 
 volumes:
   v1_pg_data: {}
+  # Photos from connections, up to 2 GiB. Safe to delete, and not part of a backup.
+  v1_cache: {}
 
 secrets:
   db_bootstrap_password:

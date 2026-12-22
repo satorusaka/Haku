@@ -9,6 +9,9 @@ describe("backgrounds in Studio", () => {
     expect(describeBackground({ ...backgroundOf("image", "00000000-0000-4000-8000-000000000001"), blur: 40 } as never)).toBe("Image · Fill · blur 40%")
     expect(describeBackground(backgroundOf("shader"))).toBe("Mesh gradient")
     expect(describeBackground({ type: "shader", preset: "warp", colors: null, speed: 1 })).toBe("Warp")
+    const photos = (show: string, picks: object[]) => describeBackground({ type: "photos", source: { integrationId: "", show, picks } } as never)
+    expect(photos("collections", [{ kind: "album", id: "a", label: "Holidays 2025" }, { kind: "favourites", label: "Favourites" }])).toBe("Holidays 2025, Favourites")
+    expect(photos("photos", [{ kind: "photo", id: "a" }, { kind: "photo", id: "b" }])).toBe("2 photos")
   })
 
   it("checks uploads before sending them", () => {

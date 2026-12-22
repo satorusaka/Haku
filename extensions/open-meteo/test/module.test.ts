@@ -109,3 +109,86 @@ test('says so when Open-Meteo is down', async () => {
   await module.catalog()
   await assert.rejects(module.refresh(), /answered 503/)
 })
+
+const london = { value: '51.51,-0.13', label: 'London', detail: 'England, United Kingdom' }
+const tokyo = { value: '35.69,139.69', label: 'Tokyo', detail: 'Japan' }
+
+test('searches cities by name for other places', async () => {
+  await using module = await startModule({ household, now, respond: () => Response.json({ results: [
+    { id: 2643743, name: 'London', latitude: 51.50853, longitude: -0.12574, timezone: 'Europe/London', country: 'United Kingdom', admin1: 'England' },
+    { id: 6058560, name: 'London', latitude: 42.98339, longitude: -81.23304, timezone: 'America/Toronto', country: 'Canada', admin1: 'Ontario' },
+    { id: 1880252, name: 'Singapore', latitude: 1.28967, longitude: 103.85007, timezone: 'Asia/Singapore', country: 'Singapore' },
+  ] }) })
+  assert.deepEqual(await module.search('places', 'Lond'), [
+    london,
+    { value: '42.98,-81.23', label: 'London', detail: 'Ontario, Canada' },
+    { value: '1.29,103.85', label: 'Singapore' },
+  ])
+  const { url } = module.requests[0]!
+  assert.equal(url.origin + url.pathname, 'https://geocoding-api.open-meteo.com/v1/search')
+  assert.equal(url.searchParams.get('name'), 'Lond')
+})
+
+test('lists one result for each spot', async () => {
+  await using module = await startModule({ household, now, respond: () => Response.json({ results: [
+    { name: 'London', latitude: 51.50853, longitude: -0.12574, country: 'United Kingdom', admin1: 'England' },
+    { name: 'City of Westminster', latitude: 51.5085, longitude: -0.1257, country: 'United Kingdom', admin1: 'England' },
+  ] }) })
+  assert.deepEqual((await module.search('places', 'London')).map(({ label }) => label), ['London'])
+})
+
+test('finds nothing for a name too short or unknown', async () => {
+  await using module = await startModule({ household, now, respond: () => Response.json({ generationtime_ms: 0.4 }) })
+  assert.deepEqual(await module.search('places', ' L '), [])
+  assert.equal(module.requests.length, 0)
+  assert.deepEqual(await module.search('places', 'Qwxyz'), [])
+})
+
+test('says so when the city search is down', async () => {
+  await using module = await startModule({ household, now, respond: () => new Response('', { status: 503 }) })
+  await assert.rejects(module.search('places', 'London'), /answered 503/)
+})
+
+test('offers each other place after home, in the Owner’s order', async () => {
+  await using module = await startModule({ household, now, settings: { places: [tokyo, london] }, respond: () => answer() })
+  const resources = await module.catalog()
+  assert.deepEqual(resources.map(({ key, label }) => [key, label]), [['home', 'Home'], ['35.69,139.69', 'Tokyo'], ['51.51,-0.13', 'London']])
+  assert.deepEqual(resources.map(({ order }) => order), [0, 1, 2])
+})
+
+test('reports a place under its own name, days and time zone', async () => {
+  await using module = await startModule({ household, now, settings: { places: [london] }, respond: ({ url }) =>
+    url.searchParams.get('timezone') === 'auto'
+      ? answer(forecast => {
+        Object.assign(forecast, { utc_offset_seconds: 0, timezone: 'Europe/London' })
+        forecast.current.temperature_2m = 7
+      }) : answer() })
+  await module.catalog()
+  const [home, away] = (await module.refresh()).map(({ key, value }): Record<string, any> => ({ ...value as object, key }))
+  assert.deepEqual([home!.key, home!.location, home!.temperature, home!.timeZone], ['home', 'Home', 31.2, undefined])
+  assert.deepEqual([away!.key, away!.location, away!.temperature, away!.timeZone], ['51.51,-0.13', 'London', 7, 'Europe/London'])
+  assert.equal(away!.daily[0].time, '2026-12-22T12:00:00.000Z')
+  const { url } = module.requests.find(request => request.url.searchParams.get('timezone') === 'auto')!
+  assert.deepEqual([url.searchParams.get('latitude'), url.searchParams.get('longitude')], ['51.51', '-0.13'])
+})
+
+test('one place failing keeps the others', async () => {
+  await using module = await startModule({ household, now, settings: { places: [london, tokyo] }, respond: ({ url }) =>
+    url.searchParams.get('latitude') === '51.51' ? new Response('', { status: 503 }) : answer() })
+  await module.catalog()
+  assert.deepEqual((await module.refresh()).map(({ key }) => key), ['home', '35.69,139.69'])
+  assert.ok(module.logs.some(({ message }) => /London.*503/.test(message)))
+})
+
+test('other places work before the household has a location', async () => {
+  await using module = await startModule({ now, settings: { places: [london] }, respond: () => answer() })
+  await module.catalog()
+  assert.deepEqual((await module.refresh()).map(({ key }) => key), ['51.51,-0.13'])
+})
+
+test('reads home and ten places in one go', async () => {
+  const places = Array.from({ length: 10 }, (_, index) => ({ value: `${index}.5,10.25`, label: `Place ${index}` }))
+  await using module = await startModule({ household, now, settings: { places }, respond: () => answer() })
+  await module.catalog()
+  assert.equal((await module.refresh()).length, 11)
+})

@@ -11,12 +11,23 @@
 | Solid colour | `color` |
 | Image | `imageId` of an uploaded background image, `fit` (fill or fit), `focus` (0–1 on each axis, kept in view when cropped), `dim` (0–80%), `blur` (0–100, a Gaussian blur of up to 4% of the image's drawn width; the server makes the blurred copy for displays, Studio previews it with CSS) |
 | Shader | A Paper Shaders `preset` (mesh gradient, grain gradient, warp or dot orbit), `colors` (2–4, or null for a ramp of the display key colour) and `speed` (0–2) |
+| Photos | A photo selection: `source` (a connection's `integrationId`, `show` for collections or chosen photos, and the `picks` with their labels), `order` (shuffle, newest or oldest), `interval` (30 seconds to a day, 5 minutes by default) and `orientation` (`match` prefers photos shaped like the screen). Also `dim` and `blur`, as for images |
 
 **Images.** Anyone signed in can upload JPEG, PNG, WebP or AVIF up to 20 MiB. The server never keeps the upload: it applies the orientation, removes metadata and stores WebP renditions (quality 90, smart chroma subsampling) at 640, 1280, 1920, 2560 and 3840 px wide plus the image's own width when that falls between them (never enlarged), in PostgreSQL so backup and restore cover them, under a 1 GiB household cap. Displays send their screen size in device pixels and get the smallest rendition that covers it once cropped to fill; Low power sends CSS pixels. A paired display can load only images its active revision shows, and caches them for offline use. An image can't be deleted while a draft or active revision shows it, and images uploaded more than 30 days ago that nothing refers to are removed by maintenance. HEIC isn't accepted because the image library the server uses can't decode it.
 
+**Photos** (HAK-543) come from a connection whose extension [offers them](../sdk/runtime-modules.md#photos), such as an Immich server.
+
+- Saving display settings or publishing a page records what the display shows. The server asks the extension for those photos and keeps the list: up to 5,000, checked every hour for collections. Chosen photos are listed once, and again only when the connection's settings or its extension change. If the service doesn't answer, the photos already listed stay, and Haku asks again in five minutes.
+- Equal selections on one connection share a list. A list no display shows is removed.
+- A display reads which lists it has in `GET /api/v1/runtime/settings`, reads each list in the order it plays, and loads photos at its screen size. It can load no other photos. Each display has its own shuffle, which holds still when photos join.
+- Photos are fetched when a display first needs them, turned upright, stripped of metadata and made at the same widths and quality as uploaded images. They always fill the screen, cropped around the photo's own focus point or the centre. They are kept in a cache on disk, up to 2 GiB, least recently used first out, and not backed up.
+- Editors can pick from any connection that offers photos. A connection can't be removed while a display shows its photos, and an extension update that drops a kind of pick in use is refused.
+
+Displays don't play photos yet (HAK-546): a Photos background shows a gradient of the key colour. Studio's controls follow in HAK-545 and HAK-547.
+
 **Shaders** are capped at 30 fps, show a still frame in Low power, under reduced motion and behind the screen saver, and fall back to their first colour without WebGL.
 
-Gradients, slideshows (an album or Immich) and external image providers such as Wallhaven remain candidates. An extension can contribute a [background provider](integration-system.md) independently of its widgets; provider contracts remain open.
+Gradients and wallpaper services such as Wallhaven remain candidates.
 
 ## Themes and component surfaces
 

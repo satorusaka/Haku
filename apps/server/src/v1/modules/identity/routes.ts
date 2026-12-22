@@ -14,6 +14,9 @@ import type { ExtensionOptions } from '../extensions/routes.ts'
 import { registerDisplayRoutes } from '../displays/routes.ts'
 import { registerDisplaySettingsRoutes } from '../displays/settings-routes.ts'
 import { registerBackgroundRoutes } from '../backgrounds/routes.ts'
+import { registerPhotoRoutes } from '../photos/routes.ts'
+import { createPhotoService } from '../photos/service.ts'
+import type { PhotoOptions } from '../photos/service.ts'
 import { registerPairingRoutes } from '../displays/pairing-routes.ts'
 import { registerNotificationRoutes } from '../notifications/feed.ts'
 import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
@@ -82,6 +85,8 @@ export type LocalIdentityOptions = {
   commands?: ReturnType<typeof createRuntimeCommands>
   displayEvents?: DisplayEvents
   extensions?: ExtensionOptions
+  /** The photo cache's folder and size (HAK-543). */
+  photos?: PhotoOptions
 }
 
 function setCookie(reply: FastifyReply, token: string) {
@@ -101,7 +106,11 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   let setup = options.setup
   const limits = createAuthLimits()
   const changes = createRuntimeChanges()
+  const photos = options.integrations && createPhotoService(pool, options.integrations, options.photos ?? {}, {
+    changed: id => changes.emit('display', id), warn: message => app.log.warn(message),
+  })
   const unsubscribe = options.integrations?.subscribe((id, change) => {
+    if (change.kind === 'state') photos?.wake()
     changes.emit('integration', id)
     noticeStudio(null, ...integrationNotices(id, change))
     if (change.kind === 'values') noticeStudioValues(change.resourceIds)
@@ -111,6 +120,8 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   const unsubscribeRotations = options.displayEvents?.subscribe(id => changes.emit('display', id))
   const unsubscribeTargets = changes.subscribe(change => {
     if (change.type === 'display' || change.type === 'space') options.displayEvents?.invalidate()
+    // A display may show photos Haku hasn't listed yet.
+    if (change.type === 'display') photos?.wake()
     // Extensions that ask for the household location reconnect with the new one.
     if (change.type === 'household') options.integrations?.householdChanged().catch(() => undefined)
   })
@@ -119,6 +130,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
     unsubscribeCommands?.()
     unsubscribeRotations?.()
     unsubscribeTargets()
+    await photos?.close()
   })
   await app.register(cookie)
   await app.register(websocket, {
@@ -392,6 +404,7 @@ export async function localIdentityRoutes(app: FastifyInstance, options: LocalId
   registerDisplayRoutes(app, pool, cursorKey, changes)
   registerDisplaySettingsRoutes(app, pool, changes)
   registerBackgroundRoutes(app, pool, cursorKey)
+  if (photos) registerPhotoRoutes(app, pool, photos)
   registerPairingRoutes(app, pool, cursorKey, changes)
   registerNotificationRoutes(app, pool)
   registerResourceRoutes(app, pool, cursorKey, changes, options.integrations?.observations)

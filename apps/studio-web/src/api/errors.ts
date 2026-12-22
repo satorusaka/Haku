@@ -31,6 +31,8 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
       return "This version of Studio doesn’t match the server. Reload the page to update it."
     case "IMAGE_STORAGE_FULL":
       return "Background images have used the household’s 1 GB. Delete images you no longer use, then try again."
+    case "INTEGRATION_NOT_CONNECTED":
+      return "This integration isn’t connected. Try again once it is."
     case "IMAGE_IN_USE":
       return "A draft or a published display shows this image. Choose another background there first."
     case "INVALID_IMAGE":
@@ -135,7 +137,7 @@ export function problemMessage(error: unknown, context: ProblemContext = "load")
     case "SIGN_IN_NOT_REVOCABLE":
       return "This provider can’t be signed out. Remove the connection to end its sign-in."
     case "EXTENSION_UPDATE_BLOCKED":
-      return "Some published displays can’t take this release’s widgets, and it changes the extension’s code. Fix and publish those displays, then update."
+      return "Some published displays use widgets or photos this release no longer offers. Change and publish those displays, then update."
     case "EXTENSION_CAPABILITY_IN_USE":
       return "Widgets still use a capability this would remove. Remove those widgets first, or keep a release that defines it."
     case "EXTENSION_ALREADY_INSTALLED":

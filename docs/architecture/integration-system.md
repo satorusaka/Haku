@@ -4,7 +4,7 @@
 
 For example, a light capability might expose an on/off state, optional brightness, availability, and typed toggle or set-brightness actions. A component instance binds to a configured light resource. The server resolves the binding and supplies normalized values. The presentation does not depend on a provider-specific API response or handle provider credentials.
 
-Adapters can also make background providers available independently of widgets. For example, an Immich adapter could expose album data and a slideshow provider for separate uses. Integrations generally live at installation scope. Optional Spaces can help group or select resources and do not require exclusive integration ownership.
+An extension can offer photos for backgrounds independently of its widgets, such as the albums of an Immich server ([Photos](../sdk/runtime-modules.md#photos)). Integrations generally live at installation scope. Optional Spaces can help group or select resources and do not require exclusive integration ownership.
 
 ## First MVP integration
 

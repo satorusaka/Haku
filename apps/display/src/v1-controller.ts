@@ -36,7 +36,7 @@ type Pending = { deadline: number; settle: (status: Settled) => void }
 const settledStatuses = new Set<string>(['confirmed', 'different', 'failed', 'unknown', 'canceled'])
 
 /** onSettings runs for each settings frame: the server's display settings or household schedule changed (ADR-030). */
-export function createV1DisplayController(displayId: string, { onSettings }: { onSettings?: (versions: { version: number; householdVersion: number }) => void } = {}) {
+export function createV1DisplayController(displayId: string, { onSettings }: { onSettings?: (versions: { version: number; householdVersion: number; photosVersion?: string }) => void } = {}) {
   const listeners = new Set<() => void>()
   let queued = false
   let changed = true
@@ -347,7 +347,7 @@ export function createV1DisplayController(displayId: string, { onSettings }: { o
           if (frame.type === 'navigation') applyNavigation(frame)
           // The Owner pressed Reload screen in Studio (HAK-412): load the app again from the start.
           if (frame.type === 'reload') { stop(); location.reload() }
-          if (frame.type === 'settings') onSettings?.({ version: frame.version, householdVersion: frame.householdVersion })
+          if (frame.type === 'settings') onSettings?.({ version: frame.version, householdVersion: frame.householdVersion, photosVersion: frame.photosVersion })
           if (frame.type === 'command.result' && view.value?.revisionId === frame.revisionId) {
             timers.get(frame.commandId)?.settle(frame.outcome)
           }
