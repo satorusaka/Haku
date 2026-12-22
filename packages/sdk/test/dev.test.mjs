@@ -45,3 +45,26 @@ test('the dev runner prints the catalog and reports, and flags what Haku would d
   assert.match(text, /store: 1 entries/)
   assert.equal(problems, 2)
 })
+
+test('the dev runner browses a photo source and resolves its first collection', async t => {
+  const folder = mkdtempSync(join(tmpdir(), 'haku-runtime-dev-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const code = `globalThis.__module = { catalog: () => [], refresh: () => [],
+    browse: () => ({ collections: [{ kind: 'album', id: 'a1', label: 'Holidays', count: 2, group: 'Albums' }, { kind: 'person', id: 'p1', label: 'Ann' }] }),
+    resolve: () => ({ photos: ['one', 'two'].map(id => ({ id, width: 40, height: 30, image: 'https://tracker.example.net/' + id })) }),
+  }`
+  writeFileSync(join(folder, 'runtime.js'), code)
+  writeFileSync(join(folder, 'haku-extension.json'), JSON.stringify({
+    formatVersion: 1, id: 'example.photos', title: 'Photos', repository: 'example/photos', version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
+    runtime: { module: { path: 'runtime.js', sha256: createHash('sha256').update(code).digest('hex') }, photos: { picks: ['album'] } },
+  }))
+  const lines = []
+  const problems = await runDev([folder, '--photos', ''], line => lines.push(line))
+  const text = lines.join('\n')
+  assert.match(text, /photos top: 1 collections/)
+  assert.match(text, /✗ collections: declare person/)
+  assert.match(text, /\[Albums\] Holidays · 2 · album a1/)
+  assert.match(text, /resolve Holidays: 2 photos/)
+  assert.match(text, /✗ one: Haku could not fetch its image/, 'its host is not declared')
+  assert.equal(problems, 2)
+})

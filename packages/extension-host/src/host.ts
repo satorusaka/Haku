@@ -28,6 +28,10 @@ const readable = [here, packageRoot('quickjs-emscripten-core'), packageRoot('@ji
 // Source here, compiled in the `haku-sdk` package.
 const runnerPath = `${here}/runner.${import.meta.url.endsWith('.ts') ? 'ts' : 'js'}`
 const startDeadlineMs = 10_000
+/** Handlers that shape hundreds of items get more CPU time than the rest. */
+const cpuBudget: Partial<Record<RunnerHandler, 'catalogCpuMs' | 'resolveCpuMs'>> = {
+  catalog: 'catalogCpuMs', history: 'catalogCpuMs', browse: 'catalogCpuMs', search: 'catalogCpuMs', resolve: 'resolveCpuMs',
+}
 
 export type RunnerStore = Map<string, string>
 export type CallResult = {
@@ -168,8 +172,7 @@ export async function startRunner(options: {
     call(handler: RunnerHandler, args: unknown[], values?: Record<string, string>): Promise<CallResult> {
       if (exited) return Promise.resolve({ error: 'The runner stopped.', cpuMs: 0, wallMs: 0 })
       const id = `c${nextCall++}`
-      // A history report can carry hundreds of items to shape, so it gets the catalog's budget.
-      const cpuMs = handler === 'catalog' || handler === 'history' ? limits.catalogCpuMs : limits.callCpuMs
+      const cpuMs = limits[cpuBudget[handler] ?? 'callCpuMs']
       const done = new Promise<CallResult>(resolve => pending.set(id, resolve))
       const signIn = broker.oauth()
       const data = { settings: values ? readSettings(values) : settings, household, oauth: signIn ? { signedIn: signIn.signedIn } : null }

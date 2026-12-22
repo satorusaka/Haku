@@ -5,6 +5,7 @@ import type { IncomingMessage, RequestOptions } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { createDevices, Refused } from './devices.ts'
 import type { Destination, DeviceOptions } from './devices.ts'
+import type { PhotoImage } from '@haku/contracts'
 import type { RunnerLimits } from './protocol.ts'
 
 const headerName = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/
@@ -48,6 +49,9 @@ export function createBroker(options: BrokerOptions) {
   const oauthHandle = new RegExp(`(\\u2063|%E2%81%A3)haku-secret(:|%3A)${nonce}(:|%3A)oauth(\\u2063|%E2%81%A3)`, 'i')
   const jar = new Map<string, Map<string, string>>()
   let inFlight = 0
+  /** Stands in for the nonce in a handle Haku keeps: the nonce changes with every run. */
+  const savedNonce = 'saved'
+  const savedHandle = new RegExp(`(haku-secret(?::|%3A))${savedNonce}(?=:|%3A)`, 'gi')
   let tokens = limits.burst
   let refilled = clock()
   const stats = { requests: 0, refused: 0, bytesIn: 0, refusedBy: Object.create(null) as Record<string, number> }
@@ -75,12 +79,36 @@ export function createBroker(options: BrokerOptions) {
     tokens -= 1
   }
 
+  async function fetchImage(raw: string, signal: AbortSignal, photo = false) {
+    if (signal.aborted) return undefined
+    try {
+      const response = await requestFor(raw, photo)
+      return response.status === 200 && /^image\//i.test(response.headers['content-type'] ?? '') ? response.body : undefined
+    } catch (error) {
+      if (error instanceof Refused) refuse(raw)
+      return undefined
+    }
+  }
+
   async function fetchFor(raw: string): Promise<BrokerResponse> {
     const response = await requestFor(raw)
     return { ...response, body: response.body.toString('utf8') }
   }
 
-  async function requestFor(raw: string): Promise<RawResponse> {
+  /** A turn to fetch a photo: a few at once, apart from the module's own requests, so a grid of thumbnails waits instead of failing. */
+  let fetchingPhotos = 0
+  const photoQueue: (() => void)[] = []
+  async function photoTurn() {
+    if (fetchingPhotos < limits.photosInFlight) fetchingPhotos++
+    else await new Promise<void>(resolve => photoQueue.push(resolve))
+    return () => {
+      const next = photoQueue.shift()
+      if (next) next()
+      else fetchingPhotos--
+    }
+  }
+
+  async function requestFor(raw: string, photo = false): Promise<RawResponse> {
     const request = JSON.parse(raw) as { url?: unknown; method?: unknown; headers?: unknown; body?: unknown }
     stats.requests++
     const url = typeof request.url === 'string' ? URL.parse(request.url) : null
@@ -88,9 +116,9 @@ export function createBroker(options: BrokerOptions) {
     if (!['http:', 'https:'].includes(url.protocol)) throw new Refused(`Protocol ${url.protocol} is not allowed.`)
     const method = String(request.method ?? 'GET').toUpperCase()
     if (!methods.has(method)) throw new Refused(`Method ${method} is not allowed.`)
-    if (inFlight >= limits.inFlight) throw new Refused('Too many requests in flight.')
+    if (!photo && inFlight >= limits.inFlight) throw new Refused('Too many requests in flight.')
     take()
-    inFlight++
+    if (!photo) inFlight++
     try {
       const to = await devices.check(url)
       if (signIn && oauthHandle.test(raw)) secrets.get('oauth')!.value = await accessToken()
@@ -108,15 +136,15 @@ export function createBroker(options: BrokerOptions) {
       const body = typeof request.body === 'string' ? substitute(request.body, to.destination) : undefined
       const cookies = jar.get(url.origin)
       if (cookies?.size) headers.cookie = [...cookies].map(([key, value]) => `${key}=${value}`).join('; ')
-      return await send(url, to, method, path, headers, body)
-    } finally { inFlight-- }
+      return await send(url, to, method, path, headers, body, photo ? limits.photoBytes : limits.responseBytes)
+    } finally { if (!photo) inFlight-- }
   }
 
-  async function send(url: URL, to: Destination, method: string, path: string, headers: Record<string, string>, body?: string): Promise<RawResponse> {
+  async function send(url: URL, to: Destination, method: string, path: string, headers: Record<string, string>, body?: string, maxBytes = limits.responseBytes): Promise<RawResponse> {
     const secure = url.protocol === 'https:'
     if (options.respond) {
       const response = await options.respond({ url: url.origin + path, method, headers, body })
-      if (response.body.length > limits.responseBytes) throw new Refused(`The response from ${url.host} is over ${limits.responseBytes} bytes.`)
+      if (response.body.length > maxBytes) throw new Refused(`The response from ${url.host} is over ${maxBytes} bytes.`)
       stats.bytesIn += response.body.length
       return response
     }
@@ -135,9 +163,9 @@ export function createBroker(options: BrokerOptions) {
         let size = 0
         res.on('data', (chunk: Buffer) => {
           size += chunk.length
-          if (size > limits.responseBytes) {
+          if (size > maxBytes) {
             res.destroy()
-            reject(new Refused(`The response from ${url.host} is over ${limits.responseBytes} bytes.`))
+            reject(new Refused(`The response from ${url.host} is over ${maxBytes} bytes.`))
           } else chunks.push(chunk)
         })
         res.on('error', () => reject(new Error(`${url.host} closed the connection.`)))
@@ -295,16 +323,18 @@ export function createBroker(options: BrokerOptions) {
      * requests, secret handles included, from the module's rate budget. Undefined unless it answers 200 with an image.
      * The bytes never pass through the sandbox.
      */
-    async image(reference: string, signal: AbortSignal) {
-      if (signal.aborted) return undefined
-      try {
-        const response = await requestFor(JSON.stringify({ url: reference }))
-        return response.status === 200 && /^image\//i.test(response.headers['content-type'] ?? '') ? response.body : undefined
-      } catch (error) {
-        if (error instanceof Refused) refuse(JSON.stringify({ url: reference }))
-        return undefined
-      }
+    image: (reference: string, signal: AbortSignal) => fetchImage(JSON.stringify({ url: reference }), signal),
+    /**
+     * A photo a photo source named (HAK-542), under the same rules as `image` but up to `photoBytes`. A few at once;
+     * the rest wait their turn.
+     */
+    async photo(image: PhotoImage, signal: AbortSignal) {
+      const done = await photoTurn()
+      try { return await fetchImage(JSON.stringify(typeof image === 'string' ? { url: image } : image).replace(savedHandle, `$1${nonce}`), signal, true) }
+      finally { done() }
     },
+    /** What a module answered, with its secret handles made to outlive this run, so `photo` can use them after a restart. */
+    lasting: <T>(value: T) => JSON.parse(JSON.stringify(value).replaceAll(nonce, savedNonce)) as T,
     redact,
     refuse,
     /** Answers a module's request as JSON: the response, or `{ error }`. Never echoes a secret value back. */

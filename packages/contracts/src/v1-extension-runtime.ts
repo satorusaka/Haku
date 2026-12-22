@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { historyCaps, historyKinds, historyResolutions, historyWindows } from './v3/history.ts'
+import { runtimePhotosSchema } from './photos.ts'
 import { isCriticalKind, runtimeEventsSchema, v3EventKinds } from './v3/events.ts'
 
 // What a runtime module may do (ADR-041, HAK-204). Shared by the extension manifest's `runtime` block and the server's
@@ -163,6 +164,8 @@ export const v1ExtensionRuntimeSchema = z.strictObject({
   history: runtimeHistorySchema.default([]),
   /** Host event kinds the module may raise with `ctx.events` (Extension Runtime doc 11, HAK-264). */
   events: runtimeEventsSchema.default([]),
+  /** Photos the module offers for backgrounds and Photos widgets (HAK-542). */
+  photos: runtimePhotosSchema.optional(),
 })
 export type V1ExtensionRuntime = z.infer<typeof v1ExtensionRuntimeSchema>
 

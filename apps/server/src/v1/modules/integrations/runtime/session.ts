@@ -7,7 +7,7 @@ import { historyWindowSpan, negotiateHistory } from '@haku/contracts/v3'
 import type { HistoryRequest } from '@haku/contracts/v3'
 import { shapeHistory } from '@haku/extension-host/history'
 import type { RuntimeHistoryOutcome } from '@haku/extension-host/history'
-import type { ProviderFrame, ProviderInvocation, V2CapabilityRegistry } from '@haku/contracts'
+import type { PhotoImage, PhotoPick, ProviderFrame, ProviderInvocation, V2CapabilityRegistry } from '@haku/contracts'
 import { ProviderProtocolError, createProviderIngress } from '../provider-ingress.ts'
 import { EndpointError } from '../endpoint-policy.ts'
 import type { ConnectionContext } from '../connection-context.ts'
@@ -15,7 +15,9 @@ import type { ProviderEvent, ProviderSessionOutcome } from '../provider-events.t
 import type { OAuthState } from '@haku/extension-host/broker'
 import { startRunner } from '@haku/extension-host/host'
 import { eventsPerCall, keysPerCall } from '@haku/extension-host/protocol'
+import type { RunnerHandler } from '@haku/extension-host/protocol'
 import type { Runner } from '@haku/extension-host/host'
+import { PhotoSourceError, readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
 import type { ConnectionEvent } from '@haku/extension-host/connections'
 import type { RuntimeModuleDefinition, RuntimeModuleRegistry } from '@haku/extension-host/registry'
 import type { RuntimeStore } from './store.ts'
@@ -70,7 +72,7 @@ export type RuntimeStatus = {
   module: string
   startedAt: string
   lastRefreshAt: string | null
-  calls: Record<'catalog' | 'refresh' | 'invoke' | 'message' | 'history' | 'options', number>
+  calls: Record<RunnerHandler, number>
   failedCalls: number
   budgetHits: number
   requests: number
@@ -156,7 +158,7 @@ export async function connectRuntimeModule(
   let emitting: Promise<unknown> = Promise.resolve()
   const startedAt = new Date().toISOString()
   let lastRefreshAt: string | null = null
-  const calls = { catalog: 0, refresh: 0, invoke: 0, message: 0, history: 0, options: 0 }
+  const calls: RuntimeStatus['calls'] = { catalog: 0, refresh: 0, invoke: 0, message: 0, history: 0, options: 0, browse: 0, search: 0, resolve: 0 }
   let failedCalls = 0
   let budgetHits = 0
   let droppedTotal = 0
@@ -174,7 +176,7 @@ export async function connectRuntimeModule(
   }
 
   /** Calls a handler, counting it, its failures and its budget hits for the status page. */
-  async function call(handler: keyof typeof calls, args: unknown[], values?: Record<string, string>) {
+  async function call(handler: RunnerHandler, args: unknown[], values?: Record<string, string>) {
     calls[handler]++
     const result = await runner!.call(handler, args, values)
     if (result.error) {
@@ -290,6 +292,58 @@ export async function connectRuntimeModule(
     return value as { key: string; capabilities?: unknown }[]
   }
 
+  const photoSource = definition.runtime.photos
+  const running = () => baseline && !signal.aborted && runner && !runner.exited ? runner : undefined
+  /** A wrong answer is the module's problem: it shows on the Owner's status page. */
+  function wrong(handler: RunnerHandler, problems: string[]) {
+    if (!problems.length) return
+    failedCalls++
+    log('error', `${handler}: ${problems.slice(0, 5).join(' · ')}${problems.length > 5 ? ` · and ${problems.length - 5} more` : ''}`.slice(0, 500))
+  }
+  async function photoPage(handler: 'browse' | 'search', args: Record<string, unknown>) {
+    const current = running()
+    if (!current) return undefined
+    const result = await call(handler, [args])
+    if (result.error) throw new RuntimeModuleError(moduleProblem(result.error) ?? 'The extension could not list its photos.')
+    try {
+      const { page, problems } = readPhotoPage(handler, result.value, photoSource!.picks)
+      wrong(handler, problems)
+      return current.broker.lasting(page)
+    } catch (error) {
+      if (!(error instanceof PhotoSourceError)) throw error
+      wrong(handler, [error.message])
+      throw new RuntimeModuleError(error.message)
+    }
+  }
+  /**
+   * The photos a module offers (HAK-542), when its manifest declares them. Each answers undefined while the module isn't
+   * running, and throws the module's reason when it fails. Image references keep working after a restart.
+   */
+  const photos = photoSource && {
+    /** One level of the source: null for the top, or a `path` it gave. */
+    browse: (path: string | null, cursor: string | null) => photoPage('browse', { path, cursor }),
+    async search(query: string, cursor: string | null) {
+      if (!photoSource.search) throw new RuntimeModuleError('This extension has no photo search.')
+      return photoPage('search', { query, cursor })
+    },
+    async resolve(picks: PhotoPick[]) {
+      const current = running()
+      if (!current) return undefined
+      try {
+        const { problems, ...resolved } = await resolvePhotos(cursor => call('resolve', [{ picks, cursor }]))
+        wrong('resolve', problems)
+        return current.broker.lasting(resolved)
+      } catch (error) {
+        if (!(error instanceof PhotoSourceError)) throw error
+        throw new RuntimeModuleError(moduleProblem(error) ?? 'The extension could not find its photos.')
+      }
+    },
+    /** The image itself, which never enters the sandbox. Undefined when it isn't one, or is over the limit. */
+    async fetch(image: PhotoImage, photoSignal: AbortSignal) {
+      return running()?.broker.photo(image, AbortSignal.any([photoSignal, signal]))
+    },
+  }
+
   const closed = (async (): Promise<ProviderSessionOutcome> => {
     try {
       const store = saved ? await saved.load(connection.integrationId) : new Map<string, string>()
@@ -360,6 +414,7 @@ export async function connectRuntimeModule(
       return true
     },
     close: () => lifetime.abort(),
+    photos,
     /**
      * Search results for a `choices` setting as the Owner types (doc 12): at most 50 items the module offers, each a
      * value, label and optional detail, meta and group. `values` are the settings as the Owner has them on screen,

@@ -96,6 +96,7 @@ The registry's `runtime` block is the server's own shape: `household` holds the 
 | `storageBytes` | The quota for `ctx.store` in bytes of JSON, at most 16 MiB (default 1 MiB). |
 | `storageVersion` | Optional whole number naming the format of what the module keeps in `ctx.store`. Before an update Haku copies each connection's store; rolling back restores that copy unless both releases declare the same `storageVersion` (HAK-513). Raise it when the new code stores things the older code can't read. |
 | `actions` | Whether Haku calls `invoke` for display commands. |
+| `photos` | Photos the module offers for backgrounds and Photos widgets: `{ "picks", "search" }`. See [Photos](#photos). |
 | `history` | Bounded history the module can fetch from its provider: one offer per kind, `{ "kind", "windows", "resolutions", "maxItems" }`. See [History from the provider](#history-from-the-provider). |
 | `events` | Host event kinds the module may raise: `{ "kind", "suggests", "ends", "timeoutMs" }`. See [Events](#events). |
 | `trustedCertificates` | Registry only: SHA-256 fingerprints of self-signed device certificates, by origin. A refused request names the fingerprint it saw. |
@@ -241,6 +242,50 @@ Haku sets the kind, window, zone, resolution, `maxItems`, `generatedAt` and `rev
 
 Reports are cached per resource and profile until their `freshUntil`, and every reader shares one call. When a later call fails, readers keep the last good report, which already reads as stale. Displays read history at `/api/v1/runtime/resource-history/{resourceId}` for resources their published revision binds, Studio at `/api/v1/spaces/{spaceId}/resource-history/{resourceId}` and `/api/v1/owner/resource-history/{resourceId}`, each with `kind`, `window`, `resolution` and `maxItems` in the query. Only v3 widgets have history inputs, and they run in the v3 lab for now, so nothing published reads these routes yet. Try a module's history with `haku dev --history sample:6h:raw:72`.
 
+### Photos
+
+A photo service, such as Immich, can offer its photos to Haku (HAK-542). Declare which kinds of pick it understands, in its own words, and whether it can search:
+
+```json
+"photos": { "picks": ["album", "favourites", "photo"], "search": true }
+```
+
+A **pick** is one thing to show: `{ "kind": "album", "id": "…" }`, or a kind alone when there is only one, such as favourites. `photo` is a single chosen photo. Haku keeps picks and gives them back; it never reads meaning into them. The module can't tell a background from a widget.
+
+```ts
+export const { catalog, refresh, browse, search, resolve } = defineRuntimeModule<Settings>({
+  // Checks the key. A photo source with nothing else to report lists no resources.
+  async catalog(ctx) { await checkKey(ctx); return [] },
+  refresh: () => [],
+  // What the Owner can pick. path is null for the top, or a path a collection gave.
+  async browse(ctx, { path, cursor }) {
+    return {
+      collections: [{ kind: 'album', id: 'a1', label: 'Holidays', count: 240, thumbnail, path: 'album/a1', group: 'Albums' }],
+      photos: [], next: null,
+    }
+  },
+  // Optional, with "search": true.
+  async search(ctx, { query, cursor }) { return { photos: [{ id: 'p1', image: thumbnail }], next: null } },
+  // Every photo the picks hold now, a page at a time.
+  async resolve(ctx, { picks, cursor }) {
+    return {
+      photos: [{ id: 'p1', width: 4032, height: 3024, takenAt: '2025-07-02T10:00:00Z', place: 'Kyoto', focus: { x: 0.4, y: 0.3 },
+        image: { url: `${server}/api/assets/p1/thumbnail?size=preview`, headers: { 'x-api-key': ctx.secret('apiKey') } } }],
+      missing: [], next: null,
+    }
+  },
+})
+```
+
+- `next` is any text that finds the next page. Haku passes it back as `cursor`, and `null` ends the list. `browse` and `search` give up to 200 collections and 200 photos a page.
+- `resolve` can hold up to 5,000 photos in all. Give about 250 to 500 a page, because one answer is at most 256 KiB. If a page fails, Haku keeps nothing from that round, so a busy service never shrinks an album.
+- List a pick that no longer exists, such as a deleted album, in `missing`. Don't throw for it.
+- `width` and `height` are the photo's size as shown, after any rotation. Haku crops photos to fill, around `focus` or the centre.
+- Images are references, never bytes. An image is a URL, or `{ url, headers }` for a service that takes its key in a header. Haku fetches it under the module's network rules and rate budget, four at a time and up to 25 MB each. `ctx.secret` works in both, and the reference keeps working after a restart.
+- Haku leaves out an item with a wrong shape and says so in the connection's log. The testing kit's `module.photos` throws instead, and `haku dev --photos ''` tries the real service.
+
+Haku reads photo sources, but nothing shows them yet: the Photos background comes next (HAK-543).
+
 ### Connections and exchanges
 
 For devices that push updates or speak their own protocol (HAK-208, HAK-209), Haku holds the socket and the module sees messages:
@@ -251,7 +296,7 @@ For devices that push updates or speak their own protocol (HAK-208, HAK-209), Ha
 
 Data is a string or bytes (`Uint8Array`). Secret handles are replaced in text data, headers, and MQTT usernames and passwords, under the same `sendTo` rules; put a secret in text, because Haku can't rewrite a binary message without breaking its lengths. Each open, send, publish and exchange counts against the request rate. Messages from a device are at most 256 KiB, and arrive at `message(ctx, events)` as `{ connection, type, topic?, data?, reason? }` with `type` one of `open`, `message`, `closed` (with the reason; Haku is reconnecting) or `dropped` (how many messages Haku dropped because the module fell behind; it keeps up to 500). A `wss` or `mqtts` device with a self-signed certificate needs its fingerprint trusted, and Haku checks it before sending anything, the same as for `https`.
 
-Limits per call: 2 s of CPU for `catalog` and `history`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results pass the same checks as any provider's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
+Limits per call: 2 s of CPU for `catalog`, `history`, `browse` and `search`, 5 s for each page of `resolve`, 250 ms for `refresh`, `invoke` and `message`, 15 s of wall time, and a 256 KiB result. The engine has a 48 MB memory cap and a 192 KB stack. Results pass the same checks as any provider's: catalog limits, capability report schemas, and staleness. After 5 failed refreshes in a row, the connection goes offline and Haku retries it with backoff.
 
 ## Events
 

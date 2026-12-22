@@ -5,14 +5,18 @@ export type RunnerLimits = {
   /** The WebAssembly memory the engine may address. The spike showed this, not the heap limit, stops a memory bomb. */
   wasmBytes: number
   stackBytes: number
-  /** CPU time for loading the module, `catalog` and `history`, and `refresh` or `invoke`. */
+  /** CPU time for loading the module, for handlers that shape long lists, for one page of `resolve`, and for the rest. */
   loadCpuMs: number
   catalogCpuMs: number
+  resolveCpuMs: number
   callCpuMs: number
   /** Wall-clock time for one call, including waits on the network. */
   wallMs: number
   resultBytes: number
   responseBytes: number
+  /** The largest photo Haku fetches for a photo source, and how many it fetches at once (HAK-542). */
+  photoBytes: number
+  photosInFlight: number
   requestMs: number
   inFlight: number
   burst: number
@@ -21,11 +25,11 @@ export type RunnerLimits = {
 
 export const defaultRunnerLimits: RunnerLimits = {
   heapBytes: 32 * 1024 * 1024, wasmBytes: 48 * 1024 * 1024, stackBytes: 192 * 1024,
-  loadCpuMs: 1000, catalogCpuMs: 2000, callCpuMs: 250, wallMs: 15_000, resultBytes: 256 * 1024,
-  responseBytes: 2 * 1024 * 1024, requestMs: 10_000, inFlight: 4, burst: 300, perMinute: 600,
+  loadCpuMs: 1000, catalogCpuMs: 2000, resolveCpuMs: 5000, callCpuMs: 250, wallMs: 15_000, resultBytes: 256 * 1024,
+  responseBytes: 2 * 1024 * 1024, photoBytes: 25 * 1024 * 1024, photosInFlight: 4, requestMs: 10_000, inFlight: 4, burst: 300, perMinute: 600,
 }
 
-export type RunnerHandler = 'catalog' | 'refresh' | 'invoke' | 'message' | 'history' | 'options'
+export type RunnerHandler = 'catalog' | 'refresh' | 'invoke' | 'message' | 'history' | 'options' | 'browse' | 'search' | 'resolve'
 
 /** Messages from the server to a runner. */
 export type RunnerRequest =

@@ -58,6 +58,11 @@ export {
 } from './v1-extensions.ts'
 export type { ApiKeyCreate, V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1ExtensionManifest, V1LocationSettingValue, V1SettingChoice } from './v1-extensions.ts'
 export {
+  chosenPhotoKind, photoCollectionSchema, photoCursorSchema, photoImageSchema, photoPageMax, photoPathSchema, photoPickKindSchema, photoPickSchema,
+  photoThumbnailSchema, resolvedPhotosMax, runtimePhotosSchema, sourcePhotoSchema,
+} from './photos.ts'
+export type { PhotoCollection, PhotoImage, PhotoPick, PhotoThumbnail, SourcePhoto } from './photos.ts'
+export {
   runtimeHistorySchema,
   runtimeHostSchema, runtimeIssues, runtimeLocalSchema, runtimeNetworkSchema, runtimeProtocols, runtimeRefreshSecondsSchema,
   runtimeOAuthHost, runtimeOAuthIssues, runtimeOAuthReservedParams, runtimeOAuthSchema, runtimeSettingKeySchema, runtimeStorageBytesSchema, runtimeWidening,

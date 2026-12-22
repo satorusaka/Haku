@@ -1,8 +1,8 @@
 // `haku dev`: runs an extension's module on the author's machine against its real service, with the sandbox, request
 // checker and limits Haku uses (HAK-214). It prints the catalog, each report and whether Haku would accept it, the
 // requests refused and the module's log. --history asks every listed key for a profile
-// (kind:window:resolution:maxItems), and --search runs the module's `options` for a choices setting. Nothing is
-// installed and no Haku server is needed. The settings file is a JSON object of the values an Owner would type, secrets
+// (kind:window:resolution:maxItems), --search runs the module's `options` for a choices setting, and
+// --photos browses a photo source and resolves its first collection. Nothing is installed and no Haku server is needed. The settings file is a JSON object of the values an Owner would type, secrets
 // included; they stay on this machine.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -13,9 +13,11 @@ import { summarizeHistory } from '@haku/contracts/v3'
 import type { HistoryRequest } from '@haku/contracts/v3'
 import { askHistory, checkCatalog, checkReports } from '@haku/extension-host/check'
 import { startRunner } from '@haku/extension-host/host'
-import type { RunnerStore } from '@haku/extension-host/host'
+import type { Runner, RunnerStore } from '@haku/extension-host/host'
 import { keysPerCall } from '@haku/extension-host/protocol'
+import { readPhotoPage, resolvePhotos } from '@haku/extension-host/photos'
 import { runtimeDeclarationFromManifest } from '@haku/extension-host/registry'
+import type { RuntimeDeclaration } from '@haku/extension-host/registry'
 import { checkSettings } from '@haku/extension-host/settings'
 import { ExtensionProblem, openRelease } from '../release-files.ts'
 
@@ -24,7 +26,7 @@ type Out = (line: string) => void
 export async function runDev(argv: string[], out: Out = line => console.log(line)) {
   const { values: flags, positionals } = parseArgs({
     args: argv, allowPositionals: true,
-    options: { settings: { type: 'string' }, household: { type: 'string' }, refreshes: { type: 'string', default: '1' }, key: { type: 'string', multiple: true }, history: { type: 'string', multiple: true }, search: { type: 'string', multiple: true } },
+    options: { settings: { type: 'string' }, household: { type: 'string' }, refreshes: { type: 'string', default: '1' }, key: { type: 'string', multiple: true }, history: { type: 'string', multiple: true }, search: { type: 'string', multiple: true }, photos: { type: 'string' } },
   })
   const folder = resolve(positionals[0] ?? '.')
   const { manifest, module: code, capabilities } = await openRelease(folder)
@@ -98,11 +100,39 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
       out(`search ${text}: ${options.length} options in ${result.cpuMs} ms CPU${options.length > 50 ? ' (Haku keeps 50)' : ''}`)
       for (const option of options.slice(0, 10)) out(`  ${option?.group ? `[${option.group}] ` : ''}${option?.value} · ${option?.label}${option?.detail ? ` · ${option.detail}` : ''}${option?.meta ? ` · ${option.meta}` : ''}`)
     }
+    if (flags.photos !== undefined) problems += await tryPhotos(runner, runtime, flags.photos, out)
     const stats = runner.broker.stats
     out(`requests: ${stats.requests}, refused: ${stats.refused}${Object.keys(stats.refusedBy).length ? ` (${Object.entries(stats.refusedBy).map(([host, count]) => `${host} ×${count}`).join(', ')})` : ''}, ${stats.bytesIn} bytes in`)
     out(`store: ${store.size} entries`)
   } finally { runner.stop() }
   return problems
+}
+
+/** Browses a photo source at a path (the top for an empty one), then resolves the first collection there and fetches one photo. */
+async function tryPhotos(runner: Runner, runtime: RuntimeDeclaration, path: string, out: Out) {
+  if (!runtime.photos) { out('photos: ✗ the extension has no runtime.photos'); return 1 }
+  try {
+    const { value, error, cpuMs } = await runner.call('browse', [{ path: path || null, cursor: null }])
+    if (error !== undefined) throw new Error(error)
+    const { page, problems } = readPhotoPage('browse', value, runtime.photos.picks)
+    out(`photos ${path || 'top'}: ${page.collections.length} collections, ${page.photos.length} photos${page.next === null ? '' : ', more to come'} in ${cpuMs} ms CPU`)
+    for (const problem of problems) out(`  ✗ ${problem}`)
+    for (const item of page.collections.slice(0, 20)) {
+      out(`  ${item.group ? `[${item.group}] ` : ''}${item.label}${item.count === undefined ? '' : ` · ${item.count}`} · ${item.kind}${item.id === undefined ? '' : ` ${item.id}`}${item.path === undefined ? '' : ` · path ${item.path}`}`)
+    }
+    const [first] = page.collections
+    if (!first) return problems.length
+    const { photos, missing, truncated, problems: wrong } = await resolvePhotos(cursor =>
+      runner.call('resolve', [{ picks: [{ kind: first.kind, ...(first.id === undefined ? {} : { id: first.id }) }], cursor }]))
+    out(`resolve ${first.label}: ${photos.length} photos${truncated ? ' (Haku keeps 5,000)' : ''}${missing.length ? ', but the collection is missing' : ''}`)
+    for (const problem of wrong.slice(0, 10)) out(`  ✗ ${problem}`)
+    const image = photos[0] && await runner.broker.photo(photos[0].image, AbortSignal.timeout(30_000))
+    if (photos[0]) out(image ? `  ✓ ${photos[0].id} · ${Math.ceil(image.length / 1024)} KB` : `  ✗ ${photos[0].id}: Haku could not fetch its image`)
+    return problems.length + wrong.length + (photos[0] && !image ? 1 : 0)
+  } catch (error) {
+    out(`photos: failed: ${error instanceof Error ? error.message : error}`)
+    return 1
+  }
 }
 
 function readHousehold(text: string) {
