@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto'
 import { civilDateOf, eventDays, overlaps } from '@haku/contracts/v3'
 import type { CalendarRangeEvent, CalendarRangeReport, CivilRange } from '@haku/contracts/v3'
+import { rangeEvent } from '@haku/extension-host/calendar-dates'
 
 /** The capabilities a calendar from an extension serves: its events, and those events by date. */
 export const calendarEvents = 'calendar.events.v1'
@@ -8,11 +8,11 @@ export const calendarRange = 'calendar.range.v1'
 /** calendar.events.v1 carries at most this many events. */
 const eventsCap = 40
 
-type ReportedEvent = { title?: unknown; start?: unknown; end?: unknown; allDay?: unknown; location?: unknown }
+type ReportedEvent = { start?: unknown }
 
 /**
- * Adds calendar.range.v1 to a calendar that reports calendar.events.v1, so v3 calendar widgets can show it. Extensions
- * speak only calendar.events.v1; Home Assistant answers ranges itself.
+ * Adds calendar.range.v1 to a calendar that reports calendar.events.v1, so v3 calendar widgets can show it. An extension
+ * reports only calendar.events.v1; Haku asks its `calendar` handler for the range, or reads it from those events.
  */
 export function withCalendarRange<T extends { capabilities: string[] }>(resource: T): T {
   return resource.capabilities.includes(calendarEvents) && !resource.capabilities.includes(calendarRange)
@@ -28,16 +28,9 @@ export function rangeFromEvents(value: unknown, label: string, range: CivilRange
   const listed: ReportedEvent[] = Array.isArray((value as { events?: unknown } | null)?.events) ? (value as { events: ReportedEvent[] }).events : []
   const events: CalendarRangeEvent[] = []
   for (const item of listed) {
-    if (typeof item.start !== 'string' || typeof item.end !== 'string' || !Number.isFinite(Date.parse(item.start)) || !Number.isFinite(Date.parse(item.end))) continue
-    const allDay = item.allDay === true
-    const title = typeof item.title === 'string' && item.title.trim() ? item.title.trim().slice(0, 80) : 'Busy'
-    // An all-day event arrives as instants at the household's midnights; the range report keeps civil dates.
-    const start = allDay ? civilDateOf(item.start, zone) : new Date(item.start).toISOString()
-    const end = allDay ? civilDateOf(item.end, zone) : new Date(item.end).toISOString()
-    if (allDay ? end <= start : Date.parse(end) < Date.parse(start)) continue
-    const id = createHash('sha256').update([title, start, end].join('\u0000')).digest('hex').slice(0, 24)
-    const event = { id, title, start, end, allDay, location: typeof item.location === 'string' ? item.location.slice(0, 48) : null, calendarIndex: 0 }
-    if (overlaps(eventDays(event, zone), range) && !events.some(other => other.id === id)) events.push(event)
+    const event = rangeEvent(item, zone)
+    if (!event) continue
+    if (overlaps(eventDays(event, zone), range) && !events.some(other => other.id === event.id)) events.push(event)
   }
   const full = listed.length >= eventsCap
   const today = civilDateOf(now, zone)

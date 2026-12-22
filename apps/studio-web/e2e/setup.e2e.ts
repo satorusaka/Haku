@@ -25,6 +25,34 @@ test("takes a new Owner from an empty server to a page on a screen", async ({ pa
   await page.getByRole("button", { name: "Looks right" }).click()
 
   await expect(page.getByRole("heading", { name: "What should Haku show?" })).toBeVisible()
+  // Weather turns itself on once Haku knows where home is.
+  await page.getByRole("button", { name: "Set location" }).click()
+  const location = page.getByRole("dialog", { name: "Household location" })
+  await location.getByLabel("Latitude").fill("1.3521")
+  await location.getByLabel("Longitude").fill("103.8198")
+  await location.getByRole("button", { name: "Save location" }).click()
+  await expect(page.getByRole("switch", { name: "Weather" })).toBeChecked()
+  await expect(page.getByText("28° and partly cloudy · Open-Meteo")).toBeVisible()
+  // Off stays off, even after a reload.
+  await page.getByRole("switch", { name: "Weather" }).click()
+  await expect(page.getByText("From Open-Meteo")).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole("switch", { name: "Weather" })).not.toBeChecked()
+  await page.getByRole("switch", { name: "Weather" }).click()
+  await expect(page.getByText("28° and partly cloudy · Open-Meteo")).toBeVisible()
+  // The first link connects the Calendar extension; a second joins it.
+  for (const [button, service, field, link, found, now] of [
+    ["Add a calendar", "Google", "Secret address", "https://calendar.google.com/calendar/ical/family/private-0/basic.ics", "Found Family, 5 events", "Family"],
+    ["Add another calendar", "Apple", "Calendar link", "webcal://p01-caldav.icloud.com/published/2/work", "Found Work, 3 events", "Family and Work"],
+  ] as const) {
+    await page.getByRole("button", { name: button }).click()
+    const add = page.getByRole("dialog", { name: "Add a calendar" })
+    await add.getByRole("radio", { name: service }).click()
+    await add.getByLabel(field).fill(link)
+    await expect(add.getByText(found)).toBeVisible()
+    await add.getByRole("button", { name: "Add calendar" }).click()
+    await expect(page.getByText(now, { exact: true })).toBeVisible()
+  }
   if (homeAssistant.origin) {
     await page.getByRole("button", { name: "Connect Home Assistant" }).click()
     const connect = page.getByRole("dialog")
@@ -33,8 +61,8 @@ test("takes a new Owner from an empty server to a page on a screen", async ({ pa
     await connect.getByRole("textbox", { name: /token/i }).fill(homeAssistant.token)
     await connect.getByRole("button", { name: /^(Connect|Add)/ }).last().click()
     await expect(page.getByText("2 things found")).toBeVisible()
-    await page.getByRole("button", { name: "Continue" }).click()
-  } else await page.getByRole("button", { name: "Skip for now" }).click()
+  }
+  await page.getByRole("button", { name: "Continue" }).click()
 
   const kiosk = await (await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } })).newPage()
   await kiosk.goto(origin + "/display")
@@ -50,7 +78,7 @@ test("takes a new Owner from an empty server to a page on a screen", async ({ pa
   await page.getByRole("button", { name: "Add screen" }).click()
 
   await expect(page.getByRole("heading", { name: "Pick a first page" })).toBeVisible()
-  await page.locator("label").filter({ hasText: /^Clock/ }).click()
+  await expect(page.getByRole("radio", { name: /^Home/ })).toBeChecked()
   await page.getByRole("button", { name: "Open in the editor" }).click()
 
   const tour = page.getByRole("dialog", { name: "This is your page" })
@@ -63,6 +91,8 @@ test("takes a new Owner from an empty server to a page on a screen", async ({ pa
   await expect(page.getByRole("heading", { name: "Kitchen is live" })).toBeVisible()
   await expect(kiosk.locator("[data-haku-display-theme]").first()).toBeVisible()
   await expect(kiosk.locator(".pairing-code")).toHaveCount(0)
+  await expect(kiosk.getByText("28°").first()).toBeVisible()
+  await expect(kiosk.getByText("Swimming lesson").first()).toBeVisible()
   await page.getByRole("button", { name: "Go to Overview" }).click()
   await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible()
 

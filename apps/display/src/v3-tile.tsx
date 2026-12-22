@@ -3,7 +3,7 @@
 // display's appearance, `$sun` from the week's sun table, and history and calendar ranges read on request.
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { documentClock } from '@haku/browser/v3'
-import { boundIds, calendarRangeFor, displayPaths, historyFreshUntil, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, widgetResources, type RuntimeResource, type SlotFill } from '@haku/browser/v3-runtime'
+import { boundIds, calendarRangeFor, displayPaths, historyFreshUntil, readAgainMs, readCalendarRange, readHistory, readsOnRequest, serverAsset, slotTexts, widgetResources, type RuntimeResource, type SlotFill } from '@haku/browser/v3-runtime'
 import { gridPitch, gridRect, type GridProfile, type V1RuntimeWidgetState } from '@haku/contracts'
 import { civilDateOf, sunAt, v3GridScale, v3PageSize, type V3Manifest, type V3Registry, type V3SunDay } from '@haku/contracts/v3'
 import { useDisplayStyle, type DisplayWidget } from '@haku/renderer-react'
@@ -58,6 +58,7 @@ function useRequested(manifest: V3Manifest, widget: DisplayWidget, host: Pick<Ti
         return [key, await readCalendarRange(displayPaths, manifest, key, ids, range, abort.signal)]
       }))
       if (abort.signal.aborted) return
+      if (entries.some(([key, resource]) => !manifest.inputs[key]!.history && resource.availability === 'unavailable')) next = Math.min(next, readAgainMs)
       setRequested(previous => Object.fromEntries(entries.map(([key, resource]) => {
         const last = previous[key]
         return [key, resource.availability === 'unavailable' && last?.report && last.id === resource.id ? { ...last, availability: 'stale' as const } : resource]

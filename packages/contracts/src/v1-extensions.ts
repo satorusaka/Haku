@@ -10,11 +10,38 @@ export const extensionDigestSchema = z.string().regex(/^[a-f0-9]{64}$/)
 export const extensionIdSchema = z.string().max(80).regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/)
 export const extensionLabelSchema = z.string().min(1).max(120).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
 /** What a setting holds, and so how Studio asks for it and the server checks it (HAK-233). */
-export const v1ExtensionConnectionSettingTypes = ['text', 'choice', 'number', 'toggle', 'address', 'choices', 'location'] as const
+export const v1ExtensionConnectionSettingTypes = ['text', 'choice', 'number', 'toggle', 'address', 'choices', 'location', 'addresses'] as const
 export type V1ExtensionConnectionSettingType = typeof v1ExtensionConnectionSettingTypes[number]
 const settingOptionSchema = z.strictObject({
   value: z.string().min(1).max(64).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value) && value.trim() === value),
   label: extensionLabelSchema.max(64),
+})
+/** A guide's step as plain, bold and linked words. */
+export function readGuideStep(step: string) {
+  const parts: { text: string; bold?: true; url?: string }[] = []
+  let end = 0
+  for (const match of step.matchAll(/\*\*(.+?)\*\*|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g)) {
+    if (match.index > end) parts.push({ text: step.slice(end, match.index) })
+    parts.push(match[1] !== undefined ? { text: match[1], bold: true } : { text: match[2]!, url: match[3]! })
+    end = match.index + match[0].length
+  }
+  if (end < step.length) parts.push({ text: step.slice(end) })
+  return parts
+}
+/** How Studio asks for one address of an `addresses` setting (HAK-554). */
+const addressesSchema = z.strictObject({
+  /** What one address is, for buttons and titles: "calendar" gives "Add a calendar". */
+  item: extensionLabelSchema.max(24),
+  /** Where to find the address, one tab per service. A step takes `**bold**` and `[links](https://example.com)`. */
+  guides: z.array(z.strictObject({
+    title: extensionLabelSchema.max(24),
+    steps: z.array(z.string().min(1).max(400).refine(text => !/[\p{Cc}\p{Cs}]/u.test(text))
+      .refine(text => readGuideStep(text).every(part => part.url !== undefined || !part.text.includes('](')), 'A link in a step is [words](https://…).')).min(1).max(6),
+    /** The label of the box the address is pasted in, such as "Secret address". */
+    field: extensionLabelSchema.max(40).default('Address'),
+    /** One line under the box, such as who else can open the address. */
+    note: extensionLabelSchema.max(120).optional(),
+  })).min(1).max(6),
 })
 export function v1ExtensionConnectionSettingSchema() {
   return z.strictObject({
@@ -22,7 +49,8 @@ export function v1ExtensionConnectionSettingSchema() {
     label: extensionLabelSchema.max(64),
     /**
      * `text` by default. `choice` picks one of `options`; `number` is a number from `min` to `max` in steps of `step`,
-     * shown with `unit`; `toggle` is on or off; `address` is a URL or `host:port` on the Owner's network.
+     * shown with `unit`; `toggle` is on or off; `address` is a URL or `host:port` on the Owner's network; `addresses` is
+     * a list of private links, stored encrypted and never returned.
      */
     type: z.enum(v1ExtensionConnectionSettingTypes).default('text'),
     /** The row's icon on the Settings tab: a Material Symbols Rounded name, such as `lightbulb`. Studio picks one by type without it. */
@@ -36,10 +64,12 @@ export function v1ExtensionConnectionSettingSchema() {
     section: extensionLabelSchema.max(40).optional(),
     /** Shows the field only while another setting holds this value, such as a list of areas only for "Chosen areas". */
     visibleWhen: z.strictObject({ key: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/), equals: z.union([z.string().max(64), z.boolean()]) }).optional(),
-    /** For `choices`: the most items the Owner may add, 1 to 50. */
+    /** For `choices` and `addresses`: the most items the Owner may add, 1 to 50, or 20 addresses. */
     maxItems: z.int().min(1).max(choicesMaxItems).optional(),
     /** For `choices`: the search box's placeholder, such as "Add a bus stop by name or code". */
     placeholder: extensionLabelSchema.max(64).optional(),
+    /** For `addresses`: what one is, and how to find it. */
+    addresses: addressesSchema.optional(),
     /** For `location`: whether the Owner may choose None. On by default. */
     allowNone: z.boolean().optional(),
     /** Stored encrypted and never returned: a password field in Studio. Only for `text`. */
@@ -57,8 +87,11 @@ export function v1ExtensionConnectionSettingSchema() {
     const issue = (path: string, message: string) => context.addIssue({ code: 'custom', path: [path], message })
     const type = setting.type
     if (setting.secret && type !== 'text') issue('secret', 'Only a text setting can be secret.')
-    if ((setting.maxItems !== undefined || setting.placeholder !== undefined) && type !== 'choices') issue('maxItems', 'Only a choices setting has maxItems and a placeholder.')
-    if (type === 'choices' && setting.maxItems === undefined) issue('maxItems', 'Say how many items the Owner may add.')
+    if (setting.maxItems !== undefined && type !== 'choices' && type !== 'addresses') issue('maxItems', 'Only a choices or addresses setting has maxItems.')
+    if (setting.placeholder !== undefined && type !== 'choices') issue('placeholder', 'Only a choices setting has a placeholder.')
+    if ((setting.addresses !== undefined) !== (type === 'addresses')) issue('addresses', type === 'addresses' ? 'Say what one address is and where to find it.' : 'Only an addresses setting has addresses.')
+    if (type === 'addresses' && (setting.maxItems ?? 0) > addressesMaxItems) issue('maxItems', `At most ${addressesMaxItems} addresses.`)
+    if ((type === 'choices' || type === 'addresses') && setting.maxItems === undefined) issue('maxItems', 'Say how many items the Owner may add.')
     if (setting.allowNone !== undefined && type !== 'location') issue('allowNone', 'Only a location setting has allowNone.')
     if ((setting.options !== undefined) !== (type === 'choice')) issue('options', type === 'choice' ? 'A choice lists its options.' : 'Only a choice has options.')
     if (type !== 'number') {
@@ -70,7 +103,7 @@ export function v1ExtensionConnectionSettingSchema() {
         : type === 'number' ? typeof setting.default === 'number' && numberIssue(setting, setting.default) === undefined
           : type === 'toggle' ? typeof setting.default === 'boolean'
             : type === 'location' ? setting.default === 'household' || (setting.default === 'none' && setting.allowNone !== false) : false
-      if (!fits) issue('default', ['text', 'address', 'choices'].includes(type) ? 'Only a choice, number, toggle or location has a default.' : `The default isn't a valid ${type} value.`)
+      if (!fits) issue('default', ['text', 'address', 'choices', 'addresses'].includes(type) ? 'Only a choice, number, toggle or location has a default.' : `The default isn't a valid ${type} value.`)
     }
   })
 }
@@ -138,7 +171,7 @@ export function connectionSettingDefault(setting: SettingRules) {
  */
 export function connectionSettingValueIssue(setting: SettingRules, value: string) {
   const type = connectionSettingType(setting)
-  const longest = type === 'choices' ? choicesValueBytes : type === 'location' ? 128 : setting.maxLength ?? 256
+  const longest = type === 'choices' || type === 'addresses' ? choicesValueBytes : type === 'location' ? 128 : setting.maxLength ?? 256
   if (value.length > longest || !v1ExtensionConnectionSettingValueSchema.safeParse(value).success) {
     return `${setting.label} is too long or has characters Haku can’t store.`
   }
@@ -148,6 +181,11 @@ export function connectionSettingValueIssue(setting: SettingRules, value: string
       if (!items) return `${setting.label} is a list of items.`
       if (items.length > (setting.maxItems ?? choicesMaxItems)) return `${setting.label} has at most ${setting.maxItems ?? choicesMaxItems} items.`
       return undefined
+    }
+    case 'addresses': {
+      const items = readAddressEdits(value)
+      const most = setting.maxItems ?? addressesMaxItems
+      return !items ? `${setting.label} is a list of addresses.` : items.length > most ? `${setting.label} has at most ${most} items.` : undefined
     }
     case 'location': {
       const place = readLocation(value)
@@ -164,11 +202,12 @@ export function connectionSettingValueIssue(setting: SettingRules, value: string
 }
 /**
  * A checked value as a runtime module sees it: a number for `number`, a boolean for `toggle`, a list of items for
- * `choices`, and text otherwise. A `location` is read with `readLocation`, because the host applies the location grant.
+ * `choices`, a list without the links for `addresses`, and text otherwise. A `location` is read with `readLocation`, because the host applies the location grant.
  */
 export function parseConnectionSettingValue(setting: { type?: V1ExtensionConnectionSettingType }, value: string) {
   const type = connectionSettingType(setting)
-  return type === 'number' ? Number(value) : type === 'toggle' ? value === 'true' : type === 'choices' ? readChoices(value) ?? [] : value
+  return type === 'number' ? Number(value) : type === 'toggle' ? value === 'true' : type === 'choices' ? readChoices(value) ?? []
+    : type === 'addresses' ? shownAddresses(value) : value
 }
 /** The most items a `choices` setting holds, and the most characters its stored value takes. */
 export const choicesMaxItems = 50
@@ -184,6 +223,36 @@ export function readChoices(value: string): V1SettingChoice[] | undefined {
   const list = z.array(settingChoiceSchema).max(choicesMaxItems).safeParse(parsed)
   if (!list.success || new Set(list.data.map(item => item.value)).size !== list.data.length) return undefined
   return list.data
+}
+/** The most links an `addresses` setting holds. */
+export const addressesMaxItems = 20
+const addressIdSchema = z.string().regex(/^[a-z0-9]{1,16}$/)
+const savedAddressSchema = z.object({ id: addressIdSchema, label: choiceText(120), url: z.string().min(1).max(2000) })
+/** One link as the server keeps it. The `url` is a secret: only the server's own requests use it. */
+export type V1SavedAddress = z.infer<typeof savedAddressSchema>
+/** One link as Studio and the module see it. */
+export type V1ShownAddress = { id: string; label: string; host: string }
+/**
+ * One link as the Owner saves it: a new one has a `url`; a saved one has its `id`, with a `url` only to replace the
+ * link. A `host` from what Studio was shown is ignored.
+ */
+const addressEditSchema = z.object({ id: addressIdSchema.optional(), label: choiceText(120).optional(), url: z.string().min(1).max(2000).optional() })
+function readList<T>(item: z.ZodType<T>, value: string): T[] | undefined {
+  try { return z.array(item).max(choicesMaxItems).safeParse(JSON.parse(value)).data } catch { return undefined }
+}
+export const readAddresses = (value: string) => readList(savedAddressSchema, value) ?? []
+export const readAddressEdits = (value: string) => readList(addressEditSchema, value)
+/** A stored `addresses` value without its links. */
+export const shownAddresses = (value: string): V1ShownAddress[] =>
+  readAddresses(value).map(({ id, label, url }) => ({ id, label, host: URL.parse(url)?.host ?? '' }))
+/** The link in what the Owner pasted, or undefined when it isn't one. `webcal` is how calendar apps write https. */
+export function readSecretAddress(pasted: string) {
+  const text = pasted.trim()
+  if (!text || /\s/.test(text)) return undefined
+  const url = URL.parse(text.includes('://') ? text.replace(/^webcals?:/i, 'https:') : `https://${text}`)
+  if (!url?.hostname || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) return undefined
+  url.hash = ''
+  return url
 }
 const locationValueSchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('none') }),
@@ -251,8 +320,11 @@ export const v1ExtensionManifestSchema = z.strictObject({
       context.addIssue({ code: 'custom', path: [...path, 'visibleWhen'], message: `Declare ${setting.visibleWhen.key} to show this field only for its value.` })
     }
     // A list from search and a location need extension code: the module answers searches and reads the location.
-    if ((setting.type === 'choices' || setting.type === 'location') && !runtime) {
+    if ((setting.type === 'choices' || setting.type === 'location' || setting.type === 'addresses') && !runtime) {
       context.addIssue({ code: 'custom', path: [...path, 'type'], message: `A ${setting.type} setting needs a runtime module.` })
+    }
+    if (setting.type === 'addresses' && runtime && !runtime.addresses.some(entry => entry.setting === setting.key)) {
+      context.addIssue({ code: 'custom', path: [...path, 'type'], message: `Declare ${setting.key} in runtime.addresses, with why the extension reads them.` })
     }
     if (setting.type === 'location' && runtime && !runtime.location) {
       context.addIssue({ code: 'custom', path: [...path, 'type'], message: 'A location setting is location data: declare runtime.location and connection.household.' })
@@ -279,6 +351,9 @@ export const v1ExtensionManifestSchema = z.strictObject({
     if (!setting) issue(['local', index, 'setting'], `Declare ${device.setting} in connection.settings, where the Owner types the address.`)
     else if (setting.secret) issue(['local', index, 'setting'], `${device.setting} holds an address, so it can't be secret.`)
     else if (!['text', 'address'].includes(connectionSettingType(setting))) issue(['local', index, 'setting'], `${device.setting} holds an address, so make it an address setting.`)
+  })
+  runtime.addresses.forEach((entry, index) => {
+    if (settings.get(entry.setting)?.type !== 'addresses') issue(['addresses', index, 'setting'], `Declare ${entry.setting} in connection.settings as an addresses setting.`)
   })
   for (const key of Object.keys(runtime.sendTo)) {
     if (!settings.get(key)?.secret) issue(['sendTo', key], `${key} is not a secret setting in connection.settings.`)

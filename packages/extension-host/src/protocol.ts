@@ -17,6 +17,8 @@ export type RunnerLimits = {
   /** The largest photo Haku fetches for a photo source, and how many it fetches at once (HAK-542). */
   photoBytes: number
   photosInFlight: number
+  /** The largest calendar file Haku reads for a module (HAK-551). */
+  calendarBytes: number
   requestMs: number
   inFlight: number
   burst: number
@@ -26,10 +28,10 @@ export type RunnerLimits = {
 export const defaultRunnerLimits: RunnerLimits = {
   heapBytes: 32 * 1024 * 1024, wasmBytes: 48 * 1024 * 1024, stackBytes: 192 * 1024,
   loadCpuMs: 1000, catalogCpuMs: 2000, resolveCpuMs: 5000, callCpuMs: 250, wallMs: 15_000, resultBytes: 256 * 1024,
-  responseBytes: 2 * 1024 * 1024, photoBytes: 25 * 1024 * 1024, photosInFlight: 4, requestMs: 10_000, inFlight: 4, burst: 300, perMinute: 600,
+  responseBytes: 2 * 1024 * 1024, photoBytes: 25 * 1024 * 1024, photosInFlight: 4, calendarBytes: 10 * 1024 * 1024, requestMs: 10_000, inFlight: 4, burst: 300, perMinute: 600,
 }
 
-export type RunnerHandler = 'catalog' | 'refresh' | 'invoke' | 'message' | 'history' | 'options' | 'browse' | 'search' | 'resolve'
+export type RunnerHandler = 'catalog' | 'refresh' | 'invoke' | 'message' | 'history' | 'calendar' | 'options' | 'check' | 'browse' | 'search' | 'resolve'
 
 /** Messages from the server to a runner. */
 export type RunnerRequest =
@@ -45,7 +47,7 @@ export type RunnerReply =
   | { type: 'loaded' }
   | { type: 'fatal'; message: string }
   | { type: 'log'; level: 'debug' | 'info' | 'warn' | 'error'; message: string }
-  | { type: 'fetch' | 'store' | 'connection' | 'event'; id: number; payload: string }
+  | { type: 'fetch' | 'calendar' | 'store' | 'connection' | 'event'; id: number; payload: string }
   /** `keyRejected` is the module's reason for refusing the Owner's API key, or empty when it gave none (HAK-540). */
   | { type: 'result'; id: string; cpuMs: number; wallMs: number; value?: unknown; error?: string; keyRejected?: string }
   | { type: 'memory'; rss: number; engineBytes: number; cpuPercent: number }

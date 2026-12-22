@@ -1,7 +1,7 @@
 import { hakuRepository } from '@haku/extension-host/release'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
+import { readAddresses, runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
 import type { ProviderInvocation, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V2CapabilityRegistry } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
@@ -11,13 +11,14 @@ import type { AuditActor } from '../operations/audit.ts'
 import { connectionCapabilities } from '../extensions/capabilities.ts'
 import { getExtension, getExtensionRelease, lockExtensions } from '../extensions/store.ts'
 import { readGrant, recordGrant } from '../extensions/grants.ts'
-import { connectionContext, readActiveManifest, readConnectionDeclaration, readHouseholdLocation, readRuntimeModule, readSettingsDeclaration, resolveConnectionSettings } from './connection-context.ts'
+import { connectionContext, readActiveManifest, readConnectionDeclaration, readHouseholdLocation, readHouseholdTimeZone, readRuntimeModule, readSettingsDeclaration, resolveConnectionSettings } from './connection-context.ts'
 import type { ConnectionContext } from './connection-context.ts'
 import { ProviderProtocolError } from './provider-ingress.ts'
 import { EndpointError, resolveHomeAssistantSocket } from './endpoint-policy.ts'
 import { activeCatalogIdentities, applyResourceChanges, beginCatalogConnection, replaceResourceCatalog } from './catalog.ts'
 import type { ExternalEnrollment, IntegrationConfiguration, IntegrationUpdate } from './catalog.ts'
 import { integrationCredentialCipher } from './credentials.ts'
+import { runtimeEndpointProtocol } from '@haku/extension-host/registry'
 import type { RuntimeModuleDefinition } from '@haku/extension-host/registry'
 import type { ProviderEvent, ProviderSessionOutcome } from './provider-events.ts'
 import { connectHomeAssistant } from './providers/home-assistant/session.ts'
@@ -34,6 +35,7 @@ import type { CivilRange, HistoryRequest } from '@haku/contracts/v3'
 import type { CalendarRangeOutcome } from '../runtime/calendar-range.ts'
 import { createRuntimeStore } from './runtime/store.ts'
 import { createBroker } from '@haku/extension-host/broker'
+import { checkPastedAddress } from './runtime/address-check.ts'
 import { testDeviceAddress } from './runtime/address-test.ts'
 import { testEndpoint } from './endpoint-test.ts'
 import { defaultRunnerLimits } from '@haku/extension-host/protocol'
@@ -146,7 +148,9 @@ export function createIntegrationLifecycle(
   /** Why each extension's API key was refused, in the extension's words (HAK-540). Kept until its next session. */
   const keyProblems = new Map<string, string>()
   // The household location modules last heard about, to reconnect them only when it changes.
-  let lastHousehold: string | undefined
+  /** The household's place and its time zone, as the running modules started with them. */
+  let lastHousehold: [place: string, zone: string] | undefined
+  const currentHousehold = async (): Promise<[string, string]> => [JSON.stringify(await readHouseholdLocation(pool)), await readHouseholdTimeZone(pool)]
   // Sign-ins started in Studio and not yet finished (HAK-510). In memory: a restart just means signing in again.
   const signIns = createSignInCoordinator({ signal: closing.signal, devicePollMs: socketOptions?.runtimeTesting?.devicePollMs })
   // Setting searches running per connection (doc 12).
@@ -808,7 +812,7 @@ export function createIntegrationLifecycle(
       return () => { listeners.delete(listener) }
     },
     async start() {
-      lastHousehold = JSON.stringify(await readHouseholdLocation(pool))
+      lastHousehold = await currentHousehold()
       for (const id of await resetIntegrations(pool)) wake(id)
     },
     async close() {
@@ -833,7 +837,10 @@ export function createIntegrationLifecycle(
       if (!declaration?.settings?.length) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       const stored = current.settingsEnvelope ? JSON.parse(cipher.open(id, current.settingsEnvelope, 'settings')) as Record<string, string> : {}
       const settings = resolveConnectionSettings(declaration, input, stored)
-      const secretChanged = declaration.settings.some(setting => setting.secret && (settings[setting.key] ?? '') !== (stored[setting.key] ?? ''))
+      // The running module's requests use the secrets and links it started with, so a change to one starts it again.
+      const links = (value = '[]') => JSON.stringify(readAddresses(value).map(({ id, url }) => [id, url]).sort())
+      const secretChanged = declaration.settings.some(setting => setting.secret ? (settings[setting.key] ?? '') !== (stored[setting.key] ?? '')
+        : setting.type === 'addresses' && links(settings[setting.key]) !== links(stored[setting.key]))
       // A new API key is tried first, so a mistyped one never takes the place of the stored one (HAK-540). Only a refusal
       // stops the save: the service may be down, and the key right.
       const key = declaration.apiKey?.setting
@@ -913,6 +920,21 @@ export function createIntegrationLifecycle(
         })
       } finally { addressTests -= 1 }
     },
+    /** Asks an extension's module what a pasted link is, in a sandbox of its own that knows only that link (HAK-554). */
+    async checkAddress(extensionId: string, key: string, url: string) {
+      if (addressTests >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
+      const manifest = await readActiveManifest(pool, extensionId)
+      const setting = manifest?.connection?.settings?.find(entry => entry.key === key && entry.type === 'addresses')
+      const module = manifest && setting && !socketOptions?.runtimeDisabled
+        ? await readRuntimeModule(pool, `${runtimeEndpointProtocol}//${manifest.id}`, extensionId) : undefined
+      if (!module || !setting) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+      addressTests += 1
+      try {
+        return await checkPastedAddress(module, setting, url, {
+          household: null, timeZone: await readHouseholdTimeZone(pool), reservedHosts: socketOptions?.runtimeReservedHosts, ...socketOptions?.runtimeTesting,
+        })
+      } finally { addressTests -= 1 }
+    },
     /** Tests a Home Assistant address before the Owner enters its token. */
     async testEndpoint(endpoint: string) {
       if (addressTests >= maximumProbes) throw new V1Problem(429, 'TRY_LATER', 'Too Many Requests', 1)
@@ -925,22 +947,23 @@ export function createIntegrationLifecycle(
       return { result: probe.result, capabilities: probe.capabilities, ...('message' in probe && probe.message ? { message: probe.message } : {}) }
     },
     /**
-     * The household's location or time zone may have changed: reconnect the modules whose extensions ask for it, so
-     * they start with the new one. Other household changes, such as formats, leave them connected.
+     * The household's location or time zone may have changed: reconnect the modules whose extensions ask for it, or
+     * read calendars by its days, so they start with the new one. Other household changes, such as formats, leave them connected.
      */
     async householdChanged() {
-      const household = JSON.stringify(await readHouseholdLocation(pool))
-      if (household === lastHousehold) return
-      const first = lastHousehold === undefined
-      lastHousehold = household
-      if (first) return
+      const before = lastHousehold
+      const household = lastHousehold = await currentHousehold()
+      if (!before) return
+      const moved = household[0] !== before[0], rezoned = household[1] !== before[1]
+      if (!moved && !rezoned) return
       const { rows } = await pool.query<{ id: string }>(`
         SELECT integration.id FROM haku_v1.integrations AS integration
         JOIN haku_v1.extensions AS extension ON extension.id = integration.extension_id
         JOIN haku_v1.extension_releases AS release ON release.extension_id = extension.id AND release.version = extension.active_version
         WHERE integration.kind = 'extension' AND integration.enabled AND integration.retired_at IS NULL
-          AND (release.manifest -> 'connection' ->> 'household')::boolean IS TRUE
-      `)
+          AND (($1 AND (release.manifest -> 'connection' ->> 'household')::boolean IS TRUE)
+            OR ($2 AND (release.manifest -> 'runtime' ->> 'calendar')::boolean IS TRUE))
+      `, [moved, rezoned])
       for (const { id } of rows) wake(id)
     },
     /** Connections start with device control on (ADR-025) unless the Owner turns it off. */

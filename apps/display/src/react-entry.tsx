@@ -371,7 +371,7 @@ function ReactDisplay({ displayId, onUnpaired }: {
   function viewBody(view: string, shown: typeof page, animated: boolean) {
     if (view === settingsView) return <Suspense fallback={<section className="react-display-settings-page" aria-label="Display settings" />}><SettingsPage settings={settings} runtime={runtime} save={save} saving={saving} error={settingsError}
           displayName={state.displayName ?? 'Haku display'}
-          revision={state.snapshot ? state.snapshot.revisionId.slice(0, 7) : null} live={state.mode === 'live'} server={location.host} appearance={style.appearance}
+          revision={state.snapshot ? state.snapshot.revisionId.slice(0, 7) : null} live={state.mode === 'live'} active={onSettings} server={location.host} appearance={style.appearance}
           bounds={bounds} profile={profile}
           banners={banners} onBanners={setBanners} onCalibrate={calibrate} onUnpair={unpair} /></Suspense>
     const shownLayout = shown?.layouts[orientation]

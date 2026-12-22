@@ -42,11 +42,11 @@ export {
 } from './v1-http.ts'
 export {
   v1DisplayDraftSchema, v1DisplayPageSchema, v1DisplayRevisionPageSchema, v1DisplayRevisionSchema, v1DisplaySummarySchema,
-  v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationSettingOptionsSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationAccessSchema, v1IntegrationSignInSchema, v1IntegrationSignInResponseSchema, v1IntegrationSignInStartSchema, v1IntegrationDeviceSignInSchema, v1IntegrationAddressTestSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationProviderSchema, v1IntegrationProviderListSchema, v1IntegrationReplacementPlanSchema, v1IntegrationReplacementSchema, v1IntegrationReplacementUndoSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1ResourcePageSchema,
+  v1InstalledWidgetPageSchema, v1IntegrationConnectionSchema, v1IntegrationSettingOptionsSchema, v1IntegrationRuntimeSchema, v1IntegrationRuntimeLocationSchema, v1IntegrationAccessSchema, v1IntegrationSignInSchema, v1IntegrationSignInResponseSchema, v1IntegrationSignInStartSchema, v1IntegrationDeviceSignInSchema, v1IntegrationAddressTestSchema, v1IntegrationAddressCheckSchema, v1IntegrationRuntimeCertificatePageSchema, v1IntegrationImpactSchema, v1IntegrationProviderSchema, v1IntegrationProviderListSchema, v1IntegrationReplacementPlanSchema, v1IntegrationReplacementSchema, v1IntegrationReplacementUndoSchema, v1IntegrationPageSchema, v1IntegrationSchema, v1IntegrationTestSchema, v1IntegrationWriteImpactPageSchema, v1PairingPageSchema, v1ResourcePageSchema,
   v1BackgroundImagePageSchema, v1BackgroundImageSchema, v1BackgroundImageUsageSchema,
   v1AboutSchema, v1AboutReleasesSchema, v1OwnerAuditPageSchema, v1OwnerDiagnosticsSchema, v1SpaceResourcePageSchema, v1ResourceEnablementSchema, v1ResourceColorSchema, v1OwnerOverviewSchema, v1OwnerDisplayLiveSchema,
 } from './v1-studio.ts'
-export type { V1About, V1AboutReleases, V1OwnerOverview, V1IntegrationProvider, V1IntegrationReplacement, V1IntegrationReplacementPlan, V1IntegrationAddressTest, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V1IntegrationSettingOption } from './v1-studio.ts'
+export type { V1About, V1AboutReleases, V1OwnerOverview, V1IntegrationProvider, V1IntegrationReplacement, V1IntegrationReplacementPlan, V1IntegrationAddressTest, V1IntegrationAddressCheck, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V1IntegrationSettingOption } from './v1-studio.ts'
 
 export const referenceProfile = { cols: 10, rows: 6, widthCssPx: 800, heightCssPx: 480, paddingCssPx: 12, gapCssPx: 8, zoom: 100 as const }
 
@@ -55,8 +55,9 @@ export {
   v1ExtensionConnectionSettingValueSchema, v1ExtensionCatalogSchema, v1ExtensionManifestSchema,
   v1ExtensionConnectionSettingTypes, connectionSettingType, connectionSettingDefault, connectionSettingValueIssue, parseConnectionSettingValue, readSettingAddress,
   apiKeyCreateSchema, apiKeyPage, apiKeyScheme, connectionSettingsMax, choicesMaxItems, readChoices, readLocation, settingChoiceSchema,
+  addressesMaxItems, readAddressEdits, readAddresses, readGuideStep, readSecretAddress, shownAddresses,
 } from './v1-extensions.ts'
-export type { ApiKeyCreate, V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1ExtensionManifest, V1LocationSettingValue, V1SettingChoice } from './v1-extensions.ts'
+export type { ApiKeyCreate, V1ExtensionConnectionSetting, V1ExtensionConnectionSettingType, V1ExtensionManifest, V1LocationSettingValue, V1SavedAddress, V1SettingChoice, V1ShownAddress } from './v1-extensions.ts'
 export {
   chosenPhotoKind, photoCollectionSchema, photoCursorSchema, photoImageSchema, photoPageMax, photoPathSchema, photoPickKindSchema, photoPickSchema,
   photoThumbnailSchema, resolvedPhotosMax, runtimePhotosSchema, sourcePhotoSchema,
