@@ -149,6 +149,42 @@ test("a display's cell previews its own theme, and opens the display wherever it
   await expect(page).toHaveURL(new RegExp(`/displays/${display.id}/editor$`))
 })
 
+for (const [shape, width, height] of [["landscape", 1920, 1200], ["portrait", 1200, 1920]] as const) {
+  test(`a ${shape} display's page previews fill their frames at any width, and stay a sensible height`, async ({ page }, info) => {
+    const state = await mockStudio(page, true)
+    state.revision = {
+      ...configuration,
+      defaultOrientation: shape,
+      profiles: { [shape]: { cols: 10, rows: 10, widthCssPx: width, heightCssPx: height, paddingCssPx: 12, gapCssPx: 8 } },
+      pages: ["Today", "Lights", "Media", "Weather", "Energy"].map((name, index) => ({
+        id: `page-${index + 1}`, name, background: null, widgets: [], layouts: { [shape]: { type: "grid", placements: [] } },
+      })),
+      pageOrder: ["page-1", "page-2", "page-3", "page-4", "page-5"],
+    }
+    await page.goto(`displays/${display.id}`)
+    await expect(page.locator("[data-haku-display-theme]")).toHaveCount(6)
+    const tall = page.viewportSize()!.height
+    for (const viewport of info.project.name === "phone-390" ? [390, 700] : [1000, 1440, 2400]) {
+      await page.setViewportSize({ width: viewport, height: tall })
+      const previews = await page.locator("[data-haku-display-theme]").evaluateAll(drawn => drawn.map(element => {
+        const [scaled, box] = [element.parentElement!, element.parentElement!.parentElement!].map(item => item.getBoundingClientRect())
+        return { drawn: [scaled!.width, scaled!.height], box: [box!.width, box!.height] }
+      }))
+      for (const { drawn, box } of previews) {
+        expect(Math.abs(drawn[0]! - box[0]!)).toBeLessThan(1)
+        expect(Math.abs(drawn[1]! - box[1]!)).toBeLessThan(1)
+        expect(Math.abs(box[0]! / box[1]! - width / height)).toBeLessThan(0.03)
+      }
+      expect(previews[0]!.box[1]!).toBeLessThanOrEqual(449)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
+    }
+
+    // Another page fills the frame, and the card says it isn't what the screen shows.
+    await page.getByRole("list", { name: "Pages" }).getByRole("button", { name: "Media" }).click()
+    await expect(page.getByRole("region", { name: "Preview" })).toContainText("not on the screen")
+  })
+}
+
 test("a failed fleet read can retry, and an expired session clears the live view", async ({ page }) => {
   const server = await mockStudio(page, true)
   server.displayError = true
