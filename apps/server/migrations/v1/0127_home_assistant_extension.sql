@@ -8,3 +8,15 @@ BEGIN
   EXECUTE format('GRANT DELETE ON haku_v1.integration_grants TO %I', serving_role);
 END
 $grant$;
+
+-- The column's missing grant used to keep a connection on the provider it was made for. That still holds: only a move
+-- between the built-in connection and the extension, or a connection with none recorded, may set another.
+CREATE FUNCTION haku_v1.keep_provider_instance() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $function$
+BEGIN
+  RAISE EXCEPTION 'A connection stays with its provider' USING ERRCODE = 'insufficient_privilege';
+END
+$function$;
+CREATE TRIGGER integrations_keep_provider_instance BEFORE UPDATE OF provider_instance_id ON haku_v1.integrations
+  FOR EACH ROW WHEN (OLD.provider_instance_id IS NOT NULL AND NEW.provider_instance_id IS DISTINCT FROM OLD.provider_instance_id
+    AND NEW.kind = OLD.kind AND NEW.extension_id IS NOT DISTINCT FROM OLD.extension_id)
+  EXECUTE FUNCTION haku_v1.keep_provider_instance();
