@@ -33,6 +33,10 @@ COPY --from=dependencies /app/packages/extension-host ./packages/extension-host
 COPY extensions ./extensions
 COPY --from=build /app/apps/studio-web/dist ./apps/studio-web/dist
 COPY --from=build /app/apps/display/dist ./apps/display/dist
+# Last, so a new commit doesn't rebuild the layers above.
+ARG HAKU_BUILD_COMMIT=
+ARG HAKU_BUILD_DATE=
+ENV HAKU_BUILD_COMMIT=${HAKU_BUILD_COMMIT} HAKU_BUILD_DATE=${HAKU_BUILD_DATE}
 USER node
 EXPOSE 8080
 ENTRYPOINT ["node", "apps/server/src/main.ts"]

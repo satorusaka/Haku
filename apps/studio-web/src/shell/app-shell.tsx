@@ -8,6 +8,7 @@ import {
   Sun01Icon,
   ComputerIcon,
   Cancel01Icon as CloseIcon,
+  InformationCircleIcon,
   ArrowDown01Icon as ChevronDownIcon,
   ArrowRight01Icon as ChevronRightIcon,
 } from "@hugeicons/core-free-icons"
@@ -17,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Kbd } from "@/components/ui/kbd"
 import {
-  Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem,
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem,
   SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarProvider, useSidebar,
 } from "@/components/ui/sidebar"
 import { Menu, MenuItem, MenuPopup, MenuPrimitive, MenuRadioGroup, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
@@ -38,6 +39,8 @@ interface ShellProps {
   parentCrumb?: { label: string; to: string }
   active?: string
   counts?: Record<string, number | undefined>
+  /** Shows About at the foot of the sidebar, marked when a newer Haku is out. */
+  about?: { update: boolean }
   account?: string
   accountSettings?: boolean
   /** The notification tray (bell and popover) beside the account menu. */
@@ -156,7 +159,7 @@ export function AppShell(props: ShellProps) {
 
 const shortcut = () => /Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘B" : "Ctrl+B"
 
-function Shell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, account, accountSettings, tray, parentCrumb, onSignOut }: ShellProps) {
+function Shell({ children, groups, role = "editor", preview = false, title, workspace = "Haku", active, counts, about, account, accountSettings, tray, parentCrumb, onSignOut }: ShellProps) {
   const { isMobile, state, toggleSidebar, setOpenMobile } = useSidebar()
   const rail = !isMobile && state === "collapsed"
   const countPrefix = useId()
@@ -235,6 +238,15 @@ function Shell({ children, groups, role = "editor", preview = false, title, work
             <Button variant="ghost" size="icon" aria-label="Close navigation" onClick={() => setOpenMobile(false)}><StudioIcon icon={CloseIcon} strokeWidth={1.5} /></Button>
           </SidebarHeader>}
           {navigation}
+          {about && <SidebarFooter className="border-t border-haku-divider-subtle"><SidebarMenu><SidebarMenuItem>
+            <SidebarMenuButton isActive={active === "about"} className={railItem}
+              tooltip={{ role: "tooltip", sideOffset: 10, children: about.update ? "About · Update available" : "About" }}
+              render={<Link to="/about" aria-current={active === "about" ? "page" : undefined} onClick={() => setOpenMobile(false)} />}>
+              <StudioIcon icon={InformationCircleIcon} strokeWidth={1.5} aria-hidden />
+              <span className="flex flex-1 items-center justify-between">About{about.update && <span className="flex items-center gap-2 text-xs text-haku-secondary">
+                <span aria-hidden className="size-1.5 rounded-full bg-warning" />Update</span>}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem></SidebarMenu></SidebarFooter>}
         </Sidebar>
       </TooltipProvider>
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 bg-haku-canvas">{children}</main>

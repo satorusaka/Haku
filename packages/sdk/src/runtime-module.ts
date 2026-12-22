@@ -181,10 +181,28 @@ export type RuntimeHistory = {
   intervals?: { start: string; end: string | null; state: 'open' | 'closed' | 'unknown'; carryIn: boolean }[]
 }
 
+/** Where Haku fetches an image from: a URL, or one with headers. `ctx.secret` works in both. Haku fetches it, not the module. */
+export type RuntimePhotoImage = string | { url: string; headers?: Record<string, string> }
+/** Something to show: a collection, or a single photo (`photo`). `kind` is one of `runtime.photos.picks`. */
+export type RuntimePhotoPick = { kind: string; id?: string }
+/** A collection the Owner can pick. Give a `path` to let them look inside with `browse`. `group` heads a run of them. */
+export type RuntimePhotoCollection = RuntimePhotoPick & { label: string; detail?: string; count?: number; thumbnail?: RuntimePhotoImage; path?: string; group?: string }
+/** A photo in Studio's picker. `image` is a small copy for a grid. */
+export type RuntimePhotoThumbnail = { id: string; image: RuntimePhotoImage; label?: string; width?: number; height?: number }
+/** Up to 200 collections and 200 photos. `next` is passed back as `cursor` for more. */
+export type RuntimePhotoPage = { collections?: RuntimePhotoCollection[]; photos?: RuntimePhotoThumbnail[]; next?: string | null }
+/** A photo to show. Its size is as shown, after rotation. `focus` is the point to keep when it is cropped, from 0 to 1. */
+export type RuntimePhoto = {
+  id: string; width: number; height: number; image: RuntimePhotoImage
+  focus?: { x: number; y: number }; takenAt?: string; place?: string; album?: string; people?: string[]
+}
+/** One page of `resolve`. Haku keeps up to 5,000 photos in all. */
+export type RuntimeResolvedPhotos = { photos: RuntimePhoto[]; missing?: RuntimePhotoPick[]; next?: string | null }
+
 /**
  * The handlers a module's entry exports. `invoke` needs `actions: true`; `message` hears its connections; `history`
  * needs a `runtime.history` offer and returns null for a resource without history; `options` searches a `choices`
- * setting.
+ * setting; `browse`, `search` and `resolve` need `runtime.photos`.
  */
 export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> = Record<string, RuntimeSettingValue>> = {
   catalog(ctx: RuntimeContext<Settings>): RuntimeResource[] | Promise<RuntimeResource[]>
@@ -194,6 +212,12 @@ export type RuntimeModule<Settings extends Record<string, RuntimeSettingValue> =
   history?(ctx: RuntimeContext<Settings>, request: RuntimeHistoryRequest): RuntimeHistory | null | Promise<RuntimeHistory | null>
   /** Answers the search for a `choices` setting. `ctx.settings` holds the Owner's unsaved values. */
   options?(ctx: RuntimeContext<Settings>, key: string, request: { query: string }): RuntimeSettingOption[] | Promise<RuntimeSettingOption[]>
+  /** What the Owner can pick: the top of the source for a null `path`, or what a collection's `path` holds. */
+  browse?(ctx: RuntimeContext<Settings>, request: { path: string | null; cursor: string | null }): RuntimePhotoPage | Promise<RuntimePhotoPage>
+  /** Finds photos by text, with `runtime.photos.search`. */
+  search?(ctx: RuntimeContext<Settings>, request: { query: string; cursor: string | null }): RuntimePhotoPage | Promise<RuntimePhotoPage>
+  /** The photos these picks hold now, a page at a time. `missing` lists picks that no longer exist, such as a deleted album. */
+  resolve?(ctx: RuntimeContext<Settings>, request: { picks: RuntimePhotoPick[]; cursor: string | null }): RuntimeResolvedPhotos | Promise<RuntimeResolvedPhotos>
 }
 
 /**
