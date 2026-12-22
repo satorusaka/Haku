@@ -70,6 +70,8 @@ export type RuntimeResource = {
   capabilities: string[]
   /** From the Haku icon set. */
   icon?: string
+  /** A calendar's own colour, as `#rrggbb`. The Owner can pick another in Studio. */
+  color?: string
   /** Where it sits in pickers, lowest first. */
   order?: number
   /** The key of the device this resource is a part of. */
@@ -141,7 +143,11 @@ export type RuntimeConnectionEvent = {
 /** One item of a `choices` setting, as the Owner saved it. */
 export type RuntimeSettingChoice = { value: string; label: string; detail?: string }
 /** One link of an `addresses` setting: `ctx.address(key, id)` asks for it. The link itself stays with Haku. */
-export type RuntimeSettingAddress = { id: string; label: string; host: string }
+export type RuntimeSettingAddress = {
+  id: string; label: string; host: string
+  /** For a calendar on a server the Owner signed in to: its account, and its own colour. Read it with `ctx.readCalendar`. */
+  account?: string; color?: string
+}
 /** A `location` setting at the precision Haku granted. */
 export type RuntimeSettingPlace = { latitude: number; longitude: number }
 /**

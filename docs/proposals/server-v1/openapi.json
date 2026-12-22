@@ -2438,6 +2438,141 @@
         "description": "Owner only. Runs the extension's check on a link for one of its `addresses` settings, without saving it. The link is not logged or returned."
       }
     },
+    "/api/v1/integrations/address-account": {
+      "post": {
+        "operationId": "checkIntegrationAddressAccount",
+        "summary": "Sign in to a calendar server and list its calendars, saving nothing",
+        "tags": [
+          "integrations"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationAddressAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "extensionId",
+                      "key",
+                      "url",
+                      "username",
+                      "password"
+                    ],
+                    "properties": {
+                      "extensionId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                      },
+                      "url": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "username": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 254
+                      },
+                      "password": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "integrationId",
+                      "key",
+                      "account"
+                    ],
+                    "description": "A saved account, with its stored password or a new one to try.",
+                    "properties": {
+                      "integrationId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                      },
+                      "account": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]{1,16}$"
+                      },
+                      "password": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "description": "Owner only. Runs the extension's check on a link for one of its `addresses` settings, without saving it. The link is not logged or returned."
+      }
+    },
     "/api/v1/integrations/address-test": {
       "post": {
         "operationId": "testIntegrationAddress",
@@ -16971,6 +17106,41 @@
                         "null"
                       ],
                       "maxLength": 16384
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "description": "The sign-ins in a list of addresses, without their passwords.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "label",
+                          "host",
+                          "username",
+                          "refused"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string",
+                            "maxLength": 120
+                          },
+                          "host": {
+                            "type": "string"
+                          },
+                          "username": {
+                            "type": "string",
+                            "maxLength": 254
+                          },
+                          "refused": {
+                            "type": "boolean",
+                            "description": "The server no longer takes the saved password."
+                          }
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -17276,6 +17446,82 @@
           }
         ]
       },
+      "IntegrationAddressAccount": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "result",
+              "url",
+              "calendars"
+            ],
+            "properties": {
+              "result": {
+                "const": "found"
+              },
+              "url": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "Where the account's calendars are."
+              },
+              "calendars": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "label",
+                    "url"
+                  ],
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "url": {
+                      "type": "string",
+                      "maxLength": 2000
+                    },
+                    "color": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "The saved calendar this is, for a saved account."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "result"
+            ],
+            "properties": {
+              "result": {
+                "const": "rejected"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "result",
+              "message"
+            ],
+            "properties": {
+              "result": {
+                "const": "refused"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "IntegrationAddressCheck": {
         "oneOf": [
           {
@@ -17302,6 +17548,18 @@
                   "null"
                 ],
                 "maxLength": 120
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "result"
+            ],
+            "description": "A calendar server, which the Owner signs in to.",
+            "properties": {
+              "result": {
+                "const": "signIn"
               }
             }
           },

@@ -5,7 +5,7 @@
   "description": "Google, Apple, Outlook and other calendars.",
   "icon": "calendar_month",
   "repository": "satorusaka/haku",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "compatibility": {
     "serverMajor": 1
   },
@@ -66,7 +66,7 @@
   "runtime": {
     "module": {
       "path": "release/runtime.js",
-      "sha256": "8d19bea9f24146509c06310635e541c6458ca6ef5420f6c180ae6fb5bad4a159"
+      "sha256": "499764d148d10480315ff7dab2657d0d14b5f5da6d3c36200a926c41048b1871"
     },
     "refreshSeconds": 900,
     "addresses": [

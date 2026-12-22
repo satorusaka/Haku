@@ -194,6 +194,22 @@ Some services give each person a secret link instead of a key, such as a calenda
 - Haku stores links encrypted and never sends them back, to Studio either. A change to a link starts the module again; a new name doesn't.
 - A link may go anywhere the Owner points it: the internet, over https only, or their own network, over http or https, where the Owner can trust a self-signed certificate on the connection’s page. `webcal://` means https. Haku's own addresses are refused. Studio lists the permission as "Connects to the addresses you enter in Calendars".
 
+#### Calendar servers
+
+A guide with an `account` lets the Owner sign in to a CalDAV server, such as iCloud, Nextcloud or Fastmail, and choose from the calendars on it (HAK-557):
+
+```json
+{ "title": "Apple", "steps": ["…"],
+  "account": { "server": "https://caldav.icloud.com", "title": "iCloud", "username": "Apple Account email", "password": "App-specific password" },
+  "link": { "label": "Use a public link instead", "field": "Calendar link", "steps": ["…"] } }
+```
+
+`note` is a line under the password, and `refused` is what to say when the server doesn't take it. With a `server`, the guide asks for the sign-in at once, and `link` is the way around it. Without one, the box takes a link or a server's address, and Studio asks for the sign-in only when Haku finds a calendar server there.
+
+Haku signs in, finds the calendars and reads them itself. Each chosen calendar joins `ctx.settings.calendars` with an `account`, and its own `color` when it has one. Read it with `ctx.readCalendar`, like a link; `ctx.fetch` is refused. A module never sees the account or its password, which goes only to the server the Owner signed in to. When the server stops taking it, `readCalendar` answers with status 401, Studio offers Replace password, and Haku waits 15 minutes before it tries the old one again.
+
+#### Checking a link
+
 Export `check` to read a link before it is saved:
 
 ```js

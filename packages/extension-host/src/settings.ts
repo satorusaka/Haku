@@ -1,25 +1,61 @@
 import { randomBytes } from 'node:crypto'
-import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue, readAddressEdits, readAddresses, readSecretAddress } from '@haku/contracts'
-import type { FieldIssue, V1ExtensionConnectionSetting, V1ExtensionManifest, V1SavedAddress } from '@haku/contracts'
+import { connectionSettingDefault, connectionSettingType, connectionSettingValueIssue, readAddressAccounts, readAddressEdits, readAddresses, readSecretAddress } from '@haku/contracts'
+import type { FieldIssue, V1ExtensionConnectionSetting, V1ExtensionManifest, V1SavedAddress, V1SavedAddressAccount } from '@haku/contracts'
+
+type SavedItem = V1SavedAddress | V1SavedAddressAccount
+type AccountEdit = Extract<NonNullable<ReturnType<typeof readAddressEdits>>[number], { kind: 'account' }>
+
+/** A sign-in as saved (HAK-557). A stored password never goes to another server or user: those need it typed again. */
+function mergeAccount(edit: AccountEdit, known: V1SavedAddressAccount | undefined): V1SavedAddressAccount | string {
+  const label = edit.label ?? known?.label
+  const url = readSecretAddress(edit.url ?? known?.url ?? '')
+  const username = edit.username ?? known?.username
+  const same = known && url?.href === known.url && username === known.username
+  const password = edit.password ?? (same ? known.password : undefined)
+  if (!url) return `${label ?? 'The account'} needs its server’s address.`
+  if (!username || !password) return `Enter the username and password for ${label ?? url.host}.`
+  return { kind: 'account', id: edit.id, label: label ?? url.host.slice(0, 120), url: url.href, username, password }
+}
 
 /**
  * The list an Owner saves for an `addresses` setting (HAK-554): a new link gets an id, and a saved one keeps its link
- * unless they paste another. The reasons never repeat a link.
+ * unless they paste another. The reasons never repeat a link or a password. Accounts come first.
  */
-function mergeAddresses(setting: V1ExtensionConnectionSetting, value: string, stored: string | undefined): V1SavedAddress[] | string {
+function mergeAddresses(setting: V1ExtensionConnectionSetting, value: string, stored: string | undefined): SavedItem[] | string {
+  const edits = readAddressEdits(value) ?? []
+  const accountsBefore = new Map(readAddressAccounts(stored ?? '[]').map(item => [item.id, item]))
+  const accounts = new Map<string, V1SavedAddressAccount>()
+  for (const edit of edits) {
+    if (edit.kind !== 'account') continue
+    const account = mergeAccount(edit, accountsBefore.get(edit.id))
+    if (typeof account === 'string') return account
+    accounts.set(account.id, account)
+  }
   const before = new Map(readAddresses(stored ?? '[]').map(item => [item.id, item]))
   const out: V1SavedAddress[] = []
-  for (const edit of readAddressEdits(value) ?? []) {
+  for (const edit of edits) {
+    if (edit.kind === 'account') continue
     const known = edit.id === undefined ? undefined : before.get(edit.id)
     if (edit.url === undefined && !known) return `Paste the address of ${edit.label ?? 'each item'} in ${setting.label}.`
     const url = readSecretAddress(edit.url ?? known!.url)
     if (!url) return `${edit.label ?? 'What you pasted'} isn’t a web address.`
-    const item = { id: edit.id ?? randomBytes(6).toString('hex'), label: edit.label ?? known?.label ?? url.host.slice(0, 120), url: url.href }
+    const on = edit.account ?? known?.account
+    const color = edit.color ?? known?.color
+    const item: V1SavedAddress = {
+      id: edit.id ?? randomBytes(6).toString('hex'), label: edit.label ?? known?.label ?? url.host.slice(0, 120), url: url.href,
+      ...on ? { account: on } : {}, ...color ? { color } : {},
+    }
+    if (on) {
+      const account = accounts.get(on)
+      if (!account) return `${item.label} is on an account that isn’t in ${setting.label}.`
+      // The account's password goes to this address, so it must be the server the Owner signed in to.
+      if (URL.parse(account.url)?.origin !== url.origin) return `${item.label} isn’t on ${account.label}.`
+    }
     const same = out.find(other => other.url === item.url || other.id === item.id)
     if (same) return `${same.label} is already in ${setting.label}.`
     out.push(item)
   }
-  return out
+  return [...accounts.values(), ...out]
 }
 
 /**
@@ -51,7 +87,7 @@ export function checkSettings(declaration: V1ExtensionManifest['connection'], in
     if (type === 'addresses') {
       const items = mergeAddresses(setting, value, stored?.[setting.key])
       if (typeof items === 'string') issues.push({ path: `/settings/${setting.key}`, code: 'invalid', message: items })
-      else if (items.length) values[setting.key] = JSON.stringify(items)
+      else if (items.some(item => !('kind' in item)) || (items.length && !setting.required)) values[setting.key] = JSON.stringify(items)
       else if (setting.required) issues.push({ path: `/settings/${setting.key}`, code: 'required', message: `Enter ${setting.label}.` })
       continue
     }

@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { connectionSettingType, parseConnectionSettingValue, readLocation } from '@haku/contracts'
-import { addressSecrets, createBroker, savedAddresses } from './broker.ts'
+import { addressesSecrets, createBroker } from './broker.ts'
 import { createCalendars } from './calendar.ts'
 import { createConnections } from './connections.ts'
 import type { ConnectionEvent } from './connections.ts'
@@ -63,6 +63,9 @@ export async function startRunner(options: {
   events?: EventSink
   /** The connection's OAuth sign-in, when the module declares one (HAK-212). */
   oauth?: BrokerOptions['oauth']
+  /** When accounts' passwords were refused, kept by the caller, and who hears when that changes (HAK-557). */
+  refusedAccounts?: BrokerOptions['refusedAccounts']
+  onAccounts?: BrokerOptions['onAccounts']
   /** Tests only. */
   resolve?: BrokerOptions['resolve']
   ca?: string[]
@@ -76,7 +79,7 @@ export async function startRunner(options: {
   const broker = createBroker({
     runtime: options.runtime, values: options.values, trustedCertificates: options.trustedCertificates, nonce, limits,
     reservedHosts: options.reservedHosts, resolve: options.resolve, ca: options.ca, route: options.route, oauth: options.oauth,
-    respond: options.respond, now: options.now,
+    respond: options.respond, now: options.now, refusedAccounts: options.refusedAccounts, onAccounts: options.onAccounts,
   })
   const calendars = createCalendars(broker, { zone: options.timeZone ?? options.household?.timeZone ?? 'UTC', now: options.now })
   const connections = createConnections(broker, limits, event => options.onConnectionEvent?.(event))
@@ -92,7 +95,7 @@ export async function startRunner(options: {
   }))
   let settings = readSettings(options.values)
   // A service may repeat a key back in an error. What the module says about it is shown and logged without the key.
-  const secrets = [...addressSecrets(savedAddresses(options.runtime, options.values).values()), ...options.runtime.settings.flatMap(setting => setting.secret && (options.values[setting.key]?.length ?? 0) >= 4 ? [options.values[setting.key]!] : [])]
+  const secrets = [...addressesSecrets(options.runtime, options.values), ...options.runtime.settings.flatMap(setting => setting.secret && (options.values[setting.key]?.length ?? 0) >= 4 ? [options.values[setting.key]!] : [])]
   const clean = (text: string) => secrets.reduce((cleaned, secret) => cleaned.replaceAll(secret, '•••'), text).slice(0, 500)
   function readResult({ value, error, keyRejected, cpuMs, wallMs }: Extract<RunnerReply, { type: 'result' }>): CallResult {
     if (error === undefined) return { value, cpuMs, wallMs }

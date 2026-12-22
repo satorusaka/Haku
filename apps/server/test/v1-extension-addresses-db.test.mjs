@@ -26,7 +26,8 @@ const page = {
   report: { type: 'object', required: ['text'], properties: { text: { type: 'string', maxLength: 64 } } }, actions: {},
 }
 const code = `
-const read = async (ctx, id) => (await ctx.fetch(ctx.address('pages', id))).text();
+const read = async (ctx, id) => ctx.settings.pages.find(page => page.id === id).account
+  ? String((await ctx.readCalendar(ctx.address('pages', id), { start: '2026-12-22', end: '2026-12-23' })).status) : (await ctx.fetch(ctx.address('pages', id))).text();
 globalThis.__module = {
   catalog: async ctx => ctx.settings.pages.map(({ id, label }) => ({ key: id, label, capabilities: ['example.links.page.v1'] })),
   refresh: async (ctx, keys) => Promise.all(keys.map(async key => ({ key, capability: 'example.links.page.v1', value: { text: await read(ctx, key) } }))),
@@ -45,7 +46,7 @@ function githubFixture(repository) {
   const manifest = {
     formatVersion: 1, id: 'example.links', title: 'Links', repository, version: '1.0.0', compatibility: { serverMajor: 1 },
     widgets: [], capabilities: [{ path: 'capabilities/0.json', sha256: sha256(bytes) }],
-    connection: { settings: [{ key: 'pages', label: 'Pages', type: 'addresses', maxItems: 5, addresses: { item: 'page', guides: [{ title: 'Any', steps: ['Copy the link'] }] } }] },
+    connection: { settings: [{ key: 'pages', label: 'Pages', type: 'addresses', maxItems: 5, addresses: { item: 'page', guides: [{ title: 'Any', steps: ['Copy the link'], account: {} }] } }] },
     runtime: { module: { path: 'runtime/module.js', sha256: sha256(moduleBytes) }, refreshSeconds: 15,
       addresses: [{ setting: 'pages', purpose: 'Reads your pages.' }], calendar: true },
   }
@@ -63,8 +64,20 @@ function githubFixture(repository) {
 
 test('a pasted link is named, saved encrypted, read by the module and never sent back', { skip: !database, timeout: 60000 }, async t => {
   const asked = []
+  // A calendar server beside the pages: one account with two calendars, whose password can change.
+  let serverPassword = 'app-password-1'
+  const dav = (request, response) => {
+    if (request.headers.authorization !== 'Basic ' + Buffer.from('alex:' + serverPassword).toString('base64')) {
+      return response.writeHead(401, { 'www-authenticate': 'Basic realm="dav"' }).end()
+    }
+    const item = (href, props) => `<d:response><d:href>${href}</d:href><d:propstat><d:prop>${props}</d:prop></d:propstat></d:response>`
+    const calendar = name => item(`/dav/alex/${name}/`, `<d:displayname>${name}</d:displayname><d:resourcetype><c:calendar/></d:resourcetype><a:calendar-color>#34C759</a:calendar-color>`)
+    response.writeHead(207).end(`<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/">${
+      request.method === 'REPORT' ? '' : request.url === '/dav/alex/' ? calendar('family') + calendar('work') : item(request.url, '<c:calendar-home-set><d:href>/dav/alex/</d:href></c:calendar-home-set>')}</d:multistatus>`)
+  }
   const server = createServer((request, response) => {
     asked.push(request.url)
+    if (request.headers.host === 'dav.example.com') return request.method === 'GET' ? response.writeHead(404).end() : dav(request, response)
     const name = request.url.match(/^\/secret-([a-z]+)$/)?.[1]
     response.writeHead(name ? 200 : 404).end(name ?? '')
   })
@@ -168,4 +181,36 @@ test('a pasted link is named, saved encrypted, read by the module and never sent
   const refused = await inject('PUT', `/integrations/${created.id}/settings`, { settings: { pages: JSON.stringify([{ url: 'ftp://pages.example.com/secret-ftp' }]) } }, ownerCookie)
   assert.equal(refused.statusCode, 422)
   assert.doesNotMatch(refused.body, /secret-ftp/)
+
+  // A calendar server: the Owner signs in to it, chooses calendars, and nothing sends the password back (HAK-557).
+  const typed = 'http://dav.example.com'
+  assert.deepEqual(await check(typed), { result: 'signIn' })
+  const account = body => owner('POST', '/integrations/address-account', body)
+  const signIn = { extensionId: extension.id, key: 'pages', url: typed, username: 'alex' }
+  assert.deepEqual(await account({ ...signIn, password: 'wrong' }), { result: 'rejected' })
+  const found = await account({ ...signIn, password: serverPassword })
+  const [familyCalendar] = found.calendars
+  assert.deepEqual(found, { result: 'found', url: typed + '/dav/alex/', calendars: ['family', 'work'].map(label => ({ label, url: `${typed}/dav/alex/${label}/`, color: '#34C759' })) })
+  assert.equal((await inject('POST', '/integrations/address-account', { ...signIn, password: serverPassword })).statusCode, 401)
+
+  const links = await shown()
+  await save([{ kind: 'account', id: 'acc', label: 'Home server', url: found.url, username: 'alex', password: serverPassword }, ...links, { ...familyCalendar, account: 'acc' }])
+  await waitFor(async () => (await ready()) && (await listed()).length === links.length + 1)
+  const setting = async () => (await owner('GET', `/integrations/${created.id}/connection`)).settings.pages
+  const accounts = async () => (await setting()).accounts
+  assert.deepEqual(await accounts(), [{ id: 'acc', label: 'Home server', host: 'dav.example.com', username: 'alex', refused: false }])
+  assert.doesNotMatch(JSON.stringify(await setting()), new RegExp(serverPassword))
+  const again = { integrationId: created.id, key: 'pages', account: 'acc' }
+  assert.deepEqual((await account(again)).calendars.map(({ label, id }) => [label, Boolean(id)]), [['family', true], ['work', false]])
+  await owner('POST', '/integrations/address-account', { ...again, account: 'other' }, 404)
+
+  // The server stops taking the password. Studio hears, and a new one brings the calendar back.
+  serverPassword = 'app-password-2'
+  await owner('POST', `/integrations/${created.id}/reconnect`, undefined, 202)
+  await waitFor(async () => (await accounts())[0].refused)
+  assert.deepEqual(await account(again), { result: 'rejected' })
+  assert.equal((await account({ ...again, password: serverPassword })).result, 'found')
+  await save([{ kind: 'account', id: 'acc', password: serverPassword }, ...await shown()])
+  await waitFor(async () => (await ready()) && !(await accounts())[0].refused)
+  assert.doesNotMatch(JSON.stringify((await pool.query('SELECT * FROM haku_v1.integrations')).rows), /app-password/)
 })

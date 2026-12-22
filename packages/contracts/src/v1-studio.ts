@@ -159,7 +159,11 @@ export const v1IntegrationReplacementUndoSchema = z.object({ keptDisplays })
 export const v1IntegrationConnectionSchema = z.object({
   id, name, kind: z.enum(['home-assistant', 'extension']), endpoint: z.string().min(1).max(2048),
   /** The linked extension's settings: a plain one's value, and only whether a secret one is set. */
-  settings: z.record(z.string().max(32), z.union([z.object({ set: z.boolean() }), z.object({ value: z.string().max(16384).nullable() })])).optional(),
+  settings: z.record(z.string().max(32), z.union([z.object({ set: z.boolean() }), z.object({
+    value: z.string().max(16384).nullable(),
+    /** The sign-ins in an `addresses` setting (HAK-557). `refused`: the server no longer takes the saved password. */
+    accounts: z.array(z.object({ id: z.string().max(16), label: z.string().max(120), host: z.string().max(300), username: z.string().max(254), refused: z.boolean() })).optional(),
+  })])).optional(),
   /** A provider that signs in at its address only: whether this connection did, rather than using a token. */
   signedIn: z.boolean().optional(),
 })
@@ -226,10 +230,23 @@ export const v1IntegrationAddressTestSchema = z.discriminatedUnion('result', [
 /** What a link pasted into an extension's list of addresses is (HAK-554). */
 export const v1IntegrationAddressCheckSchema = z.discriminatedUnion('result', [
   z.object({ result: z.literal('found'), label: z.string().max(120).nullable(), detail: z.string().max(120).nullable() }),
+  /** It is a calendar server, so the Owner signs in to it (HAK-557). */
+  z.object({ result: z.literal('signIn') }),
   z.object({ result: z.literal('refused'), message: z.string() }),
   z.object({ result: z.literal('untrustedCertificate'), fingerprint: z.string() }),
 ])
 export type V1IntegrationAddressCheck = z.infer<typeof v1IntegrationAddressCheckSchema>
+/** What signing in to a calendar server found (HAK-557). `url` is where the account's calendars are. */
+export const v1IntegrationAddressAccountSchema = z.discriminatedUnion('result', [
+  z.object({ result: z.literal('found'), url: z.string().max(2000), calendars: z.array(z.object({
+    label: z.string().max(120), url: z.string().max(2000), color: z.string().optional(),
+    /** The saved calendar's id, when the Owner already added it. */
+    id: z.string().optional(),
+  })).max(200) }),
+  z.object({ result: z.literal('rejected') }),
+  z.object({ result: z.literal('refused'), message: z.string() }),
+])
+export type V1IntegrationAddressAccount = z.infer<typeof v1IntegrationAddressAccountSchema>
 export type V1IntegrationAddressTest = z.infer<typeof v1IntegrationAddressTestSchema>
 export const v1IntegrationRuntimeSchema = z.union([
   z.object({ running: z.literal(false), restarts: count, location: v1IntegrationRuntimeLocationSchema, trustedCertificates }),

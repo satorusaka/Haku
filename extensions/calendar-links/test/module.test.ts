@@ -72,3 +72,12 @@ test('names a pasted link and counts the year’s events', async () => {
   await assert.rejects(check(new Response('', { status: 404 })), /This link doesn’t work\. Copy it again\./)
   await assert.rejects(check(new Response('<html>')), /This isn’t a calendar link\./)
 })
+
+test('shows an account’s calendars in their own colours, and says when its password stops working', async () => {
+  const account = { kind: 'account', id: 'cloud', label: 'iCloud', url: 'https://p1-caldav.icloud.com/1/calendars/', username: 'alex', password: 'app-password' }
+  const home = { id: 'home', label: 'Home', url: `${account.url}home/`, account: 'cloud', color: '#34C759' }
+  await using module = await start(({ url }) => url.host.startsWith('p1') ? new Response(null, { status: 401 }) : file('Work'), { calendars: [account, home, calendars[1]!] } as never)
+  assert.deepEqual((await module.catalog()).map(({ key, color }) => [key, color]), [['home', '#34C759'], ['work', undefined]])
+  assert.deepEqual((await module.refresh()).map(({ key }) => key), ['work'])
+  assert.match(module.logs.map(({ message }) => message).join(), /Home: its password no longer works/)
+})
