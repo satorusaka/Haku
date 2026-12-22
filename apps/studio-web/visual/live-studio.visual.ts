@@ -69,8 +69,7 @@ async function mockStudio(page: Page, signedIn = false) {
       return ok({ displayId: display.id, snapshot: { revisionId: display.activeRevisionId, projectionVersion: 1, configuration: state.revision, definitions: [], widgets: [], navigation: null } })
     }
     if (path === `/displays/${display.id}/settings`) {
-      return ok({ version: 1, settings: { ...defaultDisplaySettings, appearance: { ...defaultDisplaySettings.appearance, mode: "light" } },
-        pinSet: false, viewport: null, schedule: { source: "custom", timeZone: "Asia/Singapore", days: [] } })
+      return ok({ version: 1, settings: { ...defaultDisplaySettings, appearance: { ...defaultDisplaySettings.appearance, mode: "light" } }, viewport: null, schedule: { source: "custom", timeZone: "Asia/Singapore", days: [] } })
     }
     if (path === "/notifications") return ok({ items: [], unreadCount: 0, readThrough: null })
     if (path === `/displays/${display.id}/screen`) {

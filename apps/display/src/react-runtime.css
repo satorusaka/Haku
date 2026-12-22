@@ -101,6 +101,12 @@ body { margin: 0; background: #0b0c0e; }
 .react-display-settings-page[data-settings-width="narrow"] { padding: calc(24px * var(--settings-zoom)) calc(16px * var(--settings-zoom)) calc(88px * var(--settings-zoom)); }
 /* The display zoom (ADR-028) scales the page's contents; the scrolling page itself stays the screen's size. */
 .react-display-settings-zoom { zoom: var(--settings-zoom); }
+/* The PIN page (pin-pad.tsx) fills the screen above the toolbar, which follows the display zoom. It never scrolls. */
+.react-display-settings-page[data-locked] { padding: 0; overflow: hidden; }
+.react-display-pin { box-sizing: border-box; display: grid; place-items: center; width: 100%; height: 100%; padding: 16px 16px calc(88px * var(--hd-zoom, 1)); }
+.react-display-pin-wrong { animation: react-display-pin-shake 360ms ease-out; }
+@keyframes react-display-pin-shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+@media (prefers-reduced-motion: reduce) { .react-display-pin-wrong { animation: none; } }
 /* The page itself is clear: its scrim sits in the background stack behind the pager, fading in like a page's own
    background, so the display's background shows faintly through. */
 .react-display-settings-scrim { width: 100vw; height: 100dvh; background: color-mix(in srgb, var(--hd-canvas) 82%, transparent); }
