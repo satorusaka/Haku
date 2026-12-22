@@ -70,6 +70,12 @@ export type RuntimeResource = {
   capabilities: string[]
   /** From the Haku icon set. */
   icon?: string
+  /** The service's own icon when Haku has no drawing for it, such as `mdi:ray-vertex`. Studio names it beside `icon`. */
+  requestedIcon?: string
+  /** What kind of device it is, in lower case, such as `battery` or `energy`. Studio lists resources that suit a widget first by it. */
+  deviceClass?: string
+  /** With `runtime.live`: also read it with `refresh` every `refreshSeconds`, for a value the service doesn't push. */
+  timed?: boolean
   /** A calendar's own colour, as `#rrggbb`. The Owner can pick another in Studio. */
   color?: string
   /** Where it sits in pickers, lowest first. */
@@ -174,6 +180,8 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
   readCalendar(url: string | URL, options: RuntimeCalendarQuery): Promise<RuntimeCalendar>
   /** A handle for a secret setting, or `oauth` for the sign-in's access token. Haku puts the value in only where it may go. */
   secret(key: string): string
+  /** Whether the Owner filled in a secret setting, for one they may leave out. */
+  hasSecret(key: string): boolean
   /**
    * Stands for a link the Owner saved in an `addresses` setting. Pass it to `fetch` or `readCalendar` as the whole URL,
    * with nothing added; Haku fills the link in, and it goes nowhere else.
@@ -218,6 +226,11 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
   resources: {
     upsert(resources: RuntimeResource | RuntimeResource[]): Promise<void>
     retire(keys: string | string[]): Promise<void>
+    /**
+     * Has Haku call `catalog` again soon and take the answer as the new list, for when the service's own list changed.
+     * Resources it keeps stay bound to their widgets, the others retire, and everything in use is read again.
+     */
+    reload(): Promise<void>
   }
   /** One request and answer over raw TCP or UDP to a local device. */
   exchange(url: string, data: string | Uint8Array | ArrayBuffer, options?: { until?: string; maxBytes?: number; timeoutMs?: number; binary?: boolean }): Promise<{ data: string | Uint8Array; complete: boolean }>
@@ -233,6 +246,13 @@ export type RuntimeContext<Settings extends Record<string, RuntimeSettingValue> 
   log(level: 'debug' | 'info' | 'warn' | 'error', message: string): void
   /** The time, to the second. */
   now(): number
+  /** Dates in a time zone, the household's by default. They throw for something that is not a date or a zone. */
+  readonly time: {
+    /** The date it is there at that time, such as 2026-12-22. */
+    date(at: string | number | Date, zone?: string): string
+    /** When that date starts there, as a UTC time. */
+    midnight(date: string, zone?: string): string
+  }
 }
 
 /** The answer to `ctx.connections.request`. */

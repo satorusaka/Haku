@@ -56,7 +56,11 @@ export async function runDev(argv: string[], out: Out = line => console.log(line
   })
   const runner = await startRunner({
     code, runtime, values: settings, household, store, persist: async () => {},
-    onResources: list.change,
+    onResources: change => {
+      if (!change.reload) return list.change(change)
+      out('  resources: the module asked to list them again')
+      return undefined
+    },
     onLog: (level, message) => out(`  log ${level}: ${message}`),
     events: {
       raise: event => { out(`  event ${event.kind} for ${event.key} (${event.id})`); return undefined },

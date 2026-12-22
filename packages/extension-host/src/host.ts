@@ -37,7 +37,7 @@ const cpuBudget: Partial<Record<RunnerHandler, 'catalogCpuMs' | 'resolveCpuMs'>>
 }
 
 /** What a module says about its resources, not yet checked. */
-export type ResourceChange = { upsert?: unknown[]; retire?: string[] }
+export type ResourceChange = { upsert?: unknown[]; retire?: string[]; reload?: boolean }
 export type RunnerStore = Map<string, string>
 export type CallResult = {
   value?: unknown; error?: string; cpuMs: number; wallMs: number
@@ -102,6 +102,9 @@ export async function startRunner(options: {
     return [setting.key, parseConnectionSettingValue(setting, value)]
   }))
   let settings = readSettings(options.values)
+  /** The secret settings the Owner filled in, by key: the module may know that much. */
+  const filled = options.runtime.settings.filter(setting => setting.secret && options.values[setting.key]).map(({ key }) => key)
+  const timeZone = options.timeZone ?? options.household?.timeZone ?? 'UTC'
   // A service may repeat a key back in an error. What the module says about it is shown and logged without the key.
   const secrets = [...addressesSecrets(options.runtime, options.values), ...options.runtime.settings.flatMap(setting => setting.secret && (options.values[setting.key]?.length ?? 0) >= 4 ? [options.values[setting.key]!] : [])]
   const clean = (text: string) => secrets.reduce((cleaned, secret) => cleaned.replaceAll(secret, '•••'), text).slice(0, 500)
@@ -199,7 +202,7 @@ export async function startRunner(options: {
       const cpuMs = limits[cpuBudget[handler] ?? 'callCpuMs']
       const done = new Promise<CallResult>(resolve => pending.set(id, resolve))
       const signIn = broker.oauth()
-      const data = { settings: values ? readSettings(values) : settings, household, oauth: signIn ? { signedIn: signIn.signedIn } : null }
+      const data = { settings: values ? readSettings(values) : settings, household, oauth: signIn ? { signedIn: signIn.signedIn } : null, timeZone, filled }
       send({ type: 'call', id, handler, args, data, cpuMs, now: options.now?.() })
       return done
     },

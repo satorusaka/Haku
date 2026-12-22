@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import variant from '@jitl/quickjs-wasmfile-release-sync'
 import { newQuickJSWASMModuleFromVariant, newVariant } from 'quickjs-emscripten-core'
 import type { QuickJSContext, QuickJSDeferredPromise, QuickJSHandle, QuickJSRuntime } from 'quickjs-emscripten-core'
+import { civilTime } from './civil-time.ts'
 import type { RunnerLimits, RunnerReply, RunnerRequest } from './protocol.ts'
 
 // Web-standard globals over ctx (HAK-217), run after the prelude and before the module.
@@ -95,6 +96,11 @@ async function connection(request) {
   if (r.error) throw new Error(r.error);
   return r;
 }
+function civil(ask, given, zone) {
+  const r = JSON.parse(host.time(ask, given, zone == null ? callData.timeZone : String(zone)));
+  if (r.error) throw new RangeError(r.error);
+  return r.value;
+}
 const renew = async () => { const r = await host.renew(''); if (r) throw new Error(JSON.parse(r).error) };
 const ctx = {
   fetch: async (url, init = {}) => response(await host.fetch(JSON.stringify({ url: String(url), method: String(init.method || 'GET'),
@@ -106,6 +112,7 @@ const ctx = {
     return r;
   },
   secret: key => host.secret(String(key)),
+  hasSecret: key => callData.filled.includes(String(key)),
   address: (key, id) => host.secret(String(key) + '.' + String(id)),
   keyRejected: message => Object.assign(new Error(message == null ? '' : String(message)), { name: 'KeyRejected' }),
   get settings() { return callData.settings },
@@ -140,6 +147,7 @@ const ctx = {
   resources: Object.freeze({
     upsert: async resources => { const r = await host.resources(JSON.stringify({ upsert: [].concat(resources) })); if (r) throw new Error(JSON.parse(r).error) },
     retire: async keys => { const r = await host.resources(JSON.stringify({ retire: [].concat(keys).map(String) })); if (r) throw new Error(JSON.parse(r).error) },
+    reload: async () => { const r = await host.resources('{"reload":true}'); if (r) throw new Error(JSON.parse(r).error) },
   }),
   events: Object.freeze({
     raise: async (kind, options = {}) => {
@@ -152,6 +160,10 @@ const ctx = {
   }),
   log: (level, message) => host.log(String(level), String(message)),
   now: () => Math.floor(Date.now() / 1000) * 1000,
+  time: Object.freeze({
+    date: (at, zone) => civil('date', String(at instanceof Date ? at.getTime() : at), zone),
+    midnight: (date, zone) => civil('midnight', String(date), zone),
+  }),
 };
 Object.freeze(ctx);
 globalThis.__ctx = ctx;
@@ -199,6 +211,7 @@ function installHost() {
   define('event', asyncCall('event'))
   define('resources', asyncCall('resources'))
   define('renew', asyncCall('renew'))
+  define('time', (ask, given, zone) => vm.newString(JSON.stringify(civilTime(vm.getString(ask), vm.getString(given), vm.getString(zone)))))
   define('secret', key => vm.newString(`⁣haku-secret:${nonce}:${vm.getString(key).slice(0, 64)}⁣`))
   define('log', (level, message) => { log(vm.getString(level), vm.getString(message)) })
   vm.setProp(vm.global, '__host', host)

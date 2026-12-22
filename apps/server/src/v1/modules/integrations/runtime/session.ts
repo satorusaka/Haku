@@ -39,6 +39,10 @@ const eventQueue = 500
  */
 const liveQueue = { messages: 20_000, bytes: 16 * 1024 * 1024 }
 const rushMs = 500
+/** The most message data handed over in one call, unless one message alone is larger: what a module says about it all has to fit one answer. */
+const batchBytes = 128 * 1024
+/** The least time between two lists a module asks for with `ctx.resources.reload`. */
+const relistGapMs = 10_000
 const frameKinds = new Set(['catalog', 'resources.changed', 'observations', 'baseline.end', 'result', 'ready'])
 /** The most capabilities a module's ready frame advertises. */
 const maxReadyCapabilities = 64
@@ -62,7 +66,7 @@ export type RuntimeOptions = {
    */
   runtimeEvents?: (integrationId: string) => EventSink
   /** Tests only. */
-  runtimeTesting?: Pick<Parameters<typeof startRunner>[0], 'resolve' | 'ca' | 'route' | 'limits'> & { refreshMs?: number; pingMs?: number; awayMs?: number; liveQueue?: { messages: number; bytes: number }; devicePollMs?: number }
+  runtimeTesting?: Pick<Parameters<typeof startRunner>[0], 'resolve' | 'ca' | 'route' | 'limits'> & { refreshMs?: number; pingMs?: number; awayMs?: number; liveQueue?: { messages: number; bytes: number }; relistMs?: number; devicePollMs?: number }
 }
 type Connection = {
   integrationId: string
@@ -247,6 +251,12 @@ export async function connectRuntimeModule(
   let unread = false
   /** What is in use may have changed since the module last heard. */
   let useChanged = false
+  /** The module asked for its resources to be listed again. */
+  let listAgain = false
+  /** The same, from a `message` call that hasn't finished. */
+  let listAfter = false
+  /** Resources the service doesn't push are due for a reading. */
+  let timedDue = false
   let wake = () => {}
   function readAgain() {
     unread = true
@@ -256,6 +266,15 @@ export async function connectRuntimeModule(
     if (live !== 'used') return
     useChanged = true
     wake()
+  }
+  function reload() {
+    if (list.listing) return 'The resources are being listed already.'
+    if (delivering) listAfter = true
+    else {
+      listAgain = true
+      wake()
+    }
+    return undefined
   }
   /** Notices whether the connections are up now, and answers whether they just came up. */
   function follow(reason?: string) {
@@ -317,8 +336,17 @@ export async function connectRuntimeModule(
       while ((events.length || (dropped && !rushing)) && !signal.aborted) {
         // What came before a connection opened again is not handed over with what came after.
         const reopened = events.findIndex(({ type }, index) => index > 0 && type === 'open')
-        const batch = events.splice(0, reopened < 0 ? eventsPerCall : Math.min(eventsPerCall, reopened))
-        queuedBytes -= batch.reduce((sum, event) => sum + messageBytes(event), 0)
+        const most = Math.min(eventsPerCall, events.length, reopened < 0 ? Infinity : reopened)
+        let count = 0
+        let bytes = 0
+        while (count < most) {
+          const size = messageBytes(events[count]!)
+          if (count && bytes + size > batchBytes) break
+          bytes += size
+          count++
+        }
+        const batch = events.splice(0, count)
+        queuedBytes -= bytes
         let again = batch[0]?.type === 'open' && follow()
         if (dropped && !rushing) {
           batch.unshift({ connection: '*', type: 'dropped', dropped })
@@ -326,6 +354,11 @@ export async function connectRuntimeModule(
           again = true
         }
         const result = await call('message', [batch])
+        if (listAfter) {
+          listAfter = false
+          listAgain = true
+          wake()
+        }
         // A bad answer to one batch is the module's problem, not the connection's: count it and go on.
         if (!result.error) await report(result.value).catch(error => {
           if (!(error instanceof RuntimeModuleError)) throw error
@@ -431,10 +464,12 @@ export async function connectRuntimeModule(
   async function readCatalog() {
     list.begin()
     const listed = await call('catalog', [])
-    // Finished even after a failure, so later changes are single changes again.
+    if (listed.error) {
+      list.abandon()
+      return { error: listed.error }
+    }
     try {
-      const resources = list.finish(listed.error ? [] : listed.value)
-      return listed.error ? { error: listed.error } : { resources }
+      return { resources: list.finish(listed.value) }
     } catch (error) {
       if (error instanceof CatalogError) return { error: error.message }
       throw error
@@ -444,6 +479,39 @@ export async function connectRuntimeModule(
     labels = new Map(resources.map(resource => [resource?.key, String(resource?.label ?? '')]))
     recorded = new Map(resources.map(resource => [resource?.key, JSON.stringify(resource)]))
     keys = [...recorded.keys()]
+  }
+
+  /** One whole list at a time: the module's pages for one must not end up in another. */
+  let listing: Promise<unknown> = Promise.resolve()
+  let listedAt = 0
+  /** Has the module list its resources again. The ones it no longer lists retire, and the ones it keeps stay bound. */
+  function relist(): Promise<boolean> {
+    const done = listing.then(async () => {
+      listAgain = false
+      listedAt = performance.now()
+      const { resources } = await readCatalog()
+      if (!resources) return false
+      follow()
+      // What the module changed before it listed everything again is in that list.
+      changes.clear()
+      try {
+        await write(async () => {
+          const next = new Set(resources.map(resource => resource.key))
+          const retired = keys.filter(key => !next.has(key))
+          // Retired keys go first, so their places are free. A batch holds both, up to its limit together.
+          for (let start = 0; start < retired.length + resources.length; start += providerBatchSize) {
+            const retiredKeys = retired.slice(start, start + providerBatchSize)
+            const from = Math.max(0, start - retired.length)
+            await emit({ type: 'resources.changed', upserts: resources.slice(from, from + providerBatchSize - retiredKeys.length), retiredKeys })
+          }
+          record(resources)
+        })
+      } catch { return false }
+      void applyChanges()
+      return true
+    })
+    listing = done.catch(() => {})
+    return done
   }
 
   /** Records up to one batch of the waiting changes, and answers which resources are new; nothing when none differed. */
@@ -554,6 +622,7 @@ export async function connectRuntimeModule(
     },
   }
 
+  let timedReads: NodeJS.Timeout | undefined
   const closed = (async (): Promise<ProviderSessionOutcome> => {
     try {
       const store = saved ? await saved.load(connection.integrationId) : new Map<string, string>()
@@ -564,7 +633,7 @@ export async function connectRuntimeModule(
       runner = await startRunner({
         code: definition.code, runtime: grantedRuntime(definition.runtime, connection.runtimeLocation), values: connection.context?.settings ?? {},
         household: connection.context?.household ?? null, timeZone: connection.context?.timeZone, trustedCertificates: { ...definition.trustedCertificates, ...connection.runtimeCertificates },
-        reservedHosts: options.runtimeReservedHosts, refusedAccounts: connection.refusedAccounts, onAccounts: connection.onAccounts, store, persist, onConnectionEvent: queue, onResources: list.change, onLog: log, oauth, onSignInEnded: stopForOwner, events: options.runtimeEvents?.(connection.integrationId), ...options.runtimeTesting,
+        reservedHosts: options.runtimeReservedHosts, refusedAccounts: connection.refusedAccounts, onAccounts: connection.onAccounts, store, persist, onConnectionEvent: queue, onResources: change => change.reload ? reload() : list.change(change), onLog: log, oauth, onSignInEnded: stopForOwner, events: options.runtimeEvents?.(connection.integrationId), ...options.runtimeTesting,
       })
       signal.throwIfAborted()
       const listed = await readCatalog()
@@ -598,24 +667,52 @@ export async function connectRuntimeModule(
       const intervalMs = options.runtimeTesting?.refreshMs ?? definition.runtime.refreshSeconds * 1000
       const exited = runner.stopped.then(() => { throw new RuntimeModuleError('The runner stopped.') })
       exited.catch(() => {})
+      timedReads = setInterval(() => {
+        timedDue = live !== false && list.timed.size > 0
+        if (timedDue) wake()
+      }, intervalMs)
       const aborted = new Promise<never>((_, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }) })
       aborted.catch(() => {})
       while (live && !signal.aborted) {
-        if (!unread && !useChanged) await Promise.race([new Promise<void>(resolve => { wake = resolve }), aborted, exited, refusal, gone])
+        // A module that asks for new lists all the time gets one now and then. When everything is to be read anyway, the list comes first.
+        const listIn = listAgain && !unread ? listedAt + (options.runtimeTesting?.relistMs ?? relistGapMs) - performance.now() : 0
+        if (!unread && !useChanged && !timedDue && (!listAgain || !up || listIn > 0)) {
+          let due: NodeJS.Timeout | undefined
+          const woken = new Promise<void>(resolve => {
+            wake = resolve
+            if (listIn > 0) due = setTimeout(resolve, listIn)
+          })
+          await Promise.race([woken, aborted, exited, refusal, gone]).finally(() => clearTimeout(due))
+          continue
+        }
         const everything = unread
-        unread = useChanged = false
+        const changed = useChanged
+        const timed = timedDue && !everything ? (live === 'used' ? [...followed] : keys).filter(key => list.timed.has(key)) : []
+        unread = useChanged = timedDue = false
         // Coming up asks again.
         if (!up) continue
-        if (await Promise.race([read(everything), exited, refusal, gone])) {
+        if (timed.length) await Promise.race([refresh(timed), exited, refusal, gone])
+        const again = listAgain && listIn <= 0
+        const listed = !again || await Promise.race([relist(), exited, refusal, gone])
+        if (listed && (!everything && !again && !changed || await Promise.race([read(everything || again), exited, refusal, gone]))) {
           failures = 0
           continue
         }
         if (++failures >= breakerFailures) return 'offline'
         await Promise.race([sleep(options.runtimeTesting?.refreshMs ?? 1000 * 2 ** (failures - 1), undefined, { signal }), exited, refusal, gone])
         unread = true
+        if (!listed) listAgain = true
       }
       while (!signal.aborted) {
-        await Promise.race([sleep(intervalMs, undefined, { signal }), exited, refusal])
+        const asked = new Promise<void>(resolve => { wake = () => { if (listAgain) resolve() } })
+        await Promise.race([sleep(intervalMs, undefined, { signal }), listAgain ? undefined : asked, exited, refusal])
+        if (listAgain) await Promise.race([sleep(Math.max(0, listedAt + (options.runtimeTesting?.relistMs ?? relistGapMs) - performance.now()), undefined, { signal }), exited, refusal])
+        if (listAgain && !await Promise.race([relist(), exited, refusal])) {
+          listAgain = true
+          if (++failures >= breakerFailures) return 'offline'
+          await Promise.race([sleep(intervalMs, undefined, { signal }), exited, refusal])
+          continue
+        }
         failures = (await Promise.race([refresh(keys), exited, refusal])) ? 0 : failures + 1
         if (failures >= breakerFailures) return 'offline'
       }
@@ -628,6 +725,7 @@ export async function connectRuntimeModule(
       return error instanceof KeyRejected ? 'invalidCredentials' : 'offline'
     } finally {
       clearTimeout(away)
+      clearInterval(timedReads)
       lifetime.abort()
       runner?.stop()
     }
@@ -673,25 +771,7 @@ export async function connectRuntimeModule(
     async applySettings(values: Record<string, string>) {
       if (!baseline || signal.aborted || !runner || runner.exited) return false
       runner.setValues(values)
-      const { resources } = await readCatalog()
-      if (!resources) return false
-      follow()
-      // What the module changed before it listed everything again is in that list.
-      changes.clear()
-      try {
-        await write(async () => {
-          const next = new Set(resources.map(resource => resource.key))
-          const retired = keys.filter(key => !next.has(key))
-          // Retired keys go first, so their places are free. A batch holds both, up to its limit together.
-          for (let start = 0; start < retired.length + resources.length; start += providerBatchSize) {
-            const retiredKeys = retired.slice(start, start + providerBatchSize)
-            const from = Math.max(0, start - retired.length)
-            await emit({ type: 'resources.changed', upserts: resources.slice(from, from + providerBatchSize - retiredKeys.length), retiredKeys })
-          }
-          record(resources)
-        })
-      } catch { return false }
-      void applyChanges()
+      if (!await relist()) return false
       // A changed resource reads again from its next report, so every listed one reports now.
       if (live === 'used') readAgain()
       else if (keys.length) await refresh(keys)

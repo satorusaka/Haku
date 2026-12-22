@@ -109,6 +109,7 @@ export async function startModule(options: StartModuleOptions = {}) {
   const onInternet = new Set([...runtime.network.map(({ host }) => host), ...linked.filter(({ protocol }) => protocol === 'https:').map(({ hostname }) => hostname)])
   /** What Haku lists for the connection now, by key. */
   let listed = new Map<string, RuntimeResource>()
+  let reloads = 0
   const list = createResourceList({
     capability: name => contracts.has(name) ? undefined : `This extension has no capability ${name}.`,
     others: keys => [...listed.keys()].filter(key => !keys.has(key)).length,
@@ -127,7 +128,11 @@ export async function startModule(options: StartModuleOptions = {}) {
     // Names resolve to a made-up address that passes the checks: public for a declared host or an https link, local for the rest.
     resolve: async name => [onInternet.has(name) ? '8.8.8.8' : '192.168.1.50'],
     route: options.route,
-    onResources: list.change,
+    onResources: change => {
+      if (!change.reload) return list.change(change)
+      reloads++
+      return undefined
+    },
     onConnectionEvent: event => { arrived.push(event) },
     respond: async sent => {
       const request = { ...sent, url: new URL(sent.url), headers: Object.fromEntries(Object.entries(sent.headers).map(([name, value]) => [name.toLowerCase(), value])) }
@@ -169,7 +174,7 @@ export async function startModule(options: StartModuleOptions = {}) {
       let value: unknown
       try { value = await call('catalog', []) }
       catch (error) {
-        list.finish([])
+        list.abandon()
         throw error
       }
       const resources = accept<RuntimeResource>('catalog', checkCatalog(list.finish(value), contracts))
@@ -178,6 +183,8 @@ export async function startModule(options: StartModuleOptions = {}) {
     },
     /** What Haku lists now: the last `catalog()` and what the module changed with `ctx.resources` since. */
     get resources() { return [...listed.values()] },
+    /** How often the module asked with `ctx.resources.reload()` for Haku to call `catalog` again. The test calls it. */
+    get reloads() { return reloads },
     /** Reads the given resources, or everything listed. Throws when Haku would refuse a report. */
     async refresh(keys = [...listed.keys()]) {
       const reports: RuntimeReport[] = []
