@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { PhotoImage, PhotoPageView, PhotoSource } from '@haku/contracts'
+import type { PhotoImage, PhotoPageView, PhotoPick, PhotoPreview, PhotoSource } from '@haku/contracts'
 import { householdDate } from '@haku/extension-host/photos'
 import type { PhotoPage } from '@haku/extension-host/photos'
 import type { Pool } from 'pg'
@@ -13,7 +13,7 @@ import type { createIntegrationLifecycle } from '../integrations/lifecycle.ts'
 import { createPhotoCache } from './cache.ts'
 import { duePlaylists, photoSourcesSql, postponePlaylist, savePlaylist } from './playlists.ts'
 import type { StoredPhoto } from './playlists.ts'
-import { photoWidth, renderPhoto, renderThumbnail } from './render.ts'
+import { photoWidth, previewWidth, renderPhoto, renderThumbnail } from './render.ts'
 
 export type PhotoOptions = {
   /** Where the photo cache lives; the system's temporary folder when left out. */
@@ -23,6 +23,7 @@ export type PhotoOptions = {
   checkMs?: number
 }
 type Photos = Pick<ReturnType<typeof createIntegrationLifecycle>, 'photos'>
+type Source = NonNullable<ReturnType<Photos['photos']>>
 
 const fetchDeadlineMs = 20_000
 /** Decoding a large photo takes a lot of memory, so few are made at once. */
@@ -101,12 +102,40 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
     return data
   }
 
-  function thumbnail(integrationId: string, image: PhotoImage) {
+  /** The key Studio loads an image by, so it never sees where the image comes from. */
+  function reference(integrationId: string, image: PhotoImage) {
     const key = createHash('sha256').update(JSON.stringify([integrationId, image])).digest('base64url')
     thumbnails.delete(key)
     thumbnails.set(key, { integrationId, image })
     if (thumbnails.size > thumbnailReferences) thumbnails.delete(thumbnails.keys().next().value!)
-    return `/api/v1/photo-sources/${integrationId}/thumbnails/${key}`
+    return key
+  }
+  function referenced(integrationId: string, key: string) {
+    const found = thumbnails.get(key)
+    if (found?.integrationId !== integrationId) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    return found.image
+  }
+  const thumbnail = (integrationId: string, image: PhotoImage) => `/api/v1/photo-sources/${integrationId}/thumbnails/${reference(integrationId, image)}`
+
+  /** Asks a connection something for Studio. Its own reason for failing reaches the person who asked. */
+  async function answerOf<T>(integrationId: string, ask: (source: Source, today: string) => Promise<T | undefined>) {
+    const source = integrations.photos(integrationId)
+    let answer
+    try { answer = source && await ask(source, await today()) }
+    catch (error) {
+      throw new V1Problem(422, 'PHOTO_SOURCE_FAILED', 'Unprocessable Content', undefined,
+        { testMessage: error instanceof Error ? error.message : 'The extension could not list its photos.' })
+    }
+    if (!answer) throw new V1Problem(409, 'INTEGRATION_NOT_CONNECTED', 'Conflict')
+    return answer
+  }
+  /** The kinds of pick a connection offers. */
+  async function offered(integrationId: string) {
+    const { rows: [source] } = await pool.query<{ picks: string[] }>(`
+      SELECT release.manifest #> '{runtime,photos,picks}' AS picks ${photoSourcesSql} AND integration.id = $1
+    `, [integrationId])
+    if (!source) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
+    return source.picks
   }
 
   return {
@@ -128,17 +157,9 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
     },
 
     /** What a source answers to `browse` or `search`, with thumbnails Studio loads from Haku. */
-    async page(integrationId: string, ask: (source: NonNullable<ReturnType<Photos['photos']>>, today: string) => Promise<PhotoPage | undefined>): Promise<PhotoPageView> {
-      const { rowCount } = await pool.query(`SELECT ${photoSourcesSql} AND integration.id = $1`, [integrationId])
-      if (!rowCount) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-      const source = integrations.photos(integrationId)
-      let page
-      try { page = source && await ask(source, await today()) }
-      catch (error) {
-        throw new V1Problem(422, 'PHOTO_SOURCE_FAILED', 'Unprocessable Content', undefined,
-          { testMessage: error instanceof Error ? error.message : 'The extension could not list its photos.' })
-      }
-      if (!page) throw new V1Problem(409, 'INTEGRATION_NOT_CONNECTED', 'Conflict')
+    async page(integrationId: string, ask: (source: Source, today: string) => Promise<PhotoPage | undefined>): Promise<PhotoPageView> {
+      await offered(integrationId)
+      const page = await answerOf(integrationId, ask)
       return {
         collections: page.collections.map(({ thumbnail: image, ...collection }) => ({ ...collection, ...(image ? { thumbnail: thumbnail(integrationId, image) } : {}) })),
         photos: page.photos.map(({ image, ...photo }) => ({ ...photo, thumbnail: thumbnail(integrationId, image) })),
@@ -147,9 +168,25 @@ export function createPhotoService(pool: Pool, integrations: Photos, options: Ph
     },
 
     async thumbnail(integrationId: string, key: string) {
-      const reference = thumbnails.get(key)
-      if (reference?.integrationId !== integrationId) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-      return found(await cache.get('t-' + key, () => fetchFrom(integrationId, reference.image, renderThumbnail)))
+      const image = referenced(integrationId, key)
+      return found(await cache.get('t-' + key, () => fetchFrom(integrationId, image, renderThumbnail)))
+    },
+
+    /** What a selection would show, for Studio while it is being chosen: displays only get photos once it is saved or published. */
+    async preview(integrationId: string, picks: PhotoPick[]): Promise<PhotoPreview> {
+      const kinds = await offered(integrationId)
+      if (picks.some(({ kind }) => !kinds.includes(kind))) throw new V1Problem(422, 'PHOTO_PICK_UNKNOWN', 'Unprocessable Content')
+      const { photos, missing } = await answerOf(integrationId, (source, date) => source.sample(picks, date))
+      return {
+        photos: photos.map(({ width, height, focus, image }) => ({
+          width, height, ...(focus ? { focus } : {}), image: `/api/v1/photo-sources/${integrationId}/previews/${reference(integrationId, image)}`,
+        })),
+        missing,
+      }
+    },
+    async previewImage(integrationId: string, key: string) {
+      const image = referenced(integrationId, key)
+      return found(await cache.get('p-' + key, () => fetchFrom(integrationId, image, input => renderPhoto(input, previewWidth))))
     },
 
     /** A photo for a screen, blurred when its background asks for it, made the same way as an uploaded image. */

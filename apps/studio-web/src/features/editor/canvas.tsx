@@ -16,6 +16,7 @@ import { StudioIcon } from "@/components/haku/icon"
 import { StatusBadge } from "@/shell/status-badge"
 import { orderedPages } from "@/features/displays/page-order"
 import { backgroundImageUrl } from "@/api/client"
+import { useBackgroundPhoto } from "@/features/backgrounds/photo-data"
 import { DisplayBezel } from "@/components/haku/display-bezel"
 import { defaultViewport, PAGE_BEZEL_SIZE, pageLabelSpace, pageOrigins, pageStyle, pageTop, pageTopInset, type DraftWidget, type EditorPage, type ParkedPosition, type Point } from "./model"
 import { findPlacement, findWidget, parkedFootprint, placementIssue, type Footprint, type WidgetMove } from "./placement"
@@ -196,6 +197,7 @@ function PageName({ page, index, rename, editName, select }: { page: EditorPage;
 
 function PageFrame({ data }: NodeProps<PageNode>) {
   const { page, profile } = data
+  const photo = useBackgroundPhoto(data.background, profile)
   return <NodeMenu label={`Actions for ${page.name}`} entries={data.menu} onOpen={data.select}
     trigger={<div className="relative" />}>
     <div className="editor-page-label absolute inset-s-0 top-0 flex h-7 items-center gap-2">
@@ -211,7 +213,7 @@ function PageFrame({ data }: NodeProps<PageNode>) {
     </div>
     <DisplayBezel size={PAGE_BEZEL_SIZE} selected={data.selected} style={{ marginInline: PAGE_BEZEL_SIZE, top: PAGE_BEZEL_SIZE }}>
       <DisplaySurface style={data.style}><DisplayGrid page={page} layout={undefined} profile={profile} background={data.background}
-        imageUrl={backgroundImageUrl} blurInBrowser renderWidget={() => null}
+        imageUrl={backgroundImageUrl} photo={photo} blurInBrowser renderWidget={() => null}
         // Only the page being worked on runs its shader: one moving full-screen shader per page is too much at once.
         backgroundPaused={!data.selected} /></DisplaySurface>
       {data.showGrid && <GridGuides profile={profile} />}
@@ -378,7 +380,7 @@ const WidgetTile = memo(function WidgetTile({ style, ...preview }: TileProps) {
 
 function WidgetFrame({ data, selected, width = 0, height = 0 }: NodeProps<WidgetNode>) {
   const corner: Corner = data.fullPage ? { radius: PAGE_BEZEL_SIZE, shape: "round" } : widgetCorner(data, width, height)
-  const tone = useBackdropTone(data.backdrop, backgroundImageUrl, data.style ?? defaultDisplayStyle)
+  const tone = useBackdropTone(data.backdrop, backgroundImageUrl, data.style ?? defaultDisplayStyle, useBackgroundPhoto(data.backdrop, data.profile))
   const style = data.style && { ...data.style, backdrop: tone }
   const bare = !!data.entry && !showsBackground(data.entry.manifest, data.widget.settings)
   const showSelection = selected && !data.ghost && !data.dragging

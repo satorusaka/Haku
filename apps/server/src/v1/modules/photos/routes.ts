@@ -1,4 +1,4 @@
-import { photoCursorSchema, photoPathSchema } from '@haku/contracts'
+import { photoCursorSchema, photoPathSchema, photoPreviewRequestSchema } from '@haku/contracts'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -10,7 +10,7 @@ import { readDisplayPhoto, readDisplayPlaylist } from './playlists.ts'
 import type { PhotoService } from './service.ts'
 
 const sourceParams = z.strictObject({ integrationId: z.uuid().toLowerCase() })
-const thumbnailParams = sourceParams.extend({ key: z.string().regex(/^[\w-]{43}$/) })
+const imageParams = sourceParams.extend({ key: z.string().regex(/^[\w-]{43}$/) })
 const browseQuery = z.strictObject({ path: photoPathSchema.optional(), cursor: photoCursorSchema.optional() })
 const searchQuery = z.strictObject({ query: z.string().trim().min(1).max(200), cursor: photoCursorSchema.optional() })
 const playlistParams = z.strictObject({ playlistId: z.uuid().toLowerCase() })
@@ -40,8 +40,21 @@ export function registerPhotoRoutes(app: FastifyInstance, pool: Pool, photos: Ph
 
   app.get('/api/v1/photo-sources/:integrationId/thumbnails/:key', async (request, reply) => {
     await requireSession(pool, request)
-    const { integrationId, key } = validate(thumbnailParams, request.params)
+    const { integrationId, key } = validate(imageParams, request.params)
     return reply.header('Cache-Control', 'private, max-age=3600').type('image/webp').send(await photos.thumbnail(integrationId, key))
+  })
+
+  app.post('/api/v1/photo-sources/:integrationId/preview', async request => {
+    await requireSession(pool, request)
+    const { integrationId } = validate(sourceParams, request.params)
+    const { picks } = validate(photoPreviewRequestSchema, request.body)
+    return photos.preview(integrationId, picks.map(({ kind, id }) => id === undefined ? { kind } : { kind, id }))
+  })
+
+  app.get('/api/v1/photo-sources/:integrationId/previews/:key', async (request, reply) => {
+    await requireSession(pool, request)
+    const { integrationId, key } = validate(imageParams, request.params)
+    return reply.header('Cache-Control', 'private, max-age=3600').type('image/webp').send(await photos.previewImage(integrationId, key))
   })
 
   app.get('/api/v1/runtime/photo-playlists/:playlistId', async request => {

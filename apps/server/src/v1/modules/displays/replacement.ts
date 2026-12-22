@@ -9,6 +9,7 @@ import type { Pool, PoolClient } from 'pg'
 import { inV1Transaction } from '../../database.ts'
 import { V1Problem } from '../../problem.ts'
 import { recordAudit, type AuditActor } from '../operations/audit.ts'
+import { displaysShowingPhotosSql } from '../photos/playlists.ts'
 import { lockSpace } from '../spaces/store.ts'
 import type { WidgetPackage, WidgetVersion } from '../widgets/catalog.ts'
 import { readHouseholdDefaults, saveHouseholdDefaults } from './household-defaults.ts'
@@ -208,6 +209,8 @@ export async function planReplacement(db: Queryable, sourceId: string, targetId:
   const candidates = target ? await readCandidates(db, target) : []
   const matches = target ? matchResources(uses.map(({ resource, needs }) => ({ ...resource, needs: [...needs] })), candidates,
     source.kind === target.kind && source.extensionId === target.extensionId) : new Map()
+  const { rows: [{ photoDisplays } = { photoDisplays: 0 }] } = await db.query<{ photoDisplays: number }>(
+    `SELECT count(DISTINCT id)::int AS "photoDisplays" FROM (${displaysShowingPhotosSql('$1::uuid[]')}) AS showing`, [[sourceId]])
   const needed = new Set(uses.flatMap(use => [...use.needs]))
   return {
     resources: uses.map(({ resource, needs, widgets, household }) => ({
@@ -218,6 +221,7 @@ export async function planReplacement(db: Queryable, sourceId: string, targetId:
     candidates: candidates.filter(candidate => candidate.capabilities.some(name => needed.has(name)))
       .map(({ id, label, capabilities }) => ({ id, label, capabilities: capabilities.filter(name => needed.has(name)) })),
     displays,
+    photoDisplays,
   }
 }
 
