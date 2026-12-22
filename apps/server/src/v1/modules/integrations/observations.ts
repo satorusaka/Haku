@@ -3,8 +3,9 @@ import type { ProviderFrame, V1RuntimeInputState } from '@haku/contracts'
 export type ProviderObservation = Extract<ProviderFrame, { type: 'observations' }>['observations'][number]
 export type CatalogResourceIdentity = { id: string; key: string; capabilities: string[] }
 type Report = { value: ProviderObservation['value']; generation: string; sourceTime: string; receivedAt: string; acceptedAt: number; version: number }
-type Source = { generation: string; connected: boolean; byKey: Map<string, CatalogResourceIdentity>; reports: Map<string, Map<string, Report>> }
-const freshnessMs = 60000
+type Source = { generation: string; connected: boolean; freshMs: number; byKey: Map<string, CatalogResourceIdentity>; reports: Map<string, Map<string, Report>> }
+/** How long a report may be late before it is stale. */
+const graceMs = 60000
 export const unavailableObservation = { availability: 'unavailable', receivedAt: null, value: null } as const satisfies V1RuntimeInputState
 
 function chronologicalTime(value: string) {
@@ -21,7 +22,7 @@ export function createObservationCache(monotonic = () => performance.now(), wall
     const source = sources.get(integrationId)
     const report = source?.reports.get(resourceId)?.get(capability)
     const fresh = report && connected && source?.connected && generation === source.generation && report.generation === generation
-      && monotonic() - report.acceptedAt < freshnessMs
+      && monotonic() - report.acceptedAt < source.freshMs
     return { report, fresh }
   }
 
@@ -33,9 +34,10 @@ export function createObservationCache(monotonic = () => performance.now(), wall
   }
 
   return {
-    begin(integrationId: string, generation: string) {
+    /** `refreshMs` is how often the provider reports on its own schedule; without one, a report lasts a minute. */
+    begin(integrationId: string, generation: string, refreshMs = 0) {
       const reports = sources.get(integrationId)?.reports ?? new Map<string, Map<string, Report>>()
-      sources.set(integrationId, { generation, connected: false, byKey: new Map(), reports })
+      sources.set(integrationId, { generation, connected: false, freshMs: refreshMs + graceMs, byKey: new Map(), reports })
     },
     setConnected(integrationId: string, generation: string, connected: boolean) {
       const source = sources.get(integrationId)

@@ -204,12 +204,13 @@ export function createIntegrationLifecycle(
       await recordIntegrationStatus(pool, id, generation, 'incompatible')
       return { status: 'incompatible', reachedBaseline: false } as const
     }
-    observations.begin(id, generation)
     const provider = providerOf(stored.kind)
     const capabilities = provider.capabilities === 'extension' ? await connectionCapabilities(pool, stored.extensionId) : standardRegistry
     const context = provider.settings === 'extension'
       ? await connectionContext(pool, await readConnectionDeclaration(pool, stored.extensionId), stored.settings) : undefined
-    const runtimeModule = provider.execution === 'sandbox' ? await readRuntimeModule(pool, stored.endpoint, stored.extensionId) : undefined
+    const runtimeModule = provider.execution === 'sandbox' ? await readRuntimeModule(pool, stored.endpoint, stored.extensionId)
+      ?? socketOptions?.runtimeModules?.get(URL.parse(stored.endpoint)?.hostname ?? '') : undefined
+    observations.begin(id, generation, runtimeModule && runtimeModule.runtime.refreshSeconds * 1000)
     // A provider that doesn't answer calendar ranges itself gets them derived from the events its calendars report.
     const derivedRanges = provider.features.calendarRanges === 'derived'
     const onRejected = (count: number) => { rejected.set(id, Math.min((rejected.get(id) ?? 0) + count, Number.MAX_SAFE_INTEGER)) }
