@@ -134,7 +134,7 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
       assert.equal(Object.hasOwn(after.find(item => item.label === part.label), 'partOf'), false)
     })
 
-    await t.test('integration catalog fences generations and preserves identity only for live resources', async () => {
+    await t.test('integration catalog fences generations and keeps a returning resource its identity', async () => {
       const cipher = integrationCredentialCipher(randomBytes(32))
       const credential = 'disposable integration credential'
       const add = (name, kind, endpoint) => inV1Transaction(app, db =>
@@ -176,16 +176,27 @@ test('v1 creates one household atomically and scopes Spaces to active accounts',
       assert.equal((await live(home.id))[0].id, first.id)
       assert.equal(await replace(home.id, reconnect.generation, 2, []), true)
       assert.deepEqual(await live(home.id), [])
-      const retired = await setup.query('SELECT retired_at FROM haku_v1.resources WHERE id = $1', [first.id])
+      const retired = await setup.query('SELECT retired_at, enablement_id FROM haku_v1.resources WHERE id = $1', [first.id])
       assert.ok(retired.rows[0].retired_at)
+      const before = retired.rows[0].enablement_id
       assert.equal(await patch(home.id, reconnect.generation, 4, [sensor], []), true)
+      // A key that comes back is the same resource, so what was bound to it works again (HAK-550).
       const [reappeared] = await live(home.id)
-      assert.notEqual(reappeared.id, first.id)
+      assert.equal(reappeared.id, first.id)
+      const enablement = async () => (await setup.query('SELECT enablement_id FROM haku_v1.resources WHERE id = $1', [first.id])).rows[0].enablement_id
+      // Commands queued before it went away name its old enablement, so they can't run now.
+      assert.ok(await enablement())
+      assert.notEqual(await enablement(), before)
       await assert.rejects(patch(home.id, reconnect.generation, 5, [sensor], ['value']), /repeated resource keys/)
       assert.equal((await live(home.id))[0].id, reappeared.id)
       assert.equal((await live(cabin.id))[0].id, distinct.id)
       assert.equal(await patch(home.id, reconnect.generation, 5, [], ['value']), true)
       assert.deepEqual(await live(home.id), [])
+      // It also comes back with a whole catalog, and one the Owner turned off stays off.
+      await setup.query('UPDATE haku_v1.resources SET enablement_id = NULL, disabled_at = now() WHERE id = $1', [first.id])
+      assert.equal(await replace(home.id, (await begin(home.id)).generation, 1, [{ ...sensor, label: 'Back again' }]), true)
+      assert.deepEqual(await live(home.id), [{ ...first, label: 'Back again' }])
+      assert.equal(await enablement(), null)
       await assert.rejects(app.query('DELETE FROM haku_v1.resources WHERE id = $1', [reappeared.id]), { code: '42501' })
 
       await setup.query('UPDATE haku_v1.integrations SET secret_envelope = $2 WHERE id = $1', [cabin.id, record.secret_envelope])
