@@ -221,6 +221,13 @@ export const v1IntegrationAddressTestSchema = z.discriminatedUnion('result', [
   z.object({ result: z.enum(['refused', 'unreachable']), message: z.string() }),
   z.object({ result: z.literal('untrustedCertificate'), address: z.string(), fingerprint: z.string() }),
 ])
+/** What a link pasted into an extension's list of addresses is (HAK-554). */
+export const v1IntegrationAddressCheckSchema = z.discriminatedUnion('result', [
+  z.object({ result: z.literal('found'), label: z.string().max(120).nullable(), detail: z.string().max(120).nullable() }),
+  z.object({ result: z.literal('refused'), message: z.string() }),
+  z.object({ result: z.literal('untrustedCertificate'), fingerprint: z.string() }),
+])
+export type V1IntegrationAddressCheck = z.infer<typeof v1IntegrationAddressCheckSchema>
 export type V1IntegrationAddressTest = z.infer<typeof v1IntegrationAddressTestSchema>
 export const v1IntegrationRuntimeSchema = z.union([
   z.object({ running: z.literal(false), restarts: count, location: v1IntegrationRuntimeLocationSchema, trustedCertificates }),
