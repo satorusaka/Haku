@@ -47,7 +47,7 @@ function githubFixture(repository) {
   const manifest = Buffer.from(JSON.stringify({
     formatVersion: 1, id: 'example.profile', title: 'Profile', repository, version: '1.0.0', compatibility: { serverMajor: 1 }, widgets: [],
     capabilities: [{ path: 'capabilities/0.json', sha256: sha256(capability) }],
-    connection: { settings: [{ key: 'clientId', label: 'Client ID' }, { key: 'clientSecret', label: 'Client secret', secret: true }] },
+    connection: { settings: [{ key: 'clientId', label: 'Client ID' }, { key: 'clientSecret', label: 'Client secret', secret: true }, { key: 'url', label: 'Address', required: false }] },
   }))
   const files = new Map([
     [`/repos/${repository}/contents/capabilities/0.json?ref=${sha}`, fromFile(capability)],
@@ -86,6 +86,7 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
         if (form.get('device_code') !== 'device-one') return json(400, { error: 'invalid_grant' })
         return devicePolls < 2 ? json(400, { error: 'authorization_pending' }) : json(200, { access_token: 'access-one', refresh_token: 'refresh-device', expires_in: 3600 })
       }
+      if (req.url === '/revoke') return json(200, {})
       if (req.url === '/me') return req.headers.authorization === 'Bearer access-one' ? json(200, { name: 'Jimmy' }) : json(401, {})
       json(404, {})
     })
@@ -130,9 +131,15 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
   const deviceRuntime = runtimeDeclarationSchema.parse({
     ...runtime, oauth: { ...runtime.oauth, flow: 'device', authorizeUrl: undefined, deviceUrl: 'https://api.example.com/device', authorizeParams: {} },
   })
+  // A service the Owner runs: its pages are paths on the address they type, and Haku's address is the client ID (HAK-565).
+  const addressRuntime = runtimeDeclarationSchema.parse({
+    ...runtime, settings: [{ key: 'url' }], local: [{ setting: 'url', protocols: ['https'], purpose: 'Your server' }],
+    oauth: { provider: 'Home', address: 'url', authorizeUrl: '/authorize', tokenUrl: '/token', revokeUrl: '/revoke', clientId: 'haku:address', sendTo: ['local:url'], purpose: 'Your home' },
+  })
   const options = {
     runtimeModules: new Map([
       ['profile', { name: 'profile', code, trustedCertificates: {}, runtime }],
+      ['profile-address', { name: 'profile-address', code, trustedCertificates: {}, runtime: addressRuntime }],
       ['profile-device', { name: 'profile-device', code, trustedCertificates: {}, runtime: deviceRuntime }],
     ]),
     runtimeTesting: {
@@ -253,6 +260,19 @@ test('an Owner signs a runtime connection in with OAuth, and Haku keeps the toke
   await waitFor(async () => (await owner('GET', `/integrations/${device.id}/sign-in`)).signIn.signedIn)
   await owner('DELETE', `/integrations/${device.id}/sign-in`, undefined, 204)
   assert.equal((await owner('GET', `/integrations/${device.id}/sign-in`)).signIn.device, null, 'revoking forgets the finished device sign-in')
+
+  // At the Owner's own server: they sign in on the address they typed, and removing the connection ends the sign-in there.
+  const atHome = await owner('POST', '/integrations', { ...config, name: 'Home', endpoint: 'haku-runtime://profile-address', settings: { ...config.settings, url: 'https://api.example.com' } }, 201)
+  assert.equal((await owner('GET', `/integrations/${atHome.id}/sign-in`)).signIn.host, 'api.example.com')
+  const homePage = new URL((await owner('POST', `/integrations/${atHome.id}/sign-in`)).authorizeUrl)
+  assert.equal(homePage.origin + homePage.pathname, 'https://api.example.com/authorize')
+  assert.equal(homePage.searchParams.get('client_id'), 'https://haku.test/')
+  const homeBack = await app.inject({ method: 'GET', url: `/api/v1/integrations/sign-in/callback?state=${homePage.searchParams.get('state')}&code=good-code`, headers: { cookie: ownerCookie } })
+  assert.equal(homeBack.headers.location, `/studio/integrations/${atHome.id}?signIn=signed-in`)
+  assert.equal(seen.findLast(request => request.url === '/token').form.client_id, 'https://haku.test/')
+  await waitFor(async () => (await owner('GET', `/integrations/${atHome.id}/resources`)).items.some(item => item.label === 'Signed in as Jimmy'))
+  await owner('DELETE', `/integrations/${atHome.id}`, undefined, 204)
+  assert.equal((await waitFor(() => seen.find(request => request.url === '/revoke'))).form.token, 'refresh-one')
 
   // A connection without a sign-in has none to start.
   await owner('DELETE', `/integrations/${created.id}`, undefined, 204)

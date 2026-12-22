@@ -401,7 +401,7 @@ export const v1ExtensionManifestSchema = z.strictObject({
   const sendTo = Object.entries(runtime.sendTo).map(([key, list]) => [key, list, ['sendTo', key]] as [string, string[], (string | number)[]])
   for (const found of runtimeIssues(runtime.network, runtime.local, sendTo)) issue(found.path, found.message)
   const declared = (manifest.connection?.settings ?? []).map(setting => ({ key: setting.key, secret: setting.secret, sendTo: runtime.sendTo[setting.key] }))
-  for (const found of runtimeOAuthIssues(runtime.oauth, runtime.network, declared)) issue(found.path, found.message)
+  for (const found of runtimeOAuthIssues(runtime.oauth, runtime.network, runtime.local, declared)) issue(found.path, found.message)
 })
 export const v1ExtensionCatalogSchema = z.strictObject({
   formatVersion: z.literal(1),

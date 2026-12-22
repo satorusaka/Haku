@@ -197,6 +197,13 @@ export async function connectRuntimeModule(
     if (logs.length > logLines) logs.shift()
   }
 
+  /** The key or the sign-in no longer works, so the connection stops until the Owner replaces it. */
+  function stopForOwner(reason: string) {
+    if (refused) return
+    refused = new KeyRejected(reason)
+    refuse(refused)
+  }
+
   /** Calls a handler, counting it, its failures and its budget hits for the status page. */
   async function call(handler: RunnerHandler, args: unknown[], values?: Record<string, string>) {
     calls[handler]++
@@ -206,10 +213,7 @@ export async function connectRuntimeModule(
       if (/CPU budget|No answer within|Result over/.test(result.error)) budgetHits++
       log('error', `${handler}: ${result.error}`)
     }
-    if (result.keyRejected !== undefined && !refused) {
-      refused = new KeyRejected(result.keyRejected)
-      refuse(refused)
-    }
+    if (result.keyRejected !== undefined) stopForOwner(result.keyRejected)
     return result
   }
 
@@ -554,10 +558,13 @@ export async function connectRuntimeModule(
     try {
       const store = saved ? await saved.load(connection.integrationId) : new Map<string, string>()
       const persist = saved ? (key: string, value: string | null) => saved.write(connection.integrationId, key, value) : undefined
+      const oauth = await signIn()
+      // The service ended the sign-in: nothing works until the Owner signs in, and the module must not list an empty home.
+      if (oauth?.state?.ended !== undefined) throw new KeyRejected(oauth.state.ended)
       runner = await startRunner({
         code: definition.code, runtime: grantedRuntime(definition.runtime, connection.runtimeLocation), values: connection.context?.settings ?? {},
         household: connection.context?.household ?? null, timeZone: connection.context?.timeZone, trustedCertificates: { ...definition.trustedCertificates, ...connection.runtimeCertificates },
-        reservedHosts: options.runtimeReservedHosts, refusedAccounts: connection.refusedAccounts, onAccounts: connection.onAccounts, store, persist, onConnectionEvent: queue, onResources: list.change, onLog: log, oauth: await signIn(), events: options.runtimeEvents?.(connection.integrationId), ...options.runtimeTesting,
+        reservedHosts: options.runtimeReservedHosts, refusedAccounts: connection.refusedAccounts, onAccounts: connection.onAccounts, store, persist, onConnectionEvent: queue, onResources: list.change, onLog: log, oauth, onSignInEnded: stopForOwner, events: options.runtimeEvents?.(connection.integrationId), ...options.runtimeTesting,
       })
       signal.throwIfAborted()
       const listed = await readCatalog()

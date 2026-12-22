@@ -49,7 +49,7 @@ export const runtimeDeclarationSchema = z.strictObject({
   }
   const sendTo = runtime.settings.map((setting, index) => [setting.key, setting.sendTo, ['settings', index, 'sendTo']] as [string, string[], (string | number)[]])
   for (const issue of runtimeIssues(runtime.network, runtime.local, sendTo)) context.addIssue({ code: 'custom', ...issue })
-  for (const issue of runtimeOAuthIssues(runtime.oauth, runtime.network, runtime.settings)) context.addIssue({ code: 'custom', ...issue })
+  for (const issue of runtimeOAuthIssues(runtime.oauth, runtime.network, runtime.local, runtime.settings)) context.addIssue({ code: 'custom', ...issue })
 })
 export type RuntimeDeclaration = z.infer<typeof runtimeDeclarationSchema>
 

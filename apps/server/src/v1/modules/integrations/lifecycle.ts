@@ -1,7 +1,7 @@
 import { hakuRepository } from '@haku/extension-host/release'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { readAddressAccounts, readAddresses, runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
+import { readAddressAccounts, readAddresses, runtimeOAuthHakuAddress, runtimeOAuthHost, runtimeWidening, v1ExtensionRuntimeSchema } from '@haku/contracts'
 import type { ProviderInvocation, V1ExtensionConnectionSetting, V1IntegrationAccess, V1IntegrationDeviceSignIn, V1IntegrationSignIn, V2CapabilityRegistry } from '@haku/contracts'
 import type { Pool } from 'pg'
 import { inV1Transaction } from '../../database.ts'
@@ -35,6 +35,7 @@ import type { CivilRange, HistoryRequest } from '@haku/contracts/v3'
 import type { CalendarRangeOutcome } from '../runtime/calendar-range.ts'
 import { createRuntimeStore } from './runtime/store.ts'
 import { createBroker } from '@haku/extension-host/broker'
+import type { OAuthState } from '@haku/extension-host/broker'
 import { checkAccount, checkPastedAddress } from './runtime/address-check.ts'
 import { testDeviceAddress } from './runtime/address-test.ts'
 import { testEndpoint } from './endpoint-test.ts'
@@ -201,13 +202,19 @@ export function createIntegrationLifecycle(
   }
 
   /** A broker for a runtime connection's sign-in requests, under the same checks as the module's own requests. */
-  function signInBroker(found: NonNullable<Awaited<ReturnType<typeof runtimeConnection>>>) {
+  function signInBroker(found: NonNullable<Awaited<ReturnType<typeof runtimeConnection>>>, origin?: string) {
     return createBroker({
       runtime: found.definition.runtime, values: found.values, trustedCertificates: { ...found.definition.trustedCertificates, ...found.certificates },
+      hakuAddress: origin && new URL('/', origin).href,
       nonce: randomBytes(12).toString('hex'), limits: socketOptions?.runtimeTesting?.limits ?? defaultRunnerLimits,
       reservedHosts: socketOptions?.runtimeReservedHosts, resolve: socketOptions?.runtimeTesting?.resolve,
       ca: socketOptions?.runtimeTesting?.ca, route: socketOptions?.runtimeTesting?.route,
     })
+  }
+
+  /** Tells the provider a sign-in Haku no longer keeps is over. Best effort, in the background. */
+  function endSignIn(found: NonNullable<Awaited<ReturnType<typeof runtimeConnection>>>, state: OAuthState | null) {
+    if (state) void signInBroker(found).revokeSignIn(state).catch(() => {})
   }
 
   /** Restarts a connection so its module runs again with what just changed. */
@@ -650,11 +657,12 @@ export function createIntegrationLifecycle(
       const oauth = found?.definition.runtime.oauth
       if (!oauth) return null
       const running = (await connected.get(id)?.session.status?.())?.oauth
+      const kept = await runtimeStore.loadOAuth(id)
       return {
-        strategy: oauth.flow === 'device' ? 'device' : 'oauth', provider: oauth.provider, host: runtimeOAuthHost(oauth), scopes: oauth.scopes,
+        strategy: oauth.flow === 'device' ? 'device' : 'oauth', provider: oauth.provider, host: runtimeOAuthHost(oauth) ?? signInBroker(found!).signInHost(), scopes: oauth.scopes,
         redirectUri: oauth.flow === 'device' ? null : signInRedirectUri(origin),
         // The running module knows whether the provider ended the sign-in; the database knows when it isn't running.
-        signedIn: running?.signedIn ?? (await runtimeStore.loadOAuth(id)) !== null, problem: running?.problem ?? null,
+        signedIn: running?.signedIn ?? Boolean(kept && kept.ended === undefined), problem: running?.problem ?? kept?.ended ?? null,
         revocable: true, device: oauth.flow === 'device' ? signIns.deviceStatus(id) : null,
       }
     },
@@ -670,10 +678,9 @@ export function createIntegrationLifecycle(
       const found = current.kind === 'extension' ? await runtimeConnection(id) : undefined
       const oauth = found?.definition.runtime.oauth
       if (!found || !oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
-      const clientId = found.values[oauth.clientId]
-      if (!clientId) throw new V1Problem(409, 'OAUTH_CLIENT_REQUIRED', 'Conflict')
+      if (oauth.clientId !== runtimeOAuthHakuAddress && !found.values[oauth.clientId]) throw new V1Problem(409, 'OAUTH_CLIENT_REQUIRED', 'Conflict')
+      const broker = signInBroker(found, origin)
       if (oauth.flow === 'device') {
-        const broker = signInBroker(found)
         try {
           return {
             device: await signIns.device(id, {
@@ -694,16 +701,11 @@ export function createIntegrationLifecycle(
       }
       const redirectUri = signInRedirectUri(origin)
       const { state, challenge } = signIns.begin(ownerId, { strategy: 'oauth', integrationId: id, redirectUri })
-      const url = new URL(oauth.authorizeUrl!)
-      for (const [name, value] of Object.entries(oauth.authorizeParams)) url.searchParams.set(name, value)
-      url.searchParams.set('response_type', 'code')
-      url.searchParams.set('client_id', clientId)
-      url.searchParams.set('redirect_uri', redirectUri)
-      if (oauth.scopes.length) url.searchParams.set('scope', oauth.scopes.join(' '))
-      url.searchParams.set('state', state)
-      url.searchParams.set('code_challenge', challenge)
-      url.searchParams.set('code_challenge_method', 'S256')
-      return { authorizeUrl: url.href }
+      try { return { authorizeUrl: await broker.authorizeUrl({ redirectUri, state, challenge }) } }
+      catch (error) {
+        // The address isn't one Haku may use, or can't be found.
+        throw new V1Problem(422, 'INTEGRATION_TEST_FAILED', 'Unprocessable Content', undefined, { testResult: 'unreachable', testMessage: (error as Error).message })
+      }
     },
     /**
      * Starts Sign in with Home Assistant: checks the address against the connection policy and returns Home Assistant's
@@ -742,14 +744,16 @@ export function createIntegrationLifecycle(
         const found = await runtimeConnection(id)
         if (!found?.definition.runtime.oauth) throw Object.assign(new V1Problem(404, 'NOT_FOUND', 'Not Found'), context)
         let tokens
-        try { tokens = await signInBroker(found).exchangeCode(code, pending.verifier, pending.redirectUri) }
+        try { tokens = await signInBroker(found, origin).exchangeCode(code, pending.verifier, pending.redirectUri) }
         catch (error) {
           // The provider's own error code, such as invalid_client or redirect_uri_mismatch, tells the Owner what to fix.
           throw Object.assign(new V1Problem(502, 'OAUTH_EXCHANGE_FAILED', 'Bad Gateway'), { ...context, providerError: providerCode((error as { oauthError?: string }).oauthError) })
         }
+        const replaced = await runtimeStore.loadOAuth(id)
         await runtimeStore.saveOAuth(id, tokens)
         await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-in', [id]))
         await restart(id)
+        endSignIn(found, replaced)
         return { id, strategy: pending.strategy }
       }
       // Home Assistant: trade the code for a refresh token at the address the sign-in started on, then add the
@@ -796,9 +800,11 @@ export function createIntegrationLifecycle(
       const found = current.kind === 'extension' ? await runtimeConnection(id) : undefined
       if (!found?.definition.runtime.oauth) throw new V1Problem(404, 'NOT_FOUND', 'Not Found')
       signIns.forget(id)
+      const ended = await runtimeStore.loadOAuth(id)
       await runtimeStore.saveOAuth(id, null)
       await inV1Transaction(pool, db => recordAudit(db, audit, 'integration.oauth-sign-out', [id]))
       await restart(id)
+      endSignIn(found, ended)
     },
     /** Whether a Home Assistant connection signed in, rather than using a long-lived token. */
     homeAssistantSignedIn(id: string, envelope: string | null) {
@@ -1061,7 +1067,10 @@ export function createIntegrationLifecycle(
     },
     async retire(id: string, audit: AuditActor) {
       const current = await readIntegrationConfiguration(pool, id).catch(() => undefined)
+      const found = current?.kind === 'extension' ? await runtimeConnection(id) : undefined
+      const signedIn = found?.definition.runtime.oauth ? await runtimeStore.loadOAuth(id) : null
       await auditedChange(pool, audit, 'integration.retire', [id], db => retireIntegration(db, id))
+      if (found) endSignIn(found, signedIn)
       observations.forget(id)
       signIns.forget(id)
       rejected.delete(id)
