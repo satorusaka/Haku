@@ -769,7 +769,7 @@ test("an extension's Settings tab adds bus stops from a search and saves without
   const metres = (stop: typeof stops[number], place: { latitude: number; longitude: number }) =>
     Math.round(Math.hypot((stop.latitude - place.latitude) * 111_000, (stop.longitude - place.longitude) * 111_000))
   const household = { version: 4, location: { label: "Home", latitude: 1.4296, longitude: 103.8354, timeZone: "Asia/Singapore" },
-    timeZone: "Asia/Singapore", timeZoneSet: true, formats: { locale: "en-SG", hourCycle: "h23", units: "metric", weekStart: "monday" } }
+    timeZone: "Asia/Singapore", timeZoneSet: true, formats: { locale: "en-SG", hourCycle: "h23", units: "metric", weekStart: "monday" }, pinSet: false }
   const placeOf = (value: string | null | undefined) => {
     const parsed = JSON.parse(value ?? '{"mode":"none"}')
     return parsed.mode === "custom" ? parsed : parsed.mode === "household" ? household.location : null

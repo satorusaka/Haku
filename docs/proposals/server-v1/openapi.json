@@ -6292,135 +6292,6 @@
         }
       }
     },
-    "/api/v1/displays/{displayId}/settings/pin": {
-      "put": {
-        "operationId": "setDisplaySettingsPin",
-        "summary": "Set the PIN that guards the display's settings page (ADR-029)",
-        "tags": [
-          "displays"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PathDisplayId"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SettingsPinWrite"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DisplaySettingsDocument"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem409"
-          },
-          "413": {
-            "$ref": "#/components/responses/Problem413"
-          },
-          "415": {
-            "$ref": "#/components/responses/Problem415"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem422"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      },
-      "delete": {
-        "operationId": "clearDisplaySettingsPin",
-        "summary": "Remove the settings page PIN",
-        "tags": [
-          "displays"
-        ],
-        "security": [
-          {
-            "humanSession": []
-          }
-        ],
-        "x-authorization": "Owner",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/PathDisplayId"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DisplaySettingsDocument"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem409"
-          },
-          "429": {
-            "$ref": "#/components/responses/Problem429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Problem500"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        }
-      }
-    },
     "/api/v1/household": {
       "get": {
         "operationId": "getHousehold",
@@ -6789,6 +6660,110 @@
           },
           "422": {
             "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/api/v1/household/pin": {
+      "put": {
+        "operationId": "setHouseholdPin",
+        "summary": "Set the PIN every display asks for before its settings page (ADR-029)",
+        "tags": [
+          "household"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPinWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearHouseholdPin",
+        "summary": "Remove the settings PIN",
+        "tags": [
+          "household"
+        ],
+        "security": [
+          {
+            "humanSession": []
+          }
+        ],
+        "x-authorization": "Owner",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Household"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
           },
           "429": {
             "$ref": "#/components/responses/Problem429"
@@ -15664,9 +15639,6 @@
             ],
             "additionalProperties": false
           },
-          "pinSet": {
-            "type": "boolean"
-          },
           "viewport": {
             "anyOf": [
               {
@@ -15786,7 +15758,6 @@
         "required": [
           "version",
           "settings",
-          "pinSet",
           "viewport",
           "schedule"
         ],
@@ -15984,12 +15955,18 @@
                     "type": "integer",
                     "minimum": 10000,
                     "maximum": 1000000
+                  },
+                  "length": {
+                    "type": "integer",
+                    "minimum": 4,
+                    "maximum": 8
                   }
                 },
                 "required": [
                   "salt",
                   "hash",
-                  "iterations"
+                  "iterations",
+                  "length"
                 ],
                 "additionalProperties": false
               },
@@ -16350,6 +16327,9 @@
               }
             },
             "additionalProperties": false
+          },
+          "pinSet": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -16357,7 +16337,8 @@
           "location",
           "timeZone",
           "timeZoneSet",
-          "formats"
+          "formats",
+          "pinSet"
         ],
         "additionalProperties": false
       },
